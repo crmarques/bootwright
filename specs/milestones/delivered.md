@@ -19015,3 +19015,13 @@ Rewind the held directory before collecting protected identities, and refuse
 if the bounded retry still cannot prove a stable view of
 [native-side retention](../secrets.md#native-side-retention). The delivering
 commit records the regression and gate results. No custody format changes.
+
+## X795 — Count active discovery media leases after locking
+
+**Item:** B1924 (safety). **Owner:** Managed OS. **Date:** 2026-11-28.
+**Authority:** explicit request to repair the local and GitHub gates.
+
+Rewind the held registry after taking its lock so the next
+[media construction](../managed-os.md#automatic-root-disk-discovery)
+admission includes leases published while it waited. The delivering commit
+records the regression and gate results. No lease format changes.

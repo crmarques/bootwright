@@ -13,6 +13,7 @@ import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import disk_discovery_media as media
 from ansible_collections.bootwright.core.plugins.module_utils import disk_discovery_controller as controller
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.held_listing import HeldListing
 
 
 @pytest.mark.parametrize("failure", (False, True))
@@ -175,6 +176,22 @@ def test_construction_overlaps_when_each_peak_fits(tmp_path, monkeypatch, capaci
 
     with ThreadPoolExecutor(max_workers=3) as workers:
         assert sorted(workers.map(construct, (1, 2, 3))) == [1, 2, 3]
+
+
+def test_capacity_lists_leases_added_since_opening_the_registry(tmp_path, monkeypatch, capacity_identity):
+    registry = media.discovery_capacity
+    held = HeldListing()
+    monkeypatch.setattr(registry, "os", held)
+    directory = held.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    lease = None
+    requested = {str(tmp_path.stat().st_dev): 4096}
+    try:
+        _name, lease = registry.create(directory, requested)
+        assert registry.active(directory) == (requested, 1)
+    finally:
+        if lease is not None:
+            held.close(lease)
+        held.close(directory)
 
 
 def test_concurrent_capacity_checks_include_previously_published_images(tmp_path, monkeypatch, capacity_identity):

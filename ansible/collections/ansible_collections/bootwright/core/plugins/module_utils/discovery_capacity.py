@@ -89,6 +89,9 @@ def remove(directory, name, held):
 
 
 def active(directory):
+    # A builder may have published a lease while this descriptor waited for
+    # the registry lock. Rewind the held directory before counting leases.
+    os.lseek(directory, 0, os.SEEK_SET)
     with os.scandir(directory) as entries:
         names = [entry.name for entry in islice(entries, MAX_LEASES + 1)]
     if len(names) > MAX_LEASES or any(re.fullmatch(r"lease-[0-9a-f]{32}", name) is None for name in names):
