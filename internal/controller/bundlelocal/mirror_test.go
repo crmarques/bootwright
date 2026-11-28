@@ -74,6 +74,10 @@ func probeClient(t *testing.T, server *httptest.Server, roots *x509.CertPool) (*
 	return client, origin
 }
 
+func emptySystemRoots(context.Context) (*x509.CertPool, error) {
+	return x509.NewCertPool(), nil
+}
+
 // Each file's size is read with no body: a HEAD, a one-byte ranged GET where
 // HEAD is refused, a redirect followed on the mirror's own HTTPS host and
 // never to plain HTTP.
@@ -129,8 +133,8 @@ func TestTheMirrorProbeReadsItsSelectedHTTPSPort(t *testing.T) {
 	var requests []string
 	server := mirrorServer(t, &requests)
 	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	readings, err := ProbeMirror(t.Context(), []MirrorFile{{URL: server.URL + "/tools/present", Bytes: 1024}},
-		prerequisites.SetupEgress{NoProxy: []string{}}, cert)
+	readings, err := probeMirror(t.Context(), []MirrorFile{{URL: server.URL + "/tools/present", Bytes: 1024}},
+		prerequisites.SetupEgress{NoProxy: []string{}}, cert, emptySystemRoots)
 	if err != nil || len(readings) != 1 || readings[0].Status != http.StatusOK || readings[0].Served != 1024 {
 		t.Fatalf("readings = %+v, error = %v", readings, err)
 	}
@@ -225,7 +229,7 @@ func TestAnchoredMirrorProbeRefusesAnOverlappingHTTPSProxy(t *testing.T) {
 	server := mirrorServer(t, &requests)
 	file := MirrorFile{URL: server.URL + "/tools/present", Bytes: 11}
 	anchor := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	findings, err := ProbeMirror(t.Context(), []MirrorFile{file}, prerequisites.SetupEgress{HTTPSProxy: server.URL}, anchor)
+	findings, err := probeMirror(t.Context(), []MirrorFile{file}, prerequisites.SetupEgress{HTTPSProxy: server.URL}, anchor, emptySystemRoots)
 	if err != nil || len(findings) != 1 || !strings.Contains(findings[0].Failure, "the HTTPS proxy and artifact mirror use the same endpoint") || len(requests) != 0 {
 		t.Fatalf("overlapping proxy reached transport: findings=%v, requests=%v, err=%v", findings, requests, err)
 	}

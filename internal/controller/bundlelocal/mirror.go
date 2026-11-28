@@ -34,6 +34,10 @@ const (
 )
 
 func ProbeMirror(ctx context.Context, files []MirrorFile, egress prerequisites.SetupEgress, anchor []byte) ([]MirrorReading, error) {
+	return probeMirror(ctx, files, egress, anchor, qualifiedSystemRoots)
+}
+
+func probeMirror(ctx context.Context, files []MirrorFile, egress prerequisites.SetupEgress, anchor []byte, loadRoots func(context.Context) (*x509.CertPool, error)) ([]MirrorReading, error) {
 	if len(files) == 0 {
 		return nil, nil
 	}
@@ -51,7 +55,7 @@ func ProbeMirror(ctx context.Context, files []MirrorFile, egress prerequisites.S
 	if err != nil {
 		return nil, err
 	}
-	roots, err := qualifiedSystemRoots(ctx)
+	roots, err := loadRoots(ctx)
 	if err != nil {
 		return nil, err
 	}

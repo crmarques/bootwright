@@ -17,7 +17,11 @@ const maxTrustBytes = 8 << 20
 // each fixed directory through an owned root and reject writable ownership
 // boundaries. SSL_CERT_FILE/DIR and other ambient trust overrides are unused.
 func qualifiedSystemRoots(ctx context.Context) (*x509.CertPool, error) {
-	data, err := qualifiedTrustPEM(ctx)
+	return rootsFromQualifiedTree(ctx, "/", nativefs.RootOwner)
+}
+
+func rootsFromQualifiedTree(ctx context.Context, tree string, owner func(uint32) bool) (*x509.CertPool, error) {
+	data, err := qualifiedTrustPEM(ctx, tree, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -28,11 +32,11 @@ func qualifiedSystemRoots(ctx context.Context) (*x509.CertPool, error) {
 	return pool, nil
 }
 
-func qualifiedTrustPEM(ctx context.Context) ([]byte, error) {
+func qualifiedTrustPEM(ctx context.Context, tree string, owner func(uint32) bool) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot("/")
+	root, err := os.OpenRoot(tree)
 	if err != nil {
 		return nil, bundleFailure("qualified system TLS trust cannot be opened")
 	}
@@ -46,7 +50,7 @@ func qualifiedTrustPEM(ctx context.Context) ([]byte, error) {
 			return nil, bundleFailure("qualified system TLS trust directory is unavailable")
 		}
 		info, err := child.Stat(".")
-		if err != nil || !trustedInfo(info, true) {
+		if err != nil || !trustedInfo(info, true, owner) {
 			child.Close()
 			return nil, bundleFailure("qualified system TLS trust directory has unsafe ownership or mode")
 		}
@@ -59,7 +63,7 @@ func qualifiedTrustPEM(ctx context.Context) ([]byte, error) {
 	}
 	defer file.Close()
 	before, err := file.Stat()
-	if err != nil || !trustedInfo(before, false) || before.Size() <= 0 || before.Size() > maxTrustBytes {
+	if err != nil || !trustedInfo(before, false, owner) || before.Size() <= 0 || before.Size() > maxTrustBytes {
 		return nil, bundleFailure("qualified system TLS trust bundle has unsafe ownership, mode or size")
 	}
 	data, readErr := io.ReadAll(io.LimitReader(file, before.Size()+1))
@@ -67,7 +71,7 @@ func qualifiedTrustPEM(ctx context.Context) ([]byte, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if readErr != nil || statErr != nil || int64(len(data)) != before.Size() || !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) || !trustedInfo(after, false) {
+	if readErr != nil || statErr != nil || int64(len(data)) != before.Size() || !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) || !trustedInfo(after, false, owner) {
 		return nil, bundleFailure("qualified system TLS trust bundle changed while being read")
 	}
 	pool := x509.NewCertPool()
@@ -77,9 +81,9 @@ func qualifiedTrustPEM(ctx context.Context) ([]byte, error) {
 	return data, nil
 }
 
-func trustedInfo(info os.FileInfo, directory bool) bool {
+func trustedInfo(info os.FileInfo, directory bool, owner func(uint32) bool) bool {
 	if info == nil || info.IsDir() != directory || !directory && !info.Mode().IsRegular() {
 		return false
 	}
-	return nativefs.Ownership{Owners: nativefs.RootOwner, Sticky: nativefs.StickyRefused}.AdmitsInfo(info) == nativefs.Admitted
+	return nativefs.Ownership{Owners: owner, Sticky: nativefs.StickyRefused}.AdmitsInfo(info) == nativefs.Admitted
 }

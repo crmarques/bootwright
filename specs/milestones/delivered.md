@@ -18983,3 +18983,14 @@ specification, blocking apply, observation and removal before their first
 task. The [Linux root preflight](../openshift-clusters.md#linux-root-preflight)
 keeps its frozen request and proof unchanged. The delivering commit records
 the in-tree gates. [B1913](m3.md#b1913) still requires hardware acceptance.
+
+## X792 — Isolate the mirror probe's test trust roots
+
+**Item:** B1921 (defect). **Owner:** Controller. **Date:** 2026-11-28.
+**Authority:** explicit request to repair the local and GitHub gates.
+
+The selected-port and overlapping-proxy tests failed on Ubuntu before the
+probe reached transport because they read the
+[controller's qualified TLS bundle](../controller.md#egress-and-local-effects).
+Both tests supply isolated trust roots. Production keeps its qualified
+system loader with no fallback. The delivering commit records the local gates.
