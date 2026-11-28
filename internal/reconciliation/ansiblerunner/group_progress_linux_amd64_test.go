@@ -135,11 +135,33 @@ func TestAGroupLogTokenBecomesOnlyTheCapabilityLocation(t *testing.T) {
 	record := adapterprotocol.Record{Phase: "group", Group: "build", Status: "running", Detail: "installer-log"}
 	moment := adapterprotocol.Moment{Open: true}
 	if !judge.Judge(context.Background(), record, moment).Valid || len(*reports) != 1 || len(*logged) != 1 ||
-		(*reports)[0].bytes.ToolLog != location || (*logged)[0].Detail != "running "+location {
+		(*reports)[0].bytes.ToolLog != location || (*logged)[0].Event != "tool-log" || (*logged)[0].Detail != location {
 		t.Fatalf("reported = %+v, logged = %+v", *reports, *logged)
 	}
 	record.Detail = "/other/secret"
 	if judge.Judge(context.Background(), record, moment).Valid || len(*logged) != 1 {
 		t.Fatal("a location offered by the adapter was accepted")
+	}
+}
+
+func TestNativeToolProgressIsLoggedWithoutAdvancingTheLifecycle(t *testing.T) {
+	clock := time.Time{}
+	judge, reports, logged := progressJudge(&clock)
+	judge.request.Groups = []string{"cephadm"}
+	judge.request.GroupToolProgress = func(group, detail string) (string, bool) {
+		return "Creating the Ceph monitor", group == "cephadm" && detail == "creating-monitor"
+	}
+	record := adapterprotocol.Record{Phase: "group", Group: "cephadm", Status: "running", Detail: "creating-monitor"}
+	if !judge.Judge(context.Background(), record, adapterprotocol.Moment{Open: true}).Valid ||
+		len(*reports) != 0 || len(*logged) != 1 || judge.step != "" ||
+		(*logged)[0].Event != "tool-progress" || (*logged)[0].Group != "cephadm" || (*logged)[0].Detail != "Creating the Ceph monitor" {
+		t.Fatalf("reported = %+v, logged = %+v, step = %q", *reports, *logged, judge.step)
+	}
+	if !judge.Judge(context.Background(), record, adapterprotocol.Moment{Open: true, Exited: true}).Valid || len(*logged) != 1 {
+		t.Fatal("native progress after adapter exit was logged")
+	}
+	record.Detail = "unexpected-value"
+	if !judge.Judge(context.Background(), record, adapterprotocol.Moment{Open: true}).Valid || len(*logged) != 1 {
+		t.Fatal("unrecognized tool progress was not silently dropped")
 	}
 }

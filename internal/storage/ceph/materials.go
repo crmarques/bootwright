@@ -235,10 +235,17 @@ func (c Capability) invokeFor(ctx context.Context, e lifecycle.Execution, operat
 		refusals["foreign-client"] = foreignClientRefusal(r.Client.Name)
 	}
 	maps.Copy(refusals, named)
+	invocation := lifecycle.Invocation{Implementation: Implementation, Operation: operation, Variable: "bootwright_ceph", Canonical: canonical,
+		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Values: values,
+		Outputs: outputs, Refusals: refusals, NativeErrors: true, Deadline: deadline}
 	if r.Action == "cluster" && (operation == "apply" || operation == "destroy") {
 		reportCephadmLog(ctx, execution, r)
 	}
-	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: Implementation, Operation: operation, Variable: "bootwright_ceph", Canonical: canonical, Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Values: values, Outputs: outputs, Refusals: refusals, NativeErrors: true, Deadline: deadline}))
+	if r.Action == "cluster" && operation == "apply" {
+		invocation.Groups = []string{"cephadm"}
+		invocation.GroupToolProgress = cephadmBootstrapProgress
+	}
+	return c.runner.Run(ctx, lifecycle.RunFor(execution, invocation))
 }
 
 func reportCephadmLog(ctx context.Context, execution lifecycle.Execution, request Request) {

@@ -593,8 +593,11 @@ pinned to that operation, run or setup:
 
 - `bootwright logs --context <name> --follow` prints the context's current
   operation so far and the last 10 lines of each running block's output, then
-  streams new events and output, block by block, and ends when the operation
-  does. `--block <block>` narrows it to one block.
+  streams new events, adapter output, and safe updates from the OpenShift
+  installer and cephadm bootstrap. Both installers' native log locations are
+  shown when announced. Ceph's full log stays on the bootstrap Machine.
+  The follow ends when the operation does. `--tools` also follows the
+  operation, and `--block <block>` narrows either form to one block.
 - `bootwright status --context <name>` shows, in its Live section, each running
   block's newest output file and the bytes written so far; `--paths` lists the
   roots that hold the context's data on this host.

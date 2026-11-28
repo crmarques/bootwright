@@ -40,6 +40,7 @@ def source_bundle():
             "ceph_native_registry": '"""Fixed fixture."""\n',
             "ceph_native_osd": '"""Fixed fixture."""\n',
             "ceph_native_dashboard": '"""Fixed fixture."""\n',
+            "ceph_bootstrap_progress": '"""Fixed fixture."""\n',
             "ceph_native_bootstrap": '"""Fixed fixture."""\n',
             "ceph_native_validate": '"""Fixed fixture."""\n',
             "ceph_host_device_probe": '"""Fixed fixture."""\n', "ceph_host_image_probe": '"""Fixed fixture."""\n',
@@ -524,6 +525,27 @@ def test_zip_inspected_native_bundle_preserves_source_and_reaches_pure_dispatch_
 @pytest.mark.parametrize("value,valid", [("canary", True), ("canary\u2028name", False), ("canary\u2029name", False)])
 def test_object_display_name_keeps_unicode_separator_exclusions(value, valid):
     assert ceph_native_object.display_name(value) is valid
+
+
+def test_bootstrap_launcher_keeps_tagged_progress_separate_from_json_and_native_stderr():
+    sources = ceph_transport.Transport.native_sources()
+    sources["ceph_native"] += (
+        "\ndef dispatch(value):\n"
+        "    BOOTSTRAP_PROGRESS.report(b'started')\n"
+        "    BOOTSTRAP_PROGRESS(False, b'Creating mon...\\nPassword: fixture-secret\\n')\n"
+        "    os.write(2, b'muted-test-message\\n')\n"
+        "    return {'changed': True}\n"
+    )
+    tag = "0123456789abcdef"
+    source = ceph_transport.bootstrap_launcher(inspect.getsource(ceph_native_worker), inspect.getsource(ceph_host_worker), tag)
+    payload = {"sources": sources, "payload": {"phase": "bootstrap"}, "budget": LAUNCH_BUDGET}
+    result = subprocess.run([sys.executable, "-I", "-c", source, str(LAUNCH_BUDGET)], input=json.dumps(payload).encode(),
+                            capture_output=True, timeout=LAUNCH_BUDGET + 30, check=False)
+    assert result.returncode == 0 and json.loads(result.stdout) == {"ok": True, "result": {"changed": True}}
+    assert result.stderr.splitlines() == [
+        b"bootwright-ceph-bootstrap:0123456789abcdef:started",
+        b"bootwright-ceph-bootstrap:0123456789abcdef:creating-monitor",
+    ]
 
 
 @pytest.mark.parametrize("phase", ["host_observe", "images", "bootstrap"])

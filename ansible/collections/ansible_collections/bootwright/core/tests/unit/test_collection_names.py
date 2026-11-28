@@ -36,6 +36,7 @@ ROLE_MISFITS = {
 }
 
 PLUGIN_MISFITS = {
+    "ceph_cluster": "pairs the opt-in live action with the existing Ceph cluster module",
     "ceph_cluster_protocol": "opens with its implementation and no domain",
     "ceph_export_protocol": "opens with its implementation and no domain",
     "ceph_image_protocol": "opens with its implementation and no domain",

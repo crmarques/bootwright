@@ -96,6 +96,9 @@ type follower struct {
 
 func (f *follower) event(event Event) error {
 	f.startTool(event)
+	if event.Event == "tool-progress" {
+		return f.sink.Output(Line{Source: event.Block + "/" + event.Group, Text: event.Detail})
+	}
 	return f.sink.Event(Line{Source: event.Block, Text: renderEvent(event, f.width, 0, f.session.selection.FullTimes)})
 }
 

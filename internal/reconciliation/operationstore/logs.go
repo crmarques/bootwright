@@ -298,7 +298,8 @@ func (l *Log) Append(ctx context.Context, record LogRecord) error {
 	}
 	line = append(line, '\n')
 	limit := l.limit
-	if record.Event == "group" {
+	switch record.Event {
+	case "group", "tool-log", "tool-progress":
 		limit -= logTailBytes
 	}
 	if l.written+len(line)+truncationMarkerBytes > limit {

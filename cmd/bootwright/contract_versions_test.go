@@ -473,6 +473,8 @@ func automationIdentities() map[string]automationFormat {
 		"bootwright":                                        transient("the user of a parser-only SSH option set the host probe never dials"),
 		"bootwright_native_cephadm":                         inProcess,
 		"bootwright_tunnel_route":                           inProcess,
+		"bootwright-ceph-bootstrap:":                        transient("the tag prefix for one pinned bootstrap call's advisory progress"),
+		"bootwright_ceph_live_bootstrap_progress":           transient("the fixed Ceph apply task's opt-in for controller-side progress"),
 		"<bootwright-fixed-":                                inProcess,
 		"/bootwright/core/plugins/":                         inProcess,
 		"bootwright_node_%03d":                              transient("the inventory alias the runner gives each node within one run"),

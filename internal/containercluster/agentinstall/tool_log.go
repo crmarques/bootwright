@@ -18,7 +18,7 @@ type installerLogPlacement struct {
 }
 
 func (p installerLogPlacement) location() string {
-	return installerTool + " log on the controller: " + filepath.Join(p.WorkRoot, installerLogFile)
+	return "OpenShift installer log on the controller: " + filepath.Join(p.WorkRoot, installerLogFile)
 }
 
 func installerGroup(implementation, group string) bool {
@@ -84,5 +84,5 @@ func (l InstallerLog) Path() string {
 }
 
 func (l InstallerLog) Active(group, detail string) bool {
-	return installerGroup(l.implementation, group) && detail == "running "+l.placement.location()
+	return installerGroup(l.implementation, group) && detail == l.placement.location()
 }

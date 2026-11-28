@@ -545,33 +545,37 @@ func TestAReopenedLogKeepsItsBoundAcrossInvocations(t *testing.T) {
 // end the attempt, its outcome among them, still land after any amount of
 // progress.
 func TestTheRecordsThatEndAnAttemptLogOutliveItsProgress(t *testing.T) {
-	ctx := context.Background()
-	store, area := newStore(t)
-	target, err := AttemptLogPath("op-"+strings.Repeat("ab", 16), "alpha", 1, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	log, err := store.OpenLog(ctx, target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	detail := strings.Repeat("x", maxLogDetail)
-	for log.dropped == 0 {
-		if err := log.Append(ctx, LogRecord{Event: "group", Group: detail, Detail: detail}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, event := range []string{"adapter-output", "custody-failed", "outcome"} {
-		if err := log.Append(ctx, LogRecord{Event: event, Block: "alpha", Detail: detail}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := log.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	written := string(area.logs.files[target])
-	if len(written) > AttemptLogBytes || !strings.Contains(written, `"event":"outcome"`) || !strings.Contains(written, `"event":"custody-failed"`) {
-		t.Fatalf("the attempt log holds %d bytes, its outcome %t, want at most %d with the records that end it", len(written), strings.Contains(written, `"event":"outcome"`), AttemptLogBytes)
+	for _, progress := range []string{"group", "tool-log", "tool-progress"} {
+		t.Run(progress, func(t *testing.T) {
+			ctx := context.Background()
+			store, area := newStore(t)
+			target, err := AttemptLogPath("op-"+strings.Repeat("ab", 16), "alpha", 1, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			log, err := store.OpenLog(ctx, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			detail := strings.Repeat("x", maxLogDetail)
+			for log.dropped == 0 {
+				if err := log.Append(ctx, LogRecord{Event: progress, Group: detail, Detail: detail}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, event := range []string{"adapter-output", "custody-failed", "outcome"} {
+				if err := log.Append(ctx, LogRecord{Event: event, Block: "alpha", Detail: detail}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := log.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			written := string(area.logs.files[target])
+			if len(written) > AttemptLogBytes || !strings.Contains(written, `"event":"outcome"`) || !strings.Contains(written, `"event":"custody-failed"`) {
+				t.Fatalf("the attempt log holds %d bytes, its outcome %t, want at most %d with the records that end it", len(written), strings.Contains(written, `"event":"outcome"`), AttemptLogBytes)
+			}
+		})
 	}
 }
 

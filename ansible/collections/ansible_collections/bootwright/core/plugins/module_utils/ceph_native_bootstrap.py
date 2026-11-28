@@ -342,7 +342,12 @@ class Bootstrap:
                 self.worker.require_call_home_path()
                 self.worker.require_declared_options(argv)
                 self.worker.markers.write("bootstrap-attempt.json", scope)
-                self.worker.command(argv, timeout=BOOTSTRAP_TIMEOUT, json_result=False, recover=self.license_call_continues)
+                progress = ceph_native.BOOTSTRAP_PROGRESS
+                options = {}
+                if progress is not None:
+                    progress.report(b"started")
+                    options["observe"] = progress
+                self.worker.command(argv, timeout=BOOTSTRAP_TIMEOUT, json_result=False, recover=self.license_call_continues, **options)
         self.worker.capture_bootstrap_outputs()
         return {"changed": True}
 

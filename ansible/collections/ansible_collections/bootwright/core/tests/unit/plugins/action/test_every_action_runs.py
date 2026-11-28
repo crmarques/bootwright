@@ -42,6 +42,7 @@ PROTOCOLS = {
 # The plugins that act on the controller, each with the helper that would act,
 # run with arguments they refuse before reaching it.
 EFFECTS = {
+    "ceph_cluster": "apply",
     "controller_tool": "prepare_tools",
     "managedos_disk_discovery": "execute",
     "cluster_objects_read": "Engine",
@@ -66,8 +67,13 @@ def running(name, arguments, monkeypatch):
         monkeypatch.setattr(module, "emit", lambda record, acknowledge=False: records.append((record, acknowledge)))
     monkeypatch.setattr(ActionBase, "run", lambda self, tmp=None, task_vars=None: {})
     action = module.ActionModule.__new__(module.ActionModule)
-    action._task = SimpleNamespace(args=arguments)
-    return module, action.run(task_vars={}), records
+    task_vars = {}
+    if name == "ceph_cluster":
+        arguments = {"request": {"action": "cluster"}, "operation": "apply", **arguments}
+        action._connection = SimpleNamespace(transport="local", become=None)
+        task_vars["bootwright_ceph_live_bootstrap_progress"] = True
+    action._task = SimpleNamespace(args=arguments, check_mode=False, async_val=0, become=False)
+    return module, action.run(task_vars=task_vars), records
 
 
 def test_every_plugin_has_a_stub_run():

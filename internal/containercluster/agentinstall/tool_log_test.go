@@ -30,10 +30,10 @@ func TestInstallerLogIsSelectedByTheFrozenLocalBlock(t *testing.T) {
 	encode()
 	source, ok := InstallerLogForBlock("lab", block)
 	note, valid := installerLogGroupNote("apply", MediaImplementation, placement.WorkRoot)("build-image", installerLogNote)
-	if !ok || !valid || !strings.Contains(note, "/clusters/demo/.openshift_install.log") || !source.Active("build-image", "running "+note) {
+	if !ok || !valid || !strings.Contains(note, "/clusters/demo/.openshift_install.log") || !source.Active("build-image", note) {
 		t.Fatalf("source = %v, log notice = %q", ok, note)
 	}
-	if source.Active("wait-install", "running "+note) || source.Active("build-image", "running "+note+"/foreign") {
+	if source.Active("wait-install", note) || source.Active("build-image", note+"/foreign") {
 		t.Fatal("an unrelated group or a different path activated the local reader")
 	}
 	for _, alter := range []func(){
@@ -76,7 +76,7 @@ func TestInstallerLogWaitsUseTheSameFrozenPrivateFile(t *testing.T) {
 	note := installerLogGroupNote("apply", InstallImplementation, work)
 	for _, group := range []string{"wait-bootstrap", "wait-install"} {
 		location, valid := note(group, installerLogNote)
-		if !valid || !source.Active(group, "running "+location) {
+		if !valid || !source.Active(group, location) {
 			t.Fatalf("%s is missing its log notice: %q", group, location)
 		}
 	}

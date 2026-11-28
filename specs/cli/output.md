@@ -1555,26 +1555,37 @@ install starting at the instant a setup is probed is refused as
 [busy](../contexts.md#storage-locking-and-publication).
 
 **Native tool logs.** Installer image construction and milestone waits record
-the host and path of the OpenShift installer's `.openshift_install.log` before
+the controller path of the OpenShift installer's `.openshift_install.log` before
 the native command. Ceph cluster apply and destroy name the bootstrap
-Machine and the default host-wide `/var/log/ceph/cephadm.log` location. The
-concurrent human progress output also reports these locations.
+Machine and the default host-wide `/var/log/ceph/cephadm.log` location.
+Bootwright shows both locations as tool log notices in human progress and
+records them as `tool-log` events.
 
-`--tools` implies `--follow` for an operation and respects `--operation` and
-`--block`. When the current attempt reports an installer log on the controller,
-the reader opens the file at the path derived from that block's frozen plan.
-The reader follows no symlink and admits only a singly linked, root-owned
-regular file beneath the [private hosted root](../contexts.md#hosted-root).
-It pins the file and its size, then rechecks the current operation before
-reading from it.
+Operation `--follow` includes both installers' supported live progress with
+Bootwright events and adapter output. `--tools` is another spelling of
+operation follow. Both respect `--operation` and `--block`. A run or install
+follow still reads only its own stream.
+
+When the current attempt reports the OpenShift log, the reader opens the
+controller path derived from that block's frozen plan. The reader follows no
+symlink and admits only a singly linked, root-owned regular file beneath the
+[private hosted root](../contexts.md#hosted-root). It pins the file and its
+size, then rechecks the current operation before reading from it.
 Each poll checks for a newly created or replaced file. The reader examines at
 most the last 64 KiB of unread bytes each poll, outside the root lock. It
-shows no more than the last ten matching lines on initial attachment. Each update is prefixed `[<block>/openshift-install]`.
-The reader shows only fixed descriptions of recognized progress, warnings and
-errors from the current attempt's time window, not the native fields or text,
-which can contain credentials. A file that cannot be read safely does not stop
-ordinary operation follow. The reader creates no copy and opens no remote
-session. Host-wide Ceph logs are location notices only.
+shows no more than the last ten matching lines on initial attachment. Each
+update is prefixed `[<block>/openshift-install]`. The reader shows only fixed
+descriptions of recognized progress, warnings and errors from the current
+attempt's time window. An absent or unsafe file does not stop operation follow.
+
+The active Ceph bootstrap adapter projects its own subprocess output into
+fixed progress events over its existing pinned SSH call. The reader prints
+those events as `[<block>/cephadm]` lines. A dropped progress frame does not
+change the native result. The reader never uses a progress event as evidence
+of completion. The reader does not open a network
+session or read the host-wide Ceph file. Neither stream copies native text,
+which can contain credentials. The underlying files remain available to
+operators with access to their respective hosts.
 
 **Busy polls.** Each read, initial or a poll, takes the shared root lock
 without waiting, opens its files under it and reads their bytes after releasing

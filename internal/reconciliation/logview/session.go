@@ -153,7 +153,7 @@ func (s *session) poll(ctx context.Context, first, follow bool) error {
 	return s.service.workspace.ReadLogs(ctx, s.name, func(view View) error {
 		store := s.service.store(view)
 		if first {
-			if err := s.resolve(ctx, view, store); err != nil {
+			if err := s.resolve(ctx, view, store, follow); err != nil {
 				return err
 			}
 		}
@@ -213,7 +213,7 @@ func (s *session) poll(ctx context.Context, first, follow bool) error {
 	})
 }
 
-func (s *session) resolve(ctx context.Context, view View, store OperationStore) error {
+func (s *session) resolve(ctx context.Context, view View, store OperationStore, follow bool) error {
 	if s.operation = s.selection.Operation; s.operation == "" {
 		index, err := store.Index(ctx)
 		if err != nil {
@@ -242,7 +242,7 @@ func (s *session) resolve(ctx context.Context, view View, store OperationStore) 
 		}
 		for _, block := range plan.Blocks {
 			s.blocks = append(s.blocks, block.ID)
-			if s.selection.Tools && s.verb == string(reconciliation.Apply) && s.service.options.ToolLog != nil &&
+			if follow && s.verb == string(reconciliation.Apply) && s.service.options.ToolLog != nil &&
 				(s.selection.Block == "" || s.selection.Block == block.ID) {
 				if source, ok := s.service.options.ToolLog(s.name, block); ok {
 					if s.tools == nil {

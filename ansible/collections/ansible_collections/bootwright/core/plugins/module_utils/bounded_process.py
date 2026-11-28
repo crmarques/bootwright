@@ -41,14 +41,15 @@ def require(condition, kind):
         raise Failure(kind)
 
 
-def run(argv, data=b"", timeout=60, limit=MAX_OUTPUT, *, environment, cwd=None, session=True, capture_stderr=True, cancel=None, umask=-1):
+def run(argv, data=b"", timeout=60, limit=MAX_OUTPUT, *, environment, cwd=None, session=True, capture_stderr=True, cancel=None, umask=-1, observe=None):
     """Run argv once with exactly the environment mapping given, which a caller states and never inherits.
     A session owns its process group, which is killed before the leader is reaped; without one, only
     the direct child is killed. Stdout and stderr together stay within limit bytes. Once the leader
     exits, a descendant holding a pipe delays the result by at most DRAIN seconds.
     A bad argument is a command failure before any process starts. A set cancel event, which another
     thread may set, ends the run as a timeout within a second, so the same cleanup stops the process.
-    A umask other than -1 is the child's file mode creation mask."""
+    A umask other than -1 is the child's file mode creation mask. An optional
+    observer receives each bounded chunk with its pipe, without consuming it."""
     data = b"" if data is None else data
     require(argv and os.path.isabs(argv[0]) and all(isinstance(value, str) and "\x00" not in value for value in argv), "command")
     require(isinstance(data, bytes), "command")
@@ -68,7 +69,7 @@ def run(argv, data=b"", timeout=60, limit=MAX_OUTPUT, *, environment, cwd=None, 
     except (OSError, ValueError):
         raise Failure("command") from None
     try:
-        result = collect(process, data, time.monotonic() + timeout, limit, cancel)
+        result = collect(process, data, time.monotonic() + timeout, limit, cancel, observe)
     except BaseException as failure:
         # A reap that fails here never replaces the failure already in flight.
         stop(process, session)
@@ -101,7 +102,7 @@ def runner(timeout, limit=MAX_OUTPUT):
     return call
 
 
-def collect(process, data, deadline, limit, cancel):
+def collect(process, data, deadline, limit, cancel, observe):
     """Feed and drain the pipes until both close, or until DRAIN after the leader exits while a descendant holds one."""
     output, stderr, total, pending = bytearray(), bytearray(), 0, memoryview(data)
     status, drained = None, deadline
@@ -141,7 +142,10 @@ def collect(process, data, deadline, limit, cancel):
                     continue
                 total += len(block)
                 require(total <= limit, "output")
-                (output if key.fileobj is process.stdout else stderr).extend(block)
+                is_stderr = key.fileobj is process.stderr
+                (stderr if is_stderr else output).extend(block)
+                if observe is not None:
+                    observe(is_stderr, block)
     while status is None:
         remaining = deadline - time.monotonic()
         require(remaining > 0 and (cancel is None or not cancel.is_set()), "timeout")

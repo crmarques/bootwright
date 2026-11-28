@@ -413,9 +413,6 @@ type lifecycleJudge struct {
 
 func (j *lifecycleJudge) groupDetail(record adapterprotocol.Record, bytes lifecycle.ByteProgress) (string, bool) {
 	group, status := record.Group, record.Status
-	if bytes.ToolLog != "" {
-		return status + " " + bytes.ToolLog, true
-	}
 	if bytes.Note != "" {
 		return status + " " + bytes.Note, true
 	}
@@ -454,35 +451,7 @@ func (j *lifecycleJudge) Judge(ctx context.Context, record adapterprotocol.Recor
 		j.loaded = valid
 		verdict.Acknowledge = true
 	case "group":
-		valid = valid && j.loaded && (len(j.request.Groups) == 0 || slices.Contains(j.request.Groups, record.Group))
-		bytes := lifecycle.ByteProgress{}
-		if record.Progress != nil {
-			bytes = lifecycle.ByteProgress{Completed: record.Progress.Completed, Total: record.Progress.Total}
-		}
-		if valid && record.Detail != "" {
-			switch {
-			case j.request.GroupLog != nil:
-				bytes.ToolLog, valid = j.request.GroupLog(record.Group, record.Detail)
-			case j.request.GroupNote != nil:
-				bytes.Note, valid = j.request.GroupNote(record.Group, record.Detail)
-			default:
-				valid = false
-			}
-		}
-		reported := valid && !moment.Exited
-		if reported {
-			j.track(record.Group, record.Status)
-		}
-		if reported && j.request.Progress != nil {
-			j.request.Progress(ctx, record.Group, record.Status, bytes)
-		}
-		// A record the log could not keep is the engine's log fault: its
-		// callback latches it and cancels this run, which then ends.
-		if reported && j.request.Log != nil {
-			if detail, logged := j.groupDetail(record, bytes); logged {
-				_ = j.request.Log(ctx, operationstore.LogRecord{Event: "group", Group: record.Group, Detail: detail})
-			}
-		}
+		return adapterprotocol.Verdict{Valid: j.judgeGroup(ctx, record, moment, valid)}
 	case "prepared":
 		valid = valid && j.loaded && !j.prepared && j.request.Prepare != nil && !j.request.ReadOnly
 		if valid && !moment.Exited {
@@ -508,6 +477,47 @@ func (j *lifecycleJudge) Judge(ctx context.Context, record adapterprotocol.Recor
 	}
 	verdict.Valid = valid
 	return verdict
+}
+
+func (j *lifecycleJudge) judgeGroup(ctx context.Context, record adapterprotocol.Record, moment adapterprotocol.Moment, valid bool) bool {
+	valid = valid && j.loaded && (len(j.request.Groups) == 0 || slices.Contains(j.request.Groups, record.Group))
+	bytes := lifecycle.ByteProgress{}
+	if record.Progress != nil {
+		bytes = lifecycle.ByteProgress{Completed: record.Progress.Completed, Total: record.Progress.Total}
+	}
+	if valid && record.Detail != "" {
+		switch {
+		case j.request.GroupToolProgress != nil:
+			note, known := j.request.GroupToolProgress(record.Group, record.Detail)
+			if known && !moment.Exited && j.request.Log != nil {
+				_ = j.request.Log(ctx, operationstore.LogRecord{Event: "tool-progress", Group: record.Group, Detail: note})
+			}
+			return true
+		case j.request.GroupLog != nil:
+			bytes.ToolLog, valid = j.request.GroupLog(record.Group, record.Detail)
+		case j.request.GroupNote != nil:
+			bytes.Note, valid = j.request.GroupNote(record.Group, record.Detail)
+		default:
+			valid = false
+		}
+	}
+	reported := valid && !moment.Exited
+	if reported {
+		j.track(record.Group, record.Status)
+	}
+	if reported && j.request.Progress != nil {
+		j.request.Progress(ctx, record.Group, record.Status, bytes)
+	}
+	// A record the log could not keep is the engine's log fault: its
+	// callback latches it and cancels this run, which then ends.
+	if reported && j.request.Log != nil {
+		if bytes.ToolLog != "" {
+			_ = j.request.Log(ctx, operationstore.LogRecord{Event: "tool-log", Group: record.Group, Detail: bytes.ToolLog})
+		} else if detail, logged := j.groupDetail(record, bytes); logged {
+			_ = j.request.Log(ctx, operationstore.LogRecord{Event: "group", Group: record.Group, Detail: detail})
+		}
+	}
+	return valid
 }
 
 func (j *lifecycleJudge) unprepared(err error) error {

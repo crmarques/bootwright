@@ -9,14 +9,15 @@ import functools
 import inspect
 import json
 import os
+import secrets
 import socket
 import tempfile
 import threading
 import time
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
-    bounded_process, canonical_json, ceph_admin_credentials_native, ceph_crypto_policy, ceph_evidence, ceph_export_dns, ceph_export_native,
-    ceph_host_device_probe, ceph_host_image_probe, ceph_host_label_probe, ceph_host_route_probe, ceph_host_runtime, ceph_host_worker,
+    bounded_process, canonical_json, ceph_admin_credentials_native, ceph_bootstrap_progress, ceph_crypto_policy, ceph_evidence, ceph_export_dns,
+    ceph_export_native, ceph_host_device_probe, ceph_host_image_probe, ceph_host_label_probe, ceph_host_route_probe, ceph_host_runtime, ceph_host_worker,
     ceph_monitoring_logins_native, ceph_monitoring_template, ceph_native, ceph_native_bootstrap, ceph_native_dashboard,
     ceph_native_kept, ceph_native_nfs, ceph_native_nvmeof, ceph_native_object, ceph_native_observability, ceph_native_observe, ceph_native_osd,
     ceph_native_registry, ceph_native_resources, ceph_native_stretch, ceph_native_units, ceph_native_validate, ceph_native_worker,
@@ -64,11 +65,11 @@ def cleanup_ssh_exit(code, output):
     return ("exit %d: %s" % (code, hint)).encode("ascii")
 
 
-def bootstrap_launcher(supervisor_source, host_source):
+def bootstrap_launcher(supervisor_source, host_source, progress_tag=""):
     """The long host launcher's fixed code, admitting only the bootstrap phase under the bootstrap ceiling."""
     return (ceph_native_worker.launcher(supervisor_source)
             + "f={'__name__':'fixed_ceph_host'};exec(compile(" + repr(host_source) + ",'<fixed-ceph-host>','exec'),f);"
-            "f.update(REMOTE_LIMIT=" + str(BOOTSTRAP_CEILING) + ",PHASE='bootstrap');f['main'](s)")
+            "f.update(REMOTE_LIMIT=" + str(BOOTSTRAP_CEILING) + ",PHASE='bootstrap',PROGRESS_TAG=" + repr(progress_tag) + ");f['main'](s)")
 
 
 def ssh_argv(host, key, known_hosts, source, worker_budget=None, *, worker_ceiling=640, frozen_ceiling=False, ssh_config, host_key_algorithms):
@@ -90,7 +91,7 @@ def shipped_native_sources():
                ceph_native_resources, ceph_native_stretch, ceph_native_nfs, ceph_native_nvmeof, ceph_native_observability,
                ceph_signon_native, ceph_native_units, ceph_native_object, ceph_smb_native,
                ceph_replication_native, ceph_export_dns, ceph_export_native,
-               ceph_native_registry, ceph_native_osd, ceph_native_dashboard, ceph_native_bootstrap, ceph_native_validate,
+               ceph_native_registry, ceph_native_osd, ceph_native_dashboard, ceph_bootstrap_progress, ceph_native_bootstrap, ceph_native_validate,
                ceph_host_device_probe, ceph_host_image_probe, ceph_host_label_probe, ceph_host_route_probe, ceph_pull_broker,
                physical_machine_identity, physical_erase_worker,
                ceph_host_runtime, ceph_admin_credentials_native, ceph_monitoring_logins_native, ceph_native_kept)
@@ -102,11 +103,12 @@ def shipped_native_sources():
 class Transport:
     """No material value appears in arguments, environment, errors or logs."""
 
-    def __init__(self, request, material, run=ceph_native.bounded_command, *, scope=False, smb_secrets=0, policy=None):
+    def __init__(self, request, material, run=ceph_native.bounded_command, *, scope=False, smb_secrets=0, policy=None, bootstrap_progress=None):
         self.request = ceph_native.validate_scope(request, delegated=True) if scope else ceph_native.validate(request)
         ceph_native.require(type(smb_secrets) is int and 0 <= smb_secrets <= 10000, "material")
         self.material = material
         self.run = run
+        self.bootstrap_progress = bootstrap_progress
         self.smb_secrets = smb_secrets
         self.policy = policy
         self.preflighted = False
@@ -133,7 +135,7 @@ class Transport:
         self.ssh_policy()
         self.preflight(ceph_native.read_regular(self.material["knownHosts"], private=True))
 
-    def _call(self, host, source, payload, timeout, worker_budget=None, *, worker_ceiling=640, frozen_ceiling=False, failures=NATIVE_FAILURES):
+    def _call(self, host, source, payload, timeout, worker_budget=None, *, worker_ceiling=640, frozen_ceiling=False, failures=NATIVE_FAILURES, progress_tag=""):
         ceph_native.require(isinstance(self.material, dict), "material")
         package_material = {"packageCA" + str(i) for i in range(len(self.request.get("packages", {}).get("sources", [])))}
         allowed = {"sshKey", "knownHosts", "clusterPrivateKey", "clusterPublicKey", "registryJSON", "gatewayCertificate", "gatewayKey"}
@@ -162,7 +164,12 @@ class Transport:
             private.extend(ceph_native.read_regular(path, private=True) for path in self.material.values())
             payload = ceph_native.canonical(payload)
             ceph_native.require(len(payload) <= ceph_native.MAX_INPUT, "material")
-            code, output = self.run(argv, data=payload, timeout=timeout)
+            options = {}
+            if progress_tag:
+                options["observe"] = ceph_bootstrap_progress.relay(self.bootstrap_progress, progress_tag)
+                # Frames are one per token, outside the existing native result budget.
+                options["limit"] = ceph_native.MAX_OUTPUT + ceph_bootstrap_progress.WIRE_BUDGET
+            code, output = self.run(argv, data=payload, timeout=timeout, **options)
         if code != 0 and worker_payload.get("phase") in ceph_native.PHYSICAL_PHASES:
             raise ceph_native.NativeFailure("transport", "Ceph cleanup SSH", cleanup_ssh_exit(code, output))
         ceph_native.require(code == 0, "transport")
@@ -234,9 +241,11 @@ class Transport:
             payload["authorization"] = authorization
         if phase == "bootstrap":
             # The cluster's one long call: cephadm restarts its manager several times before bootstrap returns.
-            source = bootstrap_launcher(inspect.getsource(ceph_native_worker), inspect.getsource(ceph_host_worker))
+            # The per-call tag separates our frames from SSH diagnostics and startup messages.
+            tag = secrets.token_hex(ceph_bootstrap_progress.TAG_BYTES // 2) if self.bootstrap_progress is not None else ""
+            source = bootstrap_launcher(inspect.getsource(ceph_native_worker), inspect.getsource(ceph_host_worker), tag)
             return self._call(host, source, {"sources": self.native_sources(), "payload": payload, "budget": BOOTSTRAP_BUDGET}, BOOTSTRAP_CALL,
-                              worker_budget=BOOTSTRAP_BUDGET, worker_ceiling=BOOTSTRAP_CEILING)
+                              worker_budget=BOOTSTRAP_BUDGET, worker_ceiling=BOOTSTRAP_CEILING, progress_tag=tag)
         if nvme_long:
             source = (ceph_native_worker.launcher(inspect.getsource(ceph_native_worker))
                       + "f={'__name__':'fixed_ceph_nvmeof'};exec(compile(" + repr(inspect.getsource(ceph_host_worker))

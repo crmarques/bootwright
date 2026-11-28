@@ -35,6 +35,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.canonical_json imp
 MAX_INPUT = 2 * 1024 * 1024
 MAX_OUTPUT = 1024 * 1024
 COMMAND_SESSION = True
+BOOTSTRAP_PROGRESS = None
 ROOT = "/var/lib/bootwright/ceph"
 PACKAGE_QUERY = "%{EPOCHNUM} %{VERSION} %{RELEASE} %{ARCH}"
 ROOT_UID = 0
@@ -523,13 +524,14 @@ def command_environment(environment):
     return native_environment
 
 
-def bounded_command(argv, data=b"", timeout=60, limit=MAX_OUTPUT, environment=None, cancel=None):
+def bounded_command(argv, data=b"", timeout=60, limit=MAX_OUTPUT, environment=None, cancel=None, observe=None):
     """Drain both pipes within a hard byte/time budget; never invoke a shell. A set cancel event stops the command as a timeout."""
     require(argv and os.path.isabs(argv[0]), "executable")
     require(all(isinstance(v, str) and "\x00" not in v for v in argv), "executable")
     native_environment = command_environment(environment)
     try:
-        code, output, stderr = bounded_process.run(argv, data, timeout, limit, environment=native_environment, session=COMMAND_SESSION, cancel=cancel)
+        code, output, stderr = bounded_process.run(argv, data, timeout, limit, environment=native_environment, session=COMMAND_SESSION,
+                                                   cancel=cancel, observe=observe)
     except bounded_process.Failure as failure:
         raise Refusal("native-" + failure.kind) from None
     return code, NativeOutput(output, stderr)
@@ -1404,10 +1406,11 @@ class Worker:
             kept = candidate
         return base + "; specializations " + kept if kept else base
 
-    def command(self, argv, data=b"", timeout=60, json_result=True, recover=None, secrets=()):
+    def command(self, argv, data=b"", timeout=60, json_result=True, recover=None, secrets=(), observe=None):
         if self.command_deadline is not None:
             timeout = max(1, min(timeout, self.command_deadline - self.clock()))
-        code, output = self.run(argv, data=data, timeout=timeout)
+        options = {"observe": observe} if observe is not None else {}
+        code, output = self.run(argv, data=data, timeout=timeout, **options)
         if code != 0 and (recover is None or not recover(code, output)):
             cause = getattr(output, "stderr", b"") or (b"" if configuration_read(argv) else output)
             raise NativeFailure("native-command", self.native_coordinate(), cause, secrets=(data,) + tuple(secrets))

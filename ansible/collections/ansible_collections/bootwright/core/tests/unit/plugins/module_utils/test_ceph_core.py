@@ -638,8 +638,8 @@ def test_private_input_is_opened_without_links_and_not_in_argv(core_request, tmp
                                             "ceph_native_nfs", "ceph_native_nvmeof", "ceph_native_observability",
                                             "ceph_signon_native", "ceph_native_units", "ceph_native_object", "ceph_smb_native", "ceph_replication_native",
                                             "ceph_export_dns", "ceph_export_native",
-                                            "ceph_native_registry", "ceph_native_osd", "ceph_native_dashboard", "ceph_native_bootstrap",
-                                            "ceph_native_validate",
+                                            "ceph_native_registry", "ceph_native_osd", "ceph_native_dashboard", "ceph_bootstrap_progress",
+                                            "ceph_native_bootstrap", "ceph_native_validate",
                                             "physical_machine_identity", "physical_erase_worker"}
         assert 0 < envelope["budget"] <= min(640, timeout - 1)
         return 0, b'{"ok":true,"result":{"changed":false}}'
@@ -2333,19 +2333,30 @@ def test_an_orchestrator_read_while_the_manager_restarts_is_unfinished_not_refus
     assert native.observe()["ready"] is True
 
 
-def test_the_bootstrap_call_runs_alone_under_its_own_longer_budget(core_request, tmp_path):
+@pytest.mark.parametrize("progress", [False, True])
+def test_the_bootstrap_call_runs_alone_under_its_own_longer_budget(core_request, tmp_path, monkeypatch, progress):
     key, known = tmp_path / "key", tmp_path / "known"
     for path, text in ((key, "fixture"), (known, "192.0.2.1 ssh-ed25519 PUBLIC")):
         path.write_text(text)
         path.chmod(0o600)
-    calls = []
+    calls, events = [], []
+    tag = "0123456789abcdef"
+    monkeypatch.setattr(ceph_transport.secrets, "token_hex", lambda size: tag)
 
-    def run(argv, data, timeout):
+    def run(argv, data, timeout, **options):
         calls.append((argv, json.loads(data), timeout))
+        if progress and timeout == ceph_transport.BOOTSTRAP_CALL:
+            assert tag in argv[-1] and options["limit"] > ceph_native.MAX_OUTPUT
+            options["observe"](False, b"native result noise\n")
+            options["observe"](True, b"bootwright-ceph-bootstrap:0123456789abcdef:creating-monitor\n")
+        else:
+            assert not options
         return 0, b'{"ok":true,"result":{"changed":true}}'
 
-    transport = ceph_transport.Transport(core_request, {"sshKey": str(key), "knownHosts": str(known)}, run=run)
+    transport = ceph_transport.Transport(core_request, {"sshKey": str(key), "knownHosts": str(known)}, run=run,
+                                         bootstrap_progress=events.append if progress else None)
     assert transport.call(core_request["hosts"][0], "bootstrap", {"clusterPrivateKey": "private"}) == {"changed": True}
+    assert events == (["creating-monitor"] if progress else [])
     argv, envelope, timeout = calls[0]
     assert timeout == ceph_transport.BOOTSTRAP_CALL and envelope["budget"] == ceph_transport.BOOTSTRAP_BUDGET
     assert argv[-1].endswith(" " + str(ceph_transport.BOOTSTRAP_BUDGET)) and "REMOTE_LIMIT=" + str(ceph_transport.BOOTSTRAP_CEILING) in argv[-1]

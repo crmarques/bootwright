@@ -50,7 +50,7 @@ func (s Service) showRaw(ctx context.Context, name string, selection Selection) 
 	var chosen operationstore.OutputFile
 	err := s.workspace.ReadLogs(ctx, name, func(view View) error {
 		store := s.store(view)
-		if err := session.resolve(ctx, view, store); err != nil {
+		if err := session.resolve(ctx, view, store, false); err != nil {
 			return err
 		}
 		operation, err := store.ReadOperation(ctx, session.operation)

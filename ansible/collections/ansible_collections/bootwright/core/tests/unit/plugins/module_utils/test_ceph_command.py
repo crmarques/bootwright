@@ -132,6 +132,7 @@ def test_actual_shipped_command_works_inside_supervised_remote_group(tmp_path):
                "ceph_native_registry": '"""Fixed fixture."""\n',
                "ceph_native_osd": '"""Fixed fixture."""\n',
                "ceph_native_dashboard": '"""Fixed fixture."""\n',
+               "ceph_bootstrap_progress": '"""Fixed fixture."""\n',
                "ceph_native_bootstrap": '"""Fixed fixture."""\n',
                "ceph_native_validate": '"""Fixed fixture."""\n',
                "ceph_native": inspect.getsource(ceph_native) +

@@ -32,3 +32,24 @@ func TestCephadmLogNoticeNamesTheBootstrapMachineAndDefaultPath(t *testing.T) {
 		t.Fatalf("log = %q, progress = %q", notice, progress)
 	}
 }
+
+func TestCephadmBootstrapProgressMapsOnlyKnownEvents(t *testing.T) {
+	for _, test := range []struct {
+		group, detail, want string
+	}{
+		{"cephadm", "started", "Starting cephadm bootstrap"},
+		{"cephadm", "checking-runtime", "Checking the container runtime"},
+		{"cephadm", "creating-keys", "Creating initial Ceph keys"},
+		{"cephadm", "creating-monitor", "Creating the Ceph monitor"},
+		{"cephadm", "waiting-monitor", "Waiting for the Ceph monitor"},
+		{"cephadm", "waiting-manager", "Waiting for the Ceph manager"},
+		{"cephadm", "restarting-manager", "Waiting for the Ceph manager to restart"},
+		{"cephadm", "bootstrap-complete", "cephadm reported bootstrap complete"},
+		{"cephadm", "unknown", ""},
+		{"other", "started", ""},
+	} {
+		if got, ok := cephadmBootstrapProgress(test.group, test.detail); got != test.want || ok != (test.want != "") {
+			t.Errorf("group %q detail %q = %q, %v", test.group, test.detail, got, ok)
+		}
+	}
+}

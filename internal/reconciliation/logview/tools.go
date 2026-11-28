@@ -49,7 +49,7 @@ func (s *session) releaseToolSnapshots() {
 }
 
 func (f *follower) startTool(event Event) {
-	if event.Event != "group" || event.Resolution != 0 {
+	if event.Event != "tool-log" || event.Resolution != 0 {
 		return
 	}
 	s := f.session

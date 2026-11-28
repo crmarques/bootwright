@@ -99,11 +99,12 @@ type RunRequest struct {
 	// adapter that names one of these reasons before it fails fails the run
 	// with the caller's diagnostic for it, which says what the refusal is about
 	// and what to change; a reason not listed here breaks the protocol.
-	Refusals     map[string]error
-	NativeErrors bool
-	Groups       []string
-	GroupNote    func(group, detail string) (string, bool)
-	GroupLog     func(group, detail string) (string, bool)
+	Refusals          map[string]error
+	NativeErrors      bool
+	Groups            []string
+	GroupNote         func(group, detail string) (string, bool)
+	GroupLog          func(group, detail string) (string, bool)
+	GroupToolProgress func(group, detail string) (string, bool)
 	// Deadline bounds the run: the capability derives it from the waits its
 	// frozen request budgets, and the runner honors it as stated. Zero keeps
 	// the runner's default.
@@ -167,11 +168,12 @@ type Invocation struct {
 	Outputs        []OutputFile
 	// Refusals are the adapter refusals the capability remedies by name, each
 	// with the diagnostic it reports in place of the adapter's failure.
-	Refusals     map[string]error
-	NativeErrors bool
-	Groups       []string
-	GroupNote    func(group, detail string) (string, bool)
-	GroupLog     func(group, detail string) (string, bool)
+	Refusals          map[string]error
+	NativeErrors      bool
+	Groups            []string
+	GroupNote         func(group, detail string) (string, bool)
+	GroupLog          func(group, detail string) (string, bool)
+	GroupToolProgress func(group, detail string) (string, bool)
 	// Deadline is the run's own deadline, derived from the budgets the frozen
 	// request carries; zero keeps the runner's default.
 	Deadline           time.Duration
@@ -230,6 +232,7 @@ func RunFor(execution Execution, invocation Invocation) RunRequest {
 		Groups:            slices.Clone(invocation.Groups),
 		GroupNote:         invocation.GroupNote,
 		GroupLog:          invocation.GroupLog,
+		GroupToolProgress: invocation.GroupToolProgress,
 		Deadline:          invocation.Deadline,
 		Admission:         execution.Admission,
 		ReadOnly:          readOnly,

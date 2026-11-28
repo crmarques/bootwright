@@ -629,7 +629,7 @@ func TestOperationProgressRetainsFullNativeToolLocation(t *testing.T) {
 	progress, clock, out := newTestTerminalProgress(48)
 	ctx := context.Background()
 	progress.report(ctx, progressEvent{Heading: "Progress", Label: "Build agent image", Status: "running"})
-	const location = "openshift-install log on the controller: /var/lib/bootwright-hosted/lab/clusters/demo/.openshift_install.log"
+	const location = "OpenShift installer log on the controller: /var/lib/bootwright-hosted/lab/clusters/demo/.openshift_install.log"
 	progress.toolLog(location)
 	progress.toolLog(location)
 	progress.withPrompt(func() {

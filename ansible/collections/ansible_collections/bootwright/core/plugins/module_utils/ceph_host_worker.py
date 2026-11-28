@@ -9,12 +9,14 @@ payload never changes which launcher or source closure runs.
 
 from __future__ import annotations
 
+import os
 import sys
 import time
 import types
 
 REMOTE_LIMIT = None
 PHASE = "images"
+PROGRESS_TAG = ""
 # The worker's deadline signal comes this long before the supervisor's own deadline, so an interrupted batch stops its
 # pulls and leaves their brokers (the runtime's PULL_CANCEL_SECONDS) and returns its timeout while the worker still runs.
 CANCEL_RESERVE = 40
@@ -37,7 +39,18 @@ def supervised(supervisor, started, budget, load):
     reserve = CANCEL_RESERVE if budget >= PULL_FLOOR else 0
 
     def work():
-        return supervisor["work"](started, budget, loader=load, reserve=reserve)
+        if not PROGRESS_TAG:
+            return supervisor["work"](started, budget, loader=load, reserve=reserve)
+        # Keep a separate descriptor only in the long bootstrap worker. Work
+        # mutes ordinary stdout and stderr before invoking the native command.
+        try:
+            descriptor = os.dup(2)
+        except OSError:
+            return supervisor["work"](started, budget, loader=load, reserve=reserve)
+        try:
+            return supervisor["work"](started, budget, loader=lambda sources: load(sources, descriptor), reserve=reserve)
+        finally:
+            os.close(descriptor)
     return supervisor["supervise"](work, budget=budget, grace=0, started=started)
 
 
@@ -47,8 +60,12 @@ def main(supervisor):
     try:
         budget = supervisor["execution_budget"](sys.argv[1:])
 
-        def load(sources):
-            return restricted(supervisor["load"](sources))
+        def load(sources, progress_fd=None):
+            native = supervisor["load"](sources)
+            if progress_fd is not None:
+                from ansible_collections.bootwright.core.plugins.module_utils import ceph_bootstrap_progress
+                native.BOOTSTRAP_PROGRESS = ceph_bootstrap_progress.source(progress_fd, PROGRESS_TAG)
+            return restricted(native)
         output = supervised(supervisor, started, budget, load)
     except Exception:
         output = {"ok": False, "reason": "native-unknown"}
