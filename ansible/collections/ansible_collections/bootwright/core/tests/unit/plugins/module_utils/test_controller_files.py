@@ -9,7 +9,6 @@ from pathlib import Path
 import shutil
 import socket
 import ssl
-import stat
 import tarfile
 import tempfile
 import time
@@ -23,6 +22,7 @@ import pytest
 from ansible_collections.bootwright.core.plugins.module_utils import (
     controller_files as files,
 )
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.held_listing import HeldListing
 
 EGRESS = {"httpProxy": "", "httpsProxy": "", "noProxy": []}
 DEADLINE = 600
@@ -94,48 +94,15 @@ def refuse_acquisition(reason):
     return mock.patch.object(files, "acquire", side_effect=AssertionError(reason))
 
 
-class HeldListing:
-    """The os module as btrfs lists a held directory: a listing shows what the
-    directory held when its descriptor was opened or last rewound to its start,
-    and the listing itself rewinds, as os.listdir does once it has read."""
-
-    def __init__(self):
-        self.held = {}
-
-    def __getattr__(self, name):
-        return getattr(os, name)
-
-    def remember(self, descriptor):
-        if stat.S_ISDIR(os.fstat(descriptor).st_mode):
-            self.held[descriptor] = sorted(os.listdir(descriptor))
-
-    def open(self, *args, **kwargs):
-        descriptor = os.open(*args, **kwargs)
-        self.remember(descriptor)
-        return descriptor
-
-    def lseek(self, descriptor, offset, whence):
-        position = os.lseek(descriptor, offset, whence)
-        if descriptor in self.held and (offset, whence) == (0, os.SEEK_SET):
-            self.remember(descriptor)
-        return position
-
-    def listdir(self, path="."):
-        if not isinstance(path, int) or path not in self.held:
-            return os.listdir(path)
-        names = self.held[path]
-        self.remember(path)
-        return list(names)
-
-    def close(self, descriptor):
-        self.held.pop(descriptor, None)
-        os.close(descriptor)
+def fixture_temporary_root():
+    # ansible-test preserves the lane's isolated HOME but strips TMPDIR.
+    return os.environ.get("TMPDIR") or os.environ.get("HOME")
 
 
 def stale_listing_directory():
     """A new directory under the temporary root whose filesystem lists a held
     descriptor as it was when opened, or nothing when it lists it as it is."""
-    root = tempfile.mkdtemp(prefix="bootwright-held-listing-")
+    root = os.path.realpath(tempfile.mkdtemp(prefix="bootwright-held-listing-", dir=fixture_temporary_root()))
     descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.mkdir(os.path.join(root, "probe"))
@@ -187,11 +154,9 @@ def archive(members):
 
 class ControllerFilesTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(
-            prefix="bootwright-tool-test-", dir="/tmp"
-        )
+        self.temporary = tempfile.TemporaryDirectory(prefix="bootwright-tool-test-", dir=fixture_temporary_root())
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name).resolve()
         observed = self.root.stat()
         self.location = {
             "path": str(self.root),
@@ -219,7 +184,7 @@ class ControllerFilesTests(unittest.TestCase):
 
     def sink(self):
         """A private scratch file a download streams into."""
-        descriptor, path = tempfile.mkstemp(prefix="bootwright-download-", dir="/tmp")
+        descriptor, path = tempfile.mkstemp(prefix="bootwright-download-", dir=fixture_temporary_root())
         self.addCleanup(os.unlink, path)
         self.addCleanup(os.close, descriptor)
         return descriptor, Path(path)
@@ -291,6 +256,7 @@ class ControllerFilesTests(unittest.TestCase):
         self.assertTrue(result["changed"])
         self.assertEqual((self.root / definition["files"][0]["path"]).read_bytes(), data)
 
+    @pytest.mark.serial
     def test_capacity_publishes_where_a_held_listing_is_stale(self):
         root = stale_listing_directory()
         if root is None:

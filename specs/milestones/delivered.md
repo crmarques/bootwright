@@ -18994,3 +18994,14 @@ probe reached transport because they read the
 [controller's qualified TLS bundle](../controller.md#egress-and-local-effects).
 Both tests supply isolated trust roots. Production keeps its qualified
 system loader with no fallback. The delivering commit records the local gates.
+
+## X793 — Honor the test runner's temporary root
+
+**Item:** B1922 (defect). **Owner:** Controller. **Date:** 2026-11-28.
+**Authority:** explicit request to repair the local and GitHub gates.
+
+Honor the runner's temporary root for the controller toolkit fixtures,
+including the streaming test's large files. Pass canonical fixture paths
+to the unchanged [controller bundle boundary](../controller.md#egress-and-local-effects).
+Mark the real stale-listing test serial because publication arms a timer.
+The delivering commit records the targeted checks.
