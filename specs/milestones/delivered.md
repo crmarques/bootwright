@@ -19025,3 +19025,13 @@ Rewind the held registry after taking its lock so the next
 [media construction](../managed-os.md#automatic-root-disk-discovery)
 admission includes leases published while it waited. The delivering commit
 records the regression and gate results. No lease format changes.
+
+## X796 — Control the paced erase refusal test schedule
+
+**Item:** B1925 (defect). **Owner:** Managed OS. **Date:** 2026-11-28.
+**Authority:** explicit request to repair the local and GitHub gates.
+
+Hold a synthetic peer write in flight until the worker signals stop. The
+[physical erase](../state-reconciliation.md#opt-in-physical-logical-overwrite)
+test then checks the peer stops at its next checkpoint, neither disk flushes,
+and no receipt is written. No production behavior changes.

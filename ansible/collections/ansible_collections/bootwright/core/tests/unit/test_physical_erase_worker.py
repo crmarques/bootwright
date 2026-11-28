@@ -803,21 +803,40 @@ class PacedUsageScanTests(unittest.TestCase):
 
     def test_a_paced_usage_refusal_stops_every_disk_with_no_receipt(self):
         import threading
+        from unittest.mock import patch
 
         request = self.erase.request((32 * worker.CHUNK, 32 * worker.CHUNK))
         disks = self.erase.disks(request)
-        mounted = disks["/dev/d0"]
+        mounted, peer = disks["/dev/d0"], disks["/dev/d1"]
         mounted.busy = lambda: mounted.events.count("write") >= 4
         now, lock = [0.0], threading.Lock()
+        peer_writing = threading.Event()
+        mounted_write, peer_write = mounted.write, peer.write
+        concurrently = worker.concurrently
 
         def clock():
             with lock:
                 now[0] += 0.5
                 return now[0]
 
-        result, atomic = self.erase.run_erase(dict(request, deadlineSeconds=14400), disks, clock=clock)
+        def write_mounted(offset, data):
+            self.assertTrue(peer_writing.wait(timeout=5))
+            return mounted_write(offset, data)
+
+        def synchronize(opened, targets, pace):
+            def write_peer(offset, data):
+                peer_writing.set()
+                self.assertTrue(pace.stop.wait(timeout=5))
+                return peer_write(offset, data)
+
+            mounted.write, peer.write = write_mounted, write_peer
+            return concurrently(opened, targets, pace)
+
+        with patch.object(worker, "concurrently", synchronize):
+            result, atomic = self.erase.run_erase(dict(request, deadlineSeconds=14400), disks, clock=clock)
         self.assertIsInstance(result, worker.Refusal)
         self.assertEqual(str(result), "disk-mounted")
+        self.assertEqual(peer.events.count("write"), 1)
         self.assertTrue(all("flush" not in disk.events and disk.events[-1] == "close" for disk in disks.values()))
         self.assertEqual({call.args[1]["state"] for call in atomic.call_args_list}, {"partial"})
 
