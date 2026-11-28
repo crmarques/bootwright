@@ -327,28 +327,41 @@ def test_a_staging_name_a_concurrent_marker_write_unlinks_after_the_listing_is_s
     assert custody.source_identity(alias, os.geteuid()) in identities
 
 
-def test_a_record_published_after_the_listing_is_protected_when_its_staging_name_vanishes(owned, monkeypatch):
+@pytest.mark.parametrize("publications", (1, 2))
+def test_a_record_published_after_the_listing_is_protected_when_its_staging_name_vanishes(owned, monkeypatch, publications):
     markers, scope = owned
     custody.retain(markers, "initial-mgr-original", scope, material("initial-mgr-original"))
-    staging = pathlib.Path(markers.path, ".ownership-concurrent")
-    staging.write_text("{}")
-    published = pathlib.Path(markers.path, "pool-attempt~published.json")
-    listing = os.listdir
+    staging = [pathlib.Path(markers.path, f".ownership-concurrent-{index}") for index in range(publications)]
+    published = [pathlib.Path(markers.path, f"pool-attempt~published-{index}.json") for index in range(publications)]
+    for stage in staging:
+        stage.write_text("{}")
+    held = HeldListing()
+    listing = held.listdir
     fired = []
 
     def racing(target):
+        if isinstance(target, int) and target not in held.held:
+            held.remember(target)
         names = listing(target)
-        if isinstance(target, int) and ".ownership-concurrent" in names and not fired:
-            os.link(staging, published)
-            staging.unlink()
+        index = len(fired)
+        if isinstance(target, int) and index < publications and staging[index].name in names:
+            os.link(staging[index], published[index])
+            staging[index].unlink()
             fired.append(target)
         return names
 
-    monkeypatch.setattr(custody.os, "listdir", racing)
-    identities = custody.protected_identities(markers.path)
-    assert fired and not staging.exists() and published.exists()
-    info = os.stat(published, follow_symlinks=False)
-    assert (info.st_dev, info.st_ino) in identities
+    monkeypatch.setattr(held, "listdir", racing)
+    monkeypatch.setattr(custody, "os", held)
+    if publications == 2:
+        with pytest.raises(custody.CustodyRefusal, match="^native-tunnel-custody-unproved$"):
+            custody.protected_identities(markers.path)
+    else:
+        identities = custody.protected_identities(markers.path)
+        info = os.stat(published[0], follow_symlinks=False)
+        assert (info.st_dev, info.st_ino) in identities
+    assert len(fired) == publications
+    assert all(not stage.exists() for stage in staging)
+    assert all(record.exists() for record in published)
 
 
 @pytest.mark.parametrize("directory_present", [False, True])

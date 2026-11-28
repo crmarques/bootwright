@@ -368,7 +368,7 @@ def protected_identities(path):
     result.add((root.st_dev, root.st_ino))
     with directory(path) as parent:
         for relisted in (False, True):
-            names = os.listdir(parent)
+            names = listed(parent)
             require(len(names) <= MAX_AREA_ENTRIES)
             found = set()
             vanished = False
@@ -381,14 +381,17 @@ def protected_identities(path):
                 found.add((info.st_dev, info.st_ino))
             # A concurrent marker write unlinks its staging name after linking the record it publishes, and
             # that record may have been linked after this listing, so one fresh listing lists it by its name.
-            if not vanished or relisted:
+            if not vanished:
                 break
+            if relisted:
+                raise CustodyRefusal("native-tunnel-custody-unproved")
         result |= found
         if exists(parent, "transport"):
             child = os.open("transport", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
             try:
-                require(set(os.listdir(child)) <= SLOTS["transport-original"])
-                for name in os.listdir(child):
+                names = listed(child)
+                require(set(names) <= SLOTS["transport-original"])
+                for name in names:
                     info = os.stat(name, dir_fd=child, follow_symlinks=False)
                     result.add((info.st_dev, info.st_ino))
             finally:

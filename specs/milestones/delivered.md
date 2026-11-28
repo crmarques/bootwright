@@ -19005,3 +19005,13 @@ including the streaming test's large files. Pass canonical fixture paths
 to the unchanged [controller bundle boundary](../controller.md#egress-and-local-effects).
 Mark the real stale-listing test serial because publication arms a timer.
 The delivering commit records the targeted checks.
+
+## X794 — Refresh the Ceph custody identity proof
+
+**Item:** B1923 (safety). **Owner:** Storage. **Date:** 2026-11-28.
+**Authority:** explicit request to repair the local and GitHub gates.
+
+Rewind the held directory before collecting protected identities, and refuse
+if the bounded retry still cannot prove a stable view of
+[native-side retention](../secrets.md#native-side-retention). The delivering
+commit records the regression and gate results. No custody format changes.
