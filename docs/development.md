@@ -275,6 +275,39 @@ operator-run harnesses below and the journeys in the
 
 ## Test harnesses
 
+### Fix packs for an interrupted operation
+
+Start a development fix pack from the revision that registered the operation.
+Backport the correction to that revision and carry it forward to the current
+development line. A patch can continue the frozen operation when it preserves
+the stored records, execution contracts and runtime closure. Review the
+meaning of any changed request, evidence or host marker alongside the
+digests. See [continuation and removal](../specs/state-reconciliation.md#dependency-safety-during-recovery).
+
+Use a separate baseline checkout and candidate checkout on Linux amd64.
+Prepare each with `make wheels`, then run the qualification from the candidate:
+
+```sh
+BOOTWRIGHT_FIX_PACK_BASE=/path/to/baseline ./scripts/go test ./cmd/bootwright -run '^TestFixPackContinuation$' -count=1
+```
+
+The test adds a test-only harness to the baseline with a Go overlay and builds
+it separately. The baseline and candidate run the same CLI commands through
+their respective composition roots, sharing a temporary context store and a
+simulated artifact-server host. The test covers retry after failure,
+observation after abrupt process exit, partial destroy, first destroy of an
+older deployment, and refusal over foreign ownership. Reproduce a
+capability-specific failure with its own adapter fixture as part of qualifying
+that fix.
+
+Install the qualified fix pack. Inspect the affected context with
+`bootwright status` and preview the original verb and scope with
+`--dry-run` before repeating it. The operation keeps its registering build's
+identity while new attempts record the executing build.
+
+Production cutover and the supported patch-release promise are tracked in
+[B1927](../specs/milestones/backlog.md#b1927).
+
 ### Shell completion
 
 Completion tests require `bash` on the test runner's `PATH`, or

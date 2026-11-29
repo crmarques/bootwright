@@ -19035,3 +19035,13 @@ Hold a synthetic peer write in flight until the worker signals stop. The
 [physical erase](../state-reconciliation.md#opt-in-physical-logical-overwrite)
 test then checks the peer stops at its next checkpoint, neither disk flushes,
 and no receipt is written. No production behavior changes.
+
+## X797 — Qualify continuation across development builds
+
+**Item:** B1926 (enabling). **Owner:** Reconciliation. **Date:** 2026-11-29.
+**Authority:** explicit request to implement the apply and destroy fix-pack proposal.
+
+Qualify a candidate CLI against state written by a separately built baseline
+using the [fix-pack harness](../../docs/development.md#fix-packs-for-an-interrupted-operation).
+The check uses the artifact-server capability with synthetic host effects.
+[B1927](backlog.md#b1927) holds production cutover and release qualification.

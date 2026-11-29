@@ -342,6 +342,28 @@ Alias cell.
 | [B1838](#b1838) | new, 2026-11-25 (D287) | product | Storage | A `CephSignOn` names the claim path its users' dashboard roles come from | cephadm loses a `roles_path` set on a fresh single sign-on database when a manager restarts |
 | [B1839](#b1839) | new, 2026-11-25 (X739) | product | Storage | A completed object gateway rotates its LDAP bind password, its directory's CA bundle or its STS key in place | The leaves are effect material the gateway block placed; revive when an owner asks for in-place rotation |
 | [B1869](#b1869) | new, 2026-11-25 (X759 review) | product | Reconciliation | A trimmed context whose input drops what its staged destroy took back settles on the new input | It is the first reconciliation of changed desired state, which the owner asked to prepare for but not build now; the restore refuses `apply.restore-empty` and names the whole destroy |
+| [B1927](#b1927) | X797 fix-pack audit | enabling | Release engineering and Reconciliation | Establish the first production state baseline and qualify forward patch continuation | Requires the owner's production-readiness decision |
+
+### B1927
+
+Before the first production run, retire development-only compatibility and
+establish a distinct store baseline. Retain its release artifact, runtime lock,
+execution manifests and synthetic fixtures. The first production run starts
+with a fresh store once the operator has retired any prior development effects
+using their supported lifecycle. Define the supported upgrade sources for each
+release line and qualify a patch against all of them, including skipped
+patches. A supported patch reads existing frozen operations and their evidence,
+preserves the public CLI contract, resumes interrupted applies and removals, and
+removes deployments created by the earlier releases when expressly requested.
+Use capability-specific handling when saved evidence changes and a separately
+authorized repair when an existing effect needs correction.
+
+**Requires:** production-readiness authorization under the
+[development policy](../project.md#design-priorities-and-non-goals).
+**Definition:** needs definition of the production baseline and support window.
+**Exit evidence:** a clean production baseline and passing prior-release to
+candidate tests using the [fix-pack harness](../../docs/development.md#fix-packs-for-an-interrupted-operation)
+and affected capability fixtures.
 
 ### B82
 
