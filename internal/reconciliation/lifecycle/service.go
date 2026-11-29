@@ -7,6 +7,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -31,6 +32,7 @@ type ExecutionContract struct {
 }
 
 type Options struct {
+	ProveUpdateScalar func(context.Context, desiredstate.SourceFile, desiredstate.SourceFile, int, []string, string, string) bool
 	DriveMachine      func(context.Context, Execution, BlockEvidence, bool) error
 	PasswordMatches   func([]byte, []byte) bool
 	Contracts         func(reconciliation.Block) (ExecutionContract, bool)

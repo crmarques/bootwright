@@ -453,6 +453,7 @@ func wireLifecycle(deps lifecycleDependencies, controller controllerDependencies
 		capabilities = deps.Capabilities
 	}
 	options := lifecycleOptions(deps, clock, runner)
+	options.ProveUpdateScalar = compiler.ProvePlainScalarReplacement
 	options.Preparations = append(discoveryPreparations(capabilities), enrollmentPreparations(capabilities)...)
 	options.ApplyAdmission = fipsApplyAdmission(controller.Host, libvirtCapacityAdmission(deps.Capacity))
 	options.ListenerAdmission = firewallApplyAdmission(controller.Firewall)

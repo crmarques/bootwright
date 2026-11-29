@@ -19125,3 +19125,14 @@ apply-invocation receipt slice of the
 shows admitted apply calls, their outcomes and their operation and attempt
 attribution. The delivering commit records the verification gates and the
 older-build boundary.
+
+## X804 — Prove a Network description edit during inspection
+
+**Item:** B1937 (product). **Owners:** Desired State, Reconciliation and CLI.
+**Date:** 2026-11-29. **Authority:** explicit request to implement the
+read-only source proof from the
+[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md).
+
+The [policy inspector](../state-reconciliation.md#inspecting-the-field-update-policy)
+proves a single inline plain description replacement against a completed
+apply's frozen YAML. The delivering commit records the verification gates.

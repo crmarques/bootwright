@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/desiredstate/yamlstream"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -142,5 +146,67 @@ func TestUpdatePolicyReportsChangedPlanAndBuildAlongsideTheFieldDelta(t *testing
 	}
 	if len(policy.Changes) != 4 || policy.Changes[0].Action != "remove" || policy.Changes[1].Action != "add" {
 		t.Fatalf("changes = %+v", policy.Changes)
+	}
+}
+
+func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
+	t.Parallel()
+	const environment = "apiVersion: bootwright.io/v1alpha1\nkind: Environment\nmetadata: {name: lab}\nspec:\n  controller: {machineRef: controller}\n  domains: {base: example.test}\n"
+	const controller = "\n---\napiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata: {name: controller}\nspec:\n  os: {provided: {}}\n  access: {local: {}}\n"
+	const network = "apiVersion: bootwright.io/v1alpha1\nkind: Network\nmetadata: {name: lab-network}\nspec:\n  provided: true\n"
+	const before = "\n---\n" + network + "  description: Old private text  # keep comment\n"
+	const after = "\n---\n" + network + "  description: New private text  # keep comment\n"
+	for _, test := range []struct {
+		name, baseline, candidate string
+		changeSources             func(*desiredstate.Sources)
+		proved                    bool
+	}{
+		{name: "description", baseline: before, candidate: after, proved: true},
+		{name: "comment", baseline: before, candidate: after + "# extra\n"},
+		{name: "other field", baseline: before, candidate: after + "  mtu: 9000\n"},
+		{name: "added", baseline: "\n---\n" + network, candidate: after},
+		{name: "cleared", baseline: before, candidate: "\n---\n" + network},
+		{name: "quoted", baseline: before, candidate: strings.Replace(after, "New private text", "'New private text'", 1)},
+		{name: "folded", baseline: before, candidate: strings.Replace(after, "New private text", ">-\n    New private text", 1)},
+		{name: "moved", baseline: before, candidate: after, changeSources: func(s *desiredstate.Sources) {
+			s.Files[0] = desiredstate.NewSourceFile("/synthetic/moved.yaml", s.Files[0].Bytes())
+		}},
+		{name: "marker", baseline: before, candidate: after, changeSources: func(s *desiredstate.Sources) {
+			s.Markers = []desiredstate.SourceFile{desiredstate.NewSourceFile("/synthetic/.keep", nil)}
+		}},
+		{name: "another object", baseline: before + strings.ReplaceAll(before, "lab-network", "second-network"),
+			candidate: after + strings.ReplaceAll(after, "lab-network", "second-network")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newDiffHarness(t, "alpha")
+			compiler := compilation.NewCompiler(yamlstream.Parser{}, nil)
+			f.service.compiler = compiler
+			f.service.options.ProveUpdateScalar = compiler.ProvePlainScalarReplacement
+			f.workspace.inputs = diffSources(environment + controller + test.baseline)
+			if _, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
+				t.Fatalf("apply fixture: %v, diagnostics: %+v", err, diagnostics.Of(err))
+			}
+			candidate := diffSources(environment + controller + test.candidate)
+			if test.changeSources != nil {
+				test.changeSources(&candidate)
+			}
+			f.update("rev-55555555555555555555555555555555", candidate)
+			host, binder := &countingHost{HostIdentity: f.service.host}, &countingBinder{SecretBinder: f.service.binder}
+			f.service.host, f.service.binder = host, binder
+			writes := countWrites(f.harness)
+			result, err := f.service.Diff(t.Context(), DiffRequest{ContextName: "lab", UpdatePolicy: true})
+			if err != nil {
+				t.Fatalf("diff: %v, diagnostics: %+v", err, diagnostics.Of(err))
+			}
+			policy := result.UpdatePolicy
+			if policy.Verdict != "blocked" || !slices.Contains(policy.Reasons, "execution-disabled") ||
+				policy.DescriptionSourceProved != test.proved || slices.Contains(policy.Reasons, "source-change-unproved") == test.proved {
+				t.Fatalf("update policy = %+v, want proof %v", policy, test.proved)
+			}
+			assertNothingWritten(t, f.harness, writes)
+			if host.asked != 0 || binder.reopened != 0 {
+				t.Fatalf("inspection accessed a host or binding: %d, %d", host.asked, binder.reopened)
+			}
+		})
 	}
 }

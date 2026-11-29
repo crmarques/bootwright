@@ -2778,12 +2778,16 @@ objects stay out of this result. The classifier detects changed source bytes,
 paths and acquisition markers beyond the compiled catalog. A comparison that
 reaches its reporting limit includes a reason and stays blocked.
 
-A rule match identifies a field operation for inspection. The first rule
-recognizes replacing a present `Network.spec.description`. The policy
-reports a blocked verdict for changed input, with reasons for unsupported
-changes, scope, missing evidence or an unavailable baseline. The command
-returns success when it renders that verdict. It reserves nothing, writes no
-record and dispatches no adapter.
+The result sets `descriptionSourceProved` for one replacement of a present
+`Network.spec.description` in both catalogs, given a completed ordinary
+apply, matching build contracts and an identical plan. Paths, markers and
+skipped-secret paths match. The single changed file differs only in the
+bytes of one inline plain YAML string. An extra edit, unsupported syntax
+or missing provenance reports `source-change-unproved`.
+
+The command renders a blocked verdict for changed input and exits
+successfully. It reads only. `TestDescriptionSourceProofThroughCLI`
+checks proof, refusal and stored state.
 
 ### Reading the real side live
 

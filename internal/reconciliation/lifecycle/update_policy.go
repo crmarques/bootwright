@@ -3,9 +3,9 @@ package lifecycle
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -13,6 +13,7 @@ import (
 )
 
 const maxUpdateChanges = 256
+const descriptionRule = "network.description"
 
 type UpdateChange struct {
 	Side   string
@@ -31,16 +32,17 @@ type UpdateRule struct {
 }
 
 type UpdatePolicy struct {
-	Selected, Baseline string
-	Verdict            string
-	Rules              []UpdateRule
-	Changes            []UpdateChange
-	Reasons            []string
+	Selected, Baseline      string
+	Verdict                 string
+	Rules                   []UpdateRule
+	Changes                 []UpdateChange
+	Reasons                 []string
+	DescriptionSourceProved bool
 }
 
 func updateRules() []UpdateRule {
 	return []UpdateRule{{
-		ID: "network.description", Revision: 1, Kind: api.Network,
+		ID: descriptionRule, Revision: 1, Kind: api.Network,
 		Path: []string{"spec", "description"}, Action: "replace", Scope: "completed-apply",
 	}}
 }
@@ -61,7 +63,7 @@ func (s Service) classifyUpdate(ctx context.Context, selected, frozen desiredsta
 	}
 	policy.Reasons = append(policy.Reasons, "execution-disabled")
 	if read.operation.ID != read.owning.ID || read.operation.State != reconciliation.OperationDone ||
-		read.operation.Predecessor != "" || read.plan.Preparation != nil || len(unfinishedBlocks(read.plan, read.states)) != 0 {
+		read.operation.Predecessor != "" || read.operation.Restores != "" || read.operation.LogFault || read.plan.Preparation != nil || len(unfinishedBlocks(read.plan, read.states)) != 0 {
 		policy.Reasons = append(policy.Reasons, "lifecycle-unsupported")
 	}
 	if read.planState() != diffSame || !sameUpdatePlan(read.owningPlan, read.fresh) {
@@ -78,11 +80,16 @@ func (s Service) classifyUpdate(ctx context.Context, selected, frozen desiredsta
 	if slices.ContainsFunc(policy.Changes, func(change UpdateChange) bool { return change.Rule == "" }) {
 		policy.Reasons = append(policy.Reasons, "unsupported-change")
 	}
-	if !singleUpdate(policy.Changes) {
+	single := singleUpdate(policy.Changes)
+	if !single {
 		policy.Reasons = append(policy.Reasons, "scope-unsupported")
 	}
-	if ctx.Err() == nil && !sameUpdateSources(frozen, selected) {
-		policy.Reasons = append(policy.Reasons, "source-change-unproved")
+	if ctx.Err() == nil {
+		policy.DescriptionSourceProved = single && len(policy.Reasons) == 1 &&
+			s.proveUpdateSources(ctx, frozen, selected, read, policy.Changes[0])
+		if !policy.DescriptionSourceProved {
+			policy.Reasons = append(policy.Reasons, "source-change-unproved")
+		}
 	}
 	return policy
 }
@@ -94,20 +101,66 @@ func singleUpdate(changes []UpdateChange) bool {
 		slices.Equal(changes[0].Path, changes[1].Path)
 }
 
-func sameUpdateSources(left, right desiredstate.Sources) bool {
-	equalFiles := func(a, b []desiredstate.SourceFile) bool {
-		sorted := func(files []desiredstate.SourceFile) []desiredstate.SourceFile {
-			files = slices.Clone(files)
-			slices.SortFunc(files, func(x, y desiredstate.SourceFile) int { return strings.Compare(x.Path(), y.Path()) })
-			return files
-		}
-		return slices.EqualFunc(sorted(relativeFiles(left, a)), sorted(relativeFiles(right, b)),
-			func(x, y desiredstate.SourceFile) bool {
-				return x.Path() == y.Path() && bytes.Equal(x.Bytes(), y.Bytes())
-			})
+func (s Service) proveUpdateSources(ctx context.Context, before, after desiredstate.Sources, read diffRead, change UpdateChange) bool {
+	if change.Rule != descriptionRule || s.options.ProveUpdateScalar == nil || read.applied.state == nil || read.desired.state == nil ||
+		!slices.Equal(rootRelativeNames(before), rootRelativeNames(after)) {
+		return false
 	}
-	return equalFiles(left.Files, right.Files) && equalFiles(left.Markers, right.Markers) &&
-		slices.Equal(rootRelativeNames(left), rootRelativeNames(right))
+	_, _, count := changedUpdateFiles(before, after, before.Markers, after.Markers)
+	if count != 0 {
+		return false
+	}
+	left, right, count := changedUpdateFiles(before, after, before.Files, after.Files)
+	if count != 1 {
+		return false
+	}
+	old, _ := read.applied.authored.Find(change.Kind, change.Object)
+	next, _ := read.desired.authored.Find(change.Kind, change.Object)
+	oldOrigin, oldFound := read.applied.state.Origin(old.Identity())
+	nextOrigin, nextFound := read.desired.state.Origin(next.Identity())
+	if !oldFound || !nextFound || oldOrigin.Path != left.Path() || nextOrigin.Path != right.Path() ||
+		oldOrigin.Document < 1 || oldOrigin.Document != nextOrigin.Document {
+		return false
+	}
+	return s.options.ProveUpdateScalar(ctx, left, right, oldOrigin.Document, change.Path,
+		old.Spec().Get("description").Text(), next.Spec().Get("description").Text())
+}
+
+func changedUpdateFiles(before, after desiredstate.Sources, left, right []desiredstate.SourceFile) (old, next desiredstate.SourceFile, count int) {
+	const unproved = -1
+	a, b := logicalUpdateFiles(before.Roots, left), logicalUpdateFiles(after.Roots, right)
+	if a == nil || b == nil || len(a) != len(b) {
+		return old, next, unproved
+	}
+	for name, previous := range a {
+		file, ok := b[name]
+		if !ok {
+			return old, next, unproved
+		}
+		if !bytes.Equal(previous.Bytes(), file.Bytes()) {
+			old, next = previous, file
+			count++
+		}
+	}
+	return old, next, count
+}
+
+func logicalUpdateFiles(roots []string, files []desiredstate.SourceFile) map[string]desiredstate.SourceFile {
+	if len(roots) != 1 {
+		return nil
+	}
+	result := make(map[string]desiredstate.SourceFile, len(files))
+	for _, file := range files {
+		name, err := filepath.Rel(roots[0], file.Path())
+		if err != nil || name == "." || !filepath.IsLocal(name) {
+			return nil
+		}
+		if _, exists := result[name]; exists {
+			return nil
+		}
+		result[name] = file
+	}
+	return result
 }
 
 func rootRelativeNames(sources desiredstate.Sources) []string {

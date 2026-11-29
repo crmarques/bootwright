@@ -227,7 +227,7 @@ func diffUpdatePolicy() *lifecycle.DiffResult {
 	path := []string{"spec", "description"}
 	return &lifecycle.DiffResult{Context: lifecycle.ContextIdentity{Name: "lab"}, UpdatePolicy: &lifecycle.UpdatePolicy{
 		Selected: diffSelectedRevision, Baseline: diffAppliedRevision, Verdict: "blocked",
-		Reasons: []string{"execution-disabled", "source-change-unproved"},
+		Reasons: []string{"execution-disabled"}, DescriptionSourceProved: true,
 		Rules: []lifecycle.UpdateRule{{ID: "network.description", Revision: 1, Kind: api.Network,
 			Path: path, Action: "replace", Scope: "completed-apply"}},
 		Changes: []lifecycle.UpdateChange{

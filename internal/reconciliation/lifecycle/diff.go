@@ -66,13 +66,14 @@ type diffRead struct {
 type diffSide struct {
 	authored, effective api.Catalog
 	paths               map[string]string
+	state               *compilation.State
 }
 
 func sideOf(state *compilation.State, sources desiredstate.Sources) diffSide {
 	if state == nil {
 		return diffSide{}
 	}
-	side := diffSide{authored: state.Authored(), effective: state.Effective(), paths: map[string]string{}}
+	side := diffSide{authored: state.Authored(), effective: state.Effective(), paths: map[string]string{}, state: state}
 	for _, object := range side.authored.Objects() {
 		if origin, found := state.Origin(object.Identity()); found && origin.Path != "" {
 			side.paths[object.Identity()] = relativePath(sources.Roots, origin.Path)

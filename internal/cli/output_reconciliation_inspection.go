@@ -11,13 +11,14 @@ import (
 )
 
 type updatePolicyResult struct {
-	Context  string               `json:"context"`
-	Selected string               `json:"selectedRevision"`
-	Baseline string               `json:"baselineRevision"`
-	Verdict  string               `json:"verdict"`
-	Rules    []updatePolicyRule   `json:"rules"`
-	Changes  []updatePolicyChange `json:"changes"`
-	Reasons  []string             `json:"reasons"`
+	Context                 string               `json:"context"`
+	Selected                string               `json:"selectedRevision"`
+	Baseline                string               `json:"baselineRevision"`
+	Verdict                 string               `json:"verdict"`
+	Rules                   []updatePolicyRule   `json:"rules"`
+	Changes                 []updatePolicyChange `json:"changes"`
+	Reasons                 []string             `json:"reasons"`
+	DescriptionSourceProved bool                 `json:"descriptionSourceProved,omitempty"`
 }
 
 func (updatePolicyResult) documentedResult() {}
@@ -44,7 +45,7 @@ type updatePolicyChange struct {
 func writeUpdatePolicy(out io.Writer, name string, policy *lifecycle.UpdatePolicy, structured bool) error {
 	result := updatePolicyResult{
 		Context: name, Selected: policy.Selected, Baseline: policy.Baseline, Verdict: policy.Verdict, Reasons: policy.Reasons,
-		Rules: []updatePolicyRule{}, Changes: []updatePolicyChange{},
+		Rules: []updatePolicyRule{}, Changes: []updatePolicyChange{}, DescriptionSourceProved: policy.DescriptionSourceProved,
 	}
 	for _, rule := range policy.Rules {
 		result.Rules = append(result.Rules, updatePolicyRule{
@@ -66,6 +67,9 @@ func writeUpdatePolicy(out io.Writer, name string, policy *lifecycle.UpdatePolic
 	text.headline("OK", "Update policy for "+name)
 	text.fields(field{Label: "Selected revision", Value: displayValue(result.Selected)},
 		field{Label: "Baseline revision", Value: displayValue(result.Baseline)}, field{Label: "Verdict", Value: result.Verdict})
+	if result.DescriptionSourceProved {
+		text.lines([]string{"The source comparison proved exactly one Network description replacement."})
+	}
 	for _, reason := range result.Reasons {
 		text.lines([]string{updatePolicyReason(reason)})
 	}
@@ -103,7 +107,7 @@ func updatePolicyReason(reason string) string {
 	case "scope-unsupported":
 		return "The proposal exceeds the rule's single-field scope."
 	case "source-change-unproved":
-		return "The source bytes, paths or acquisition markers changed. Inspect the full input with diff."
+		return "Could not prove one inline plain description replacement. Check scalar syntax, other edits, paths and acquisition markers."
 	default:
 		return reason
 	}

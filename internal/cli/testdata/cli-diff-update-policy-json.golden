@@ -47,9 +47,9 @@
       }
     ],
     "reasons": [
-      "execution-disabled",
-      "source-change-unproved"
-    ]
+      "execution-disabled"
+    ],
+    "descriptionSourceProved": true
   },
   "diagnostics": [],
   "logs": []
