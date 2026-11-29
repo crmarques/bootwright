@@ -60,6 +60,7 @@ type diffRead struct {
 	carriers      map[string][]string
 	outdated      []OutdatedClient
 	warnings      []diagnostics.Diagnostic
+	update        *UpdatePolicy
 }
 
 type diffSide struct {
@@ -106,10 +107,11 @@ func (s Service) Diff(ctx context.Context, request DiffRequest) (*DiffResult, er
 		return nil, err
 	}
 	var read diffRead
+	observe := request.Observe && !request.UpdatePolicy
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
-		value, err := s.readDiff(ctx, view, request.Observe)
+		value, err := s.readDiff(ctx, view, observe, request.UpdatePolicy)
 		read = value
-		if err == nil && request.Observe && read.owning.ID != "" {
+		if err == nil && observe && read.owning.ID != "" {
 			chain, why := appliedLineage(ctx, s.store(view), read.owning)
 			if why != nil {
 				return why
@@ -121,7 +123,10 @@ func (s Service) Diff(ctx context.Context, request DiffRequest) (*DiffResult, er
 	if err != nil {
 		return nil, err
 	}
-	if request.Observe {
+	if request.UpdatePolicy {
+		return &DiffResult{Context: read.context, UpdatePolicy: read.update}, nil
+	}
+	if observe {
 		if err := s.observeDiff(ctx, name, &read); err != nil {
 			return nil, err
 		}
@@ -129,7 +134,7 @@ func (s Service) Diff(ctx context.Context, request DiffRequest) (*DiffResult, er
 	return read.result(), nil
 }
 
-func (s Service) readDiff(ctx context.Context, view View, observed bool) (diffRead, error) {
+func (s Service) readDiff(ctx context.Context, view View, observed, updatePolicy bool) (diffRead, error) {
 	var store recordReader = s.store(view)
 	read := diffRead{context: view.Identity()}
 	index, err := store.Index(ctx)
@@ -165,11 +170,18 @@ func (s Service) readDiff(ctx context.Context, view View, observed bool) (diffRe
 	read.realized = carriedRealizations(read.realized, read.carriers)
 	read.fresh, read.planReason = s.freshPlan(ctx, view, desired)
 	read.delta = reconciliation.Compare(read.owningPlan, read.fresh)
-	read.rebuilt = s.rebuiltBlocks(ctx, view, read.owning, read.owningPlan, frozen)
 	if err := ctx.Err(); err != nil {
 		return diffRead{}, err
 	}
 	read.input = inputState(view, read.operation, read.owning)
+	if updatePolicy {
+		read.update = s.classifyUpdate(ctx, selected, frozen, read)
+		return read, ctx.Err()
+	}
+	read.rebuilt = s.rebuiltBlocks(ctx, view, read.owning, read.owningPlan, frozen)
+	if err := ctx.Err(); err != nil {
+		return diffRead{}, err
+	}
 	if read.input == diffChanged && read.operation.ID == read.owning.ID {
 		added, err := s.decider(nil).addition(ctx, view, store, read.owning, read.owningPlan, read.owningStates, observed)
 		if err != nil && !isRefusal(err) {

@@ -747,6 +747,7 @@ The operation store's stops (`internal/reconciliation/operationstore`).
 | `operations.plan-other-build` | operation | none | build | - | registering-build | the frozen plan of an operation is not one this build could have produced | destroy the context with the build that registered the operation |
 | `operations.retention-full` | operation | none | bound | - | other-verb | the context has retained the most operations it keeps, or its operation area cannot hold a new one, so none was registered | take back what the context owns with destroy, or delete the context and create it again |
 | `operations.area-reserved` | operation | none | bound | - | other-verb | the operation area keeps its remaining room for the removal of the apply, so it cannot hold another attempt | take back what the context owns with destroy, or delete the context and create it again |
+| `operations.history-moved` | operation | none | concurrency | - | wait | the operation index or block cursor changed during a history read | retry after the active operation pauses or completes |
 
 ## Context lock stops
 

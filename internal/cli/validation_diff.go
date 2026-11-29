@@ -4,6 +4,18 @@ import "github.com/spf13/cobra"
 
 func validateDiffFlags(command *cobra.Command) string {
 	flags := command.Flags()
+	if boolValue(flags, "update-policy") {
+		switch {
+		case boolValue(flags, "observe"):
+			return "--update-policy conflicts with --observe"
+		case boolValue(flags, "exit-code"):
+			return "--update-policy conflicts with --exit-code"
+		case stringValue(flags, "output-dir") != "":
+			return "--update-policy conflicts with --output-dir"
+		case stringValue(flags, "tool") != "":
+			return "--update-policy conflicts with --tool"
+		}
+	}
 	if stringValue(flags, "tool") == "" {
 		return ""
 	}
@@ -12,6 +24,13 @@ func validateDiffFlags(command *cobra.Command) string {
 		return "--tool conflicts with --output-dir"
 	case selectedStructured(command):
 		return "--tool requires --output text"
+	}
+	return ""
+}
+
+func validateStatusFlags(command *cobra.Command) string {
+	if boolValue(command.Flags(), "history") && boolValue(command.Flags(), "paths") {
+		return "--history conflicts with --paths"
 	}
 	return ""
 }

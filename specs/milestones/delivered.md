@@ -19074,3 +19074,17 @@ assesses field admission, history and progressive enablement against the
 post-X798 tree. The [deferred scenarios](../deferred/reconciliation-scenarios.md#direction-for-scenarios-that-change-a-realized-object)
 route future field updates to this plan. Each proposed product slice still
 requires an owner decision.
+
+## X800 — Read-only reconciliation policy and history
+
+**Items:** B1932, B1933 (product). **Owners:** Reconciliation, Workspace and CLI.
+**Date:** 2026-11-29. **Authority:** explicit request to proceed with the
+[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md).
+
+The [policy inspector](../state-reconciliation.md#inspecting-the-field-update-policy)
+classifies authored and effective changes, identifies the first preview rule,
+and keeps the whole changed proposal blocked. The
+[history reader](../state-reconciliation.md#reading-operation-history)
+projects the selected revision and linked operations, attempts and resolutions
+from existing records. The delivering commit records verification. Desired
+selection and invocation receipts remain a separate publication slice.

@@ -1,0 +1,11 @@
+  ✓ Update policy for lab
+    Selected revision  rev-8c41d07e
+    Baseline revision  rev-1b7e55a0
+    Verdict            blocked
+    Field update execution is disabled in this build.
+    The source bytes, paths or acquisition markers changed. Inspect the full input with diff.
+    authored replace Network/cluster spec.description (network.description)
+    effective replace Network/cluster spec.description (network.description)
+
+  Rules available for inspection
+    network.description v1: replace Network.spec.description over completed-apply (read only)

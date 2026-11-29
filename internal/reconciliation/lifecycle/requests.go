@@ -27,12 +27,14 @@ type PlanRequest struct {
 type StatusRequest struct {
 	ContextName string
 	// Paths asks status to also name where the context keeps its content.
-	Paths bool
+	Paths   bool
+	History bool
 }
 
 type DiffRequest struct {
-	ContextName string
-	Observe     bool
+	ContextName  string
+	Observe      bool
+	UpdatePolicy bool
 }
 
 type DiffResult struct {
@@ -48,6 +50,7 @@ type DiffResult struct {
 	Markers         DiffMarkers
 	OutdatedClients []OutdatedClient
 	Warnings        []diagnostics.Diagnostic
+	UpdatePolicy    *UpdatePolicy
 }
 
 type DiffMarkers struct {
@@ -464,6 +467,7 @@ type ContextPath struct {
 
 type StatusResult struct {
 	Context         ContextIdentity
+	History         *History
 	SetupChecks     []SetupCheck
 	Desired         DesiredSummary
 	Clusters        []ClusterSummary

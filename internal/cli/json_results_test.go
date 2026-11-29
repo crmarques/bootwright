@@ -54,6 +54,8 @@ var cliResults = []reflect.Type{
 	reflect.TypeFor[renderPresentation](),
 	reflect.TypeFor[statusResult](),
 	reflect.TypeFor[diffResult](),
+	reflect.TypeFor[historyResult](),
+	reflect.TypeFor[updatePolicyResult](),
 	reflect.TypeFor[secretCheckResult](),
 	reflect.TypeFor[secretListResult](),
 	reflect.TypeFor[encryptionStatusResult](),

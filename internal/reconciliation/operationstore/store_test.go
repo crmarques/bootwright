@@ -627,6 +627,10 @@ func TestAStartInterruptedBetweenItsWritesIsAdoptedByTheNext(t *testing.T) {
 			}
 
 			next := New(area, area.logs, fixedClock())
+			history, err := next.AttemptHistory(ctx, operation.ID, "alpha")
+			if err != nil || len(history.Attempts) != want || history.Attempts[want-1].Phase != "start-uncommitted" {
+				t.Fatalf("history of the interrupted start = %+v (%v)", history, err)
+			}
 			started, err := next.StartAttempt(ctx, operation.ID, "alpha", testBuild)
 			if err != nil || started != want {
 				t.Fatalf("the start after the interruption = %d (%v), want %d", started, err, want)
@@ -1236,6 +1240,11 @@ func TestLastResolutionReadsTheRecordThatSettledTheBlock(t *testing.T) {
 	running, found, err := store.LastResolution(ctx, operation.ID, "alpha", 1)
 	if err != nil || !found || running.Resolution != 3 || running.Phase != "running" || running.Outcome != "" || string(running.Evidence) != "null" {
 		t.Fatalf("a running resolution read back as %+v, %t (%v)", running, found, err)
+	}
+	history, err := store.AttemptHistory(ctx, operation.ID, "alpha")
+	if err != nil || len(history.Attempts) != 4 || history.Attempts[0].Resolution != 0 ||
+		history.Attempts[1].Resolution != 1 || history.Attempts[2].Resolution != 2 || history.Attempts[3].Resolution != 3 {
+		t.Fatalf("all numbered observations = %+v (%v)", history, err)
 	}
 	third := operation.ID + "/blocks/alpha/attempt-000001-resolution-000003.json"
 	for name, corrupt := range map[string]func(){

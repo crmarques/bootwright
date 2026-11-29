@@ -4,6 +4,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 const (
@@ -221,8 +222,39 @@ func diffFiled() *lifecycle.DiffResult {
 	return result
 }
 
+func diffUpdatePolicy() *lifecycle.DiffResult {
+	path := []string{"spec", "description"}
+	return &lifecycle.DiffResult{Context: lifecycle.ContextIdentity{Name: "lab"}, UpdatePolicy: &lifecycle.UpdatePolicy{
+		Selected: diffSelectedRevision, Baseline: diffAppliedRevision, Verdict: "blocked",
+		Reasons: []string{"execution-disabled", "source-change-unproved"},
+		Rules: []lifecycle.UpdateRule{{ID: "network.description", Revision: 1, Kind: api.Network,
+			Path: path, Action: "replace", Scope: "completed-apply"}},
+		Changes: []lifecycle.UpdateChange{
+			{Side: "authored", Kind: api.Network, Object: "cluster", Path: path, Action: "replace", Rule: "network.description"},
+			{Side: "effective", Kind: api.Network, Object: "cluster", Path: path, Action: "replace", Rule: "network.description"},
+		},
+	}}
+}
+
+func inspectionHistory() *lifecycle.StatusResult {
+	stamp := "2026-11-29T12:00:00Z"
+	return &lifecycle.StatusResult{Context: lifecycle.ContextIdentity{Name: "lab"}, History: &lifecycle.History{
+		Selected: diffSelectedRevision, Current: diffApplyID, Operations: []lifecycle.HistoryOperation{{
+			ID: diffApplyID, Verb: "apply", State: "done", Revision: diffAppliedRevision, Created: stamp, Updated: stamp,
+			Blocks: []lifecycle.HistoryBlock{{ID: "example", State: "done", Attempts: []operationstore.HistoryAttempt{
+				{Number: 1, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
+				{Number: 1, Resolution: 1, DuringRemoval: true, Phase: "observed", Outcome: "unchanged", Effect: "completed", Started: stamp, Updated: stamp},
+			}}},
+		}},
+	}}
+}
+
 func diffGoldens() []cliGolden {
 	return []cliGolden{
+		{golden: "cli-diff-update-policy", args: "diff --update-policy", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffUpdatePolicy() }},
+		{golden: "cli-diff-update-policy-json", args: "diff --update-policy --output json", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffUpdatePolicy() }},
+		{golden: "cli-status-history", args: "status --history", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistory() }},
+		{golden: "cli-status-history-json", args: "status --history --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistory() }},
 		{golden: "cli-diff-color", args: "diff --color always", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffMixed() }},
 		{golden: "cli-diff-files", args: "diff", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffFiled() }},
 		{golden: "cli-diff-files-json", args: "diff --output json", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffFiled() }},

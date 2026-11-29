@@ -1,0 +1,14 @@
+  ✓ Lifecycle history for lab
+    Selected revision  rev-8c41d07e
+    Current operation  op-3f9a0c12
+    Coverage is limited to linked operation records. Earlier selections, invocation results and
+    native field values may be unavailable.
+
+  apply op-3f9a0c12
+    Frozen revision  rev-1b7e55a0
+    Recorded state   done
+    Registered       2026-11-29T12:00:00Z
+    Updated          2026-11-29T12:00:00Z
+    example done
+      attempt 1 observed failed unknown 2026-11-29T12:00:00Z
+      attempt 1 resolution 1 (during destroy) observed unchanged completed 2026-11-29T12:00:00Z

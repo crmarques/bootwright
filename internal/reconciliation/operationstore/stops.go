@@ -7,6 +7,9 @@ import (
 )
 
 var (
+	operationsHistoryMoved = diagnostics.Stop{Code: "operations.history-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryWait,
+		Meaning: "the operation index or block cursor changed during a history read", Remedy: "retry after the active operation pauses or completes"}
 	operationsRecordInvalid = diagnostics.Stop{Code: "operations.record-invalid", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
 		Meaning: "an operation record of the context, or the record this build was to write, is malformed, over its bound or not valid", Remedy: "restore the context's records from a matching backup, or delete the context with what it may still own"}
@@ -40,6 +43,8 @@ var (
 )
 
 var stops = []diagnostics.Stop{operationsRecordInvalid, operationsDefect, operationsBound, operationsRecordMissing, operationsPlanMismatch, operationsRecordOtherBuild, operationsRecordUnreadable, operationsPlanOtherBuild,
-	operationsRetentionFull, operationsAreaReserved}
+	operationsRetentionFull, operationsAreaReserved, operationsHistoryMoved}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }
+
+func HistoryMoved() error { return operationsHistoryMoved.Fail("", "") }

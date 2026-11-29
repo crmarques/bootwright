@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "diff",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "context": "lab",
+    "selectedRevision": "rev-8c41d07e",
+    "baselineRevision": "rev-1b7e55a0",
+    "verdict": "blocked",
+    "rules": [
+      {
+        "id": "network.description",
+        "revision": 1,
+        "kind": "Network",
+        "path": [
+          "spec",
+          "description"
+        ],
+        "action": "replace",
+        "scope": "completed-apply",
+        "execution": false
+      }
+    ],
+    "changes": [
+      {
+        "side": "authored",
+        "kind": "Network",
+        "object": "cluster",
+        "path": [
+          "spec",
+          "description"
+        ],
+        "action": "replace",
+        "rule": "network.description"
+      },
+      {
+        "side": "effective",
+        "kind": "Network",
+        "object": "cluster",
+        "path": [
+          "spec",
+          "description"
+        ],
+        "action": "replace",
+        "rule": "network.description"
+      }
+    ],
+    "reasons": [
+      "execution-disabled",
+      "source-change-unproved"
+    ]
+  },
+  "diagnostics": [],
+  "logs": []
+}

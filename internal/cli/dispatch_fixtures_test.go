@@ -413,7 +413,7 @@ func dispatchFlags() *pflag.FlagSet {
 	}
 	for _, name := range []string{
 		"yes", "purge", "allow-orphans", "short", "renew", "checksums", "dry-run", "check", "keep-going",
-		"sensitive", "secrets", "power-status",
+		"sensitive", "secrets", "power-status", "history", "update-policy",
 		"ssh-ask-sudo-password", "ssh-user-for-provisioned", "observe", "origins", "overwrite",
 	} {
 		flags.Bool(name, true, "")

@@ -643,6 +643,26 @@ build in its canonical encoding, with the remedy to continue or remove the
 operation with that build; when that build is the unmodified running
 executable, the refusal says the record names it and offers no such remedy.
 
+### Reading operation history
+
+`status --history` reports the selected desired revision and the frozen
+revision of each operation reachable from the current index. The read takes
+the shared context hold. It follows the source, predecessor, restore and
+replacement links and reports linked operations before the ones that refer
+to them. Each block lists its attempts and resolution observations by number,
+including failures beneath an eventually successful operation. A resolution
+recorded during destroy names that fact. An attempt
+record published ahead of its block cursor reads `start-uncommitted` only
+when it proves an interrupted start before the effect.
+
+The result gives the recorded attempt outcome and effect separately. Its
+coverage is `linked-records-only`. Older desired selections, invocation
+boundaries and native field values may be unavailable. No directory listing
+supplies an operation independently of the index and its links. The reader
+refuses damaged links or records and bounds the walk and result by the store
+limits. A changed operation index or block cursor during the read refuses
+with `operations.history-moved`. It reads no adapter logs, opens no secret and runs no host probe.
+
 ### Record encoding and versions
 
 Records are closed, canonical, bounded JSON published atomically beneath held
@@ -2693,6 +2713,25 @@ another object of either revision.
 side its records state. A comparison reports it and nothing repairs it; inside
 an attempt, each capability's own refusal or readiness rule decides what a
 drifted target means for its block.
+
+### Inspecting the field update policy
+
+`diff --update-policy` classifies a proposal offline against the owning
+apply's frozen input and shows the build's field rules.
+Authored changes and effective changes are shown separately. The classifier
+reports changed schema fields by path and treats unsupported containers as a
+unit when it cannot identify a member safely. A named list reports the
+member's ordinal in the sorted union of keys. Values from inputs and native
+objects stay out of this result. The classifier detects changed source bytes,
+paths and acquisition markers beyond the compiled catalog. A comparison that
+reaches its reporting limit includes a reason and stays blocked.
+
+A rule match identifies a field operation for inspection. The first rule
+recognizes replacing a present `Network.spec.description`. The policy
+reports a blocked verdict for changed input, with reasons for unsupported
+changes, scope, missing evidence or an unavailable baseline. The command
+returns success when it renders that verdict. It reserves nothing, writes no
+record and dispatches no adapter.
 
 ### Reading the real side live
 

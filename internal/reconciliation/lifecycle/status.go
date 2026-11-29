@@ -27,6 +27,11 @@ func (s Service) Status(ctx context.Context, request StatusRequest) (*StatusResu
 	var frozen frozenReopen
 	var desired *api.Catalog
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		if request.History {
+			history, err := s.history(ctx, view)
+			result = &StatusResult{Context: view.Identity(), History: history}
+			return err
+		}
 		value, selected, err := s.status(ctx, view)
 		result, desired = value, selected
 		if err != nil {
@@ -44,6 +49,9 @@ func (s Service) Status(ctx context.Context, request StatusRequest) (*StatusResu
 	})
 	if err != nil {
 		return nil, err
+	}
+	if request.History {
+		return result, nil
 	}
 	s.nameLostBinding(ctx, name, result, frozen)
 	if desired != nil {

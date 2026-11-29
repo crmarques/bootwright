@@ -43,6 +43,11 @@ Updates to native fields and successors over a paused apply each have a
 separate admission decision and exit evidence. The CephPool recipe below
 concerns adding an object under D153.
 
+[X800](../milestones/delivered.md#x800--read-only-reconciliation-policy-and-history)
+delivers the offline baseline. The first desired-only write still requires
+source proof for its narrow grammar, history receipts and the separate
+admission decision from the plan.
+
 ## The seam a scenario plugs into
 
 The seam lets a new scenario change one branch, one table row, one guard and
