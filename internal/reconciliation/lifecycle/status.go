@@ -589,6 +589,11 @@ func refusedServices(services []ServiceSummary, refused []string) []ServiceSumma
 	return services
 }
 
+type realizationRead struct {
+	objects   map[string]RealizationStatus
+	abandoned []reconciliation.Block
+}
+
 // realizations reports, by API identity, what the current operation proves
 // about each object its frozen plan names, whatever its declaration now says.
 // An apply reports what its blocks of the object reached. A removal reports an
@@ -600,19 +605,25 @@ func refusedServices(services []ServiceSummary, refused []string) []ServiceSumma
 // block record does not read done is unknown. An object neither names has no
 // entry.
 func realizations(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (map[string]RealizationStatus, error) {
+	read, err := readRealizations(ctx, store, operation, frozen, states)
+	return read.objects, err
+}
+
+func readRealizations(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (realizationRead, error) {
 	if operation.Verb == reconciliation.Apply {
 		var err error
 		if frozen, states, err = appliedView(ctx, store, operation, frozen, states); err != nil {
-			return nil, err
+			return realizationRead{}, err
 		}
 	}
 	reached := reachedByObject(frozen, states)
 	realized := make(map[string]RealizationStatus, len(reached))
+	read := realizationRead{objects: realized}
 	if operation.Verb != reconciliation.Destroy {
 		for identity, blocks := range reached {
 			realized[identity] = appliedStatus(blocks)
 		}
-		return realized, nil
+		return read, nil
 	}
 	var applied map[string][]reconciliation.BlockState
 	owned := map[string]int{}
@@ -620,11 +631,16 @@ func realizations(ctx context.Context, store recordReader, operation operationst
 	if operation.Source != "" {
 		removed, source, sourceStates, err := removedApply(ctx, store, operation.Source)
 		if err != nil {
-			return nil, err
+			return realizationRead{}, err
 		}
 		held, err := removalLineage(ctx, store, lineageMember{operation: operation, plan: frozen, states: states})
 		if err != nil {
-			return nil, err
+			return realizationRead{}, err
+		}
+		for _, holding := range held.ownership().Holdings() {
+			if holding.Life == reconciliation.LifeAbandoned {
+				read.abandoned = append(read.abandoned, holding.Block)
+			}
 		}
 		kept := held.kept()
 		applied = reachedByObject(source, sourceStates)
@@ -647,7 +663,10 @@ func realizations(ctx context.Context, store recordReader, operation operationst
 			realized[identity] = RealizationUnknown
 		}
 	}
-	return realized, nil
+	for _, block := range read.abandoned {
+		realized[block.Kind+"/"+block.Object] = RealizationUnknown
+	}
+	return read, nil
 }
 
 func keptPlan(source reconciliation.Plan, kept map[string]bool) reconciliation.Plan {

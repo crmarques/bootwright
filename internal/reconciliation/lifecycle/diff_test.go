@@ -561,3 +561,22 @@ func TestACarriedObjectReadsTheBlocksThatRealizeIt(t *testing.T) {
 		t.Fatalf("a changed carried Network reads %+v", guests)
 	}
 }
+
+func TestDiffOfAnAbandonedEffectReadsUnknown(t *testing.T) {
+	f := newDiffHarness(t, "alpha")
+	f.service.capabilities = testResolver{capability: &abandoningTestCapability{
+		testCapability: f.capability, abandonable: map[string]bool{"alpha": true},
+	}}
+	f.apply(t)
+	result, err := f.service.Destroy(t.Context(), DestroyRequest{
+		ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("alpha"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	object := objectOf(t, f.diff(t), api.ArtifactServer, "alpha")
+	want := "destroy " + result.Receipt.Operation + " abandoned alpha in place on its host"
+	if object.Real.State != sideUnknown || object.Real.Reason != want || object.Realization != RealizationUnknown {
+		t.Fatalf("abandoned object = %+v", object)
+	}
+}

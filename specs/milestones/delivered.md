@@ -19045,3 +19045,21 @@ Qualify a candidate CLI against state written by a separately built baseline
 using the [fix-pack harness](../../docs/development.md#fix-packs-for-an-interrupted-operation).
 The check uses the artifact-server capability with synthetic host effects.
 [B1927](backlog.md#b1927) holds production cutover and release qualification.
+
+## X798 — Bind lifecycle approval to its effects and preserve recovery scope
+
+**Items:** B1928, B1929, B1801, B1930. **Kind:** safety.
+**Owners:** Reconciliation, CLI and Workspace. **Date:** 2026-11-29.
+**Authority:** [D291](backlog.md#d291).
+
+The [authorization contract](../state-reconciliation.md#confirmation-and-authorization)
+covers root-reset targets and the complete frozen removal plan. A
+[staged widening](../state-reconciliation.md#staged-destroy) without an
+applicable digest takes interactive confirmation. An inapplicable rebind
+refuses, and the retry preserves the operator's existing scope.
+[Comparison](../state-reconciliation.md#comparing-desired-and-real-state)
+preserves the abandoned-effect verdict, including REC-30 of audit 008.
+The [orphan confirmation](../contexts.md#permanent-deletion) names the
+same-name cleanup precaution. [B568](backlog.md#b568) retains native
+ownership identity and [B571](backlog.md#b571) retains physical-consumer
+quiescence. The delivering commit records the regression and gate results.

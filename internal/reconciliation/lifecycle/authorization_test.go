@@ -214,7 +214,7 @@ func TestAnUnattendedAuthorizationIsBoundToTheStepsItAuthorizes(t *testing.T) {
 		"an unattended apply must bind --authorize data-loss to the steps it authorizes: step 1 (serve artifacts)", review)
 	stale := "data-loss=0123456789abcdef"
 	refused(ApplyRequest{ContextName: "lab", Authorizations: []string{stale}},
-		"--authorize "+stale+" names steps this plan no longer holds: its data-loss steps are now step 1 (serve artifacts)",
+		"--authorize "+stale+" does not match the effects this plan freezes: its data-loss steps are now step 1 (serve artifacts)",
 		"review them with bootwright apply --dry-run --context lab, then repeat bootwright apply --context lab --authorize data-loss")
 	h.service.options.Confirmer = pipedConfirmer{h.confirmer}
 	refused(ApplyRequest{ContextName: "lab", Authorizations: []string{"data-loss"}},

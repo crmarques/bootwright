@@ -10147,3 +10147,12 @@ realization-only placements, multiple adapters, persistent vTPM and guest
 VLAN trunks. M8 and M9 receive definitions only. This revises D172's placement
 of X133 and answers M3's Q1, Q22 (both credential modes) and Q23 (pyVmomi).
 The [Machine contract](../substrates.md#vsphere-machine-realization) owns effects.
+
+### D291
+
+**owner** (2026-11-29, apply and destroy audit): “Implement only the part of
+plan related to fixes and preparation. No new features yet”. Authorizes X798
+for safety corrections under the existing lifecycle commands. An additional
+apply scenario, preview surface and authorization token remain outside this
+slice. [State reconciliation](../state-reconciliation.md) owns the lifecycle
+contract.

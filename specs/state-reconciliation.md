@@ -2351,12 +2351,12 @@ set, its own scope with what every staged destroy it `replaces` took back.
   opens with `this destroy widens the unfinished staged destroy <id> from the
   <floor> stage to the whole context`, or `to the <floor> stage`, each with
   ` of cluster <name>` or ` of clusters <names>` when narrowed, beside
-  `widens`, and the confirmation states it. The digest covers every step it
-  takes back, so it tells a widening from the staged destroy only when the
-  widening removes a step the staged destroy kept, and otherwise the plans are
-  the same steps. One reviewed for the staged destroy then refuses
-  `authorize.stale`, as `--yes` without a digest does
-  (`TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan`).
+  `widens`, and the confirmation states it. A digest reviewed for the staged
+  destroy refuses with `authorize.stale` when the wider plan differs. An
+  unattended widening requires the widened plan's digest. A widening that
+  consumes no `data-loss` requires interactive confirmation
+  (`TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan`,
+  `TestUnattendedWideningWithoutAReviewDigestRefuses`).
 - Every `destroy` command a remedy, receipt or status names over a staged
   destroy carries `--stage <floor>` and its `--clusters`, the floor of the
   destroy it repeats, which a widening to the whole context drops. A done staged destroy's receipt names
@@ -2653,11 +2653,9 @@ host. A block's state, not the absence of a record, decides absence:
 | The applied revision is collected, its bytes moved, or it no longer compiles, where the applied object would be shown | unknown | `the input revision <rev> that apply <op> froze cannot be read: <message>` |
 | Its blocks are done but the applied catalog does not declare it | unknown | `the input revision <rev> that apply <op> froze does not declare it`, with the remedy of reviewing `bootwright status` |
 
-Not yet met: an object whose removal step was [abandoned](#abandoned-removal)
-reads `absent` with the reason `destroy <op> took it back`, though its effect
-stays on its host; it reads `unknown` with the reason
-`destroy <op> abandoned <blocks> in place on its host`; tracked as
-[B1801](milestones/m1.md#b1801).
+An object whose removal step was [abandoned](#abandoned-removal) reads
+`unknown` with the reason `destroy <op> abandoned <blocks> in place on its host`.
+This verdict covers abandonment inherited from a replaced removal.
 
 An object both undeclared and absent is not listed. Objects are ordered by API
 kind order, then name. The input reads `none` with no owning apply or after a
@@ -3621,10 +3619,12 @@ so a habitual authorization cannot pre-authorize a future destructive plan; a
 required token that is not supplied refuses `authorize.missing`, naming the blocks
 that consume it. A `data-loss` token may carry the digest of the steps that
 consume it, `data-loss=<digest>`: the first 16 lowercase hexadecimal digits of
-a SHA-256 over those steps' identity, kind, object, implementation, content
-digest and request digest in frozen order. The apply digest includes its verb, and a
-destroy digest every step the removal takes back, so a digest reviewed for one
-[staged destroy](#staged-destroy) never authorizes a wider removal. The plan
+a SHA-256 over the token and the authorized effects. An apply binds each
+consuming step's identity, kind, object, implementation, content digest and
+request digest in frozen order. A destroy binds its complete frozen removal
+plan, including inverse targets, retained hosts and relaxations. A digest
+reviewed for one [staged destroy](#staged-destroy) cannot approve a different
+set of removal effects. The plan
 prints the digest and the consuming steps beside the token. A digest the frozen plan does not give refuses
 `authorize.stale` before registration, naming the steps the plan holds
 now and the verb with `--dry-run` to review them. An invocation no reviewed prompt

@@ -160,9 +160,17 @@ func (s Service) refuseInapplicableRelaxations(contextName string, decided opera
 		if methods[machine] == Abandon {
 			reason = "holds no step this destroy can leave in place, so the abandonment changes nothing"
 		}
+		command := "destroy"
+		if s.relaxing.command == relaxingPlan {
+			command = "destroy --dry-run"
+		}
+		flags := append(relaxationFlags(others), s.relaxing.unregisteredFlags()...)
+		if s.keepGoing {
+			flags = append(flags, "--keep-going")
+		}
 		return authorizeUnneeded.Fail(
 			"--authorize "+token+" names Machine/"+machine+", which "+reason,
-			"repeat "+contextCommand(contextName, s.relaxing.command, invocationFlags(decided.floor(), reconciliation.Selection{}, append(relaxationFlags(others), s.relaxing.unregisteredFlags()...))...)+" without --authorize "+token)
+			"repeat "+contextCommand(contextName, command, invocationFlags(decided.floor(), reconciliation.Selection{}, flags)...)+" without --authorize "+token)
 	}
 	return nil
 }

@@ -26,13 +26,19 @@ func splitRebinds(contextName string, decided operationPlan, authorizations []st
 			continue
 		}
 		if !api.ValidLexical(api.LexicalName, secret) || slices.Contains(rebinds, secret) {
+			command := contextCommand(contextName, string(decided.verb), invocationFlags(decided.floor(), decided.selection, nil)...)
 			return nil, nil, authorizeRebindInvalid.Fail(
 				"--authorize "+token+" must name one Secret once",
-				"repeat "+contextCommand(contextName, string(decided.verb), invocationFlags(decided.floor(), reconciliation.Selection{}, nil)...)+" naming each rotated access credential once as --authorize rebind=<secret>")
+				"repeat "+command+" with your other flags, naming each rotated access credential once as --authorize rebind=<secret>")
 		}
 		rebinds = append(rebinds, secret)
 	}
 	slices.Sort(rebinds)
+	if len(rebinds) != 0 && (decided.noop || decided.unclaimed || decided.finalize) {
+		return nil, nil, authorizeRebindInvalid.Fail(
+			"this "+string(decided.verb)+" performs no credential rebind",
+			"repeat the same command without --authorize "+RebindAuthorization+strings.Join(rebinds, ",rebind="))
+	}
 	return tokens, rebinds, nil
 }
 
@@ -40,7 +46,7 @@ func (s Service) admitRebinds(ctx context.Context, name string, decided operatio
 	if len(rebinds) == 0 {
 		return decided, nil
 	}
-	without := "repeat " + contextCommand(name, string(decided.verb), invocationFlags(decided.floor(), reconciliation.Selection{}, nil)...) + " without --authorize " + RebindAuthorization
+	without := "repeat the same command without --authorize " + RebindAuthorization
 	if len(frozenBindings(decided)) == 0 {
 		return operationPlan{}, authorizeRebindInvalid.Fail(
 			"this "+string(decided.verb)+" reopens no Secret binding, so no Secret is rebound", without+rebinds[0])

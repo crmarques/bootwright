@@ -71,6 +71,10 @@ func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextNa
 	if err != nil {
 		return nil, err
 	}
+	tokens, rebinds, err := splitRebinds(name, decided, authorizations)
+	if err != nil {
+		return nil, err
+	}
 	// If finalization leads to a new flow, guard even its bookkeeping writes.
 	finalized := decided.finalize
 	if decided.finalize {
@@ -113,10 +117,6 @@ func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextNa
 	}
 	// An authorization refusal names steps the operator has already seen.
 	if err := s.present(ctx, name, decided); err != nil {
-		return nil, err
-	}
-	tokens, rebinds, err := splitRebinds(name, decided, authorizations)
-	if err != nil {
 		return nil, err
 	}
 	if prompts, reports := s.options.Confirmer.(InteractiveConfirmer); reports && !prompts.Interactive() {

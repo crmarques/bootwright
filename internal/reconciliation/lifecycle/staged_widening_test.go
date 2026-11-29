@@ -419,3 +419,24 @@ func TestALowerFloorWideningRepeatsItsFloorWhenResolutionProvesNothing(t *testin
 		t.Fatalf("the unresolved widening registered %s", current.ID)
 	}
 }
+
+func TestUnattendedWideningWithoutAReviewDigestRefuses(t *testing.T) {
+	h := newPlannedHarness(t, chainedDefinitions())
+	failedStagedRemoval(t, h)
+	ctx := t.Context()
+	staged, _ := currentRecord(t, h)
+	if staged.Stage == nil || staged.State != reconciliation.OperationFailed {
+		t.Fatalf("expected an unfinished staged destroy, got %+v", staged)
+	}
+	before := staged.ID
+	effects := len(h.capability.destroys)
+	result, err := h.service.Destroy(ctx, DestroyRequest{
+		ContextName: testContextName, SkipConfirmation: true, Unattended: true,
+	})
+	if result != nil || firstCode(err) != engineConfirmationRequired.Code {
+		t.Fatalf("unattended widening returned %+v, %v", result, err)
+	}
+	if got := currentOperation(t, h); got != before || len(h.capability.destroys) != effects {
+		t.Fatalf("refused widening moved from %s to %s with %d effects", before, got, len(h.capability.destroys)-effects)
+	}
+}

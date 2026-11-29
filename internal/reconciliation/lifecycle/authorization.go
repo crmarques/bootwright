@@ -14,6 +14,15 @@ func (s Service) authorized(name string, decided operationPlan, authorizations [
 	if err := authorize(name, decided.verb, decided.floor(), decided.selection, decided.plan, decided.authorizationPlan(), authorizations, unattended); err != nil {
 		return err
 	}
+	if unattended && decided.widens != nil && len(requiredTokens(decided.plan)) == 0 {
+		flags := slices.Concat(relaxationFlags(frozenRelaxations(decided.plan)), unregisteredFlags(decided.plan))
+		if s.keepGoing {
+			flags = append(flags, "--keep-going")
+		}
+		return engineConfirmationRequired.Fail(
+			"this destroy widens an unfinished staged removal and has no data-loss digest to bind its review",
+			"run "+contextCommand(name, string(reconciliation.Destroy), invocationFlags(decided.floor(), decided.selection, flags)...)+" in a terminal and confirm the widened plan")
+	}
 	if err := s.refuseUnattendedAbandonment(name, unattended); err != nil {
 		return err
 	}
@@ -78,7 +87,7 @@ func authorize(contextName string, verb reconciliation.Verb, floor stagedFloor, 
 		switch digest := digests[token]; {
 		case digest != "" && digest != expected:
 			return authorizeStale.Fail(
-				"--authorize "+token+"="+digest+" names steps this plan no longer holds: its "+token+" steps are now "+strings.Join(consumers[token], ", "),
+				"--authorize "+token+"="+digest+" does not match the effects this plan freezes: its "+token+" steps are now "+strings.Join(consumers[token], ", "),
 				"review them with "+preview+", then repeat "+passing)
 		case digest == "" && unattended:
 			return authorizeStale.Fail(
@@ -107,16 +116,19 @@ func invocationFlags(floor stagedFloor, selection reconciliation.Selection, auth
 	return append(flags, authorizing...)
 }
 
-// AuthorizationDigest hashes the identity and digests of a token's steps, in frozen order.
+// AuthorizationDigest binds the consuming apply steps or the entire frozen removal.
 func AuthorizationDigest(plan reconciliation.Plan, token string) string {
 	sum := sha256.New()
 	sum.Write([]byte("bootwright.authorization-v1\x00" + token))
 	if plan.Verb == reconciliation.Apply {
 		sum.Write([]byte("\x00apply"))
-	} else {
-		for _, block := range plan.Blocks {
-			sum.Write([]byte("\x00removes\x00" + block.ID))
+	} else if plan.Verb == reconciliation.Destroy {
+		digest, err := plan.Digest()
+		if err != nil {
+			return ""
 		}
+		sum.Write([]byte("\x00destroy\x00" + digest))
+		return hex.EncodeToString(sum.Sum(nil))[:authorizationDigestLength]
 	}
 	for _, block := range plan.Blocks {
 		if slices.Contains(block.Consumes, token) {

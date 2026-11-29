@@ -35,6 +35,7 @@ type diffRead struct {
 	plan          reconciliation.Plan
 	states        map[string]reconciliation.BlockState
 	realized      map[string]RealizationStatus
+	abandoned     []reconciliation.Block
 	owning        operationstore.Operation
 	owningPlan    reconciliation.Plan
 	owningStates  map[string]reconciliation.BlockState
@@ -202,11 +203,11 @@ func (r *diffRead) readCurrent(ctx context.Context, store recordReader, id strin
 	if err != nil {
 		return nil, err
 	}
-	realized, err := realizations(ctx, store, operation, plan, states)
+	realized, err := readRealizations(ctx, store, operation, plan, states)
 	if err != nil {
 		return nil, err
 	}
-	r.operation, r.plan, r.states, r.realized = operation, plan, states, realized
+	r.operation, r.plan, r.states, r.realized, r.abandoned = operation, plan, states, realized.objects, realized.abandoned
 	return attempts, nil
 }
 
@@ -475,6 +476,9 @@ func joinObjects(read diffRead) []ObjectDiff {
 		if side, found := read.sides[key]; found {
 			object.Real = side
 		}
+		if abandoned := read.abandonedSide(key); abandoned.State != "" {
+			object.Real, object.Realization = abandoned, RealizationUnknown
+		}
 		if object.Desired == nil && object.Real.State == sideAbsent {
 			continue
 		}
@@ -494,6 +498,21 @@ func mapKeys[V any](values map[string]V) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+func (r diffRead) abandonedSide(identity string) RealSide {
+	var blocks []string
+	for _, block := range r.abandoned {
+		if r.realizes(block, identity) {
+			blocks = append(blocks, block.ID)
+		}
+	}
+	if len(blocks) == 0 {
+		return RealSide{}
+	}
+	slices.Sort(blocks)
+	return RealSide{Source: sideApplied, State: sideUnknown,
+		Reason: "destroy " + r.operation.ID + " abandoned " + strings.Join(blocks, ", ") + " in place on its host"}
 }
 
 func recordedSide(read diffRead, identity string) RealSide {

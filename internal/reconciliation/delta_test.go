@@ -290,3 +290,20 @@ func TestCompareReadsAnInversesWordsAsSameAndItsLeavesWithAsChanged(t *testing.T
 		t.Errorf("an effect where the plan froze nothing to take back reads %s", got)
 	}
 }
+
+func TestCompareIncludesTheKeptRootsABlockBlanks(t *testing.T) {
+	removal := func(machine string) Plan {
+		step := definition("alpha")
+		step.Impacts = []string{"blank one kept root"}
+		step.Consumes = []string{AuthorizationDataLoss}
+		step.Inverse = &Inverse{KeptHosts: []string{"one", "two"}, Blanks: []string{machine}}
+		plan, err := NewPlan(Destroy, []BlockDefinition{step})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan
+	}
+	if got := changeOf(Compare(removal("one"), removal("two")), "alpha"); got != Changed {
+		t.Fatalf("a different root reset reads %s", got)
+	}
+}

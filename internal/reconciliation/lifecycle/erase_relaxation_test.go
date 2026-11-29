@@ -2,8 +2,6 @@ package lifecycle
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
@@ -156,7 +154,7 @@ func TestAnErasePreviewShowsTheRelaxedRemovalAndTheDigestThatBindsIt(t *testing.
 	}
 }
 
-func TestTheDigestCoversARelaxationAndLeavesAnUnrelaxedOneUnchanged(t *testing.T) {
+func TestTheDestroyDigestCoversEachRelaxation(t *testing.T) {
 	t.Parallel()
 	block := reconciliation.Block{
 		BlockDefinition: reconciliation.BlockDefinition{
@@ -166,10 +164,8 @@ func TestTheDigestCoversARelaxationAndLeavesAnUnrelaxedOneUnchanged(t *testing.T
 		RequestDigest: strings.Repeat("d", 64),
 	}
 	plan := reconciliation.Plan{Verb: reconciliation.Destroy, Blocks: []reconciliation.Block{block}}
-	sum := sha256.Sum256([]byte("bootwright.authorization-v1\x00data-loss\x00removes\x00erase-node\x00erase-node\x00ManagedOSInstallation\x00node\x00physical-erase-v1\x00" +
-		strings.Repeat("c", 64) + "\x00" + strings.Repeat("d", 64)))
 	unrelaxed := AuthorizationDigest(plan, reconciliation.AuthorizationDataLoss)
-	if unrelaxed != hex.EncodeToString(sum[:])[:authorizationDigestLength] {
+	if unrelaxed != "c1a115530a1ae21d" {
 		t.Fatalf("an unrelaxed digest moved to %s", unrelaxed)
 	}
 	digests := map[string]bool{unrelaxed: true}
@@ -419,5 +415,37 @@ func TestAFrozenUnregisteredNameSelectsTheContinuationAsARelaxationDoes(t *testi
 	}
 	if flags := boundFlags(frozen, func(string) string { return "" }); !slices.Equal(flags, []string{"--unregistered", "rhel-01"}) {
 		t.Fatalf("a remedy repeats %q, want the frozen --unregistered name", flags)
+	}
+}
+
+func TestDestroyAuthorizationRefusesAnotherKeptRootReset(t *testing.T) {
+	removal := func(machine string) reconciliation.Plan {
+		step := destructive("alpha")
+		step.Impacts = []string{"blank one kept root"}
+		step.Inverse = &reconciliation.Inverse{KeptHosts: []string{"one", "two"}, Blanks: []string{machine}}
+		plan, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{step})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan
+	}
+	reviewed, widened := removal("one"), removal("two")
+	flag := "data-loss=" + AuthorizationDigest(reviewed, reconciliation.AuthorizationDataLoss)
+	err := authorize(testContextName, reconciliation.Destroy, stagedFloor{}, reconciliation.Selection{}, widened, widened, []string{flag}, true)
+	if firstCode(err) != authorizeStale.Code {
+		t.Fatalf("authorization of a different root returned %v", err)
+	}
+}
+
+func TestPreviewRefusalNamesTheActualDestroyDryRun(t *testing.T) {
+	h, _ := relaxingHarness(t)
+	completeApply(t, h)
+	_, err := h.service.Plan(t.Context(), PlanRequest{
+		ContextName: testContextName, Verb: reconciliation.Destroy,
+		Relaxations: map[string]string{"absent": EraseRetain},
+	})
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != authorizeUnneeded.Code || !strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context "+testContextName) {
+		t.Fatalf("preview refusal = %+v", reported)
 	}
 }

@@ -252,3 +252,28 @@ func (r blindResolver) Resolve(kind, implementation string) (Capability, bool) {
 	capability, found := r.CapabilityResolver.Resolve(kind, implementation)
 	return secretBlind{capability}, found
 }
+
+func TestSettledApplyRejectsAnInapplicableRebind(t *testing.T) {
+	h := newHarness(t, "alpha")
+	completeApply(t, h)
+	result, err := h.service.Apply(t.Context(), ApplyRequest{
+		ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{"rebind=example"},
+	})
+	if result != nil || firstCode(err) != authorizeRebindInvalid.Code {
+		t.Fatalf("settled rebind = %+v, %v", result, err)
+	}
+}
+
+func TestRebindRefusalPreservesApplySelection(t *testing.T) {
+	early := stagedDefinition("first", reconciliation.StageController)
+	later := stagedDefinition("later", reconciliation.StageMachines, early.ID)
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{early, later})
+	_, err := h.service.Apply(t.Context(), ApplyRequest{
+		ContextName: testContextName, Stages: []string{"controller"}, Authorizations: []string{"rebind=example"},
+	})
+	reported := diagnostics.Of(err)
+	want := "repeat the same command without --authorize rebind=example"
+	if len(reported) != 1 || reported[0].Code != authorizeRebindInvalid.Code || reported[0].Remediation != want || len(h.capability.applies) != 0 {
+		t.Fatalf("scoped rebind refusal = %+v", reported)
+	}
+}
