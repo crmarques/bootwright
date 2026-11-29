@@ -10,6 +10,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 func TestUpdatePolicyReportsUnsupportedChangesPastTheDisplayLimit(t *testing.T) {
@@ -66,19 +67,31 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 	f.capability.errorFor = nil
 	applyID := f.apply(t)
 	destroyID := f.destroy(t)
+	recreatedID := f.apply(t)
 	writes := countWrites(f.harness)
 	result, err := f.service.Status(ctx, StatusRequest{ContextName: "lab", History: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := result.History; h == nil || h.Selected != testRevision || h.Current != destroyID ||
-		len(h.Operations) != 2 || h.Operations[0].ID != applyID || h.Operations[1].ID != destroyID {
+	if h := result.History; h == nil || h.Selected != testRevision || h.Current != recreatedID ||
+		len(h.Operations) != 3 || h.Operations[0].ID != applyID || h.Operations[1].ID != destroyID ||
+		h.Operations[2].ID != recreatedID || h.Operations[2].PreviousPublished == nil || *h.Operations[2].PreviousPublished != destroyID {
 		t.Fatalf("history = %+v", h)
+	}
+	invocations := result.History.Invocations
+	if len(invocations) != 3 || invocations[0].Receipt.Outcome != operationstore.InvocationFailed ||
+		invocations[1].Receipt.Outcome != operationstore.InvocationSucceeded ||
+		invocations[2].Receipt.Outcome != operationstore.InvocationSucceeded ||
+		!slices.Equal(invocations[0].Operations, []string{applyID}) ||
+		!slices.Equal(invocations[1].Operations, []string{applyID}) ||
+		!slices.Equal(invocations[2].Operations, []string{recreatedID}) {
+		t.Fatalf("invocations = %+v", invocations)
 	}
 	operation := result.History.Operations[0]
 	attempts := operation.Blocks[0].Attempts
 	if operation.State != reconciliation.OperationDone || len(attempts) < 2 ||
-		attempts[0].Outcome != reconciliation.OutcomeFailed || attempts[len(attempts)-1].Effect != reconciliation.EffectCompleted {
+		attempts[0].Outcome != reconciliation.OutcomeFailed || attempts[0].ApplyInvocation != 1 ||
+		attempts[len(attempts)-1].Effect != reconciliation.EffectCompleted || attempts[len(attempts)-1].ApplyInvocation != 2 {
 		t.Fatalf("recorded operation = %+v, attempts = %+v", operation, attempts)
 	}
 	assertNothingWritten(t, f.harness, writes)

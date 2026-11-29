@@ -1,0 +1,181 @@
+package operationstore
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+)
+
+func TestContinuationReceiptsHaveIndependentOutcomes(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	plan := testPlan(t, "alpha")
+	operation := testOperation(t, plan)
+	if err := store.Register(ctx, operation, plan); err != nil {
+		t.Fatal(err)
+	}
+	request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision, Machines: []string{"alpha"}}
+	for i, outcome := range []InvocationOutcome{InvocationCanceled, InvocationSucceeded} {
+		sequence, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false)
+		if err != nil || sequence != i+1 {
+			t.Fatalf("admitting receipt %d: %d (%v)", i+1, sequence, err)
+		}
+		data := slices.Clone(area.files[ApplyInvocationRecordPath])
+		continued := request
+		continued.Sequence = sequence
+		changed := continued
+		changed.Revision = "rev-changed"
+		if _, err := store.AdmitApplyInvocation(ctx, changed, operation, plan, false); invocationCode(err) != "operations.record-invalid" {
+			t.Fatalf("the existing receipt admitted a different revision: %v", err)
+		}
+		changed = continued
+		changed.Sequence = sequence + 1
+		if _, err := store.AdmitApplyInvocation(ctx, changed, operation, plan, false); invocationCode(err) != "operations.record-invalid" {
+			t.Fatalf("the store admitted work under an unknown sequence: %v", err)
+		}
+		if err := store.FinishApplyInvocation(ctx, sequence, InvocationOpen); err == nil {
+			t.Fatal("an open outcome closed the receipt")
+		}
+		if _, err := store.AdmitApplyInvocation(ctx, continued, operation, plan, false); err != nil ||
+			!bytes.Equal(data, area.files[ApplyInvocationRecordPath]) {
+			t.Fatalf("re-proving the same phase changed its receipt: %v", err)
+		}
+		if err := store.FinishApplyInvocation(ctx, sequence, outcome); err != nil {
+			t.Fatal(err)
+		}
+		if len(area.files[ApplyInvocationRecordPath]) != len(data) {
+			t.Fatal("closing the receipt changed the space it uses")
+		}
+		if err := store.FinishApplyInvocation(ctx, sequence, InvocationPaused); err == nil {
+			t.Fatal("a different outcome rewrote the closed receipt")
+		}
+	}
+	receipts, err := store.ApplyInvocations(ctx)
+	if err != nil || len(receipts) != 2 || receipts[0].Outcome.String() != "canceled" ||
+		receipts[1].Outcome.String() != "succeeded" || !slices.Equal(receipts[0].Continued, []string{operation.ID}) {
+		t.Fatalf("receipts = %+v (%v)", receipts, err)
+	}
+}
+
+func TestInvocationAdmissionPreservesRemovalCapacityAndRejectsLostHistory(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	plan := testPlan(t, "alpha")
+	operation := testOperation(t, plan)
+	request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}
+	sequence, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Register(WithApplyInvocation(ctx, sequence), operation, plan); err != nil {
+		t.Fatal(err)
+	}
+	data := slices.Clone(area.files[ApplyInvocationRecordPath])
+	delete(area.files, ApplyInvocationRecordPath)
+	if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); invocationCode(err) != "operations.record-invalid" {
+		t.Fatalf("apply over a lost ledger = %v", err)
+	}
+	area.files[ApplyInvocationRecordPath] = data
+	area.files["retained.bin"] = make([]byte, MaxBytes-len(data))
+	if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); !AtTheBound(err) ||
+		!bytes.Equal(data, area.files[ApplyInvocationRecordPath]) {
+		t.Fatalf("receipt over the removal reserve = %v", err)
+	}
+	delete(area.files, "retained.bin")
+	receipts, _ := store.ApplyInvocations(ctx)
+	full := invocationHistory{Version: 1}
+	for sequence := 1; sequence <= MaxApplyInvocations; sequence++ {
+		receipt := receipts[0]
+		receipt.Sequence = sequence
+		full.Receipts = append(full.Receipts, receipt)
+	}
+	area.files[ApplyInvocationRecordPath], err = encode(full, MaxInvocationHistoryBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); invocationCode(err) != "operations.retention-full" {
+		t.Fatalf("receipt over the ledger limit = %v", err)
+	}
+}
+
+func TestInvocationHistoryRefusesMalformedReceipts(t *testing.T) {
+	ctx := context.Background()
+	valid := ApplyInvocation{
+		Sequence: 1, Revision: "rev-example", EntryPoint: "prepare",
+		Preparation: &reconciliation.PreparationScope{Command: "machine discover", Kind: "inventory", Targets: []string{"node"}},
+		Started:     "2026-11-29T00:00:00Z", Recorded: "2026-11-29T00:00:00Z",
+	}
+	for _, test := range []struct {
+		name string
+		edit func(*invocationHistory)
+	}{
+		{"version", func(h *invocationHistory) { h.Version = 2 }},
+		{"sequence", func(h *invocationHistory) { h.Receipts[0].Sequence++ }},
+		{"timestamp", func(h *invocationHistory) { h.Receipts[0].Started, h.Receipts[0].Recorded = "x", "x" }},
+		{"until", func(h *invocationHistory) { h.Receipts[0].Until = "invalid" }},
+		{"scope", func(h *invocationHistory) { h.Receipts[0].Machines = []string{"z", "a"} }},
+		{"purpose", func(h *invocationHistory) { h.Receipts[0].Preparation = nil }},
+		{"targets", func(h *invocationHistory) { h.Receipts[0].Preparation = &reconciliation.PreparationScope{} }},
+		{"duplicate-continuation", func(h *invocationHistory) {
+			h.Receipts[0].Continued = []string{"op-abababababababababababababababab", "op-abababababababababababababababab"}
+		}},
+		{"too-many-continuations", func(h *invocationHistory) { h.Receipts[0].Continued = []string{"a", "b", "c"} }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store, area := newStore(t)
+			history := invocationHistory{Version: 1, Receipts: []ApplyInvocation{valid}}
+			test.edit(&history)
+			data, err := encode(history, MaxInvocationHistoryBytes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			area.files[ApplyInvocationRecordPath] = data
+			if receipts, err := store.ApplyInvocations(ctx); err == nil || len(receipts) != 0 {
+				t.Fatalf("read a malformed receipt: %+v (%v)", receipts, err)
+			}
+		})
+	}
+	store, area := newStore(t)
+	area.files[ApplyInvocationRecordPath] = []byte("{")
+	if receipts, err := store.ApplyInvocations(ctx); err == nil || len(receipts) != 0 {
+		t.Fatalf("read a torn ledger: %+v (%v)", receipts, err)
+	}
+}
+
+func TestInvocationPublicationErrorsKeepPreviousBytes(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	plan := testPlan(t, "alpha")
+	operation := testOperation(t, plan)
+	request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}
+	fault := errors.New("receipt publication failed")
+	point := "replace " + ApplyInvocationRecordPath
+	area.fail[point] = fault
+	if sequence, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true); sequence != 0 ||
+		!errors.Is(err, fault) || area.files[ApplyInvocationRecordPath] != nil {
+		t.Fatalf("admission after publication error = %d (%v)", sequence, err)
+	}
+	delete(area.fail, point)
+	sequence, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := slices.Clone(area.files[ApplyInvocationRecordPath])
+	area.fail[point] = fault
+	if err := store.FinishApplyInvocation(ctx, sequence, InvocationSucceeded); !errors.Is(err, fault) ||
+		!bytes.Equal(data, area.files[ApplyInvocationRecordPath]) {
+		t.Fatalf("terminal publication after failure = %v", err)
+	}
+}
+
+func invocationCode(err error) string {
+	for _, entry := range diagnostics.Of(err) {
+		return entry.Code
+	}
+	return ""
+}

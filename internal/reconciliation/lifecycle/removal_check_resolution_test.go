@@ -61,6 +61,20 @@ func TestARemovalResolvesAnUnknownApplyBlockByTheRemovalsCheck(t *testing.T) {
 			if !slices.Equal(h.capability.destroys, []string{"alpha"}) {
 				t.Fatalf("the removal took back %v", h.capability.destroys)
 			}
+			status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName, History: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			history := status.History
+			if len(history.Invocations) != 1 || len(history.Operations) != 2 ||
+				history.Invocations[0].Receipt.Outcome != operationstore.InvocationUnknown {
+				t.Fatalf("history after destroy = %+v", history)
+			}
+			attempts := history.Operations[0].Blocks[0].Attempts
+			last := attempts[len(attempts)-1]
+			if attempts[0].ApplyInvocation != 1 || !last.DuringRemoval || last.ApplyInvocation != 0 || last.Resolution == 0 {
+				t.Fatalf("destroy changed apply invocation attribution: %+v", attempts)
+			}
 		})
 	}
 }

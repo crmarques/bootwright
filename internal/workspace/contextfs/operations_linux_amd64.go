@@ -910,6 +910,9 @@ func vanished(parent *directory, name string) bool {
 }
 
 func operationRecordLimit(target string) int {
+	if target == operationstore.ApplyInvocationRecordPath {
+		return operationstore.MaxInvocationHistoryBytes
+	}
 	if path.Base(target) == "plan.json" && strings.Count(target, "/") == 1 {
 		return operationstore.MaxPlanBytes
 	}

@@ -34,6 +34,11 @@ func (s Service) execute(ctx context.Context, name string, decided operationPlan
 		decided = protected
 		s.startCheck = nil
 	}
+	if !decided.fresh && decided.verb == reconciliation.Apply && len(decided.rebinds) != 0 {
+		if err := s.admitContinuingRebind(ctx, name, decided); err != nil {
+			return nil, err
+		}
+	}
 	rebound, err := s.rebind(ctx, name, decided)
 	if err != nil {
 		return nil, s.unregistered(ctx, name, decided, "", record, err)
@@ -214,10 +219,11 @@ func (s Service) run(ctx context.Context, tx Transaction, decided operationPlan,
 		return nil, err
 	}
 	decided.deferredSourceProofs = slices.Sorted(maps.Keys(deferred))
-	operation, plan, log, err := s.register(ctx, tx, store, decided, opened, record, located)
+	operation, plan, log, err := s.register(s.invocationContext(ctx), tx, store, decided, opened, record, located)
 	if err != nil {
 		return nil, err
 	}
+	ctx = s.invocationContext(ctx)
 	result := &OperationResult{Context: tx.Identity(), Verb: string(operation.Verb), Steps: steps(plan, nil), KeepGoing: s.keepGoing, Scope: decided.scope()}
 	// A log fault requests cancellation of the work in flight, never of the
 	// records that settle it, which are written under the recording boundary.

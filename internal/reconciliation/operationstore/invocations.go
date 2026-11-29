@@ -1,0 +1,271 @@
+package operationstore
+
+import (
+	"context"
+	"slices"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+)
+
+const MaxApplyInvocations = 256
+
+const (
+	ApplyInvocationRecordPath = "apply-invocations.json"
+	MaxInvocationHistoryBytes = 2 << 20
+)
+
+type InvocationOutcome uint8
+
+// Each outcome uses one digit on disk. Closing a receipt also replaces its
+// timestamp with one of the same size, so it needs no new storage capacity.
+const (
+	InvocationOpen InvocationOutcome = iota
+	InvocationSucceeded
+	InvocationPaused
+	InvocationFailed
+	InvocationCanceled
+	InvocationUnknown
+)
+
+func (o InvocationOutcome) String() string {
+	return [...]string{"outcome-unrecorded", "succeeded", "paused", "failed", "canceled", "unknown"}[o]
+}
+
+// ApplyInvocation records one authorized call. Operation registration and
+// attempts carry the sequence. Continued names an already published operation
+// whose continuation this call was admitted to attempt.
+type ApplyInvocation struct {
+	Sequence    int                              `json:"sequence"`
+	Revision    string                           `json:"revision"`
+	EntryPoint  string                           `json:"entryPoint"`
+	Stages      reconciliation.StageSelection    `json:"stages,omitempty"`
+	Until       string                           `json:"until,omitempty"`
+	Clusters    []string                         `json:"clusters,omitempty"`
+	Machines    []string                         `json:"machines,omitempty"`
+	Preparation *reconciliation.PreparationScope `json:"preparation,omitempty"`
+	Continued   []string                         `json:"continued,omitempty"`
+	Outcome     InvocationOutcome                `json:"outcome"`
+	Started     string                           `json:"started"`
+	Recorded    string                           `json:"recorded"`
+}
+
+type invocationHistory struct {
+	Version  int               `json:"version"`
+	Receipts []ApplyInvocation `json:"receipts"`
+}
+
+type applyInvocationKey struct{}
+
+func WithApplyInvocation(ctx context.Context, sequence int) context.Context {
+	return context.WithValue(ctx, applyInvocationKey{}, sequence)
+}
+
+func applyInvocationFrom(ctx context.Context) int {
+	sequence, _ := ctx.Value(applyInvocationKey{}).(int)
+	return sequence
+}
+
+func (s *Store) readInvocations(ctx context.Context) (invocationHistory, []byte, error) {
+	data, found, err := s.area.Read(ctx, ApplyInvocationRecordPath, MaxInvocationHistoryBytes)
+	if err != nil {
+		return invocationHistory{}, nil, err
+	}
+	if !found {
+		return invocationHistory{Version: 1, Receipts: []ApplyInvocation{}}, nil, nil
+	}
+	var history invocationHistory
+	if err := decodeUnder(data, MaxInvocationHistoryBytes, &history, s.running); err != nil {
+		return invocationHistory{}, nil, err
+	}
+	if history.Version != 1 || len(history.Receipts) == 0 || len(history.Receipts) > MaxApplyInvocations {
+		return invocationHistory{}, nil, recordError("apply invocation history has an invalid header")
+	}
+	for i, receipt := range history.Receipts {
+		if err := validateInvocation(receipt, i+1); err != nil {
+			return invocationHistory{}, nil, err
+		}
+	}
+	return history, data, nil
+}
+
+func validateInvocation(receipt ApplyInvocation, sequence int) error {
+	if receipt.Sequence != sequence || receipt.Outcome > InvocationUnknown ||
+		!reconciliation.ValidSegment(receipt.Revision) ||
+		(receipt.EntryPoint != "apply" && receipt.EntryPoint != "prepare") ||
+		(receipt.Outcome == InvocationOpen && receipt.Started != receipt.Recorded) {
+		return recordError("apply invocation history contains an invalid receipt")
+	}
+	if err := validateTimestamps(receipt.Started, receipt.Recorded); err != nil {
+		return err
+	}
+	selection, err := reconciliation.ParseSelection(receipt.Stages.Names(), receipt.Until)
+	if err != nil || !slices.Equal(selection.Stages, receipt.Stages) ||
+		(receipt.Until != "" && !reconciliation.ValidUntilTarget(receipt.Until)) {
+		return recordError("apply invocation history contains an invalid stage or add-on selection")
+	}
+	selection, err = selection.WithTargets(receipt.Clusters, receipt.Machines)
+	if err != nil || !slices.Equal(selection.Clusters, receipt.Clusters) || !slices.Equal(selection.Machines, receipt.Machines) {
+		return recordError("apply invocation history contains invalid targets")
+	}
+	if (receipt.EntryPoint == "prepare") != (receipt.Preparation != nil) {
+		return recordError("apply invocation history contains an invalid preparation purpose")
+	}
+	if receipt.Preparation != nil {
+		if err := receipt.Preparation.Validate(); err != nil {
+			return recordError("apply invocation history contains an invalid preparation scope")
+		}
+	}
+	if len(receipt.Continued) > 2 {
+		return recordError("apply invocation history contains too many continuation phases")
+	}
+	for i, id := range receipt.Continued {
+		if !reconciliation.ValidOperationID(id) || slices.Contains(receipt.Continued[:i], id) {
+			return recordError("apply invocation history contains an invalid continuation")
+		}
+	}
+	return nil
+}
+
+func (s *Store) ApplyInvocations(ctx context.Context) ([]ApplyInvocation, error) {
+	history, _, err := s.readInvocations(ctx)
+	return history.Receipts, err
+}
+
+// AdmitApplyInvocation runs under the same lease as the preparation claim,
+// or the continuation proof. It budgets for the receipt and the plan before
+// either takes space that removal needs.
+func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocation, operation Operation, plan reconciliation.Plan, fresh bool) (int, error) {
+	history, expected, err := s.readInvocations(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if expected == nil {
+		if err := s.proveFirstInvocation(ctx); err != nil {
+			return 0, err
+		}
+	}
+	sequence := receipt.Sequence
+	if sequence == 0 {
+		if len(history.Receipts) == MaxApplyInvocations {
+			return 0, invocationLimit("the context has retained the maximum number of apply invocations")
+		}
+		started, err := s.now()
+		if err != nil {
+			return 0, err
+		}
+		sequence = len(history.Receipts) + 1
+		receipt.Sequence, receipt.Started, receipt.Recorded = sequence, started, started
+		history.Receipts = append(history.Receipts, receipt)
+	}
+	if sequence > len(history.Receipts) || sequence < 1 {
+		return 0, recordError("apply invocation history lost the active receipt")
+	}
+	active := &history.Receipts[sequence-1]
+	if active.Revision != receipt.Revision || active.Outcome != InvocationOpen {
+		return 0, recordError("apply invocation history contradicts the active receipt")
+	}
+	if !fresh && !slices.Contains(active.Continued, operation.ID) {
+		active.Continued = append(active.Continued, operation.ID)
+	}
+	if err := validateInvocation(*active, sequence); err != nil {
+		return 0, err
+	}
+	data, err := encode(history, MaxInvocationHistoryBytes)
+	if err != nil {
+		return 0, invocationLimit("the context has retained the maximum bytes for apply invocation history")
+	}
+	entries := 0
+	if expected == nil {
+		entries = 1
+	}
+	added := len(data) - len(expected)
+	if fresh {
+		claimed, err := s.Claimed(ctx)
+		if err != nil {
+			return 0, err
+		}
+		if err := admitOperations(len(claimed), plan); err != nil {
+			return 0, err
+		}
+		if err := s.admitWith(ctx, operation.ID, plan, operation.Predecessor, operation.Restores, 0, entries, added); err != nil {
+			return 0, err
+		}
+	} else {
+		held, size, err := s.area.Usage(ctx)
+		if err != nil {
+			return 0, err
+		}
+		keptEntries, keptBytes, err := s.removalReserve(ctx, operation, plan)
+		if err != nil {
+			return 0, err
+		}
+		resolutions, err := s.resolutions(ctx, operation.ID, plan, "")
+		if err != nil {
+			return 0, err
+		}
+		if held+entries+keptEntries+resolutions*AttemptEntries > MaxEntries ||
+			size+int64(added)+keptBytes+int64(resolutions)*AttemptBytes > MaxBytes {
+			return 0, refuseAtTheBound("the operation area keeps its remaining capacity for removal and resolution")
+		}
+	}
+	if added != 0 {
+		if err := s.area.Replace(ctx, ApplyInvocationRecordPath, data, expected); err != nil {
+			return 0, err
+		}
+	}
+	return sequence, nil
+}
+
+func invocationLimit(reason string) error {
+	return operationsRetentionFull.Fail(reason,
+		"save any needed history, destroy any owned effects, then purge and recreate the context before applying again")
+}
+
+// A published apply can prove that a missing ledger once existed.
+func (s *Store) proveFirstInvocation(ctx context.Context) error {
+	index, err := s.Index(ctx)
+	if err != nil {
+		return err
+	}
+	for id, traversed := index.Current, 0; id != ""; traversed++ {
+		if traversed >= MaxOperations {
+			return recordError("the published operation history exceeds its bound")
+		}
+		operation, err := s.ReadOperation(ctx, id)
+		if err != nil {
+			return err
+		}
+		if operation.ApplyInvocation != 0 {
+			return recordError("a published apply refers to missing invocation history")
+		}
+		if operation.PreviousPublished == nil {
+			break
+		}
+		id = *operation.PreviousPublished
+	}
+	return nil
+}
+
+func (s *Store) FinishApplyInvocation(ctx context.Context, sequence int, outcome InvocationOutcome) error {
+	history, expected, err := s.readInvocations(ctx)
+	if err != nil {
+		return err
+	}
+	if sequence < 1 || sequence > len(history.Receipts) || outcome == InvocationOpen || outcome > InvocationUnknown {
+		return defectError("cannot close an invalid apply invocation")
+	}
+	receipt := &history.Receipts[sequence-1]
+	if receipt.Outcome != InvocationOpen {
+		return defectError("cannot close an already settled apply invocation")
+	}
+	receipt.Recorded, err = s.now()
+	if err != nil {
+		return err
+	}
+	receipt.Outcome = outcome
+	data, err := encode(history, MaxInvocationHistoryBytes)
+	if err != nil || len(data) != len(expected) {
+		return defectError("an apply invocation outcome must fit its admitted receipt")
+	}
+	return s.area.Replace(ctx, ApplyInvocationRecordPath, data, expected)
+}

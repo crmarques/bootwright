@@ -20,6 +20,8 @@
     "python": "3.14",
     "ansible": "2.21.4"
   },
+  "previousPublished": "",
+  "applyInvocation": 1,
   "source": "",
   "bindings": [
     "bind-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
@@ -27,5 +29,5 @@
   "state": "done",
   "logFault": true,
   "created": "2026-09-11T12:00:00Z",
-  "updated": "2026-09-11T12:00:08Z"
+  "updated": "2026-09-11T12:00:09Z"
 }

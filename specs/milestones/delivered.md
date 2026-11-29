@@ -19113,3 +19113,15 @@ at the registry commit point. The [history read](../state-reconciliation.md#read
 projects them alongside linked operations. The delivering commit records the
 verification gates and the older-build boundary. Invocation receipts remain
 the next slice.
+
+## X803 — Record admitted apply invocations
+
+**Item:** B1936 (safety). **Owners:** Reconciliation and CLI.
+**Date:** 2026-11-29. **Authority:** explicit request to implement the
+apply-invocation receipt slice of the
+[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md).
+
+[Lifecycle history](../state-reconciliation.md#reading-operation-history)
+shows admitted apply calls, their outcomes and their operation and attempt
+attribution. The delivering commit records the verification gates and the
+older-build boundary.

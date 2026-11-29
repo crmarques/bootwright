@@ -16,6 +16,7 @@
         "frozenRevision": "rev-1b7e55a0",
         "created": "2026-11-29T12:00:00Z",
         "updated": "2026-11-29T12:00:00Z",
+        "previousPublished": "",
         "blocks": [
           {
             "id": "example",
@@ -23,6 +24,7 @@
             "attempts": [
               {
                 "number": 1,
+                "applyInvocation": 1,
                 "phase": "observed",
                 "outcome": "failed",
                 "effect": "unknown",
@@ -49,7 +51,43 @@
       "used": 0,
       "limit": 4096,
       "selections": []
-    }
+    },
+    "applyInvocations": [
+      {
+        "sequence": 1,
+        "selectedRevision": "rev-1b7e55a0",
+        "entryPoint": "apply",
+        "stages": [
+          "add-ons"
+        ],
+        "until": "lab.example",
+        "clusters": [
+          "lab"
+        ],
+        "outcome": "failed",
+        "started": "2026-11-29T12:00:00Z",
+        "finished": "2026-11-29T12:00:00Z",
+        "operations": [
+          "op-3f9a0c12"
+        ]
+      },
+      {
+        "sequence": 2,
+        "selectedRevision": "rev-8c41d07e",
+        "entryPoint": "prepare",
+        "preparation": {
+          "command": "machine discover",
+          "targets": [
+            "node"
+          ],
+          "preparePrerequisites": true
+        },
+        "outcome": "outcome-unrecorded",
+        "started": "2026-11-29T12:00:00Z",
+        "operations": []
+      }
+    ],
+    "applyInvocationLimit": 256
   },
   "diagnostics": [],
   "logs": []

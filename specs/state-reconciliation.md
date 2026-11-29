@@ -649,17 +649,21 @@ executable, the refusal says the record names it and offers no such remedy.
 revision of each operation reachable from the current index, alongside the
 [desired selection receipts](contexts.md#desired-revision-selection-history).
 A ready context without desired input has an empty selection history. The read takes
-the shared root hold. It follows the source, predecessor, restore and
-replacement links and reports linked operations before the ones that refer
-to them. Each block lists its attempts and resolution observations by number,
-including failures beneath an eventually successful operation. A resolution
+the shared root hold. Each new registration records the operation previously
+published by the index, including across a completed destroy and a fresh
+apply. This link carries chronology. Ownership and removal use their existing
+proofs. History walks published, source, predecessor, restore and replacement
+links and reports linked operations before the ones that refer to them. Each
+block lists its attempts and resolution observations by number, including
+failures beneath an eventually successful operation. A resolution
 recorded during destroy names that fact. An attempt
 record published ahead of its block cursor reads `start-uncommitted` only
 when it proves an interrupted start before the effect.
 
 The result gives the recorded attempt outcome and effect separately. Its
-operation coverage is `linked-records-only`. Invocation boundaries and native
-field values may be unavailable. Later selections carry their own revision IDs
+operation coverage is `linked-records-only`. Older operations and attempts
+may lack invocation attribution. History reports recorded evidence and carries
+no native field observations. Later selections carry their own revision IDs
 while operations continue to identify their frozen revision. Selection history
 lists the latest 64 receipts on the first page. The returned
 `--history-cursor` resumes at the next older sequence for the same context
@@ -669,8 +673,47 @@ rows retain their existing scope on every page. The read opens no frozen input
 blobs. No directory listing
 supplies an operation independently of the index and its links. The reader
 refuses damaged links or records and bounds the walk and result by the store
-limits. A changed operation index or block cursor during the read refuses
-with `operations.history-moved`. It reads no adapter logs, opens no secret and runs no host probe.
+limits. A changed operation index, invocation history or block cursor during
+the read refuses with `operations.history-moved`. History reads no adapter logs, opens
+no secret and runs no host probe.
+
+An admitted apply writes one receipt under the context lease. For a fresh
+operation it does so after the claim proofs and budget checks and before
+creating the claim. A continuation re-proves its frozen basis before
+admission. A continuation that rebinds custody admits before issuing new
+material. The receipt names the selected revision, entry point and normalized
+scope. An apply that automatically prepares and installs carries one sequence
+across its phases. A retry takes its own sequence. An explicit preparation
+records its purpose and scope. Previews, admission refusals and settled calls
+without apply work leave no receipt. If an admitted phase completes and a
+later phase refuses, the invocation records its outcome and retains the
+published work.
+
+A registration and each apply attempt or resolution name the invocation
+that performed it. A continuation receipt names the operation it was
+admitted to continue. A destroy-time resolution remains attached to the
+original attempt and records that destroy made the observation. A later
+invocation does not overwrite the outcome of the invocation it followed.
+The return path confirms the terminal receipt under a new lease after the
+last phase and its cleanup. A receipt without a terminal publication reads
+`outcome-unrecorded`; the reader has no proof that the call has ended.
+Failure to confirm a terminal publication emits
+`engine.invocation-outcome-unrecorded`. The operation and block records
+retain their own outcomes.
+
+Receipt order comes from its durable sequence. History reads the bounded
+ledger in full on each page. `operationstore.MaxApplyInvocations` and
+`operationstore.MaxInvocationHistoryBytes` define its limits. Each append takes its own budget
+in addition to the current operation and removal reserves. Closing an
+admitted receipt takes no additional record bytes. At the ledger limit,
+apply refuses new work with `operations.retention-full`. Destroy keeps
+its existing reserve and can still resolve unknown effects. Purging the context removes the
+ledger along with its other records. History excludes raw arguments,
+authorization tokens, manifest values and adapter output.
+`TestInvocationHistoryAtApplyPublicationBoundaries` checks the receipt
+and operation at interrupted publication boundaries.
+`TestApplyInvocationLimitsLeaveDestroyAvailable` checks the cap and
+the removal path.
 
 ### Record encoding and versions
 

@@ -29,7 +29,9 @@ func (s Service) applyWithin(ctx context.Context, request ApplyRequest, scope *r
 	if err != nil {
 		return nil, err
 	}
-	return s.applyPrepared(ctx, request, selection, scope)
+	s.applyInvocation = newApplyInvocation(selection, scope)
+	result, err := s.applyPrepared(ctx, request, selection, scope)
+	return result, beside(err, s.closeInvocation(ctx, request.ContextName, result, err))
 }
 
 // Destroy removes what an apply recorded as owned. It accepts no stage
@@ -162,6 +164,9 @@ func (s Service) admitApply(ctx context.Context, name string, decided operationP
 }
 
 func (s Service) admitApplyView(ctx context.Context, view View, decided operationPlan) error {
+	if err := s.proveInvocationIdentity(view.Identity()); err != nil {
+		return err
+	}
 	if decided.verb != reconciliation.Apply || (s.options.ApplyAdmission == nil && s.options.ListenerAdmission == nil) {
 		return nil
 	}

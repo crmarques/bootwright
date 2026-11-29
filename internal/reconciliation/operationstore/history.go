@@ -11,6 +11,7 @@ import (
 
 type HistoryAttempt struct {
 	Number, Resolution int
+	ApplyInvocation    int
 	DuringRemoval      bool
 	Phase              string
 	Outcome            reconciliation.Outcome
@@ -92,7 +93,7 @@ func (s *Store) AttemptHistory(ctx context.Context, id, block string) (BlockHist
 		}
 		last = record
 		history = append(history, HistoryAttempt{
-			Number: record.Number, Resolution: record.Resolution, DuringRemoval: record.Removal, Phase: record.Phase,
+			Number: record.Number, Resolution: record.Resolution, ApplyInvocation: record.ApplyInvocation, DuringRemoval: record.Removal, Phase: record.Phase,
 			Outcome: record.Outcome, Effect: record.Effect, Started: record.Started, Updated: record.Updated,
 		})
 	}

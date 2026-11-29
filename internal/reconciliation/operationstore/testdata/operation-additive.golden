@@ -19,6 +19,7 @@
     "python": "3.14",
     "ansible": "2.21.4"
   },
+  "previousPublished": "op-abababababababababababababababab",
   "source": "",
   "predecessor": "op-abababababababababababababababab",
   "bindings": [],

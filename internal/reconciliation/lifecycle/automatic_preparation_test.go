@@ -201,6 +201,13 @@ func TestScopedPreparationPreservesClusterMachineOwnershipAcrossPhases(t *testin
 	if firstCode(err) != "authorize.missing" || !slices.Equal(h.capability.applies, []string{"setup", "inventory"}) {
 		t.Fatalf("preparation failed to reach separate installation authorization: %v, %v", diagnostics.Of(err), h.capability.applies)
 	}
+	history, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName, History: true})
+	if err != nil || len(history.History.Invocations) != 1 || len(history.History.Operations) != 1 ||
+		history.History.Invocations[0].Receipt.Outcome.String() != "failed" ||
+		!slices.Equal(history.History.Invocations[0].Operations, []string{history.History.Operations[0].ID}) ||
+		history.History.Operations[0].State != reconciliation.OperationDone {
+		t.Fatalf("invocation after denied installation = %+v (%v)", history, err)
+	}
 	plan, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Clusters: request.Clusters})
 	if err != nil || len(plan.Authorizations) != 1 {
 		t.Fatalf("scoped install preview = %+v, %v", plan, diagnostics.Of(err))
@@ -419,5 +426,27 @@ func TestExplicitDiscoveryWithChangedInputKeepsRecoveryScoped(t *testing.T) {
 	}
 	if after := previewEffects(h); !slices.Equal(before, after) {
 		t.Fatalf("refused preview performed effects: %v -> %v", before, after)
+	}
+}
+
+func TestApplyInvocationSpansAutomaticPreparationAndInstallation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := automaticHarness(t)
+	h.capability.definitions[2].Consumes = nil
+	h.capability.errorFor = map[string]error{"installation": errors.New("fixture installation failed")}
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
+		t.Fatal("the failed installation reported success")
+	}
+	status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName, History: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := status.History
+	if len(history.Invocations) != 1 || len(history.Operations) != 2 ||
+		history.Invocations[0].Receipt.Outcome.String() != "failed" ||
+		history.Operations[0].State != reconciliation.OperationDone || history.Operations[1].State != reconciliation.OperationFailed ||
+		!slices.Equal(history.Invocations[0].Operations, []string{history.Operations[0].ID, history.Operations[1].ID}) {
+		t.Fatalf("history = %+v", history)
 	}
 }

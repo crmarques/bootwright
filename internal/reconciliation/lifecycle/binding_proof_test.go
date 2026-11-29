@@ -45,8 +45,11 @@ func TestAFreshApplyRefusesMaterialItsCapabilityRefusesBeforeRegistration(t *tes
 	if !slices.Equal(prover.proved, []string{"lab/artifact-server-lab"}) {
 		t.Fatalf("proved = %v", prover.proved)
 	}
-	if len(h.workspace.area.files) != 0 || len(h.capability.applies) != 0 || len(h.workspace.reservations) != 0 {
-		t.Fatalf("a refused binding registered %d files, applied %v and reserved %v", len(h.workspace.area.files), h.capability.applies, h.workspace.reservations)
+	history, err := h.service.Status(context.Background(), StatusRequest{ContextName: "lab", History: true})
+	if err != nil || len(history.History.Invocations) != 1 ||
+		history.History.Invocations[0].Receipt.Outcome.String() != "failed" || len(history.History.Operations) != 0 ||
+		len(h.capability.applies) != 0 || len(h.workspace.reservations) != 0 {
+		t.Fatalf("a refused binding left history %+v (%v), applied %v and reserved %v", history, err, h.capability.applies, h.workspace.reservations)
 	}
 	if !slices.Equal(h.binder.bound, []string{"artifact-server-tls"}) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 		t.Fatalf("bound %v and released %v, want the fresh binding released", h.binder.bound, h.binder.released)

@@ -163,6 +163,8 @@ type Operation struct {
 	Contracts            map[string]string             `json:"contracts"`
 	Executable           Executable                    `json:"executable"`
 	Closure              *Closure                      `json:"closure,omitempty"`
+	PreviousPublished    *string                       `json:"previousPublished,omitempty"`
+	ApplyInvocation      int                           `json:"applyInvocation,omitempty"`
 	Source               string                        `json:"source"`
 	Replaces             string                        `json:"replaces,omitempty"`
 	Stage                *Stage                        `json:"stage,omitempty"`
@@ -191,21 +193,22 @@ type BlockRecord struct {
 // permitted to change the host; its presence is what tells a later recovery
 // that this attempt may have installed something. Build names who ran it.
 type Attempt struct {
-	Version     int                        `json:"version"`
-	Block       string                     `json:"block"`
-	Number      int                        `json:"number"`
-	Resolution  int                        `json:"resolution"`
-	Removal     bool                       `json:"removal,omitempty"`
-	Phase       string                     `json:"phase"`
-	Outcome     reconciliation.Outcome     `json:"outcome"`
-	Effect      reconciliation.EffectState `json:"effect"`
-	Evidence    json.RawMessage            `json:"evidence"`
-	Preparation json.RawMessage            `json:"preparation,omitempty"`
-	Failure     *ObservationFailure        `json:"failure,omitempty"`
-	Warnings    []Warning                  `json:"warnings,omitempty"`
-	Build       Build                      `json:"build"`
-	Started     string                     `json:"started"`
-	Updated     string                     `json:"updated"`
+	Version         int                        `json:"version"`
+	Block           string                     `json:"block"`
+	Number          int                        `json:"number"`
+	Resolution      int                        `json:"resolution"`
+	ApplyInvocation int                        `json:"applyInvocation,omitempty"`
+	Removal         bool                       `json:"removal,omitempty"`
+	Phase           string                     `json:"phase"`
+	Outcome         reconciliation.Outcome     `json:"outcome"`
+	Effect          reconciliation.EffectState `json:"effect"`
+	Evidence        json.RawMessage            `json:"evidence"`
+	Preparation     json.RawMessage            `json:"preparation,omitempty"`
+	Failure         *ObservationFailure        `json:"failure,omitempty"`
+	Warnings        []Warning                  `json:"warnings,omitempty"`
+	Build           Build                      `json:"build"`
+	Started         string                     `json:"started"`
+	Updated         string                     `json:"updated"`
 }
 
 // ObservationFailure is the first diagnostic of an unknown resolution's
@@ -376,6 +379,13 @@ func validateOperation(operation Operation) error {
 }
 
 func validateOperationLinks(operation Operation) error {
+	if p := operation.PreviousPublished; p != nil && *p != "" && (!reconciliation.ValidOperationID(*p) || *p == operation.ID) {
+		return recordError("the previous published operation is invalid")
+	}
+	if operation.ApplyInvocation < 0 || operation.ApplyInvocation > MaxApplyInvocations ||
+		(operation.ApplyInvocation != 0 && (operation.Verb != reconciliation.Apply || operation.PreviousPublished == nil)) {
+		return recordError("the apply invocation of the operation is invalid")
+	}
 	if operation.Source != "" && !reconciliation.ValidOperationID(operation.Source) {
 		return recordError("lifecycle operation source is invalid")
 	}
@@ -554,6 +564,9 @@ func validateAttempt(record Attempt) error {
 	}
 	if _, err := reconciliation.FormatNumber(record.Number); err != nil {
 		return err
+	}
+	if record.ApplyInvocation < 0 || record.ApplyInvocation > MaxApplyInvocations || (record.Removal && record.ApplyInvocation != 0) {
+		return recordError("the apply invocation of the attempt or resolution is invalid")
 	}
 	if record.Resolution != 0 {
 		if _, err := reconciliation.FormatNumber(record.Resolution); err != nil {

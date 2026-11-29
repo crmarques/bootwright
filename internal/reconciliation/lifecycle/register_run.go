@@ -115,6 +115,9 @@ func (s Service) resume(ctx context.Context, tx Transaction, store OperationStor
 	if err := s.verifyContinuation(ctx, tx, operation, decided.executionProof, &located); err != nil {
 		return fail(err)
 	}
+	if err := s.admitInvocation(ctx, tx, store, operation, plan, false); err != nil {
+		return fail(err)
+	}
 	operation, log, err := restore(ctx, store, operation)
 	if err != nil {
 		return fail(err)

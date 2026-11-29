@@ -6,6 +6,20 @@
     0 of 4096 receipts used
     The current selection predates receipt recording.
 
+  Apply invocations
+    2 of 256 receipts used
+    #1  apply  failed  rev-1b7e55a0
+    Started     2026-11-29T12:00:00Z
+    Operations  op-3f9a0c12
+    Finished  2026-11-29T12:00:00Z
+    Stages  add-ons
+    Until  lab.example
+    Clusters  lab
+    #2  machine discover  outcome-unrecorded  rev-8c41d07e
+    Started     2026-11-29T12:00:00Z
+    Operations  -
+    Targets  node
+
   Linked operations
     Operation coverage is limited to linked records. Invocation results and native field values
     may be unavailable.
@@ -16,5 +30,5 @@
     Registered       2026-11-29T12:00:00Z
     Updated          2026-11-29T12:00:00Z
     example done
-      attempt 1 observed failed unknown 2026-11-29T12:00:00Z
+      attempt 1 (apply #1) observed failed unknown 2026-11-29T12:00:00Z
       attempt 1 resolution 1 (during destroy) observed unchanged completed 2026-11-29T12:00:00Z

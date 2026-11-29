@@ -20,6 +20,8 @@
     "python": "3.14",
     "ansible": "2.21.4"
   },
+  "previousPublished": "",
+  "applyInvocation": 1,
   "source": "",
   "bindings": [
     "bind-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"

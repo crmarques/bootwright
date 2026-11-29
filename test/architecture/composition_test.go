@@ -53,7 +53,7 @@ func applicationValues() packageSymbols {
 		// The two private records an operation opens and hands to the work it
 		// is recording. Each is an owned handle over the area it was opened
 		// from, not a replaceable service.
-		"internal/reconciliation/operationstore": {"Log": true, "AdapterOutput": true},
+		"internal/reconciliation/operationstore": {"Log": true, "AdapterOutput": true, "InvocationOutcome": true},
 	}
 }
 

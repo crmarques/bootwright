@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+	"reflect"
+	"slices"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -12,14 +14,21 @@ type History struct {
 	Current, Selected string
 	Operations        []HistoryOperation
 	Selections        contexts.SelectionHistory
+	Invocations       []HistoryInvocation
+}
+
+type HistoryInvocation struct {
+	Receipt    operationstore.ApplyInvocation
+	Operations []string
 }
 
 type HistoryOperation struct {
-	ID, Revision     string
-	Verb             reconciliation.Verb
-	State            reconciliation.OperationState
-	Blocks           []HistoryBlock
-	Created, Updated string
+	ID, Revision      string
+	PreviousPublished *string
+	Verb              reconciliation.Verb
+	State             reconciliation.OperationState
+	Blocks            []HistoryBlock
+	Created, Updated  string
 }
 
 type HistoryBlock struct {
@@ -43,18 +52,38 @@ func (s Service) history(ctx context.Context, identity ContextIdentity, selectio
 	if err != nil {
 		return nil, err
 	}
-	history := &History{Current: index.Current, Selected: identity.Revision, Operations: []HistoryOperation{}, Selections: selections}
-	reader := historyReader{store: store, context: identity.Name, result: history,
-		visits: map[string]reconciliation.Verb{}, open: map[string]bool{}}
-	if err := reader.visit(ctx, index.Current, ""); err != nil {
+	receipts, err := store.ApplyInvocations(ctx)
+	if err != nil {
 		return nil, err
 	}
+	history := &History{Current: index.Current, Selected: identity.Revision, Operations: []HistoryOperation{}, Selections: selections}
+	history.Invocations = make([]HistoryInvocation, len(receipts))
+	for i, receipt := range receipts {
+		history.Invocations[i] = HistoryInvocation{Receipt: receipt, Operations: []string{}}
+	}
+	reader := historyReader{store: store, context: identity.Name, result: history,
+		visits: map[string]reconciliation.Verb{}, open: map[string]bool{}}
+	walkErr := reader.visit(ctx, index.Current, "")
 	latest, err := store.Index(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if latest != index {
+	after, err := store.ApplyInvocations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if latest != index || !reflect.DeepEqual(receipts, after) {
 		return nil, operationstore.HistoryMoved()
+	}
+	if walkErr != nil {
+		return nil, walkErr
+	}
+	for _, invocation := range history.Invocations {
+		for _, id := range invocation.Receipt.Continued {
+			if reader.visits[id] != reconciliation.Apply || !slices.Contains(invocation.Operations, id) {
+				return nil, damagedHistory("an apply invocation names an unavailable operation to continue")
+			}
+		}
 	}
 	return history, nil
 }
@@ -86,6 +115,11 @@ func (r *historyReader) visit(ctx context.Context, id string, verb reconciliatio
 		return damagedHistory("a link names an operation of the wrong context or kind")
 	}
 	r.visits[id], r.open[id] = operation.Verb, true
+	if operation.PreviousPublished != nil {
+		if err := r.visit(ctx, *operation.PreviousPublished, ""); err != nil {
+			return err
+		}
+	}
 	sourceVerb := reconciliation.Apply
 	if operation.Verb == reconciliation.Apply {
 		sourceVerb = ""
@@ -120,7 +154,25 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 		return damagedHistory("an operation contradicts its frozen plan")
 	}
 	entry := HistoryOperation{ID: operation.ID, Revision: operation.Revision, Verb: operation.Verb,
-		State: operation.State, Created: operation.Created, Updated: operation.Updated, Blocks: []HistoryBlock{}}
+		PreviousPublished: operation.PreviousPublished, State: operation.State, Created: operation.Created, Updated: operation.Updated, Blocks: []HistoryBlock{}}
+	for i := range r.result.Invocations {
+		invocation := &r.result.Invocations[i]
+		if slices.Contains(invocation.Receipt.Continued, operation.ID) {
+			invocation.Operations = append(invocation.Operations, operation.ID)
+		}
+	}
+	if operation.ApplyInvocation != 0 {
+		if operation.ApplyInvocation > len(r.result.Invocations) {
+			return damagedHistory("an operation names a missing apply invocation")
+		}
+		invocation := &r.result.Invocations[operation.ApplyInvocation-1]
+		if invocation.Receipt.Revision != operation.Revision {
+			return damagedHistory("an operation contradicts the selection of the apply that registered it")
+		}
+		if !slices.Contains(invocation.Operations, operation.ID) {
+			invocation.Operations = append(invocation.Operations, operation.ID)
+		}
+	}
 	for _, block := range plan.Blocks {
 		history, err := r.store.AttemptHistory(ctx, operation.ID, block.ID)
 		if err != nil {
@@ -129,6 +181,15 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 		r.entries += 1 + len(history.Attempts)
 		if r.entries > operationstore.MaxEntries {
 			return damagedHistory("the linked history exceeds the operation area entry limit")
+		}
+		for _, attempt := range history.Attempts {
+			if attempt.ApplyInvocation == 0 {
+				continue
+			}
+			if attempt.ApplyInvocation > len(r.result.Invocations) ||
+				!slices.Contains(r.result.Invocations[attempt.ApplyInvocation-1].Operations, operation.ID) {
+				return damagedHistory("an attempt or resolution names an unrelated apply invocation")
+			}
 		}
 		entry.Blocks = append(entry.Blocks, HistoryBlock{ID: block.ID, State: history.State, Attempts: history.Attempts})
 	}

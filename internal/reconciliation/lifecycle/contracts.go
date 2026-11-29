@@ -582,6 +582,9 @@ type Unresolved struct {
 // OperationStore is the durable record set one operation publishes through.
 // Composition binds it to the Workspace-held area for each invocation.
 type OperationStore interface {
+	ApplyInvocations(context.Context) ([]operationstore.ApplyInvocation, error)
+	AdmitApplyInvocation(context.Context, operationstore.ApplyInvocation, operationstore.Operation, reconciliation.Plan, bool) (int, error)
+	FinishApplyInvocation(context.Context, int, operationstore.InvocationOutcome) error
 	Index(context.Context) (operationstore.Index, error)
 	// ClaimAdding creates a fresh apply's operation directory, empty, before it
 	// binds anything, once the area admits the plan it will register and the

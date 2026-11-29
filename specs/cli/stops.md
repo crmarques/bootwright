@@ -161,6 +161,7 @@ decision and its plan before any effect.
 | `engine.binding-lost` | operation | none | records | - | abandon-context | a Secret binding the operation froze is lost, so its material cannot be lent again | restore the context's keyring from a complete backup, or delete the context and remove what it named by hand |
 | `apply.target-before-preparation` | operation | none | input | - | other-verb | a scoped apply cannot freeze its installation plan before inventory outside its targets exists | complete the named machine inventories and review the scoped apply again |
 | `apply.until-before-preparation` | operation | none | input | - | other-verb | the add-on boundary --until names cannot be planned before preparation completes | run apply without --until to complete preparation, then select --until |
+| `engine.invocation-outcome-unrecorded` | operation | possible | records | - | wait | the apply could not confirm publication of its invocation outcome | review status and lifecycle history before taking further action |
 | `engine.records-damaged` | operation | none | records | - | abandon-context | the context's operation records do not form the lineage or removal the operation needs | restore the context store from a backup, or delete the context with what it may still own |
 | `engine.borrowed-ssh` | operation | none | input | - | fix-then-repeat | a lifecycle operation was given borrowed SSH credentials, which it never uses | remove the --ssh flags and author each Machine's own access |
 | `engine.confirmation-required` | operation | none | input | - | authorize | the operation needs a confirmation the invocation cannot ask for | repeat the command on a terminal, or with --yes once the plan is reviewed |
@@ -747,7 +748,7 @@ The operation store's stops (`internal/reconciliation/operationstore`).
 | `operations.plan-other-build` | operation | none | build | - | registering-build | the frozen plan of an operation is not one this build could have produced | destroy the context with the build that registered the operation |
 | `operations.retention-full` | operation | none | bound | - | other-verb | the context has retained the most operations it keeps, or its operation area cannot hold a new one, so none was registered | take back what the context owns with destroy, or delete the context and create it again |
 | `operations.area-reserved` | operation | none | bound | - | other-verb | the operation area keeps its remaining room for the removal of the apply, so it cannot hold another attempt | take back what the context owns with destroy, or delete the context and create it again |
-| `operations.history-moved` | operation | none | concurrency | - | wait | the operation index or block cursor changed during a history read | retry after the active operation pauses or completes |
+| `operations.history-moved` | operation | none | concurrency | - | wait | the operation index, invocation history or block cursor changed during a history read | retry after the active operation pauses or completes |
 
 ## Context lock stops
 

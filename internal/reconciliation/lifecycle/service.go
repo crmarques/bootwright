@@ -64,8 +64,9 @@ type Options struct {
 }
 
 type Service struct {
-	keepGoing  bool
-	startCheck func(View) error
+	applyInvocation *applyInvocation
+	keepGoing       bool
+	startCheck      func(View) error
 	// Only the installation phase following this invocation's completed preparation inherits admission.
 	completedPreparation string
 	explicitPreparation  *reconciliation.PreparationScope

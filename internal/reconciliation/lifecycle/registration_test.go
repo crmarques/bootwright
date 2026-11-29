@@ -165,10 +165,10 @@ func TestEvidenceProtectsTheContextBeforeItBindsOrReserves(t *testing.T) {
 			evidence = append(evidence, entry)
 		}
 	}
-	if !slices.Equal(evidence, []string{"publish evidence pending/retained"}) || entries[0] != evidence[0] {
+	if !slices.Equal(evidence, []string{"publish evidence pending/retained"}) {
 		t.Fatalf("before its first effect the apply published evidence %q, first writing %q", evidence, entries[0])
 	}
-	requireOrder(t, entries[:effect], "publish evidence pending/retained", "bind bind-1", "publish binding", "publish reservations",
+	requireOrder(t, entries[:effect], "replace "+operationstore.ApplyInvocationRecordPath, "publish evidence pending/retained", "bind bind-1", "publish binding", "publish reservations",
 		"write <op>/plan.json", "write <op>/operation.json", "replace index.json")
 }
 
@@ -1025,7 +1025,7 @@ func TestAFreshApplyRefusesAtItsClaimWhenTheAreaCannotHoldItsFirstPass(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	records := operationstore.MaxEntries - operationstore.ReservedEntries - 2*operationstore.FirstPassEntries(plan)
+	records := operationstore.MaxEntries - operationstore.ReservedEntries - 2*operationstore.FirstPassEntries(plan) - 1
 	for index := range records {
 		h.workspace.area.files[fmt.Sprintf("retained/record-%d", index)] = []byte("{}\n")
 	}
@@ -1062,7 +1062,7 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for index := range operationstore.MaxEntries - operationstore.ReservedEntries - 2*operationstore.FirstPassEntries(plan) - 1 {
+	for index := range operationstore.MaxEntries - operationstore.ReservedEntries - 2*operationstore.FirstPassEntries(plan) - 2 {
 		h.workspace.area.files[fmt.Sprintf("retained/record-%d", index)] = []byte("{}\n")
 	}
 	h.capability.applyErr = failure("lifecycle.state", "the server did not start", "")
@@ -1110,7 +1110,7 @@ func TestTheRemovalOfTheLargestApplyRegistersAtTheLine(t *testing.T) {
 	if operationstore.AdmissionEntries(plan) != 2*operationstore.FirstPassEntries(removal)+operationstore.ReservedEntries {
 		t.Fatalf("the apply of %d blocks is admitted with %d entries free, not its removal's first pass twice beside the %d kept", len(blocks), operationstore.AdmissionEntries(plan), operationstore.ReservedEntries)
 	}
-	line := operationstore.MaxEntries - operationstore.AdmissionEntries(plan)
+	line := operationstore.MaxEntries - operationstore.AdmissionEntries(plan) - 1
 	for index := range line {
 		h.workspace.area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
 	}
@@ -1527,10 +1527,17 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheByteBound(t *testing.T) {
 	area := h.workspace.area
 	area.bound = operationstore.MaxBytes
 	h.capability.verbose = func() int { return operationstore.MaxAdapterOutputBytes }
-	area.files["filled/output"] = make([]byte, operationstore.MaxBytes-operationstore.ReservedBytes+1)
+	// Start from the first receipt's exact byte cost, measured with the
+	// same input, selection and clock as the apply at the boundary.
+	probe := newPlannedHarness(t, definitions)
+	if _, err := probe.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatal(err)
+	}
+	receiptSize := len(probe.workspace.area.files[operationstore.ApplyInvocationRecordPath])
+	area.files["filled/output"] = make([]byte, operationstore.MaxBytes-operationstore.ReservedBytes-receiptSize+1)
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	if refused := diagnostics.Of(err); len(refused) != 1 || !refusedBeforeEffect(refused[0].Code) ||
-		!strings.Contains(refused[0].Message, "its operation area holds 50331649 of its 67108864 bytes, and this apply needs the 16777216 it keeps") {
+		!strings.Contains(refused[0].Message, fmt.Sprintf("this apply needs the %d it keeps", operationstore.ReservedBytes+receiptSize)) {
 		t.Fatalf("an apply one byte past the line reported %+v (%v), want the lifecycle.state retained-operation refusal", refused, err)
 	}
 	if current, directories := operations(t, h.workspace); current != "" || !slices.Equal(directories, []string{"filled"}) {

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -109,12 +110,14 @@ func updatePolicyReason(reason string) string {
 }
 
 type historyResult struct {
-	Context           string                  `json:"context"`
-	Selected          string                  `json:"selectedRevision"`
-	Current           string                  `json:"currentOperation,omitempty"`
-	Coverage          string                  `json:"coverage"`
-	Operations        []historyOperation      `json:"operations"`
-	DesiredSelections desiredSelectionHistory `json:"desiredSelections"`
+	Context              string                  `json:"context"`
+	Selected             string                  `json:"selectedRevision"`
+	Current              string                  `json:"currentOperation,omitempty"`
+	Coverage             string                  `json:"coverage"`
+	Operations           []historyOperation      `json:"operations"`
+	DesiredSelections    desiredSelectionHistory `json:"desiredSelections"`
+	ApplyInvocations     []historyInvocation     `json:"applyInvocations"`
+	ApplyInvocationLimit int                     `json:"applyInvocationLimit"`
 }
 
 func (historyResult) documentedResult() {}
@@ -188,14 +191,84 @@ func displaySelections(text *display, selections desiredSelectionHistory) {
 	}
 }
 
+type historyInvocation struct {
+	Sequence         int                 `json:"sequence"`
+	SelectedRevision string              `json:"selectedRevision"`
+	EntryPoint       string              `json:"entryPoint"`
+	Stages           []string            `json:"stages,omitempty"`
+	Until            string              `json:"until,omitempty"`
+	Clusters         []string            `json:"clusters,omitempty"`
+	Machines         []string            `json:"machines,omitempty"`
+	Preparation      *historyPreparation `json:"preparation,omitempty"`
+	Outcome          string              `json:"outcome"`
+	Started          string              `json:"started"`
+	Finished         string              `json:"finished,omitempty"`
+	Operations       []string            `json:"operations"`
+}
+
+type historyPreparation struct {
+	Command              string   `json:"command"`
+	Targets              []string `json:"targets"`
+	PreparePrerequisites bool     `json:"preparePrerequisites"`
+}
+
+func presentInvocation(source lifecycle.HistoryInvocation) historyInvocation {
+	receipt := source.Receipt
+	result := historyInvocation{Sequence: receipt.Sequence, SelectedRevision: receipt.Revision, EntryPoint: receipt.EntryPoint,
+		Until: receipt.Until, Clusters: receipt.Clusters, Machines: receipt.Machines, Outcome: receipt.Outcome.String(),
+		Started: receipt.Started, Operations: source.Operations}
+	if len(receipt.Stages) != 0 {
+		result.Stages = receipt.Stages.Names()
+	}
+	if receipt.Preparation != nil {
+		result.Preparation = &historyPreparation{Command: receipt.Preparation.Command, Targets: receipt.Preparation.Targets,
+			PreparePrerequisites: receipt.Preparation.PreparePrerequisites}
+	}
+	if receipt.Outcome != operationstore.InvocationOpen {
+		result.Finished = receipt.Recorded
+	}
+	return result
+}
+
+func displayInvocations(text *display, invocations []historyInvocation, limit int) {
+	text.section("Apply invocations")
+	text.lines([]string{fmt.Sprintf("%d of %d receipts used", len(invocations), limit)})
+	if len(invocations) == 0 {
+		text.lines([]string{"No invocation receipts are available."})
+	}
+	for _, invocation := range invocations {
+		entry := invocation.EntryPoint
+		if p := invocation.Preparation; p != nil {
+			entry = p.Command
+		}
+		text.lines([]string{fmt.Sprintf("#%d  %s  %s  %s", invocation.Sequence, entry, invocation.Outcome, invocation.SelectedRevision)})
+		text.fields(field{Label: "Started", Value: invocation.Started}, field{Label: "Operations", Value: displayValue(strings.Join(invocation.Operations, ", "))})
+		for _, optional := range []field{
+			{Label: "Finished", Value: invocation.Finished},
+			{Label: "Stages", Value: strings.Join(invocation.Stages, ", ")},
+			{Label: "Until", Value: invocation.Until},
+			{Label: "Clusters", Value: strings.Join(invocation.Clusters, ", ")},
+			{Label: "Machines", Value: strings.Join(invocation.Machines, ", ")},
+		} {
+			if optional.Value != "" {
+				text.fields(optional)
+			}
+		}
+		if p := invocation.Preparation; p != nil {
+			text.fields(field{Label: "Targets", Value: strings.Join(p.Targets, ", ")})
+		}
+	}
+}
+
 type historyOperation struct {
-	ID       string         `json:"id"`
-	Verb     string         `json:"verb"`
-	State    string         `json:"state"`
-	Revision string         `json:"frozenRevision"`
-	Created  string         `json:"created"`
-	Updated  string         `json:"updated"`
-	Blocks   []historyBlock `json:"blocks"`
+	ID                string         `json:"id"`
+	Verb              string         `json:"verb"`
+	State             string         `json:"state"`
+	Revision          string         `json:"frozenRevision"`
+	Created           string         `json:"created"`
+	Updated           string         `json:"updated"`
+	PreviousPublished *string        `json:"previousPublished,omitempty"`
+	Blocks            []historyBlock `json:"blocks"`
 }
 
 type historyBlock struct {
@@ -205,26 +278,31 @@ type historyBlock struct {
 }
 
 type historyAttempt struct {
-	Number        int    `json:"number"`
-	Resolution    int    `json:"resolution,omitempty"`
-	DuringRemoval bool   `json:"duringRemoval,omitempty"`
-	Phase         string `json:"phase"`
-	Outcome       string `json:"outcome,omitempty"`
-	Effect        string `json:"effect,omitempty"`
-	Started       string `json:"started"`
-	Updated       string `json:"updated"`
+	Number          int    `json:"number"`
+	Resolution      int    `json:"resolution,omitempty"`
+	DuringRemoval   bool   `json:"duringRemoval,omitempty"`
+	ApplyInvocation int    `json:"applyInvocation,omitempty"`
+	Phase           string `json:"phase"`
+	Outcome         string `json:"outcome,omitempty"`
+	Effect          string `json:"effect,omitempty"`
+	Started         string `json:"started"`
+	Updated         string `json:"updated"`
 }
 
 func writeHistory(out io.Writer, name string, history *lifecycle.History, structured bool) error {
 	result := historyResult{Context: name, Selected: history.Selected, Current: history.Current,
-		Coverage: "linked-records-only", Operations: []historyOperation{}, DesiredSelections: presentSelections(history)}
+		Coverage: "linked-records-only", Operations: []historyOperation{}, DesiredSelections: presentSelections(history),
+		ApplyInvocations: []historyInvocation{}, ApplyInvocationLimit: operationstore.MaxApplyInvocations}
+	for _, invocation := range history.Invocations {
+		result.ApplyInvocations = append(result.ApplyInvocations, presentInvocation(invocation))
+	}
 	for _, operation := range history.Operations {
 		row := historyOperation{ID: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
-			Revision: operation.Revision, Created: operation.Created, Updated: operation.Updated, Blocks: []historyBlock{}}
+			Revision: operation.Revision, PreviousPublished: operation.PreviousPublished, Created: operation.Created, Updated: operation.Updated, Blocks: []historyBlock{}}
 		for _, block := range operation.Blocks {
 			b := historyBlock{ID: block.ID, State: string(block.State), Attempts: []historyAttempt{}}
 			for _, attempt := range block.Attempts {
-				b.Attempts = append(b.Attempts, historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, DuringRemoval: attempt.DuringRemoval,
+				b.Attempts = append(b.Attempts, historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, ApplyInvocation: attempt.ApplyInvocation, DuringRemoval: attempt.DuringRemoval,
 					Phase: attempt.Phase, Outcome: string(attempt.Outcome), Effect: string(attempt.Effect),
 					Started: attempt.Started, Updated: attempt.Updated})
 			}
@@ -243,18 +321,25 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 	text.fields(field{Label: "Selected revision", Value: displayValue(result.Selected)},
 		field{Label: "Current operation", Value: displayValue(result.Current)})
 	displaySelections(&text, result.DesiredSelections)
+	displayInvocations(&text, result.ApplyInvocations, result.ApplyInvocationLimit)
 	text.section("Linked operations")
 	text.lines([]string{"Operation coverage is limited to linked records. Invocation results and native field values may be unavailable."})
 	for _, operation := range result.Operations {
 		text.section(operation.Verb + " " + operation.ID)
 		text.fields(field{Label: "Frozen revision", Value: operation.Revision}, field{Label: "Recorded state", Value: operation.State},
 			field{Label: "Registered", Value: operation.Created}, field{Label: "Updated", Value: operation.Updated})
+		if operation.PreviousPublished == nil {
+			text.lines([]string{"Previous publication was not recorded."})
+		}
 		for _, block := range operation.Blocks {
 			text.lines([]string{block.ID + " " + block.State})
 			for _, attempt := range block.Attempts {
 				entry := fmt.Sprintf("  attempt %d", attempt.Number)
 				if attempt.Resolution != 0 {
 					entry += fmt.Sprintf(" resolution %d", attempt.Resolution)
+				}
+				if attempt.ApplyInvocation != 0 {
+					entry += fmt.Sprintf(" (apply #%d)", attempt.ApplyInvocation)
 				}
 				if attempt.DuringRemoval {
 					entry += " (during destroy)"

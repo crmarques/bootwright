@@ -27,7 +27,7 @@ func lifecycleFileClasses() map[string]string {
 		"removal_inverse.go": "planner", "removal_phases.go": "planner", "removal_plan.go": "planner", "removal_recorded.go": "planner", "reservations.go": "planner", "secret_references.go": "planner",
 		"stage_tails.go": "planner", "kept_contracts.go": "planner", "restore.go": "planner", "staged.go": "planner", "staged_floor.go": "planner", "staged_completion.go": "executor", "target_owners.go": "planner", "transitions.go": "planner",
 		"access_tool.go": "reader", "apply_start.go": "executor", "destroy_start.go": "executor", "attempts.go": "executor", "evidence.go": "executor", "executor.go": "executor", "frozenbinding.go": "executor", "presenting.go": "executor",
-		"installed_placement.go": "executor", "invocation.go": "executor", "logging.go": "executor", "mutation.go": "executor", "online_gates.go": "executor", "produced.go": "executor",
+		"installed_placement.go": "executor", "invocation.go": "executor", "invocations.go": "executor", "logging.go": "executor", "mutation.go": "executor", "online_gates.go": "executor", "produced.go": "executor",
 		"rebind.go": "executor", "register_run.go": "executor", "registration.go": "executor",
 		"registered_power.go": "executor", "removal_evidence.go": "executor", "removal_gates.go": "executor", "removal_machine_power.go": "executor", "root_reset.go": "executor", "start_power.go": "orchestrator", "runtime.go": "executor",
 		"scheduler.go": "executor", "scheduler_priority.go": "executor", "stops.go": "shared", "scheduler_readiness.go": "executor", "settle.go": "executor",

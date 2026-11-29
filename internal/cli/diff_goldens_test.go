@@ -3,6 +3,7 @@ package cli
 import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -239,10 +240,18 @@ func diffUpdatePolicy() *lifecycle.DiffResult {
 func inspectionHistory() *lifecycle.StatusResult {
 	stamp := "2026-11-29T12:00:00Z"
 	return &lifecycle.StatusResult{Context: lifecycle.ContextIdentity{Name: "lab"}, History: &lifecycle.History{
-		Selected: diffSelectedRevision, Current: diffApplyID, Operations: []lifecycle.HistoryOperation{{
-			ID: diffApplyID, Verb: "apply", State: "done", Revision: diffAppliedRevision, Created: stamp, Updated: stamp,
+		Selected: diffSelectedRevision, Current: diffApplyID,
+		Invocations: []lifecycle.HistoryInvocation{
+			{Receipt: operationstore.ApplyInvocation{Sequence: 1, Revision: diffAppliedRevision, EntryPoint: "apply",
+				Stages: []reconciliation.Stage{reconciliation.StageAddOns}, Until: "lab.example", Clusters: []string{"lab"},
+				Outcome: operationstore.InvocationFailed, Started: stamp, Recorded: stamp}, Operations: []string{diffApplyID}},
+			{Receipt: operationstore.ApplyInvocation{Sequence: 2, Revision: diffSelectedRevision, EntryPoint: "prepare",
+				Preparation: &reconciliation.PreparationScope{Command: "machine discover", Kind: "inventory", Targets: []string{"node"}, PreparePrerequisites: true},
+				Outcome:     operationstore.InvocationOpen, Started: stamp}, Operations: []string{}},
+		}, Operations: []lifecycle.HistoryOperation{{
+			ID: diffApplyID, Verb: "apply", State: "done", Revision: diffAppliedRevision, PreviousPublished: new(string), Created: stamp, Updated: stamp,
 			Blocks: []lifecycle.HistoryBlock{{ID: "example", State: "done", Attempts: []operationstore.HistoryAttempt{
-				{Number: 1, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
+				{Number: 1, ApplyInvocation: 1, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
 				{Number: 1, Resolution: 1, DuringRemoval: true, Phase: "observed", Outcome: "unchanged", Effect: "completed", Started: stamp, Updated: stamp},
 			}}},
 		}},

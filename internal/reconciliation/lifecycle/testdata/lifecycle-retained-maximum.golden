@@ -21,7 +21,7 @@
   },
   "an apply whose operation area holds more than 48 MiB": {
     "code": "operations.retention-full",
-    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 50331649 of its 67108864 bytes, and this apply needs the 16777216 it keeps for its records and those of the removal that takes it back",
+    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 50331649 of its 67108864 bytes, and this apply needs the 16777408 it keeps for its records and those of the removal that takes it back",
     "remediation": "delete the context with bootwright context delete --name lab --purge, then create it again with bootwright context init --name lab from its original configuration and input"
   }
 }

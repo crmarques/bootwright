@@ -69,6 +69,7 @@ func TestAnAdditiveApplyRecordMatchesItsGolden(t *testing.T) {
 	}
 	added := additivePlan(t)
 	operation := additiveOperation(t, added, applied.ID)
+	operation.PreviousPublished = &applied.ID
 	if err := store.Register(ctx, operation, added); err != nil {
 		t.Fatalf("registering the addition: %v", diagnostics.Of(err))
 	}

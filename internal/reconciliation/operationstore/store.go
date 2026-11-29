@@ -125,12 +125,17 @@ func (s *Store) Index(ctx context.Context) (Index, error) {
 	return index, nil
 }
 
-// Register publishes the plan and operation before the index names them, so an
-// interrupted registration leaves an unreferenced directory rather than a
-// current operation whose plan is missing. It registers into the directory a
-// claim created for the same identity, which is why that directory is not
-// counted against either bound a second time.
+// Register publishes a plan and operation before the index names them.
+// A claimed directory counts once toward the area limits.
 func (s *Store) Register(ctx context.Context, operation Operation, plan reconciliation.Plan) error {
+	retainedIndex, err := s.Index(ctx)
+	if err != nil {
+		return err
+	}
+	previous := retainedIndex.Current
+	operation.PreviousPublished = &previous
+	operation.ApplyInvocation = applyInvocationFrom(ctx)
+
 	if err := validateRegistration(operation); err != nil {
 		return err
 	}
@@ -168,11 +173,6 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 	if err != nil {
 		return err
 	}
-	retainedIndex, err := s.Index(ctx)
-	if err != nil {
-		return err
-	}
-	previous := retainedIndex.Current
 	retainedIndex.Current = operation.ID
 	index, err := encode(retainedIndex, MaxIndexBytes)
 	if err != nil {
@@ -268,20 +268,18 @@ func admitOperations(retained int, plan reconciliation.Plan) error {
 	return refuseAtTheBound(fmt.Sprintf("%s, and this apply needs room for %d: its own and that of the removal that takes it back", holds, needed))
 }
 
-// admit refuses a new operation at the retained-operation bound once the area
-// could not hold what AdmissionEntries and AdmissionBytes say it needs, so an
-// area filled by operations that ran their blocks refuses the next apply
-// here, before anything is raised for it, rather than at one of its block
-// writes, and the removal of the last apply it admitted still registers. The
-// directory a claim created for id is what its registration fills, so it is
-// left out of what the area holds. registration is what the registration
-// writes, which a claim does not know and an apply does not need.
+// admit budgets the operation before registration, including removal for
+// an apply. The claim for id is excluded from the existing area usage.
 func (s *Store) admit(ctx context.Context, id string, plan reconciliation.Plan, predecessor, restores string, registration int) error {
+	return s.admitWith(ctx, id, plan, predecessor, restores, registration, 0, 0)
+}
+
+func (s *Store) admitWith(ctx context.Context, id string, plan reconciliation.Plan, predecessor, restores string, registration, extraEntries, extraBytes int) error {
 	held, size, err := s.held(ctx, "", id)
 	if err != nil {
 		return err
 	}
-	entries := AdmissionEntries(plan)
+	entries := AdmissionEntries(plan) + extraEntries
 	if predecessor != "" {
 		removal, err := s.lineageRemoval(ctx, id, predecessor, restores, plan)
 		if err != nil {
@@ -297,7 +295,7 @@ func (s *Store) admit(ctx context.Context, id string, plan reconciliation.Plan, 
 		return refuseAtTheBound(fmt.Sprintf("%s, and this apply needs %d more: %d for its first attempts and those of the removal that takes it back, and the %d it keeps for later attempts",
 			holds, entries, entries-ReservedEntries, ReservedEntries))
 	}
-	needed := AdmissionBytes(plan, registration)
+	needed := AdmissionBytes(plan, registration) + int64(extraBytes)
 	if size+needed <= MaxBytes {
 		return nil
 	}
@@ -385,7 +383,10 @@ func refuseAttempt(apply bool, holds string, needed, kept int64) error {
 }
 
 func (s *Store) resolutions(ctx context.Context, id string, plan reconciliation.Plan, block string) (int, error) {
-	blocks := map[string]bool{block: true}
+	blocks := map[string]bool{}
+	if block != "" {
+		blocks[block] = true
+	}
 	for name := range s.inflight {
 		blocks[name] = true
 	}
@@ -809,6 +810,16 @@ func definitions(plan reconciliation.Plan) []reconciliation.BlockDefinition {
 }
 
 func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error {
+	target := s.operationPath(operation.ID)
+	expected, read := s.expectation(target)
+	if !read || expected == nil {
+		return defectError("lifecycle operation replacement lacks its exact read expectation")
+	}
+	var previous Operation
+	if err := decodeUnder(expected, MaxOperationBytes, &previous, s.running); err != nil {
+		return err
+	}
+	operation.PreviousPublished, operation.ApplyInvocation = previous.PreviousPublished, previous.ApplyInvocation
 	if err := validateOperation(operation); err != nil {
 		return err
 	}
@@ -820,11 +831,6 @@ func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error 
 	encoded, err := encode(operation, MaxOperationBytes)
 	if err != nil {
 		return err
-	}
-	target := s.operationPath(operation.ID)
-	expected, read := s.expectation(target)
-	if !read || expected == nil {
-		return defectError("lifecycle operation replacement lacks its exact read expectation")
 	}
 	if err := s.area.Replace(ctx, target, encoded, expected); err != nil {
 		return err
@@ -1042,7 +1048,7 @@ func (s *Store) StartAttempt(ctx context.Context, id, block string, build Build)
 		if err != nil {
 			return 0, err
 		}
-		if adopted.Build != build {
+		if adopted.Build != build || adopted.ApplyInvocation != applyInvocationFrom(ctx) {
 			if err := s.adopt(ctx, target, adopted, build, existing); err != nil {
 				return 0, err
 			}
@@ -1060,7 +1066,7 @@ func (s *Store) StartAttempt(ctx context.Context, id, block string, build Build)
 		if err != nil {
 			return 0, err
 		}
-		attempt := Attempt{Version: 1, Block: block, Number: number, Phase: "running", Build: build, Started: started, Updated: started}
+		attempt := Attempt{Version: 1, Block: block, Number: number, Phase: "running", ApplyInvocation: applyInvocationFrom(ctx), Build: build, Started: started, Updated: started}
 		encoded, err := encode(attempt, MaxAttemptBytes)
 		if err != nil {
 			return 0, err
@@ -1125,7 +1131,11 @@ func (s *Store) adopt(ctx context.Context, target string, record Attempt, build 
 	if err != nil {
 		return err
 	}
-	record.Build, record.Updated = build, updated
+	invocation := applyInvocationFrom(ctx)
+	if record.ApplyInvocation != invocation {
+		record.Started = updated
+	}
+	record.Build, record.Updated, record.ApplyInvocation = build, updated, invocation
 	if err := validateAttempt(record); err != nil {
 		return err
 	}
@@ -1233,7 +1243,7 @@ func (s *Store) StartResolution(ctx context.Context, id, block string, attempt i
 	if err != nil {
 		return 0, err
 	}
-	record := Attempt{Version: 1, Block: block, Number: attempt, Resolution: next, Removal: removal, Phase: "running", Build: build, Started: started, Updated: started}
+	record := Attempt{Version: 1, Block: block, Number: attempt, Resolution: next, Removal: removal, Phase: "running", ApplyInvocation: applyInvocationFrom(ctx), Build: build, Started: started, Updated: started}
 	encoded, err := encode(record, MaxAttemptBytes)
 	if err != nil {
 		return 0, err

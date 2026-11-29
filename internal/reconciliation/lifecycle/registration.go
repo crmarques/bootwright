@@ -126,6 +126,10 @@ func (s Service) protect(ctx context.Context, name string, decided operationPlan
 		if err != nil {
 			return err
 		}
+		candidate := operationstore.Operation{ID: identity, Predecessor: decided.predecessor, Restores: decided.restores}
+		if err := s.admitInvocation(ctx, tx, store, candidate, decided.plan, true); err != nil {
+			return err
+		}
 		if err := store.ClaimAdding(ctx, identity, decided.plan, decided.predecessor, decided.restores); err != nil {
 			claimed, listed := store.Claimed(recordingContext(ctx))
 			record.raised = listed != nil || slices.Contains(claimed, identity)
@@ -148,11 +152,7 @@ func (s Service) protect(ctx context.Context, name string, decided operationPlan
 	return protected, nil
 }
 
-// verifyFreshApply re-proves, under the exclusive lock, the durable state a
-// fresh apply was planned from and the input its plan was compiled from, since
-// an operation registered over another input would carry a plan its recorded
-// revision and digest do not describe. It returns the completed operation the
-// apply follows, if any.
+// verifyFreshApply re-proves the planned basis and input under the lease.
 func (s Service) verifyFreshApply(ctx context.Context, tx Transaction, store OperationStore, decided operationPlan) (operationstore.Operation, error) {
 	changed := func(current basis) error { return s.contextChanged(decided, decided.basis, current) }
 	previous, _, _, err := s.verifyBasis(ctx, store, decided.basis, changed)

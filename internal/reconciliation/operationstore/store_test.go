@@ -194,6 +194,7 @@ func TestRegisterRoundTripsItsRecords(t *testing.T) {
 	if err != nil || index.Current != operation.ID {
 		t.Fatalf("index = %+v (%v)", index, err)
 	}
+	operation.PreviousPublished = new(string)
 	stored, err := fresh.ReadOperation(ctx, operation.ID)
 	if err != nil || !reflect.DeepEqual(stored, operation) {
 		t.Fatalf("operation round trip = %+v (%v)", stored, err)
@@ -1655,6 +1656,7 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	}
 	removal := testOperation(t, removalPlan)
 	removal.ID, removal.Source = "op-"+strings.Repeat("cd", 16), operation.ID
+	removal.PreviousPublished = &operation.ID
 	registration := 0
 	for _, value := range []any{removalPlan, removal, Index{Version: 1, Current: removal.ID}} {
 		encoded, err := json.Marshal(value)

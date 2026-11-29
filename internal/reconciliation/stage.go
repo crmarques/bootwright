@@ -206,8 +206,12 @@ func (s Selection) Admits(block Block) bool {
 }
 
 func untilTarget(block Block) bool {
-	cluster, instance, found := strings.Cut(block.Object, ".")
-	return block.Stage == StageAddOns && found && ValidSegment(cluster) && ValidSegment(instance)
+	return block.Stage == StageAddOns && ValidUntilTarget(block.Object)
+}
+
+func ValidUntilTarget(value string) bool {
+	cluster, instance, found := strings.Cut(value, ".")
+	return found && ValidSegment(cluster) && ValidSegment(instance)
 }
 
 func UntilCandidates(plan Plan) []string {
