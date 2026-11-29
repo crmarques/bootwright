@@ -416,7 +416,7 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 		store, alpha, beta := damagedPair(t)
 		refusals := map[string]error{}
 		err := store.TransactDeletion(ctx, beta.Name, func(tx contexts.Transaction) error {
-			_, refusals["publish"] = tx.Publish(ctx, beta.Name, "", checkpointSources(store.options.Root, "version: next\n"))
+			_, refusals["publish"] = tx.Publish(ctx, beta.Name, "", checkpointSources(store.options.Root, "version: next\n"), contexts.SelectionSummary{})
 			_, refusals["reserve"] = tx.Reserve(ctx, "gamma", "", contexts.DefaultConfiguration("gamma").Canonical())
 			_, refusals["configuration"] = tx.Configuration(ctx, beta.Name)
 			refusals["secrets"] = tx.InitializeSecrets(ctx, beta.Name, func(secretstore.Area) error { return nil })

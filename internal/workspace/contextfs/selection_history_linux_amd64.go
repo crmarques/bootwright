@@ -1,0 +1,336 @@
+//go:build linux && amd64
+
+package contextfs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
+)
+
+const (
+	selectionHistoryDir     = "selection-history"
+	selectionReceiptVersion = 1
+	maxSelectionReceipt     = 1024
+)
+
+type candidateSelection struct {
+	revision string
+	summary  contexts.SelectionSummary
+}
+
+type selectionReceipt struct {
+	Version        int                       `json:"version"`
+	Incarnation    string                    `json:"incarnation"`
+	Sequence       int                       `json:"sequence"`
+	Previous       string                    `json:"previous"`
+	Revision       string                    `json:"revision"`
+	PreviousDigest string                    `json:"previousDigest"`
+	Recorded       string                    `json:"recorded"`
+	Summary        contexts.SelectionSummary `json:"summary"`
+}
+
+func selectionFilename(sequence int) string {
+	return fmt.Sprintf("selection-%04d.json", sequence)
+}
+
+func validSelectionFilename(name string) bool {
+	if len(name) != len("selection-0000.json") {
+		return false
+	}
+	sequence, err := strconv.Atoi(name[len("selection-"):len("selection-0000")])
+	return err == nil && sequence > 0 && sequence <= contexts.MaxSelectionReceipts && selectionFilename(sequence) == name
+}
+
+func (t *transaction) SelectedInputs(ctx context.Context, name string) (desiredstate.Sources, error) {
+	if err := t.available(ctx); err != nil {
+		return desiredstate.Sources{}, err
+	}
+	record, err := t.record(name)
+	if err != nil {
+		return desiredstate.Sources{}, err
+	}
+	return readSnapshot(ctx, t.root, record)
+}
+
+func (t *transaction) checkSelectionCapacity(ctx context.Context, dir *directory, prior contexts.Record) error {
+	if prior.SelectionSequence >= contexts.MaxSelectionReceipts {
+		return contexts.StateErrorWithRemediation("context "+prior.Name+" has reached its desired selection history limit",
+			"inspect bootwright status --context "+prior.Name+" --history. Continue or destroy the current operation when needed")
+	}
+	if prior.SelectionSequence == 0 {
+		return nil
+	}
+	return proveSelectionHead(ctx, dir, prior)
+}
+
+func proveSelectionHead(ctx context.Context, dir *directory, record contexts.Record) error {
+	born, err := incarnation(record, dir)
+	if err != nil {
+		return err
+	}
+	input, err := kernel.OpenDirectory(dir, "desired-state")
+	if err != nil {
+		return err
+	}
+	defer input.File.Close()
+	history, err := kernel.OpenDirectory(input, selectionHistoryDir)
+	if err != nil {
+		return damagedSelectionHistory(record.Name, record.SelectionSequence)
+	}
+	defer history.File.Close()
+	_, err = readSelectionReceipt(ctx, history, record.Name, born, record.SelectionSequence, record.Revision, record.SelectionDigest)
+	return err
+}
+
+func (t *transaction) proveSelectionReceipts(ctx context.Context, registry contexts.Registry) error {
+	if len(t.candidateSelections) == 0 {
+		return nil
+	}
+	for _, next := range registry.Contexts {
+		if _, changed := t.candidateSelections[next.Name]; !changed {
+			continue
+		}
+		prior, err := t.record(next.Name)
+		if err != nil {
+			return err
+		}
+		if next.SelectionSequence == prior.SelectionSequence {
+			continue
+		}
+		dir := t.leases[next.Name]
+		if err := dir.Verify(); err != nil {
+			return err
+		}
+		current, err := readMutation(ctx, dir)
+		if err != nil || !bytes.Equal(current, t.evidence[next.Name]) {
+			return state("context mutation evidence changed before selection publication")
+		}
+		if prior.SelectionSequence > 0 {
+			if err := proveSelectionHead(ctx, dir, prior); err != nil {
+				return err
+			}
+		}
+		if err := proveSelectionHead(ctx, dir, next); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *transaction) recordSelections(ctx context.Context, registry *contexts.Registry) error {
+	if len(t.candidateSelections) == 0 {
+		for i, record := range registry.Contexts {
+			if record.Revision != t.registry.Contexts[i].Revision {
+				return state("selected revision was not frozen by this transaction")
+			}
+		}
+		return nil
+	}
+	if err := t.syncIntent(ctx); err != nil {
+		return err
+	}
+	for i := range registry.Contexts {
+		prior, next := t.registry.Contexts[i], &registry.Contexts[i]
+		if next.Revision == prior.Revision {
+			continue
+		}
+		candidate, found := t.candidateSelections[next.Name]
+		if !found || candidate.revision != next.Revision {
+			return state("selected revision was not frozen by this transaction")
+		}
+		hash, err := t.writeSelectionReceipt(ctx, t.leases[next.Name], prior, candidate)
+		if err != nil {
+			return err
+		}
+		next.SelectionSequence = prior.SelectionSequence + 1
+		next.SelectionDigest = hash
+	}
+	return nil
+}
+
+func (t *transaction) writeSelectionReceipt(ctx context.Context, dir *directory, prior contexts.Record, candidate candidateSelection) (string, error) {
+	born, err := incarnation(prior, dir)
+	if err != nil {
+		return "", err
+	}
+	input, err := kernel.OpenDirectory(dir, "desired-state")
+	if err != nil {
+		return "", err
+	}
+	defer input.File.Close()
+	history, err := t.store.ensureDirectory(ctx, input, selectionHistoryDir)
+	if err != nil {
+		return "", err
+	}
+	defer history.File.Close()
+
+	receipt := selectionReceipt{Version: selectionReceiptVersion, Incarnation: born, Sequence: prior.SelectionSequence + 1,
+		Previous: prior.Revision, Revision: candidate.revision, PreviousDigest: prior.SelectionDigest,
+		Recorded: time.Now().UTC().Format(time.RFC3339Nano), Summary: candidate.summary}
+	name := selectionFilename(receipt.Sequence)
+	data, err := encodeRecord(receipt, maxSelectionReceipt)
+	if err != nil {
+		return "", err
+	}
+	if err := removeUnpublishedReceipt(history, name); err != nil {
+		return "", err
+	}
+	if err := t.store.writeExclusive(ctx, history, name, data); err != nil {
+		return "", err
+	}
+	// The directory may have survived an interrupted mkdir without a parent sync.
+	if err := t.store.syncDirectory(ctx, input); err != nil {
+		return "", err
+	}
+	hash := digest(data)
+	_, err = readSelectionReceipt(ctx, history, prior.Name, born, receipt.Sequence, candidate.revision, hash)
+	return hash, err
+}
+
+func removeUnpublishedReceipt(dir *directory, name string) error {
+	file, err := kernel.OpenRelative(dir, name, kernel.PathHandle, 0)
+	if errors.Is(err, syscall.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	info, err := kernel.StatHandle(file)
+	file.Close()
+	if err != nil || !kernel.Private(info, syscall.S_IFREG, dir.Identity.Uid, dir.Identity.Gid) ||
+		info.Mode&0777 != 0600 || info.Size < 0 || info.Size > maxSelectionReceipt || info.Dev != dir.Identity.Dev {
+		return state("unpublished desired selection receipt is unsafe")
+	}
+	return unlinkVerified(dir, name, info, false)
+}
+
+func readSelectionReceipt(ctx context.Context, dir *directory, name, born string, sequence int, revision, hash string) (selectionReceipt, error) {
+	var receipt selectionReceipt
+	data, err := readBounded(ctx, dir, selectionFilename(sequence), maxSelectionReceipt, true)
+	if err == nil && digest(data) == hash && decodeRecord(data, maxSelectionReceipt, &receipt) == nil &&
+		validSelectionReceipt(receipt, born, sequence, revision) {
+		return receipt, nil
+	}
+	if ctx.Err() != nil {
+		return selectionReceipt{}, ctx.Err()
+	}
+	return selectionReceipt{}, damagedSelectionHistory(name, sequence)
+}
+
+func validSelectionReceipt(receipt selectionReceipt, born string, sequence int, revision string) bool {
+	if receipt.Version != selectionReceiptVersion || receipt.Incarnation != born || receipt.Sequence != sequence ||
+		receipt.Revision != revision || !identifier(receipt.Revision, "rev-") || receipt.Previous == revision ||
+		receipt.Previous != "" && !identifier(receipt.Previous, "rev-") ||
+		!receipt.Summary.Compared && receipt.Summary.NetworkDescriptionsReplaced != 0 {
+		return false
+	}
+	if sequence == 1 && receipt.PreviousDigest != "" || sequence > 1 && (receipt.Previous == "" || !validSelectionDigest(receipt.PreviousDigest)) {
+		return false
+	}
+	recorded, err := time.Parse(time.RFC3339Nano, receipt.Recorded)
+	return err == nil && recorded.UTC().Format(time.RFC3339Nano) == receipt.Recorded
+}
+
+func damagedSelectionHistory(name string, sequence int) error {
+	return contexts.StateErrorWithRemediation(fmt.Sprintf("context %s cannot verify desired selection receipt %d", name, sequence),
+		"restore the whole store from a matching backup to recover selection history")
+}
+
+func selectionCursor(record contexts.Record, born string, position int) string {
+	ordinal := strconv.Itoa(position)
+	return ordinal + "." + digest([]byte(born+"\n"+record.Revision+"\n"+record.SelectionDigest+"\n"+ordinal))
+}
+
+func selectionPageStart(record contexts.Record, born, cursor string) (int, error) {
+	if cursor == "" {
+		return record.SelectionSequence, nil
+	}
+	if len(cursor) <= 69 {
+		positionText, _, _ := strings.Cut(cursor, ".")
+		position, err := strconv.Atoi(positionText)
+		if err == nil && position > 0 && position < record.SelectionSequence && cursor == selectionCursor(record, born, position) {
+			return position, nil
+		}
+	}
+	return 0, contexts.StateErrorWithRemediation("desired selection history cursor is invalid or its selection has changed",
+		"restart bootwright status --context "+record.Name+" --history without a cursor")
+}
+
+func readSelectionPage(ctx context.Context, dir *directory, record contexts.Record, born, cursor string) (contexts.SelectionHistory, error) {
+	result := contexts.SelectionHistory{Used: record.SelectionSequence, Receipts: []contexts.SelectionReceipt{}}
+	start, err := selectionPageStart(record, born, cursor)
+	if err != nil || start == 0 {
+		return result, err
+	}
+	input, err := kernel.OpenDirectory(dir, "desired-state")
+	if err != nil {
+		return result, err
+	}
+	defer input.File.Close()
+	history, err := kernel.OpenDirectory(input, selectionHistoryDir)
+	if err != nil {
+		return result, damagedSelectionHistory(record.Name, record.SelectionSequence)
+	}
+	defer history.File.Close()
+
+	revision, hash := record.Revision, record.SelectionDigest
+	last := max(1, start-contexts.SelectionPageSize+1)
+	for sequence := record.SelectionSequence; sequence >= last; sequence-- {
+		receipt, err := readSelectionReceipt(ctx, history, record.Name, born, sequence, revision, hash)
+		if err != nil {
+			return result, err
+		}
+		if sequence <= start {
+			result.Receipts = append(result.Receipts, contexts.SelectionReceipt{Sequence: sequence,
+				Previous: receipt.Previous, Revision: receipt.Revision, Recorded: receipt.Recorded, Summary: receipt.Summary})
+		}
+		revision, hash = receipt.Previous, receipt.PreviousDigest
+	}
+	if last > 1 {
+		result.Next = selectionCursor(record, born, last-1)
+	}
+	return result, nil
+}
+
+func (s *Store) ReadHistory(ctx context.Context, name, cursor string, callback func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error {
+	if !contextName(name) || callback == nil {
+		return state("history inspection requires a context name and reader")
+	}
+	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true}, func(root *directory, registry contexts.Registry) error {
+		record, err := readyLifecycleRecord(registry, name)
+		if err != nil {
+			return err
+		}
+		container, dir, err := openContext(root, record)
+		if err != nil {
+			return safeError(err)
+		}
+		defer container.File.Close()
+		defer dir.File.Close()
+		born, err := incarnation(record, dir)
+		if err != nil {
+			return err
+		}
+		selections, err := readSelectionPage(ctx, dir, record, born, cursor)
+		if err != nil {
+			return safeError(err)
+		}
+		active := true
+		defer func() { active = false }()
+		area := &operationArea{store: s, subtree: "operations", context: dir, name: name, active: func() bool { return active }, readOnly: true}
+		identity := lifecycle.ContextIdentity{Name: name, Revision: record.Revision, Mode: string(record.Mode), Incarnation: born}
+		return safeError(callback(identity, selections, area))
+	})
+}

@@ -146,11 +146,11 @@ func applicationDependencies() map[string][]string {
 		// The log reader presents the operation records and logs the store
 		// publishes, through the store's own readers.
 		"internal/reconciliation/logview": {"internal/reconciliation/operationstore"},
-		// The engine coordinates the contexts an operation crosses.
+		// The engine coordinates crossed contexts and projects Workspace selection receipts.
 		"internal/reconciliation/lifecycle": {
 			"internal/controller/prerequisites", "internal/desiredstate/compilation",
 			"internal/reconciliation/operationstore", "internal/secrets/custody",
-			"internal/secrets/secretstore",
+			"internal/secrets/secretstore", "internal/workspace/contexts",
 		},
 		// A lifecycle capability consumes the engine's own port vocabulary and
 		// the controller evidence its host was prepared with, and most also the

@@ -68,7 +68,7 @@ func newUninitializedIntegrationStore(t *testing.T) *integrationStore {
 		if _, err := tx.MutationState(context.Background(), record.Name); err != nil {
 			return err
 		}
-		revision, err := tx.Publish(context.Background(), record.Name, input, sources)
+		revision, err := tx.Publish(context.Background(), record.Name, input, sources, contexts.SelectionSummary{})
 		if err != nil {
 			return err
 		}

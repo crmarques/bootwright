@@ -1,0 +1,201 @@
+//go:build linux && amd64
+
+package contextfs
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
+)
+
+func selectionPage(store *Store, name, cursor string) (contexts.SelectionHistory, error) {
+	var page contexts.SelectionHistory
+	err := store.ReadHistory(context.Background(), name, cursor, func(_ lifecycle.ContextIdentity, selections contexts.SelectionHistory, _ operationstore.Area) error {
+		page = selections
+		return nil
+	})
+	return page, err
+}
+
+func receiptFile(store *Store, record contexts.Record, sequence int) string {
+	return filepath.Join(filepath.Dir(revisionDirectory(store, record)), selectionHistoryDir, selectionFilename(sequence))
+}
+
+func TestSelectionHistorySurvivesRevisionCollection(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	first := publish(t, store, "example", sources)
+	second := publish(t, store, first.Name, changedSources(sources, "second"))
+	third := publish(t, store, first.Name, sources)
+	entries, err := os.ReadDir(revisionDirectory(store, first))
+	if err != nil || len(entries) != 1 || entries[0].Name() != third.Revision {
+		t.Fatalf("revision collection retained %v (%v)", entries, err)
+	}
+	// Receipt reads need the selected manifest for store admission, but
+	// neither the collected revisions nor even the selected YAML body.
+	if err := os.Remove(filepath.Join(revisionDirectory(store, first), third.Revision, blobName(0))); err != nil {
+		t.Fatal(err)
+	}
+	page, err := selectionPage(store, first.Name, "")
+	if err != nil || page.Used != 3 || len(page.Receipts) != 3 || page.Next != "" {
+		t.Fatalf("history: %+v (%v)", page, err)
+	}
+	want := []string{third.Revision, second.Revision, first.Revision}
+	for i, receipt := range page.Receipts {
+		if receipt.Sequence != 3-i || receipt.Revision != want[i] ||
+			i+1 < len(want) && receipt.Previous != want[i+1] || i+1 == len(want) && receipt.Previous != "" {
+			t.Fatalf("history link %d: %+v", i, receipt)
+		}
+	}
+}
+
+func changedSources(sources desiredstate.Sources, value string) desiredstate.Sources {
+	next := sources
+	next.Files = []desiredstate.SourceFile{desiredstate.NewSourceFile(sources.Files[0].Path(), []byte(value))}
+	return next
+}
+
+func TestSelectionHistoryFollowsOnlyRegistryPublication(t *testing.T) {
+	for _, point := range []checkpoint{checkpointBeforeRegistryRename, checkpointAfterRegistryRename, checkpointBeforeRevisionCleanup} {
+		t.Run(string(point), func(t *testing.T) {
+			t.Parallel()
+			store, sources := fixture(t)
+			first := publish(t, store, "example", sources)
+			next := changedSources(sources, "second")
+			injected := errors.New("publication interrupted")
+			var reached bool
+			store.fail = func(at string) error {
+				if at == string(point) {
+					reached = true
+					return injected
+				}
+				return nil
+			}
+			err := replaceInput(store, first, next)
+			store.fail = nil
+			if err == nil || !reached {
+				t.Fatalf("interruption at %s: %v", point, diagnostics.Of(err))
+			}
+			page, err := selectionPage(store, first.Name, "")
+			expected := 2
+			if point == checkpointBeforeRegistryRename {
+				expected = 1
+				// Simulate a torn file ahead of the committed pointer.
+				if err := os.WriteFile(receiptFile(store, first, 2), []byte("{"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err != nil || page.Used != expected {
+				t.Fatalf("history after interruption: %+v (%v)", page, err)
+			}
+			if point == checkpointBeforeRegistryRename {
+				if err := replaceInput(store, first, next); err != nil {
+					t.Fatalf("retry: %+v", diagnostics.Of(err))
+				}
+			}
+			page, err = selectionPage(store, first.Name, "")
+			if err != nil || page.Used != 2 || page.Receipts[0].Previous != first.Revision {
+				t.Fatalf("retry history: %+v (%v)", page, err)
+			}
+		})
+	}
+}
+
+func TestSelectionHistoryReprovesReceiptBeforeRegistryRename(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	first := publish(t, store, "example", sources)
+	store.fail = func(at string) error {
+		if at == string(checkpointBeforeRegistryRename) {
+			return os.WriteFile(receiptFile(store, first, 2), []byte("{}\n"), 0600)
+		}
+		return nil
+	}
+	err := replaceInput(store, first, changedSources(sources, "next"))
+	store.fail = nil
+	expectRefusal(t, err, "context example cannot verify desired selection receipt 2")
+	page, err := selectionPage(store, first.Name, "")
+	if err != nil || page.Used != 1 || page.Receipts[0].Revision != first.Revision {
+		t.Fatalf("substitution moved selected input: %+v %v", page, err)
+	}
+}
+
+func TestSelectionHistoryCursorAndDamagedLink(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	record := publish(t, store, "example", sources)
+	for range contexts.SelectionPageSize {
+		record = publish(t, store, record.Name, sources)
+	}
+	first, err := selectionPage(store, record.Name, "")
+	if err != nil || len(first.Receipts) != contexts.SelectionPageSize || first.Next == "" {
+		t.Fatalf("first page: %+v %v", first, err)
+	}
+	older, err := selectionPage(store, record.Name, first.Next)
+	if err != nil || older.Next != "" || len(older.Receipts) != 1 || older.Receipts[0].Sequence != 1 {
+		t.Fatalf("older page: %+v %v", older, err)
+	}
+	for _, cursor := range []string{"1.invalid", strings.Repeat("x", 70)} {
+		_, err := selectionPage(store, record.Name, cursor)
+		expectRefusal(t, err, "desired selection history cursor is invalid or its selection has changed")
+	}
+	if err := os.WriteFile(receiptFile(store, record, 1), []byte("{}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = selectionPage(store, record.Name, first.Next)
+	expectRefusal(t, err, "context example cannot verify desired selection receipt 1")
+	record = publish(t, store, record.Name, sources)
+	_, err = selectionPage(store, record.Name, first.Next)
+	expectRefusal(t, err, "desired selection history cursor is invalid or its selection has changed")
+	if err := os.Remove(receiptFile(store, record, record.SelectionSequence)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = selectionPage(store, record.Name, "")
+	expectRefusal(t, err, "context example cannot verify desired selection receipt 66")
+	expectRefusal(t, replaceInput(store, record, sources), "context example cannot verify desired selection receipt 66")
+	if err := store.MutateLifecycle(t.Context(), record.Name, func(lifecycle.Transaction) error { return nil }); err != nil {
+		t.Fatalf("missing receipt blocked exact lifecycle admission: %+v", diagnostics.Of(err))
+	}
+}
+
+func TestSelectionReceiptCapacityLeavesLifecycleAvailable(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	record := publish(t, store, "example", sources)
+	registry, err := store.View(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only the declared head is needed to exercise the pre-allocation
+	// limit. This fixture leaves all revision bytes and runtime state intact.
+	registry.Contexts[0].SelectionSequence = contexts.MaxSelectionReceipts
+	data, err := encodeRecord(registry, maxRegistry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store.options.Root, "registry.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	expectRefusal(t, replaceInput(store, record, changedSources(sources, "full")), "context example has reached its desired selection history limit")
+	entries, err := os.ReadDir(revisionDirectory(store, record))
+	if err != nil || !slices.EqualFunc(entries, []string{record.Revision}, func(entry os.DirEntry, name string) bool { return entry.Name() == name }) {
+		t.Fatalf("capacity refusal allocated input: %v %v", entries, err)
+	}
+	if err := store.MutateLifecycle(t.Context(), record.Name, func(lifecycle.Transaction) error { return nil }); err != nil {
+		t.Fatalf("receipt capacity blocked lifecycle: %+v", diagnostics.Of(err))
+	}
+	if !validSelectionFilename(selectionFilename(contexts.MaxSelectionReceipts)) ||
+		validSelectionFilename(selectionFilename(contexts.MaxSelectionReceipts+1)) {
+		t.Fatalf("receipt filenames do not enforce limit %d", contexts.MaxSelectionReceipts)
+	}
+}

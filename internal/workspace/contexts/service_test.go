@@ -282,7 +282,20 @@ func (tx transaction) OperationIndex(_ context.Context, name string) ([]byte, er
 	return slices.Clone(tx.r.operationIndex[name]), nil
 }
 
-func (tx transaction) Publish(ctx context.Context, name, directory string, input desiredstate.Sources) (string, error) {
+func (tx transaction) SelectedInputs(_ context.Context, name string) (desiredstate.Sources, error) {
+	tx.requireLock()
+	for _, record := range tx.r.registry.Contexts {
+		if record.Name == name {
+			if input, exists := tx.r.published[record.Revision]; exists {
+				return copySources(input), nil
+			}
+			return desiredstate.Sources{}, contexts.MissingInput(name)
+		}
+	}
+	return desiredstate.Sources{}, contexts.AbsentContext(name)
+}
+
+func (tx transaction) Publish(ctx context.Context, name, directory string, input desiredstate.Sources, _ contexts.SelectionSummary) (string, error) {
 	tx.requireWrite()
 	if !tx.r.leased {
 		tx.r.t.Fatal("publication escaped the context lease")
@@ -475,6 +488,14 @@ func serviceWith(t *testing.T, r *repository, input desiredstate.Sources, confir
 		return copySources(input), nil
 	})
 	compiler := compilerFunc(func(ctx context.Context, sources desiredstate.Sources) (*compilation.State, *compilation.Report, error) {
+		if r.locked && r.leased && !r.shared {
+			for _, record := range r.registry.Contexts {
+				if reflect.DeepEqual(sources, r.published[record.Revision]) {
+					return realCompiler.Compile(ctx, sources)
+				}
+			}
+			t.Fatal("only previously selected frozen input may be recompiled under the lease")
+		}
 		if r.locked || slices.Contains(r.calls, "transaction") || slices.Contains(r.calls, "view") {
 			t.Fatal("compilation followed repository access")
 		}

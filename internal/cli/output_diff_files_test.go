@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	artifactrendering "github.com/crmarques/bootwright/internal/nativeartifacts/rendering"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 type comparisonSpy struct {
@@ -393,5 +394,40 @@ func TestDiffFallbackPathIsOneCleanElement(t *testing.T) {
 	files, err := diffFiles(context.Background(), []diffRow{{object: lifecycle.ObjectDiff{Kind: api.CephClient, Name: "rbd-x", Desired: diffClient("rbd-x"), Real: lifecycle.RealSide{Source: "applied", State: "absent"}, Difference: lifecycle.DifferenceAdded}}}, "applied", stateencoding.YAML)
 	if err != nil || len(files) != 1 || files[0].path != "CephClient-rbd-x.yaml" {
 		t.Fatalf("files %v, error %v", files, err)
+	}
+}
+
+func TestHistoryPagesProjectReceiptCoverage(t *testing.T) {
+	var out, errOut bytes.Buffer
+	record := &dispatchRecord{}
+	result := &lifecycle.History{
+		Selected:   "revision-b",
+		Operations: []lifecycle.HistoryOperation{{ID: "op-a", Revision: "revision-a", Verb: "apply"}},
+		Selections: contexts.SelectionHistory{Used: 2, Next: "next-page",
+			Receipts: []contexts.SelectionReceipt{
+				{Sequence: 2, Previous: "revision-a", Revision: "revision-b", Summary: contexts.SelectionSummary{Compared: true}},
+				{Sequence: 1, Previous: "older-revision", Revision: "revision-a"},
+			}},
+	}
+	record.result.lifecycleStatus = &lifecycle.StatusResult{Context: lifecycle.ContextIdentity{Name: "example"}, History: result}
+	runner := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)})
+	if code := runner.Run(t.Context(), []string{"status", "--history-cursor", "next-page"}); code != 2 ||
+		!strings.Contains(errOut.String(), "--history-cursor requires --history") || record.calls != 0 {
+		t.Fatalf("cursor without history: exit %d, diagnostic %s, calls %d", code, errOut.String(), record.calls)
+	}
+	errOut.Reset()
+	if code := runner.Run(t.Context(), []string{"status", "--history", "--history-cursor", "next-page"}); code != 0 {
+		t.Fatalf("history page: exit %d, diagnostic %s", code, errOut.String())
+	}
+	for _, phrase := range []string{"No linked operation for this revision.", "Network.spec.description replacements: 0",
+		"The previous selection predates receipt recording.", "replacement count unavailable", "--history-cursor next-page"} {
+		if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), phrase) {
+			t.Errorf("history omitted %q: %s", phrase, out.String())
+		}
+	}
+	out.Reset()
+	if err := writeHistory(&out, "example", &lifecycle.History{}, false); err != nil ||
+		!strings.Contains(out.String(), "No desired input is selected.") {
+		t.Fatalf("empty history: %q, %v", out.String(), err)
 	}
 }

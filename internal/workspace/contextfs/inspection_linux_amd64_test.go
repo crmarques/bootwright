@@ -42,7 +42,7 @@ func TestAnInspectionHoldsTheSharedLockAndWritesNothing(t *testing.T) {
 				if err := tx.Commit(ctx, tx.Registry()); err == nil {
 					t.Fatal("the inspection committed the registry")
 				}
-				if _, err := tx.Publish(ctx, "alpha", record.EnvironmentDirectory, sources); err == nil {
+				if _, err := tx.Publish(ctx, "alpha", record.EnvironmentDirectory, sources, contexts.SelectionSummary{}); err == nil {
 					t.Fatal("the inspection published input")
 				}
 			}

@@ -74,6 +74,9 @@ func documentedBounds() []documentedBound {
 
 		{contexts, "| Active or reserved context names | %s |", store, "maxContexts", nil, false},
 		{contexts, "The %s-name bound applies", store, "maxContexts", nil, false},
+		{contexts, "| Desired selection receipts per context | %s |", "internal/workspace/contexts/selection_history.go", "MaxSelectionReceipts", nil, false},
+		{contexts, "| Bytes per desired selection receipt | %s |", "internal/workspace/contextfs/selection_history_linux_amd64.go", "maxSelectionReceipt", nil, true},
+		{"specs/state-reconciliation.md", "lists the latest %s receipts on the first page", "internal/workspace/contexts/selection_history.go", "SelectionPageSize", nil, false},
 		{contexts, "| Revisions per context | %s |", store, "maxRevisions", nil, false},
 		{contexts, "| Retained [controller bundle namespaces](contexts/controller-record.md#bounds), the tool areas | %s |", bundles, "maxControllerBundles", nil, false},
 		{contexts, "| Host [reservation](contexts/controller-record.md#record) entries the controller record holds | %s |", bundles, "maxControllerReservations", nil, false},

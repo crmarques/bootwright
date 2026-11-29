@@ -671,7 +671,7 @@ func TestARefusedLeaseIsReleasedAndNeverHeld(t *testing.T) {
 			_, err := tx.MutationState(ctx, record.Name)
 			expectRefusal(t, err, "context layout cannot be verified")
 		}
-		_, err := tx.Publish(ctx, record.Name, record.EnvironmentDirectory, sources)
+		_, err := tx.Publish(ctx, record.Name, record.EnvironmentDirectory, sources, contexts.SelectionSummary{})
 		expectRefusal(t, err, "input publication requires the context mutation lease")
 		file, err := os.Open(directory)
 		if err != nil {

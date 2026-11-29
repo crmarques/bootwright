@@ -256,7 +256,7 @@ func TestStoreCapacityNamesOnlyTheErrno(t *testing.T) {
 			}
 			restore := limitFileSize(t, limit)
 			defer restore()
-			_, err := tx.Publish(context.Background(), record.Name, sources.Roots[0], input)
+			_, err := tx.Publish(context.Background(), record.Name, sources.Roots[0], input, contexts.SelectionSummary{})
 			return err
 		})
 		requireCapacity(t, store, err, "context.state", "state file could not be written: the filesystem holding the state root has no room: ")

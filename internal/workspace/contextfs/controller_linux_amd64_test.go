@@ -318,7 +318,7 @@ func TestControllerBindingSurvivesUpdateAndDisposableDeletionRetainsHost(t *test
 		if _, err := tx.MutationState(context.Background(), record.Name); err != nil {
 			return err
 		}
-		revision, err := tx.Publish(context.Background(), record.Name, record.EnvironmentDirectory, sources)
+		revision, err := tx.Publish(context.Background(), record.Name, record.EnvironmentDirectory, sources, contexts.SelectionSummary{})
 		if err != nil {
 			return err
 		}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "incarnation": "2049:131074:b1795950000.000000000",
+  "sequence": 1,
+  "previous": "",
+  "revision": "rev-0123456789abcdef0123456789abcdef",
+  "previousDigest": "",
+  "recorded": "2026-11-29T12:00:00Z",
+  "summary": {
+    "compared": false,
+    "networkDescriptionsReplaced": 0
+  }
+}

@@ -3,16 +3,17 @@
       While an operation runs it lists each running block's newest output file and the bytes
       written so far. With --paths it also lists the store, log, hosted and guest-image paths
       of the context on this host and whether each is present, examining no content. Use
-      --history for the selected revision and the operation records reachable from the current
-      operation. It performs no probe.
+      --history for recorded desired selections and the operation records reachable from the
+      current operation. It performs no probe.
 
   Usage
     bootwright status [flags]
 
   Command flags
-      --history  Show linked operations, effect attempts and resolutions from local records
-      --paths    Also list where this host keeps the context's data and whether each path is
-                 present
+      --history         Show desired selections and linked operation records
+      --history-cursor  Continue the desired selections page returned by --history
+      --paths           Also list where this host keeps the context's data and whether each
+                        path is present
 
   Common flags
       --ascii       Use ASCII status markers

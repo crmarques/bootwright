@@ -74,7 +74,7 @@ func prepareManifest(name, environment string, sources desiredstate.Sources) (ma
 	return m, files, nil
 }
 
-func (t *transaction) Publish(ctx context.Context, name, environment string, sources desiredstate.Sources) (string, error) {
+func (t *transaction) Publish(ctx context.Context, name, environment string, sources desiredstate.Sources, summary contexts.SelectionSummary) (string, error) {
 	if err := t.writable(ctx); err != nil {
 		return "", err
 	}
@@ -89,6 +89,13 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 		return "", state("input publication requires the context mutation lease")
 	}
 	if err := verifyReservation(ctx, dir, name); err != nil {
+		return "", err
+	}
+	prior, err := t.record(name)
+	if err != nil {
+		return "", err
+	}
+	if err := t.checkSelectionCapacity(ctx, dir, prior); err != nil {
 		return "", err
 	}
 	m, files, err := prepareManifest(name, environment, sources)
@@ -130,12 +137,24 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 			return "", state("retained revision count exceeds its limit")
 		}
 	}
+	revision, err := t.store.freezeRevision(ctx, revisions, m, files)
+	if err != nil {
+		return "", err
+	}
+	if t.candidateSelections == nil {
+		t.candidateSelections = make(map[string]candidateSelection)
+	}
+	t.candidateSelections[name] = candidateSelection{revision, summary}
+	return revision, nil
+}
+
+func (s *Store) freezeRevision(ctx context.Context, revisions *directory, m manifest, files map[string]desiredstate.SourceFile) (string, error) {
 	for range 16 {
-		revision, err := t.store.candidate("rev-")
+		revision, err := s.candidate("rev-")
 		if err != nil {
 			return "", err
 		}
-		fresh, err := t.store.newDirectory(ctx, revisions, revision)
+		fresh, err := s.newDirectory(ctx, revisions, revision)
 		if errors.Is(err, syscall.EEXIST) {
 			continue
 		}
@@ -144,7 +163,7 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 		}
 		m.Revision = revision
 		for index, file := range m.Files {
-			if err = t.store.writeExclusive(ctx, fresh, blobName(index), files[file.Path].Bytes()); err != nil {
+			if err = s.writeExclusive(ctx, fresh, blobName(index), files[file.Path].Bytes()); err != nil {
 				break
 			}
 		}
@@ -152,19 +171,19 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 			var data []byte
 			data, err = encodeRecord(m, maxManifest)
 			if err == nil {
-				err = t.store.writeExclusive(ctx, fresh, "manifest.json", data)
+				err = s.writeExclusive(ctx, fresh, "manifest.json", data)
 			}
 		}
 		if err == nil {
-			err = t.store.syncDirectory(ctx, fresh)
+			err = s.syncDirectory(ctx, fresh)
 		}
 		if err != nil {
-			t.store.discardRevision(ctx, revisions, fresh, revision)
+			s.discardRevision(ctx, revisions, fresh, revision)
 			fresh.File.Close()
 			return "", safeError(err)
 		}
-		if err := t.store.syncDirectory(ctx, revisions); err != nil {
-			t.store.discardRevision(ctx, revisions, fresh, revision)
+		if err := s.syncDirectory(ctx, revisions); err != nil {
+			s.discardRevision(ctx, revisions, fresh, revision)
 			fresh.File.Close()
 			return "", err
 		}
@@ -219,6 +238,11 @@ func (t *transaction) Unchanged(ctx context.Context, name, environment string, s
 	}
 	if dir.Verify() != nil {
 		return false, ctx.Err()
+	}
+	if !t.shared && record.SelectionSequence > 0 {
+		if err := t.syncIntent(ctx); err != nil {
+			return false, err
+		}
 	}
 	return true, nil
 }

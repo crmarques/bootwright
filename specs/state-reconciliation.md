@@ -646,8 +646,10 @@ executable, the refusal says the record names it and offers no such remedy.
 ### Reading operation history
 
 `status --history` reports the selected desired revision and the frozen
-revision of each operation reachable from the current index. The read takes
-the shared context hold. It follows the source, predecessor, restore and
+revision of each operation reachable from the current index, alongside the
+[desired selection receipts](contexts.md#desired-revision-selection-history).
+A ready context without desired input has an empty selection history. The read takes
+the shared root hold. It follows the source, predecessor, restore and
 replacement links and reports linked operations before the ones that refer
 to them. Each block lists its attempts and resolution observations by number,
 including failures beneath an eventually successful operation. A resolution
@@ -656,8 +658,15 @@ record published ahead of its block cursor reads `start-uncommitted` only
 when it proves an interrupted start before the effect.
 
 The result gives the recorded attempt outcome and effect separately. Its
-coverage is `linked-records-only`. Older desired selections, invocation
-boundaries and native field values may be unavailable. No directory listing
+operation coverage is `linked-records-only`. Invocation boundaries and native
+field values may be unavailable. Later selections carry their own revision IDs
+while operations continue to identify their frozen revision. Selection history
+lists the latest 64 receipts on the first page. The returned
+`--history-cursor` resumes at the next older sequence for the same context
+incarnation and committed selection head. If either changes, the reader
+refuses and directs the operator to restart at the first page. The operation
+rows retain their existing scope on every page. The read opens no frozen input
+blobs. No directory listing
 supplies an operation independently of the index and its links. The reader
 refuses damaged links or records and bounds the walk and result by the store
 limits. A changed operation index or block cursor during the read refuses

@@ -974,21 +974,22 @@ func (s *Store) transactHeld(ctx context.Context, create bool, mode transactionM
 }
 
 type transaction struct {
-	deferCollection    bool
-	store              *Store
-	root               *directory
-	container          *directory
-	registry           contexts.Registry
-	mappings           provenMappings
-	leases             map[string]*directory
-	evidence           map[string][]byte
-	indexes            map[string][]byte
-	lost               map[string]bool
-	committed          bool
-	closed             bool
-	expected           *expectedRegistry
-	controllerInputs   map[string]string
-	controllerEvidence *controllerStored
+	deferCollection     bool
+	store               *Store
+	root                *directory
+	container           *directory
+	registry            contexts.Registry
+	mappings            provenMappings
+	leases              map[string]*directory
+	evidence            map[string][]byte
+	indexes             map[string][]byte
+	lost                map[string]bool
+	committed           bool
+	closed              bool
+	expected            *expectedRegistry
+	controllerInputs    map[string]string
+	controllerEvidence  *controllerStored
+	candidateSelections map[string]candidateSelection
 	// shared marks a transaction under the shared root lock, which only
 	// reads: its leases are shared and every write refuses.
 	shared bool
@@ -1075,7 +1076,9 @@ func (t *transaction) save(ctx context.Context, registry contexts.Registry) erro
 	if err := validateRegistry(registry); err != nil {
 		return err
 	}
-	if err := t.store.replaceRegistry(ctx, t.root, registry, t.expected); err != nil {
+	if err := t.store.replaceRegistry(ctx, t.root, registry, t.expected, func(ctx context.Context) error {
+		return t.proveSelectionReceipts(ctx, registry)
+	}); err != nil {
 		return err
 	}
 	t.registry = cloneRegistry(registry)
@@ -1339,7 +1342,7 @@ func (s *Store) publishInitialRegistry(ctx context.Context, root *directory, reg
 // proving right before the rename that the root still holds exactly those
 // bytes at that identity. A failure before the rename removes the stage; any
 // failure after it leaves the publication uncertain.
-func (s *Store) replaceRegistry(ctx context.Context, root *directory, registry contexts.Registry, expected *expectedRegistry) error {
+func (s *Store) replaceRegistry(ctx context.Context, root *directory, registry contexts.Registry, expected *expectedRegistry, proveReceipts func(context.Context) error) error {
 	data, err := encodeRecord(registry, maxRegistry)
 	if err != nil {
 		return err
@@ -1362,7 +1365,7 @@ func (s *Store) replaceRegistry(ctx context.Context, root *directory, registry c
 			if expected == nil || !kernel.SameFile(expected.identity, actual.identity) || !bytes.Equal(expected.data, actual.data) {
 				return state("registry was replaced or modified during the transaction")
 			}
-			return nil
+			return proveReceipts(ctx)
 		},
 	}, checkpointBeforeRegistryRename, checkpointAfterRegistryRename)
 	if outcome == publicationUnknown {
@@ -1415,6 +1418,9 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 		next := registry.Contexts[index]
 		if next == prior {
 			continue
+		}
+		if next.SelectionSequence != prior.SelectionSequence || next.SelectionDigest != prior.SelectionDigest {
+			return state("registry selection history is owned by the selection publication")
 		}
 		if err := t.checkControllerRecovery(ctx, prior.Name); err != nil {
 			return err
@@ -1469,17 +1475,14 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 			}
 		}
 	}
-	for name, dir := range t.leases {
-		if err := verifyContextLayout(ctx, dir); err != nil {
-			return err
-		}
-		current, err := readMutation(ctx, dir)
-		if err != nil || !bytes.Equal(current, t.evidence[name]) {
-			return state("context mutation evidence changed before publication")
-		}
+	if err := t.verifyLeasedMappings(ctx); err != nil {
+		return err
 	}
 	mappings, err := proveMappings(ctx, t.root, registry, "", t.mappings, t.leases)
 	if err != nil {
+		return err
+	}
+	if err := t.recordSelections(ctx, &registry); err != nil {
 		return err
 	}
 	if err := t.save(ctx, registry); err != nil {
@@ -1490,6 +1493,19 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 	for _, record := range registry.Contexts {
 		if err := t.collectRevisions(ctx, record.Name); err != nil {
 			return state("context was published, but input revision cleanup is incomplete; inspect the context before retrying")
+		}
+	}
+	return nil
+}
+
+func (t *transaction) verifyLeasedMappings(ctx context.Context) error {
+	for name, dir := range t.leases {
+		if err := verifyContextLayout(ctx, dir); err != nil {
+			return err
+		}
+		current, err := readMutation(ctx, dir)
+		if err != nil || !bytes.Equal(current, t.evidence[name]) {
+			return state("context mutation evidence changed before publication")
 		}
 	}
 	return nil

@@ -69,7 +69,7 @@ func tryPublish(store *Store, name string, sources desiredstate.Sources) (contex
 		if _, err := tx.MutationState(context.Background(), result.Name); err != nil {
 			return err
 		}
-		revision, err := tx.Publish(context.Background(), result.Name, sources.Roots[0], sources)
+		revision, err := tx.Publish(context.Background(), result.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
 		if err != nil {
 			return err
 		}
@@ -81,7 +81,16 @@ func tryPublish(store *Store, name string, sources desiredstate.Sources) (contex
 				registry.Contexts[i] = result
 			}
 		}
-		return tx.Commit(context.Background(), registry)
+		if err := tx.Commit(context.Background(), registry); err != nil {
+			return err
+		}
+		for _, record := range tx.Registry().Contexts {
+			if record.Name == result.Name {
+				result = record
+				break
+			}
+		}
+		return nil
 	})
 	return result, err
 }
@@ -880,7 +889,7 @@ func TestTransactionDoesNotPublishWithoutCommit(t *testing.T) {
 			return err
 		}
 		var err error
-		orphan, err = tx.Publish(context.Background(), record.Name, sources.Roots[0], sources)
+		orphan, err = tx.Publish(context.Background(), record.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -911,7 +920,7 @@ func TestReplacementDuringTransactionRefuses(t *testing.T) {
 					return err
 				}
 				if target == "revision-bytes" {
-					revision, err := tx.Publish(context.Background(), record.Name, sources.Roots[0], sources)
+					revision, err := tx.Publish(context.Background(), record.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
 					if err != nil {
 						return err
 					}
@@ -963,7 +972,7 @@ func TestPublicationFailurePoints(t *testing.T) {
 				if _, err := tx.MutationState(context.Background(), original.Name); err != nil {
 					return err
 				}
-				revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], sources)
+				revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
 				if err != nil {
 					return err
 				}
@@ -1146,7 +1155,7 @@ func TestEveryPublicationEffectCanBeInterrupted(t *testing.T) {
 			if _, err := tx.MutationState(context.Background(), original.Name); err != nil {
 				return err
 			}
-			revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], sources)
+			revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
 			if err != nil {
 				return err
 			}
@@ -1212,7 +1221,7 @@ func TestPendingSourceReplacementRefusesPublication(t *testing.T) {
 				if _, err := tx.MutationState(context.Background(), original.Name); err != nil {
 					return err
 				}
-				revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], sources)
+				revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
 				if err != nil {
 					return err
 				}

@@ -268,6 +268,36 @@ func TestAnUpdateOverACompletedApplyWarnsAndTheNextApplyRefuses(t *testing.T) {
 	if !sameFingerprints(before, stateFingerprint(t, root)) {
 		t.Fatal("parsing the remedy's commands changed the context")
 	}
+
+	if err := os.WriteFile(filepath.Join(input, "environment.yaml"), []byte(strings.ReplaceAll(syntheticEnvironment, "example.test", "third.test")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
+	history, _ := contextRun(t, services, 0, "status", "--context", "alpha", "--history", "--output", "json")
+	var envelope struct {
+		Result struct {
+			SelectedRevision string
+			Operations       []struct {
+				Revision string `json:"frozenRevision"`
+			}
+			DesiredSelections struct {
+				Selections []struct {
+					Revision           string
+					HasLinkedOperation bool
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(history), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	operations := envelope.Result.Operations
+	selections := envelope.Result.DesiredSelections.Selections
+	if len(operations) != 1 || len(selections) != 3 || operations[0].Revision != selections[2].Revision ||
+		selections[0].Revision != envelope.Result.SelectedRevision || selections[0].HasLinkedOperation ||
+		selections[1].HasLinkedOperation || !selections[2].HasLinkedOperation {
+		t.Fatalf("selections obscured the owning apply's frozen revision: %s", history)
+	}
 }
 
 // inputDigestOf is the input digest an apply records over sources: the

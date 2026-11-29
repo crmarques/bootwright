@@ -24,7 +24,7 @@ func replaceInput(store *Store, record contexts.Record, sources desiredstate.Sou
 		if _, err := tx.MutationState(ctx, record.Name); err != nil {
 			return err
 		}
-		revision, err := tx.Publish(ctx, record.Name, sources.Roots[0], sources)
+		revision, err := tx.Publish(ctx, record.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
 		if err != nil {
 			return err
 		}

@@ -47,6 +47,8 @@ type Record struct {
 	SecretStoreType      string `json:"secretStoreType"`
 	DirectoryDevice      uint64 `json:"directoryDevice"`
 	DirectoryInode       uint64 `json:"directoryInode"`
+	SelectionSequence    int    `json:"selectionSequence,omitempty"`
+	SelectionDigest      string `json:"selectionDigest,omitempty"`
 }
 
 type DirectoryReader interface {
@@ -85,7 +87,8 @@ type Transaction interface {
 	Reserve(context.Context, string, string, []byte) (Record, error)
 	Configuration(context.Context, string) ([]byte, error)
 	InitializeSecrets(context.Context, string, func(secretstore.Area) error) error
-	Publish(context.Context, string, string, desiredstate.Sources) (string, error)
+	Publish(context.Context, string, string, desiredstate.Sources, SelectionSummary) (string, error)
+	SelectedInputs(context.Context, string) (desiredstate.Sources, error)
 	// CheckControllerInput preserves an existing controller Machine binding
 	// when replacing admitted input: it refuses input whose controller Machine
 	// is not the one the context's binding records.

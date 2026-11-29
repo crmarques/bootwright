@@ -150,15 +150,20 @@ func (o *openedBundles) findArea(id string, publication bool) *controllerBundleA
 }
 
 func lifecycleRecord(registry contexts.Registry, name string) (contexts.Record, error) {
+	record, err := readyLifecycleRecord(registry, name)
+	if err == nil && record.Revision == "" {
+		return contexts.Record{}, contexts.MissingInput(record.Name)
+	}
+	return record, err
+}
+
+func readyLifecycleRecord(registry contexts.Registry, name string) (contexts.Record, error) {
 	for _, record := range registry.Contexts {
 		if record.Name != name {
 			continue
 		}
 		if record.Mode != contexts.Ready {
 			return contexts.Record{}, contexts.NotReady(record)
-		}
-		if record.Revision == "" {
-			return contexts.Record{}, contexts.MissingInput(record.Name)
 		}
 		return record, nil
 	}

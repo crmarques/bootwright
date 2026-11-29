@@ -29,6 +29,9 @@ func validateDiffFlags(command *cobra.Command) string {
 }
 
 func validateStatusFlags(command *cobra.Command) string {
+	if command.Flags().Changed("history-cursor") && !boolValue(command.Flags(), "history") {
+		return "--history-cursor requires --history"
+	}
 	if boolValue(command.Flags(), "history") && boolValue(command.Flags(), "paths") {
 		return "--history conflicts with --paths"
 	}

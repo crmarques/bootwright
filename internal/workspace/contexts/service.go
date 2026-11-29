@@ -191,7 +191,7 @@ func (s Service) Init(ctx context.Context, request InitRequest) (*AdmissionResul
 			return err
 		}
 		if report != nil {
-			record.Revision, err = tx.Publish(ctx, record.Name, environment, sources)
+			record.Revision, err = tx.Publish(ctx, record.Name, environment, sources, SelectionSummary{})
 			if err != nil {
 				return err
 			}
@@ -387,7 +387,8 @@ func (s Service) updateUnder(ctx context.Context, tx Transaction, request Update
 			return nil, err
 		}
 	}
-	if record.Revision, err = tx.Publish(ctx, record.Name, admitted.environment, admitted.sources); err != nil {
+	summary := s.summarizeSelection(ctx, tx, record, admitted.authored)
+	if record.Revision, err = tx.Publish(ctx, record.Name, admitted.environment, admitted.sources, summary); err != nil {
 		return nil, err
 	}
 	record.EnvironmentDirectory = admitted.environment

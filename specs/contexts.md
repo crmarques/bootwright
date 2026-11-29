@@ -782,6 +782,53 @@ them. Any other entry refuses with the same other-build and whole-store
 guidance, whether or not the registry holds contexts. Bounds never authorize evidence
 deletion to make room.
 
+## Desired revision selection history
+
+Workspace stages and synchronizes a receipt before replacing the registry entry
+that selects a changed input revision. The single registry replacement publishes
+both the revision and the receipt reference. Init with desired input records its
+first selection. Init without input, user context selection, unchanged input,
+checks and refusals publish no selection receipt. A failure writing the separate
+user selection after initialization leaves the committed desired selection.
+
+A context registry entry carries its latest selection sequence and receipt
+digest once recording starts. The context keeps its receipts in
+`desired-state/selection-history/`.
+
+A receipt records the context directory incarnation, sequence, previous and new
+revision identities, previous receipt digest and UTC recording time. Sequence
+orders receipts. The first receipt can reference a revision selected before
+recording began. A comparison of the admitted authored catalog with the prior
+selected catalog records only the number of replacements of an existing
+`Network.spec.description`. An unavailable comparison has no count. Receipt
+digests cover the receipt metadata. Receipts carry no input bytes, field values,
+object names, source paths or credential-derived hashes.
+
+The writer verifies the prior head and checks capacity before freezing new
+input. Under the exclusive root lock and context lease it confirms the registry
+expectation and verifies the staged receipt before publication. Retry
+re-establishes registry durability before replacing an unpublished receipt.
+A missing or damaged committed receipt refuses history and a changed selection
+that would extend that head. Continuation and removal rely on the existing
+operation and ownership evidence.
+
+The selection history has an independent per-context bound. At the limit a
+changed selection refuses before freezing input. Unchanged imports and
+lifecycle recovery remain available. Revision collection leaves receipts
+intact. Context purge removes them with the owning context. Recreating a name
+starts a new history. Earlier builds refuse registry entries that carry a
+receipt reference. Finish or remove an environment with a build that can read
+its stored records.
+
+Code: [selection history store](../internal/workspace/contextfs/selection_history_linux_amd64.go).
+Held by: `TestSelectionHistorySurvivesRevisionCollection`,
+`TestSelectionHistoryFollowsOnlyRegistryPublication`.
+
+| Operator-visible bound | Value | Go constant |
+| --- | --- | --- |
+| Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` |
+| Bytes per desired selection receipt | 1 KiB | `maxSelectionReceipt` in `internal/workspace/contextfs/selection_history_linux_amd64.go` |
+
 ## Media acquisition
 
 `catalog media add` takes the exclusive root lock twice and holds no root lock

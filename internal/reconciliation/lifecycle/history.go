@@ -5,11 +5,13 @@ import (
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 type History struct {
 	Current, Selected string
 	Operations        []HistoryOperation
+	Selections        contexts.SelectionHistory
 }
 
 type HistoryOperation struct {
@@ -35,14 +37,14 @@ type historyReader struct {
 	entries int
 }
 
-func (s Service) history(ctx context.Context, view View) (*History, error) {
-	store := s.store(view)
+func (s Service) history(ctx context.Context, identity ContextIdentity, selections contexts.SelectionHistory, area operationstore.Area) (*History, error) {
+	store := s.options.Operations(area, nil)
 	index, err := store.Index(ctx)
 	if err != nil {
 		return nil, err
 	}
-	history := &History{Current: index.Current, Selected: view.Identity().Revision, Operations: []HistoryOperation{}}
-	reader := historyReader{store: store, context: view.Identity().Name, result: history,
+	history := &History{Current: index.Current, Selected: identity.Revision, Operations: []HistoryOperation{}, Selections: selections}
+	reader := historyReader{store: store, context: identity.Name, result: history,
 		visits: map[string]reconciliation.Verb{}, open: map[string]bool{}}
 	if err := reader.visit(ctx, index.Current, ""); err != nil {
 		return nil, err

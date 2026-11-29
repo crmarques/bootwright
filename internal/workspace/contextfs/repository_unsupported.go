@@ -7,6 +7,8 @@ import (
 	"io"
 
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactcatalog"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -17,7 +19,6 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/logview"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 	"github.com/crmarques/bootwright/internal/workspace/catalogpurge"
-	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 func unsupported(ctx context.Context) error {
@@ -88,6 +89,10 @@ func (*Store) ReadMedia(ctx context.Context, _ func(media.View) error) error {
 }
 
 func (*Store) MutateMedia(ctx context.Context, _ func(media.Transaction) error) error {
+	return unsupported(ctx)
+}
+
+func (*Store) ReadHistory(ctx context.Context, _, _ string, _ func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error {
 	return unsupported(ctx)
 }
 

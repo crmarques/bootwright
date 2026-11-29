@@ -26,7 +26,7 @@ const (
 	inspectContextTree contextTreeAction = iota
 	removeContextTree
 	syncContextTree
-	maxContextEntries = maxSecretEntries + maxOperationEntries + maxRevisions*(desiredstate.MaxFiles+desiredstate.MaxMarkers+3) + 16
+	maxContextEntries = maxSecretEntries + maxOperationEntries + maxRevisions*(desiredstate.MaxFiles+desiredstate.MaxMarkers+3) + 16 + contexts.MaxSelectionReceipts
 )
 
 // maxContextStateEntries bounds what one context's state directory may hold.
@@ -58,7 +58,9 @@ func contextEntryAllowed(path, name string, directory bool) bool {
 		}
 		return directory == contextStateDirectory(name)
 	case "desired-state":
-		return directory && name == "revisions"
+		return directory && (name == "revisions" || name == selectionHistoryDir)
+	case "desired-state/" + selectionHistoryDir:
+		return !directory && validSelectionFilename(name)
 	case "desired-state/revisions":
 		return directory && identifier(name, "rev-")
 	case "secrets":
@@ -142,7 +144,9 @@ func contextDirectoryLimit(path string) int {
 		// the first three and a lower bound here would refuse to delete it.
 		return maxContextStateEntries
 	case "desired-state":
-		return 1
+		return 2
+	case "desired-state/" + selectionHistoryDir:
+		return contexts.MaxSelectionReceipts
 	case "desired-state/revisions":
 		return maxRevisions
 	}
@@ -506,8 +510,12 @@ func (d *deletionTransaction) InitializeSecrets(context.Context, string, func(se
 	return outsideDeletion()
 }
 
-func (d *deletionTransaction) Publish(context.Context, string, string, desiredstate.Sources) (string, error) {
+func (d *deletionTransaction) Publish(context.Context, string, string, desiredstate.Sources, contexts.SelectionSummary) (string, error) {
 	return "", outsideDeletion()
+}
+
+func (d *deletionTransaction) SelectedInputs(context.Context, string) (desiredstate.Sources, error) {
+	return desiredstate.Sources{}, outsideDeletion()
 }
 
 func (d *deletionTransaction) CheckControllerInput(context.Context, string, string) error {

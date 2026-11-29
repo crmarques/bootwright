@@ -18,6 +18,7 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 	"github.com/crmarques/bootwright/internal/trust"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 // BeginInvocation gives concurrent adapters one live execution scope. Its release
@@ -99,6 +100,7 @@ type Transaction interface {
 }
 
 type Workspace interface {
+	ReadHistory(context.Context, string, string, func(ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error
 	ReadLifecycle(context.Context, string, func(View) error) error
 	RunLifecycle(context.Context, string, func(RunView) error) error
 	MutateLifecycle(context.Context, string, func(Transaction) error) error

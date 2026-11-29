@@ -19100,3 +19100,16 @@ blocked policy diagnostics and the distinction between unavailable and
 unchanged input. Exercise the history reader's filesystem listing against
 foreign entries and directories beyond the store's depth or entry limits. The delivering
 commit records the coverage gate.
+
+## X802 — Record desired revision selections
+
+**Item:** B1935 (safety). **Owners:** Workspace, Reconciliation and CLI.
+**Date:** 2026-11-29. **Authority:** explicit request to implement the
+desired-selection receipt slice of the
+[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md).
+
+Workspace publishes [selection receipts](../contexts.md#desired-revision-selection-history)
+at the registry commit point. The [history read](../state-reconciliation.md#reading-operation-history)
+projects them alongside linked operations. The delivering commit records the
+verification gates and the older-build boundary. Invocation receipts remain
+the next slice.

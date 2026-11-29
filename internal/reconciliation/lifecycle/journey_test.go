@@ -34,6 +34,7 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 const (
@@ -431,6 +432,12 @@ func (w *testWorkspace) admit(name string, called bool) error {
 		return errors.New("lifecycle callback is missing")
 	}
 	return nil
+}
+
+func (w *testWorkspace) ReadHistory(ctx context.Context, name, _ string, callback func(ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error {
+	return w.ReadLifecycle(ctx, name, func(view View) error {
+		return callback(view.Identity(), contexts.SelectionHistory{}, view.Operations())
+	})
 }
 
 func (w *testWorkspace) ReadLifecycle(ctx context.Context, name string, callback func(View) error) error {

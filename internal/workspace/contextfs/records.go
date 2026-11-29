@@ -225,6 +225,11 @@ func validateRegistry(r contexts.Registry) error {
 		if record.DirectoryInode == 0 && record.DirectoryDevice != 0 || record.Mode != contexts.Initializing && record.DirectoryInode == 0 {
 			return state("context directory identity is missing")
 		}
+		if record.SelectionSequence < 0 || record.SelectionSequence > contexts.MaxSelectionReceipts ||
+			record.SelectionSequence == 0 && record.SelectionDigest != "" ||
+			record.SelectionSequence > 0 && (record.Revision == "" || record.Mode == contexts.Initializing || !validSelectionDigest(record.SelectionDigest)) {
+			return state("context selection history pointer is invalid")
+		}
 		previous = record.Name
 	}
 	return nil
@@ -299,3 +304,7 @@ func validateManifest(m manifest, name, revision, environment string) error {
 }
 
 func digest(data []byte) string { value := sha256.Sum256(data); return hex.EncodeToString(value[:]) }
+
+func validSelectionDigest(value string) bool {
+	return len(value) == 64 && strings.Trim(value, "0123456789abcdef") == ""
+}

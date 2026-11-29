@@ -43,7 +43,13 @@
           }
         ]
       }
-    ]
+    ],
+    "desiredSelections": {
+      "coverage": "before-recording",
+      "used": 0,
+      "limit": 4096,
+      "selections": []
+    }
   },
   "diagnostics": [],
   "logs": []

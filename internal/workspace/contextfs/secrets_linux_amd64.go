@@ -259,7 +259,7 @@ func verifyContextLayout(ctx context.Context, dir *directory) error {
 				return state("context subdirectory is unsafe")
 			}
 			if name != "secrets" {
-				maximum := 1
+				maximum := 2
 				if name == "state" {
 					maximum = maxContextStateEntries + maxContextStateStages
 				}
@@ -274,7 +274,7 @@ func verifyContextLayout(ctx context.Context, dir *directory) error {
 								continue
 							}
 						}
-						if name == "state" && !contextStateEntry(entry) || name == "desired-state" && entry != "revisions" {
+						if name == "state" && !contextStateEntry(entry) || name == "desired-state" && entry != "revisions" && entry != selectionHistoryDir {
 							listErr = state("context contains unsupported state; mutation is refused")
 							break
 						}

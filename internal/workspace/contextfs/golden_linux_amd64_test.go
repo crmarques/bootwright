@@ -153,7 +153,8 @@ func TestWorkspaceRecordsMatchTheirGoldens(t *testing.T) {
 		// An interrupted init holds no input and no directory yet.
 		{Name: "edge", Mode: contexts.Initializing, SecretStoreType: "local-keyring"},
 		{Name: "lab", EnvironmentDirectory: environment, Revision: revision, Mode: contexts.Ready,
-			SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131074},
+			SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131074,
+			SelectionSequence: 1, SelectionDigest: strings.Repeat("c", 64)},
 		{Name: "retired", EnvironmentDirectory: environment, Revision: "rev-fedcba9876543210fedcba9876543210",
 			Mode: contexts.Deleting, SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131075},
 	}
@@ -176,7 +177,20 @@ func TestWorkspaceRecordsMatchTheirGoldens(t *testing.T) {
 		}
 	}
 
-	data, err := encodeRecord(reservation{Version: ReservationVersion, Name: "lab"}, maxRecord)
+	receipt := selectionReceipt{Version: selectionReceiptVersion, Incarnation: "2049:131074:b1795950000.000000000",
+		Sequence: 1, Revision: revision, Recorded: "2026-11-29T12:00:00Z"}
+	data, err := encodeRecord(receipt, maxSelectionReceipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	matchesGolden(t, "desired-selection-receipt", data, true)
+	var selection selectionReceipt
+	if err := decodeRecord(data, maxSelectionReceipt, &selection); err != nil || selection != receipt ||
+		!validSelectionReceipt(selection, receipt.Incarnation, 1, revision) {
+		t.Fatalf("selection receipt read back as %+v (%v)", selection, err)
+	}
+
+	data, err = encodeRecord(reservation{Version: ReservationVersion, Name: "lab"}, maxRecord)
 	if err != nil {
 		t.Fatal(err)
 	}

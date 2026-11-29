@@ -19,6 +19,7 @@ type admittedInput struct {
 	environment string
 	controller  string
 	report      *compilation.Report
+	authored    api.Catalog
 	addsTo      string
 	kept        KeptInputChange
 }
@@ -142,6 +143,7 @@ func (s Service) compileInput(ctx context.Context, admitted admittedInput) (admi
 	admitted.environment = directory
 	admitted.controller = effectiveEnvironment.Spec().Get("controller", "machineRef").Text()
 	admitted.report = report
+	admitted.authored = state.Authored()
 	return admitted, nil
 }
 

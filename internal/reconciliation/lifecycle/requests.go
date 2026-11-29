@@ -27,8 +27,9 @@ type PlanRequest struct {
 type StatusRequest struct {
 	ContextName string
 	// Paths asks status to also name where the context keeps its content.
-	Paths   bool
-	History bool
+	Paths         bool
+	History       bool
+	HistoryCursor string
 }
 
 type DiffRequest struct {

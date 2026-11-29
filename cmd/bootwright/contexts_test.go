@@ -781,3 +781,87 @@ func TestAnIdenticalReimportReportsItsWarningsOnce(t *testing.T) {
 		t.Fatalf("the identical re-import lost or repeated its warning, or changed the store: %s %q", out, stderr)
 	}
 }
+
+func TestDesiredSelectionHistoryShowsUnappliedEditsAndSurvivesCollection(t *testing.T) {
+	t.Parallel()
+	services, repository, input, root := contextFixture(t)
+	const original = "private-description-original"
+	const changed = "private-description-replaced"
+	writeNetwork := func(description string) {
+		t.Helper()
+		yaml := "apiVersion: bootwright.io/v1alpha1\nkind: Network\nmetadata: {name: sample-network}\nspec:\n  provided: true\n  ipv4: {cidr: 198.51.100.0/24}\n  description: " + description + "\n"
+		if err := os.WriteFile(filepath.Join(input, "network.yaml"), []byte(yaml), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history := func(name string) string {
+		t.Helper()
+		before := stateFingerprint(t, root)
+		out, stderr := contextRun(t, services, 0, "status", "--context", name, "--history", "--output", "json")
+		for _, forbidden := range []string{input, root, original, changed, "sample-network"} {
+			if strings.Contains(out+stderr, forbidden) {
+				t.Fatalf("history disclosed input content or provenance: %q", forbidden)
+			}
+		}
+		if stderr != "" || !sameFingerprints(before, stateFingerprint(t, root)) {
+			t.Fatalf("history changed state or wrote diagnostics: %q", stderr)
+		}
+		return out
+	}
+
+	contextRun(t, services, 0, "context", "init", "--name", "alpha")
+	if output := history("alpha"); !strings.Contains(output, `"coverage":"no-input"`) {
+		t.Fatalf("empty context history: %s", output)
+	}
+	writeNetwork(original)
+	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
+	registry, err := repository.View(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := registry.Contexts[0].Revision
+	writeNetwork(changed)
+	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--check")
+	contextRun(t, services, 1, "context", "update", "--name", "alpha", "--input-dir", input)
+	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
+	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
+
+	out := history("alpha")
+	var envelope struct {
+		Result struct {
+			Operations        []json.RawMessage
+			DesiredSelections struct {
+				Used       int
+				Selections []struct {
+					Sequence                    int
+					Previous                    string
+					Revision                    string
+					NetworkDescriptionsReplaced *uint32
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	page := envelope.Result.DesiredSelections
+	if page.Used != 2 || len(page.Selections) != 2 || len(envelope.Result.Operations) != 0 ||
+		page.Selections[0].Sequence != 2 || page.Selections[0].Previous != previous ||
+		page.Selections[1].Revision != previous || page.Selections[1].NetworkDescriptionsReplaced != nil ||
+		page.Selections[0].NetworkDescriptionsReplaced == nil || *page.Selections[0].NetworkDescriptionsReplaced != 1 {
+		t.Fatalf("receipt projection: %s", out)
+	}
+	oldRevision := filepath.Join(root, "contexts", "alpha", "desired-state", "revisions", previous)
+	if _, err := os.Stat(oldRevision); !os.IsNotExist(err) {
+		t.Fatalf("previous revision was retained: %v", err)
+	}
+	human, _ := contextRun(t, services, 0, "status", "--context", "alpha", "--history")
+	if !strings.Contains(human, "No linked operation for this revision.") || strings.Contains(human, changed) {
+		t.Fatalf("human history: %s", human)
+	}
+	contextRun(t, services, 0, "context", "delete", "--name", "alpha", "--purge", "--yes")
+	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
+	if output := history("alpha"); strings.Contains(output, previous) || !strings.Contains(output, `"used":1`) {
+		t.Fatalf("recreated context inherited history: %s", output)
+	}
+}

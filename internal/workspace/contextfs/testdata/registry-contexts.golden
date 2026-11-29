@@ -17,7 +17,9 @@
       "mode": "ready",
       "secretStoreType": "local-keyring",
       "directoryDevice": 2049,
-      "directoryInode": 131074
+      "directoryInode": 131074,
+      "selectionSequence": 1,
+      "selectionDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
     },
     {
       "name": "retired",

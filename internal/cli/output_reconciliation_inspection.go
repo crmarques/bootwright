@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 type updatePolicyResult struct {
@@ -108,14 +109,84 @@ func updatePolicyReason(reason string) string {
 }
 
 type historyResult struct {
-	Context    string             `json:"context"`
-	Selected   string             `json:"selectedRevision"`
-	Current    string             `json:"currentOperation,omitempty"`
-	Coverage   string             `json:"coverage"`
-	Operations []historyOperation `json:"operations"`
+	Context           string                  `json:"context"`
+	Selected          string                  `json:"selectedRevision"`
+	Current           string                  `json:"currentOperation,omitempty"`
+	Coverage          string                  `json:"coverage"`
+	Operations        []historyOperation      `json:"operations"`
+	DesiredSelections desiredSelectionHistory `json:"desiredSelections"`
 }
 
 func (historyResult) documentedResult() {}
+
+type desiredSelectionHistory struct {
+	Coverage   string             `json:"coverage"`
+	Used       int                `json:"used"`
+	Limit      int                `json:"limit"`
+	Selections []desiredSelection `json:"selections"`
+	NextCursor string             `json:"nextCursor,omitempty"`
+}
+
+type desiredSelection struct {
+	Sequence                    int     `json:"sequence"`
+	Previous                    string  `json:"previous"`
+	Revision                    string  `json:"revision"`
+	Recorded                    string  `json:"recorded"`
+	HasLinkedOperation          bool    `json:"hasLinkedOperation"`
+	NetworkDescriptionsReplaced *uint32 `json:"networkDescriptionsReplaced"`
+}
+
+func presentSelections(history *lifecycle.History) desiredSelectionHistory {
+	page := history.Selections
+	result := desiredSelectionHistory{Used: page.Used, Limit: contexts.MaxSelectionReceipts,
+		Selections: []desiredSelection{}, NextCursor: page.Next, Coverage: "selection-receipts"}
+	if page.Used == 0 {
+		result.Coverage = "no-input"
+		if history.Selected != "" {
+			result.Coverage = "before-recording"
+		}
+	}
+	linkedRevisions := make(map[string]bool, len(history.Operations))
+	for _, operation := range history.Operations {
+		linkedRevisions[operation.Revision] = true
+	}
+	for _, receipt := range page.Receipts {
+		row := desiredSelection{Sequence: receipt.Sequence, Previous: receipt.Previous, Revision: receipt.Revision, Recorded: receipt.Recorded, HasLinkedOperation: linkedRevisions[receipt.Revision]}
+		if receipt.Summary.Compared {
+			row.NetworkDescriptionsReplaced = &receipt.Summary.NetworkDescriptionsReplaced
+		}
+		result.Selections = append(result.Selections, row)
+	}
+	return result
+}
+
+func displaySelections(text *display, selections desiredSelectionHistory) {
+	text.section("Desired selections")
+	text.lines([]string{fmt.Sprintf("%d of %d receipts used", selections.Used, selections.Limit)})
+	switch selections.Coverage {
+	case "no-input":
+		text.lines([]string{"No desired input is selected."})
+	case "before-recording":
+		text.lines([]string{"The current selection predates receipt recording."})
+	}
+	for _, selection := range selections.Selections {
+		text.lines([]string{fmt.Sprintf("#%d  %s → %s  %s", selection.Sequence, displayValue(selection.Previous), selection.Revision, selection.Recorded)})
+		if selection.Sequence == 1 && selection.Previous != "" {
+			text.lines([]string{"  The previous selection predates receipt recording."})
+		}
+		if !selection.HasLinkedOperation {
+			text.lines([]string{"  No linked operation for this revision."})
+		}
+		if selection.NetworkDescriptionsReplaced == nil {
+			text.lines([]string{"  Network.spec.description replacement count unavailable."})
+		} else {
+			text.lines([]string{fmt.Sprintf("  Network.spec.description replacements: %d", *selection.NetworkDescriptionsReplaced)})
+		}
+	}
+	if selections.NextCursor != "" {
+		text.lines([]string{"To see older selections, repeat with --history-cursor " + selections.NextCursor})
+	}
+}
 
 type historyOperation struct {
 	ID       string         `json:"id"`
@@ -146,7 +217,7 @@ type historyAttempt struct {
 
 func writeHistory(out io.Writer, name string, history *lifecycle.History, structured bool) error {
 	result := historyResult{Context: name, Selected: history.Selected, Current: history.Current,
-		Coverage: "linked-records-only", Operations: []historyOperation{}}
+		Coverage: "linked-records-only", Operations: []historyOperation{}, DesiredSelections: presentSelections(history)}
 	for _, operation := range history.Operations {
 		row := historyOperation{ID: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
 			Revision: operation.Revision, Created: operation.Created, Updated: operation.Updated, Blocks: []historyBlock{}}
@@ -171,7 +242,9 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 	text.headline("OK", "Lifecycle history for "+name)
 	text.fields(field{Label: "Selected revision", Value: displayValue(result.Selected)},
 		field{Label: "Current operation", Value: displayValue(result.Current)})
-	text.lines([]string{"Coverage is limited to linked operation records. Earlier selections, invocation results and native field values may be unavailable."})
+	displaySelections(&text, result.DesiredSelections)
+	text.section("Linked operations")
+	text.lines([]string{"Operation coverage is limited to linked records. Invocation results and native field values may be unavailable."})
 	for _, operation := range result.Operations {
 		text.section(operation.Verb + " " + operation.ID)
 		text.fields(field{Label: "Frozen revision", Value: operation.Revision}, field{Label: "Recorded state", Value: operation.State},

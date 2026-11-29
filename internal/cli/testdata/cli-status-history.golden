@@ -1,8 +1,14 @@
   ✓ Lifecycle history for lab
     Selected revision  rev-8c41d07e
     Current operation  op-3f9a0c12
-    Coverage is limited to linked operation records. Earlier selections, invocation results and
-    native field values may be unavailable.
+
+  Desired selections
+    0 of 4096 receipts used
+    The current selection predates receipt recording.
+
+  Linked operations
+    Operation coverage is limited to linked records. Invocation results and native field values
+    may be unavailable.
 
   apply op-3f9a0c12
     Frozen revision  rev-1b7e55a0
