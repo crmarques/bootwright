@@ -83,3 +83,51 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 	}
 	assertNothingWritten(t, f.harness, writes)
 }
+
+func TestUpdatePolicyDistinguishesMissingBaselineFromUnchangedInput(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newDiffHarness(t, "alpha")
+	request := DiffRequest{ContextName: "lab", UpdatePolicy: true}
+	before, err := f.service.Diff(ctx, request)
+	if err != nil || before == nil || before.UpdatePolicy.Verdict != "blocked" ||
+		!slices.Equal(before.UpdatePolicy.Reasons, []string{"baseline-unavailable"}) {
+		t.Fatalf("without a baseline = %+v (%v)", before, err)
+	}
+	f.apply(t)
+	after, err := f.service.Diff(ctx, request)
+	if err != nil || after == nil || after.UpdatePolicy.Verdict != "unchanged" ||
+		len(after.UpdatePolicy.Changes) != 0 || len(after.UpdatePolicy.Reasons) != 0 {
+		t.Fatalf("with unchanged input = %+v (%v)", after, err)
+	}
+	f.publish("rev-55555555555555555555555555555555", "changed", diffState(servers("v2", "alpha")...))
+	delete(f.workspace.revisions, testRevision)
+	missing, err := f.service.Diff(ctx, request)
+	if err != nil || missing == nil || missing.UpdatePolicy.Verdict != "blocked" ||
+		!slices.Equal(missing.UpdatePolicy.Reasons, []string{"baseline-unavailable"}) {
+		t.Fatalf("with an unavailable frozen revision = %+v (%v)", missing, err)
+	}
+}
+
+func TestUpdatePolicyReportsChangedPlanAndBuildAlongsideTheFieldDelta(t *testing.T) {
+	t.Parallel()
+	f := newDiffHarness(t, "alpha")
+	f.apply(t)
+	f.capability.definitions = []reconciliation.BlockDefinition{definition("bravo")}
+	f.service.options.Executable = Executable{Version: "devel", Commit: "1234567"}
+	f.publish("rev-55555555555555555555555555555555", "changed", diffState(servers("v1", "bravo")...))
+
+	result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: "lab", UpdatePolicy: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := result.UpdatePolicy
+	for _, reason := range []string{"effects-unproved", "build-unproved", "unsupported-change"} {
+		if policy.Verdict != "blocked" || !slices.Contains(policy.Reasons, reason) {
+			t.Errorf("policy = %+v, want blocked with %q", policy, reason)
+		}
+	}
+	if len(policy.Changes) != 4 || policy.Changes[0].Action != "remove" || policy.Changes[1].Action != "add" {
+		t.Fatalf("changes = %+v", policy.Changes)
+	}
+}

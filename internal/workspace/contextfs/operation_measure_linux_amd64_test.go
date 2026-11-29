@@ -150,6 +150,15 @@ func TestTheIncrementalMeasureRefusesAtTheSameBound(t *testing.T) {
 			return tx.Operations().WriteExclusive(ctx, "record-3.json", []byte("{}\n"))
 		})
 		expectRefusal(t, err, refusal)
+		writePrivate(t, filepath.Join(root, "over-limit.json"), nil)
+		err = store.ReadLifecycle(ctx, "example", func(view lifecycle.View) error {
+			entries, err := view.Operations().Entries(ctx, "")
+			if len(entries) != 0 {
+				t.Errorf("over-limit listing returned %d entries", len(entries))
+			}
+			return err
+		})
+		expectRefusal(t, err, "lifecycle operation directory cannot be listed")
 	})
 	t.Run("bytes", func(t *testing.T) {
 		store, _ := lifecycleFixture(t)

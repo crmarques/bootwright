@@ -71,6 +71,44 @@ func runDiff(result *lifecycle.DiffResult, presentation PresentationOptions, spy
 
 func terminal() PresentationOptions { return PresentationOptions{Columns: func() int { return 80 }} }
 
+func TestReconciliationInspectionRefusesIncompatibleFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"diff", "--update-policy", "--observe"},
+		{"diff", "--update-policy", "--exit-code"},
+		{"diff", "--update-policy", "--output-dir", "example"},
+		{"diff", "--update-policy", "--tool", "example"},
+		{"status", "--history", "--paths"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			record := &dispatchRecord{}
+			var out, errOut bytes.Buffer
+			code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), args)
+			if code != 2 || !strings.Contains(errOut.String(), args[1]+" conflicts with "+args[2]) || out.Len() != 0 {
+				t.Fatalf("exit %d, stderr %q, stdout %q", code, errOut.String(), out.String())
+			}
+		})
+	}
+}
+
+func TestUpdatePolicyExplainsWhyTheWholeProposalIsBlocked(t *testing.T) {
+	result := diffUpdatePolicy()
+	result.UpdatePolicy.Changes[0].Rule = ""
+	result.UpdatePolicy.Reasons = append(result.UpdatePolicy.Reasons, "lifecycle-unsupported", "effects-unproved",
+		"build-unproved", "comparison-limit", "unsupported-change", "scope-unsupported")
+	run := runDiff(result, PresentationOptions{}, nil, "--update-policy")
+	for _, want := range []string{"blocked", "(unsupported)", "completed apply", "effect plan", "execution contracts",
+		"More changes may exist.", "no matching rule", "single-field scope"} {
+		if run.code != 0 || !strings.Contains(run.out, want) {
+			t.Errorf("exit %d, output lacks %q in %q", run.code, want, run.out)
+		}
+	}
+	result.UpdatePolicy.Reasons = []string{"baseline-unavailable"}
+	run = runDiff(result, PresentationOptions{}, nil, "--update-policy")
+	if run.code != 0 || !strings.Contains(run.out, "frozen input is unavailable") {
+		t.Fatalf("exit %d, output %q", run.code, run.out)
+	}
+}
+
 func TestDiffFilesHoldEveryObjectOfAFileSeparatedByDocumentLines(t *testing.T) {
 	spy := &comparisonSpy{}
 	run := runDiff(diffFiled(), PresentationOptions{}, spy, "--output-dir", "cmp")

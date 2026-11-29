@@ -19088,3 +19088,15 @@ and keeps the whole changed proposal blocked. The
 projects the selected revision and linked operations, attempts and resolutions
 from existing records. The delivering commit records verification. Desired
 selection and invocation receipts remain a separate publication slice.
+
+## X801 — Cover read-only reconciliation refusals
+
+**Item:** B1934 (defect). **Owners:** Reconciliation, Workspace and CLI.
+**Date:** 2026-11-29. **Authority:** explicit request to repair the push checks.
+
+Qualify the [history reader](../state-reconciliation.md#reading-operation-history)
+against missing and corrupt records. Cover incompatible inspection flags,
+blocked policy diagnostics and the distinction between unavailable and
+unchanged input. Exercise the history reader's filesystem listing against
+foreign entries and directories beyond the store's depth or entry limits. The delivering
+commit records the coverage gate.

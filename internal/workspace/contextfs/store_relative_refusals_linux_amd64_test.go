@@ -34,6 +34,81 @@ func TestALifecycleOperationEntryRefusalNamesItsStoreRelativePath(t *testing.T) 
 	}
 }
 
+func TestOperationListingRefusesForeignEntries(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := lifecycleFixture(t)
+	root := operationsRoot(t, store, "example")
+	writePrivate(t, filepath.Join(root, "held.json"), []byte("{}\n"))
+	foreignDirectory := func(path string) error {
+		if err := os.Mkdir(path, 0700); err != nil {
+			return err
+		}
+		return os.Chmod(path, 0755)
+	}
+	for _, test := range []struct {
+		name, entry, target string
+		prepare             func(string) error
+		reason              string
+	}{
+		{"unsafe name", "Not-an-operation", "", func(path string) error { return os.Mkdir(path, 0700) }, "its name is not one this area creates"},
+		{"foreign directory", "op-foreign", "op-foreign", foreignDirectory, "permissions"},
+		{"special file", "op-pipe", "", func(path string) error { return syscall.Mkfifo(path, 0600) }, "neither a regular file nor a directory"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			entry := filepath.Join(root, test.entry)
+			if err := test.prepare(entry); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := os.Remove(entry); err != nil {
+					t.Error(err)
+				}
+			})
+			err := store.ReadLifecycle(ctx, "example", func(view lifecycle.View) error {
+				entries, err := view.Operations().Entries(ctx, test.target)
+				if len(entries) != 0 {
+					t.Errorf("the refusal returned a partial listing: %+v", entries)
+				}
+				return err
+			})
+			reported := diagnostics.Of(err)
+			if len(reported) != 1 || reported[0].Code != "context.state" ||
+				!strings.Contains(reported[0].Message, "contexts/example/state/operations/"+test.entry) ||
+				!strings.Contains(reported[0].Message, test.reason) {
+				t.Fatalf("listing refusal = %+v (%v)", reported, err)
+			}
+		})
+	}
+}
+
+func TestOperationInspectionRefusesPathsAndStorageBeyondTheDepthLimit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := lifecycleFixture(t)
+	path := strings.Repeat("nested/", maxOperationSegments) + "deep"
+	root := operationsRoot(t, store, "example")
+	if err := os.MkdirAll(filepath.Join(root, path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReadLifecycle(ctx, "example", func(view lifecycle.View) error {
+		area := view.Operations()
+		entries, err := area.Entries(ctx, path)
+		if len(entries) != 0 {
+			t.Fatalf("over-depth listing returned %d entries", len(entries))
+		}
+		expectRefusal(t, err, "lifecycle operation path exceeds its depth bounds")
+		count, size, err := area.Usage(ctx)
+		if count != 0 || size != 0 {
+			t.Fatalf("over-depth storage had a partial measurement of %d entries and %d bytes", count, size)
+		}
+		expectRefusal(t, err, "lifecycle operation storage exceeds its depth bound")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Deciding whether a root without a registry is empty lists it through a
 // fresh handle, so the held root handle keeps its directory offset for every
 // later listing through it.

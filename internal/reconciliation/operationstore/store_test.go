@@ -1266,6 +1266,64 @@ func TestLastResolutionReadsTheRecordThatSettledTheBlock(t *testing.T) {
 	}
 }
 
+func TestAttemptHistoryRefusesDamagedRecords(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	plan := testPlan(t, "alpha")
+	operation := testOperation(t, plan)
+	if _, err := store.Index(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Register(ctx, operation, plan); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.StartResolution(ctx, operation.ID, "alpha", 1, testBuild, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.StartResolution(ctx, operation.ID, "alpha", 1, testBuild, true); err != nil {
+		t.Fatal(err)
+	}
+	dir := operation.ID + "/blocks/alpha"
+	first := dir + "/attempt-000001.json"
+	resolution := dir + "/attempt-000001-resolution-000001.json"
+	last := dir + "/attempt-000001-resolution-000002.json"
+	for _, test := range []struct {
+		name   string
+		damage func()
+		want   string
+	}{
+		{"missing block cursor", func() { delete(area.files, dir+"/state.json") }, "has no block record"},
+		{"missing attempt", func() { delete(area.files, first) }, "resolution history has a gap"},
+		{"missing resolution", func() { delete(area.files, resolution) }, "resolution history has a gap"},
+		{"history behind the cursor", func() {
+			delete(area.files, first)
+			delete(area.files, resolution)
+			delete(area.files, last)
+		}, "ends before the block cursor"},
+		{"wrong resolution at a path", func() { area.files[resolution] = area.files[first] }, "contradicts its location"},
+		{"malformed attempt", func() { area.files[first] = []byte("{}\n") }, "record"},
+		{"unreadable listing", func() { area.fail["entries "+dir] = errors.New("listing failed") }, "listing failed"},
+		{"unreadable attempt", func() { area.fail["read "+first] = errors.New("read failed") }, "read failed"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			savedFiles, savedFailures := maps.Clone(area.files), maps.Clone(area.fail)
+			t.Cleanup(func() { area.files, area.fail = savedFiles, savedFailures })
+			test.damage()
+			result, err := New(area, area.logs, fixedClock()).AttemptHistory(ctx, operation.ID, "alpha")
+			message := fmt.Sprint(err)
+			if reported := diagnostics.Of(err); len(reported) == 1 {
+				message = reported[0].Message
+			}
+			if err == nil || !strings.Contains(message, test.want) || len(result.Attempts) != 0 {
+				t.Fatalf("history = %+v, message = %q, want %q", result, message, test.want)
+			}
+		})
+	}
+}
+
 func TestOperationUpdateRequiresItsReadExpectation(t *testing.T) {
 	ctx := context.Background()
 	store, area := newStore(t)
