@@ -9,3 +9,5 @@
 
   Rules available for inspection
     network.description v1: replace Network.spec.description over completed-apply (read only)
+    environment.site-description v1: replace Environment.spec.sites[].description over
+    completed-apply (read only)

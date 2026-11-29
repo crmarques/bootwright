@@ -39,6 +39,20 @@ type Document struct {
 	Root  *Node
 }
 
+const NamedMemberSegment = "[]"
+
+type NamedListMember struct {
+	PathIndex int
+	Key, Name string
+}
+
+type ScalarReplacement struct {
+	Document      int
+	Path          []string
+	Member        NamedListMember
+	Before, After string
+}
+
 func (d Document) IsEmpty() bool {
 	if d.Root == nil || d.Root.Kind != DocumentKind || len(d.Root.Content) != 1 {
 		return false

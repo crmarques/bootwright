@@ -55,15 +55,18 @@ func TestDescriptionSourceProofThroughCLI(t *testing.T) {
 		Selection: deps.Selection, Confirmer: deps.Confirmer, Capabilities: descriptionPolicyCapabilities{definition: definition},
 	}
 	services := assembleServices(deps)
-	path := filepath.Join(input, "network.yaml")
-	const network = "apiVersion: bootwright.io/v1alpha1\nkind: Network\nmetadata: {name: test-network}\nspec:\n  provided: true\n  ipv4: {cidr: 198.51.100.0/24}\n  description: "
-	write := func(text string) {
+	const network = "apiVersion: bootwright.io/v1alpha1\nkind: Network\nmetadata: {name: test-network}\nspec:\n  provided: true\n  sites: [west]\n  ipv4: {cidr: 198.51.100.0/24}\n  description: "
+	const site = "  - name: west\n    description: old-private-text\n"
+	const otherSite = "  - name: east\n    description: old-private-text\n"
+	const changedSite = "  - name: west\n    description: new-private-text\n"
+	write := func(file, text string) {
 		t.Helper()
-		if err := os.WriteFile(path, []byte(network+text), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(input, file), []byte(text), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write("old-private-text\n")
+	write("environment.yaml", syntheticEnvironment+"  sites:\n"+site+otherSite)
+	write("network.yaml", network+"old-private-text\n")
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{definition})
 	if err != nil {
@@ -86,19 +89,23 @@ func TestDescriptionSourceProofThroughCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, candidate := range []struct {
-		text   string
-		proved bool
+		name, networkValue, sites, rule string
 	}{
-		{"new-private-text\n", true},
-		{"new-private-text\n# another source edit\n", false},
+		{"network", "new-private-text\n", site + otherSite, lifecycle.NetworkDescriptionRule},
+		{"comment", "new-private-text\n# another source edit\n", site + otherSite, ""},
+		{"site at sorted ordinal two", "old-private-text\n", changedSite + otherSite, "environment.site-description"},
+		{"reordered sites", "old-private-text\n", otherSite + changedSite, ""},
+		{"two descriptions", "new-private-text\n", changedSite + otherSite, ""},
 	} {
-		write(candidate.text)
+		write("environment.yaml", syntheticEnvironment+"  sites:\n"+candidate.sites)
+		write("network.yaml", network+candidate.networkValue)
 		contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
 		before := stateFingerprint(t, root)
 		out, stderr := contextRun(t, services, 0, "diff", "--context", "alpha", "--update-policy", "--output", "json")
 		var envelope struct {
 			Result struct {
 				Proved  bool     `json:"descriptionSourceProved"`
+				Rule    string   `json:"sourceProvedRule"`
 				Verdict string   `json:"verdict"`
 				Reasons []string `json:"reasons"`
 			} `json:"result"`
@@ -107,10 +114,18 @@ func TestDescriptionSourceProofThroughCLI(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := envelope.Result
-		if result.Proved != candidate.proved || result.Verdict != "blocked" ||
+		if result.Rule != candidate.rule || result.Proved != (candidate.rule == lifecycle.NetworkDescriptionRule) ||
+			result.Verdict != "blocked" ||
 			!slices.Contains(result.Reasons, "execution-disabled") ||
-			slices.Contains(result.Reasons, "source-change-unproved") == candidate.proved {
-			t.Fatalf("unexpected inspection, want proof %v: %s", candidate.proved, out)
+			slices.Contains(result.Reasons, "source-change-unproved") == (candidate.rule != "") {
+			t.Fatalf("%s: unexpected inspection, want proof of %q: %s", candidate.name, candidate.rule, out)
+		}
+		if candidate.rule == "environment.site-description" {
+			human, humanErr := contextRun(t, services, 0, "diff", "--context", "alpha", "--update-policy")
+			if !strings.Contains(human, "proved one replacement under environment.site-description") ||
+				!strings.Contains(human, "spec.sites[2].description") || strings.Contains(human+humanErr, "private-text") {
+				t.Fatalf("unexpected site inspection: %s%s", human, humanErr)
+			}
 		}
 		if strings.Contains(out+stderr, "private-text") || !sameFingerprints(before, stateFingerprint(t, root)) {
 			t.Fatal("inspection disclosed a description or changed the stored state")

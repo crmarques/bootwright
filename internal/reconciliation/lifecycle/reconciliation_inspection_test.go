@@ -156,12 +156,21 @@ func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
 	const network = "apiVersion: bootwright.io/v1alpha1\nkind: Network\nmetadata: {name: lab-network}\nspec:\n  provided: true\n"
 	const before = "\n---\n" + network + "  description: Old private text  # keep comment\n"
 	const after = "\n---\n" + network + "  description: New private text  # keep comment\n"
+	const sites = "  sites:\n  - name: west\n    description: Old private text\n  - name: east\n    description: Old private text\n"
+	const updatedSites = "  sites:\n  - name: west\n    description: New private text\n  - name: east\n    description: Old private text\n"
 	for _, test := range []struct {
 		name, baseline, candidate string
+		oldSites, newSites        string
 		changeSources             func(*desiredstate.Sources)
-		proved                    bool
+		rule                      string
 	}{
-		{name: "description", baseline: before, candidate: after, proved: true},
+		{name: "description", baseline: before, candidate: after, rule: NetworkDescriptionRule},
+		{name: "site description", baseline: before, candidate: before,
+			oldSites: sites, newSites: updatedSites, rule: "environment.site-description"},
+		{name: "site added", baseline: before, candidate: before,
+			oldSites: sites, newSites: updatedSites + "  - name: north\n"},
+		{name: "site removed", baseline: before, candidate: before,
+			oldSites: sites, newSites: strings.TrimSuffix(updatedSites, "  - name: east\n    description: Old private text\n")},
 		{name: "comment", baseline: before, candidate: after + "# extra\n"},
 		{name: "other field", baseline: before, candidate: after + "  mtu: 9000\n"},
 		{name: "added", baseline: "\n---\n" + network, candidate: after},
@@ -182,11 +191,11 @@ func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
 			compiler := compilation.NewCompiler(yamlstream.Parser{}, nil)
 			f.service.compiler = compiler
 			f.service.options.ProveUpdateScalar = compiler.ProvePlainScalarReplacement
-			f.workspace.inputs = diffSources(environment + controller + test.baseline)
+			f.workspace.inputs = diffSources(environment + test.oldSites + controller + test.baseline)
 			if _, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 				t.Fatalf("apply fixture: %v, diagnostics: %+v", err, diagnostics.Of(err))
 			}
-			candidate := diffSources(environment + controller + test.candidate)
+			candidate := diffSources(environment + test.newSites + controller + test.candidate)
 			if test.changeSources != nil {
 				test.changeSources(&candidate)
 			}
@@ -200,8 +209,9 @@ func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
 			}
 			policy := result.UpdatePolicy
 			if policy.Verdict != "blocked" || !slices.Contains(policy.Reasons, "execution-disabled") ||
-				policy.DescriptionSourceProved != test.proved || slices.Contains(policy.Reasons, "source-change-unproved") == test.proved {
-				t.Fatalf("update policy = %+v, want proof %v", policy, test.proved)
+				policy.SourceProvedRule != test.rule ||
+				slices.Contains(policy.Reasons, "source-change-unproved") == (test.rule != "") {
+				t.Fatalf("update policy = %+v, want proof of %q", policy, test.rule)
 			}
 			assertNothingWritten(t, f.harness, writes)
 			if host.asked != 0 || binder.reopened != 0 {

@@ -2778,11 +2778,16 @@ objects stay out of this result. The classifier detects changed source bytes,
 paths and acquisition markers beyond the compiled catalog. A comparison that
 reaches its reporting limit includes a reason and stays blocked.
 
-The result sets `descriptionSourceProved` for one replacement of a present
-`Network.spec.description` in both catalogs, given a completed ordinary
-apply, matching build contracts and an identical plan. Paths, markers and
-skipped-secret paths match. The single changed file differs only in the
-bytes of one inline plain YAML string. An extra edit, unsupported syntax
+The result sets `sourceProvedRule` for one replacement in both catalogs
+under the `Network.spec.description` or `Environment.spec.sites[].description`
+rule. The proof resolves the same unique site by name in both catalogs and
+both YAML block lists with plain member names. The Network rule also sets
+`descriptionSourceProved`.
+
+Proof requires a completed ordinary apply, matching build contracts and an
+identical effect plan. Paths, markers and skipped-secret paths match. The
+single changed file differs only in the bytes of one existing nonempty
+inline plain YAML string. An extra edit, a site reorder, unsupported syntax
 or missing provenance reports `source-change-unproved`.
 
 The command renders a blocked verdict for changed input and exits

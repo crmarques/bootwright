@@ -9,15 +9,15 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 )
 
-func (c Compiler) ProvePlainScalarReplacement(ctx context.Context, before, after desiredstate.SourceFile, document int, path []string, old, next string) bool {
-	if c.parser == nil || old == next {
+func (c Compiler) ProvePlainScalarReplacement(ctx context.Context, before, after desiredstate.SourceFile, target desiredstate.ScalarReplacement) bool {
+	if c.parser == nil || target.Before == target.After {
 		return false
 	}
-	left, ok := c.plainScalar(ctx, before, document, path, old)
+	left, ok := c.plainScalar(ctx, before, target, target.Before)
 	if !ok {
 		return false
 	}
-	right, ok := c.plainScalar(ctx, after, document, path, next)
+	right, ok := c.plainScalar(ctx, after, target, target.After)
 	return ok && bytes.Equal(left.prefix, right.prefix) && bytes.Equal(left.suffix, right.suffix)
 }
 
@@ -25,9 +25,9 @@ type scalarSurroundings struct {
 	prefix, suffix []byte
 }
 
-func (c Compiler) plainScalar(ctx context.Context, file desiredstate.SourceFile, ordinal int, path []string, value string) (scalarSurroundings, bool) {
+func (c Compiler) plainScalar(ctx context.Context, file desiredstate.SourceFile, target desiredstate.ScalarReplacement, value string) (scalarSurroundings, bool) {
 	data := file.Bytes()
-	if len(path) == 0 || value == "" || bytes.ContainsAny([]byte(value), "\r\n\u0085\u2028\u2029") ||
+	if len(target.Path) == 0 || value == "" || bytes.ContainsAny([]byte(value), "\r\n\u0085\u2028\u2029") ||
 		bytes.HasPrefix(data, []byte("\xef\xbb\xbf")) || bytes.ContainsAny(data, "\u0085\u2028\u2029") ||
 		bytes.Count(data, []byte("\r")) != bytes.Count(data, []byte("\r\n")) {
 		return scalarSurroundings{}, false
@@ -36,13 +36,20 @@ func (c Compiler) plainScalar(ctx context.Context, file desiredstate.SourceFile,
 	if err != nil || len(diagnostics) != 0 {
 		return scalarSurroundings{}, false
 	}
-	at := slices.IndexFunc(docs, func(doc desiredstate.Document) bool { return doc.Index == ordinal })
+	at := slices.IndexFunc(docs, func(doc desiredstate.Document) bool { return doc.Index == target.Document })
 	if at < 0 || docs[at].Root == nil || docs[at].Root.Kind != desiredstate.DocumentKind || len(docs[at].Root.Content) != 1 {
 		return scalarSurroundings{}, false
 	}
 	node := docs[at].Root.Content[0]
 	var key *desiredstate.Node
-	for _, segment := range path {
+	for i, segment := range target.Path {
+		if segment == desiredstate.NamedMemberSegment {
+			node = plainNamedMember(node, target.Member)
+			if node == nil || i != target.Member.PathIndex || i == len(target.Path)-1 {
+				return scalarSurroundings{}, false
+			}
+			continue
+		}
 		key, node = plainMappingEntry(node, segment)
 		if node == nil {
 			return scalarSurroundings{}, false
@@ -54,14 +61,32 @@ func (c Compiler) plainScalar(ctx context.Context, file desiredstate.SourceFile,
 	return splitScalar(data, node)
 }
 
+func plainNamedMember(node *desiredstate.Node, member desiredstate.NamedListMember) *desiredstate.Node {
+	if member.Key == "" || member.Name == "" || !blockCollection(node, desiredstate.SequenceKind) {
+		return nil
+	}
+	names := make(map[string]bool, len(node.Content))
+	var selected *desiredstate.Node
+	for _, item := range node.Content {
+		_, name := plainMappingEntry(item, member.Key)
+		if name == nil || !literalScalar(name) || name.Value == "" || names[name.Value] {
+			return nil
+		}
+		names[name.Value] = true
+		if name.Value == member.Name {
+			selected = item
+		}
+	}
+	return selected
+}
+
 func literalScalar(node *desiredstate.Node) bool {
 	return node.Kind == desiredstate.ScalarKind && node.Style == desiredstate.PlainStyle &&
 		node.Tag == "!!str" && !node.ExplicitTag && node.Anchor == ""
 }
 
 func plainMappingEntry(node *desiredstate.Node, segment string) (key, value *desiredstate.Node) {
-	if node.Kind != desiredstate.MappingKind || node.Style == desiredstate.FlowStyle ||
-		node.ExplicitTag || node.Anchor != "" || len(node.Content)%2 != 0 {
+	if !blockCollection(node, desiredstate.MappingKind) || len(node.Content)%2 != 0 {
 		return nil, nil
 	}
 	for i := 0; i < len(node.Content); i += 2 {
@@ -75,6 +100,10 @@ func plainMappingEntry(node *desiredstate.Node, segment string) (key, value *des
 		key, value = next, node.Content[i+1]
 	}
 	return key, value
+}
+
+func blockCollection(node *desiredstate.Node, kind desiredstate.Kind) bool {
+	return node.Kind == kind && node.Style != desiredstate.FlowStyle && !node.ExplicitTag && node.Anchor == ""
 }
 
 func splitScalar(data []byte, node *desiredstate.Node) (scalarSurroundings, bool) {

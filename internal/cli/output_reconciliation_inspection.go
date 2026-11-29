@@ -18,6 +18,7 @@ type updatePolicyResult struct {
 	Rules                   []updatePolicyRule   `json:"rules"`
 	Changes                 []updatePolicyChange `json:"changes"`
 	Reasons                 []string             `json:"reasons"`
+	SourceProvedRule        string               `json:"sourceProvedRule,omitempty"`
 	DescriptionSourceProved bool                 `json:"descriptionSourceProved,omitempty"`
 }
 
@@ -45,7 +46,8 @@ type updatePolicyChange struct {
 func writeUpdatePolicy(out io.Writer, name string, policy *lifecycle.UpdatePolicy, structured bool) error {
 	result := updatePolicyResult{
 		Context: name, Selected: policy.Selected, Baseline: policy.Baseline, Verdict: policy.Verdict, Reasons: policy.Reasons,
-		Rules: []updatePolicyRule{}, Changes: []updatePolicyChange{}, DescriptionSourceProved: policy.DescriptionSourceProved,
+		Rules: []updatePolicyRule{}, Changes: []updatePolicyChange{}, SourceProvedRule: policy.SourceProvedRule,
+		DescriptionSourceProved: policy.SourceProvedRule == lifecycle.NetworkDescriptionRule,
 	}
 	for _, rule := range policy.Rules {
 		result.Rules = append(result.Rules, updatePolicyRule{
@@ -69,6 +71,8 @@ func writeUpdatePolicy(out io.Writer, name string, policy *lifecycle.UpdatePolic
 		field{Label: "Baseline revision", Value: displayValue(result.Baseline)}, field{Label: "Verdict", Value: result.Verdict})
 	if result.DescriptionSourceProved {
 		text.lines([]string{"The source comparison proved exactly one Network description replacement."})
+	} else if result.SourceProvedRule != "" {
+		text.lines([]string{"The source comparison proved one replacement under " + result.SourceProvedRule + "."})
 	}
 	for _, reason := range result.Reasons {
 		text.lines([]string{updatePolicyReason(reason)})
@@ -78,14 +82,18 @@ func writeUpdatePolicy(out io.Writer, name string, policy *lifecycle.UpdatePolic
 		if rule == "" {
 			rule = "unsupported"
 		}
-		text.lines([]string{fmt.Sprintf("%s %s %s/%s %s (%s)", change.Side, change.Action, change.Kind, change.Object, strings.Join(change.Path, "."), rule)})
+		text.lines([]string{fmt.Sprintf("%s %s %s/%s %s (%s)", change.Side, change.Action, change.Kind, change.Object, updatePath(change.Path), rule)})
 	}
 	text.section("Rules available for inspection")
 	for _, rule := range result.Rules {
 		text.lines([]string{fmt.Sprintf("%s v%d: %s %s.%s over %s (read only)",
-			rule.ID, rule.Revision, rule.Action, rule.Kind, strings.Join(rule.Path, "."), rule.Scope)})
+			rule.ID, rule.Revision, rule.Action, rule.Kind, updatePath(rule.Path), rule.Scope)})
 	}
 	return text.writeTo(out)
+}
+
+func updatePath(segments []string) string {
+	return strings.ReplaceAll(strings.Join(segments, "."), ".[", "[")
 }
 
 func updatePolicyReason(reason string) string {

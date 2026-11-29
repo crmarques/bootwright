@@ -13,7 +13,7 @@ import (
 )
 
 const maxUpdateChanges = 256
-const descriptionRule = "network.description"
+const NetworkDescriptionRule = "network.description"
 
 type UpdateChange struct {
 	Side   string
@@ -22,6 +22,7 @@ type UpdateChange struct {
 	Path   []string
 	Action string
 	Rule   string
+	member desiredstate.NamedListMember
 }
 
 type UpdateRule struct {
@@ -29,21 +30,26 @@ type UpdateRule struct {
 	Kind              api.Kind
 	Path              []string
 	Revision          int
+	memberKey         string
 }
 
 type UpdatePolicy struct {
-	Selected, Baseline      string
-	Verdict                 string
-	Rules                   []UpdateRule
-	Changes                 []UpdateChange
-	Reasons                 []string
-	DescriptionSourceProved bool
+	Selected, Baseline string
+	Verdict            string
+	Rules              []UpdateRule
+	Changes            []UpdateChange
+	Reasons            []string
+	SourceProvedRule   string
 }
 
 func updateRules() []UpdateRule {
 	return []UpdateRule{{
-		ID: descriptionRule, Revision: 1, Kind: api.Network,
+		ID: NetworkDescriptionRule, Revision: 1, Kind: api.Network,
 		Path: []string{"spec", "description"}, Action: "replace", Scope: "completed-apply",
+	}, {
+		ID: "environment.site-description", Revision: 1, Kind: api.Environment,
+		Path:   []string{"spec", "sites", desiredstate.NamedMemberSegment, "description"},
+		Action: "replace", Scope: "completed-apply", memberKey: "name",
 	}}
 }
 
@@ -85,9 +91,9 @@ func (s Service) classifyUpdate(ctx context.Context, selected, frozen desiredsta
 		policy.Reasons = append(policy.Reasons, "scope-unsupported")
 	}
 	if ctx.Err() == nil {
-		policy.DescriptionSourceProved = single && len(policy.Reasons) == 1 &&
-			s.proveUpdateSources(ctx, frozen, selected, read, policy.Changes[0])
-		if !policy.DescriptionSourceProved {
+		if single && len(policy.Reasons) == 1 && s.proveUpdateSources(ctx, frozen, selected, read, policy.Changes[0]) {
+			policy.SourceProvedRule = policy.Changes[0].Rule
+		} else {
 			policy.Reasons = append(policy.Reasons, "source-change-unproved")
 		}
 	}
@@ -98,11 +104,11 @@ func singleUpdate(changes []UpdateChange) bool {
 	return len(changes) == 2 && changes[0].Side == "authored" && changes[1].Side == "effective" &&
 		changes[0].Rule != "" && changes[0].Rule == changes[1].Rule &&
 		changes[0].Kind == changes[1].Kind && changes[0].Object == changes[1].Object &&
-		slices.Equal(changes[0].Path, changes[1].Path)
+		changes[0].member == changes[1].member && slices.Equal(changes[0].Path, changes[1].Path)
 }
 
 func (s Service) proveUpdateSources(ctx context.Context, before, after desiredstate.Sources, read diffRead, change UpdateChange) bool {
-	if change.Rule != descriptionRule || s.options.ProveUpdateScalar == nil || read.applied.state == nil || read.desired.state == nil ||
+	if s.options.ProveUpdateScalar == nil || read.applied.state == nil || read.desired.state == nil ||
 		!slices.Equal(rootRelativeNames(before), rootRelativeNames(after)) {
 		return false
 	}
@@ -122,8 +128,39 @@ func (s Service) proveUpdateSources(ctx context.Context, before, after desiredst
 		oldOrigin.Document < 1 || oldOrigin.Document != nextOrigin.Document {
 		return false
 	}
-	return s.options.ProveUpdateScalar(ctx, left, right, oldOrigin.Document, change.Path,
-		old.Spec().Get("description").Text(), next.Spec().Get("description").Text())
+	path := change.rulePath()
+	oldValue, nextValue := change.valueAt(old, path), change.valueAt(next, path)
+	effectiveOld, _ := read.applied.effective.Find(change.Kind, change.Object)
+	effectiveNext, _ := read.desired.effective.Find(change.Kind, change.Object)
+	if oldValue.Type() != api.String || nextValue.Type() != api.String ||
+		!oldValue.Equal(change.valueAt(effectiveOld, path)) || !nextValue.Equal(change.valueAt(effectiveNext, path)) {
+		return false
+	}
+	return s.options.ProveUpdateScalar(ctx, left, right, desiredstate.ScalarReplacement{
+		Document: oldOrigin.Document, Path: path, Member: change.member,
+		Before: oldValue.Text(), After: nextValue.Text(),
+	})
+}
+
+func (change UpdateChange) rulePath() []string {
+	if change.member.Key == "" {
+		return change.Path
+	}
+	path := slices.Clone(change.Path)
+	path[change.member.PathIndex] = desiredstate.NamedMemberSegment
+	return path
+}
+
+func (change UpdateChange) valueAt(object api.Object, path []string) api.Value {
+	if change.member.Key == "" {
+		return object.Spec().Get(path[1:]...)
+	}
+	at := change.member.PathIndex
+	item, ok := object.Spec().Get(path[1:at]...).Named(change.member.Key, change.member.Name)
+	if !ok {
+		return api.Value{}
+	}
+	return item.Get(path[at+1:]...)
 }
 
 func changedUpdateFiles(before, after desiredstate.Sources, left, right []desiredstate.SourceFile) (old, next desiredstate.SourceFile, count int) {
@@ -249,6 +286,7 @@ func (p *UpdatePolicy) namedItems(change UpdateChange, path []string, before, af
 	}
 	slices.Sort(names)
 	for i, name := range names {
+		change.member = desiredstate.NamedListMember{PathIndex: len(path), Key: key, Name: name}
 		item := append(slices.Clone(path), "["+strconv.Itoa(i+1)+"]")
 		p.fields(change, item, left[name], right[name], shape.Element)
 	}
@@ -259,8 +297,10 @@ func (p *UpdatePolicy) add(change UpdateChange, action string, path []string) {
 		return
 	}
 	change.Action, change.Path = action, path
+	rulePath := change.rulePath()
 	for _, rule := range p.Rules {
-		if change.Kind == rule.Kind && change.Action == rule.Action && slices.Equal(change.Path, rule.Path) {
+		if change.Kind == rule.Kind && change.Action == rule.Action &&
+			change.member.Key == rule.memberKey && slices.Equal(rulePath, rule.Path) {
 			if change.Rule != "" {
 				change.Rule = ""
 				break

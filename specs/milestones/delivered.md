@@ -19136,3 +19136,15 @@ read-only source proof from the
 The [policy inspector](../state-reconciliation.md#inspecting-the-field-update-policy)
 proves a single inline plain description replacement against a completed
 apply's frozen YAML. The delivering commit records the verification gates.
+
+## X805 — Inspect either description rule
+
+**Item:** B1938 (product). **Owners:** Desired State, Reconciliation and CLI.
+**Date:** 2026-11-29. **Authority:** explicit request to implement the first
+low-risk batch, with interactive acceptance gated by
+[B568](backlog.md#b568).
+
+The [policy inspector](../state-reconciliation.md#inspecting-the-field-update-policy)
+identifies which description rule proved the source edit. Interactive
+acceptance remains pending. The delivering commit records the verification
+gates.

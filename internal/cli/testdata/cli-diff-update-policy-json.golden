@@ -20,6 +20,20 @@
         "action": "replace",
         "scope": "completed-apply",
         "execution": false
+      },
+      {
+        "id": "environment.site-description",
+        "revision": 1,
+        "kind": "Environment",
+        "path": [
+          "spec",
+          "sites",
+          "[]",
+          "description"
+        ],
+        "action": "replace",
+        "scope": "completed-apply",
+        "execution": false
       }
     ],
     "changes": [
@@ -49,6 +63,7 @@
     "reasons": [
       "execution-disabled"
     ],
+    "sourceProvedRule": "network.description",
     "descriptionSourceProved": true
   },
   "diagnostics": [],

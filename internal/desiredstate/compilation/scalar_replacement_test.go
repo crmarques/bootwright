@@ -1,7 +1,6 @@
 package compilation_test
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -37,8 +36,46 @@ func TestPlainScalarProofAccountsForAllSourceBytes(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			after := desiredstate.NewSourceFile("network.yaml", []byte(test.text))
-			got := c.ProvePlainScalarReplacement(context.Background(), before, after, test.document,
-				[]string{"spec", "description"}, "café ancien", test.value)
+			got := c.ProvePlainScalarReplacement(t.Context(), before, after, desiredstate.ScalarReplacement{
+				Document: test.document, Path: []string{"spec", "description"}, Before: "café ancien", After: test.value,
+			})
+			if got != test.proved {
+				t.Errorf("source proof = %v, want %v", got, test.proved)
+			}
+		})
+	}
+}
+
+func TestPlainScalarProofSelectsAUniqueNamedMember(t *testing.T) {
+	t.Parallel()
+	c := compilation.NewCompiler(yamlstream.Parser{}, nil)
+	const first = "  - name: west\n    description: Old private text\n"
+	const second = "  - name: east\n    description: Old private text\n"
+	const prefix = "spec:\n  sites:\n"
+	const baseline = prefix + first + second
+	const updated = "  - name: west\n    description: New private text\n"
+	before := desiredstate.NewSourceFile("environment.yaml", []byte(baseline))
+	for _, test := range []struct {
+		name, candidate string
+		proved          bool
+	}{
+		{"named member", prefix + updated + second, true},
+		{"other member with the same old value", prefix + first + strings.ReplaceAll(second, "Old", "New"), false},
+		{"reordered", prefix + second + updated, false},
+		{"renamed", prefix + strings.ReplaceAll(updated, "west", "south") + second, false},
+		{"added member", prefix + updated + second + "  - name: north\n", false},
+		{"removed member", prefix + updated, false},
+		{"duplicate member", prefix + updated + first + second, false},
+		{"flow mapping", prefix + "  - {name: west, description: New private text}\n" + second, false},
+		{"missing member key", prefix + updated + "  - description: Old private text\n", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			after := desiredstate.NewSourceFile("environment.yaml", []byte(test.candidate))
+			got := c.ProvePlainScalarReplacement(t.Context(), before, after, desiredstate.ScalarReplacement{
+				Document: 1, Path: []string{"spec", "sites", desiredstate.NamedMemberSegment, "description"},
+				Member: desiredstate.NamedListMember{PathIndex: 2, Key: "name", Name: "west"},
+				Before: "Old private text", After: "New private text",
+			})
 			if got != test.proved {
 				t.Errorf("source proof = %v, want %v", got, test.proved)
 			}

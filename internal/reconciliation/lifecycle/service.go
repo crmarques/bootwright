@@ -32,7 +32,7 @@ type ExecutionContract struct {
 }
 
 type Options struct {
-	ProveUpdateScalar func(context.Context, desiredstate.SourceFile, desiredstate.SourceFile, int, []string, string, string) bool
+	ProveUpdateScalar func(context.Context, desiredstate.SourceFile, desiredstate.SourceFile, desiredstate.ScalarReplacement) bool
 	DriveMachine      func(context.Context, Execution, BlockEvidence, bool) error
 	PasswordMatches   func([]byte, []byte) bool
 	Contracts         func(reconciliation.Block) (ExecutionContract, bool)
