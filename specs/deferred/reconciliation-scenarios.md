@@ -48,6 +48,9 @@ delivers the offline baseline. The first desired-only write still requires
 source proof for its narrow grammar, history receipts and the separate
 admission decision from the plan.
 
+The [context ownership definition](context-ownership.md) gives the cutover
+and implementation checkpoints for B568 before interactive acceptance.
+
 ## The seam a scenario plugs into
 
 The seam lets a new scenario change one branch, one table row, one guard and

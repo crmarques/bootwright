@@ -145,7 +145,7 @@ Alias cell.
 | [B561](#b561) | new, 2026-10-14 (D152) | product | Controller setup | A standalone CPython for a host whose repositories offer no locked Python ABI | D152's clause 3: every supported host offers a locked ABI |
 | [B562](#b562) | new, 2026-10-14 (D152) | enabling | Controller setup | CI proposes a lock refresh when a newer ansible-core 2.21 patch or dependency appears | D152's clause 4: `outdated` is advisory and the owner regenerates the lock |
 | [B563](#b563) | new, 2026-10-14 (D152) | product | Controller setup, with State reconciliation | apply rebuilds the runtime for another Python ABI after an OS upgrade without setup | D152's clause 8: a new ABI may need dnf, which only setup and the controller stage run |
-| [B568](#b568) | new, 2026-10-14 (X91 audit) | safety | Substrate, Infrastructure services and Managed OS | A context incarnation identity enters every ownership marker, so a same-name context never adopts an abandoned object | D155 accepts the persistent random incarnation design; define exact formats and migration in a named slice before implementation |
+| [B568](#b568) | new, 2026-10-14 (X91 audit) | safety | Workspace, Reconciliation, Substrate, Infrastructure services and Managed OS | A context incarnation identity enters every ownership marker, so a same-name context never adopts an abandoned object | X806 proposes the [ownership and cutover definition](../deferred/context-ownership.md) for Q130. The native ownership implementation remains pending. |
 | [B569](#b569) | new, 2026-10-14 (X91 audit) | safety | State reconciliation | The operation store refuses a transition the block table does not admit | Found by the X91 audit; no path reaches it today: the scheduler is the only caller |
 | [B570](#b570) | new, 2026-10-14 (X91 audit) | defect | State reconciliation | A fresh destroy records a host-free removal answer on the apply's block only after quiescence is proved | Found by the X91 audit; no milestone depends on it: it changes the D119 table and rides with the check-naming item B460 |
 | [B571](#b571) | new, 2026-10-14 (X91 audit) | safety | Infrastructure services and Substrate | A retained, running physical system blocks the removal of the services it uses | Found by the X91 audit; no milestone depends on it: the operator's destroy is explicit and the contract states the quiescence rule (B70) |
@@ -1347,6 +1347,13 @@ definition under D155; a test per capability that an object carrying another
 incarnation reads as foreign and its apply and destroy refuse; the contract
 guard goldens and `cmd/bootwright/contract_versions_test.go` classifying every
 new literal; the interim wording in the contexts spec. Its rule is stated in [Permanent deletion](../contexts.md#permanent-deletion).
+
+X806 records the proposed [ownership and cutover definition](../deferred/context-ownership.md)
+for Q130, including prior-build retirement and whole-store recovery. The
+existing [orphan warning](../contexts.md#permanent-deletion) is in place.
+The first implementation checkpoint ties registry publication and operation
+attribution to the Libvirt and installer consumers. Full activation requires
+the combined ownership and recovery tests.
 
 ### B569
 

@@ -19148,3 +19148,14 @@ The [policy inspector](../state-reconciliation.md#inspecting-the-field-update-po
 identifies which description rule proved the source edit. Interactive
 acceptance remains pending. The delivering commit records the verification
 gates.
+
+## X806 — Define context ownership and cutover
+
+**Item:** B1939 (enabling). **Owners:** Workspace, Reconciliation, Substrate,
+Infrastructure services and Managed OS. **Date:** 2026-11-29. **Authority:**
+request to proceed with the next low-risk rollout slice.
+
+The [ownership definition](../deferred/context-ownership.md) records the
+proposed answer to Q130 and the implementation checkpoints for
+[B568](backlog.md#b568). The runtime gate remains open. The delivering
+commit records the verification gates.
