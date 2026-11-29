@@ -1,16 +1,11 @@
 # Reconciliation scenarios beyond the three
 
-A named slice revives this design when an operator asks for one more apply
-scenario over a completed apply. Its first step is
-the [additive apply](../state-reconciliation.md#additive-apply), and decision
-D153 accepts the rule that each new scenario is its own slice. Until then
-[state reconciliation](../state-reconciliation.md) owns what `apply` admits,
-[day-2 operations stay outside scope](../project.md#design-priorities-and-non-goals),
-and every changed input over a completed apply refuses, except the
-[additive apply](../state-reconciliation.md#additive-apply) of add-on
-instances (D211), the first scenario this design produced. `Compare`, the
-changed-input branch, the scenario guard and the `DeltaAdmitter` admission port
-exist; every other scenario described below does not.
+Each new apply scenario needs its own decision and named slice under D153.
+[State reconciliation](../state-reconciliation.md) owns the five admitted
+scenarios below. The additive scenario covers new add-on instances over a
+completed apply. The restoring scenario covers what a staged destroy took
+back. The [project scope](../project.md#design-priorities-and-non-goals)
+reserves further day-2 operations for explicit definition.
 
 ## The admitted scenarios
 
@@ -40,6 +35,13 @@ applying the change, builds on the same step contract as the
 identity follows the creation of an effect, and an admission classifies the
 fresh plan against what the context owns and refuses by default. This page
 adds no seam for it, because a seam needs a present consumer.
+
+The [revised audit and implementation plan](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md)
+starts with read-only field classification and history. Its first proposed
+write accepts a single inert desired attribute after a completed apply.
+Updates to native fields and successors over a paused apply each have a
+separate admission decision and exit evidence. The CephPool recipe below
+concerns adding an object under D153.
 
 ## The seam a scenario plugs into
 

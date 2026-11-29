@@ -3,6 +3,7 @@
 [Audit directory format](../README.md)
 
 - [Claude Fable report: the apply and destroy flows reviewed for weak and unsafe points, for dead ends an operator cannot leave and for what the output says when they fail, with a design that makes the flows one explicit state machine with a code for every stop, and a plan](report-fable.md)
+- [Follow-up 001, Codex, 2026-11-29. A staged plan for admitting individual desired-state changes and preserving the history of attempts and observations.](follow-up/001/report-codex.md)
 
 Claude Fable 5.2 assessed `91f6e71b9` on 2026-11-18, orchestrating Claude
 Opus 5.5 and Claude Sonnet 5.5 agents, each given an explicit model and
