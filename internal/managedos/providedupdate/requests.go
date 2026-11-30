@@ -1,6 +1,8 @@
 package providedupdate
 
 import (
+	"slices"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -10,7 +12,7 @@ const (
 	Implementation  = "os-provided-update-v1"
 	Version         = "provided-os-update-request-v1"
 	EvidenceVersion = "provided-os-update-evidence-v1"
-	WorkerRule      = "pinned-rhel-transaction-and-reboot-proof-v1"
+	WorkerRule      = "selected-repositories-and-pinned-rhel-transaction-and-reboot-proof-v1"
 )
 
 type Identity struct {
@@ -25,11 +27,12 @@ const (
 )
 
 type Request struct {
-	Identity  Identity          `json:"identity"`
-	Placement machine.Placement `json:"placement"`
-	Policy    string            `json:"policy"`
-	Release   string            `json:"release"`
-	Version   string            `json:"version"`
+	Identity     Identity          `json:"identity"`
+	Placement    machine.Placement `json:"placement"`
+	Policy       string            `json:"policy"`
+	Release      string            `json:"release"`
+	Repositories []string          `json:"repositories,omitempty"`
+	Version      string            `json:"version"`
 }
 
 func blockID(name string) string {
@@ -50,6 +53,14 @@ func decodeRequest(data []byte) (Request, error) {
 		!placement.PinnedSSH() || placement.Machine != identity.Object || !api.ValidLexical(api.LexicalOSRelease, request.Release) ||
 		request.Policy != PolicyWithinRelease && request.Policy != PolicyToRelease {
 		return Request{}, requestInvalid.Fail("the frozen provided OS update does not name a policy, a release and a pinned SSH target", "")
+	}
+	if !slices.IsSorted(request.Repositories) {
+		return Request{}, requestInvalid.Fail("the frozen update repository selection is not in canonical order", "")
+	}
+	for i, id := range request.Repositories {
+		if !api.ValidLexical(api.LexicalDNFRepositoryID, id) || i > 0 && id == request.Repositories[i-1] {
+			return Request{}, requestInvalid.Fail("the frozen update repository selection does not contain distinct DNF repository IDs", "")
+		}
 	}
 	return request, nil
 }

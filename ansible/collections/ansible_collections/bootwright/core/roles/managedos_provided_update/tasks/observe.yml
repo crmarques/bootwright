@@ -24,6 +24,7 @@
     owner: '{{ bootwright_provided_update_material.owner }}'
     release: '{{ bootwright_provided_update_request.release }}'
     policy: '{{ bootwright_provided_update_request.policy }}'
+    repositories: '{{ bootwright_provided_update_request.repositories | default([]) }}'
   register: managedos_provided_update_observed
   failed_when: false
   timeout: 90

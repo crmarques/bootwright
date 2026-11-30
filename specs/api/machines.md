@@ -441,22 +441,18 @@ NMState `mac-address` on any of its ethernet interfaces refuses with
 
 `spec.os.provided.updates` opts a remote Machine into a one-time package
 update during apply. It is a closed record and a whole value for kind defaults.
-Both fields are required when it is present.
+The policy and release are required when it is present.
 
 | Field | Type | Rule |
 | --- | --- | --- |
 | `policy` | string | `withinRelease` or `toRelease`. Omit the `updates` record to leave OS updates to the operator. |
-| `release` | string | The RHEL major and minor the host runs after the update, such as `"9.8"`. `withinRelease` requires the host to already run it. `toRelease` also admits an earlier minor of the same major, such as 9.6, and updates the host to the release. A host on another major or on a later minor refuses before the package transaction. |
+| `release` | string | Target RHEL major and minor, such as `"9.8"`. `withinRelease` requires that release. `toRelease` also permits an earlier minor of the same major. |
+| `repositories` | set of strings | Optional nonempty set of exact host DNF repository IDs. Each has 1–90 ASCII letters, digits, or `-`, `_`, `.`, `:`. If omitted, use the host's enabled repositories. |
 
-The Machine requires pinned lifecycle SSH. Provide a dedicated
-[access.lifecycle](#addresses-and-access) login or pinned root SSH. The host
-must reboot unattended and have enabled repositories that supply the declared
-release. With `toRelease`, those repositories must offer that release's
-`redhat-release` package, so a sticky `subscription-manager release` or a
-content view that stops at the host's current minor refuses before anything
-changes. Moving to another major is not supported. The controller Machine keeps
-its own maintenance policy. See
-[provided OS updates](../managed-os.md#provided-os-updates) for effect and replay.
+The remote Machine needs pinned [lifecycle or root SSH](#addresses-and-access),
+unattended reboot and repositories that supply the target minor. See
+[provided OS updates](../managed-os.md#provided-os-updates) for source
+selection, refusals and replay.
 
 ### Provided registration
 

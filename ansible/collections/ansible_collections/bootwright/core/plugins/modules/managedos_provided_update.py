@@ -40,6 +40,13 @@ options:
     choices:
       - withinRelease
       - toRelease
+  repositories:
+    description:
+      - Exact DNF repository IDs to use exclusively for this transaction.
+      - With none selected, uses the host's enabled repositories.
+    type: list
+    elements: str
+    default: []
 author:
   - Bootwright contributors (@crmarques)
 """
@@ -115,7 +122,8 @@ def quiet_native():
 def execute(params):
     try:
         with quiet_native():
-            result = update.execute(params["operation"], params["owner"], params["request"], params["release"], params["policy"])
+            result = update.execute(params["operation"], params["owner"], params["request"], params["release"], params["policy"],
+                                    params["repositories"])
         return dict(result, ok=True)
     except Refused as refused:
         reason = refused.reason if refused.reason in update.REFUSALS else "update-failed"
@@ -132,6 +140,7 @@ def main():
             "request": {"type": "str", "required": True},
             "release": {"type": "str", "required": True},
             "policy": {"type": "str", "required": True, "choices": ["withinRelease", "toRelease"]},
+            "repositories": {"type": "list", "elements": "str", "default": []},
         },
         supports_check_mode=False,
     )

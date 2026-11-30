@@ -26,6 +26,9 @@ argument_specs:
           release:
             type: str
             required: true
+          repositories:
+            type: list
+            elements: str
       bootwright_provided_update_digest:
         type: str
         required: true

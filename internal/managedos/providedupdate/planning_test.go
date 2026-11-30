@@ -95,6 +95,31 @@ func TestProvidedUpdateRefusesAFrozenRequestWithoutAPolicy(t *testing.T) {
 	}
 }
 
+func TestProvidedUpdateFreezesDistinctRepositoryIDsInCanonicalOrder(t *testing.T) {
+	input := providedUpdateInput(PolicyToRelease, "snapshot-baseos", "snapshot-appstream")
+	plan, err := New(nil).Plan(t.Context(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := decodeRequest(plan.Definitions[0].Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(request.Repositories, []string{"snapshot-appstream", "snapshot-baseos"}) {
+		t.Fatalf("frozen repositories = %v", request.Repositories)
+	}
+	for _, ids := range [][]string{{"bad*"}, {"same", "same"}, {"second", "first"}} {
+		request.Repositories = ids
+		data, err := reconciliation.Freeze(request, "provided OS update test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := decodeRequest(data); err == nil {
+			t.Fatalf("noncanonical repository selection %q decoded", ids)
+		}
+	}
+}
+
 func TestProvidedUpdateDoesNotPlanWithoutAnOptInOrDuringPreparation(t *testing.T) {
 	preparation := providedUpdateInput(PolicyWithinRelease)
 	preparation.Preparation = &reconciliation.PreparationScope{Kind: machine.EnrollmentFamily, Targets: []string{"witness"}}
@@ -111,7 +136,7 @@ func TestProvidedUpdateDoesNotPlanWithoutAnOptInOrDuringPreparation(t *testing.T
 	}
 }
 
-func providedUpdateInput(policy string) lifecycle.PlanInput {
+func providedUpdateInput(policy string, repositories ...string) lifecycle.PlanInput {
 	field := func(name string, value api.Value) api.FieldValue {
 		return api.FieldValue{Name: name, Value: value}
 	}
@@ -132,6 +157,9 @@ func providedUpdateInput(policy string) lifecycle.PlanInput {
 	plain := api.NewObject(api.Machine, "operator-managed", api.Value{}, api.MapValue(provided))
 	if policy != "" {
 		spec = spec.WithPath(api.MapValue(text("policy", policy), text("release", "9.8")), "os", "provided", "updates")
+	}
+	if len(repositories) != 0 {
+		spec = spec.WithPath(api.StringList(repositories...), "os", "provided", "updates", "repositories")
 	}
 	catalog := api.NewCatalog([]api.Object{plain, api.NewObject(api.Machine, "witness", api.Value{}, spec)})
 	return lifecycle.PlanInput{Verb: reconciliation.Apply, State: compilation.NewState(catalog, catalog, nil),

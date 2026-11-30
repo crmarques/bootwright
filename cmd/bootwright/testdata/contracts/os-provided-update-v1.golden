@@ -1,12 +1,12 @@
 implementation: os-provided-update-v1
-content-digest: 838ca785639f9e4b5fc6632987e7858a38a745e4b3a1c8feec52fd191982b6f9
+content-digest: f57fefd542d339ba77830f5504c9461e97b28603c9f199146276b83df6ce7f20
 request-version: provided-os-update-request-v1
 automation-formats: none
 mark-formats: bootwright-provided-update:
 proof-ids: none
 fixed-places: /etc/bootwright/provided-updates
 effect-pins:
-  pinned-rhel-transaction-and-reboot-proof-v1
+  selected-repositories-and-pinned-rhel-transaction-and-reboot-proof-v1
 request-identity:
   identity.context
   identity.object
@@ -29,6 +29,7 @@ request-schema:
   placement.user string omitempty
   policy string
   release string
+  repositories []string omitempty
   version string
 evidence-schema:
   packages int

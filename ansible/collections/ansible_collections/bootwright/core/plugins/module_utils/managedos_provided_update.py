@@ -24,6 +24,7 @@ POLICIES = ("withinRelease", "toRelease")
 IDENTITY = ("redhat-release", "redhat-release-eula")
 REFUSALS = (
     "update-release-mismatch", "update-release-unavailable", "update-release-drift", "update-no-repository",
+    "update-repository-missing", "update-repository-drift",
     "update-foreign", "update-unavailable", "update-failed", "update-reboot",
 )
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -224,8 +225,8 @@ def check_release_transaction(transaction, release, installed):
     return installing
 
 
-def configure(base, owner):
-    """Read the repositories as the host's own DNF does; the inspected transaction bounds the release."""
+def configure(base, owner, repositories=()):
+    """Read host DNF configuration and select only the requested repositories for this solve."""
     base.conf.read()
     base.conf.substitutions.update_from_etc(base.conf.installroot, varsdir=base.conf.varsdir)
     base.conf.history_record = True
@@ -236,10 +237,20 @@ def configure(base, owner):
     base.pre_configure_plugins()
     base.read_all_repos()
     base.configure_plugins()
-    repositories = list(base.repos.iter_enabled())
-    if not repositories:
+    if repositories:
+        for repository_id in repositories:
+            if repository_id not in base.repos:
+                raise shared.Refused("update-repository-missing", detail=repository_id)
+        selected = set(repositories)
+        for repository_id, repo in base.repos.items():
+            if repository_id in selected:
+                repo.enable()
+            else:
+                repo.disable()
+    enabled = list(base.repos.iter_enabled())
+    if not enabled:
         raise shared.Refused("update-no-repository")
-    for repo in repositories:
+    for repo in enabled:
         repo.metadata_expire = 0
         repo.skip_if_unavailable = False
 
@@ -267,7 +278,7 @@ def check_signatures(base, packages):
             raise shared.Refused("update-failed", "signature")
 
 
-def upgrade(owner, release, installed, dnf):
+def upgrade(owner, release, installed, dnf, repositories=()):
     """Commit the inspected solver result once; do not let a second solve select different RPMs."""
     from dnf.callback import TransactionProgress  # pylint: disable=import-outside-toplevel
 
@@ -279,7 +290,7 @@ def upgrade(owner, release, installed, dnf):
             self.failed = True
 
     with dnf.Base() as base:
-        configure(base, owner)
+        configure(base, owner, repositories)
         try:
             base.fill_sack(load_system_repo=True)
         except dnf.exceptions.Error:
@@ -290,6 +301,12 @@ def upgrade(owner, release, installed, dnf):
         except dnf.exceptions.Error:
             raise shared.Refused("update-failed", "resolution") from None
         packages = check_release_transaction(base.transaction, release, installed)
+        if repositories:
+            selected = set(repositories)
+            for package in packages:
+                source = getattr(package, "reponame", "")
+                if source not in selected:
+                    raise shared.Refused("update-repository-drift", detail=repository_token(source))
         if not packages:
             return False
         try:
@@ -315,11 +332,12 @@ def result(record, changed=False):
 class Update:
     """Coordinate the receipt, exact transaction and boot proof."""
 
-    def __init__(self, receipt, owner, release, policy, dnf=shared.load_dnf):
+    def __init__(self, receipt, owner, release, policy, repositories=(), dnf=shared.load_dnf):
         self.receipt = receipt
         self.owner = owner
         self.release = release
         self.policy = policy
+        self.repositories = repositories
         self.dnf = dnf
 
     def starting_release(self):
@@ -351,7 +369,7 @@ class Update:
         if not transaction:
             record = dict(record, boot=boot_id())
             self.receipt.write(record)
-            if upgrade(self.owner, self.release, installed, dnf):
+            if upgrade(self.owner, self.release, installed, dnf, self.repositories):
                 transaction, packages = history(self.owner, dnf)
                 if not transaction:
                     raise shared.Refused("update-failed", "history")
@@ -375,16 +393,20 @@ class Update:
         return result(record)
 
 
-def execute(operation, owner, digest, release, policy, root=ROOT):
+def execute(operation, owner, digest, release, policy, repositories=(), root=ROOT):
     if (operation not in ("apply", "complete", "observe") or policy not in POLICIES
             or not all(isinstance(value, str) and shared.DIGEST.fullmatch(value) for value in (owner, digest))
             or not isinstance(release, str) or len(release) > 64 or not shared.RELEASE.fullmatch(release)
             or os.geteuid() != 0):
         raise shared.Refused("update-failed", "authority")
+    if (not isinstance(repositories, (list, tuple))
+            or any(not isinstance(repo, str) or not shared.REPOSITORY.fullmatch(repo) for repo in repositories)
+            or len(set(repositories)) != len(repositories)):
+        raise shared.Refused("update-failed", "authority")
     with directory(root, operation != "observe") as descriptor:
         receipt = Receipt(descriptor, owner, digest)
         current = receipt.read()
-        update = Update(receipt, owner, release, policy)
+        update = Update(receipt, owner, release, policy, tuple(repositories))
         if operation == "observe":
             return update.observe(current)
         if operation == "apply":

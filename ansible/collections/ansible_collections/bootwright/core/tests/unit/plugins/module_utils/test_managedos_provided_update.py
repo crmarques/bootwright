@@ -94,7 +94,8 @@ def test_updated_receipt_waits_for_reboot_and_recovers_without_running_again(mon
     monkeypatch.setattr(update, "history", lambda owner, dnf: current["history"])
     calls = []
 
-    def upgrade(owner, release, installed, dnf):
+    def upgrade(owner, release, installed, dnf, repositories):
+        assert repositories == ()
         calls.append((owner, release))
         current["history"] = (31, 3)
         return True
@@ -181,8 +182,9 @@ def test_a_move_upgrades_from_the_found_minor_and_proves_the_release_after(monke
             raise Refused("update-release-mismatch", detail=current["release"])
         return current["release"]
 
-    def upgrade(owner, release, installed, dnf):
+    def upgrade(owner, release, installed, dnf, repositories):
         assert (release, installed) == ("9.8", "9.6")
+        assert repositories == ("snapshot-baseos",)
         current.update(release="9.8", history=(40, 120))
         return True
 
@@ -199,7 +201,7 @@ def test_a_move_upgrades_from_the_found_minor_and_proves_the_release_after(monke
     assert within.receipt.writes == []
 
     receipt = Receipt()
-    moving = update.Update(receipt, OWNER, "9.8", "toRelease", dnf=lambda: None)
+    moving = update.Update(receipt, OWNER, "9.8", "toRelease", ("snapshot-baseos",), dnf=lambda: None)
     pending = {"request": DIGEST, "boot": BOOT, "fips": "0", "state": "pending", "transaction": 0, "packages": 0}
     assert moving.observe(pending)["state"] == "pending"
     assert moving.apply(None)["state"] == "upgraded"
@@ -220,11 +222,29 @@ class Substitutions(dict):
         self["releasever"] = "9"
 
 
+class Repository:
+    def __init__(self, enabled):
+        self.enabled = enabled
+
+    def enable(self):
+        self.enabled = True
+
+    def disable(self):
+        self.enabled = False
+
+
+class Repositories(dict):
+    def iter_enabled(self):
+        return (repo for repo in self.values() if repo.enabled)
+
+
 def test_repositories_keep_the_hosts_own_release_substitution():
     # A Satellite content view can serve RHEL only at the major path, rhel9/9/;
     # a minor substitution would ask it for rhel9/9.8/ and fail on metadata.
     events = []
-    repo = SimpleNamespace()
+    pinned = Repository(enabled=False)
+    rolling = Repository(enabled=True)
+    repositories = Repositories({"snapshot-baseos": pinned, "rolling-baseos": rolling})
     substitutions = Substitutions()
     conf = SimpleNamespace(read=lambda: events.append("conf"), installroot="/", varsdir=["/etc/dnf/vars"],
                            substitutions=substitutions)
@@ -234,7 +254,7 @@ def test_repositories_keep_the_hosts_own_release_substitution():
         events.append("read-repos")
 
     base = SimpleNamespace(
-        conf=conf, repos=SimpleNamespace(iter_enabled=lambda: [repo]),
+        conf=conf, repos=repositories,
         init_plugins=lambda: events.append("init-plugins"), pre_configure_plugins=lambda: events.append("pre-configure"),
         read_all_repos=read_repos, configure_plugins=lambda: events.append("plugins"),
     )
@@ -243,8 +263,19 @@ def test_repositories_keep_the_hosts_own_release_substitution():
     assert events == ["conf", "init-plugins", "pre-configure", "read-repos", "plugins"]
     assert conf.comment == update.COMMENT + OWNER
     assert conf.history_record is True
-    assert repo.metadata_expire == 0
-    assert repo.skip_if_unavailable is False
+    assert rolling.metadata_expire == 0
+    assert rolling.skip_if_unavailable is False
+    assert list(repositories.iter_enabled()) == [rolling]
+
+    with pytest.raises(Refused) as error:
+        update.configure(base, OWNER, ("snapshot-baseos", "snapshot-appstream"))
+    assert (error.value.reason, error.value.detail) == ("update-repository-missing", "snapshot-appstream")
+    assert list(repositories.iter_enabled()) == [rolling]
+
+    update.configure(base, OWNER, ("snapshot-baseos",))
+    assert list(repositories.iter_enabled()) == [pinned]
+    assert pinned.metadata_expire == 0
+    assert pinned.skip_if_unavailable is False
 
 
 def test_only_the_inspected_solver_transaction_can_commit(monkeypatch):
@@ -279,7 +310,13 @@ def test_only_the_inspected_solver_transaction_can_commit(monkeypatch):
 
     steps.clear()
     transaction.install_set = [package("systemd", "1")]
-    assert update.upgrade(OWNER, "9.8", "9.8", dnf)
+    with pytest.raises(Refused) as error:
+        update.upgrade(OWNER, "9.8", "9.8", dnf, ("snapshot-baseos",))
+    assert (error.value.reason, error.value.detail) == ("update-repository-drift", "baseos")
+    assert steps == ["input", "upgrade", "resolve"]
+
+    steps.clear()
+    assert update.upgrade(OWNER, "9.8", "9.8", dnf, ("baseos",))
     assert steps == ["input", "upgrade", "resolve", "download", "signatures", "commit"]
 
 

@@ -12,6 +12,10 @@ func ProvidedUpdatePolicy(object api.Object) string {
 	return object.Spec().Get("os", "provided", "updates", "policy").Text()
 }
 
+func ProvidedUpdateRepositories(object api.Object) []string {
+	return object.Spec().Get("os", "provided", "updates", "repositories").Strings()
+}
+
 func validateProvidedUpdate(object api.Object, catalog api.Catalog) []api.Issue {
 	if ProvidedUpdateRelease(object) == "" {
 		return nil

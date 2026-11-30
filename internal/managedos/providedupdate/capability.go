@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,7 +51,9 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 		}
 		id := Identity{Block: blockID(object.Name()), Context: input.Context.Name, Object: object.Name()}
 		policy := machine.ProvidedUpdatePolicy(object)
-		request := Request{Identity: id, Placement: placement, Policy: policy, Release: release, Version: Version}
+		repositories := machine.ProvidedUpdateRepositories(object)
+		slices.Sort(repositories)
+		request := Request{Identity: id, Placement: placement, Policy: policy, Release: release, Repositories: repositories, Version: Version}
 		data, err := reconciliation.Freeze(request, "provided OS update")
 		if err != nil {
 			return plan, err
@@ -63,6 +66,9 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 		if policy == PolicyToRelease {
 			description = "update " + id.Object + " to RHEL " + release
 			impacts = []string{"update packages to RHEL " + release + " and reboot if changed on " + id.Object}
+		}
+		if len(repositories) != 0 {
+			description += " using repositories " + strings.Join(repositories, ", ")
 		}
 		if input.Verb == reconciliation.Destroy {
 			description, impacts = retentionDescription(id.Object), nil
@@ -177,8 +183,10 @@ func refusals(request Request) map[string]error {
 	}
 	for reason, message := range map[string]string{
 		"update-release-mismatch":    mismatch,
-		"update-release-unavailable": "the enabled repositories offer no RHEL " + request.Release + " release package to update to",
-		"update-release-drift":       "the resolved package transaction would leave RHEL " + request.Release + "; pin the host's repositories to it, such as with subscription-manager release --set=" + request.Release + ", or select a content view that holds it",
+		"update-release-unavailable": "the update repositories offer no RHEL " + request.Release + " release package to update to",
+		"update-release-drift":       "the resolved package transaction would leave RHEL " + request.Release + "; provide repositories or a Satellite content view that serve that minor without newer-minor content",
+		"update-repository-missing":  "a repository selected by spec.os.provided.updates.repositories is not configured on the host",
+		"update-repository-drift":    "the resolved package transaction includes a package outside spec.os.provided.updates.repositories; check the host's DNF repository configuration and plugins",
 		"update-no-repository":       "no enabled update repository supplies packages",
 		"update-foreign":             "the update receipt could not be attributed to this operation",
 		"update-unavailable":         "the host could not read its enabled repositories or download the update",

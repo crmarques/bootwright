@@ -2239,10 +2239,26 @@ applies once during the context's apply, through pinned lifecycle SSH with
 root privilege. The Machine's owner supplies the installed OS, unattended
 boot, registration, repository configuration and signing keys.
 
+A Machine can move to RHEL 9.8 and update within it using two host repositories
+configured to serve that minor:
+
+```yaml
+os:
+  provided:
+    updates:
+      policy: toRelease
+      release: "9.8"
+
+      repositories:
+        - snapshot-rhel-9.8-appstream
+        - snapshot-rhel-9.8-baseos
+```
+
 ### Implementations
 
-`providedupdate.Capability` freezes the policy, the declared minor and the
-pinned placement in an `os-update-<machine>` block in the machines stage. It waits for the
+`providedupdate.Capability` freezes the policy, the declared minor, the sorted
+repository selection and the pinned placement in an `os-update-<machine>` block
+in the machines stage. It waits for the
 hardware claim and any managed lifecycle enrollment, and the blocks that wait
 for it are the [wait table](#provided-block-waits)'s, so a Machine's consumers
 start on the updated host. The firewall can run as a
@@ -2256,7 +2272,12 @@ DNF derives from the installed system and `/etc/dnf/vars`, and any sticky
 `subscription-manager release`. It does not override them, because a
 Satellite content view can serve RHEL only at the major path, such as
 `.../rhel9/9/...`, where a minor substitution would ask for a path the view
-does not serve. A repository whose metadata cannot be read refuses
+does not serve. After DNF configures its plugins, the worker enables only the
+exact repositories the request selects for that transaction, without changing
+the host's repository configuration. Without a selection, it uses the host's
+enabled repositories. The worker refuses a missing selection member before
+loading metadata and refuses a resolved package from another repository before
+downloading it. A repository whose metadata cannot be read refuses
 `update-unavailable` with the detail `metadata@<repository id>`. The
 inspected transaction, not the repository path, bounds the release. Candidates that
 would change the release identity to any other version, remove it, or
@@ -2266,8 +2287,10 @@ declared minor's `redhat-release`. Otherwise it refuses
 `update-release-unavailable`, naming the host's minor, before anything is
 downloaded. After the transaction, and again after the reboot, the host must
 run the declared minor under either policy. RPM
-release tags need not identify a minor, so repository selection remains part
-of the release boundary. The worker preserves DNF signature verification and
+release tags need not identify a minor. The operator supplies repositories
+whose content is pinned to the requested minor, such as an internal snapshot
+or a Satellite content view. Naming a repository does not change the content
+its publisher serves. The worker preserves DNF signature verification and
 leaves the host's persistent release settings to its owner, and its
 registration too unless a [provided registration](#provided-registration)
 converges it.
@@ -2300,6 +2323,8 @@ another request digest, refuses `update-foreign`.
 | `update-release-mismatch` | A different operating system, another major, a later minor, or under `withinRelease` an earlier minor | Supply a host on the declared RHEL release, or set `toRelease` to move a host from an earlier minor of the same major. |
 | `update-release-unavailable` | `toRelease` from an earlier minor whose repositories offer no `redhat-release` of the declared minor | Make the host's repositories serve the declared minor, for example by setting or clearing its sticky `subscription-manager release` or by selecting a content view that holds it, and repeat apply. |
 | `update-no-repository` | No enabled update source | Enable reachable repositories serving the declared minor and repeat apply. |
+| `update-repository-missing` | A selected repository is not configured on the host, with its ID as detail | Configure the selected repository on the host so it serves the declared minor, and repeat apply. |
+| `update-repository-drift` | A resolved package is not from a selected repository, with its ID or `unknown` as detail | Check DNF configuration and plugins, and repeat apply. |
 | `update-release-drift` | A release drift in the transaction | Enable reachable repositories serving the declared minor and repeat apply. |
 | `update-unavailable` | A repository whose metadata or packages the host cannot read, with the detail `metadata@<repository id>` or `download`, or the host-wide update lock held by another apply, with the detail `busy` | Restore the host's route to its repositories, or wait for the other apply, and repeat apply. |
 | `update-foreign` | A receipt directory or file the update cannot attribute to this apply | Inspect the receipt under `/etc/bootwright/provided-updates` on the host and correct its owner, mode or content by hand, because Bootwright never replaces a receipt it cannot attribute, and repeat apply. |

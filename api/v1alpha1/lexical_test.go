@@ -304,6 +304,11 @@ func TestPackageRepositoryAdmitsOnlyWhatTheGuestAcquisitionFetches(t *testing.T)
 			"https://packages.example.test/ceph/%2E/x", "https://packages.example.test/ceph/..", "https://packages.example.test/ceph%5cx"})
 }
 
+func TestDNFRepositoryIDsAreLiteral(t *testing.T) {
+	lexicalRows(t, LexicalDNFRepositoryID, []string{"snapshot:baseos_9.8", "AppStream", strings.Repeat("a", 90)},
+		[]string{"", "*", "baseos?", "https://mirror.example.test", "baseos\n", "@System", strings.Repeat("a", 91)})
+}
+
 func TestCLIVersionAdmitsAnyExactPublisherReleaseTagAndNoLatest(t *testing.T) {
 	lexicalRows(t, "cli-version", []string{"1.2.3", "v1.2.3", "v1.9.0-rc.0", "4.22.0-rc.1", "1.2.3+build", "1.02.3", "v1.2", "4.18.0-okd-scos.8", strings.Repeat("1", 95), "v" + strings.Repeat("1", 95)},
 		[]string{"", "latest", "v", "vlatest", "latest-1", "Latest", "-1.2.3", "1.2 3", "1.2.3/x", "1.2.3:x", "1.2.3~rc", "v1.2.3\n", strings.Repeat("1", 96), "v" + strings.Repeat("1", 96)})
