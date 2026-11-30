@@ -201,6 +201,18 @@ func contextName(name string) bool {
 }
 
 func validateRegistry(r contexts.Registry) error {
+	if err := validateRegistryCandidate(r); err != nil {
+		return err
+	}
+	for _, record := range r.Contexts {
+		if record.Revision != "" && record.SelectionSequence == 0 {
+			return state("the selected input revision has no selection history pointer")
+		}
+	}
+	return nil
+}
+
+func validateRegistryCandidate(r contexts.Registry) error {
 	if r.Version != contexts.RegistryVersion || r.Contexts == nil || len(r.Contexts) > maxContexts {
 		return state("context registry has unsupported version or bounds")
 	}

@@ -649,10 +649,10 @@ executable, the refusal says the record names it and offers no such remedy.
 revision of each operation reachable from the current index, alongside the
 [desired selection receipts](contexts.md#desired-revision-selection-history).
 A ready context without desired input has an empty selection history. The read takes
-the shared root hold. Each new registration records the operation previously
+the shared root hold. Each registration records the operation previously
 published by the index, including across a completed destroy and a fresh
-apply. This link carries chronology. Ownership and removal use their existing
-proofs. History walks published, source, predecessor, restore and replacement
+apply. The first registration writes an empty `previousPublished`. This link
+carries chronology. Ownership and removal use their existing proofs. History walks published, source, predecessor, restore and replacement
 links and reports linked operations before the ones that refer to them. Each
 block lists its attempts and resolution observations by number, including
 failures beneath an eventually successful operation. A resolution
@@ -661,10 +661,11 @@ record published ahead of its block cursor reads `start-uncommitted` only
 when it proves an interrupted start before the effect.
 
 The result gives the recorded attempt outcome and effect separately. Its
-operation coverage is `linked-records-only`. Older operations and attempts
-may lack invocation attribution. History reports recorded evidence and carries
-no native field observations. Later selections carry their own revision IDs
-while operations continue to identify their frozen revision. Selection history
+operation coverage is `linked-records-only`. History requires apply
+attribution on apply operations and on attempts and resolutions during apply.
+It reports recorded evidence and carries no native field observations. Later
+selections carry their own revision IDs while operations continue to identify
+their frozen revision. Selection history
 lists the latest 64 receipts on the first page. The returned
 `--history-cursor` resumes at the next older sequence for the same context
 incarnation and committed selection head. If either changes, the reader
@@ -2484,10 +2485,8 @@ it online. Every later invocation of that removal, its preview included,
 computes the rule only to prove it equal. A different answer refuses
 `destroy.inverse-moved` before any effect, naming the block, the frozen and the
 computed answer, with the remedy to continue or replace the removal with the
-build that registered it. An earlier build's removal froze no `leavesWith`, so
-its continuation refuses once this build retires a block; a failed one is
-replaced by a removal this build freezes, after proving the failed one's answer
-the same way when it resolves that one's unproved blocks
+build that registered it. Replacing a failed removal also proves the failed
+removal's answer before resolving any of its unproved blocks
 (`TestAReplacementRefusesBeforeResolvingARemovalWhoseRuleMoved`). `Execution.RetiredWithHosts` and
 `Probe.RetiredWithHosts` are true exactly when the frozen `leavesWith` is
 non-empty (`TestARemovalFreezesWhatEachStepLeavesWithAndHandsThatToItsCapability`,

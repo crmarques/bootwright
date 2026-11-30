@@ -20,8 +20,18 @@ func TestDevelopmentVersionsRemainFixed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	versioned := regexp.MustCompile(`-v([0-9]+)$`)
+	versioned := regexp.MustCompile(`[-/]v([0-9]+)$`)
+	packageVersion := regexp.MustCompile(`(?m)^version: 0\.1\.0$`)
 	for _, path := range files {
+		if filepath.Base(path) == "Chart.yaml" || path == "ansible/collections/ansible_collections/bootwright/core/galaxy.yml" {
+			metadata, err := os.ReadFile(filepath.Join(root, path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !packageVersion.Match(metadata) {
+				t.Errorf("%s: the development package version must stay at 0.1.0", path)
+			}
+		}
 		if (!strings.HasPrefix(path, "internal/") && !strings.HasPrefix(path, "api/") && !strings.HasPrefix(path, "cmd/")) || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			continue
 		}
@@ -63,12 +73,4 @@ func TestDevelopmentVersionsRemainFixed(t *testing.T) {
 			}
 		}
 	}
-	metadata, err := os.ReadFile(filepath.Join(root, "ansible/collections/ansible_collections/bootwright/core/galaxy.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !regexp.MustCompile(`(?m)^version: 0\.1\.0$`).Match(metadata) {
-		t.Fatal("the embedded collection development version must stay at 0.1.0")
-	}
-
 }

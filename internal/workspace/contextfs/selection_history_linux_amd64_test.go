@@ -59,6 +59,22 @@ func TestSelectionHistorySurvivesRevisionCollection(t *testing.T) {
 	}
 }
 
+func TestSelectedRevisionRequiresASelectionReceiptPointer(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	record := publish(t, store, "example", sources)
+	record.SelectionSequence, record.SelectionDigest = 0, ""
+	data, err := encodeRecord(contexts.Registry{Version: contexts.RegistryVersion, Contexts: []contexts.Record{record}}, maxRegistry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store.options.Root, "registry.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = selectionPage(store, record.Name, "")
+	expectRefusal(t, err, "the selected input revision has no selection history pointer")
+}
+
 func changedSources(sources desiredstate.Sources, value string) desiredstate.Sources {
 	next := sources
 	next.Files = []desiredstate.SourceFile{desiredstate.NewSourceFile(sources.Files[0].Path(), []byte(value))}

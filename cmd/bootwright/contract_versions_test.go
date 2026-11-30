@@ -750,8 +750,14 @@ func TestEveryAutomationVersionLiteralIsClassified(t *testing.T) {
 			t.Errorf("%q in %s is not classified: classify it in automationFormats or automationIdentities", literal, strings.Join(found[literal], ", "))
 		}
 	}
+	developmentVersion := regexp.MustCompile(`[-/]v([0-9]+)$`)
 	for _, literal := range slices.Sorted(maps.Keys(formats)) {
 		format := formats[literal]
+		if format.class == formatPersisted || format.class == formatMirrored || format.class == formatFixed {
+			if match := developmentVersion.FindStringSubmatch(literal); match != nil && match[1] != "1" {
+				t.Errorf("%q: development automation formats stay at 1", literal)
+			}
+		}
 		if _, ok := found[literal]; !ok {
 			t.Errorf("%q is classified but no embedded plugin or role carries it: stale classification, remove it", literal)
 		}

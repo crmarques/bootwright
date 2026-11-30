@@ -791,14 +791,14 @@ first selection. Init without input, user context selection, unchanged input,
 checks and refusals publish no selection receipt. A failure writing the separate
 user selection after initialization leaves the committed desired selection.
 
-A context registry entry carries its latest selection sequence and receipt
-digest once recording starts. The context keeps its receipts in
+A context registry entry with a selected revision requires its latest selection
+sequence and receipt digest. The context keeps its receipts in
 `desired-state/selection-history/`.
 
 A receipt records the context directory incarnation, sequence, previous and new
 revision identities, previous receipt digest and UTC recording time. Sequence
-orders receipts. The first receipt can reference a revision selected before
-recording began. A comparison of the admitted authored catalog with the prior
+orders receipts. The first receipt records a selection from an empty context.
+A comparison of the admitted authored catalog with the prior
 selected catalog records only the number of replacements of an existing
 `Network.spec.description`. An unavailable comparison has no count. Receipt
 digests cover the receipt metadata. Receipts carry no input bytes, field values,
@@ -816,9 +816,7 @@ The selection history has an independent per-context bound. At the limit a
 changed selection refuses before freezing input. Unchanged imports and
 lifecycle recovery remain available. Revision collection leaves receipts
 intact. Context purge removes them with the owning context. Recreating a name
-starts a new history. Earlier builds refuse registry entries that carry a
-receipt reference. Finish or remove an environment with a build that can read
-its stored records.
+starts a new history.
 
 Code: [selection history store](../internal/workspace/contextfs/selection_history_linux_amd64.go).
 Held by: `TestSelectionHistorySurvivesRevisionCollection`,

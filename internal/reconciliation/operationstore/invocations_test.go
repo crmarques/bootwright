@@ -16,14 +16,21 @@ func TestContinuationReceiptsHaveIndependentOutcomes(t *testing.T) {
 	store, area := newStore(t)
 	plan := testPlan(t, "alpha")
 	operation := testOperation(t, plan)
-	if err := store.Register(ctx, operation, plan); err != nil {
+	request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision, Machines: []string{"alpha"}}
+	first, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true)
+	if err != nil {
 		t.Fatal(err)
 	}
-	request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision, Machines: []string{"alpha"}}
+	if err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FinishApplyInvocation(ctx, first, InvocationUnknown); err != nil {
+		t.Fatal(err)
+	}
 	for i, outcome := range []InvocationOutcome{InvocationCanceled, InvocationSucceeded} {
 		sequence, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false)
-		if err != nil || sequence != i+1 {
-			t.Fatalf("admitting receipt %d: %d (%v)", i+1, sequence, err)
+		if err != nil || sequence != i+2 {
+			t.Fatalf("admitting receipt %d: %d (%v)", i+2, sequence, err)
 		}
 		data := slices.Clone(area.files[ApplyInvocationRecordPath])
 		continued := request
@@ -56,8 +63,8 @@ func TestContinuationReceiptsHaveIndependentOutcomes(t *testing.T) {
 		}
 	}
 	receipts, err := store.ApplyInvocations(ctx)
-	if err != nil || len(receipts) != 2 || receipts[0].Outcome.String() != "canceled" ||
-		receipts[1].Outcome.String() != "succeeded" || !slices.Equal(receipts[0].Continued, []string{operation.ID}) {
+	if err != nil || len(receipts) != 3 || receipts[1].Outcome.String() != "canceled" ||
+		receipts[2].Outcome.String() != "succeeded" || !slices.Equal(receipts[1].Continued, []string{operation.ID}) {
 		t.Fatalf("receipts = %+v (%v)", receipts, err)
 	}
 }

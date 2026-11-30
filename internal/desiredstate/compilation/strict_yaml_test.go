@@ -213,7 +213,7 @@ func strictYAMLMachine(spec string) string {
 }
 
 func strictYAMLPlaybook(extraVars string) string {
-	return "apiVersion: bootwright.io/v1alpha1\nkind: CustomPlaybook\nmetadata:\n  name: probe\nspec:\n  enabled: false\n  gates: base\n  playbook: site.yml\n  target: {machines: [controller]}\n  extraVars: " + extraVars + "\n"
+	return "apiVersion: bootwright.io/v1alpha1\nkind: CustomPlaybook\nmetadata:\n  name: probe\nspec:\n  enabled: false\n  gates: machines\n  playbook: site.yml\n  target: {machines: [controller]}\n  extraVars: " + extraVars + "\n"
 }
 
 func strictYAMLRatio(value string) string {

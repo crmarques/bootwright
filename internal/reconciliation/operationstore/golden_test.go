@@ -209,7 +209,6 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 	if index, err := fresh().Index(ctx); err != nil || index != (Index{Version: 1, Current: applied.ID}) {
 		t.Fatalf("index read back as %+v (%v)", index, err)
 	}
-	applied.PreviousPublished = new(string)
 	applied.ApplyInvocation = sequence
 	published("operation-apply", path.Join(applied.ID, "operation.json"))
 	if stored, err := fresh().ReadOperation(ctx, applied.ID); err != nil || !reflect.DeepEqual(stored, applied) {
@@ -326,7 +325,7 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 	if receipts, err := fresh().ApplyInvocations(ctx); err != nil || len(receipts) != 1 || receipts[0].Outcome != InvocationSucceeded {
 		t.Fatalf("invocations read back as %+v (%v)", receipts, err)
 	}
-	removal.PreviousPublished = &applied.ID
+	removal.PreviousPublished = applied.ID
 	removal.DeferredSourceProofs = []string{"install-node-01"}
 	if err := store.Register(ctx, removal, inverse); err != nil {
 		t.Fatalf("registering the removal: %v", diagnostics.Of(err))

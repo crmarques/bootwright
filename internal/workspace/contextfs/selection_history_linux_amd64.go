@@ -236,7 +236,7 @@ func validSelectionReceipt(receipt selectionReceipt, born string, sequence int, 
 		!receipt.Summary.Compared && receipt.Summary.NetworkDescriptionsReplaced != 0 {
 		return false
 	}
-	if sequence == 1 && receipt.PreviousDigest != "" || sequence > 1 && (receipt.Previous == "" || !validSelectionDigest(receipt.PreviousDigest)) {
+	if sequence == 1 && (receipt.Previous != "" || receipt.PreviousDigest != "" || receipt.Summary.Compared) || sequence > 1 && (receipt.Previous == "" || !validSelectionDigest(receipt.PreviousDigest)) {
 		return false
 	}
 	recorded, err := time.Parse(time.RFC3339Nano, receipt.Recorded)

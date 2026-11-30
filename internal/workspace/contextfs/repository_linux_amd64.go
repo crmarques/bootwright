@@ -1404,7 +1404,7 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 	if err := t.writable(ctx); err != nil {
 		return err
 	}
-	if err := validateRegistry(registry); err != nil {
+	if err := validateRegistryCandidate(registry); err != nil {
 		return err
 	}
 	if registry.Version != t.registry.Version || registry.Controller != t.registry.Controller || len(registry.Contexts) != len(t.registry.Contexts) {

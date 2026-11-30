@@ -53,10 +53,8 @@ declarations enter none. It grants no execution.
 | `spec.timeout` | string | no | `10m` | Positive Go duration. |
 | `spec.enabled` | boolean | no | `true` | Controls declaration ordering/no-work semantics; it does not expose execution. |
 
-`gates` and `follows` accept `fabric`, `machines`, `deps`, `base` or `addOns`.
-They are legacy tokens: only `machines` and `addOns` name a current
-[stage](../state-reconciliation.md#stages-and-the-pause-boundary) (whose CLI
-token is `add-ons`), and a block depends on other blocks, never on a stage.
+`gates` and `follows` accept `machines` and `addOns` as reserved declaration
+anchors. An executable block depends on other blocks.
 
 ### Source
 

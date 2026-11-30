@@ -173,7 +173,7 @@ func TestEnabledCapabilityOrdering(t *testing.T) {
 	if issues := Validate(disabledConsumer, api.NewCatalog([]api.Object{disabledConsumer})); len(issues) != 1 || issues[0].Code != "api.deferred" {
 		t.Fatal("disabled requirement entered graph", issues)
 	}
-	otherAnchor := provider.WithSpec(provider.Spec().With("gates", s("machines")))
+	otherAnchor := provider.WithSpec(provider.Spec().With("gates", s("addOns")))
 	if !hasCode(Validate(consumer, api.NewCatalog([]api.Object{consumer, otherAnchor})), "api.reference") {
 		t.Fatal("different anchor satisfied requirement")
 	}
@@ -186,7 +186,7 @@ func TestEnabledCapabilityOrdering(t *testing.T) {
 	if !hasCode(Validate(consumer, api.NewCatalog([]api.Object{provider, consumer})), "api.invariant") {
 		t.Fatal("capability cycle accepted")
 	}
-	lateProvider := playbook("late").WithSpec(playbook("late").Spec().Without("gates").With("follows", s("base")).With("provides", api.StringList("available")))
+	lateProvider := playbook("late").WithSpec(playbook("late").Spec().Without("gates").With("follows", s("machines")).With("provides", api.StringList("available")))
 	if !hasCode(Validate(consumer, api.NewCatalog([]api.Object{consumer, lateProvider})), "api.invariant") {
 		t.Fatal("gate depended on post-anchor capability")
 	}
@@ -267,7 +267,7 @@ func object(kind api.Kind, name string, spec api.Value) api.Object {
 }
 
 func playbook(name string) api.Object {
-	return object(api.CustomPlaybook, name, m("gates", s("base"), "playbook", s("playbooks/setup.yaml"), "target", m("hostGroups", api.StringList("workers"))))
+	return object(api.CustomPlaybook, name, m("gates", s("machines"), "playbook", s("playbooks/setup.yaml"), "target", m("hostGroups", api.StringList("workers"))))
 }
 
 func hasCode(issues []api.Issue, code string) bool {

@@ -39,7 +39,7 @@ func TestUpdateAndDeletePresentWhatTheyChangeBeforeThePrompt(t *testing.T) {
 	t.Parallel()
 	_, repository, input, root := contextFixture(t)
 	addSecretInput(t, input, "environment.yaml", syntheticEnvironment)
-	addSecretInput(t, input, "reserved.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: CustomPlaybook\nmetadata: {name: reserved}\nspec:\n  enabled: false\n  gates: base\n  playbook: playbooks/site.yaml\n  target: {machines: [service-host]}\n")
+	addSecretInput(t, input, "reserved.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: CustomPlaybook\nmetadata: {name: reserved}\nspec:\n  enabled: false\n  gates: machines\n  playbook: playbooks/site.yaml\n  target: {machines: [service-host]}\n")
 	var out, errOut bytes.Buffer
 	confirmer := &snapshotConfirmer{t: t, root: root, out: &out, errOut: &errOut}
 	deps := testContextWiring(t, root)

@@ -146,7 +146,11 @@ func registerOperation(t *testing.T, store *Store, id string) {
 			Bindings:   []string{}, State: reconciliation.OperationRunning,
 			Created: "2026-11-08T12:00:00Z", Updated: "2026-11-08T12:00:00Z",
 		}
-		if err := operations.Register(ctx, operation, plan); err != nil {
+		registration := ctx
+		if operation.Verb == reconciliation.Apply {
+			registration = operationstore.WithApplyInvocation(ctx, 1)
+		}
+		if err := operations.Register(registration, operation, plan); err != nil {
 			return err
 		}
 		log, err := operations.OpenLog(ctx, operationstore.OperationLogPath(id))

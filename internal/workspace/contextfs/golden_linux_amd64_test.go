@@ -156,7 +156,8 @@ func TestWorkspaceRecordsMatchTheirGoldens(t *testing.T) {
 			SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131074,
 			SelectionSequence: 1, SelectionDigest: strings.Repeat("c", 64)},
 		{Name: "retired", EnvironmentDirectory: environment, Revision: "rev-fedcba9876543210fedcba9876543210",
-			Mode: contexts.Deleting, SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131075},
+			Mode: contexts.Deleting, SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131075,
+			SelectionSequence: 1, SelectionDigest: strings.Repeat("d", 64)},
 	}
 	controlled := cloneRegistry(populated)
 	controlled.Controller = contexts.ControllerDescriptor{Version: 1, Mode: "ready", DirectoryDevice: 2049, DirectoryInode: 131072}

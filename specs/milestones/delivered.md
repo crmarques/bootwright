@@ -19159,3 +19159,16 @@ The [ownership definition](../deferred/context-ownership.md) records the
 proposed answer to Q130 and the implementation checkpoints for
 [B568](backlog.md#b568). The runtime gate remains open. The delivering
 commit records the verification gates.
+
+## X807 — Enforce the greenfield development baseline
+
+**Item:** B1940 (safety). **Owners:** Workspace, Reconciliation, Desired
+State and CLI. **Date:** 2026-11-29. **Authority:** [D292](backlog.md#d292).
+
+Enforce the [development version policy](../project.md#design-priorities-and-non-goals)
+across Bootwright's Go contracts, embedded automation and tracked charts.
+Require [selection receipt pointers](../contexts.md#desired-revision-selection-history)
+and [operation history fields](../state-reconciliation.md#reading-operation-history)
+for the records that use them. Use current
+[CustomPlaybook anchors](../api/custom-playbooks.md#schema) and remove output
+for records that predate receipt recording. The delivering commit records the verification gates.

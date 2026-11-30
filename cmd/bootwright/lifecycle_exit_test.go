@@ -62,6 +62,9 @@ func registerDoneUnder(ctx context.Context, t *testing.T, store *operationstore.
 		InputDigest: input, PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
 		Closure: exitClosure(), Source: source, Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
 	}
+	if plan.Verb == reconciliation.Apply {
+		ctx = admitFixtureApply(ctx, t, store, operation, plan)
+	}
 	if err := store.Register(ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +81,15 @@ func registerDoneUnder(ctx context.Context, t *testing.T, store *operationstore.
 	if err := store.UpdateOperation(ctx, operation); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func admitFixtureApply(ctx context.Context, t *testing.T, store *operationstore.Store, operation operationstore.Operation, plan reconciliation.Plan) context.Context {
+	t.Helper()
+	sequence, err := store.AdmitApplyInvocation(ctx, operationstore.ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}, operation, plan, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return operationstore.WithApplyInvocation(ctx, sequence)
 }
 
 func fixtureContracts(t *testing.T, plan reconciliation.Plan) map[string]string {

@@ -98,21 +98,13 @@ proves removal or an existing retention rule transfers the surviving artifact
 out of the claim's scope. Keep path, marker, credentials and socket evidence
 bounded and use the frozen target for every retry.
 
-## Cutover and restore
+## Fresh initialization and restore
 
-Switch the registry shape and affected writer and reader contracts in the
-same verified delivery. Use the fixed development format policy. A new build
-refuses a live old-shape store before effects, and the prior build's strict
-reader refuses new-shape live contexts. Do not infer an ID from a name, fill a
-missing field on read or stamp new ownership onto an old resource. In-flight
-operations and environments that still exist stay with the originating build
-until completion or exact removal there. Keep the old state root and the
-original executable available for that work. Use a fresh root on another
-controller when both builds are needed, and keep shared host resources subject
-to their ownership checks. The new build treats an occupied old-name locator
-as foreign. Document the impact and retirement path with the implementation
-contract change. [Development formats](../project.md#design-priorities-and-non-goals) ·
-[Existing recovery guidance](../../internal/workspace/contextfs/registry.go)
+Activate the registry shape and its writer and reader contracts together
+under the [fixed development format policy](../project.md#design-priorities-and-non-goals).
+Initialization allocates the owner in a fresh reservation. The closed
+registry reader rejects a context without that owner. Native proof treats a
+same-name occupant with a missing ownership proof as foreign.
 
 A whole-store recovery preserves existing IDs together with their operation
 and credential evidence. The existing matching-backup boundary governs which
@@ -135,11 +127,11 @@ gates. [Format and restore boundary](../contexts.md#format-and-restore-boundary)
    still refuse stale confirmation.
 2. Close every affected writer and reader on that branch, including managed
    services and artifact publication. For each boundary test absent, owned,
-   old-shape, foreign, unreadable, conflicting and partially created targets.
+   unmarked, foreign, unreadable, conflicting and partially created targets.
    Run the two-writer race against one target. Assert that the losing apply and
    destroy make zero effects and that any original owner can still recover its
-   interrupted work and remove its holdings exactly once. Test old and new
-   registry shapes against both closed readers with synthetic records.
+   interrupted work and remove its holdings exactly once. Exercise the closed
+   registry reader with valid and missing ownership IDs.
 3. Require the contract goldens, full gate, race checks and independent review
    for the combined activation. The release must prove agreement among every
    identity producer and consumer. Keep interactive description acceptance
@@ -149,4 +141,4 @@ gates. [Format and restore boundary](../contexts.md#format-and-restore-boundary)
 
 The first implementation checkpoint exercises a real consumer while the
 feature branch is under review. Activate the registry change with the proved
-native boundaries so the cutover provides ownership protection.
+native boundaries together.

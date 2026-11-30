@@ -395,7 +395,7 @@ func newFixture(t *testing.T, blocks ...string) *fixture {
 	if _, err := f.store.Index(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.store.Register(f.ctx, operation, plan); err != nil {
+	if err := f.store.Register(operationstore.WithApplyInvocation(f.ctx, 1), operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	return f

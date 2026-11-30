@@ -3,8 +3,10 @@
     Current operation  op-3f9a0c12
 
   Desired selections
-    0 of 4096 receipts used
-    The current selection predates receipt recording.
+    1 of 4096 receipts used
+    #1  - → rev-8c41d07e  2026-11-29T12:00:00Z
+      No linked operation for this revision.
+      Network.spec.description replacement count unavailable.
 
   Apply invocations
     2 of 256 receipts used

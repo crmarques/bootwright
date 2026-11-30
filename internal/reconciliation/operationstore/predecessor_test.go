@@ -64,13 +64,13 @@ func TestAnAdditiveApplyRecordMatchesItsGolden(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, applied, root); err != nil {
+	if err := registerFixture(store, ctx, applied, root); err != nil {
 		t.Fatal(err)
 	}
 	added := additivePlan(t)
 	operation := additiveOperation(t, added, applied.ID)
-	operation.PreviousPublished = &applied.ID
-	if err := store.Register(ctx, operation, added); err != nil {
+	operation.PreviousPublished = applied.ID
+	if err := registerFixture(store, ctx, operation, added); err != nil {
 		t.Fatalf("registering the addition: %v", diagnostics.Of(err))
 	}
 	matchesGolden(t, "operation-additive", area.files[path.Join(operation.ID, "operation.json")], true)
@@ -156,7 +156,7 @@ func TestAPredecessorIsAnotherApplyOperationsIdentity(t *testing.T) {
 			if err := validateOperation(operation); !slices.Equal(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation predecessor is invalid"))) {
 				t.Fatalf("an operation with %s validated: %v", name, diagnostics.Of(err))
 			}
-			err := store.Register(ctx, operation, frozen)
+			err := registerFixture(store, ctx, operation, frozen)
 			if !slices.Equal(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation predecessor is invalid"))) {
 				t.Fatalf("an operation with %s registered: %v", name, diagnostics.Of(err))
 			}
@@ -172,7 +172,7 @@ func TestPrerequisitesRefuseBesideARecordThatNamesNoPredecessor(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, additiveOperation(t, added, ""), added); !slices.Equal(diagnostics.Of(err), diagnostics.Of(want)) {
+	if err := registerFixture(store, ctx, additiveOperation(t, added, ""), added); !slices.Equal(diagnostics.Of(err), diagnostics.Of(want)) {
 		t.Fatalf("registering prerequisites without a predecessor: %v", diagnostics.Of(err))
 	}
 
@@ -181,11 +181,11 @@ func TestPrerequisitesRefuseBesideARecordThatNamesNoPredecessor(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied := testOperation(t, goldenPlan(t))
-	if err := registered.Register(ctx, applied, goldenPlan(t)); err != nil {
+	if err := registerFixture(registered, ctx, applied, goldenPlan(t)); err != nil {
 		t.Fatal(err)
 	}
 	operation := additiveOperation(t, added, applied.ID)
-	if err := registered.Register(ctx, operation, added); err != nil {
+	if err := registerFixture(registered, ctx, operation, added); err != nil {
 		t.Fatal(err)
 	}
 	record := string(area.files[path.Join(operation.ID, "operation.json")])
@@ -206,12 +206,12 @@ func TestAnAdditiveApplyKeepsTheReserveOfItsWholeLineagesRemoval(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, applied, root); err != nil {
+	if err := registerFixture(store, ctx, applied, root); err != nil {
 		t.Fatal(err)
 	}
 	added := additivePlan(t)
 	operation := additiveOperation(t, added, applied.ID)
-	if err := store.Register(ctx, operation, added); err != nil {
+	if err := registerFixture(store, ctx, operation, added); err != nil {
 		t.Fatal(err)
 	}
 	release, err := store.AdmitAttempt(ctx, operation, added, "gateway-lab", false)
@@ -263,7 +263,7 @@ func TestAnAdditiveApplyIsAdmittedAgainstItsLineagesRemoval(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, applied, root); err != nil {
+	if err := registerFixture(store, ctx, applied, root); err != nil {
 		t.Fatal(err)
 	}
 	added := additivePlan(t)
@@ -300,7 +300,7 @@ func TestAnAdditiveApplyIsAdmittedAgainstItsLineagesRemoval(t *testing.T) {
 		}
 	}
 	refused(store.ClaimAdding(ctx, operation.ID, added, applied.ID, ""))
-	refused(store.Register(ctx, operation, added))
+	refused(registerFixture(store, ctx, operation, added))
 	free := MaxEntries - AdmissionEntries(added) - extra
 	now, _, err := store.held(ctx, "", "")
 	if err != nil {
@@ -312,7 +312,7 @@ func TestAnAdditiveApplyIsAdmittedAgainstItsLineagesRemoval(t *testing.T) {
 	if err := store.ClaimAdding(ctx, operation.ID, added, applied.ID, ""); err != nil {
 		t.Fatalf("the claim refused with the lineage removal's room free: %+v", diagnostics.Of(err))
 	}
-	if err := store.Register(ctx, operation, added); err != nil {
+	if err := registerFixture(store, ctx, operation, added); err != nil {
 		t.Fatalf("the registration refused with the lineage removal's room free: %+v", diagnostics.Of(err))
 	}
 }
@@ -330,7 +330,7 @@ func TestARestoringApplyIsAdmittedOverTheStagedDestroyItRestores(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, applied, root); err != nil {
+	if err := registerFixture(store, ctx, applied, root); err != nil {
 		t.Fatal(err)
 	}
 	scoped, err := root.Retain([]string{"install-node-01"})
@@ -344,7 +344,7 @@ func TestARestoringApplyIsAdmittedOverTheStagedDestroyItRestores(t *testing.T) {
 	removal := testOperation(t, inverse)
 	removal.ID, removal.Source = "op-"+strings.Repeat("cd", 16), applied.ID
 	removal.Stage = &Stage{Floor: reconciliation.StageMachines, TakenBack: []string{"install-node-01"}}
-	if err := store.Register(ctx, removal, inverse); err != nil {
+	if err := registerFixture(store, ctx, removal, inverse); err != nil {
 		t.Fatalf("registering the staged destroy: %v", diagnostics.Of(err))
 	}
 	removal.State = reconciliation.OperationDone
@@ -374,7 +374,7 @@ func TestARestoringApplyIsAdmittedOverTheStagedDestroyItRestores(t *testing.T) {
 		t.Fatalf("the restore's claim: %v", diagnostics.Of(err))
 	}
 	operation.Restores = removal.ID
-	if err := store.Register(ctx, operation, added); err != nil {
+	if err := registerFixture(store, ctx, operation, added); err != nil {
 		t.Fatalf("registering the restore: %v", diagnostics.Of(err))
 	}
 	release, err := store.AdmitAttempt(ctx, operation, added, "install-node-01", false)
@@ -441,7 +441,7 @@ func TestAStagedDestroyProvesEveryKeptHostByAPowerTarget(t *testing.T) {
 		if _, err := store.Index(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if err := store.Register(ctx, applied, root); err != nil {
+		if err := registerFixture(store, ctx, applied, root); err != nil {
 			t.Fatal(err)
 		}
 		removal := testOperation(t, kept)
@@ -450,7 +450,7 @@ func TestAStagedDestroyProvesEveryKeptHostByAPowerTarget(t *testing.T) {
 			test.stage.Floor, test.stage.TakenBack = reconciliation.StageMachines, []string{"install-node-01"}
 			removal.Stage = test.stage
 		}
-		if err := store.Register(ctx, removal, kept); (err == nil) != test.admits {
+		if err := registerFixture(store, ctx, removal, kept); (err == nil) != test.admits {
 			t.Errorf("registering a staged destroy whose kept host is %s returned %v", name, diagnostics.Of(err))
 		}
 	}

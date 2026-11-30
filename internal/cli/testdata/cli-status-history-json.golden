@@ -47,10 +47,19 @@
       }
     ],
     "desiredSelections": {
-      "coverage": "before-recording",
-      "used": 0,
+      "coverage": "selection-receipts",
+      "used": 1,
       "limit": 4096,
-      "selections": []
+      "selections": [
+        {
+          "sequence": 1,
+          "previous": "",
+          "revision": "rev-8c41d07e",
+          "recorded": "2026-11-29T12:00:00Z",
+          "hasLinkedOperation": false,
+          "networkDescriptionsReplaced": null
+        }
+      ]
     },
     "applyInvocations": [
       {

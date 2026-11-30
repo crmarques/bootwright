@@ -24,7 +24,7 @@ type HistoryInvocation struct {
 
 type HistoryOperation struct {
 	ID, Revision      string
-	PreviousPublished *string
+	PreviousPublished string
 	Verb              reconciliation.Verb
 	State             reconciliation.OperationState
 	Blocks            []HistoryBlock
@@ -115,11 +115,6 @@ func (r *historyReader) visit(ctx context.Context, id string, verb reconciliatio
 		return damagedHistory("a link names an operation of the wrong context or kind")
 	}
 	r.visits[id], r.open[id] = operation.Verb, true
-	if operation.PreviousPublished != nil {
-		if err := r.visit(ctx, *operation.PreviousPublished, ""); err != nil {
-			return err
-		}
-	}
 	sourceVerb := reconciliation.Apply
 	if operation.Verb == reconciliation.Apply {
 		sourceVerb = ""
@@ -128,6 +123,7 @@ func (r *historyReader) visit(ctx context.Context, id string, verb reconciliatio
 		id   string
 		verb reconciliation.Verb
 	}{
+		{operation.PreviousPublished, ""},
 		{operation.Predecessor, reconciliation.Apply},
 		{operation.Restores, reconciliation.Destroy},
 		{operation.Source, sourceVerb},
@@ -183,10 +179,13 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 			return damagedHistory("the linked history exceeds the operation area entry limit")
 		}
 		for _, attempt := range history.Attempts {
-			if attempt.ApplyInvocation == 0 {
+			if operation.Verb == reconciliation.Destroy || attempt.DuringRemoval {
+				if attempt.ApplyInvocation != 0 {
+					return damagedHistory("a removal attempt or resolution names an apply invocation")
+				}
 				continue
 			}
-			if attempt.ApplyInvocation > len(r.result.Invocations) ||
+			if attempt.ApplyInvocation == 0 || attempt.ApplyInvocation > len(r.result.Invocations) ||
 				!slices.Contains(r.result.Invocations[attempt.ApplyInvocation-1].Operations, operation.ID) {
 				return damagedHistory("an attempt or resolution names an unrelated apply invocation")
 			}

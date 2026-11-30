@@ -1348,8 +1348,8 @@ incarnation reads as foreign and its apply and destroy refuse; the contract
 guard goldens and `cmd/bootwright/contract_versions_test.go` classifying every
 new literal; the interim wording in the contexts spec. Its rule is stated in [Permanent deletion](../contexts.md#permanent-deletion).
 
-X806 records the proposed [ownership and cutover definition](../deferred/context-ownership.md)
-for Q130, including prior-build retirement and whole-store recovery. The
+X806 records the proposed [ownership definition](../deferred/context-ownership.md)
+for Q130. [D292](#d292) selects fresh initialization and whole-store recovery. The
 existing [orphan warning](../contexts.md#permanent-deletion) is in place.
 The first implementation checkpoint ties registry publication and operation
 attribution to the Libvirt and installer consumers. Full activation requires
@@ -10163,3 +10163,13 @@ for safety corrections under the existing lifecycle commands. An additional
 apply scenario, preview surface and authorization token remain outside this
 slice. [State reconciliation](../state-reconciliation.md) owns the lifecycle
 contract.
+
+### D292
+
+**owner** (2026-11-29): “Reset all internal versioning numbers bootwright uses.”
+and “Remove any backward compatibility code for older version.” Authorizes
+X807 (M1, B1940) to enforce the
+[greenfield development baseline](../project.md#design-priorities-and-non-goals)
+and remove acceptance of retired Bootwright shapes. The proposed
+[context ownership rollout](../deferred/context-ownership.md) starts with
+fresh initialization. This decision keeps B568's implementation pending.

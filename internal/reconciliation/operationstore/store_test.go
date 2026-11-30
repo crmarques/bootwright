@@ -61,7 +61,7 @@ func testOperation(t *testing.T, plan reconciliation.Plan) Operation {
 	for _, block := range plan.Blocks {
 		contracts[block.Implementation] = strings.Repeat("4", 64)
 	}
-	return Operation{
+	operation := Operation{
 		Contracts: contracts,
 		Version:   OperationVersion, ID: "op-" + strings.Repeat("ab", 16), Verb: plan.Verb,
 		Context: "example", Revision: "rev-" + strings.Repeat("ef", 16),
@@ -71,6 +71,19 @@ func testOperation(t *testing.T, plan reconciliation.Plan) Operation {
 		Bindings:   []string{}, State: reconciliation.OperationRunning,
 		Created: "2026-09-11T12:00:00Z", Updated: "2026-09-11T12:00:00Z",
 	}
+	if plan.Verb == reconciliation.Apply {
+		operation.ApplyInvocation = 1
+	}
+	return operation
+}
+
+// registerFixture attributes synthetic applies. Tests exercising invocation
+// admission write the receipt and call Register directly.
+func registerFixture(store *Store, ctx context.Context, operation Operation, plan reconciliation.Plan) error {
+	if operation.Verb == reconciliation.Apply {
+		ctx = WithApplyInvocation(ctx, operation.ApplyInvocation)
+	}
+	return store.Register(ctx, operation, plan)
 }
 
 // testBuild is the build that registered testOperation, running its blocks.
@@ -94,7 +107,7 @@ func TestRegisterPublishesThePlanBeforeTheIndexNamesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	area.fail["replace "+indexPath] = errors.New("interrupted")
-	if err := store.Register(ctx, operation, plan); err == nil {
+	if err := registerFixture(store, ctx, operation, plan); err == nil {
 		t.Fatal("an interrupted index commit reported success")
 	}
 	if _, ok := area.files[operation.ID+"/plan.json"]; !ok {
@@ -110,7 +123,7 @@ func TestRegisterPublishesThePlanBeforeTheIndexNamesIt(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err == nil {
+	if err := registerFixture(store, ctx, operation, plan); err == nil {
 		t.Fatal("re-registering over a published plan succeeded")
 	}
 }
@@ -128,7 +141,7 @@ func TestExecutionContractMetadataRefusesBeforePublication(t *testing.T) {
 			plan := testPlan(t, "alpha")
 			operation := testOperation(t, plan)
 			operation.Contracts = contracts
-			if err := store.Register(context.Background(), operation, plan); err == nil {
+			if err := registerFixture(store, context.Background(), operation, plan); err == nil {
 				t.Fatal("unsupported contract metadata registered")
 			}
 			if len(area.files) != 0 {
@@ -186,7 +199,7 @@ func TestRegisterRoundTripsItsRecords(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	fresh := New(area, area.logs, fixedClock())
@@ -194,7 +207,6 @@ func TestRegisterRoundTripsItsRecords(t *testing.T) {
 	if err != nil || index.Current != operation.ID {
 		t.Fatalf("index = %+v (%v)", index, err)
 	}
-	operation.PreviousPublished = new(string)
 	stored, err := fresh.ReadOperation(ctx, operation.ID)
 	if err != nil || !reflect.DeepEqual(stored, operation) {
 		t.Fatalf("operation round trip = %+v (%v)", stored, err)
@@ -237,7 +249,7 @@ func TestRegisterRefusesInconsistentOperations(t *testing.T) {
 			if _, err := store.Index(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.Register(ctx, mutate(testOperation(t, plan)), plan); err == nil {
+			if err := registerFixture(store, ctx, mutate(testOperation(t, plan)), plan); err == nil {
 				t.Fatal("an inconsistent operation registered")
 			}
 		})
@@ -259,11 +271,11 @@ func TestDestroyOperationRequiresItsSource(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, inverse); err == nil {
+	if err := registerFixture(store, ctx, operation, inverse); err == nil {
 		t.Fatal("a destroy registered without the applied operation it removes")
 	}
 	operation.Source = "op-" + strings.Repeat("11", 16)
-	if err := store.Register(ctx, operation, inverse); err != nil {
+	if err := registerFixture(store, ctx, operation, inverse); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -313,7 +325,7 @@ func TestAReplacingRemovalNamesWhatItReplaces(t *testing.T) {
 				t.Fatal(err)
 			}
 			operation, frozen := arrange()
-			err := store.Register(ctx, operation, frozen)
+			err := registerFixture(store, ctx, operation, frozen)
 			if !slices.Equal(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation replacement is invalid"))) {
 				t.Fatalf("a removal replacing %s registered: %v", name, diagnostics.Of(err))
 			}
@@ -326,7 +338,7 @@ func TestAReplacingRemovalNamesWhatItReplaces(t *testing.T) {
 		}
 		operation, frozen := removal()
 		operation.Replaces = replaces
-		if err := store.Register(ctx, operation, frozen); err != nil {
+		if err := registerFixture(store, ctx, operation, frozen); err != nil {
 			t.Fatal(err)
 		}
 		encoded := string(area.files[operation.ID+"/operation.json"])
@@ -368,7 +380,7 @@ func TestStoredRecordsMustBeCanonical(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	area.files[operation.ID+"/operation.json"] = []byte(`{"version":3}` + "\n")
@@ -386,14 +398,23 @@ func TestOnlyTheCurrentOperationRecordVersionReads(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, testOperation(t, plan), plan); err != nil {
+	if err := registerFixture(store, ctx, testOperation(t, plan), plan); err != nil {
 		t.Fatal(err)
 	}
-	target := testOperation(t, plan).ID + "/operation.json"
 	current := testOperation(t, plan)
+	target := current.ID + "/operation.json"
+	t.Run("no publication history", func(t *testing.T) {
+		data := bytes.Replace(area.files[target], []byte(`"previousPublished":"",`), nil, 1)
+		area.files[target] = data
+		_, err := New(area, area.logs, fixedClock()).ReadOperation(ctx, current.ID)
+		if !refusedAs(err, "operations.record-unreadable") {
+			t.Fatalf("record without its publication field: %+v", diagnostics.Of(err))
+		}
+	})
 	for name, mutate := range map[string]func(Operation) Operation{
 		"an unsupported version": func(o Operation) Operation { o.Version = OperationVersion + 1; return o },
 		"no closure":             func(o Operation) Operation { o.Closure = nil; return o },
+		"no apply invocation":    func(o Operation) Operation { o.ApplyInvocation = 0; return o },
 		"an uppercase digest": func(o Operation) Operation {
 			o.Closure = &Closure{Digest: strings.Repeat("A", 64), Python: "3.14", Ansible: "2.21.4"}
 			return o
@@ -434,7 +455,7 @@ func TestStoredPlanMustBeReproducible(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	stored := area.files[operation.ID+"/plan.json"]
@@ -459,7 +480,7 @@ func TestAFrozenPlanThatIsNotItsOperationsRefuses(t *testing.T) {
 		if _, err := store.Index(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if err := store.Register(ctx, operation, plan); err != nil {
+		if err := registerFixture(store, ctx, operation, plan); err != nil {
 			t.Fatal(err)
 		}
 		return area, operation, plan
@@ -543,7 +564,7 @@ func TestAttemptLifecycleIsDurableAndExclusive(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	number, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild)
@@ -589,7 +610,7 @@ func TestAStartInterruptedBetweenItsWritesIsAdoptedByTheNext(t *testing.T) {
 			if _, err := store.Index(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.Register(ctx, operation, plan); err != nil {
+			if err := registerFixture(store, ctx, operation, plan); err != nil {
 				t.Fatal(err)
 			}
 			want := 1
@@ -736,7 +757,7 @@ func TestAStartAdoptsNothingButAnInterruptedStart(t *testing.T) {
 			if _, err := store.Index(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.Register(ctx, operation, plan); err != nil {
+			if err := registerFixture(store, ctx, operation, plan); err != nil {
 				t.Fatal(err)
 			}
 			arrange(t, store, area)
@@ -765,7 +786,7 @@ func TestAnAttemptAndItsResolutionNameTheBuildTheyRanUnder(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	other := Build{AutomationDigest: strings.Repeat("4", 64), ContentDigest: testBuild.ContentDigest,
@@ -817,7 +838,7 @@ func TestAnAdoptedStartNamesTheBuildThatAdoptsIt(t *testing.T) {
 			if _, err := store.Index(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.Register(ctx, operation, plan); err != nil {
+			if err := registerFixture(store, ctx, operation, plan); err != nil {
 				t.Fatal(err)
 			}
 			pending, err := encode(BlockRecord{Version: 1, Block: "alpha", State: reconciliation.BlockPending}, MaxAttemptBytes)
@@ -874,7 +895,7 @@ func TestAStartRefusesAnInvalidBuild(t *testing.T) {
 			if _, err := store.Index(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.Register(ctx, operation, plan); err != nil {
+			if err := registerFixture(store, ctx, operation, plan); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
@@ -916,12 +937,12 @@ func TestAPreconditionOrABoundIsNotADamagedRecord(t *testing.T) {
 	}
 	mismatched := operation
 	mismatched.Verb = reconciliation.Destroy
-	if err := store.Register(ctx, mismatched, plan); !refusedAsRecord(err) {
+	if err := registerFixture(store, ctx, mismatched, plan); !refusedAsRecord(err) {
 		t.Fatalf("an operation that does not hold its source read as %v", err)
 	}
 	other := operation
 	other.PlanDigest = strings.Repeat("0", 64)
-	if err := store.Register(ctx, other, plan); !refusedAs(err, "operations.defect") {
+	if err := registerFixture(store, ctx, other, plan); !refusedAs(err, "operations.defect") {
 		t.Fatalf("an operation with another plan digest read as %v", err)
 	}
 	if err := store.Claim(ctx, "not-an-operation", plan); !refusedAs(err, "operations.defect") {
@@ -1025,7 +1046,7 @@ func TestLostBlockRecordsNamesOnlyAbsentRecordsBesideAnAttempt(t *testing.T) {
 			if _, err := store.Index(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.Register(ctx, operation, plan); err != nil {
+			if err := registerFixture(store, ctx, operation, plan); err != nil {
 				t.Fatal(err)
 			}
 			for target, value := range test.files {
@@ -1057,7 +1078,7 @@ func TestResolutionNumbersNeverReuseAPath(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
@@ -1097,7 +1118,7 @@ func TestAResolutionRecordCarriesABoundedObservationFailureOnly(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
@@ -1160,7 +1181,7 @@ func TestAnAttemptThatDidNotCompleteKeepsItsCause(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	cause := ObservationFailure{Code: "lifecycle.state", Message: "the adapter operation did not complete", Remediation: "read its output"}
@@ -1201,7 +1222,7 @@ func TestLastResolutionReadsTheRecordThatSettledTheBlock(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
@@ -1275,7 +1296,7 @@ func TestAttemptHistoryRefusesDamagedRecords(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
@@ -1306,6 +1327,9 @@ func TestAttemptHistoryRefusesDamagedRecords(t *testing.T) {
 		}, "ends before the block cursor"},
 		{"wrong resolution at a path", func() { area.files[resolution] = area.files[first] }, "contradicts its location"},
 		{"malformed attempt", func() { area.files[first] = []byte("{}\n") }, "record"},
+		{"attempt without attribution field", func() {
+			area.files[first] = bytes.Replace(area.files[first], []byte(`"applyInvocation":0,`), nil, 1)
+		}, "record"},
 		{"unreadable listing", func() { area.fail["entries "+dir] = errors.New("listing failed") }, "listing failed"},
 		{"unreadable attempt", func() { area.fail["read "+first] = errors.New("read failed") }, "read failed"},
 	} {
@@ -1333,7 +1357,7 @@ func TestOperationUpdateRequiresItsReadExpectation(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	operation.State = reconciliation.OperationDone
@@ -1370,7 +1394,7 @@ func TestRegisterRefusesBeyondTheRetentionBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := testPlan(t, "alpha")
-	if err := store.Register(ctx, testOperation(t, plan), plan); err == nil {
+	if err := registerFixture(store, ctx, testOperation(t, plan), plan); err == nil {
 		t.Fatal("registration exceeded the retained operation bound")
 	}
 }
@@ -1415,7 +1439,7 @@ func TestAClaimedOperationRegistersIntoItsDirectory(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatalf("the claimed operation did not register into its directory: %v", err)
 	}
 	if index, err := store.Index(ctx); err != nil || index.Current != operation.ID {
@@ -1429,7 +1453,7 @@ func TestAClaimedOperationRegistersIntoItsDirectory(t *testing.T) {
 	}
 	unclaimed := testOperation(t, plan)
 	unclaimed.ID = other
-	if err := store.Register(ctx, unclaimed, plan); err == nil || area.directories[other] {
+	if err := registerFixture(store, ctx, unclaimed, plan); err == nil || area.directories[other] {
 		t.Fatal("a registration without a claim exceeded the retained operation bound")
 	}
 }
@@ -1456,7 +1480,7 @@ func TestAReclaimRemovesOnlyClaimsThatHoldNothing(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, current, plan); err != nil {
+	if err := registerFixture(store, ctx, current, plan); err != nil {
 		t.Fatal(err)
 	}
 	delete(area.files, current.ID+"/plan.json")
@@ -1547,12 +1571,12 @@ func TestAdmissionKeepsTheFirstPassWithinTheAreaEntries(t *testing.T) {
 	if err := store.Claim(ctx, operation.ID, plan); err != nil {
 		t.Fatalf("the claim the area admits refused: %v", err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatalf("the claimed operation did not register into its directory: %v", err)
 	}
 	other := testOperation(t, plan)
 	other.ID = "op-" + strings.Repeat("cd", 16)
-	err = store.Register(ctx, other, plan)
+	err = registerFixture(store, ctx, other, plan)
 	refusedAtTheBound(err, other.ID)
 	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, "holds 7159 of its 8192 entries") ||
 		!strings.Contains(message, "this apply needs 1038 more: 14 for its first attempts and those of the removal that takes it back, and the 1024") {
@@ -1564,14 +1588,14 @@ func TestAdmissionKeepsTheFirstPassWithinTheAreaEntries(t *testing.T) {
 	for index := range MaxEntries - AdmissionEntries(removalPlan) - held {
 		area.files["filled/record-"+FormatIndex(index)] = []byte("{}\n")
 	}
-	err = store.Register(ctx, removal, removalPlan)
+	err = registerFixture(store, ctx, removal, removalPlan)
 	refusedAtTheBound(err, removal.ID)
 	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, "holds 8185 of its 8192 entries") ||
 		!strings.Contains(message, "this removal needs 8 more for its first attempts and the writes that complete them") {
 		t.Fatalf("the refusal reads %q, want what the area holds and what the removal needs", message)
 	}
 	delete(area.files, "filled/record-0")
-	if err := store.Register(ctx, removal, removalPlan); err != nil {
+	if err := registerFixture(store, ctx, removal, removalPlan); err != nil {
 		t.Fatalf("the removal of the registered apply did not register with its first pass free: %v", err)
 	}
 }
@@ -1609,12 +1633,12 @@ func TestAdmissionKeepsADirectoryForTheRemoval(t *testing.T) {
 	}
 	removal := testOperation(t, removalPlan)
 	removal.Source = apply
-	if err := store.Register(ctx, removal, removalPlan); err != nil {
+	if err := registerFixture(store, ctx, removal, removalPlan); err != nil {
 		t.Fatalf("a removal one directory short of the bound did not register: %v", err)
 	}
 	other := testOperation(t, removalPlan)
 	other.ID, other.Source = "op-"+strings.Repeat("ef", 16), apply
-	err = store.Register(ctx, other, removalPlan)
+	err = registerFixture(store, ctx, other, removalPlan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
 		!strings.Contains(refused[0].Message, "it retains 1024 of its 1024, and this removal needs room for its own") {
 		t.Fatalf("a removal at the bound reported %+v (%v)", refused, err)
@@ -1647,7 +1671,7 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	if err := store.Claim(ctx, operation.ID, plan); err != nil {
 		t.Fatalf("the claim at the line refused: %v", err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatalf("the apply at the line did not register: %v", err)
 	}
 	removalPlan, err := plan.Inverse()
@@ -1656,7 +1680,7 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	}
 	removal := testOperation(t, removalPlan)
 	removal.ID, removal.Source = "op-"+strings.Repeat("cd", 16), operation.ID
-	removal.PreviousPublished = &operation.ID
+	removal.PreviousPublished = operation.ID
 	registration := 0
 	for _, value := range []any{removalPlan, removal, Index{Version: 1, Current: removal.ID}} {
 		encoded, err := json.Marshal(value)
@@ -1673,7 +1697,7 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 		held += int64(len(data))
 	}
 	area.files["filled/records"] = make([]byte, MaxBytes-held-int64(registration)+1)
-	err = store.Register(ctx, removal, removalPlan)
+	err = registerFixture(store, ctx, removal, removalPlan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
 		!strings.Contains(refused[0].Message, fmt.Sprintf("holds %d of its 67108864 bytes, and this removal needs %d more for the records its registration writes", MaxBytes-int64(registration)+1, registration)) {
 		t.Fatalf("a removal one byte short of its registration reported %+v (%v)", refused, err)
@@ -1682,7 +1706,7 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 		t.Fatal("the refused removal created its directory")
 	}
 	area.files["filled/records"] = area.files["filled/records"][1:]
-	if err := store.Register(ctx, removal, removalPlan); err != nil {
+	if err := registerFixture(store, ctx, removal, removalPlan); err != nil {
 		t.Fatalf("the removal with its registration free did not register: %v", err)
 	}
 }
@@ -1716,7 +1740,7 @@ func TestTheRefusalsAtTheRetainedOperationBoundAreKnownAsSuch(t *testing.T) {
 		fill(area)
 		removal := testOperation(t, removalPlan)
 		removal.ID, removal.Source = "op-"+strings.Repeat("ef", 16), apply
-		for verb, err := range map[string]error{"apply": store.Claim(ctx, apply, plan), "removal": store.Register(ctx, removal, removalPlan)} {
+		for verb, err := range map[string]error{"apply": store.Claim(ctx, apply, plan), "removal": registerFixture(store, ctx, removal, removalPlan)} {
 			if refused := diagnostics.Of(err); !AtTheBound(err) || len(refused) != 1 || refused[0].Code != "operations.retention-full" || !strings.HasPrefix(refused[0].Message, retainedMaximum+": ") {
 				t.Fatalf("the %s refused at the %s bound with %+v (%v), want a refusal known to be at the bound", verb, bound, refused, err)
 			}
@@ -1754,7 +1778,7 @@ func TestPreparationIsPublishedOnceBeforeTheEffect(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	preparation := json.RawMessage(`{"inventorySHA256":"` + strings.Repeat("a", 64) + `"}`)
@@ -1827,7 +1851,7 @@ func TestACompletionCarriesItsWarningsOrRecordsItsOutcomeWithoutThem(t *testing.
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range rows {
@@ -1867,7 +1891,7 @@ func TestPublishingABeforeStateNeverSyncsTheRecord(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
@@ -1898,7 +1922,7 @@ func TestConcurrentBlocksPublishTheirOwnRecords(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	var wait sync.WaitGroup
@@ -1953,7 +1977,7 @@ func TestAnApplyKeepsTheResolutionsARemovalMakesBeforeItRegisters(t *testing.T) 
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
@@ -2042,7 +2066,7 @@ func TestAdmitAttemptReadsNoRecordAndListsNoDirectory(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
@@ -2075,7 +2099,7 @@ func TestAdmitAttemptKeepsTheRemovalReserve(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	removal, err := plan.Inverse()
@@ -2155,7 +2179,7 @@ func TestAResolutionRecordRemembersARemovalRecordedIt(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {

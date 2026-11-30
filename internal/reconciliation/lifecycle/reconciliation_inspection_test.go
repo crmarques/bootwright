@@ -79,7 +79,7 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 	}
 	if h := result.History; h == nil || h.Selected != testRevision || h.Current != recreatedID ||
 		len(h.Operations) != 3 || h.Operations[0].ID != applyID || h.Operations[1].ID != destroyID ||
-		h.Operations[2].ID != recreatedID || h.Operations[2].PreviousPublished == nil || *h.Operations[2].PreviousPublished != destroyID {
+		h.Operations[2].ID != recreatedID || h.Operations[2].PreviousPublished != destroyID {
 		t.Fatalf("history = %+v", h)
 	}
 	invocations := result.History.Invocations

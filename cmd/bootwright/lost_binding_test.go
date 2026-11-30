@@ -114,6 +114,7 @@ func failedApplyNaming(t *testing.T, repository *contextfs.Store, binding string
 		if err := tx.PublishEvidence(ctx, published); err != nil {
 			return err
 		}
+		ctx := admitFixtureApply(ctx, t, store, operation, plan)
 		if err := store.Register(ctx, operation, plan); err != nil {
 			return err
 		}

@@ -4,7 +4,7 @@ metadata:
   name: acceptance-playbook
 
 spec:
-  follows: base
+  follows: machines
   playbook: playbooks/does-not-exist.yaml
 
   target:

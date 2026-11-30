@@ -6,6 +6,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 const (
@@ -250,8 +251,10 @@ func inspectionHistory() *lifecycle.StatusResult {
 			{Receipt: operationstore.ApplyInvocation{Sequence: 2, Revision: diffSelectedRevision, EntryPoint: "prepare",
 				Preparation: &reconciliation.PreparationScope{Command: "machine discover", Kind: "inventory", Targets: []string{"node"}, PreparePrerequisites: true},
 				Outcome:     operationstore.InvocationOpen, Started: stamp}, Operations: []string{}},
-		}, Operations: []lifecycle.HistoryOperation{{
-			ID: diffApplyID, Verb: "apply", State: "done", Revision: diffAppliedRevision, PreviousPublished: new(string), Created: stamp, Updated: stamp,
+		}, Selections: contexts.SelectionHistory{Used: 1, Receipts: []contexts.SelectionReceipt{
+			{Sequence: 1, Revision: diffSelectedRevision, Recorded: stamp},
+		}}, Operations: []lifecycle.HistoryOperation{{
+			ID: diffApplyID, Verb: "apply", State: "done", Revision: diffAppliedRevision, Created: stamp, Updated: stamp,
 			Blocks: []lifecycle.HistoryBlock{{ID: "example", State: "done", Attempts: []operationstore.HistoryAttempt{
 				{Number: 1, ApplyInvocation: 1, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
 				{Number: 1, Resolution: 1, DuringRemoval: true, Phase: "observed", Outcome: "unchanged", Effect: "completed", Started: stamp, Updated: stamp},

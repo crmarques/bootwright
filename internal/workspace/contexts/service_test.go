@@ -453,7 +453,7 @@ func (p presenter) PresentDeletion(ctx context.Context, plan contexts.DeletionPl
 
 // reservedPlaybook declares a disabled CustomPlaybook, which admission accepts
 // with one api.deferred warning.
-const reservedPlaybook = "apiVersion: bootwright.io/v1alpha1\nkind: CustomPlaybook\nmetadata: {name: reserved}\nspec:\n  enabled: false\n  gates: base\n  playbook: playbooks/site.yaml\n  target: {machines: [controller]}\n"
+const reservedPlaybook = "apiVersion: bootwright.io/v1alpha1\nkind: CustomPlaybook\nmetadata: {name: reserved}\nspec:\n  enabled: false\n  gates: machines\n  playbook: playbooks/site.yaml\n  target: {machines: [controller]}\n"
 
 func sourceFixture(directory string) desiredstate.Sources {
 	return desiredstate.Sources{Roots: []string{directory}, Files: []desiredstate.SourceFile{

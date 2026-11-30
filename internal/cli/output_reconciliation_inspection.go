@@ -157,9 +157,6 @@ func presentSelections(history *lifecycle.History) desiredSelectionHistory {
 		Selections: []desiredSelection{}, NextCursor: page.Next, Coverage: "selection-receipts"}
 	if page.Used == 0 {
 		result.Coverage = "no-input"
-		if history.Selected != "" {
-			result.Coverage = "before-recording"
-		}
 	}
 	linkedRevisions := make(map[string]bool, len(history.Operations))
 	for _, operation := range history.Operations {
@@ -178,17 +175,11 @@ func presentSelections(history *lifecycle.History) desiredSelectionHistory {
 func displaySelections(text *display, selections desiredSelectionHistory) {
 	text.section("Desired selections")
 	text.lines([]string{fmt.Sprintf("%d of %d receipts used", selections.Used, selections.Limit)})
-	switch selections.Coverage {
-	case "no-input":
+	if selections.Used == 0 {
 		text.lines([]string{"No desired input is selected."})
-	case "before-recording":
-		text.lines([]string{"The current selection predates receipt recording."})
 	}
 	for _, selection := range selections.Selections {
 		text.lines([]string{fmt.Sprintf("#%d  %s → %s  %s", selection.Sequence, displayValue(selection.Previous), selection.Revision, selection.Recorded)})
-		if selection.Sequence == 1 && selection.Previous != "" {
-			text.lines([]string{"  The previous selection predates receipt recording."})
-		}
 		if !selection.HasLinkedOperation {
 			text.lines([]string{"  No linked operation for this revision."})
 		}
@@ -279,7 +270,7 @@ type historyOperation struct {
 	Revision          string         `json:"frozenRevision"`
 	Created           string         `json:"created"`
 	Updated           string         `json:"updated"`
-	PreviousPublished *string        `json:"previousPublished,omitempty"`
+	PreviousPublished string         `json:"previousPublished"`
 	Blocks            []historyBlock `json:"blocks"`
 }
 
@@ -340,9 +331,6 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 		text.section(operation.Verb + " " + operation.ID)
 		text.fields(field{Label: "Frozen revision", Value: operation.Revision}, field{Label: "Recorded state", Value: operation.State},
 			field{Label: "Registered", Value: operation.Created}, field{Label: "Updated", Value: operation.Updated})
-		if operation.PreviousPublished == nil {
-			text.lines([]string{"Previous publication was not recorded."})
-		}
 		for _, block := range operation.Blocks {
 			text.lines([]string{block.ID + " " + block.State})
 			for _, attempt := range block.Attempts {

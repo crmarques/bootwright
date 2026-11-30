@@ -163,7 +163,7 @@ type Operation struct {
 	Contracts            map[string]string             `json:"contracts"`
 	Executable           Executable                    `json:"executable"`
 	Closure              *Closure                      `json:"closure,omitempty"`
-	PreviousPublished    *string                       `json:"previousPublished,omitempty"`
+	PreviousPublished    string                        `json:"previousPublished"`
 	ApplyInvocation      int                           `json:"applyInvocation,omitempty"`
 	Source               string                        `json:"source"`
 	Replaces             string                        `json:"replaces,omitempty"`
@@ -197,7 +197,7 @@ type Attempt struct {
 	Block           string                     `json:"block"`
 	Number          int                        `json:"number"`
 	Resolution      int                        `json:"resolution"`
-	ApplyInvocation int                        `json:"applyInvocation,omitempty"`
+	ApplyInvocation int                        `json:"applyInvocation"`
 	Removal         bool                       `json:"removal,omitempty"`
 	Phase           string                     `json:"phase"`
 	Outcome         reconciliation.Outcome     `json:"outcome"`
@@ -379,11 +379,11 @@ func validateOperation(operation Operation) error {
 }
 
 func validateOperationLinks(operation Operation) error {
-	if p := operation.PreviousPublished; p != nil && *p != "" && (!reconciliation.ValidOperationID(*p) || *p == operation.ID) {
+	if p := operation.PreviousPublished; p != "" && (!reconciliation.ValidOperationID(p) || p == operation.ID) {
 		return recordError("the previous published operation is invalid")
 	}
 	if operation.ApplyInvocation < 0 || operation.ApplyInvocation > MaxApplyInvocations ||
-		(operation.ApplyInvocation != 0 && (operation.Verb != reconciliation.Apply || operation.PreviousPublished == nil)) {
+		(operation.Verb == reconciliation.Apply) != (operation.ApplyInvocation != 0) {
 		return recordError("the apply invocation of the operation is invalid")
 	}
 	if operation.Source != "" && !reconciliation.ValidOperationID(operation.Source) {

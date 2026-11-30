@@ -140,8 +140,12 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 		return 0, err
 	}
 	if expected == nil {
-		if err := s.proveFirstInvocation(ctx); err != nil {
+		index, err := s.Index(ctx)
+		if err != nil {
 			return 0, err
+		}
+		if index.Current != "" {
+			return 0, recordError("a published operation refers to missing invocation history")
 		}
 	}
 	sequence := receipt.Sequence
@@ -219,31 +223,6 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 func invocationLimit(reason string) error {
 	return operationsRetentionFull.Fail(reason,
 		"save any needed history, destroy any owned effects, then purge and recreate the context before applying again")
-}
-
-// A published apply can prove that a missing ledger once existed.
-func (s *Store) proveFirstInvocation(ctx context.Context) error {
-	index, err := s.Index(ctx)
-	if err != nil {
-		return err
-	}
-	for id, traversed := index.Current, 0; id != ""; traversed++ {
-		if traversed >= MaxOperations {
-			return recordError("the published operation history exceeds its bound")
-		}
-		operation, err := s.ReadOperation(ctx, id)
-		if err != nil {
-			return err
-		}
-		if operation.ApplyInvocation != 0 {
-			return recordError("a published apply refers to missing invocation history")
-		}
-		if operation.PreviousPublished == nil {
-			break
-		}
-		id = *operation.PreviousPublished
-	}
-	return nil
 }
 
 func (s *Store) FinishApplyInvocation(ctx context.Context, sequence int, outcome InvocationOutcome) error {

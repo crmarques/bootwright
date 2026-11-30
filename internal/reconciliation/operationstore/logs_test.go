@@ -608,7 +608,7 @@ func TestRegistrationRetainsTheLogsOfTheCurrentOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	area.fail["replace "+indexPath] = errors.New("interrupted")
-	if err := store.Register(ctx, first, plan); err == nil || len(logs.kept) != 0 || len(logs.current) != 0 {
+	if err := registerFixture(store, ctx, first, plan); err == nil || len(logs.kept) != 0 || len(logs.current) != 0 {
 		t.Fatalf("an interrupted registration = %v, retained %v and marked %v", err, logs.kept, logs.current)
 	}
 	delete(area.fail, "replace "+indexPath)
@@ -618,12 +618,12 @@ func TestRegistrationRetainsTheLogsOfTheCurrentOperations(t *testing.T) {
 	}
 	second := first
 	second.ID = "op-" + strings.Repeat("cd", 16)
-	if err := store.Register(ctx, second, plan); err != nil {
+	if err := registerFixture(store, ctx, second, plan); err != nil {
 		t.Fatal(err)
 	}
 	third := first
 	third.ID = "op-" + strings.Repeat("ef", 16)
-	if err := store.Register(ctx, third, plan); err != nil {
+	if err := registerFixture(store, ctx, third, plan); err != nil {
 		t.Fatal(err)
 	}
 	if len(logs.kept) != 2 || !slices.Equal(logs.kept[0], []string{second.ID}) || !slices.Equal(logs.kept[1], []string{second.ID, third.ID}) ||

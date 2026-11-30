@@ -406,7 +406,7 @@ func TestHistoryPagesProjectReceiptCoverage(t *testing.T) {
 		Selections: contexts.SelectionHistory{Used: 2, Next: "next-page",
 			Receipts: []contexts.SelectionReceipt{
 				{Sequence: 2, Previous: "revision-a", Revision: "revision-b", Summary: contexts.SelectionSummary{Compared: true}},
-				{Sequence: 1, Previous: "older-revision", Revision: "revision-a"},
+				{Sequence: 1, Revision: "revision-a"},
 			}},
 	}
 	record.result.lifecycleStatus = &lifecycle.StatusResult{Context: lifecycle.ContextIdentity{Name: "example"}, History: result}
@@ -420,7 +420,7 @@ func TestHistoryPagesProjectReceiptCoverage(t *testing.T) {
 		t.Fatalf("history page: exit %d, diagnostic %s", code, errOut.String())
 	}
 	for _, phrase := range []string{"No linked operation for this revision.", "Network.spec.description replacements: 0",
-		"The previous selection predates receipt recording.", "replacement count unavailable", "--history-cursor next-page"} {
+		"replacement count unavailable", "--history-cursor next-page"} {
 		if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), phrase) {
 			t.Errorf("history omitted %q: %s", phrase, out.String())
 		}

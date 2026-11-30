@@ -103,7 +103,7 @@ func TestMalformedEnvelopeValuesDoNotCascadeAsMissing(t *testing.T) {
 
 func TestNativeProvenanceDoesNotRepeatLongKeys(t *testing.T) {
 	var document strings.Builder
-	document.WriteString(environmentYAML + "---\napiVersion: bootwright.io/v1alpha1\nkind: CustomPlaybook\nmetadata:\n  name: reserved\nspec:\n  enabled: false\n  gates: fabric\n  playbook: playbooks/check.yaml\n  target:\n    hostGroups: [synthetic]\n  extraVars:\n    ? ")
+	document.WriteString(environmentYAML + "---\napiVersion: bootwright.io/v1alpha1\nkind: CustomPlaybook\nmetadata:\n  name: reserved\nspec:\n  enabled: false\n  gates: machines\n  playbook: playbooks/check.yaml\n  target:\n    hostGroups: [synthetic]\n  extraVars:\n    ? ")
 	key := strings.Repeat("synthetic-native-key-", 3000)
 	document.WriteString(key + "\n    :\n")
 	for i := 0; i < 4000; i++ {

@@ -132,8 +132,7 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 	if err != nil {
 		return err
 	}
-	previous := retainedIndex.Current
-	operation.PreviousPublished = &previous
+	operation.PreviousPublished = retainedIndex.Current
 	operation.ApplyInvocation = applyInvocationFrom(ctx)
 
 	if err := validateRegistration(operation); err != nil {
@@ -197,7 +196,7 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 	}
 	s.remember(indexPath, slices.Clone(index))
 	if retention, retains := s.logs.(LogRetention); retains {
-		retention.Retain(ctx, slices.DeleteFunc([]string{previous, operation.ID}, func(id string) bool { return id == "" }))
+		retention.Retain(ctx, slices.DeleteFunc([]string{operation.PreviousPublished, operation.ID}, func(id string) bool { return id == "" }))
 		retention.MarkCurrent(ctx, operation.ID)
 	}
 	return nil

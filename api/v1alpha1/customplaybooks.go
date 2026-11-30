@@ -11,8 +11,8 @@ func playbookSourceSchema() *Shape {
 
 func customPlaybookSchema() *Shape {
 	s := record(
-		field("gates", enumeration("fabric", "machines", "deps", "base", "addOns")),
-		field("follows", enumeration("fabric", "machines", "deps", "base", "addOns")),
+		field("gates", enumeration("machines", "addOns")),
+		field("follows", enumeration("machines", "addOns")),
 		field("source", playbookSourceSchema()), required("playbook", lexical(LexicalRelativePath)), field("rolesPath", lexical(LexicalRelativePath)), field("collectionsPath", lexical(LexicalRelativePath)),
 		field("tags", set(lexical(LexicalToken))), field("skipTags", set(lexical(LexicalToken))),
 		required("target", record(field("clusters", array(clusters(ContainerClusterCategory, StorageClusterCategory))), field("machines", array(ref(Machine))), field("hostGroups", array(lexical(LexicalToken))))),

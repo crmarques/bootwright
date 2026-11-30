@@ -21,7 +21,7 @@ func TestActualCompilerEffectiveYAMLAndJSONRoundTrips(t *testing.T) {
 kind: CustomPlaybook
 metadata: {name: roundtrip}
 spec:
- follows: base
+ follows: machines
  playbook: playbooks/example.yaml
  target: {machines: [controller]}
  enabled: false
