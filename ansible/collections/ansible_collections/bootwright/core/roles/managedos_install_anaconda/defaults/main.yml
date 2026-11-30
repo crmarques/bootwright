@@ -20,9 +20,10 @@ managedos_install_anaconda_media: /var/lib/bootwright/media
 managedos_install_anaconda_reachable_seconds: 60
 managedos_install_anaconda_guest_seconds: 120
 # The executables this block needs, proved by path. The controller stage
-# installs the packages that provide them.
+# installs the packages that provide them, including Lorax's util-linux dependency.
 managedos_install_anaconda_tooling:
   - /usr/bin/mkksiso
+  - /usr/bin/unshare
   - /usr/bin/xorriso
 managedos_install_anaconda_boot_media: >-
   {{ managedos_install_anaconda_media }}/{{ bootwright_os_install_request.bootMedia.name }}

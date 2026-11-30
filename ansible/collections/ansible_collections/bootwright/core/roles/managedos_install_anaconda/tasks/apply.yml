@@ -254,9 +254,18 @@
           when: not (managedos_install_anaconda_delivers_private | bool)
           register: managedos_install_anaconda_image_directory
 
+        # Lorax mounts a temporary loop-backed EFI filesystem. Keep that
+        # mount out of the controller and sibling attempts, even on failure.
         - name: Build this machine's own installer image
           ansible.builtin.command:
+            expand_argument_vars: false
+
             argv:
+              - /usr/bin/unshare
+              - --mount
+              - --propagation
+              - private
+              - --
               - /usr/bin/mkksiso
               - --ks
               - '{{ managedos_install_anaconda_work }}/ks.cfg'

@@ -119,7 +119,7 @@ def test_a_private_installation_publishes_its_image_only_beneath_the_token():
     assert expand("{{ managedos_install_anaconda_image_url }}", private=False) == PUBLIC["url"]
     created = tasks[index_of(tasks, named("Create the published image directory"), "create the public directory")]
     assert not holds(created["when"]) and holds(created["when"], private=False)
-    built = index_of(tasks, lambda task: argv(task)[:1] == ["/usr/bin/mkksiso"], "build the image")
+    built = index_of(tasks, named("Build this machine's own installer image"), "build the image")
     readable = index_of(tasks, named("Keep the built installer image readable only by the serving process"), "mode")
     assert built < readable < index_of(tasks, renamed, "publish the image by rename")
     served = tasks[readable]
@@ -158,7 +158,7 @@ def test_an_installer_image_is_readable_before_publication_under_a_restrictive_u
                  "managedos_install_anaconda_work": str(work)}
 
     tasks = flattened("apply.yml")
-    built = index_of(tasks, lambda task: argv(task)[:1] == ["/usr/bin/mkksiso"], "build the image")
+    built = index_of(tasks, named("Build this machine's own installer image"), "build the image")
     published = index_of(tasks, renamed, "publish the image by rename")
     for task in tasks[built + 1:published]:
         if FILE not in task or not holds(task.get("when", []), **variables):

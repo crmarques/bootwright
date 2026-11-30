@@ -107,6 +107,7 @@ class Host:
         })
         self.emitted = []
         self.built = None
+        self.build_failure = False
         self.reads = {}
         self.after = {}
         self.environment = {}
@@ -202,10 +203,14 @@ class Host:
         argv = [str(argument) for argument in arguments["argv"]]
         if argv[0] == "/usr/bin/mv":
             os.rename(self.inside(argv[-2]), self.inside(argv[-1]))
-        elif argv[0] == "/usr/bin/mkksiso":
+        elif argv[0] == "/usr/bin/unshare":
             self.built = argv
             output = self.inside(argv[-1])
             assert not output.exists(), "%s already exists" % output
+            if self.build_failure:
+                output.write_bytes(b"unfinished")
+                (self.scratch / "known_hosts").write_text("synthetic pin")
+                return {"failed": True, "changed": True, "rc": 1, "msg": "Lorax did not build the image"}
             output.write_bytes(b"built")
         else:
             assert argv[0] == "/usr/bin/chcon", argv
@@ -241,10 +246,26 @@ def test_the_installer_image_boots_with_the_frozen_installer_arguments(tmp_path,
     host = Host(tmp_path, monkeypatch)
     host.run("apply.yml", through=BUILD)
     assert host.built == [
+        "/usr/bin/unshare", "--mount", "--propagation", "private", "--",
         "/usr/bin/mkksiso", "--ks", str(host.work / "ks.cfg"),
         "--cmdline", "ifname=enp1s0:52:54:00:00:00:01 ifname=enp2s0:52:54:00:00:00:02",
         "--rm-args", "rd.live.check", str(tmp_path / "media" / BOOT["name"]), str(host.work / "install.iso"),
     ]
+
+
+def test_a_native_image_failure_cleans_connection_scratch_and_never_publishes(tmp_path, monkeypatch):
+    host = Host(tmp_path, monkeypatch)
+    host.build_failure = True
+    with pytest.raises(role_tasks.TaskFailed, match="Lorax did not build the image"):
+        host.run("apply.yml", through=BUILD)
+    assert not host.scratch.exists()
+    assert not host.image.exists()
+    assert (host.work / "install.iso").read_bytes() == b"unfinished"
+    assert not any(message.get("phase") == "completed" for message in host.emitted)
+
+    host.build_failure = False
+    host.run("apply.yml", through=BUILD)
+    assert (host.work / "install.iso").read_bytes() == b"built"
 
 
 def test_an_install_never_changes_the_shared_tree(tmp_path, monkeypatch):

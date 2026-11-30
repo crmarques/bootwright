@@ -2920,7 +2920,11 @@ published and before the machine is read, given media or booted; the
 dispatcher refuses an unknown arm again at each entry point. The
 adapter renders the frozen Kickstart, invokes `mkksiso` and the archive tooling
 with exact argument vectors, the installer arguments reaching `mkksiso` as one
-`--cmdline` argument, and returns bounded structured evidence. The fleet
+`--cmdline` argument, and returns bounded structured evidence. The installer image build
+runs in its own mount namespace with private propagation. Lorax rebuilds the
+embedded EFI boot image there, so its temporary mounts do not propagate to
+other builds or to the controller runner's scratch sweep. A failed build
+publishes no image. The fleet
 key's public half reaches it as a value, substituted between the double
 quotes of the `sshkey` directive after the renderer's guard; one that holds a
 control character, a Unicode line or paragraph separator, a double quote or a

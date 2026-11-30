@@ -87,7 +87,6 @@ EXECUTABLES = frozenset({
     "/usr/bin/dnf",
     "/usr/bin/find",
     "/usr/bin/getent",
-    "/usr/bin/mkksiso",
     "/usr/bin/mv",
     "/usr/bin/openssl",
     "/usr/bin/podman",
@@ -97,6 +96,7 @@ EXECUTABLES = frozenset({
     "/usr/bin/sync",
     "/usr/bin/systemctl",
     "/usr/bin/timeout",
+    "/usr/bin/unshare",
     "/usr/bin/virsh",
     "/usr/bin/xorriso",
     "{{ containercluster_media_agent_installer }}",
@@ -112,6 +112,9 @@ WRAPPED = frozenset({
 
 # The timeout options that take their value as a separate argument.
 TIMEOUT_VALUES = ("-k", "-s", "--kill-after", "--signal")
+
+# unshare may only contain Lorax in a private mount namespace.
+UNSHARE = ("/usr/bin/unshare", "--mount", "--propagation", "private", "--", "/usr/bin/mkksiso")
 
 # A debugger or verbose trace that serves or prints what it should not.
 DEBUG = re.compile(r"(?<![\w-])--debug\b")
@@ -428,6 +431,12 @@ def executable_problems(where, tasks, started, wrappers):
             if inner not in WRAPPED:
                 problems.append("%s: %r has timeout start %s, which the allowlist does not name"
                                 % (where, task.get("name"), inner))
+        if argv[0] == UNSHARE[0]:
+            args = arguments(task)
+            if (tuple(argv[:len(UNSHARE)]) != UNSHARE or not isinstance(args.get("argv"), list)
+                    or args.get("expand_argument_vars") is not False):
+                problems.append("%s: %r must have unshare start fixed Lorax argv in a private mount namespace"
+                                % (where, task.get("name")))
     return problems
 
 
@@ -944,10 +953,17 @@ def command(*argv, **keywords):
     return task
 
 
+def mount_command(*argv, expand=False):
+    task = command(*argv)
+    task["ansible.builtin.command"]["expand_argument_vars"] = expand
+    return task
+
+
 def test_allowlisted_executables_pass_the_executable_rule():
     tasks = [command("/usr/bin/virsh", "version"),
              command(TIMEOUT, "--kill-after=5s", "60s", "{{ containercluster_media_agent_installer }}", "agent"),
-             command(TIMEOUT, "-k", "5s", "60s", "{{ containercluster_media_agent_installer }}", "agent")]
+             command(TIMEOUT, "-k", "5s", "60s", "{{ containercluster_media_agent_installer }}", "agent"),
+             mount_command(*UNSHARE, "--ks", "ks.cfg")]
     assert not executable_problems("sound", tasks, set(), set())
 
 
@@ -965,6 +981,17 @@ def test_allowlisted_executables_pass_the_executable_rule():
 def test_the_executable_rule_rejects(task, reason):
     problems = executable_problems("synthetic", [task], set(), set())
     assert any(reason in problem for problem in problems), problems
+
+
+@pytest.mark.parametrize("task", [
+    mount_command(*UNSHARE[:-1], "/usr/bin/sh"),
+    mount_command(UNSHARE[0], "--mount", "--propagation", "shared", "--", UNSHARE[-1]),
+    mount_command(*UNSHARE, expand=True),
+])
+def test_the_executable_rule_refuses_unshare_without_fixed_mount_isolation(task):
+    problems = executable_problems("synthetic", [task], set(), set())
+    assert any("must have unshare start fixed Lorax argv in a private mount namespace" in problem
+               for problem in problems), problems
 
 
 UNIT = "[Unit]\nDescription=example\n\n[Container]\nImage=example\nEntrypoint=/usr/sbin/example\nExec=-f /e.conf\n"

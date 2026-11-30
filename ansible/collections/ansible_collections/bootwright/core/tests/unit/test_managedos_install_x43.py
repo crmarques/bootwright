@@ -91,10 +91,6 @@ def index_of(tasks, predicate, description):
     return found[0]
 
 
-def argv0(task, executable):
-    return ((task.get(COMMAND) or {}).get("argv") or [None])[0] == executable
-
-
 def variables(**extra):
     values = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     values.update({
@@ -136,7 +132,7 @@ def test_an_apply_proves_its_boot_images_size_and_digest_before_first_use():
     named = [index for index, task in enumerate(tasks)
              if PROTOCOL in task and str(task[PROTOCOL].get("reason", "")).startswith("media-changed-")]
     assert [tasks[index][PROTOCOL]["reason"] for index in named] == ["media-changed-boot"]
-    first_use = index_of(tasks, lambda task: argv0(task, "/usr/bin/mkksiso"), "build the image")
+    first_use = index_of(tasks, lambda task: task.get("name") == "Build this machine's own installer image", "build the image")
     assert read < min(named) and max(named) + 1 < first_use
     for index in named:
         assert tasks[index].get("no_log") is True
