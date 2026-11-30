@@ -6,8 +6,9 @@ specification audit is `001-spec`, the add-ons audit is `002-addons`, the
 code audit is `003-code`, the specification and user API audit is
 `004-spec-api`, the code quality audit is `005-code-quality`, the
 lifecycle flows audit is `006-lifecycle-flows`, the Ceph lifecycle audit is
-`007-ceph-lifecycle`, and the specification quality audit is
-`008-spec-quality`.
+`007-ceph-lifecycle`, the specification quality audit is
+`008-spec-quality`, and the lifecycle soundness audit is
+`009-lifecycle-soundness`.
 
 ## Directory format
 
@@ -80,3 +81,4 @@ or effects.
 - [Lifecycle flows audit 006](006-lifecycle-flows/README.md)
 - [Ceph apply and destroy audit 007](007-ceph-lifecycle/README.md)
 - [Specification quality audit 008](008-spec-quality/README.md)
+- [Lifecycle soundness audit 009](009-lifecycle-soundness/README.md)
