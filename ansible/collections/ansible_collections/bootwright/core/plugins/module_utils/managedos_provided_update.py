@@ -1,4 +1,13 @@
-"""Reconcile one owner's release-bounded update on a provided RHEL host."""
+"""Reconcile one owner's release-bounded update on a provided RHEL host.
+
+Under toLatest the release is a major. The host may run any minor of it; the
+update moves it to the newest redhat-release of the major its sack offers, a
+target the receipt records before the transaction, and a later proof accepts a
+VERSION_ID of the major not below it. A Subscription Manager pin then means no
+sticky release: it is cleared and proved unset. Without the pin a held release,
+a releasever variable other than the major or a hosted-DVD release policy left
+on the host refuses before any change, and none of them is ever modified.
+"""
 
 from __future__ import annotations
 
@@ -34,7 +43,9 @@ sys.exit(ReleaseCommand().main([sys.argv[1]]))
 """
 COMMENT = "bootwright-provided-update:"
 STATES = ("absent", "pending", "upgraded", "complete")
-POLICIES = ("withinRelease", "toRelease")
+POLICIES = ("withinRelease", "toRelease", "toLatest")
+RELEASEVER = "/etc/dnf/vars/releasever"
+UNSET = "unset"
 IDENTITY = ("redhat-release", "redhat-release-eula")
 REFUSALS = (
     "update-release-mismatch", "update-release-unavailable", "update-release-drift", "update-no-repository",
@@ -60,16 +71,29 @@ def earlier_minor(found, release):
     return have[0] == want[0] and have[1] < want[1]
 
 
-def prove_release(release, path=shared.OS_RELEASE, earlier=False):
-    """Require RHEL at the release, or before a move to it an earlier minor of its major; return VERSION_ID."""
+def read_os_release(path):
+    """(ID, VERSION_ID) of os-release(5), unquoted."""
     with open(path, "rb") as stream:
         data = stream.read(shared.MAX_OS_RELEASE + 1)
     if len(data) > shared.MAX_OS_RELEASE:
         raise shared.Refused("update-release-mismatch", detail="unknown")
     values = dict(line.split("=", 1) for line in data.decode("utf-8", "replace").splitlines()
                   if line.startswith(("ID=", "VERSION_ID=")))
-    found = values.get("VERSION_ID", "").strip().strip("\"'")
-    if values.get("ID", "").strip().strip("\"'") != "rhel" or found != release and not (earlier and earlier_minor(found, release)):
+    return values.get("ID", "").strip().strip("\"'"), values.get("VERSION_ID", "").strip().strip("\"'")
+
+
+def prove_release(release, path=shared.OS_RELEASE, earlier=False):
+    """Require RHEL at the release, or before a move to it an earlier minor of its major; return VERSION_ID."""
+    identity, found = read_os_release(path)
+    if identity != "rhel" or found != release and not (earlier and earlier_minor(found, release)):
+        raise shared.Refused("update-release-mismatch", detail=shared.token(found))
+    return found
+
+
+def prove_major(major, target=None, path=shared.OS_RELEASE):
+    """Require RHEL at a minor of the major, with a target not below it; return VERSION_ID."""
+    identity, found = read_os_release(path)
+    if identity != "rhel" or not (shared.reaches(found, major, target) if target is not None else shared.of_major(found, major)):
         raise shared.Refused("update-release-mismatch", detail=shared.token(found))
     return found
 
@@ -114,6 +138,17 @@ def prove_pin(release):
         raise shared.Refused("update-pin-unproved", "read-back")
 
 
+def run_release(option):
+    try:
+        code = rhsm.bounded_run(release_command(option), rhsm.RELEASE_CEILING)
+    except (rhsm.Refused, OSError):
+        raise shared.Refused("update-pin-unproved", "tooling") from None
+    if code is None:
+        raise shared.Refused("update-pin-unproved", "timeout")
+    if code != 0:
+        raise shared.Refused("update-pin-unproved", "set")
+
+
 def converge_pin(release, before_set, unfinished=False):
     """Repeat an interrupted setter to finish its local repo/cache updates as well."""
     if release not in rhsm.offered(read_rhsm_release("--list")):
@@ -121,15 +156,65 @@ def converge_pin(release, before_set, unfinished=False):
     if read_pin() == release and not unfinished:
         return
     before_set()
-    try:
-        code = rhsm.bounded_run(release_command("--set=" + release), rhsm.RELEASE_CEILING)
-    except (rhsm.Refused, OSError):
-        raise shared.Refused("update-pin-unproved", "tooling") from None
-    if code is None:
-        raise shared.Refused("update-pin-unproved", "timeout")
-    if code != 0:
-        raise shared.Refused("update-pin-unproved", "set")
+    run_release("--set=" + release)
     prove_pin(release)
+
+
+def prove_unset():
+    if read_pin():
+        raise shared.Refused("update-pin-unproved", "read-back")
+
+
+def converge_unset(before_unset, unfinished=False):
+    """Clear the sticky release; repeat an interrupted clearing to finish its local repo/cache updates as well."""
+    if not read_pin() and not unfinished:
+        return
+    before_unset()
+    run_release("--unset")
+    prove_unset()
+
+
+def read_lock():
+    """The sticky release the host holds, or '' when it is unregistered or has no Subscription Manager to hold one."""
+    if not (os.path.exists(rhsm.CONSUMER_CERT) and os.path.exists(rhsm.SUBSCRIPTION_MANAGER)):
+        return ""
+    return read_pin()
+
+
+def prove_releasever(major, path=RELEASEVER):
+    """A DNF releasever variable other than the major bounds the packages to a minor; it is never changed."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return
+    except OSError:
+        raise shared.Refused("update-pin-unproved", "releasever") from None
+    try:
+        data = shared.read_bounded(descriptor, 64) if stat.S_ISREG(os.fstat(descriptor).st_mode) else None
+    except OSError:
+        data = None
+    finally:
+        os.close(descriptor)
+    if data is None or data.strip().decode("ascii", "replace") != major:
+        raise shared.Refused("update-pin-unproved", "releasever")
+
+
+def releasever_paths(dnf):
+    """Every releasever variable file DNF reads: /etc/dnf/vars and each configured variable directory."""
+    with dnf.Base() as base:
+        base.conf.read()
+        directories = list(base.conf.varsdir)
+    return sorted({RELEASEVER, *(os.path.join(directory, "releasever") for directory in directories)})
+
+
+def prove_no_release_policy(dnf):
+    """A hosted-DVD release policy left on the host bounds the packages to one minor; it is never removed."""
+    names = (release_index.PLUGIN, release_index.plugin.LIST)
+    with dnf.Base() as base:
+        base.conf.read()
+        directories = {dnf.const.PLUGINPATH, *base.conf.pluginpath}
+    if any(os.path.lexists(os.path.join(directory, name)) for directory in directories for name in names):
+        raise shared.Refused("update-package-policy", "present")
 
 
 def sync_parent(path, parent):
@@ -181,21 +266,33 @@ def directory(root, apply):
         yield descriptor
 
 
-def valid_pin_record(value):
+def valid_pin_record(value, major=None):
     if "pin" not in value:
         return "index" not in value
     pin = value["pin"]
     if pin == "setting":
         return value["state"] == "pending" and "index" not in value
+    if major is not None:
+        return pin == UNSET and "index" not in value
     return (isinstance(pin, str) and len(pin) <= 64 and bool(shared.RELEASE.fullmatch(pin))
             and ("index" not in value or isinstance(value["index"], str) and bool(shared.DIGEST.fullmatch(value["index"]))))
 
 
-def valid_receipt(value, digest):
-    return (isinstance(value, dict) and set(value) - {"pin", "index"} == {"request", "boot", "fips", "state", "packages", "transaction"}
+def valid_target(value, major):
+    """Under toLatest a record names the release its transaction moves to, from the transaction on; otherwise none."""
+    if major is None:
+        return "target" not in value
+    if "target" not in value:
+        return value["state"] == "pending"
+    return isinstance(value["target"], str) and len(value["target"]) <= 64 and shared.of_major(value["target"], major)
+
+
+def valid_receipt(value, digest, major=None):
+    """A receipt of this request; major is the declared major of a toLatest request, whose receipt may carry a target."""
+    return (isinstance(value, dict) and set(value) - {"pin", "index", "target"} == {"request", "boot", "fips", "state", "packages", "transaction"}
             and value["request"] == digest and isinstance(value["boot"], str) and bool(BOOT.fullmatch(value["boot"]))
             and value["fips"] in ("0", "1") and value["state"] in STATES[1:]
-            and valid_pin_record(value)
+            and valid_pin_record(value, major) and valid_target(value, major)
             and all(type(value[key]) is int and 0 <= value[key] <= 2147483647  # pylint: disable=unidiomatic-typecheck
                     for key in ("packages", "transaction"))
             and bool(value["packages"]) == bool(value["transaction"])
@@ -206,10 +303,11 @@ def valid_receipt(value, digest):
 class Receipt:
     """A root-only receipt belonging to one original apply, beneath an opened directory."""
 
-    def __init__(self, descriptor, owner, digest):
+    def __init__(self, descriptor, owner, digest, major=None):
         self.descriptor = descriptor
         self.name = owner + ".json"
         self.digest = digest
+        self.major = major
 
     def read(self):
         if self.descriptor is None:
@@ -230,7 +328,7 @@ class Receipt:
             raise shared.Refused("update-foreign") from None
         finally:
             os.close(descriptor)
-        if not valid_receipt(value, self.digest):
+        if not valid_receipt(value, self.digest, self.major):
             raise shared.Refused("update-foreign")
         return value
 
@@ -279,10 +377,11 @@ def release_swap(package, version):
     raise shared.Refused("update-release-drift", detail=shared.token(version) + "@" + repository)
 
 
-def check_release_transaction(transaction, release, installed):
+def check_release_transaction(transaction, release, installed, latest=False):
     """Reject an identity change other than one to the release, and a visible later RHEL content tag.
 
-    A host on an earlier minor moves only when the transaction installs the release's own identity.
+    A host on an earlier minor moves only when the transaction installs the release's own identity;
+    under toLatest the release is the target, and a transaction that does not reach it is no resolution.
     """
     installing = list(transaction.install_set)
     target = tuple(int(part) for part in release.split("."))
@@ -297,6 +396,8 @@ def check_release_transaction(transaction, release, installed):
         if package.name in IDENTITY and package.name not in replacements:
             release_swap(package, "removed")
     if installed != release and "redhat-release" not in replacements:
+        if latest:
+            raise shared.Refused("update-failed", "resolution")
         raise shared.Refused("update-release-unavailable", detail=shared.token(installed))
     return installing
 
@@ -375,10 +476,26 @@ def check_sources(packages, selected):
             raise shared.Refused("update-repository-drift", detail=repository_token(source))
 
 
-def upgrade(owner, release, installed, dnf, repositories=(), pin=False, tree=None):
+class Latest:
+    """A toLatest transaction's target: the recorded one on a resume, else the newest release of the major the sack holds."""
+
+    def __init__(self, major, recorded, keep):
+        self.major = major
+        self.target = recorded
+        self.keep = keep
+
+    def settle(self, base, installed):
+        if self.target is None:
+            self.target = shared.newest_release(base, self.major, installed)
+        return self.target
+
+
+def upgrade(owner, release, installed, dnf, repositories=(), pin=False, tree=None, latest=None):
     """Commit the inspected solver result once; do not let a second solve select different RPMs.
 
     A package-tree pin is (PackageTree, list digest): the solve runs under the published plugin it proves loaded.
+    Under toLatest the release is the major: the target is settled from the filled sack, as the transaction's
+    release, and kept in the receipt before the transaction.
     """
     from dnf.callback import TransactionProgress  # pylint: disable=import-outside-toplevel
 
@@ -394,6 +511,8 @@ def upgrade(owner, release, installed, dnf, repositories=(), pin=False, tree=Non
         configure(base, owner, repositories, policy)
         selected = set(repositories) | set(release_index.TREE_IDS if policy else ()) if repositories else None
         load_sack(base, dnf, policy)
+        if latest:
+            release = latest.settle(base, installed)
         if policy:
             policy.prove_loaded(base, digest)
             base.conf.best = True
@@ -402,7 +521,7 @@ def upgrade(owner, release, installed, dnf, repositories=(), pin=False, tree=Non
             base.resolve()
         except dnf.exceptions.Error:
             raise shared.Refused("update-failed", "resolution") from None
-        packages = check_release_transaction(base.transaction, release, installed)
+        packages = check_release_transaction(base.transaction, release, installed, latest is not None)
         check_sources(packages, selected)
         if not packages:
             return False
@@ -412,10 +531,14 @@ def upgrade(owner, release, installed, dnf, repositories=(), pin=False, tree=Non
             raise shared.Refused("update-unavailable", "download") from None
         check_signatures(base, packages)
         prove_release(installed)
-        if pin:
+        if pin and latest:
+            prove_unset()
+        elif pin:
             prove_pin(release)
         if policy:
             policy.prove(dnf, digest)
+        if latest:
+            latest.keep(release)
         progress = Progress()
         base.do_transaction(progress)
         if progress.failed:
@@ -423,13 +546,18 @@ def upgrade(owner, release, installed, dnf, repositories=(), pin=False, tree=Non
     return True
 
 
-def result(record, changed=False, pin=""):
+def result(record, changed=False, pin="", found=None):
+    """The answer; under toLatest found is the realized VERSION_ID, and a record past its pending state names its target."""
     answer = {"changed": changed, "state": record["state"] if record else "absent",
               "packages": record["packages"] if record else 0,
               "transaction": record["transaction"] if record else 0,
               "rebooted": bool(record and record["state"] == "complete" and record["transaction"])}
     if pin:
         answer["pinnedRelease"] = pin
+    if found is not None:
+        answer["release"] = found
+        if record and record["state"] != "pending":
+            answer["target"] = record["target"]
     return answer
 
 
@@ -442,6 +570,7 @@ class Update:
         self.owner = owner
         self.release = release
         self.policy = policy
+        self.latest = policy == "toLatest"
         self.repositories = repositories
         self.pin = pin
         self.tree = tree
@@ -449,11 +578,27 @@ class Update:
         self.hawkey = hawkey or load_hawkey
 
     def starting_release(self):
-        """Before its transaction a move to the release also admits an earlier minor."""
+        """Before its transaction a move to the release also admits an earlier minor; toLatest admits any minor of the major."""
+        if self.latest:
+            return prove_major(self.release)
         return prove_release(self.release, earlier=self.policy == "toRelease")
 
+    def proved_release(self, record):
+        """After the transaction the release, or under toLatest a minor of the major not below the record's target."""
+        if self.latest:
+            return prove_major(self.release, record["target"])
+        return prove_release(self.release)
+
+    def admit_latest(self):
+        """Before any change, refuse what bounds the packages to a minor: a DVD policy, a releasever file or a release lock."""
+        prove_no_release_policy(self.dnf())
+        for path in releasever_paths(self.dnf()):
+            prove_releasever(self.release, path)
+        if not self.pin and read_lock() not in ("", self.release):
+            raise shared.Refused("update-pin-unproved", "locked")
+
     def finish(self, record, changed):
-        prove_release(self.release)
+        found = self.proved_release(record)
         pin = self.prove_recorded_pin(record)
         if fips_mode() != record["fips"]:
             raise shared.Refused("update-reboot", "fips")
@@ -461,9 +606,11 @@ class Update:
         if record["state"] == "upgraded" and boot_id() != record["boot"]:
             record = dict(record, state="complete")
             self.receipt.write(record)
-        return result(record, changed, pin)
+        return result(record, changed, pin, found if self.latest else None)
 
     def prove_recorded_pin(self, record):
+        if self.latest:
+            return self.prove_recorded_unset(record)
         want = self.release if self.pin or self.tree else ""
         if record.get("pin", "") != want or ("index" in record) != bool(self.tree):
             raise shared.Refused("update-pin-unproved", "receipt")
@@ -473,9 +620,20 @@ class Update:
             prove_pin(want)
         return want
 
+    def prove_recorded_unset(self, record):
+        """Under toLatest a pin is the cleared release lock, which is proved and never published as a release."""
+        if record.get("pin", "") != (UNSET if self.pin else "") or "index" in record:
+            raise shared.Refused("update-pin-unproved", "receipt")
+        if self.pin:
+            prove_unset()
+        return ""
+
     def prepare_pin(self, record):
         if self.tree:
             record = dict(record, pin=self.release, index=self.tree.prepare(self.dnf(), self.hawkey()))
+        elif self.pin and self.latest:
+            converge_unset(lambda: self.receipt.write(dict(record, pin="setting")), unfinished=record.get("pin") == "setting")
+            record = dict(record, pin=UNSET)
         elif self.pin:
             converge_pin(self.release, lambda: self.receipt.write(dict(record, pin="setting")),
                          unfinished=record.get("pin") == "setting")
@@ -487,7 +645,7 @@ class Update:
 
     def observed_pin(self, record):
         """A pending receipt reports a pin only while the host still proves it; apply repeats an unproved one."""
-        if record.get("pin") != self.release:
+        if self.latest or record.get("pin") != self.release:
             return ""
         if self.tree:
             try:
@@ -497,10 +655,21 @@ class Update:
             return self.release
         return self.release if self.pin and read_pin() == self.release else ""
 
+    def transact(self, record, installed, dnf):
+        """Run the transaction once; (the record, with a toLatest target, whether packages changed)."""
+        tree = ((self.tree, record["index"]),) if self.tree else ()
+        if not self.latest:
+            return record, upgrade(self.owner, self.release, installed, dnf, self.repositories, self.pin, *tree)
+        goal = Latest(self.release, record.get("target"), lambda target: self.receipt.write(dict(record, target=target)))
+        ran = upgrade(self.owner, self.release, installed, dnf, self.repositories, self.pin, latest=goal)
+        return dict(record, target=goal.target), ran
+
     def apply(self, record):
         if record is not None and record["state"] != "pending":
             return self.finish(record, record["state"] == "upgraded")
         installed = self.starting_release()
+        if self.latest:
+            self.admit_latest()
         if record is None:
             record = {"request": self.receipt.digest, "state": "pending", "boot": boot_id(),
                       "fips": fips_mode(), "transaction": 0, "packages": 0}
@@ -513,11 +682,13 @@ class Update:
             record = self.prepare_pin(record)
             record = dict(record, boot=boot_id())
             self.receipt.write(record)
-            tree = ((self.tree, record["index"]),) if self.tree else ()
-            if upgrade(self.owner, self.release, installed, dnf, self.repositories, self.pin, *tree):
+            record, ran = self.transact(record, installed, dnf)
+            if ran:
                 transaction, packages = history(self.owner, dnf)
                 if not transaction:
                     raise shared.Refused("update-failed", "history")
+        if self.latest and "target" not in record:
+            raise shared.Refused("update-failed", "history")
         self.prove_recorded_pin(record)
         record = dict(record, state="upgraded" if transaction else "complete", transaction=transaction, packages=packages)
         self.receipt.write(record)
@@ -529,16 +700,16 @@ class Update:
 
     def observe(self, record):
         if record is None:
-            return result(None)
+            return result(None, found=prove_major(self.release) if self.latest else None)
         if record["state"] == "pending":
-            self.starting_release()
+            found = self.starting_release()
             pin = self.observed_pin(record)
         else:
-            prove_release(self.release)
+            found = self.proved_release(record)
             pin = self.prove_recorded_pin(record)
         if record["state"] == "complete" and (fips_mode() != record["fips"] or record["transaction"] and boot_id() == record["boot"]):
             raise shared.Refused("update-reboot", "boot-proof")
-        return result(record, pin=pin)
+        return result(record, pin=pin, found=found if self.latest else None)
 
 
 def load_hawkey():
@@ -584,7 +755,8 @@ def tree_certificate(root, descriptor, owner, bundle):
 def valid_request(operation, owner, digest, release, policy, repositories):
     return (operation in ("apply", "complete", "observe") and policy in POLICIES
             and all(isinstance(value, str) and shared.DIGEST.fullmatch(value) for value in (owner, digest))
-            and isinstance(release, str) and len(release) <= 64 and shared.RELEASE.fullmatch(release)
+            and isinstance(release, str) and len(release) <= 64
+            and (shared.MAJOR if policy == "toLatest" else shared.RELEASE).fullmatch(release)
             and isinstance(repositories, (list, tuple))
             and all(isinstance(repo, str) and shared.REPOSITORY.fullmatch(repo) for repo in repositories)
             and len(set(repositories)) == len(repositories) and os.geteuid() == 0)
@@ -593,13 +765,16 @@ def valid_request(operation, owner, digest, release, policy, repositories):
 def execute(operation, owner, digest, release, policy, repositories=(), pin=None, root=ROOT, tree_ca=None):
     if not valid_request(operation, owner, digest, release, policy, repositories):
         raise shared.Refused("update-failed", "authority")
+    if policy == "toLatest" and pin not in (None, {"subscriptionManager": {}}):
+        raise shared.Refused("update-failed", "authority")
     tree = tree_pin(pin, release, None)
     if tree is None and tree_ca is not None or tree is not None and (tree_ca is None) == (operation == "apply"):
         raise shared.Refused("update-failed", "authority")
     with directory(root, operation != "observe") as descriptor:
-        receipt = Receipt(descriptor, owner, digest)
+        receipt = Receipt(descriptor, owner, digest, release if policy == "toLatest" else None)
         current = receipt.read()
-        if current is not None and "pin" in current and (pin is None or current["pin"] not in (release, "setting")):
+        held = UNSET if policy == "toLatest" else release
+        if current is not None and "pin" in current and (pin is None or current["pin"] not in (held, "setting")):
             raise shared.Refused("update-pin-unproved", "receipt")
         with tree_certificate(root, descriptor, owner, tree_ca) as certificate:
             if tree:

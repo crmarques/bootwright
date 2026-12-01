@@ -51,15 +51,23 @@ func planText(request Request) (string, []string) {
 	machineName, release := request.Identity.Object, request.Release
 	description := "update " + machineName + " within RHEL " + release
 	impacts := []string{"update packages and reboot if changed on " + machineName}
-	if request.Policy == PolicyToRelease {
+	switch request.Policy {
+	case PolicyToRelease:
 		description = "update " + machineName + " to RHEL " + release
 		impacts = []string{"update packages to RHEL " + release + " and reboot if changed on " + machineName}
+	case PolicyToLatest:
+		description = "update " + machineName + " to the newest release of RHEL " + release
+		impacts = []string{"update packages to the newest release of RHEL " + release + " and reboot if changed on " + machineName}
 	}
 	if len(request.Repositories) != 0 {
 		description += " using repositories " + strings.Join(request.Repositories, ", ")
 	}
 	if request.Pin == nil {
 		return description, impacts
+	}
+	if request.Policy == PolicyToLatest {
+		return "clear the RHEL release lock with Subscription Manager and " + description,
+			append([]string{"clear the persistent RHEL release lock on " + machineName}, impacts...)
 	}
 	mechanism := "Subscription Manager"
 	if request.Pin.PackageTree != nil {

@@ -2414,8 +2414,9 @@ A hosted DVD of a profile updating `toLatest` is never lent as a
 `<profile> declares spec.updates.policy toLatest and no minor, so its hosted
 DVD cannot pin RHEL <release>`, remedied by `select a hosted DVD profile that
 declares spec.os.version <release> under another spec.updates.policy`
-(`TestPackageTreePinRefusesAProfileThatUpdatesToTheNewestRelease`). Updates of
-a [provided Machine](#provided-os-updates) keep exact minors.
+(`TestPackageTreePinRefusesAProfileThatUpdatesToTheNewestRelease`). A
+[provided Machine](#provided-update-to-latest) declares its own `toLatest`
+update, with the major alone in `spec.os.provided.updates.release`.
 
 The bounds are those of [update within release](#update-within-release); a
 move across a minor changes more packages than an update within one, and
@@ -2503,6 +2504,25 @@ The DVD is both the source of the move to the minor and the list of that
 minor's builds. The host's own repositories and subscription stay as they
 are.
 
+A Machine on any minor of RHEL 9 that should follow the newest minor its update
+sources offer, such as a Satellite content view that serves only the major,
+declares the major alone and may have Bootwright clear a release lock the host
+holds:
+
+```yaml
+os:
+  provided:
+    updates:
+      policy: toLatest
+      release: "9"
+      pin:
+        subscriptionManager: {}
+```
+
+Under `toLatest` that pin sets no minor: it clears the host's sticky
+`subscription-manager release` and proves none. [Provided update to
+latest](#provided-update-to-latest) states every rule.
+
 ### Implementations
 
 `providedupdate.Capability` freezes the policy, the declared minor, the pin,
@@ -2530,7 +2550,8 @@ minor-release source, even if some RPMs name a minor in their release tag.
 
 The worker proves `ID=rhel` and the target's `VERSION_ID` before its
 transaction: `withinRelease` requires the declared minor, and `toRelease`
-also admits an earlier minor of the same major. It reads the host's
+also admits an earlier minor of the same major, and `toLatest` any minor of it
+([provided update to latest](#provided-update-to-latest)). It reads the host's
 repositories as the host's own DNF does. That means the release substitutions
 DNF derives from the installed system and `/etc/dnf/vars`, and any sticky
 `subscription-manager release`. It does not override them, because a
@@ -2550,7 +2571,7 @@ runs. A host on an earlier minor moves only when that transaction installs the
 declared minor's `redhat-release`. Otherwise it refuses
 `update-release-unavailable`, naming the host's minor, before anything is
 downloaded. After the transaction, and again after the reboot, the host must
-run the declared minor under either policy. RPM
+run the declared minor under either of those policies. RPM
 release tags need not identify a minor. The operator supplies repositories
 whose content is pinned to the requested minor, such as an internal snapshot
 or a Satellite content view. Naming a repository does not change the content
@@ -2566,7 +2587,7 @@ the declared release and existing FIPS state. An interrupted apply observes
 the receipt and DNF history before resuming. An already completed apply runs
 no new update. Destroy retains the provided Machine, updated packages and
 update receipt. The update block's removal retains any configured release
-lock and has no inverse host effect.
+lock, none under `toLatest`, and has no inverse host effect.
 
 Each original apply owns its own receipt, in one of three states: `pending`,
 written before the transaction or lock change; `upgraded`, once the transaction is recorded;
@@ -2662,25 +2683,153 @@ on the host.
 
 ### Update refusals
 
+Under `toLatest` every reason's message names `the newest release of RHEL
+<major>` where another policy names the declared minor.
+
 | Reason | Input or observation | Remedy |
 | --- | --- | --- |
 | `machine.placement-no-access`, `machine.placement-key-missing`, `machine.placement-host-key-missing` or another `machine.placement-*` stop, raised by `machine.PlacementFor` at plan | Missing pinned lifecycle SSH | Maintain the controller separately or supply pinned lifecycle SSH on a remote Machine. |
-| `update-release-mismatch` | A different operating system, another major, a later minor, or under `withinRelease` an earlier minor | Supply a host on the declared RHEL release, or set `toRelease` to move a host from an earlier minor of the same major. |
-| `update-release-unavailable` | `toRelease` from an earlier minor whose repositories offer no `redhat-release` of the declared minor | Make the host's repositories serve the declared minor, for example by setting or clearing its sticky `subscription-manager release` or by selecting a content view that holds it, and repeat apply. |
+| `update-release-mismatch` | A different operating system, another major, a later minor, or under `withinRelease` an earlier minor; under `toLatest` another major, or after the update a minor below its target | Supply a host on the declared RHEL release, or set `toRelease` to move a host from an earlier minor of the same major; under `toLatest` supply a host on a minor of the declared major. |
+| `update-release-unavailable` | `toRelease`, never `toLatest`, from an earlier minor whose repositories offer no `redhat-release` of the declared minor | Make the host's repositories serve the declared minor, for example by setting or clearing its sticky `subscription-manager release` or by selecting a content view that holds it, and repeat apply. |
 | `update-no-repository` | No enabled update source | Enable reachable repositories serving the declared minor and repeat apply. |
 | `update-repository-missing` | A selected repository is not configured on the host, with its ID as detail | Configure the selected repository on the host so it serves the declared minor, and repeat apply. |
 | `update-repository-drift` | A resolved package is not from a selected repository, with its ID or `unknown` as detail | Check DNF configuration and plugins, and repeat apply. |
 | `update-pin-unavailable` | Subscription Manager does not offer the target minor | Supply a minor-release source to the host and repeat apply. |
-| `update-pin-unproved` | The declared lock could not be set or read back | Check the host's subscription service and persistent release setting, and repeat apply. |
+| `update-pin-unproved` | The declared lock could not be set or read back; under `toLatest` it could not be cleared or proved clear, or without the pin the host holds a sticky release (`locked`) or a DNF `releasever` variable names a minor (`releasever`) | Check the host's subscription service and persistent release setting, and repeat apply; under `toLatest` add `spec.os.provided.updates.pin.subscriptionManager: {}` so Bootwright clears a held release, or run `subscription-manager release --unset` on the Machine, and set each DNF `releasever` file to the major or remove it, which Bootwright never changes. |
 | `osupdate.pin-source-unsupported`, at plan | A `packageTree` pin whose DVD is no media store image, or whose artifact server has no unique HTTPS endpoint at the selected address or no `spec.tls.secretRef` | Correct the profile or its artifact server as the message says. |
 | `osupdate.pin-source-changed` | The original apply's hosted DVD publication is not the frozen image at the frozen path | Restore the frozen publication, or take the context back and apply it again. |
 | `update-package-index` | The hosted DVD's metadata, with detail `metadata@<repository id>`, a checksum (`checksum`, `ambiguous`), its `redhat-release` (`release`), the lent certificate (`certificate`) or the host's release key (`release-key`) | Restore the host's HTTPS route to the artifact server and its signing key, or publish the DVD of the declared minor, and repeat apply. |
-| `update-package-policy` | The DNF release policy is foreign (`foreign`), cannot be published (`install`), did not load (`not-loaded`) or does not read back (`read-back`) | Enable DNF plugins, remove a foreign or shadowing `bootwright_release_policy`, and repeat apply. |
-| `update-release-drift` | A release drift in the transaction | Enable reachable repositories serving the declared minor and repeat apply. |
+| `update-package-policy` | The DNF release policy is foreign (`foreign`), cannot be published (`install`), did not load (`not-loaded`) or does not read back (`read-back`); under `toLatest` a Bootwright policy is still installed (`present`) | Enable DNF plugins, remove a foreign or shadowing `bootwright_release_policy`, and repeat apply; under `toLatest` remove the `bootwright_release_policy.*` files from the native DNF plugin directory of the Machine, which Bootwright never removes. |
+| `update-release-drift` | A release drift in the transaction; under `toLatest` a transaction installing a `redhat-release` other than its target | Enable reachable repositories serving the declared minor and repeat apply. |
 | `update-unavailable` | A repository whose metadata or packages the host cannot read, with the detail `metadata@<repository id>` or `download`, or the host-wide update lock held by another apply, with the detail `busy` | Restore the host's route to its repositories, or wait for the other apply, and repeat apply. |
 | `update-foreign` | A receipt directory or file the update cannot attribute to this apply | Inspect the receipt under `/etc/bootwright/provided-updates` on the host and correct its owner, mode or content by hand, because Bootwright never replaces a receipt it cannot attribute, and repeat apply. |
-| `update-failed` | An unresolved package transaction | Check DNF history on the host, resolve the reported problem and repeat apply. |
+| `update-failed` | An unresolved package transaction, which under `toLatest` includes a target newer than the installed minor that the transaction does not install (`resolution`) | Check DNF history on the host, resolve the reported problem and repeat apply. |
 | `update-reboot` | An unproved reboot, with the detail `boot-proof`, or a changed FIPS state, with the detail `fips` | Check unattended boot on the host, resolve the reported problem and repeat apply. |
+
+## Provided update to latest
+
+`policy: toLatest` declares only the RHEL major in `release`, such as `9`, and
+moves a host on any minor of it to the newest minor its update sources offer.
+The minor reached is evidence, not desired state, as for an installation's
+[`toLatest`](#to-latest).
+
+Admission pairs the two both ways. A major-only `release` under another policy
+refuses at `$.spec.os.provided.updates.release` with `<machine> declares
+spec.os.provided.updates.release <release> with no minor, which only
+spec.os.provided.updates.policy toLatest admits`, and `toLatest` beside a
+`<major>.<minor>` release refuses at `$.spec.os.provided.updates.policy` with
+`<machine> updates to the newest release of its major but declares
+spec.os.provided.updates.release <release> with a minor, which toLatest leaves
+to its update sources`, each remedied by the other form
+(`TestProvidedUpdateToLatestPairsWithAMajorOnlyReleaseBothWays`). A
+`packageTree` pin refuses at `$.spec.os.provided.updates.pin.packageTree.profileRef`
+because a DVD fixes one minor. A `subscriptionManager` pin and a `repositories`
+selection are admitted, and the newest minor is computed over the selected
+repositories (`TestProvidedUpdateToLatestRefusesAPackageTreePinAndAdmitsTheSubscriptionManagerPin`).
+The frozen request carries `toLatest` and the major, and decodes a major only
+under `toLatest` and never beside a `packageTree` pin
+(`TestProvidedUpdateRequestAdmitsAMajorOnlyUnderToLatest`). The plan reads
+`update <machine> to the newest release of RHEL <major>`, preceded by `clear
+the RHEL release lock with Subscription Manager and` under the pin, and the
+block's removal retains no lock
+(`TestProvidedUpdateToLatestFreezesItsMajorAndNamesTheMove`,
+`TestProvidedUpdateToLatestWithItsPinNamesTheClearedLockAndRetainsNone`).
+
+The worker admits `ID=rhel` and a `VERSION_ID` that is any minor of the major,
+and otherwise refuses `update-release-mismatch`. An observation with no receipt
+proves the same `VERSION_ID`. Before any change it also refuses what would hold
+the host to one minor, and never modifies any of it:
+
+- A Bootwright hosted-DVD release policy, the plugin or the list
+  `bootwright_release_policy.*` in a DNF plugin directory, refuses
+  `update-package-policy` with the detail `present`.
+- A `releasever` file in `/etc/dnf/vars` or any other directory of DNF's
+  `varsdir`, when present and not exactly the major, not a regular file or
+  unreadable, refuses `update-pin-unproved` with the detail `releasever`
+  (`test_every_variable_directory_dnf_reads_is_checked_for_a_releasever`).
+- Without the pin, a sticky `subscription-manager release` other than the major
+  refuses `update-pin-unproved` with the detail `locked`. An unregistered host,
+  a host without Subscription Manager and a lock equal to the major hold none.
+
+With the pin the worker instead runs `subscription-manager release --unset`
+only when `release --show` names a release or an earlier setter was
+interrupted, and proves `release --show` names none before resolving, before
+committing and after the reboot. Failures reuse the pin arm's
+`update-pin-unproved` details and never `update-pin-unavailable`.
+
+After the sack is filled as for any update, from the host's DNF configuration
+and the selected repositories, the target T is the highest `redhat-release` of
+the major among the available and installed packages, compared numerically and
+never below the installed minor. A transaction installing a `redhat-release`
+other than T refuses `update-release-drift`, and T above the installed minor
+with no `redhat-release` in the install set refuses `update-failed` with the
+detail `resolution`. `update-release-unavailable` never arises.
+
+The receipt of a `toLatest` update gains the key `target`, T, written into the
+pending receipt before the transaction and kept by every later record. A resume
+uses the recorded T and never derives another; a pending receipt a stop left
+before the transaction holds none. Any other policy's receipt naming a target
+refuses `update-foreign`. A `pin` in the receipt reads `unset`, never a release.
+Completion, observation and a resumed `upgraded` or `complete` receipt prove a
+`VERSION_ID` of the major not below T, and otherwise refuse
+`update-release-mismatch`.
+
+The protocol publishes the realized `release`, the `VERSION_ID` the host runs,
+in place of the request's, and `target` once the receipt records it. It never
+publishes `pinnedRelease`. Go accepts a complete update whose evidence `release`
+is a minor of the major not below its `target`, and `pin` evidence that names
+no release. The role passes `policy` to the protocol. The worker rule and the
+content digest of `os-provided-update-v1` moved with the realized evidence;
+`provided-os-update-request-v1` and `provided-os-update-evidence-v1` keep their
+names.
+
+Bootwright runs the update once per apply operation, and a settled apply never
+reaches the host again. Following a newer published minor needs destroy and
+apply, as an installation's `toLatest` does.
+
+Worker: `test_an_update_to_the_latest_moves_an_earlier_minor_to_the_newest_offered`,
+`test_an_update_to_the_latest_stays_when_nothing_newer_is_offered`,
+`test_an_update_to_the_latest_never_targets_below_the_installed_minor`,
+`test_an_update_to_the_latest_refuses_a_transaction_that_moves_the_release_elsewhere`,
+`test_an_update_to_the_latest_resumes_the_recorded_target_instead_of_deriving_another`,
+`test_an_update_to_the_latest_proves_the_pin_cleared_before_its_transaction`,
+`test_an_update_to_the_latest_records_its_target_before_the_transaction_and_proves_it_after_the_reboot`,
+`test_an_update_to_the_latest_that_finds_nothing_newer_completes_without_a_reboot`,
+`test_an_update_to_the_latest_admits_any_minor_of_the_major_and_nothing_else`,
+`test_an_update_to_the_latest_with_the_pin_clears_the_release_lock_and_proves_it_unset`,
+`test_an_update_to_the_latest_with_the_pin_never_runs_the_unsetter_on_a_host_without_a_lock`,
+`test_an_update_to_the_latest_refuses_an_unsetter_that_fails_before_any_transaction`,
+`test_an_unset_that_is_not_read_back_refuses_and_a_lost_reply_repeats_the_unsetter`,
+`test_an_update_to_the_latest_without_the_pin_refuses_a_held_release_and_changes_nothing`,
+`test_a_release_lock_is_read_only_from_a_registered_host_with_subscription_manager`,
+`test_a_releasever_variable_that_is_not_the_major_refuses_and_is_never_changed`,
+`test_a_releasever_that_is_not_a_regular_file_refuses`,
+`test_a_present_dvd_release_policy_refuses_the_update_and_is_never_removed`,
+`test_an_update_to_the_latest_refuses_what_bounds_the_packages_before_any_change`,
+`test_a_receipt_with_a_target_resumes_that_target_after_a_stop_before_the_transaction`,
+`test_a_receipt_with_a_target_and_a_finished_transaction_resumes_without_running_again`,
+`test_an_update_to_the_latest_observes_a_pending_receipt_without_a_target`,
+`test_completion_under_the_latest_accepts_a_release_not_below_the_target_and_refuses_below_or_another_major`,
+`test_the_proof_of_the_latest_names_the_major_and_the_target`,
+`test_a_receipt_of_an_update_to_the_latest_names_a_target_of_the_major_from_the_transaction_on`,
+`test_a_receipt_of_another_policy_refuses_a_target`,
+`test_a_latest_request_names_a_major_and_at_most_the_subscription_manager_pin` and
+`test_a_pin_recorded_for_the_latest_is_the_cleared_lock_and_never_a_release`.
+The module and the protocol: `test_an_update_to_the_latest_passes_its_major_and_policy_to_the_worker`,
+`test_the_refusals_of_an_update_to_the_latest_keep_their_closed_reasons_and_details`,
+`test_an_update_to_the_latest_publishes_the_realized_release_and_its_target`,
+`test_an_observed_update_to_the_latest_before_its_transaction_publishes_no_target`,
+`test_an_update_to_the_latest_never_publishes_a_release_outside_its_major_or_below_its_target`
+and `test_the_other_policies_publish_the_request_release_whatever_the_answer_names`.
+Go: `TestProvidedUpdateToLatestAcceptsAReleaseOfTheMajorNotBelowItsTarget`,
+`TestProvidedUpdateToLatestPinEvidenceNamesNoRelease` and
+`TestProvidedUpdateToLatestCompletesOnTheRealizedMinor` the evidence, and
+`TestProvidedUpdateToLatestWordsEveryRefusalForTheNewestRelease` and
+`TestProvidedUpdateToLatestRefusesALockedHostWithItsRemedy` the refusals.
+
+A provided Ceph host updating `toLatest` without its own
+[provided subscription](ceph-subscription-dependencies.md#selection-and-request)
+never keeps its bootstrap profile's hosted DVD.
 
 ## Provided hostname
 

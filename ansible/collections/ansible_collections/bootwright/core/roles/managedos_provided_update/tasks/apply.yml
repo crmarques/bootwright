@@ -4,10 +4,13 @@
     that:
       - bootwright_provided_update_request.version == 'provided-os-update-request-v1'
       - bootwright_provided_update_request.placement.connection == 'ssh'
-      - bootwright_provided_update_request.policy in ['withinRelease', 'toRelease']
+      - bootwright_provided_update_request.policy in ['withinRelease', 'toRelease', 'toLatest']
       - bootwright_provided_update_request.release is string
       - bootwright_provided_update_request.release | length <= 64
-      - bootwright_provided_update_request.release is match('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$(?!\n)')
+      - >-
+        bootwright_provided_update_request.release is match(
+        '^(0|[1-9][0-9]*)$(?!\n)' if bootwright_provided_update_request.policy == 'toLatest'
+        else '^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$(?!\n)')
       - bootwright_provided_update_digest is match('^[0-9a-f]{64}$(?!\n)')
       - bootwright_provided_update_material.owner is match('^[0-9a-f]{64}$(?!\n)')
     quiet: true
@@ -76,6 +79,7 @@
     phase: completed
     digest: '{{ bootwright_provided_update_digest }}'
     release: '{{ bootwright_provided_update_request.release }}'
+    policy: '{{ bootwright_provided_update_request.policy }}'
     answer: >-
       {{ managedos_provided_update_rebooted if managedos_provided_update_initial.state == 'upgraded'
          else managedos_provided_update_initial }}

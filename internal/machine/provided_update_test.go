@@ -83,3 +83,61 @@ func TestPackageTreePinRequiresAHostedRHELDVDOfTheRelease(t *testing.T) {
 		}
 	}
 }
+
+func providedUpdateMachine(updates api.Value) api.Object {
+	contacts := m("addresses", list(m("name", "ssh", "address", "192.0.2.234")))
+	access := m("ssh", m("addressRef", "ssh", "auth", m("operatorIdentity", m())),
+		"lifecycle", m("user", "maintenance", "privilege", "sudo", "privateKeyRef", "update-admin", "knownHostsRef", "host-key"))
+	return object(api.Machine, "remote", m("os", m("provided", m("updates", updates))).WithPath(contacts, "network").WithPath(access, "access"))
+}
+
+func TestProvidedUpdateToLatestPairsWithAMajorOnlyReleaseBothWays(t *testing.T) {
+	environment := object(api.Environment, "example", m("controller", m("machineRef", "controller")))
+	catalog := api.NewCatalog([]api.Object{environment})
+	if got := validateProvidedUpdate(providedUpdateMachine(m("policy", "toLatest", "release", "9")), catalog); len(got) != 0 {
+		t.Fatalf("toLatest with a major refused: %+v", got)
+	}
+	for _, test := range []struct {
+		updates     api.Value
+		field       string
+		message     string
+		remediation string
+	}{
+		{m("policy", "toRelease", "release", "9"), "$.spec.os.provided.updates.release",
+			"Machine/remote declares spec.os.provided.updates.release 9 with no minor, which only spec.os.provided.updates.policy toLatest admits",
+			"set spec.os.provided.updates.policy to toLatest on Machine/remote, or set spec.os.provided.updates.release on Machine/remote to the exact <major>.<minor> release such as 9.8"},
+		{m("policy", "withinRelease", "release", "9"), "$.spec.os.provided.updates.release",
+			"Machine/remote declares spec.os.provided.updates.release 9 with no minor, which only spec.os.provided.updates.policy toLatest admits",
+			"set spec.os.provided.updates.policy to toLatest on Machine/remote, or set spec.os.provided.updates.release on Machine/remote to the exact <major>.<minor> release such as 9.8"},
+		{m("policy", "toLatest", "release", "9.8"), "$.spec.os.provided.updates.policy",
+			"Machine/remote updates to the newest release of its major but declares spec.os.provided.updates.release 9.8 with a minor, which toLatest leaves to its update sources",
+			"set spec.os.provided.updates.release on Machine/remote to the major alone such as 9, or set spec.os.provided.updates.policy to toRelease on Machine/remote to update to exactly 9.8"},
+	} {
+		issues := validateProvidedUpdate(providedUpdateMachine(test.updates), catalog)
+		if len(issues) != 1 || issues[0].Field != test.field || issues[0].Message != test.message || issues[0].Remediation != test.remediation {
+			t.Errorf("%v issues = %+v", test.updates, issues)
+		}
+	}
+}
+
+func TestProvidedUpdateToLatestRefusesAPackageTreePinAndAdmitsTheSubscriptionManagerPin(t *testing.T) {
+	environment := object(api.Environment, "example", m("controller", m("machineRef", "controller")))
+	dvd := object(api.MachineInstallProfile, "dvd-9-8", m("os", m("family", "rhel", "version", "9.8", "architecture", "x86_64"),
+		"installer", m("anaconda", m("packageSource", m("hostedTree", m("fromMedia", "local-media:rhel-9.8-x86_64-dvd.iso"))))))
+	catalog := api.NewCatalog([]api.Object{environment, dvd})
+	tree := providedUpdateMachine(m("policy", "toLatest", "release", "9", "pin", m("packageTree", m("profileRef", "dvd-9-8"))))
+	issues := validateProvidedUpdate(tree, catalog)
+	if len(issues) != 1 || issues[0].Field != "$.spec.os.provided.updates.pin.packageTree.profileRef" ||
+		!strings.Contains(issues[0].Message, "no hosted DVD pins because a DVD fixes one minor") ||
+		!strings.Contains(issues[0].Remediation, "spec.os.provided.updates.pin.subscriptionManager, which clears the release lock") {
+		t.Fatalf("a hosted DVD pin under toLatest: %+v", issues)
+	}
+	for name, updates := range map[string]api.Value{
+		"subscription manager pin": m("policy", "toLatest", "release", "9", "pin", m("subscriptionManager", m())),
+		"repository selection":     m("policy", "toLatest", "release", "9", "repositories", list(api.StringValue("baseos"))),
+	} {
+		if got := validateProvidedUpdate(providedUpdateMachine(updates), catalog); len(got) != 0 {
+			t.Errorf("%s under toLatest refused: %+v", name, got)
+		}
+	}
+}

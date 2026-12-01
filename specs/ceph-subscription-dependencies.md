@@ -71,6 +71,20 @@ DVD would not match the installed release`, and the remedy
 DVD's exact release` in place of `with the DVD of its release`.
 `TestATreeHostUpdatedToTheNewestReleaseNeverLendsItsHostedDVD` holds this.
 
+A provided host updating [`toLatest`](managed-os.md#provided-update-to-latest)
+that declares no provided subscription of its own, and whose bootstrap profile
+is a `hostedTree` one, refuses the same way, whatever update policy that
+profile declares, with `Machine/<host> updates to the newest release of its major and
+would take its Ceph dependencies from the hosted DVD of the bootstrap profile
+<profile>, which a solve against the updated host would find older than the
+installed release`, remedied by `declare spec.os.provided.subscription on
+Machine/<host> with a managed Entitlement that declares spec.rhsm.satellite, or
+set spec.os.provided.updates.policy to toRelease on Machine/<host> with the
+DVD's exact release`. A provided host declaring its own subscription takes that
+Entitlement's Satellite as above.
+`TestAProvidedHostUpdatedToTheNewestReleaseRefusesTheBootstrapHostedDVD` holds
+this.
+
 Not yet met: a `hostedTree` host updated within its release takes its RHEL
 dependencies from the source that updated it, or refuses at plan before any
 effect; tracked as [B1552](milestones/backlog.md#b1552).

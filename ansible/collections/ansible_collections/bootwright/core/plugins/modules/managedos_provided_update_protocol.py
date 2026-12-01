@@ -16,8 +16,15 @@ extends_documentation_fragment:
   - bootwright.core.protocol.observed
 options:
   release:
-    description: The RHEL major and minor release from the frozen request.
+    description: The RHEL major and minor release from the frozen request, or with C(toLatest) its major.
     type: str
+  policy:
+    description: The update policy from the frozen request; C(toLatest) publishes the release the host realized.
+    type: str
+    choices:
+      - withinRelease
+      - toRelease
+      - toLatest
   answer:
     description: The bounded update evidence.
     type: dict

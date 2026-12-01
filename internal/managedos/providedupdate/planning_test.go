@@ -213,7 +213,11 @@ func providedUpdateInput(policy string, repositories ...string) lifecycle.PlanIn
 	)
 	plain := api.NewObject(api.Machine, "operator-managed", api.Value{}, api.MapValue(provided))
 	if policy != "" {
-		spec = spec.WithPath(api.MapValue(text("policy", policy), text("release", "9.8")), "os", "provided", "updates")
+		release := "9.8"
+		if policy == PolicyToLatest {
+			release = "9"
+		}
+		spec = spec.WithPath(api.MapValue(text("policy", policy), text("release", release)), "os", "provided", "updates")
 	}
 	if len(repositories) != 0 {
 		spec = spec.WithPath(api.StringList(repositories...), "os", "provided", "updates", "repositories")

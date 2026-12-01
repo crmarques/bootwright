@@ -6,15 +6,29 @@ from ansible.plugins.action import ActionBase
 from ansible_collections.bootwright.core.plugins.module_utils import adapter_protocol
 from ansible_collections.bootwright.core.plugins.module_utils.controller_channel import emit
 from ansible_collections.bootwright.core.plugins.module_utils.managedos_provided_update import REFUSALS, STATES
-from ansible_collections.bootwright.core.plugins.module_utils.managedos_update_worker import RELEASE
+from ansible_collections.bootwright.core.plugins.module_utils.managedos_update_worker import MAJOR, RELEASE, of_major, reaches
 
 VERSION = "provided-os-update-evidence-v1"
+
+
+def realized(release, answer):
+    """Under toLatest the evidence names the minor the host runs and, once recorded, the target; no release lock."""
+    found, target = answer.get("release"), answer.get("target")
+    if not isinstance(found, str) or len(found) > 64 or not of_major(found, release) or "pinnedRelease" in answer:
+        raise ValueError("provided update release")
+    if (target is not None) != (answer.get("state") not in ("absent", "pending")):
+        raise ValueError("provided update target")
+    if target is not None and not (isinstance(target, str) and len(target) <= 64 and of_major(target, release)
+                                   and reaches(found, release, target)):
+        raise ValueError("provided update target")
+    return found, target
 
 
 def completion(arguments):
     release = arguments.get("release")
     answer = arguments.get("answer")
-    if not isinstance(release, str) or len(release) > 64 or not RELEASE.fullmatch(release):
+    latest = arguments.get("policy") == "toLatest"
+    if not isinstance(release, str) or len(release) > 64 or not (MAJOR if latest else RELEASE).fullmatch(release):
         raise ValueError("provided update release")
     if not isinstance(answer, dict) or answer.get("ok") is not True or answer.get("state") not in STATES:
         raise ValueError("provided update answer")
@@ -29,7 +43,11 @@ def completion(arguments):
     evidence = {"version": VERSION, "request": adapter_protocol.request_digest(arguments.get("digest")),
                 "state": state, "release": release, "packages": packages, "rebooted": rebooted,
                 "postcondition": state == "complete"}
-    if "pinnedRelease" in answer:
+    if latest:
+        evidence["release"], target = realized(release, answer)
+        if target is not None:
+            evidence["target"] = target
+    elif "pinnedRelease" in answer:
         if state == "absent" or answer["pinnedRelease"] != release:
             raise ValueError("provided update release lock evidence")
         evidence["pinnedRelease"] = release

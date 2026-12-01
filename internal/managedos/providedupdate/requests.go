@@ -14,7 +14,7 @@ const (
 	Implementation  = "os-provided-update-v1"
 	Version         = "provided-os-update-request-v1"
 	EvidenceVersion = "provided-os-update-evidence-v1"
-	WorkerRule      = "release-lock-or-dvd-package-policy-selected-repositories-rhel-transaction-and-reboot-proof-v1"
+	WorkerRule      = "release-lock-or-dvd-package-policy-selected-repositories-newest-release-rhel-transaction-and-reboot-proof-v1"
 )
 
 type Identity struct {
@@ -26,6 +26,7 @@ type Identity struct {
 const (
 	PolicyWithinRelease = "withinRelease"
 	PolicyToRelease     = "toRelease"
+	PolicyToLatest      = "toLatest"
 )
 
 type Request struct {
@@ -49,6 +50,17 @@ type PackageTreePin struct {
 	Profile         string `json:"profile"`
 	PublicationPath string `json:"publicationPath"`
 	URL             string `json:"url"`
+}
+
+func validRelease(request Request) bool {
+	switch request.Policy {
+	case PolicyWithinRelease, PolicyToRelease:
+		return api.ValidLexical(api.LexicalOSRelease, request.Release)
+	case PolicyToLatest:
+		return api.ValidLexical(api.LexicalOSVersion, request.Release) && !api.ValidLexical(api.LexicalOSRelease, request.Release) &&
+			(request.Pin == nil || request.Pin.PackageTree == nil)
+	}
+	return false
 }
 
 func validPin(pin *ReleasePin) bool {
@@ -79,8 +91,7 @@ func decodeRequest(data []byte) (Request, error) {
 	}
 	identity, placement := request.Identity, request.Placement
 	if identity.Context == "" || identity.Object == "" || identity.Block != blockID(identity.Object) ||
-		!placement.PinnedSSH() || placement.Machine != identity.Object || !api.ValidLexical(api.LexicalOSRelease, request.Release) ||
-		request.Policy != PolicyWithinRelease && request.Policy != PolicyToRelease {
+		!placement.PinnedSSH() || placement.Machine != identity.Object || !validRelease(request) {
 		return Request{}, requestInvalid.Fail("the frozen provided OS update does not name a policy, a release and a pinned SSH target", "")
 	}
 	if !slices.IsSorted(request.Repositories) {

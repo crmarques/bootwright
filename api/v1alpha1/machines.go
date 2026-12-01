@@ -92,8 +92,8 @@ func machineSchema() *Shape {
 		field("installAddressRef", nestedIn(Scope{Noun: "address", Entries: []string{"network", "addresses"}})), field("addresses", named(record(required("name", nonempty()), required("address", lexical(LexicalHost)), field("interface", lexical(LexicalIfname))))),
 		field("interfaceMatches", &Shape{Type: Sequence, Atomic: true, NameKey: "interface", Element: record(required("interface", lexical(LexicalIfname)), required("nicRef", nestedIn(Scope{Noun: "hardware NIC", Entries: []string{"hardware", "nics"}})))}), field("overrides", native()))
 	provided := record(field("updates", atomic(record(
-		required("policy", enumeration("withinRelease", "toRelease")),
-		required("release", lexical(LexicalOSRelease)),
+		required("policy", enumeration("withinRelease", "toRelease", "toLatest")),
+		required("release", lexical(LexicalOSVersion)),
 		field("repositories", nonemptyArray(set(lexical(LexicalDNFRepositoryID)))),
 		field("pin", choice(
 			field("subscriptionManager", record()),

@@ -88,6 +88,8 @@ func packageSources(c api.Catalog, r Request, contextName string) (*PackageReque
 			source, err = subscriptionPackageSource(c, own, hostMachine.Identity(), "spec.os.provided.subscription.entitlementRef", "")
 		} else if profile.Spec().Has("installer", "anaconda", "packageSource", "subscription") || !host.Provided && updatesFromSatellite(c, profile) {
 			source, err = subscriptionPackageSource(c, profile.Spec().Get("subscription", "entitlementRef").Text(), profile.Identity(), "spec.subscription.entitlementRef", ", or select hostedTree")
+		} else if host.Provided && machine.ProvidedUpdatesToLatest(hostMachine) && profile.Spec().Has("installer", "anaconda", "packageSource", "hostedTree") {
+			err = providedLatestTreeRefusal(hostMachine, profile)
 		} else if (managedos.UpdatesToRelease(profile) || managedos.UpdatesToLatest(profile)) && profile.Spec().Has("installer", "anaconda", "packageSource", "hostedTree") {
 			err = updatedTreeRefusal(hostMachine, profile, host.Provided)
 		} else {
@@ -115,6 +117,12 @@ func treePackageSource(c api.Catalog, profile api.Object, contextName string) (P
 		return PackageSource{}, failure("api.required", "the DVD package source requires its managed server's TLS certificate", "declare ArtifactServer.spec.tls.secretRef and its HTTPS endpoint")
 	}
 	return PackageSource{Media: lent.Media, PublicationPath: lent.PublicationPath, URL: lent.URL, CertificateRef: lent.CertificateRef}, nil
+}
+
+func providedLatestTreeRefusal(host, profile api.Object) error {
+	return cephPackageSourceUnsupported.Fail(host.Identity()+" updates to the newest release of its major and would take its Ceph dependencies from the hosted DVD of the bootstrap profile "+profile.Identity()+
+		", which a solve against the updated host would find older than the installed release",
+		"declare spec.os.provided.subscription on "+host.Identity()+" with a managed Entitlement that declares spec.rhsm.satellite, or set spec.os.provided.updates.policy to toRelease on "+host.Identity()+" with the DVD's exact release")
 }
 
 func updatedTreeRefusal(host, profile api.Object, provided bool) error {

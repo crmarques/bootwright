@@ -1,12 +1,12 @@
 implementation: os-provided-update-v1
-content-digest: c92db6fe19cef7af34b9ad7412e7358aa8eec0e71a537c51d0e9e9abb26390a0
+content-digest: aacda3935edd8685a0320cefa63644c4700680a6730d64534546ecf25ff28e5d
 request-version: provided-os-update-request-v1
 automation-formats: none
 mark-formats: bootwright-owned:, bootwright-provided-update:, bootwright-tree-
 proof-ids: none
 fixed-places: /etc/bootwright/provided-updates, bootwright-tree-appstream, bootwright-tree-baseos, bootwright_release_policy
 effect-pins:
-  release-lock-or-dvd-package-policy-selected-repositories-rhel-transaction-and-reboot-proof-v1
+  release-lock-or-dvd-package-policy-selected-repositories-newest-release-rhel-transaction-and-reboot-proof-v1
 request-identity:
   identity.context
   identity.object
@@ -47,4 +47,5 @@ evidence-schema:
   release string
   request string
   state string
+  target string omitempty
   version string

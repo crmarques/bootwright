@@ -54,3 +54,29 @@ def test_native_refusals_are_closed_and_unexpected_errors_are_hidden(monkeypatch
     result = run_module(module, INPUT)
     assert result["reason"] == "update-failed" and result["detail"] == "transaction"
     assert "private native diagnostics" not in repr(result)
+
+
+def test_an_update_to_the_latest_passes_its_major_and_policy_to_the_worker(monkeypatch, run_module):
+    seen = []
+
+    def update(*args, pin, tree_ca):
+        seen.append((*args, pin, tree_ca))
+        return {"changed": False, "state": "complete", "packages": 0, "transaction": 0, "rebooted": False,
+                "release": "9.9", "target": "9.9"}
+
+    monkeypatch.setattr(module.update, "execute", update)
+    result = run_module(module, dict(INPUT, release="9", policy="toLatest", pin={"subscriptionManager": {}}))
+    assert seen == [("apply", INPUT["owner"], INPUT["request"], "9", "toLatest", INPUT["repositories"],
+                     {"subscriptionManager": {}}, None)]
+    assert result["ok"] and result["release"] == "9.9" and result["target"] == "9.9"
+
+
+def test_the_refusals_of_an_update_to_the_latest_keep_their_closed_reasons_and_details(monkeypatch, run_module):
+    for reason, cause in (("update-pin-unproved", "locked"), ("update-pin-unproved", "releasever"),
+                          ("update-package-policy", "present"), ("update-failed", "resolution")):
+        def stop(*args, reason=reason, cause=cause, **kwargs):
+            raise module.Refused(reason, cause)
+
+        monkeypatch.setattr(module.update, "execute", stop)
+        result = run_module(module, dict(INPUT, release="9", policy="toLatest"))
+        assert (result["reason"], result["detail"], result["ok"]) == (reason, cause, False)

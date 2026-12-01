@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ type Evidence struct {
 	Release       string `json:"release"`
 	Request       string `json:"request"`
 	State         string `json:"state"`
+	Target        string `json:"target,omitempty"`
 	Version       string `json:"version"`
 }
 
@@ -158,7 +160,7 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	}
 	evidence, err := reconciliation.DecodeEvidence[Evidence](result.Evidence, 4096, "provided OS update")
 	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != execution.Block.RequestDigest ||
-		evidence.Release != request.Release || evidence.Packages < 0 || !validPinEvidence(request, evidence) {
+		!validReleaseEvidence(request, evidence) || evidence.Packages < 0 || !validPinEvidence(request, evidence) {
 		return result, unknown, nil
 	}
 	switch evidence.State {
@@ -181,8 +183,32 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	return result, unknown, nil
 }
 
+func validReleaseEvidence(request Request, evidence Evidence) bool {
+	if request.Policy != PolicyToLatest {
+		return evidence.Target == "" && evidence.Release == request.Release
+	}
+	realized, minor := minorOf(request.Release, evidence.Release)
+	if !minor {
+		return false
+	}
+	if evidence.State != "upgraded" && evidence.State != "complete" {
+		return evidence.Target == ""
+	}
+	target, ok := minorOf(request.Release, evidence.Target)
+	return ok && realized >= target
+}
+
+func minorOf(major, release string) (uint64, bool) {
+	number, found := strings.CutPrefix(release, major+".")
+	if !found || !api.ValidLexical(api.LexicalOSRelease, release) {
+		return 0, false
+	}
+	minor, err := strconv.ParseUint(number, 10, 64)
+	return minor, err == nil
+}
+
 func validPinEvidence(request Request, evidence Evidence) bool {
-	if request.Pin == nil || evidence.State == "absent" {
+	if request.Pin == nil || evidence.State == "absent" || request.Policy == PolicyToLatest {
 		return evidence.PinnedRelease == ""
 	}
 	return evidence.PinnedRelease == request.Release ||
@@ -190,6 +216,9 @@ func validPinEvidence(request Request, evidence Evidence) bool {
 }
 
 func refusals(request Request) map[string]error {
+	if request.Policy == PolicyToLatest {
+		return latestRefusals(request)
+	}
 	result := make(map[string]error)
 	major, _, _ := strings.Cut(request.Release, ".")
 	mismatch := "the installed system must already run RHEL " + request.Release +
@@ -227,7 +256,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 		return lifecycle.Removal{}, err
 	}
 	retains := []string{retained(request.Identity.Object)}
-	if request.Pin != nil {
+	if request.Pin != nil && request.Policy != PolicyToLatest {
 		retains = append(retains, "the persistent RHEL release lock on "+request.Identity.Object)
 	}
 	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: retains}, nil

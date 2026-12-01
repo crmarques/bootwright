@@ -23,6 +23,7 @@ argument_specs:
             choices:
               - withinRelease
               - toRelease
+              - toLatest
           release:
             type: str
             required: true

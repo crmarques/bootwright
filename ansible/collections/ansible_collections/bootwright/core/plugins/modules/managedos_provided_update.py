@@ -5,7 +5,7 @@ from __future__ import annotations
 
 DOCUMENTATION = r"""
 module: managedos_provided_update
-short_description: Update a provided RHEL host within one minor release
+short_description: Update a provided RHEL host within one minor release or to the newest minor of its major
 version_added: "0.1.0"
 description:
   - Applies or reads the root-owned receipt for one provided host update.
@@ -28,18 +28,23 @@ options:
     type: str
     required: true
   release:
-    description: The required major and minor RHEL release.
+    description:
+      - The required major and minor RHEL release, or with C(toLatest) the major alone.
     type: str
     required: true
   policy:
     description:
       - The update policy. C(toRelease) also admits a host on an earlier minor of the same major
         and moves it to the release.
+      - C(toLatest) admits a host on any minor of the major, moves it to the newest release of that
+        major its repositories offer, and records that target before the transaction. A Subscription
+        Manager C(pin) then clears the sticky release; without it a held release refuses.
     type: str
     required: true
     choices:
       - withinRelease
       - toRelease
+      - toLatest
   repositories:
     description:
       - Exact DNF repository IDs to use exclusively for this transaction.
@@ -52,6 +57,7 @@ options:
       - Optional persistent release lock.
       - Choose C(subscriptionManager) with an empty mapping, or C(packageTree) with the hosted DVD's frozen
         C(certificateRef), C(media), C(profile), C(publicationPath) and HTTPS C(url).
+      - With C(toLatest) only C(subscriptionManager) is accepted, and it means no release lock.
     type: dict
   tree_ca:
     description:
@@ -94,8 +100,16 @@ rebooted:
   returned: on success
   type: bool
 pinnedRelease:
-  description: The persistent release lock or DNF release policy proved on the host.
+  description: The persistent release lock or DNF release policy proved on the host; never returned with C(toLatest).
   returned: when a pin is proved
+  type: str
+release:
+  description: With C(toLatest) the release the host runs, a minor of the major.
+  returned: on success with C(toLatest)
+  type: str
+target:
+  description: With C(toLatest) the release the transaction moves to, once it is recorded.
+  returned: on success with C(toLatest) once the transaction is recorded
   type: str
 reason:
   description: A closed refusal reason.
@@ -154,7 +168,7 @@ def main():
             "owner": {"type": "str", "required": True},
             "request": {"type": "str", "required": True},
             "release": {"type": "str", "required": True},
-            "policy": {"type": "str", "required": True, "choices": ["withinRelease", "toRelease"]},
+            "policy": {"type": "str", "required": True, "choices": ["withinRelease", "toRelease", "toLatest"]},
             "repositories": {"type": "list", "elements": "str", "default": []},
             "pin": {"type": "dict"},
             "tree_ca": {"type": "str", "no_log": True},

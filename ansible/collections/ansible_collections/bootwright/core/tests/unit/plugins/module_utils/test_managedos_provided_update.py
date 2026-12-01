@@ -643,3 +643,515 @@ def test_the_dvd_certificate_is_lent_to_apply_alone_and_removed_after(tmp_path, 
     with pytest.raises(Refused) as error:
         update.execute("apply", OWNER, DIGEST, "9.8", "toRelease", pin=pin, root=root, tree_ca="not a certificate")
     assert (error.value.reason, error.value.cause) == ("update-package-index", "certificate")
+
+
+MAJOR = "9"
+PENDING = {"request": DIGEST, "boot": BOOT, "fips": "0", "state": "pending", "transaction": 0, "packages": 0}
+
+
+class Query(list):
+    def filter(self, name):
+        return Query(item for item in self if item.name == name)
+
+
+def offered(*versions):
+    return [package("redhat-release", version, "1.el9") for version in versions]
+
+
+def latest_base(sack, install, steps):
+    """A solver whose sack holds the packages, whose transaction installs `install`, and which logs what ran."""
+    transaction = SimpleNamespace(install_set=install, remove_set=[])
+    return SimpleNamespace(
+        conf=SimpleNamespace(), transaction=transaction, sack=SimpleNamespace(query=lambda: Query(sack)),
+        fill_sack=lambda **kwargs: steps.append("sack"), upgrade_all=lambda: steps.append("upgrade"),
+        resolve=lambda: steps.append("resolve"), download_packages=lambda packages: steps.append("download"),
+        do_transaction=lambda progress: steps.append("commit"))
+
+
+def solve(monkeypatch, base, installed, steps, recorded=None):
+    monkeypatch.setitem(sys.modules, "dnf.callback", SimpleNamespace(TransactionProgress=object))
+    monkeypatch.setattr(update, "configure", lambda *args: None)
+    monkeypatch.setattr(update, "prove_release", lambda release, **kwargs: release)
+    monkeypatch.setattr(update, "check_signatures", lambda *args: steps.append("signatures"))
+    goal = update.Latest(MAJOR, recorded, lambda target: steps.append(("record", target)))
+    dnf = SimpleNamespace(Base=lambda: nullcontext(base))
+    return goal, lambda: update.upgrade(OWNER, MAJOR, installed, dnf, latest=goal)
+
+
+def test_an_update_to_the_latest_moves_an_earlier_minor_to_the_newest_offered(monkeypatch):
+    steps = []
+    sack = offered("9.6", "9.8", "9.10", "9.9", "10.0", "8.10")
+    base = latest_base(sack, offered("9.10") + [package("systemd", "1")], steps)
+    goal, run = solve(monkeypatch, base, "9.6", steps)
+    assert run() is True
+    assert goal.target == "9.10"
+    assert steps == ["sack", "upgrade", "resolve", "download", "signatures", ("record", "9.10"), "commit"]
+
+
+def test_an_update_to_the_latest_stays_when_nothing_newer_is_offered(monkeypatch):
+    steps = []
+    base = latest_base(offered("9.8", "9.7", "10.0"), [package("systemd", "1")], steps)
+    goal, run = solve(monkeypatch, base, "9.8", steps)
+    assert run() is True and goal.target == "9.8"
+    assert ("record", "9.8") in steps
+
+    steps.clear()
+    base = latest_base(offered("9.8"), [], steps)
+    goal, run = solve(monkeypatch, base, "9.8", steps)
+    assert run() is False and goal.target == "9.8"
+    assert steps == ["sack", "upgrade", "resolve"]
+
+
+def test_an_update_to_the_latest_never_targets_below_the_installed_minor(monkeypatch):
+    steps = []
+    base = latest_base(offered("9.8", "9.6"), [], steps)
+    goal, run = solve(monkeypatch, base, "9.9", steps)
+    assert run() is False and goal.target == "9.9"
+
+
+def test_an_update_to_the_latest_refuses_a_transaction_that_moves_the_release_elsewhere(monkeypatch):
+    steps = []
+    base = latest_base(offered("9.6", "9.8", "9.9"), offered("9.8"), steps)
+    goal, run = solve(monkeypatch, base, "9.6", steps)
+    with pytest.raises(Refused) as error:
+        run()
+    assert (error.value.reason, error.value.detail) == ("update-release-drift", "9.8@baseos")
+    assert "commit" not in steps and ("record", "9.9") not in steps
+
+    steps.clear()
+    base = latest_base(offered("9.6", "9.9"), [package("systemd", "1", "1.el9_9")], steps)
+    goal, run = solve(monkeypatch, base, "9.6", steps)
+    with pytest.raises(Refused) as error:
+        run()
+    assert (error.value.reason, error.value.cause) == ("update-failed", "resolution")
+    assert "commit" not in steps
+
+    steps.clear()
+    base = latest_base(offered("9.6", "9.9"), [package("systemd", "1", "1.el9_10")], steps)
+    goal, run = solve(monkeypatch, base, "9.9", steps)
+    with pytest.raises(Refused) as error:
+        run()
+    assert (error.value.reason, error.value.detail) == ("update-release-drift", "9.10@baseos")
+
+
+def test_an_update_to_the_latest_resumes_the_recorded_target_instead_of_deriving_another(monkeypatch):
+    steps = []
+    base = latest_base(offered("9.6", "9.9", "9.10"), offered("9.9"), steps)
+    goal, run = solve(monkeypatch, base, "9.6", steps, recorded="9.9")
+    assert run() is True and goal.target == "9.9"
+    assert steps[-2:] == [("record", "9.9"), "commit"]
+
+
+def test_an_update_to_the_latest_proves_the_pin_cleared_before_its_transaction(monkeypatch):
+    steps = []
+    base = latest_base(offered("9.6", "9.9"), offered("9.9"), steps)
+    goal, run = solve(monkeypatch, base, "9.6", steps)
+    monkeypatch.setattr(update, "prove_pin", lambda release: pytest.fail("proved a minor lock under toLatest"))
+    monkeypatch.setattr(update, "prove_unset", lambda: steps.append("unset"))
+    monkeypatch.setitem(sys.modules, "dnf.callback", SimpleNamespace(TransactionProgress=object))
+    dnf = SimpleNamespace(Base=lambda: nullcontext(base))
+    assert update.upgrade(OWNER, MAJOR, "9.6", dnf, pin=True, latest=goal)
+    assert steps.index("unset") < steps.index(("record", "9.9")) < steps.index("commit")
+
+
+class Host:
+    """The state a toLatest update reads and changes: os-release, the lock, the boot and the DNF history."""
+
+    def __init__(self, release="9.6", lock="", target="9.9"):
+        self.release = release
+        self.lock = lock
+        self.target = target
+        self.boot = BOOT
+        self.history = (0, 0)
+        self.upgraded = []
+        self.unsets = 0
+
+    def prove_major(self, major, target=None, path=None):
+        if not update.shared.of_major(self.release, major) or target is not None and not update.shared.reaches(self.release, major, target):
+            raise Refused("update-release-mismatch", detail=self.release)
+        return self.release
+
+    def capture(self, argv, timeout):
+        assert argv[:-1] == ["/usr/bin/python3", "-I", "-c", update.RHSM_RELEASE] and argv[-1] == "--show"
+        return 0, f"Release: {self.lock}\n".encode() if self.lock else b"Release not set\n"
+
+    def run(self, argv, timeout):
+        assert argv == ["/usr/bin/python3", "-I", "-c", update.RHSM_RELEASE, "--unset"]
+        self.unsets += 1
+        self.lock = ""
+        return 0
+
+    def upgrade(self, owner, release, installed, dnf, repositories, pin, latest=None):
+        assert (release, installed, repositories) == (MAJOR, self.release, ())
+        latest.target = latest.target or self.target
+        latest.keep(latest.target)
+        self.upgraded.append((latest.target, pin))
+        self.release = latest.target
+        self.history = (31, 3)
+        return True
+
+    def install(self, monkeypatch):
+        monkeypatch.setattr(update, "prove_major", self.prove_major)
+        monkeypatch.setattr(update, "boot_id", lambda: self.boot)
+        monkeypatch.setattr(update, "fips_mode", lambda: "0")
+        monkeypatch.setattr(update, "history", lambda owner, dnf: self.history)
+        monkeypatch.setattr(update, "upgrade", self.upgrade)
+        monkeypatch.setattr(update, "prove_no_release_policy", lambda dnf: None)
+        monkeypatch.setattr(update, "releasever_paths", lambda dnf: [update.RELEASEVER])
+        monkeypatch.setattr(update, "prove_releasever", lambda major, path: None)
+        monkeypatch.setattr(update, "read_lock", lambda: self.lock)
+        monkeypatch.setattr(update.rhsm, "bounded_capture", self.capture)
+        monkeypatch.setattr(update.rhsm, "bounded_run", self.run)
+        return self
+
+
+def latest_update(receipt, pin=False):
+    return update.Update(receipt, OWNER, MAJOR, "toLatest", pin=pin, dnf=lambda: None)
+
+
+def test_an_update_to_the_latest_records_its_target_before_the_transaction_and_proves_it_after_the_reboot(monkeypatch):
+    host = Host().install(monkeypatch)
+    receipt = Receipt()
+    machine = latest_update(receipt)
+    answer = machine.apply(None)
+    assert answer == {"changed": True, "state": "upgraded", "packages": 3, "transaction": 31, "rebooted": False,
+                      "release": "9.9", "target": "9.9"}
+    pending = [write for write in receipt.writes if write["state"] == "pending" and "target" in write]
+    assert pending and pending[0]["target"] == "9.9" and pending[0]["transaction"] == 0
+    assert all(update.valid_receipt(write, DIGEST, MAJOR) for write in receipt.writes)
+    assert host.upgraded == [("9.9", False)] and "pin" not in receipt.writes[-1]
+
+    host.boot = SECOND_BOOT
+    answer = machine.observe(receipt.writes[-1])
+    assert answer["state"] == "upgraded" and answer["release"] == answer["target"] == "9.9"
+    done = machine.apply(receipt.writes[-1])
+    assert done["rebooted"] is True and done["state"] == "complete" and "pinnedRelease" not in done
+    assert machine.observe(receipt.writes[-1]) == dict(done, changed=False)
+    assert host.upgraded == [("9.9", False)]
+
+
+def test_an_update_to_the_latest_that_finds_nothing_newer_completes_without_a_reboot(monkeypatch):
+    host = Host(release="9.9").install(monkeypatch)
+    monkeypatch.setattr(update, "upgrade", lambda *args, latest=None, **kwargs: setattr(latest, "target", "9.9") or False)
+    receipt = Receipt()
+    answer = latest_update(receipt).apply(None)
+    assert answer["state"] == "complete" and answer["release"] == answer["target"] == "9.9"
+    assert answer["packages"] == 0 and answer["rebooted"] is False
+    assert update.valid_receipt(receipt.writes[-1], DIGEST, MAJOR) and host.unsets == 0
+
+
+def test_an_update_to_the_latest_admits_any_minor_of_the_major_and_nothing_else(monkeypatch):
+    for found, admitted in (("9.0", True), ("9.9", True), ("9.12", True), ("8.10", False), ("10.0", False), ("9", False)):
+        host = Host(release=found).install(monkeypatch)
+        receipt = Receipt()
+        if admitted:
+            assert latest_update(receipt).apply(None)["state"] == "upgraded"
+        else:
+            with pytest.raises(Refused) as error:
+                latest_update(receipt).apply(None)
+            assert (error.value.reason, error.value.detail) == ("update-release-mismatch", found)
+            assert receipt.writes == [] and host.upgraded == []
+
+
+def test_an_update_to_the_latest_with_the_pin_clears_the_release_lock_and_proves_it_unset(monkeypatch):
+    host = Host(lock="9.6").install(monkeypatch)
+    monkeypatch.setattr(update, "read_lock", lambda: pytest.fail("the pin converges the lock without reading it as a refusal"))
+    receipt = Receipt()
+    machine = latest_update(receipt, pin=True)
+    answer = machine.apply(None)
+    assert host.unsets == 1 and host.lock == ""
+    assert [write.get("pin") for write in receipt.writes if write["state"] == "pending"][1:3] == ["setting", "unset"]
+    assert receipt.writes[-1]["pin"] == "unset" and "pinnedRelease" not in answer
+    assert update.valid_receipt(receipt.writes[-1], DIGEST, MAJOR)
+
+    host.boot = SECOND_BOOT
+    assert "pinnedRelease" not in machine.observe(receipt.writes[-1])
+    host.lock = "9.6"
+    with pytest.raises(Refused) as error:
+        machine.observe(receipt.writes[-1])
+    assert (error.value.reason, error.value.cause) == ("update-pin-unproved", "read-back")
+
+
+def test_an_update_to_the_latest_with_the_pin_never_runs_the_unsetter_on_a_host_without_a_lock(monkeypatch):
+    host = Host().install(monkeypatch)
+    monkeypatch.setattr(update.rhsm, "bounded_run", lambda *args: pytest.fail("cleared a release that is not set"))
+    receipt = Receipt()
+    assert latest_update(receipt, pin=True).apply(None)["state"] == "upgraded"
+    assert receipt.writes[-1]["pin"] == "unset" and host.lock == ""
+
+
+@pytest.mark.parametrize(("outcome", "cause"), [(None, "timeout"), (2, "set")])
+def test_an_update_to_the_latest_refuses_an_unsetter_that_fails_before_any_transaction(monkeypatch, outcome, cause):
+    host = Host(lock="9.6").install(monkeypatch)
+    monkeypatch.setattr(update.rhsm, "bounded_run", lambda *args: outcome)
+    receipt = Receipt()
+    with pytest.raises(Refused) as error:
+        latest_update(receipt, pin=True).apply(None)
+    assert (error.value.reason, error.value.cause) == ("update-pin-unproved", cause)
+    assert host.upgraded == [] and host.lock == "9.6"
+
+
+def test_an_unset_that_is_not_read_back_refuses_and_a_lost_reply_repeats_the_unsetter(monkeypatch):
+    host = Host(lock="9.6").install(monkeypatch)
+    runs = []
+
+    def lose_reply(argv, timeout):
+        runs.append(argv[-1])
+        host.lock = ""
+        return None if len(runs) == 1 else 0
+
+    monkeypatch.setattr(update.rhsm, "bounded_run", lose_reply)
+    receipt = Receipt()
+    machine = latest_update(receipt, pin=True)
+    with pytest.raises(Refused) as error:
+        machine.apply(None)
+    assert error.value.cause == "timeout" and receipt.writes[-1]["pin"] == "setting"
+    assert machine.apply(receipt.writes[-1])["state"] == "upgraded"
+    assert runs == ["--unset", "--unset"] and host.upgraded == [("9.9", True)]
+
+    stuck = Host(lock="9.6").install(monkeypatch)
+    monkeypatch.setattr(update.rhsm, "bounded_run", lambda *args: 0)
+    with pytest.raises(Refused) as error:
+        latest_update(Receipt(), pin=True).apply(None)
+    assert (error.value.reason, error.value.cause) == ("update-pin-unproved", "read-back") and stuck.upgraded == []
+
+
+def test_an_update_to_the_latest_without_the_pin_refuses_a_held_release_and_changes_nothing(monkeypatch):
+    host = Host(lock="9.6").install(monkeypatch)
+    monkeypatch.setattr(update.rhsm, "bounded_run", lambda *args: pytest.fail("cleared a lock nobody asked it to"))
+    receipt = Receipt()
+    with pytest.raises(Refused) as error:
+        latest_update(receipt).apply(None)
+    assert (error.value.reason, error.value.cause) == ("update-pin-unproved", "locked")
+    assert receipt.writes == [] and host.upgraded == [] and host.lock == "9.6"
+    host.lock = "9"
+    assert latest_update(receipt).apply(None)["state"] == "upgraded"
+
+
+def test_a_release_lock_is_read_only_from_a_registered_host_with_subscription_manager(monkeypatch):
+    host = Host(lock="9.6")
+    monkeypatch.setattr(update.rhsm, "bounded_capture", host.capture)
+    monkeypatch.setattr(update, "os", SimpleNamespace(path=SimpleNamespace(exists=lambda path: False)))
+    assert update.read_lock() == ""
+    monkeypatch.setattr(update, "os", SimpleNamespace(path=SimpleNamespace(exists=lambda path: True)))
+    assert update.read_lock() == "9.6"
+    host.lock = ""
+    assert update.read_lock() == ""
+    monkeypatch.setattr(update.rhsm, "bounded_capture", lambda argv, timeout: (1, b""))
+    with pytest.raises(Refused) as error:
+        update.read_lock()
+    assert (error.value.reason, error.value.cause) == ("update-pin-unproved", "query")
+
+
+@pytest.mark.parametrize(("content", "refused"), [
+    (None, False), ("9\n", False), ("9.6\n", True), ("8\n", True), ("", True), ("$stream\n", True), ("9" * 80, True),
+])
+def test_a_releasever_variable_that_is_not_the_major_refuses_and_is_never_changed(tmp_path, content, refused):
+    path = tmp_path / "releasever"
+    if content is not None:
+        path.write_text(content)
+    if not refused:
+        update.prove_releasever(MAJOR, path=str(path))
+    else:
+        with pytest.raises(Refused) as error:
+            update.prove_releasever(MAJOR, path=str(path))
+        assert (error.value.reason, error.value.cause) == ("update-pin-unproved", "releasever")
+        assert path.read_text() == content
+
+
+def test_a_releasever_that_is_not_a_regular_file_refuses(tmp_path):
+    with pytest.raises(Refused) as error:
+        update.prove_releasever(MAJOR, path=str(tmp_path))
+    assert error.value.cause == "releasever"
+
+
+def test_every_variable_directory_dnf_reads_is_checked_for_a_releasever():
+    dnf = SimpleNamespace(Base=lambda: nullcontext(SimpleNamespace(
+        conf=SimpleNamespace(read=lambda: None, varsdir=["/etc/dnf/vars", "/etc/yum/vars", "/srv/vars"]))))
+    assert update.releasever_paths(dnf) == ["/etc/dnf/vars/releasever", "/etc/yum/vars/releasever", "/srv/vars/releasever"]
+    alone = SimpleNamespace(Base=lambda: nullcontext(SimpleNamespace(conf=SimpleNamespace(read=lambda: None, varsdir=["/srv/vars"]))))
+    assert update.releasever_paths(alone) == ["/etc/dnf/vars/releasever", "/srv/vars/releasever"]
+
+
+@pytest.mark.parametrize("name", ["bootwright_release_policy.json", "bootwright_release_policy.py"])
+def test_a_present_dvd_release_policy_refuses_the_update_and_is_never_removed(tmp_path, name):
+    native, other = tmp_path / "native", tmp_path / "other"
+    native.mkdir()
+    other.mkdir()
+    dnf = SimpleNamespace(const=SimpleNamespace(PLUGINPATH=str(native)),
+                          Base=lambda: nullcontext(SimpleNamespace(conf=SimpleNamespace(read=lambda: None, pluginpath=[str(other)]))))
+    update.prove_no_release_policy(dnf)
+    for directory in (native, other):
+        policy = directory / name
+        policy.write_text("owned")
+        with pytest.raises(Refused) as error:
+            update.prove_no_release_policy(dnf)
+        assert (error.value.reason, error.value.cause) == ("update-package-policy", "present")
+        assert policy.read_text() == "owned"
+        policy.unlink()
+
+
+def test_an_update_to_the_latest_refuses_what_bounds_the_packages_before_any_change(monkeypatch):
+    host = Host().install(monkeypatch)
+    for name, refusal in (("prove_no_release_policy", ("update-package-policy", "present")),
+                          ("prove_releasever", ("update-pin-unproved", "releasever"))):
+        def stop(*args, refusal=refusal):
+            raise Refused(*refusal)
+
+        monkeypatch.setattr(update, name, stop)
+        receipt = Receipt()
+        with pytest.raises(Refused) as error:
+            latest_update(receipt, pin=True).apply(None)
+        assert (error.value.reason, error.value.cause) == refusal
+        assert receipt.writes == [] and host.unsets == 0 and host.upgraded == []
+        host.install(monkeypatch)
+
+
+def test_a_receipt_with_a_target_resumes_that_target_after_a_stop_before_the_transaction(monkeypatch):
+    host = Host().install(monkeypatch)
+    seen = []
+
+    def upgrade(owner, release, installed, dnf, repositories, pin, latest=None):
+        seen.append(latest.target)
+        return Host.upgrade(host, owner, release, installed, dnf, repositories, pin, latest)
+
+    monkeypatch.setattr(update, "upgrade", upgrade)
+    receipt = Receipt()
+    machine = latest_update(receipt)
+    pending = dict(PENDING, target="9.8")
+    assert machine.apply(pending)["target"] == "9.8" and seen == ["9.8"]
+    assert update.valid_receipt(receipt.writes[-1], DIGEST, MAJOR) and host.upgraded == [("9.8", False)]
+
+
+def test_a_receipt_with_a_target_and_a_finished_transaction_resumes_without_running_again(monkeypatch):
+    host = Host(release="9.9").install(monkeypatch)
+    host.history = (31, 3)
+    monkeypatch.setattr(update, "upgrade", lambda *args, **kwargs: pytest.fail("ran a second transaction"))
+    receipt = Receipt()
+    answer = latest_update(receipt).apply(dict(PENDING, target="9.9"))
+    assert (answer["state"], answer["transaction"], answer["release"], answer["target"]) == ("upgraded", 31, "9.9", "9.9")
+    assert receipt.writes[-1]["target"] == "9.9"
+
+    lost = Receipt()
+    with pytest.raises(Refused) as error:
+        latest_update(lost).apply(dict(PENDING))
+    assert (error.value.reason, error.value.cause) == ("update-failed", "history") and lost.writes == []
+
+
+def test_an_update_to_the_latest_observes_a_pending_receipt_without_a_target(monkeypatch):
+    host = Host().install(monkeypatch)
+    answer = latest_update(Receipt()).observe(dict(PENDING))
+    assert answer["state"] == "pending" and answer["release"] == "9.6" and "target" not in answer
+    assert latest_update(Receipt()).observe(None) == {"changed": False, "state": "absent", "packages": 0, "transaction": 0,
+                                                      "rebooted": False, "release": "9.6"}
+    host.release = "8.10"
+    with pytest.raises(Refused) as error:
+        latest_update(Receipt()).observe(None)
+    assert error.value.reason == "update-release-mismatch"
+
+
+def test_completion_under_the_latest_accepts_a_release_not_below_the_target_and_refuses_below_or_another_major(monkeypatch):
+    host = Host(release="9.9").install(monkeypatch)
+    receipt = Receipt()
+    machine = latest_update(receipt)
+    complete = dict(PENDING, state="complete", transaction=31, packages=3, target="9.9")
+    host.boot = SECOND_BOOT
+    host.history = (31, 3)
+    assert machine.observe(complete)["release"] == "9.9"
+    host.release = "9.10"
+    answer = machine.observe(complete)
+    assert (answer["release"], answer["target"]) == ("9.10", "9.9")
+    assert machine.apply(complete)["release"] == "9.10"
+    for found in ("9.8", "10.0", "8.10"):
+        host.release = found
+        for run in (machine.observe, machine.apply):
+            with pytest.raises(Refused) as error:
+                run(complete)
+            assert (error.value.reason, error.value.detail) == ("update-release-mismatch", found)
+        with pytest.raises(Refused):
+            update.run(machine, "complete", dict(complete, state="upgraded"))
+
+
+@pytest.mark.parametrize(("found", "target", "admitted"), [
+    ("9.9", "9.9", True), ("9.10", "9.9", True), ("9.8", "9.9", False), ("10.0", "9.9", False), ("8.10", "9.9", False),
+    ("9.9", None, True), ("9", None, False), ("9.9.1", "9.9", False),
+])
+def test_the_proof_of_the_latest_names_the_major_and_the_target(tmp_path, found, target, admitted):
+    os_release = tmp_path / "os-release"
+    os_release.write_text('ID="rhel"\nVERSION_ID="%s"\n' % found)
+    if admitted:
+        assert update.prove_major(MAJOR, target, path=os_release) == found
+    else:
+        with pytest.raises(Refused) as error:
+            update.prove_major(MAJOR, target, path=os_release)
+        assert (error.value.reason, error.value.detail) == ("update-release-mismatch", update.shared.token(found))
+    os_release.write_text('ID="centos"\nVERSION_ID="%s"\n' % found)
+    with pytest.raises(Refused):
+        update.prove_major(MAJOR, target, path=os_release)
+
+
+def test_a_receipt_of_an_update_to_the_latest_names_a_target_of_the_major_from_the_transaction_on():
+    complete = dict(PENDING, state="complete", transaction=31, packages=3, target="9.9", pin="unset")
+    upgraded = dict(complete, state="upgraded")
+    assert all(update.valid_receipt(value, DIGEST, MAJOR) for value in (PENDING, dict(PENDING, target="9.9"), complete, upgraded))
+    assert update.valid_receipt({key: value for key, value in complete.items() if key != "pin"}, DIGEST, MAJOR)
+    for broken in (
+        {key: value for key, value in complete.items() if key != "target"},
+        {key: value for key, value in upgraded.items() if key != "target"},
+        dict(complete, target="10.0"), dict(complete, target="9"), dict(complete, target=9.9), dict(complete, target=None),
+        dict(complete, target="9.9\n"), dict(complete, target="9." + "9" * 70), dict(complete, pin="9.8"),
+        dict(complete, pin="unset", index=LIST), dict(complete, extra=1),
+    ):
+        assert not update.valid_receipt(broken, DIGEST, MAJOR)
+    assert not update.valid_receipt(dict(PENDING, pin="unset"), DIGEST) and not update.valid_receipt(dict(complete), DIGEST)
+    assert update.valid_receipt(dict(PENDING, pin="setting"), DIGEST, MAJOR)
+
+
+def test_a_receipt_of_another_policy_refuses_a_target(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "os", RootView())
+    root = tmp_path / "bootwright"
+    with update.directory(root, True) as descriptor:
+        update.Receipt(descriptor, OWNER, DIGEST).write(dict(PENDING, target="9.9"))
+    for policy, release in (("withinRelease", "9.8"), ("toRelease", "9.8")):
+        with pytest.raises(Refused) as error:
+            update.execute("observe", OWNER, DIGEST, release, policy, root=root)
+        assert error.value.reason == "update-foreign"
+
+
+def test_a_latest_request_names_a_major_and_at_most_the_subscription_manager_pin(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "os", RootView())
+    monkeypatch.setattr(update, "prove_major", lambda major, target=None: "9.8")
+    root = tmp_path / "bootwright"
+    for release, policy in (("9.8", "toLatest"), ("9", "toRelease"), ("9", "withinRelease"), ("9.", "toLatest"), ("09", "toLatest")):
+        with pytest.raises(Refused) as error:
+            update.execute("observe", OWNER, DIGEST, release, policy, root=root)
+        assert (error.value.reason, error.value.cause) == ("update-failed", "authority")
+    with pytest.raises(Refused) as error:
+        update.execute("apply", OWNER, DIGEST, "9", "toLatest", pin={"packageTree": TREE}, root=root, tree_ca=CA)
+    assert (error.value.reason, error.value.cause) == ("update-failed", "authority")
+    assert not root.exists()
+    assert update.execute("observe", OWNER, DIGEST, "9", "toLatest", root=root)["release"] == "9.8"
+    assert update.execute("observe", OWNER, DIGEST, "9", "toLatest", pin={"subscriptionManager": {}}, root=root)["state"] == "absent"
+
+
+def test_a_pin_recorded_for_the_latest_is_the_cleared_lock_and_never_a_release(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "os", RootView())
+    monkeypatch.setattr(update, "prove_major", lambda major, target=None: "9.8")
+    root = tmp_path / "bootwright"
+    with update.directory(root, True) as descriptor:
+        update.Receipt(descriptor, OWNER, DIGEST, MAJOR).write(dict(PENDING, pin="unset"))
+    assert update.execute("observe", OWNER, DIGEST, "9", "toLatest", pin={"subscriptionManager": {}}, root=root)["state"] == "pending"
+    with pytest.raises(Refused) as error:
+        update.execute("observe", OWNER, DIGEST, "9", "toLatest", root=root)
+    assert (error.value.reason, error.value.cause) == ("update-pin-unproved", "receipt")
+
+
+def test_the_answers_of_the_other_policies_name_neither_a_release_nor_a_target(monkeypatch):
+    complete = dict(PENDING, state="complete", transaction=31, packages=3)
+    for policy in ("withinRelease", "toRelease"):
+        monkeypatch.setattr(update, "prove_release", lambda release, **kwargs: release)
+        monkeypatch.setattr(update, "fips_mode", lambda: "0")
+        monkeypatch.setattr(update, "boot_id", lambda: SECOND_BOOT)
+        monkeypatch.setattr(update, "history", lambda owner, dnf: (31, 3))
+        answer = update.Update(Receipt(), OWNER, "9.8", policy, dnf=lambda: None).observe(complete)
+        assert answer == {"changed": False, "state": "complete", "packages": 3, "transaction": 31, "rebooted": True}

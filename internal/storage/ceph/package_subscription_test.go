@@ -365,3 +365,45 @@ func TestAHostBlockWaitsOnlyForTheProfilesThatPublishATree(t *testing.T) {
 		}
 	}
 }
+
+func TestAProvidedHostUpdatedToTheNewestReleaseRefusesTheBootstrapHostedDVD(t *testing.T) {
+	latest := func(own string) func(machine, cluster api.Value) (api.Value, api.Value) {
+		return func(m, c api.Value) (api.Value, api.Value) {
+			m = m.WithPath(requestMap("policy", "toLatest", "release", "9"), "os", "provided", "updates")
+			if own != "" {
+				m = m.WithPath(api.StringValue(own), "os", "provided", "subscription", "entitlementRef")
+			}
+			return m, c
+		}
+	}
+	catalog, cluster := tiebreakerCatalog(latest(""))
+	r, err := boundTiebreaker(catalog, cluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = packageSources(catalog, r, "synthetic")
+	var failure *diagnostics.Failure
+	if !errors.As(err, &failure) || len(failure.Diagnostics) != 1 || failure.Diagnostics[0].Code != cephPackageSourceUnsupported.Code ||
+		!strings.Contains(failure.Diagnostics[0].Message, "Machine/tie updates to the newest release of its major and would take its Ceph dependencies from the hosted DVD of the bootstrap profile MachineInstallProfile/rhel") ||
+		!strings.Contains(failure.Diagnostics[0].Remediation, "declare spec.os.provided.subscription on Machine/tie") {
+		t.Fatalf("a toLatest provided host on the bootstrap hosted DVD: %+v", diagnostics.Of(err))
+	}
+	catalog, _ = tiebreakerCatalog(latest("tie-satellite"))
+	catalog = api.NewCatalog(append(catalog.Objects(), api.NewObject(api.Entitlement, "tie-satellite", api.Value{}, requestMap("rhsm", requestMap(
+		"management", "managed", "organizationRef", "rhsm-organization", "activationKeyRef", "rhsm-activation-key",
+		"satellite", requestMap("hostname", "tie.satellite.example.test", "contentBaseURL", "https://tie.satellite.example.test/pulp/content", "trustBundleRef", "tie-satellite-ca"),
+	)))))
+	cluster, _ = catalog.Find(api.CephCluster, "example")
+	if r, err = boundTiebreaker(catalog, cluster); err != nil {
+		t.Fatal(err)
+	}
+	packages, err := packageSources(catalog, r, "synthetic")
+	if err != nil {
+		t.Fatalf("a toLatest provided host with its own Satellite refused: %+v", diagnostics.Of(err))
+	}
+	for _, source := range packages.Sources {
+		if source.Host == "tie" && (source.Subscription == nil || source.Subscription.Hostname != "tie.satellite.example.test" || source.Media != "") {
+			t.Fatalf("the toLatest provided host did not take its own Satellite: %+v", source)
+		}
+	}
+}
