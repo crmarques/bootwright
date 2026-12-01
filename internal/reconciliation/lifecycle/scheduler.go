@@ -229,7 +229,7 @@ func (c *scheduler) next() (reconciliation.Block, int, bool) {
 	case kind == StepResolve:
 		for _, index := range admitted {
 			block := c.plan.Blocks[index]
-			if !c.running[block.ID] && c.deferredSource[block.ID] == nil && !c.abandoned[block.ID] {
+			if !c.running[block.ID] && c.deferredSource[block.ID] == nil && !c.abandoned[block.ID] && c.throttleAvailable(block) {
 				return block, index, true
 			}
 		}
@@ -324,9 +324,13 @@ func (c *scheduler) anyState(is func(reconciliation.BlockState) bool) bool {
 	})
 }
 
-// free reports whether every exclusive resource this block claims is idle.
+func (c *scheduler) throttleAvailable(block reconciliation.Block) bool {
+	return block.Throttle == "" || c.throttled[block.Throttle] < c.throttle
+}
+
+// free reports whether the throttle and every exclusive resource admit the block.
 func (c *scheduler) free(block reconciliation.Block) bool {
-	if block.Throttle != "" && c.throttled[block.Throttle] >= c.throttle {
+	if !c.throttleAvailable(block) {
 		return false
 	}
 	for _, key := range block.Exclusive {

@@ -91,6 +91,37 @@ func TestAThrottleBoundsItsHoldersWhileUnthrottledBlocksFillTheBound(t *testing.
 	}
 }
 
+func TestResolutionSkipsAFullThrottleWithoutBlockingOtherObservations(t *testing.T) {
+	t.Parallel()
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{
+		throttled("alpha", "ceph/first", "shared"),
+		throttled("bravo", "ceph/first", "shared"),
+		throttled("charlie", "ceph/second", "shared"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]reconciliation.BlockState{
+		"alpha": reconciliation.BlockUnknown, "bravo": reconciliation.BlockUnknown, "charlie": reconciliation.BlockUnknown,
+	}
+	service := Service{options: Options{Concurrency: 16, Throttle: 1}}
+	run := service.newScheduler(invocation{plan: plan}, states, reconciliation.Selection{}, removalPhases{}, removalPhases{})
+	run.running["alpha"], run.observed["alpha"] = true, true
+	run.held["shared"], run.throttled["ceph/first"] = "alpha", 1
+
+	if next, _, ok := run.next(); !ok || next.ID != "charlie" {
+		t.Fatalf("next observation = %q, want charlie while ceph/first is full", next.ID)
+	}
+	run.observed["charlie"] = true
+	if next, _, ok := run.next(); ok {
+		t.Fatalf("admitted %q with its throttle full", next.ID)
+	}
+	run.settle(step{block: "alpha", state: reconciliation.BlockDone})
+	if next, _, ok := run.next(); !ok || next.ID != "bravo" {
+		t.Fatalf("next observation = %q, want bravo after its throttle slot opens", next.ID)
+	}
+}
+
 func TestAnExclusiveClaimStillAdmitsOneHolderInsideAThrottle(t *testing.T) {
 	t.Parallel()
 	h := scheduled(t, 8, throttled("settings", "ceph/example", "ceph/example"), throttled("unit-a", "ceph/example", "ceph/example"),

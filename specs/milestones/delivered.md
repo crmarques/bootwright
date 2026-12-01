@@ -19172,3 +19172,14 @@ and [operation history fields](../state-reconciliation.md#reading-operation-hist
 for the records that use them. Use current
 [CustomPlaybook anchors](../api/custom-playbooks.md#schema) and remove output
 for records that predate receipt recording. The delivering commit records the verification gates.
+
+## X811 — Honor group throttles during lifecycle recovery
+
+**Item:** B1944 (defect). **Owner:** Reconciliation.
+**Date:** 2026-12-01. **Authority:** prerequisite of the requested lifecycle
+parallelism increase (X812).
+
+[Recovery observations](../state-reconciliation.md#retrying-under-a-selection)
+use the group throttle even when the invocation bound exceeds it. This
+addresses [audit 006 E05-09](../../audits/006-lifecycle-flows/report-fable.md).
+The delivering commit records the failing probe and verification results.

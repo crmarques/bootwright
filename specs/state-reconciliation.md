@@ -1525,10 +1525,9 @@ Destroy accepts no apply selection.
 
 #### Retrying under a selection
 
-Selection never weakens a safety rule. When an explicit
-selection excludes controller and a controller block has an unproved effect,
-apply refuses and names the controller recovery invocation. For other
-blocks resolution is a read-only observation; several unproved effects may be observed together, and nothing
+If an explicit selection excludes controller and a controller effect is
+unproved, apply refuses and names its recovery invocation. Other read-only
+resolutions may share exclusive claims but obey group throttles. Nothing
 starts, retries or is removed beside them. Failed blocks are then retried
 under the rules a first attempt follows: each whose stage is selected starts
 once the bound and the resources it will not share admit it, beside the other retries
