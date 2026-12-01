@@ -542,28 +542,36 @@ func TestAReadyObservationsHealthWarningReadsAsItsNote(t *testing.T) {
 
 func TestObservationsStayWithinTheConcurrencyBound(t *testing.T) {
 	t.Parallel()
-	f, _, _ := observedFixture(t, "alpha", "bravo", "charlie", "delta", "echo")
-	f.service.options.Concurrency = 2
-	var lock sync.Mutex
-	inFlight, widest, arrived := 0, 0, 0
-	gate := make(chan struct{})
-	f.capability.observeHold = func(string) {
-		lock.Lock()
-		inFlight++
-		arrived++
-		widest = max(widest, inFlight)
-		if arrived == 2 {
-			close(gate)
-		}
-		lock.Unlock()
-		<-gate
-		lock.Lock()
-		inFlight--
-		lock.Unlock()
-	}
-	f.observe(t)
-	if widest != 2 || arrived != 5 {
-		t.Fatalf("widest %d, arrived %d", widest, arrived)
+	for _, test := range []struct {
+		name        string
+		limit, want int
+	}{{"default", 0, 8}, {"override", 2, 2}} {
+		t.Run(test.name, func(t *testing.T) {
+			names := []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india"}
+			f, _, _ := observedFixture(t, names...)
+			f.service.options.Concurrency = test.limit
+			watch := newOverlap(len(names))
+			t.Cleanup(watch.open)
+			f.capability.observeHold = func(id string) {
+				watch.enter(id)
+				watch.leave(id)
+			}
+			finished := make(chan error, 1)
+			go func() {
+				_, err := f.service.Diff(t.Context(), DiffRequest{ContextName: "lab", Observe: true})
+				finished <- err
+			}()
+			for remaining := len(names); remaining > 0; remaining -= test.want {
+				watch.gather(t, min(test.want, remaining))
+				watch.admit()
+			}
+			if err := returnedWithin(t, finished); err != nil {
+				t.Fatal(err)
+			}
+			if got := watch.highest(); got != test.want {
+				t.Fatalf("peak=%d, want %d", got, test.want)
+			}
+		})
 	}
 }
 

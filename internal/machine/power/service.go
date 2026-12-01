@@ -22,6 +22,8 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
+const maxConcurrentMachines = 8
+
 type Service struct {
 	state       EffectiveState
 	realization Realization
@@ -163,7 +165,7 @@ func (s Service) read(ctx context.Context, contextName string, names []string, m
 		var release func()
 		scoped, release = s.begin(ctx)
 		defer release()
-		limit = lifecycle.MaxRunningBlocks
+		limit = maxConcurrentMachines
 	}
 	positions := make([]int, len(surveys))
 	for index := range positions {

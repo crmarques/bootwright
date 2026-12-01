@@ -1456,7 +1456,7 @@ re-evaluating as each settles. A block is admitted only while no running block
 holds a resource it will not share and fewer than
 `lifecycle.MaxThrottledBlocks` running blocks name its throttle.
 
-The executable defaults to eight running blocks (`lifecycle.MaxRunningBlocks`)
+The executable defaults to sixteen running blocks (`lifecycle.MaxRunningBlocks`)
 and sets the throttle capacity (`lifecycle.MaxThrottledBlocks`, eight).
 `apply` and `destroy` accept [an invocation-only running-block override](cli/commands.md#command-and-flag-catalog).
 Neither limit enters desired state or frozen plans. Each invocation, including

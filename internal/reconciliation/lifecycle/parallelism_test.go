@@ -10,11 +10,12 @@ import (
 
 func TestInvocationParallelismBoundsApplyAndDestroy(t *testing.T) {
 	t.Parallel()
+	const blockCount = 19
 	for _, verb := range []string{"apply", "destroy"} {
-		for _, limit := range []int{0, 1, 12} {
+		for _, limit := range []int{0, 1, 18} {
 			t.Run(fmt.Sprintf("%s/%d", verb, limit), func(t *testing.T) {
 				var definitions []reconciliation.BlockDefinition
-				for i := range 13 {
+				for i := range blockCount {
 					definitions = append(definitions, definition(fmt.Sprintf("step-%02d", i)))
 				}
 				h := scheduled(t, 0, definitions...)
@@ -23,7 +24,7 @@ func TestInvocationParallelismBoundsApplyAndDestroy(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				watch := newOverlap(13)
+				watch := newOverlap(blockCount)
 				t.Cleanup(watch.open)
 				if verb == "apply" {
 					h.capability.hold, h.capability.released = watch.enter, watch.leave
@@ -42,7 +43,7 @@ func TestInvocationParallelismBoundsApplyAndDestroy(t *testing.T) {
 				}()
 				want := limit
 				if want == 0 {
-					want = MaxRunningBlocks
+					want = 16
 				}
 				watch.gather(t, want)
 				watch.open()

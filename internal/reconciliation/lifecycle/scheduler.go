@@ -16,7 +16,7 @@ import (
 // MaxRunningBlocks defaults the invocation's running-block limit.
 // The graph, exclusive claims and throttles decide what may run together.
 // This host capacity limit can be overridden and is never frozen in the plan.
-const MaxRunningBlocks = 8
+const MaxRunningBlocks = 16
 
 const MaxThrottledBlocks = 8
 

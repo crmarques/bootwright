@@ -199,7 +199,7 @@ func (s Service) confirm(ctx context.Context, contextName string, request PowerR
 	return err
 }
 
-// executeAll runs at most lifecycle.MaxRunningBlocks Machines at once inside
+// executeAll runs at most maxConcurrentMachines Machines at once inside
 // one invocation scope, or one at a time without a scope.
 func (s Service) executeAll(ctx context.Context, contextName string, verb Verb, targets []target) (*Results, error) {
 	results := &Results{Context: contextName, Verb: verb}
@@ -215,7 +215,7 @@ func (s Service) executeAll(ctx context.Context, contextName string, verb Verb, 
 		var release func()
 		scoped, release = s.begin(ctx)
 		defer release()
-		limit = lifecycle.MaxRunningBlocks
+		limit = maxConcurrentMachines
 	}
 	rows, errs := make([]*Result, len(targets)), make([]error, len(targets))
 	slots := make(chan struct{}, limit)

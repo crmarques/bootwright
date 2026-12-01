@@ -13,8 +13,8 @@ func TestLifecycleParallelismDispatch(t *testing.T) {
 			args []string
 			want int
 		}{
-			{nil, 8}, {[]string{"--parallelism", "1"}, 1},
-			{[]string{"--parallelism=16"}, 16},
+			{nil, 16}, {[]string{"--parallelism", "1"}, 1},
+			{[]string{"--parallelism=18"}, 18},
 			{[]string{"--parallelism", "2", "--parallelism", "12"}, 12},
 		} {
 			args := append(strings.Fields(verb), test.args...)

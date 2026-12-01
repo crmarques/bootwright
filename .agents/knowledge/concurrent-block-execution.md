@@ -97,12 +97,12 @@ unproved one, which is the one state nothing can retry, destroy or delete past.
 
 ## The bound is not plan intent
 
-`MaxRunningBlocks = 8`, overridable through `lifecycle.Options.Concurrency`
-(zero takes the default) so tests pin 1. It is deliberately **not** frozen in
-the plan or desired state; the graph decides what may run together.
-`apply --parallelism` and `destroy --parallelism` now supply an invocation-only
-override through their request; omission keeps eight. Group throttles and
-exclusive claims remain.
+The [running-block bound](../../specs/state-reconciliation.md#stages-and-the-pause-boundary)
+is overridable through `lifecycle.Options.Concurrency` (zero takes the
+default), so tests pin 1. It is deliberately **not** frozen in the plan or
+desired state; the graph decides what may run together.
+`apply --parallelism` and `destroy --parallelism` override it for one
+invocation. Group throttles and exclusive claims remain.
 A continuation of an operation frozen by another build runs under the
 invocation's bound and this build's ready-work priority, which change no
 dependency, effect or evidence.

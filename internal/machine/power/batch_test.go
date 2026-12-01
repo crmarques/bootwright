@@ -223,9 +223,9 @@ func TestSeveralMachinesRunConcurrentlyInOneScope(t *testing.T) {
 	}
 }
 
-// No more than lifecycle.MaxRunningBlocks runs hold the runtime at once,
+// No more than eight runs hold the runtime at once,
 // beside the one admission hold that checks the whole batch first.
-func TestABatchRunsAtMostMaxRunningBlocksAtOnce(t *testing.T) {
+func TestABatchRunsAtMostEightMachinesAtOnce(t *testing.T) {
 	names := []string{"metal", "rack", "zero"}
 	for index := range 8 {
 		names = append(names, fmt.Sprintf("node-%02d", index+1))
@@ -239,7 +239,8 @@ func TestABatchRunsAtMostMaxRunningBlocksAtOnce(t *testing.T) {
 		done <- err
 	}()
 	var first []string
-	for range lifecycle.MaxRunningBlocks {
+	const want = 8
+	for range want {
 		first = append(first, startedWithin(t, runner.started))
 	}
 	close(runner.gate)
@@ -247,10 +248,10 @@ func TestABatchRunsAtMostMaxRunningBlocksAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	canonical := slices.Sorted(slices.Values(names))
-	if runner.most != lifecycle.MaxRunningBlocks || runtime.entered != len(names)+1 || runner.ended != len(names) {
+	if runner.most != want || runtime.entered != len(names)+1 || runner.ended != len(names) {
 		t.Fatalf("held %d runs at once, lent %d, ended %d", runner.most, runtime.entered, runner.ended)
 	}
-	if !slices.Equal(slices.Sorted(slices.Values(first)), canonical[:lifecycle.MaxRunningBlocks]) {
+	if !slices.Equal(slices.Sorted(slices.Values(first)), canonical[:want]) {
 		t.Fatalf("the first runs were %v, not the first in canonical order", first)
 	}
 }

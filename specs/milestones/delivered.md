@@ -19183,3 +19183,14 @@ parallelism increase (X812).
 use the group throttle even when the invocation bound exceeds it. This
 addresses [audit 006 E05-09](../../audits/006-lifecycle-flows/report-fable.md).
 The delivering commit records the failing probe and verification results.
+
+## X812 — Raise default lifecycle parallelism
+
+**Item:** B1945 (safety). **Owners:** Reconciliation and CLI.
+**Date:** 2026-12-01. **Authority:** explicit owner request.
+
+Raise the [invocation default](../state-reconciliation.md#stages-and-the-pause-boundary)
+after [X811](#x811--honor-group-throttles-during-lifecycle-recovery).
+Group throttles and the limits of observed diff and standalone Machine
+commands are unchanged. The delivering commit records the verification gates.
+No live run was performed.
