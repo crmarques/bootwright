@@ -327,6 +327,10 @@ func TestExactOSReleaseGrammar(t *testing.T) {
 	lexicalRows(t, "os-release", []string{"9.8", "10.0", "11.2", "9.10", "1.0"}, []string{"", "9", "09.8", "9.08", "9.8.1", "rhel9", "0.1", "9.", ".8", "9.8 ", "v9.8", "9,8", "9.00"})
 }
 
+func TestOSVersionGrammarAdmitsAMajorOrAMajorAndMinor(t *testing.T) {
+	lexicalRows(t, "os-version", []string{"9", "10", "9.8", "10.0", "11.2", "9.10", "1.0", "1"}, []string{"", "09", "09.8", "9.08", "9.8.1", "rhel9", "0", "0.1", "9.", ".8", "9.8 ", " 9", "v9", "v9.8", "9,8", "9.00", strings.Repeat("9", 65)})
+}
+
 func TestAnArtifactMirrorLeavesRoomForTheLongestClientPath(t *testing.T) {
 	base := "https://mirror.example.test/"
 	fits := base + strings.Repeat("a", maxMirrorURLBytes-maxArtifactMirrorSuffix-len(base))

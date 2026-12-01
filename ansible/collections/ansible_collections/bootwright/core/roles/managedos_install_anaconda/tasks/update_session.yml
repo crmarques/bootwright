@@ -4,10 +4,10 @@
 # the operation, the request digest, the policy, the release and the release
 # pin reach the machine, on the fixed worker's standard input. The pin is what the
 # registration worker answered on this run, set or unset, and the release
-# variable when nothing registers; any other answer names no pin and the
-# module refuses it. A refusal is named to the runner with its
-# detail, the version found, <found>@<repository> or the closed cause, and the
-# run fails.
+# variable when nothing registers; under toLatest, which pins no minor, it is
+# always major. Any other answer names no pin and the module refuses it. A
+# refusal is named to the runner with its detail, the version found,
+# <found>@<repository> or the closed cause, and the run fails.
 - name: Open the pinned connection to the installed machine
   bootwright.core.managedos_guest_session:
     state: present
@@ -30,7 +30,8 @@
     policy: "{{ bootwright_os_install_request['update'].policy }}"
     release: "{{ bootwright_os_install_request['update'].release }}"
     pin: >-
-      {{ 'variable' if bootwright_os_install_request.registration is not defined
+      {{ 'major' if bootwright_os_install_request['update'].policy == 'toLatest'
+         else 'variable' if bootwright_os_install_request.registration is not defined
          else {'set': 'release', 'unset': 'contentView'}.get(
            managedos_install_anaconda_registration_result.registration.release | default(''), '') }}
     timeout: >-
@@ -74,7 +75,7 @@
   ansible.builtin.fail:
     msg: >-
       Machine {{ bootwright_os_install_request.identity.object }} was not
-      updated {{ 'to' if bootwright_os_install_request['update'].policy == 'toRelease' else 'within' }} its release:
+      updated {{ 'within' if bootwright_os_install_request['update'].policy == 'withinRelease' else 'to' }} its release:
       {{ managedos_install_anaconda_update_reason }}{{ managedos_install_anaconda_update_cause }}
   vars:
     managedos_install_anaconda_update_reason: >-

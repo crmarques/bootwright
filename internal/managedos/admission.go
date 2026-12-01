@@ -240,6 +240,7 @@ func validateSubscription(s api.Value, c api.Catalog) []api.Issue {
 const (
 	UpdateWithinRelease = "withinRelease"
 	UpdateToRelease     = "toRelease"
+	UpdateToLatest      = "toLatest"
 	UpdateNone          = "none"
 )
 
@@ -258,23 +259,56 @@ func UpdatesToRelease(profile api.Object) bool {
 	return UpdatePolicy(profile) == UpdateToRelease
 }
 
+func UpdatesToLatest(profile api.Object) bool {
+	return UpdatePolicy(profile) == UpdateToLatest
+}
+
+func MajorOnly(version string) bool {
+	return version != "" && !strings.Contains(version, ".")
+}
+
 func UpdatePhrase(policy, article string) string {
-	if policy == UpdateToRelease {
+	switch policy {
+	case UpdateToRelease:
 		return "to " + article + " release"
+	case UpdateToLatest:
+		return "to the newest release of " + article + " major"
 	}
 	return "within " + article + " release"
 }
 
 var sealedBootPCRs = []string{"4", "8", "9"}
 
+func validateLatestPolicy(o api.Object) []api.Issue {
+	profile := o.Identity()
+	version := o.Spec().Get("os", "version").Text()
+	var issues []api.Issue
+	switch {
+	case MajorOnly(version) && !UpdatesToLatest(o):
+		issues = api.AppendIssues(issues, issue("$.spec.os.version",
+			profile+" declares spec.os.version "+version+" with no minor, which only spec.updates.policy toLatest admits",
+			"set spec.updates.policy to toLatest on "+profile+", or set spec.os.version on "+profile+" to the exact <major>.<minor> release such as "+version+".8"))
+	case UpdatesToLatest(o) && version != "" && !MajorOnly(version):
+		issues = api.AppendIssues(issues, issue("$.spec.updates.policy",
+			profile+" updates "+UpdatePhrase(UpdateToLatest, "its")+" but declares spec.os.version "+version+" with a minor, which toLatest leaves to its update sources",
+			"set spec.os.version on "+profile+" to the major alone such as "+strings.SplitN(version, ".", 2)[0]+", or set spec.updates.policy to toRelease on "+profile+" to update to exactly "+version))
+	}
+	if UpdatesToLatest(o) && o.Spec().Has("installer", "templateClone") {
+		issues = api.AppendIssues(issues, issue("$.spec.updates.policy",
+			profile+" clones a template, whose VERSION_ID is proved before any update, so it cannot update "+UpdatePhrase(UpdateToLatest, "its"),
+			"set spec.updates.policy to withinRelease or none and spec.os.version to the template's exact <major>.<minor> release on "+profile+", or select spec.installer.anaconda"))
+	}
+	return issues
+}
+
 func validateUpdates(o api.Object, c api.Catalog) []api.Issue {
+	issues := validateLatestPolicy(o)
 	if !UpdatesAtInstallation(o) {
-		return nil
+		return issues
 	}
 	s := o.Spec()
 	profile := o.Identity()
 	policy := UpdatePolicy(o)
-	var issues []api.Issue
 	if !declaresUpdateSource(s, c) {
 		issues = api.AppendIssues(issues, issue("$.spec.updates.policy",
 			profile+" updates "+UpdatePhrase(policy, "its")+" but declares no update source: no managed subscription and no enabled configured repository",

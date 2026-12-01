@@ -616,6 +616,33 @@ def test_the_release_pin_follows_the_registration(tmp_path, satellite, listed, a
     assert calls == [(argv, worker.RELEASE_CEILING), ([SM, "repos", "--enable=rhel-9-for-x86_64-baseos-rpms"], worker.REPOSITORIES_CEILING)]
 
 
+@pytest.mark.parametrize("satellite", [None, SATELLITE], ids=["hosted", "satellite"])
+@pytest.mark.parametrize("capture", [Capture(), Capture((0, b"")), Capture((1, b"")), Capture(None)],
+                         ids=["offered", "none-offered", "failing", "timing-out"])
+def test_a_major_only_release_unsets_the_release_without_listing_any(tmp_path, satellite, capture):
+    setup = owned_setup(tmp_path, capture=capture)
+    values = {"enable": ["rhel-9-for-x86_64-baseos-rpms"], "release": "9"}
+    if satellite is not None:
+        values["satellite"] = satellite
+    answer = setup.call("register", **values)[0]
+    assert answer["ok"] is True and answer["result"]["release"] == "unset"
+    assert capture.calls == []
+    calls = [call for call in setup.run.calls if call[0][1] != "config"]
+    assert calls == [([SM, "release", "--unset"], worker.RELEASE_CEILING),
+                     ([SM, "repos", "--enable=rhel-9-for-x86_64-baseos-rpms"], worker.REPOSITORIES_CEILING)]
+
+
+@pytest.mark.parametrize("code, expected", [
+    (None, {"ok": False, "reason": "registration-unavailable", "cause": "timeout"}),
+    (1, {"ok": False, "reason": "registration-unavailable", "cause": "service"}),
+])
+def test_a_major_only_release_that_cannot_be_unset_refuses_registration_unavailable(tmp_path, code, expected):
+    setup = owned_setup(tmp_path)
+    setup.guest.run = lambda argv, timeout: code if argv[1] == "release" else 0
+    assert setup.call("register", release="9")[0] == expected
+    assert setup.capture.calls == []
+
+
 def test_the_hosted_service_still_refuses_a_release_it_does_not_offer(tmp_path):
     setup = owned_setup(tmp_path, capture=Capture((0, b"9.6\n9.7\n")))
     assert setup.call("register", release="9.8")[0] == {"ok": False, "reason": "update-release-unavailable"}
@@ -631,7 +658,7 @@ def test_inspect_and_unregister_read_no_satellite(tmp_path):
     assert setup.run.calls == [] and not os.path.lexists(setup.ca)
 
 
-@pytest.mark.parametrize("release", ["9", "9.08", "9.8.1", "9.8 ", "--set=9.8", 9.8, None])
+@pytest.mark.parametrize("release", ["09", "9.", ".8", "9.08", "9.8.1", "9.8 ", "--set=9.8", 9.8, None])
 def test_a_release_outside_the_grammar_is_refused_before_any_call(tmp_path, release):
     setup = owned_setup(tmp_path)
     assert setup.call("register", release=release)[0] == {"ok": False, "reason": "registration-input"}

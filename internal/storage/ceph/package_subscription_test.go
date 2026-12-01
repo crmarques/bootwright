@@ -250,6 +250,37 @@ func TestATreeHostUpdatedToItsReleaseNeverLendsItsHostedDVD(t *testing.T) {
 	}
 }
 
+func TestATreeHostUpdatedToTheNewestReleaseNeverLendsItsHostedDVD(t *testing.T) {
+	r, err := subscribedRequest(t, updatedTreeCatalog("toLatest", "managed", true), nil)
+	if err != nil {
+		t.Fatalf("a toLatest tree host its Satellite updates refused: %+v", diagnostics.Of(err))
+	}
+	for _, source := range r.Packages.Sources {
+		if source.Subscription == nil || source.Subscription.Hostname != "satellite.example.test" || source.Media != "" || source.URL != "" {
+			t.Fatalf("host %s updated to the newest release from a Satellite does not take that Satellite: %+v", source.Host, source)
+		}
+	}
+	for name, test := range map[string]struct {
+		catalog  api.Catalog
+		provided bool
+		message  string
+	}{
+		"registered to the CDN": {updatedTreeCatalog("toLatest", "managed", false), false,
+			"which updates to the newest release of its major from the DVD's minor without a managed Satellite, so Ceph dependencies have no source at the installed release"},
+		"external registration": {updatedTreeCatalog("toLatest", "external", true), false,
+			"which updates to the newest release of its major from the DVD's minor without a managed Satellite, so Ceph dependencies have no source at the installed release"},
+		"provided host": {updatedTreeCatalog("toLatest", "managed", true), true,
+			"which updates to the newest release of its major from the DVD's minor, so a solve against that DVD would not match the installed release"},
+	} {
+		_, err := subscribedRequest(t, test.catalog, func(r *Request) { r.Hosts[1].Provided = test.provided })
+		var failure *diagnostics.Failure
+		if !errors.As(err, &failure) || len(failure.Diagnostics) != 1 || failure.Diagnostics[0].Code != cephPackageSourceUnsupported.Code ||
+			!strings.Contains(failure.Diagnostics[0].Message, test.message) || !strings.Contains(failure.Diagnostics[0].Remediation, "and spec.os.version to the DVD's exact release") {
+			t.Fatalf("%s: refusal %+v does not say %q", name, diagnostics.Of(err), test.message)
+		}
+	}
+}
+
 func TestSubscriptionSourceBindsWithoutATreeProofAndLendsItsBundle(t *testing.T) {
 	r, err := subscribedRequest(t, subscribedCatalog("node-1", "node-2", "node-3"), nil)
 	if err != nil {

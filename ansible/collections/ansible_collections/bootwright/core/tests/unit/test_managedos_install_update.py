@@ -187,6 +187,14 @@ def test_update_session_is_the_guest_connection(name):
     assert module(name)["failed_when"] is False and module(name)["no_log"] is True
 
 
+def test_an_update_to_the_latest_passes_its_policy_and_its_major():
+    arguments = module("update_session.yml")[UPDATE]
+    latest = dict(scope()["bootwright_os_install_request"], update={"policy": "toLatest", "release": "9"})
+    assert render(arguments["policy"], bootwright_os_install_request=latest) == "toLatest"
+    assert render(arguments["release"], bootwright_os_install_request=latest) == "9"
+    assert render(module("update_observe.yml")[UPDATE]["release"], bootwright_os_install_request=latest) == "9"
+
+
 def test_observe_only_inspects_the_update():
     observe = module("update_observe.yml")
     assert observe[UPDATE]["operation"] == "inspect" and int(render(observe[UPDATE]["timeout"])) == FROZEN_SESSIONS["inspection"]
@@ -235,6 +243,9 @@ def test_update_refusals_are_named_with_their_detail_and_the_failure_is_closed(r
     moving = dict(scope()["bootwright_os_install_request"], update={"policy": "toRelease", "release": "9.9"})
     rendered = render(refused[FAIL]["msg"], **dict(refused["vars"], **{ANSWER: result, "bootwright_os_install_request": moving}))
     assert rendered == "Machine rhel-01 was not updated to its release: " + message
+    latest = dict(scope()["bootwright_os_install_request"], update={"policy": "toLatest", "release": "9"})
+    rendered = render(refused[FAIL]["msg"], **dict(refused["vars"], **{ANSWER: result, "bootwright_os_install_request": latest}))
+    assert rendered == "Machine rhel-01 was not updated to its release: " + message
 
 
 def completion(name):
@@ -261,6 +272,14 @@ def test_a_replay_is_unchanged_only_when_the_update_is():
     assert render(outcome, **dict(replay, managedos_install_anaconda_update_changed=True)) == "changed"
 
 
+def test_the_registration_of_an_update_to_the_latest_passes_its_major():
+    tasks = flattened("register.yml")
+    arguments = tasks[only(tasks, lambda task: "bootwright.core.managedos_registration" in task, "register")]["bootwright.core.managedos_registration"]
+    request = dict(scope()["bootwright_os_install_request"], update={"policy": "toLatest", "release": "9"},
+                   registration={"repositories": {"enable": [], "disable": []}})
+    assert render(arguments["release"], bootwright_os_install_request=request) == "9"
+
+
 def test_the_registration_sets_the_release_before_the_repositories():
     tasks = flattened("register.yml")
     arguments = tasks[only(tasks, lambda task: "bootwright.core.managedos_registration" in task, "register")]["bootwright.core.managedos_registration"]
@@ -271,6 +290,23 @@ def test_the_registration_sets_the_release_before_the_repositories():
     plain = dict(scope(False)["bootwright_os_install_request"], **registering)
     assert render(arguments["release"], bootwright_os_install_request=plain) == ""
     assert int(render(arguments["timeout"], bootwright_os_install_request=plain)) == FROZEN_SESSIONS["registration"]
+
+
+@pytest.mark.parametrize("registration, answered", [
+    (None, None),
+    ({"entitlementRef": "rhel"}, "unset"),
+    ({"entitlementRef": "rhel", "satellite": {"hostname": "satellite.example.test"}}, "unset"),
+    ({"entitlementRef": "rhel"}, "set"),
+    ({"entitlementRef": "rhel"}, ""),
+], ids=["no-registration", "hosted-unset", "satellite-unset", "set", "no-release"])
+def test_an_update_to_the_latest_always_names_the_major_pin(registration, answered):
+    request = dict(scope()["bootwright_os_install_request"], update={"policy": "toLatest", "release": "9"})
+    if registration is not None:
+        request = dict(request, registration=registration)
+    variables = {"bootwright_os_install_request": request}
+    if answered is not None:
+        variables["managedos_install_anaconda_registration_result"] = {"ok": True, "registration": {"release": answered}}
+    assert render(module("update_session.yml")[UPDATE]["pin"], **variables) == "major"
 
 
 @pytest.mark.parametrize("registration, answered, pin", [

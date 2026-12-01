@@ -325,7 +325,7 @@ func updatePresence(update UpdateEvidence, request Request) error {
 		}
 		return nil
 	}
-	if update.State != updateComplete || update.Release != request.Update.Release {
+	if update.State != updateComplete || !update.reached(request.Update) {
 		return installPostconditionUnmet.Fail("the installed machine has not completed its update "+request.Update.wording(), "")
 	}
 	if !slices.Contains(updatePins(request), update.Pin) {
@@ -334,8 +334,17 @@ func updatePresence(update UpdateEvidence, request Request) error {
 	return nil
 }
 
+func (u UpdateEvidence) reached(update *Update) bool {
+	if update.toLatest() {
+		return ofMajor(u.Release, update.Release)
+	}
+	return u.Release == update.Release
+}
+
 func updatePins(request Request) []string {
 	switch {
+	case request.Update.toLatest():
+		return []string{pinMajor}
 	case request.Registration == nil:
 		return []string{pinVariable}
 	case request.Registration.Satellite == nil:
@@ -411,7 +420,7 @@ func wellFormedRegistration(registration RegistrationEvidence) bool {
 func wellFormedUpdate(update UpdateEvidence) bool {
 	switch update.State {
 	case updatePending, updateUpgraded, updateComplete:
-		return updateRelease.MatchString(update.Release) && slices.Contains([]string{pinRelease, pinContentView, pinVariable}, update.Pin) && update.Transaction >= 0 && update.Packages >= 0 &&
+		return updateRelease.MatchString(update.Release) && slices.Contains([]string{pinRelease, pinContentView, pinVariable, pinMajor}, update.Pin) && update.Transaction >= 0 && update.Packages >= 0 &&
 			update.Rebooted == (update.State == updateComplete && update.Transaction != 0) && updateKernel.MatchString(update.Kernel)
 	case "", updateNone, updateAbsent, updateForeign:
 		return update == UpdateEvidence{State: update.State}

@@ -27,10 +27,12 @@ const (
 	pinRelease     = "release"
 	pinContentView = "contentView"
 	pinVariable    = "variable"
+	pinMajor       = "major"
 )
 
 var (
 	updateRelease = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+	updateMajor   = regexp.MustCompile(`^[1-9][0-9]*$`)
 	updateKernel  = regexp.MustCompile(`^[A-Za-z0-9._+~-]{1,128}$`)
 	updateFound   = regexp.MustCompile(`^[A-Za-z0-9._+~-]{1,64}$`)
 	updateCause   = map[string][]string{
@@ -44,6 +46,14 @@ func updateFor(profile api.Object) (*Update, error) {
 		return nil, nil
 	}
 	update := Update{Policy: managedos.UpdatePolicy(profile), Release: profile.Spec().Get("os", "version").Text()}
+	if update.toLatest() {
+		if !updateMajor.MatchString(update.Release) {
+			return nil, installUnsupported.Fail(profile.Identity()+" updates "+update.wording()+
+				", which is not a <major> such as 9",
+				"set spec.os.version on "+profile.Identity()+" to the major alone, or set spec.updates.policy to none on "+profile.Identity())
+		}
+		return &update, nil
+	}
 	if !updateRelease.MatchString(update.Release) {
 		return nil, installUnsupported.Fail(profile.Identity()+" updates "+update.wording()+
 			", which is not a <major>.<minor> release such as 9.8",
@@ -54,7 +64,19 @@ func updateFor(profile api.Object) (*Update, error) {
 
 func (u Update) toRelease() bool { return u.Policy == managedos.UpdateToRelease }
 
+func (u Update) toLatest() bool { return u.Policy == managedos.UpdateToLatest }
+
+func (u Update) offered() string {
+	if u.toLatest() {
+		return "releases of " + u.Release
+	}
+	return "release " + u.Release
+}
+
 func (u Update) wording() string {
+	if u.toLatest() {
+		return "to the newest release of " + u.Release
+	}
 	if u.toRelease() {
 		return "to release " + u.Release
 	}
@@ -92,6 +114,10 @@ func updateRefusals(contextName string, request Request) map[string]error {
 	machine := "Machine/" + request.Identity.Object
 	profile := "MachineInstallProfile/" + request.Identity.Profile
 	release := request.Update.Release
+	target := "release " + release
+	if request.Update.toLatest() {
+		target = "the newest release of " + release
+	}
 	refused := func(stop diagnostics.Stop) func(message, remediation string) error {
 		return machineRefusal(request, stop)
 	}
@@ -113,14 +139,18 @@ func updateRefusals(contextName string, request Request) map[string]error {
 		}}
 	}
 	return map[string]error{
-		"update-release-unavailable": fixed(installUpdateRefused, "the subscription service offers no release "+release+" to "+machine,
+		"update-release-unavailable": fixed(installUpdateRefused, "the subscription service offers no "+target+" to "+machine,
 			"set spec.os.version on "+profile+" to a release the subscription service offers, or set spec.updates.policy to none, "+again),
 		"update-release-mismatch": DetailRefusal{Render: func(detail string) error {
-			return refused(installUpdateRefused)(machine+" reports VERSION_ID "+DetailOr(detail, updateFound.MatchString)+", and its installation declares release "+release,
-				"run bootwright destroy --context "+contextName+", make the update sources of "+profile+" offer release "+release+" alone, and apply again")
+			return refused(installUpdateRefused)(machine+" reports VERSION_ID "+DetailOr(detail, updateFound.MatchString)+", and its installation declares "+target,
+				"run bootwright destroy --context "+contextName+", make the update sources of "+profile+" offer "+request.Update.offered()+" alone, and apply again")
 		}},
 		"update-release-drift": DetailRefusal{Render: func(detail string) error {
 			found, repository := driftDetail(detail)
+			if request.Update.toLatest() {
+				return refused(installUpdateRefused)("the update of "+machine+" would move redhat-release to "+found+" from repository "+repository+", which is not the newest release of "+release+" its update sources offer",
+					"disable repository "+repository+" of "+profile+" or make it serve the releases of "+release+" its other update sources serve, "+again)
+			}
 			return refused(installUpdateRefused)("the update of "+machine+" would move redhat-release to "+found+" from repository "+repository+", outside release "+release,
 				"pin repository "+repository+" of "+profile+" to release "+release+" or disable it, "+again)
 		}},
@@ -128,7 +158,7 @@ func updateRefusals(contextName string, request Request) map[string]error {
 			return refused(installUpdateRefused)("the update sources of "+machine+" offer no redhat-release "+release+" to update from "+DetailOr(detail, updateFound.MatchString),
 				"make the update sources of "+profile+" serve release "+release+", or import "+release+" media and set spec.updates.policy to withinRelease, "+again)
 		}},
-		"update-no-repository": fixed(installUpdateRefused, machine+" has no enabled repository to update release "+release+" from",
+		"update-no-repository": fixed(installUpdateRefused, machine+" has no enabled repository to update "+target+" from",
 			"enable a repository for "+profile+" or set spec.updates.policy to none, "+again),
 		"update-foreign": fixed(installForeignRecord, machine+" holds an update record of another installation",
 			"run bootwright destroy --context "+contextName+" and apply again"),

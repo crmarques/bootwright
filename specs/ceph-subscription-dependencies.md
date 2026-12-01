@@ -11,9 +11,10 @@ solve against the DVD would be a downgrade. Either way BaseOS and AppStream
 come from that host's own subscription repositories, and the IBM repository,
 the decision, the solve, the signature verification and the package journal
 are unchanged. A `hostedTree` profile that
-[updates to its release](managed-os.md#to-release) never lends its hosted
-DVD, which may hold an earlier minor, so any solve against it would be a
-downgrade: it lends a managed Satellite it updates from, as above, and every
+[updates to its release](managed-os.md#to-release) or
+[to the newest release of its major](managed-os.md#to-latest) never lends its
+hosted DVD, which may hold an earlier minor, so any solve against it would be a
+downgrade or would not match the installed release: it lends a managed Satellite it updates from, as above, and every
 other shape refuses at plan. Any other `hostedTree` profile lends its hosted DVD as
 [frozen release and trust](ceph.md#frozen-release-and-trust) states. Everything
 this page does not state follows [frozen release and trust](ceph.md#frozen-release-and-trust).
@@ -60,6 +61,15 @@ Entitlement that declares spec.rhsm.satellite, or set spec.updates.policy to
 withinRelease on <profile> with the DVD of its release`; it never keeps that
 DVD, even under a Satellite-updated bootstrap profile.
 `TestATreeHostUpdatedToItsReleaseNeverLendsItsHostedDVD` holds this.
+
+A `hostedTree` profile updating `toLatest` refuses the same way, with the
+message reading `which updates to the newest release of its major from the
+DVD's minor` where the `toRelease` one reads `which updates to its release from
+an earlier minor's DVD`, the provided host's ending `so a solve against that
+DVD would not match the installed release`, and the remedy
+`or set spec.updates.policy to withinRelease there and spec.os.version to the
+DVD's exact release` in place of `with the DVD of its release`.
+`TestATreeHostUpdatedToTheNewestReleaseNeverLendsItsHostedDVD` holds this.
 
 Not yet met: a `hostedTree` host updated within its release takes its RHEL
 dependencies from the source that updated it, or refuses at plan before any

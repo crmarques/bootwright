@@ -36,6 +36,22 @@ func TestProvidedUpdateRequiresARemotePinnedPlacement(t *testing.T) {
 	}
 }
 
+func TestPackageTreePinRefusesAProfileThatUpdatesToTheNewestRelease(t *testing.T) {
+	environment := object(api.Environment, "example", m("controller", m("machineRef", "controller")))
+	latest := object(api.MachineInstallProfile, "dvd-9", m("os", m("family", "rhel", "version", "9", "architecture", "x86_64"),
+		"installer", m("anaconda", m("packageSource", m("hostedTree", m("fromMedia", "local-media:rhel-9-x86_64-dvd.iso")))),
+		"updates", m("policy", "toLatest")))
+	catalog := api.NewCatalog([]api.Object{environment, latest})
+	updates := m("policy", "toRelease", "release", "9.8", "pin", m("packageTree", m("profileRef", "dvd-9")))
+	remote := object(api.Machine, "remote", m("os", m("provided", m("updates", updates))))
+	issues := validateProvidedUpdate(remote, catalog)
+	if len(issues) != 1 || issues[0].Field != "$.spec.os.provided.updates.pin.packageTree.profileRef" ||
+		issues[0].Message != "MachineInstallProfile/dvd-9 declares spec.updates.policy toLatest and no minor, so its hosted DVD cannot pin RHEL 9.8" ||
+		issues[0].Remediation != "select a hosted DVD profile that declares spec.os.version 9.8 under another spec.updates.policy" {
+		t.Fatalf("a toLatest profile pinning a provided minor: %+v", issues)
+	}
+}
+
 func TestPackageTreePinRequiresAHostedRHELDVDOfTheRelease(t *testing.T) {
 	environment := object(api.Environment, "example", m("controller", m("machineRef", "controller")))
 	tree := m("hostedTree", m("fromMedia", "local-media:rhel-9.8-x86_64-dvd.iso"))

@@ -12,6 +12,7 @@ from ansible_collections.bootwright.core.plugins.modules import managedos_update
 
 DIGEST = "0123456789abcdef" * 4
 KERNEL = "5.14.0-611.5.1.el9_7.x86_64"
+PIN_MESSAGE = "pin is release, contentView or variable, or major under toLatest, for apply and complete, and empty for inspect"
 RESULT = {"changed": True, "kernel": KERNEL, "packages": 212, "pin": "release", "rebooted": False, "release": "9.8", "state": "upgraded", "transaction": 3}
 
 
@@ -160,12 +161,17 @@ def test_module_accepts_only_the_closed_worker_answer(tmp_path, operation, popen
     ({"request": "ABC"}, "request is not 64 lowercase hexadecimal characters"),
     ({"release": "9"}, "release is not a <major>.<minor> release"),
     ({"release": "9.8; reboot"}, "release is not a <major>.<minor> release"),
-    ({"policy": "none"}, "policy is withinRelease or toRelease"),
+    ({"policy": "none"}, "policy is withinRelease, toRelease or toLatest"),
+    ({"policy": "toLatest", "release": "9.8", "pin": "major"}, "release is not a <major> release"),
+    ({"policy": "toLatest", "release": "09", "pin": "major"}, "release is not a <major> release"),
+    ({"policy": "toLatest", "release": "9", "pin": "release"}, PIN_MESSAGE),
+    ({"policy": "withinRelease", "pin": "major"}, PIN_MESSAGE),
+    ({"policy": "toRelease", "pin": "major"}, PIN_MESSAGE),
     ({"timeout": 1801}, "timeout is not between 1 and 1800 seconds"),
     ({"timeout": 0}, "timeout is not between 1 and 1800 seconds"),
-    ({"pin": ""}, "pin is release, contentView or variable for apply and complete, and empty for inspect"),
-    ({"pin": "minor"}, "pin is release, contentView or variable for apply and complete, and empty for inspect"),
-    ({"operation": "inspect", "pin": "release"}, "pin is release, contentView or variable for apply and complete, and empty for inspect"),
+    ({"pin": ""}, PIN_MESSAGE),
+    ({"pin": "minor"}, PIN_MESSAGE),
+    ({"operation": "inspect", "pin": "release"}, PIN_MESSAGE),
 ])
 def test_bad_arguments_refuse_before_any_session(tmp_path, values, message):
     popen = FakePopen()
@@ -178,3 +184,34 @@ def test_a_session_the_builder_refuses_is_named_without_running(tmp_path):
     popen = FakePopen()
     outcome = module.execute(params(tmp_path, ssh_config="/dev/null"), run=session(popen))
     assert outcome["reason"] == "transport" and outcome["cause"] == "session" and popen.calls == []
+
+
+LATEST = {"policy": "toLatest", "release": "9", "pin": "major"}
+INSPECT_LATEST = {"policy": "toLatest", "release": "9", "pin": ""}
+
+
+def test_an_update_to_the_latest_sends_its_major_and_the_major_pin(tmp_path):
+    popen = FakePopen(stdout=encoded({"ok": True, "result": dict(RESULT, pin="major", release="9.10")}))
+    outcome = module.execute(params(tmp_path, **LATEST), run=session(popen))
+    assert outcome["ok"] is True and outcome["evidence"]["release"] == "9.10" and outcome["evidence"]["pin"] == "major"
+    assert json.loads(popen.calls[0]["stdin"]) == {"operation": "apply", "pin": "major", "policy": "toLatest", "release": "9", "request": DIGEST}
+
+
+@pytest.mark.parametrize("release, accepted", [("9.8", True), ("9.10", True), ("9", False), ("10.0", False), ("8.10", False), ("9.08", False), ("", False)])
+def test_an_update_to_the_latest_accepts_only_a_minor_of_its_major_in_the_answer(tmp_path, release, accepted):
+    popen = FakePopen(stdout=encoded({"ok": True, "result": dict(RESULT, pin="major", release=release)}))
+    outcome = module.execute(params(tmp_path, **LATEST), run=session(popen))
+    assert (outcome["ok"] is True) is accepted
+    if not accepted:
+        assert outcome == {"changed": False, "ok": False, "reason": "transport", "cause": "answer"}
+
+
+def test_an_inspection_under_the_latest_reads_the_recorded_minor_or_none(tmp_path):
+    native = dict(RESULT, changed=False, pin="major", release="9.9")
+    popen = FakePopen(stdout=encoded({"ok": True, "result": native}))
+    outcome = module.execute(params(tmp_path, "inspect", **INSPECT_LATEST), run=session(popen))
+    assert outcome["ok"] is True and outcome["evidence"]["release"] == "9.9"
+    absent = FakePopen(stdout=encoded({"ok": True, "result": ABSENT}))
+    assert module.execute(params(tmp_path, "inspect", **INSPECT_LATEST), run=session(absent))["evidence"]["state"] == "absent"
+    stray = FakePopen(stdout=encoded({"ok": True, "result": dict(ABSENT, release="9.9")}))
+    assert module.execute(params(tmp_path, "inspect", **INSPECT_LATEST), run=session(stray))["cause"] == "answer"

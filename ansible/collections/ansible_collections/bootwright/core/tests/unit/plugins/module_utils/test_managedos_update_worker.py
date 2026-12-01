@@ -50,6 +50,19 @@ class Package:
         self.name, self.version, self.reponame = name, version, reponame
 
 
+class Query:
+    """The packages a sack holds, available and installed alike; filter(name=) narrows them."""
+
+    def __init__(self, packages):
+        self.packages = list(packages)
+
+    def filter(self, name):
+        return Query([package for package in self.packages if package.name == name])
+
+    def __iter__(self):
+        return iter(self.packages)
+
+
 class Repository:
     def __init__(self, identifier):
         self.id = identifier
@@ -59,12 +72,13 @@ class Repository:
 class FakeDnf:
     """A recording dnf module: one Base per call, its failures and its transaction chosen by the test."""
 
-    def __init__(self, repositories=("rhel-9-for-x86_64-baseos-rpms",), install=(), fail=None, history=()):
+    def __init__(self, repositories=("rhel-9-for-x86_64-baseos-rpms",), install=(), fail=None, history=(), sack=()):
         self.exceptions = types.SimpleNamespace(Error=DnfError, RepoError=RepoError, DepsolveError=DepsolveError,
                                                 DownloadError=DownloadError)
         self.transaction = types.SimpleNamespace(FORWARD_ACTIONS=[INSTALL, UPGRADE])
         self.repositories = [Repository(identifier) for identifier in repositories]
         self.install = list(install)
+        self.sack = list(sack)
         self.fail = fail
         self.entries = list(history)
         self.calls = []
@@ -80,6 +94,7 @@ class FakeDnf:
             repos = types.SimpleNamespace(iter_enabled=lambda: iter(fake.repositories))
             transaction = types.SimpleNamespace(install_set=set(fake.install))
             history = types.SimpleNamespace(old=lambda: list(fake.entries))
+            sack = types.SimpleNamespace(query=lambda: Query(fake.sack))
 
             def read_all_repos(self):
                 calls.append("read_all_repos")
@@ -116,26 +131,32 @@ def entry(tid, request=DIGEST, packages=((UPGRADE, "kernel"), (UPGRADED, "kernel
 class Setup:
     """A guest root: its record directory, its os-release and the recorded dnf calls."""
 
-    def __init__(self, tmp_path, version="9.8", install=(), upgrade_code=None, fail=None, history=None, ran=None, preview_seconds=0.0):
+    def __init__(self, tmp_path, version="9.8", install=(), upgrade_code=None, fail=None, history=None, ran=None, preview_seconds=0.0,
+                 sack=()):
         tmp_path.mkdir(parents=True, exist_ok=True)
         self.directory = str(tmp_path / "etc")
         self.record = os.path.join(self.directory, "update.json")
         self.os_release = str(tmp_path / "os-release")
         with open(self.os_release, "w", encoding="ascii") as handle:
             handle.write('NAME="Red Hat Enterprise Linux"\nVERSION="9.8 (Plow)"\nID="rhel"\nVERSION_ID="%s"\n' % version)
-        self.dnf = FakeDnf(install=install, fail=fail, history=history or [])
+        self.dnf = FakeDnf(install=install, fail=fail, history=history or [], sack=sack)
         self.upgrades = []
         self.now = 100.0
         self.preview_seconds = preview_seconds
         self.ran = ran
         self.upgrade_code = upgrade_code
         self.guest = worker.Guest(record=self.record, directory=self.directory, owner=os.getuid(), os_release=self.os_release,
-                                  resolve=self.resolve,
+                                  resolve=self.resolve, resolve_latest=self.resolve_latest,
                                   transactions=lambda request: worker.history(request, dnf=self.dnf),
                                   run=self.upgrade, kernel=lambda: KERNEL, clock=lambda: self.now)
 
     def resolve(self, release, found=None):
         counted = worker.preview(release, found, dnf=self.dnf)
+        self.now += self.preview_seconds
+        return counted
+
+    def resolve_latest(self, major, found):
+        counted = worker.preview_latest(major, found, dnf=self.dnf)
         self.now += self.preview_seconds
         return counted
 
@@ -146,9 +167,12 @@ class Setup:
         if self.ran is not None:
             self.dnf.entries.append(self.ran)
 
-    def with_record(self, state, transaction=0, request=DIGEST, raw=None, mode=0o600, pin="release"):
+    def with_record(self, state, transaction=0, request=DIGEST, raw=None, mode=0o600, pin="release", release=None):
         os.makedirs(self.directory, 0o700, exist_ok=True)
-        data = raw if raw is not None else json.dumps({"pin": pin, "request": request, "state": state, "transaction": transaction}).encode()
+        content = {"pin": pin, "request": request, "state": state, "transaction": transaction}
+        if release is not None:
+            content["release"] = release
+        data = raw if raw is not None else json.dumps(content).encode()
         with open(self.record, "wb") as handle:
             handle.write(data)
         os.chmod(self.record, mode)
@@ -163,7 +187,7 @@ class Setup:
     def call(self, operation, release="9.8", request=DIGEST, pin=None, policy="withinRelease"):
         output = io.StringIO()
         if pin is None:
-            pin = "" if operation == "inspect" else "release"
+            pin = "" if operation == "inspect" else "major" if policy == "toLatest" else "release"
         payload = {"operation": operation, "pin": pin, "policy": policy, "release": release, "request": request}
         assert worker.main(stdin=io.BytesIO(json.dumps(payload).encode()), stdout=output, guest=self.guest) == 0
         text = output.getvalue()
@@ -435,7 +459,7 @@ def test_worker_source_loads_with_the_standard_library_only(monkeypatch):
             assert node.module.split(".")[0] in allowed
 
 
-@pytest.mark.parametrize("pin", worker.PINS)
+@pytest.mark.parametrize("pin", [pin for pin in worker.PINS if pin != "major"])
 def test_the_release_pin_is_recorded_and_reported(tmp_path, pin):
     setup = Setup(tmp_path, install=[Package("kernel", "5.14.0")], ran=entry(4))
     assert setup.call("apply", pin=pin)[0] == result("upgraded", 4, 2, pin=pin)
@@ -520,3 +544,190 @@ def test_a_pending_update_to_the_release_reads_its_earlier_minor_as_partial(tmp_
     ("8.10", "9.9", False), ("10.0", "9.9", False), ("9", "9.9", False), ("9.08", "9.9", False), ("", "9.9", False)])
 def test_an_earlier_minor_compares_each_component_as_a_number(found, release, earlier):
     assert worker.earlier_minor(found, release) is earlier
+
+
+LATEST = {"policy": "toLatest", "release": "9"}
+NEWEST = [Package("redhat-release", version) for version in ("9.6", "9.9", "9.10", "10.0", "8.10")]
+
+
+def record(state, transaction=0, release=None, pin="major"):
+    content = {"pin": pin, "request": DIGEST, "state": state, "transaction": transaction}
+    if release is not None:
+        content["release"] = release
+    return content
+
+
+def test_an_update_to_the_latest_moves_an_earlier_minor_to_the_newest_offered_and_proves_it(tmp_path):
+    setup = Setup(tmp_path, version="9.6", sack=NEWEST, install=[Package("kernel", "5.14.0"), Package("redhat-release", "9.10")], ran=entry(4))
+    assert setup.call("apply", **LATEST)[0] == result("upgraded", 4, 2, release="9.10", pin="major")
+    assert setup.upgrades == [(DIGEST, worker.SESSION_CEILING, record("pending", release="9.10"))]
+    assert setup.read() == record("upgraded", 4, "9.10")
+    assert setup.dnf.downloaded == [["kernel", "redhat-release"]]
+    assert setup.call("inspect", **LATEST)[0] == result("upgraded", 4, 2, changed=False, release="9.10", pin="major")
+    assert setup.call("complete", **LATEST)[0] == {"ok": False, "reason": "update-release-mismatch", "detail": "9.6"}
+    assert setup.read() == record("upgraded", 4, "9.10")
+    moved(setup, "9.9")
+    assert setup.call("complete", **LATEST)[0] == {"ok": False, "reason": "update-release-mismatch", "detail": "9.9"}
+    moved(setup, "9.10")
+    assert setup.call("complete", **LATEST)[0] == result("complete", 4, 2, release="9.10", pin="major")
+    assert setup.read() == record("complete", 4, "9.10")
+    assert setup.call("inspect", **LATEST)[0] == result("complete", 4, 2, changed=False, release="9.10", pin="major")
+    assert setup.call("apply", **LATEST)[0] == result("complete", 4, 2, changed=False, release="9.10", pin="major")
+    assert len(setup.upgrades) == 1
+
+
+def test_an_update_to_the_latest_stays_within_the_minor_when_nothing_newer_is_offered(tmp_path):
+    older = [Package("redhat-release", "9.7"), Package("redhat-release", "9.8"), Package("redhat-release", "10.0")]
+    for index, sack in enumerate((older, [], [Package("redhat-release-eula", "9.9")])):
+        setup = Setup(tmp_path / str(index), version="9.8", sack=sack, install=[Package("kernel", "5.14.0")], ran=entry(4))
+        assert setup.call("apply", **LATEST)[0] == result("upgraded", 4, 2, release="9.8", pin="major")
+        assert setup.read() == record("upgraded", 4, "9.8")
+        moved(setup, "9.8")
+        assert setup.call("complete", **LATEST)[0] == result("complete", 4, 2, release="9.8", pin="major")
+
+
+def test_an_update_to_the_latest_refuses_a_redhat_release_that_is_not_its_target(tmp_path):
+    sack = [Package("redhat-release", "9.8"), Package("redhat-release", "9.9")]
+    behind = Setup(tmp_path, version="9.7", sack=sack, install=[Package("redhat-release", "9.8")])
+    assert behind.call("apply", **LATEST)[0] == {"ok": False, "reason": "update-release-drift", "detail": "9.8@rhel-9-for-x86_64-baseos-rpms"}
+    beyond = Setup(tmp_path / "beyond", version="9.8", sack=sack, install=[Package("redhat-release", "9.10", "mirror:rhel9")])
+    assert beyond.call("apply", **LATEST)[0] == {"ok": False, "reason": "update-release-drift", "detail": "9.10@mirror:rhel9"}
+    held = Setup(tmp_path / "held", version="9.9", sack=sack, install=[Package("redhat-release", "9.8")])
+    assert held.call("apply", **LATEST)[0] == {"ok": False, "reason": "update-release-drift", "detail": "9.8@rhel-9-for-x86_64-baseos-rpms"}
+    for refused in (behind, beyond, held):
+        assert refused.read() is None and refused.upgrades == [] and refused.dnf.downloaded == []
+
+
+def test_an_update_to_the_latest_refuses_resolution_when_the_newest_is_offered_but_not_installed(tmp_path):
+    setup = Setup(tmp_path, version="9.8", sack=[Package("redhat-release", "9.8"), Package("redhat-release", "9.9")],
+                  install=[Package("kernel", "5.14.0")])
+    answer = setup.call("apply", **LATEST)[0]
+    assert answer == {"ok": False, "reason": "update-failed", "cause": "resolution"}
+    assert setup.read() is None and setup.upgrades == [] and setup.dnf.downloaded == [] and setup.dnf.calls[-1] == "close"
+
+
+def test_an_update_to_the_latest_never_refuses_unoffered(tmp_path):
+    setup = Setup(tmp_path, version="9.8", sack=[Package("redhat-release", "9.9")], install=[Package("redhat-release-eula", "9.9")])
+    assert setup.call("apply", **LATEST)[0]["reason"] == "update-failed"
+    flat = Setup(tmp_path / "flat", version="9.8")
+    assert flat.call("apply", **LATEST)[0] == result("upgraded", release="9.8", pin="major")
+
+
+@pytest.mark.parametrize("fail, expected", [
+    ("metadata", {"ok": False, "reason": "update-unavailable", "cause": "metadata"}),
+    ("resolution", {"ok": False, "reason": "update-failed", "cause": "resolution"}),
+    ("download", {"ok": False, "reason": "update-unavailable", "cause": "download"}),
+])
+def test_an_update_to_the_latest_names_a_preview_failure_by_its_closed_cause(tmp_path, fail, expected):
+    setup = Setup(tmp_path, sack=[Package("redhat-release", "9.8")], install=[Package("kernel", "5.14.0")], fail=fail)
+    answer, text = setup.call("apply", **LATEST)
+    assert answer == expected and "secret-token" not in text and setup.read() is None and setup.upgrades == []
+
+
+def test_an_update_to_the_latest_without_a_repository_refuses_before_metadata(tmp_path):
+    setup = Setup(tmp_path)
+    setup.dnf.repositories = []
+    assert setup.call("apply", **LATEST)[0] == {"ok": False, "reason": "update-no-repository"}
+    assert setup.read() is None
+
+
+@pytest.mark.parametrize("found", ["9", "10.0", "8.10", "9.08", "9.8 beta", ""])
+def test_an_update_to_the_latest_refuses_a_system_that_is_not_a_minor_of_its_major(tmp_path, found):
+    setup = Setup(tmp_path, version=found, sack=NEWEST)
+    answer, text = setup.call("apply", **LATEST)
+    assert answer == {"ok": False, "reason": "update-release-mismatch", "detail": found if found in ("9", "10.0", "8.10", "9.08") else "unknown"}
+    assert setup.read() is None and setup.dnf.calls == [] and "beta" not in text
+
+
+def test_an_update_to_the_latest_resumes_from_a_pending_record_with_a_fresh_target(tmp_path):
+    setup = Setup(tmp_path, version="9.6", sack=NEWEST, install=[Package("redhat-release", "9.10")], history=[entry(3, OTHER), entry(5)])
+    setup.with_record("pending", pin="major", release="9.9")
+    assert setup.call("apply", **LATEST)[0] == result("upgraded", 5, 2, release="9.10", pin="major")
+    assert setup.read() == record("upgraded", 5, "9.10")
+    assert len(setup.upgrades) == 1 and setup.upgrades[0][2] == record("pending", release="9.10")
+
+
+def test_an_update_to_the_latest_resumes_from_an_upgraded_record_with_its_recorded_target(tmp_path):
+    setup = Setup(tmp_path, version="9.6", sack=NEWEST, history=[entry(5)])
+    setup.with_record("upgraded", 5, pin="major", release="9.8")
+    assert setup.call("apply", **LATEST)[0] == result("upgraded", 5, 2, changed=True, release="9.8", pin="major")
+    assert setup.upgrades == [] and "upgrade_all" not in setup.dnf.calls and setup.read() == record("upgraded", 5, "9.8")
+    assert setup.call("inspect", **LATEST)[0] == result("upgraded", 5, 2, changed=False, release="9.8", pin="major")
+
+
+def test_an_update_to_the_latest_resumes_a_complete_record_and_keeps_its_target_across_a_moved_pin(tmp_path):
+    setup = Setup(tmp_path, version="9.9", history=[entry(5)])
+    setup.with_record("complete", 5, pin="variable", release="9.8")
+    assert setup.call("apply", **LATEST)[0] == result("complete", 5, 2, changed=False, release="9.9", pin="major")
+    assert setup.read() == record("complete", 5, "9.8") and setup.upgrades == [] and "upgrade_all" not in setup.dnf.calls
+
+
+@pytest.mark.parametrize("found, expected", [("9.8", "9.8"), ("9.9", "9.9"), ("9.10", "9.10")])
+def test_an_update_to_the_latest_completes_on_a_release_not_below_its_target(tmp_path, found, expected):
+    setup = Setup(tmp_path, version=found, history=[entry(5)])
+    setup.with_record("upgraded", 5, pin="major", release="9.8")
+    assert setup.call("complete", **LATEST)[0] == result("complete", 5, 2, release=expected, pin="major")
+    assert setup.read() == record("complete", 5, "9.8")
+    assert setup.call("inspect", **LATEST)[0] == result("complete", 5, 2, changed=False, release=expected, pin="major")
+
+
+@pytest.mark.parametrize("found", ["9.7", "9.0", "10.0", "8.10", "10.9", "9", ""])
+def test_an_update_to_the_latest_refuses_completion_below_its_target_or_on_another_major(tmp_path, found):
+    setup = Setup(tmp_path, version=found, history=[entry(5)])
+    setup.with_record("upgraded", 5, pin="major", release="9.8")
+    assert setup.call("complete", **LATEST)[0] == {"ok": False, "reason": "update-release-mismatch", "detail": found or "unknown"}
+    assert setup.read() == record("upgraded", 5, "9.8")
+    complete = Setup(tmp_path / "complete", version=found, history=[entry(5)])
+    complete.with_record("complete", 5, pin="major", release="9.8")
+    assert complete.call("inspect", **LATEST)[0] == result("upgraded", 5, 2, changed=False, release="9.8", pin="major")
+    if found:
+        assert complete.call("apply", **LATEST)[0] == {"ok": False, "reason": "update-release-mismatch", "detail": found}
+        assert complete.read() == record("complete", 5, "9.8")
+
+
+def test_an_update_to_the_latest_reads_a_pending_record_as_pending_and_an_absent_one_as_absent(tmp_path):
+    setup = Setup(tmp_path, version="9.8")
+    assert setup.call("inspect", **LATEST)[0] == result("absent", changed=False, release="")
+    setup.with_record("pending", pin="major", release="9.9")
+    assert setup.call("inspect", **LATEST)[0] == result("pending", changed=False, release="9.9", pin="major")
+    assert setup.call("complete", **LATEST)[0] == {"ok": False, "reason": "transport"}
+
+
+@pytest.mark.parametrize("release", ["9", "9.08", "09.8", "9.8.1", 98, None, "", "9.8 "])
+def test_a_malformed_update_to_the_latest_record_is_foreign_and_left(tmp_path, release):
+    setup = Setup(tmp_path, version="9.8", sack=NEWEST)
+    setup.with_record("upgraded", 5, raw=json.dumps(dict(record("upgraded", 5), release=release)).encode())
+    before = open(setup.record, "rb").read()
+    for operation in ("apply", "complete"):
+        assert setup.call(operation, **LATEST)[0] == {"ok": False, "reason": "update-foreign"}
+    assert setup.call("inspect", **LATEST)[0] == result("foreign", changed=False, release="")
+    assert open(setup.record, "rb").read() == before and setup.upgrades == [] and setup.dnf.calls == []
+
+
+@pytest.mark.parametrize("policy, release, held", [("toLatest", "9", None), ("withinRelease", "9.8", "9.8"), ("toRelease", "9.8", "9.8")])
+def test_a_record_that_names_a_target_only_under_its_policy_is_otherwise_foreign(tmp_path, policy, release, held):
+    setup = Setup(tmp_path, version="9.8")
+    setup.with_record("upgraded", 5, pin="major" if policy == "toLatest" else "release", release=held)
+    for operation in ("apply", "complete"):
+        assert setup.call(operation, policy=policy, release=release)[0] == {"ok": False, "reason": "update-foreign"}
+    assert setup.call("inspect", policy=policy, release=release)[0]["result"]["state"] == "foreign"
+    assert setup.upgrades == [] and setup.dnf.calls == []
+
+
+@pytest.mark.parametrize("policy, release, pin", [
+    ("toLatest", "9.8", "major"), ("toLatest", "09", "major"), ("toLatest", "", "major"), ("toLatest", "9", "release"),
+    ("toLatest", "9", "variable"), ("toLatest", "9", ""), ("withinRelease", "9", "release"), ("toRelease", "9", "release"),
+    ("withinRelease", "9.8", "major"), ("toRelease", "9.8", "major")])
+def test_an_update_request_pairing_a_policy_with_another_release_or_pin_is_transport(tmp_path, policy, release, pin):
+    setup = Setup(tmp_path)
+    for operation in ("apply", "complete"):
+        assert setup.call(operation, policy=policy, release=release, pin=pin)[0] == {"ok": False, "reason": "transport"}
+    assert setup.call("inspect", policy=policy, release=release, pin="major")[0] == {"ok": False, "reason": "transport"}
+    assert setup.dnf.calls == [] and setup.read() is None
+
+
+@pytest.mark.parametrize("found, major, target, reached", [
+    ("9.8", "9", "9.8", True), ("9.10", "9", "9.9", True), ("9.9", "9", "9.10", False), ("10.0", "9", "9.8", False),
+    ("8.10", "9", "9.8", False), ("9", "9", "9.8", False), ("", "9", "9.8", False), ("9.08", "9", "9.8", False)])
+def test_a_release_is_reached_when_it_is_of_the_major_and_not_below_the_target(found, major, target, reached):
+    assert worker.reaches(found, major, target) is reached

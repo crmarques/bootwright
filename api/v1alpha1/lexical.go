@@ -23,6 +23,7 @@ var clusterReleasePattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A
 var packageVersionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+~^:-]{0,95}$`)
 var ldapAttributePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*$`)
 var osReleasePattern = regexp.MustCompile(`^[1-9][0-9]*\.(?:0|[1-9][0-9]*)$`)
+var osVersionPattern = regexp.MustCompile(`^[1-9][0-9]*(?:\.(?:0|[1-9][0-9]*))?$`)
 var dnfRepositoryIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,90}$`)
 
 // ociPathComponentPattern is one repository path component of the OCI
@@ -89,6 +90,7 @@ const (
 	LexicalImageVersion         LexicalRule = "image-version"
 	LexicalClusterRelease       LexicalRule = "cluster-release"
 	LexicalOSRelease            LexicalRule = "os-release"
+	LexicalOSVersion            LexicalRule = "os-version"
 	LexicalDNFRepositoryID      LexicalRule = "dnf-repository-id"
 	LexicalCLIVersion           LexicalRule = "cli-version"
 	LexicalPackageVersion       LexicalRule = "package-version"
@@ -177,6 +179,9 @@ var lexicalRules = map[LexicalRule]func(string) bool{
 	LexicalDNFRepositoryID: dnfRepositoryIDPattern.MatchString,
 	LexicalOSRelease: func(value string) bool {
 		return len(value) <= 64 && osReleasePattern.MatchString(value)
+	},
+	LexicalOSVersion: func(value string) bool {
+		return len(value) <= 64 && osVersionPattern.MatchString(value)
 	},
 	LexicalCLIVersion: func(value string) bool {
 		return len(strings.TrimPrefix(value, "v")) <= 95 && cliVersionPattern.MatchString(value)

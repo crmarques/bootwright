@@ -543,6 +543,11 @@ func earlierMinor(found, declared string) bool {
 	return haveMinor < wantMinor
 }
 
+func ofMajor(found, major string) bool {
+	have := updateRelease.FindStringSubmatch(found)
+	return have != nil && have[1] == major
+}
+
 func refusedRelease(image string, records map[string]MediaRecord, profile api.Object, packages bool) error {
 	return refusedReleaseOf(image, records, profile, packages, false)
 }
@@ -551,7 +556,8 @@ func refusedReleaseOf(image string, records map[string]MediaRecord, profile api.
 	release, declared := records[image].Release, profile.Spec().Get("os", "version").Text()
 	earlier := earlierMinor(release.Version, declared)
 	toRelease := managedos.UpdatesToRelease(profile)
-	admitted := toRelease && earlier && !pins
+	toLatest := managedos.UpdatesToLatest(profile) && !pins
+	admitted := toRelease && earlier && !pins || toLatest && ofMajor(release.Version, declared)
 	var message, remediation string
 	switch {
 	case !release.Present():
@@ -567,6 +573,9 @@ func refusedReleaseOf(image string, records map[string]MediaRecord, profile api.
 		message = image + " holds release " + release.Version + " and " + profile.Identity() + " declares spec.os.version " + declared +
 			", and a hosted DVD that pins a provided Machine's RHEL minor holds exactly that release under any spec.updates.policy"
 		remediation = "import the " + declared + " DVD with bootwright catalog media add and select it in spec.installer.anaconda.packageSource.hostedTree.fromMedia on " + profile.Identity()
+	case toLatest && !admitted:
+		message = image + " holds release " + release.Version + " and " + profile.Identity() + " declares spec.os.version " + declared + ", and spec.updates.policy toLatest admits only a release of that major"
+		remediation = "set spec.os.version on " + profile.Identity() + " to the major of " + release.Version + ", or import a " + declared + " image"
 	case release.Version != declared && !admitted:
 		message = image + " holds release " + release.Version + " and " + profile.Identity() + " declares spec.os.version " + declared
 		remediation = "set spec.os.version on " + profile.Identity() + " to " + release.Version + ", or import the " + declared + " image"

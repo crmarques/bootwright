@@ -137,7 +137,9 @@ options:
       - The release a request updating within it sets with
         C(subscription-manager release --set) after proving
         C(subscription-manager release --list) offers it, before the
-        repositories; empty sets none. Register only.
+        repositories; empty sets none. A major alone, C(9), never lists
+        releases and always runs C(subscription-manager release --unset).
+        Register only.
     type: str
     default: ""
   satellite_hostname:
@@ -239,7 +241,7 @@ registration:
       description: registered, adopted or unchanged; unregistered, absent or retained; owned, pending, absent or foreign.
       type: str
     release:
-      description: C(set) when the release was set, C(unset) when a Satellite that does not offer it had it unset, else empty.
+      description: C(set) when the release was set, C(unset) when a Satellite that does not offer it, or a major-only release, had it unset, else empty.
       type: str
     repositories:
       description: The subscription repository changes applied.
@@ -352,8 +354,8 @@ def payload_of(params):
             payload[key] = read_material(params[option], name)
         payload["enable"], payload["disable"] = worker.repositories(list(params["enable"] or []), list(params["disable"] or []))
         payload["release"] = params.get("release") or ""
-        if not worker.RELEASE.fullmatch(payload["release"]) and payload["release"] != "":
-            raise worker.Refused("registration-input", detail="the release is not a <major>.<minor> release")
+        if not worker.RELEASE_REQUEST.fullmatch(payload["release"]) and payload["release"] != "":
+            raise worker.Refused("registration-input", detail="the release is not a <major> or <major>.<minor> release")
         payload["satellite"] = satellite_of(params)
     return canonical(payload)
 

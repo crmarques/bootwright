@@ -95,9 +95,12 @@ def test_never_puts_payload_values_in_argv_env_or_errors(tmp_path, monkeypatch):
     released = FakePopen(stdout=encoded(ANSWER))
     module.execute(params(paths, release="9.8", timeout=750), run=session(tmp_path, released, monkeypatch))
     assert json.loads(released.calls[0]["stdin"])["release"] == "9.8" and released.calls[0]["options"]["timeout"] == 750
+    major = FakePopen(stdout=encoded(ANSWER))
+    module.execute(params(paths, release="9"), run=session(tmp_path, major, monkeypatch))
+    assert json.loads(major.calls[0]["stdin"])["release"] == "9"
     refused_release = module.execute(params(paths, release="9.08"), run=session(tmp_path, released, monkeypatch))
     assert refused_release == {"changed": False, "ok": False, "reason": "registration-input",
-                               "detail": "the release is not a <major>.<minor> release"} and len(released.calls) == 1
+                               "detail": "the release is not a <major> or <major>.<minor> release"} and len(released.calls) == 1
     for sentinel in (ORG, KEY):
         assert not any(sentinel in word for word in call["argv"])
         assert not any(sentinel in value for value in call["options"]["env"].values())

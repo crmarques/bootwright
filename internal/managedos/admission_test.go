@@ -86,7 +86,7 @@ func TestInstallProfileNormalizationAndCustomization(t *testing.T) {
 	}
 }
 func TestCloneRestrictionsAndProviderBinding(t *testing.T) {
-	profile := obj(api.MachineInstallProfile, "clone", m("os", m("family", "rhel", "version", "9", "architecture", "x86_64"), "installer", m("templateClone", m("seed", m("cloudInit", m("growRootFilesystem", true)))), "customizations", m("services", m("enabled", api.StringList("sshd"))), "updates", m("policy", "none")))
+	profile := obj(api.MachineInstallProfile, "clone", m("os", m("family", "rhel", "version", "9.8", "architecture", "x86_64"), "installer", m("templateClone", m("seed", m("cloudInit", m("growRootFilesystem", true)))), "customizations", m("services", m("enabled", api.StringList("sshd"))), "updates", m("policy", "none")))
 	provider := obj(api.InfraProvider, "virtual", m("vsphere", m("machineProfiles", list(m("name", "template", "template", "Templates/rhel")))))
 	machine := obj(api.Machine, "node", m("os", m("install", m("profileRef", "clone")), "hardware", m("providerRef", "virtual", "profileRef", "template")))
 	c := api.NewCatalog([]api.Object{provider, machine})
@@ -390,7 +390,7 @@ func TestEveryManagedOSAdmissionRefusalNamesItsRemedy(t *testing.T) {
 	custom := func(value api.Value) api.Object {
 		return profile(func(s api.Value) api.Value { return s.With("customizations", value) })
 	}
-	clone := obj(api.MachineInstallProfile, "install", m("os", m("family", "rhel", "version", "9", "architecture", "x86_64"), "installer", m("templateClone", m())))
+	clone := obj(api.MachineInstallProfile, "install", m("os", m("family", "rhel", "version", "9.8", "architecture", "x86_64"), "installer", m("templateClone", m())))
 	provider := obj(api.InfraProvider, "virtual", m("libvirt", m("machineProfiles", list(m("name", "small")))))
 	consumer := obj(api.Machine, "node", m("os", m("install", m("profileRef", "install")), "hardware", m("providerRef", "virtual", "profileRef", "small")))
 	consumed := api.NewCatalog([]api.Object{provider, consumer})
@@ -458,9 +458,9 @@ func TestEveryManagedOSAdmissionRefusalNamesItsRemedy(t *testing.T) {
 
 // The install profile registers no RHEL major-version rule: the operator
 // chooses the version and a native failure on an older or newer target is the
-// operator's to read. The version is an exact <major>.<minor> release, so a
-// major-only version, a leading zero or a third component refuses at
-// admission, naming the field and its grammar.
+// operator's to read. The version is an exact <major>.<minor> release or, under
+// spec.updates.policy toLatest, a major alone, so a leading zero or a third
+// component refuses at admission, naming the field and its grammar.
 func TestTheInstallProfileAdmitsAnExactReleaseOfAnyRHELMajor(t *testing.T) {
 	admit := func(version string) []diagnostics.Diagnostic {
 		content := `apiVersion: bootwright.io/v1alpha1
@@ -497,10 +497,10 @@ spec:
 			t.Errorf("os.version %s refused: %#v", version, refused)
 		}
 	}
-	for _, version := range []string{"9", "09.8", "9.08", "9.8.1", "rhel9", "10", "9.x"} {
+	for _, version := range []string{"09.8", "9.08", "9.8.1", "rhel9", "09", "9.x"} {
 		refused := admit(version)
-		if len(refused) != 1 || refused[0].Code != "api.value" || !strings.Contains(refused[0].Message, "os-release") {
-			t.Errorf("os.version %s: refusals = %#v, want one api.value naming the os-release grammar", version, refused)
+		if len(refused) != 1 || refused[0].Code != "api.value" || !strings.Contains(refused[0].Message, "os-version") {
+			t.Errorf("os.version %s: refusals = %#v, want one api.value naming the os-version grammar", version, refused)
 		}
 	}
 }

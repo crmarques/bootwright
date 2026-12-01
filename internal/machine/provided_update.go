@@ -2,7 +2,10 @@ package machine
 
 import api "github.com/crmarques/bootwright/api/v1alpha1"
 
-const ProvidedUpdateFamily = "os-provided-update"
+const (
+	ProvidedUpdateFamily   = "os-provided-update"
+	installUpdatesToLatest = "toLatest"
+)
 
 func ProvidedUpdateRelease(object api.Object) string {
 	return object.Spec().Get("os", "provided", "updates", "release").Text()
@@ -57,6 +60,10 @@ func packageTreePinIssue(object api.Object, catalog api.Catalog) (api.Issue, boo
 	if !profile.Spec().Has("installer", "anaconda", "packageSource", "hostedTree") || profile.Spec().Get("os", "family").Text() != "rhel" {
 		return invariant(field, profile.Identity()+" declares no hosted RHEL DVD, so it cannot pin the RHEL minor",
 			"select a profile whose spec.os.family is rhel and that declares spec.installer.anaconda.packageSource.hostedTree"), true
+	}
+	if profile.Spec().Get("updates", "policy").Text() == installUpdatesToLatest {
+		return invariant(field, profile.Identity()+" declares spec.updates.policy toLatest and no minor, so its hosted DVD cannot pin RHEL "+ProvidedUpdateRelease(object),
+			"select a hosted DVD profile that declares spec.os.version "+ProvidedUpdateRelease(object)+" under another spec.updates.policy"), true
 	}
 	if version, release := profile.Spec().Get("os", "version").Text(), ProvidedUpdateRelease(object); version != release {
 		return invariant(field, profile.Identity()+" declares RHEL "+version+" and spec.os.provided.updates.release is "+release,

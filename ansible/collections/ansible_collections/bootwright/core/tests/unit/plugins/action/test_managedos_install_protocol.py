@@ -260,6 +260,13 @@ def test_an_updating_installation_completes_only_with_a_complete_update():
     assert protocol.absence({"observation": {}, "requires": need()}, DIGEST)["update"] == dict(NONE, state="")
 
 
+def test_an_update_to_the_latest_publishes_its_realized_minor_under_the_major_pin():
+    latest = dict(COMPLETE, pin="major", release="9.10")
+    evidence, refused = protocol.completion(proved(requires=need(update=True), update=latest))
+    assert evidence["update"] == latest and evidence["postcondition"] is True and refused is None
+    assert protocol.update(dict(latest, state="upgraded", rebooted=False)) == dict(latest, state="upgraded", rebooted=False)
+
+
 def test_an_observation_publishes_an_unfinished_update(monkeypatch):
     for read in (dict(COMPLETE, state="upgraded", rebooted=False), dict(NONE, state="foreign"), {}):
         result, published = run(dict(proved(requires=need(update=True), update=read), phase="completed", outcome="unchanged", observed=True),
@@ -270,13 +277,13 @@ def test_an_observation_publishes_an_unfinished_update(monkeypatch):
 
 @pytest.mark.parametrize("state", ["absent", "foreign"])
 def test_an_inspection_without_an_owned_update_publishes_neutral_evidence(monkeypatch, state):
-    def owned(_request):
+    def owned(_request, _latest):
         if state == "foreign":
             raise worker.Refused("update-foreign")
         return None
 
     guest = SimpleNamespace(owned=owned, kernel=lambda: KERNEL)
-    native = worker.inspect_operation(guest, {"request": DIGEST, "release": "9.8"})
+    native = worker.inspect_operation(guest, {"request": DIGEST, "policy": "withinRelease", "release": "9.8"})
     neutral = dict(NONE, state=state)
     assert native == dict(neutral, changed=False, kernel=KERNEL)
     wire = SimpleNamespace(timed_out=False, cause=None, code=0,

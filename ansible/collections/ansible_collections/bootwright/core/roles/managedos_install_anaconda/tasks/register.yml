@@ -2,7 +2,8 @@
 # Registration runs once the installed machine's network converged and its FIPS
 # and root-encryption proofs passed, over the pinned fleet connection guest.yml
 # opens. A request updating within its release also sets that release
-# before the repositories, which its update bound allows 120 more seconds for.
+# before the repositories, which its update bound allows 120 more seconds for;
+# a toLatest request names only the major, which the worker always unsets.
 # The organization and activation key are lent as files whose
 # paths only the controller module reads: their values reach the machine only
 # on the fixed worker's standard input, never a task variable. A registration

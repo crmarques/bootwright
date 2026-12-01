@@ -29,6 +29,13 @@ description:
     records the history transaction in the root-only record
     /etc/bootwright/update.json; C(complete) proves the release again after
     the caller rebooted the machine and records the update complete.
+  - Under C(toLatest) the release is a major. C(apply) proves that VERSION_ID
+    is a minor of it and takes as the target the highest redhat-release of the
+    major the repositories offer or the machine holds, never below VERSION_ID;
+    it refuses a transaction that moves redhat-release to another version or,
+    from an earlier minor, does not install the target. The record carries the
+    target as C(release); C(complete) proves VERSION_ID is of the major and
+    not below it; the result names the release VERSION_ID realized.
     C(inspect) reads the record, the release and the history and changes
     nothing.
   - Returns closed reasons only. The operator texts the controller renders for
@@ -93,20 +100,22 @@ options:
     description:
       - The frozen update policy. C(toRelease) admits an earlier minor of the
         release's major before the upgrade and requires the upgrade to install
-        the release's redhat-release from it.
+        the release's redhat-release from it. C(toLatest) takes a major as the
+        release and updates to the newest release of it the sources offer.
     type: str
     required: true
     choices:
       - withinRelease
       - toRelease
+      - toLatest
   release:
-    description: The frozen release, <major>.<minor>.
+    description: The frozen release, <major>.<minor>, or under C(toLatest) the major, <major>.
     type: str
     required: true
   pin:
     description:
       - The release pin the registration left, C(release), C(contentView) or
-        C(variable), for apply and complete; the record keeps it. Empty for
+        C(variable), or C(major) under C(toLatest), for apply and complete; the record keeps it. Empty for
         inspect, which reports the recorded one.
     type: str
     default: ""
@@ -187,7 +196,9 @@ evidence:
       description: pending, upgraded or complete; inspect also absent or foreign.
       type: str
     release:
-      description: The release proved, or an empty string for absent or foreign.
+      description:
+        - The release proved, under C(toLatest) the minor the machine realized or is recorded to be updated to.
+        - An empty string for absent or foreign.
       type: str
     pin:
       description: The release pin recorded, or an empty string for absent or foreign.
@@ -230,14 +241,18 @@ def worker_source():
 def check_arguments(params):
     if not isinstance(params["request"], str) or not worker.DIGEST.fullmatch(params["request"]):
         raise ArgumentError("request is not 64 lowercase hexadecimal characters")
-    if not isinstance(params["release"], str) or not worker.RELEASE.fullmatch(params["release"]):
-        raise ArgumentError("release is not a <major>.<minor> release")
     if params["policy"] not in worker.POLICIES:
-        raise ArgumentError("policy is withinRelease or toRelease")
+        raise ArgumentError("policy is withinRelease, toRelease or toLatest")
+    if params["policy"] == "toLatest":
+        if not isinstance(params["release"], str) or not worker.MAJOR.fullmatch(params["release"]):
+            raise ArgumentError("release is not a <major> release")
+    elif not isinstance(params["release"], str) or not worker.RELEASE.fullmatch(params["release"]):
+        raise ArgumentError("release is not a <major>.<minor> release")
     if type(params["timeout"]) is not int or not 1 <= params["timeout"] <= MAX_TIMEOUT:  # pylint: disable=unidiomatic-typecheck
         raise ArgumentError("timeout is not between 1 and 1800 seconds")
-    if params.get("pin", "") not in (("",) if params["operation"] == "inspect" else worker.PINS):
-        raise ArgumentError("pin is release, contentView or variable for apply and complete, and empty for inspect")
+    pin = params.get("pin", "")
+    if not (pin == "" if params["operation"] == "inspect" else worker.pin_allowed(params["policy"], pin)):
+        raise ArgumentError("pin is release, contentView or variable, or major under toLatest, for apply and complete, and empty for inspect")
 
 
 def refusal(reason, cause=None, detail=None):
@@ -259,6 +274,15 @@ def valid_pin(operation, recorded, value, pin):
     return value == pin
 
 
+def valid_release(release, value, recorded):
+    """The release a result names: the request's, a minor of the request's major under toLatest, or empty without a record."""
+    if not recorded:
+        return value == ""
+    if worker.MAJOR.fullmatch(release):
+        return isinstance(value, str) and worker.of_major(value, release)
+    return value == release
+
+
 def valid_result(operation, release, value, pin=""):
     if not isinstance(value, dict) or set(value) != RESULT_KEYS or value["state"] not in worker.STATES[operation]:
         return False
@@ -269,7 +293,7 @@ def valid_result(operation, release, value, pin=""):
             and counted(value["transaction"]) and counted(value["packages"])
             and value["rebooted"] is (value["state"] == "complete" and value["transaction"] != 0)
             and isinstance(value["kernel"], str) and bool(worker.KERNEL.fullmatch(value["kernel"]))
-            and value["release"] == (release if recorded else "")
+            and valid_release(release, value["release"], recorded)
             and (recorded or (value["transaction"], value["packages"]) == (0, 0)))
 
 
@@ -353,7 +377,7 @@ def main():
             "host_key_algorithms": {"type": "str", "required": True, "no_log": False},
             "policy_host_key_algorithms": {"type": "str", "required": True, "no_log": False},
             "request": {"type": "str", "required": True},
-            "policy": {"type": "str", "required": True, "choices": ["withinRelease", "toRelease"]},
+            "policy": {"type": "str", "required": True, "choices": ["withinRelease", "toRelease", "toLatest"]},
             "release": {"type": "str", "required": True},
             "pin": {"type": "str", "default": ""},
             "timeout": {"type": "int", "required": True},

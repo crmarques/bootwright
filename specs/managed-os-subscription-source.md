@@ -7,8 +7,9 @@ installs every package from the content the activation key selects, and hands
 the registration to the installed system. No DVD and no hosted tree is read.
 The boot image names a release, read from its `.discinfo` when it carries no
 `.treeinfo` ([media store](managed-os.md#media-store)): the declared release
-under `withinRelease` and `none`, or an earlier minor of its major under
-[`toRelease`](managed-os.md#to-release). The installed release is what the
+under `withinRelease` and `none`, an earlier minor of its major under
+[`toRelease`](managed-os.md#to-release), or any minor of the declared major
+under [`toLatest`](managed-os.md#to-latest). The installed release is what the
 content view serves, which the update proves.
 Everything this page does not state follows
 [installation](managed-os.md#installation) and
@@ -102,7 +103,9 @@ newer minor at the major's path installs that minor, which a profile refuses
 at `update-release-mismatch` when the installed `VERSION_ID` differs from
 `spec.os.version`; under `toRelease` an installed earlier minor is updated to
 `spec.os.version`, or refused at `update-release-unoffered` when the view
-offers no `redhat-release` of it. A view synced only at
+offers no `redhat-release` of it; under [`toLatest`](managed-os.md#to-latest) the
+update proves whichever minor of the major the view serves, which
+`VERSION_ID` then names. A view synced only at
 minor paths, such as `.../rhel9/9.8/...`, serves the installer only through a
 release its activation key sets.
 

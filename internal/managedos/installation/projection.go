@@ -2,6 +2,7 @@ package installation
 
 import (
 	"encoding/json"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -37,21 +38,25 @@ func (Capability) Project(applied api.Catalog, block reconciliation.Block, evide
 	}
 	return []lifecycle.Projection{{
 		Kind: api.MachineInstallProfile, Name: profile,
-		Observed: releaseFragment(observed.OS), Notes: releaseNotes(name, observed.OS),
+		Observed: releaseFragment(observed.OS, request.Update), Notes: releaseNotes(name, observed.OS, request.Update),
 		Holder: &lifecycle.ProjectionHolder{Kind: api.Machine, Name: name, Field: profileRefField},
 	}}, nil
 }
 
-func releaseFragment(system OSEvidence) api.Value {
+func releaseFragment(system OSEvidence, update *Update) api.Value {
 	if !updateRelease.MatchString(system.VersionID) {
 		return api.MapValue()
 	}
+	version := system.VersionID
+	if update != nil && update.toLatest() {
+		version, _, _ = strings.Cut(version, ".")
+	}
 	return api.MapValue(api.FieldValue{Name: "os", Value: api.MapValue(
-		api.FieldValue{Name: "version", Value: api.StringValue(system.VersionID)},
+		api.FieldValue{Name: "version", Value: api.StringValue(version)},
 	)})
 }
 
-func releaseNotes(machine string, system OSEvidence) []string {
+func releaseNotes(machine string, system OSEvidence, update *Update) []string {
 	var notes []string
 	if system.Kernel != "" {
 		notes = append(notes, machine+": kernel "+system.Kernel)
@@ -61,6 +66,8 @@ func releaseNotes(machine string, system OSEvidence) []string {
 	}
 	if !updateRelease.MatchString(system.VersionID) {
 		notes = append(notes, machine+": /etc/os-release VERSION_ID "+named(system.VersionID)+" is not <major>.<minor>")
+	} else if update != nil && update.toLatest() {
+		notes = append(notes, machine+": runs RHEL "+system.VersionID)
 	}
 	return notes
 }

@@ -44,8 +44,8 @@ UPDATE_STATES = ("", "none", "absent", "pending", "upgraded", "complete", "forei
 RECORD_STATES = ("pending", "upgraded", "complete")
 UPDATE_KEYS = frozenset(("kernel", "packages", "pin", "rebooted", "release", "state", "transaction"))
 # The release pin a record names: the sticky release, a Satellite's content
-# view, or the release variable.
-UPDATE_PINS = ("release", "contentView", "variable")
+# view, the release variable, or, under toLatest, none beyond the major.
+UPDATE_PINS = ("release", "contentView", "variable", "major")
 RELEASE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 KERNEL = re.compile(r"[A-Za-z0-9._+~-]{1,128}")
 # What the installed system names as its release: ID and VERSION_ID of

@@ -132,3 +132,87 @@ func TestUpdatingToTheReleaseNeedsAnUpdateSourceAndRefusesASealedBootMeasurement
 		t.Fatalf("toRelease normalizes to %q", UpdatePolicy(effective))
 	}
 }
+
+func TestUpdatingToTheNewestReleaseNeedsAMajorOnlyVersionAnUpdateSourceAndNoSealedBootMeasurement(t *testing.T) {
+	toLatest := m("policy", "toLatest")
+	mirror := m("id", "mirror", "baseURL", "https://mirror.example.test/rhel/", "gpgCheck", false)
+	repositories := m("repositories", m("configure", list(mirror)))
+	latest := func(fields ...any) api.Object {
+		o := updating(fields...)
+		return o.WithSpec(o.Spec().WithPath(api.StringValue("9"), "os", "version"))
+	}
+	refused := api.Issue{Code: "api.invariant", Field: "$.spec.updates.policy",
+		Message:     "MachineInstallProfile/install updates to the newest release of its major but declares no update source: no managed subscription and no enabled configured repository",
+		Remediation: "set spec.updates.policy to none on MachineInstallProfile/install, or declare a managed spec.subscription or an enabled spec.customizations.repositories.configure entry"}
+	if issues := updateIssues(latest("updates", toLatest), api.Catalog{}); len(issues) != 1 || issues[0] != refused {
+		t.Fatalf("toLatest with no source: refusals = %#v", issues)
+	}
+	if issues := updateIssues(latest("updates", toLatest, "customizations", repositories), api.Catalog{}); len(issues) != 0 {
+		t.Fatalf("toLatest with a repository refused %#v", issues)
+	}
+	sealed := m("repositories", m("configure", list(mirror)),
+		"security", m("diskEncryption", m("unlock", m("tpm2", m("pcrIds", list(api.IntegerValue("4")))), "recoveryPassphraseRef", "recovery")))
+	issues := updateIssues(latest("updates", toLatest, "customizations", sealed), api.Catalog{})
+	if len(issues) != 1 || issues[0].Message != "MachineInstallProfile/install seals its root disk to PCR 4, 8 or 9, which measure the boot loader, its commands and the kernel "+
+		"an update to the newest release of the major replaces, so the disk would not unlock after the update's reboot" {
+		t.Fatalf("toLatest sealed to PCR 4: refusals = %#v", issues)
+	}
+	effective, _ := Normalize(latest("updates", toLatest), api.Catalog{})
+	if !UpdatesAtInstallation(effective) || !UpdatesToLatest(effective) || UpdatePolicy(effective) != UpdateToLatest || UpdatesToRelease(effective) {
+		t.Fatalf("toLatest normalizes to %q", UpdatePolicy(effective))
+	}
+}
+
+func TestAMajorOnlyVersionAndTheToLatestPolicyAdmitOnlyEachOther(t *testing.T) {
+	mirror := m("id", "mirror", "baseURL", "https://mirror.example.test/rhel/", "gpgCheck", false)
+	repositories := m("repositories", m("configure", list(mirror)))
+	versioned := func(version string, policy string) api.Object {
+		o := updating("updates", m("policy", policy), "customizations", repositories)
+		return o.WithSpec(o.Spec().WithPath(api.StringValue(version), "os", "version"))
+	}
+	fields := func(o api.Object) []api.Issue {
+		var found []api.Issue
+		for _, reported := range Validate(o, api.Catalog{}) {
+			if reported.Field == "$.spec.os.version" || reported.Field == "$.spec.updates.policy" {
+				found = append(found, reported)
+			}
+		}
+		return found
+	}
+	for _, policy := range []string{"withinRelease", "toRelease", "none"} {
+		issues := fields(versioned("9", policy))
+		want := api.Issue{Code: "api.invariant", Field: "$.spec.os.version",
+			Message:     "MachineInstallProfile/install declares spec.os.version 9 with no minor, which only spec.updates.policy toLatest admits",
+			Remediation: "set spec.updates.policy to toLatest on MachineInstallProfile/install, or set spec.os.version on MachineInstallProfile/install to the exact <major>.<minor> release such as 9.8"}
+		if len(issues) != 1 || issues[0] != want {
+			t.Errorf("%s with a major-only version: refusals = %#v", policy, issues)
+		}
+	}
+	issues := fields(versioned("9.8", "toLatest"))
+	want := api.Issue{Code: "api.invariant", Field: "$.spec.updates.policy",
+		Message:     "MachineInstallProfile/install updates to the newest release of its major but declares spec.os.version 9.8 with a minor, which toLatest leaves to its update sources",
+		Remediation: "set spec.os.version on MachineInstallProfile/install to the major alone such as 9, or set spec.updates.policy to toRelease on MachineInstallProfile/install to update to exactly 9.8"}
+	if len(issues) != 1 || issues[0] != want {
+		t.Errorf("toLatest with a minor: refusals = %#v", issues)
+	}
+	if issues := fields(versioned("9", "toLatest")); len(issues) != 0 {
+		t.Errorf("toLatest with a major-only version refused %#v", issues)
+	}
+	if issues := fields(versioned("9.8", "toRelease")); len(issues) != 0 {
+		t.Errorf("toRelease with an exact release refused %#v", issues)
+	}
+}
+
+func TestUpdatingToTheNewestReleaseRefusesAClonedTemplate(t *testing.T) {
+	clone := obj(api.MachineInstallProfile, "clone", m("os", m("family", "rhel", "version", "9", "architecture", "x86_64"),
+		"installer", m("templateClone", m("seed", m("cloudInit", m("growRootFilesystem", true)))),
+		"customizations", m("services", m("enabled", api.StringList("sshd")), "repositories", m("configure", list(m("id", "mirror", "baseURL", "https://mirror.example.test/rhel/", "gpgCheck", false)))),
+		"updates", m("policy", "toLatest")))
+	issues := updateIssues(clone, api.Catalog{})
+	want := api.Issue{Code: "api.invariant", Field: "$.spec.updates.policy",
+		Message:     "MachineInstallProfile/clone clones a template, whose VERSION_ID is proved before any update, so it cannot update to the newest release of its major",
+		Remediation: "set spec.updates.policy to withinRelease or none and spec.os.version to the template's exact <major>.<minor> release on MachineInstallProfile/clone, or select spec.installer.anaconda"}
+	if len(issues) != 1 || issues[0] != want {
+		t.Fatalf("a cloned template updating to the newest release: refusals = %#v", issues)
+	}
+}

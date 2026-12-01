@@ -34,7 +34,10 @@ when `subscription-manager release --list` offers it, on every run. A release
 the hosted service does not offer refuses; one a Satellite does not offer is
 unset with `subscription-manager release --unset`, so the activation key's
 content view is the pin; a `release --list` that fails on a Satellite reads as
-no release offered. The result names which, `set` or `unset`.
+no release offered. The result names which, `set` or `unset`. A request naming
+only a major, `9`, never consults `release --list`: it always runs
+`subscription-manager release --unset`, on the hosted service and a Satellite
+alike, and the result is `unset`.
 
 The answer is one line of JSON carrying only closed reasons, states and the
 consumer UUID; no service text, no secret and no traceback leaves the worker.
@@ -94,6 +97,7 @@ KEYS = {"register": frozenset(("operation", "request", "organization", "activati
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 RELEASE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+RELEASE_REQUEST = re.compile(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?")
 SECRET = re.compile(rb"[\x21-\x7e]{1,255}")
 REPOSITORY = re.compile(r"[^\s\"'/\\#,%][^\s\"'/\\#,]{0,254}")
 PRINTABLE = re.compile(r"[\x21-\x7e]+")
@@ -558,18 +562,24 @@ class Guest:
             raise Refused("registration-repositories")
 
     def release(self, release, satellite=False):
-        """Make an offered release the sticky minor release, set; on a Satellite that does not offer it, unset any."""
-        listed = self.capture([SUBSCRIPTION_MANAGER, "release", "--list"], RELEASE_CEILING)
-        if listed is None:
-            raise Refused("registration-unavailable", "timeout")
-        if listed[0] != 0 and not satellite:
-            raise Refused("registration-unavailable", "service")
-        if listed[0] == 0 and release in offered(listed[1]):
-            argv, pinned = [SUBSCRIPTION_MANAGER, "release", "--set=" + release], "set"
-        elif satellite:
+        """Make an offered release the sticky minor release, set; on a Satellite that does not offer it, unset any.
+
+        A major-only release names no minor to pin: it is always unset, without listing.
+        """
+        if "." not in release:
             argv, pinned = [SUBSCRIPTION_MANAGER, "release", "--unset"], "unset"
         else:
-            raise Refused("update-release-unavailable")
+            listed = self.capture([SUBSCRIPTION_MANAGER, "release", "--list"], RELEASE_CEILING)
+            if listed is None:
+                raise Refused("registration-unavailable", "timeout")
+            if listed[0] != 0 and not satellite:
+                raise Refused("registration-unavailable", "service")
+            if listed[0] == 0 and release in offered(listed[1]):
+                argv, pinned = [SUBSCRIPTION_MANAGER, "release", "--set=" + release], "set"
+            elif satellite:
+                argv, pinned = [SUBSCRIPTION_MANAGER, "release", "--unset"], "unset"
+            else:
+                raise Refused("update-release-unavailable")
         code = self.run(argv, RELEASE_CEILING)
         if code is None:
             raise Refused("registration-unavailable", "timeout")
@@ -664,8 +674,8 @@ def parse_request(data):
         payload["organization"] = text_secret(payload["organization"], "organization")
         payload["activationKey"] = text_secret(payload["activationKey"], "activation key")
         payload["enable"], payload["disable"] = repositories(payload["enable"], payload["disable"])
-        if not isinstance(payload["release"], str) or not (payload["release"] == "" or RELEASE.fullmatch(payload["release"])):
-            raise Refused("registration-input", detail="the release is not a <major>.<minor> release")
+        if not isinstance(payload["release"], str) or not (payload["release"] == "" or RELEASE_REQUEST.fullmatch(payload["release"])):
+            raise Refused("registration-input", detail="the release is not a <major> or <major>.<minor> release")
         payload["satellite"] = satellite_of(payload["satellite"])
     return payload
 
