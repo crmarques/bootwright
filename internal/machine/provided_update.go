@@ -16,6 +16,10 @@ func ProvidedUpdateRepositories(object api.Object) []string {
 	return object.Spec().Get("os", "provided", "updates", "repositories").Strings()
 }
 
+func ProvidedUpdateSubscriptionManagerPin(object api.Object) bool {
+	return object.Spec().Has("os", "provided", "updates", "pin", "subscriptionManager")
+}
+
 func validateProvidedUpdate(object api.Object, catalog api.Catalog) []api.Issue {
 	if ProvidedUpdateRelease(object) == "" {
 		return nil

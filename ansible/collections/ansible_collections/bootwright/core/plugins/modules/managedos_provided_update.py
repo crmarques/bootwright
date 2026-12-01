@@ -47,6 +47,11 @@ options:
     type: list
     elements: str
     default: []
+  pin:
+    description:
+      - Optional persistent release lock.
+      - The supported selection is C(subscriptionManager) with an empty mapping.
+    type: dict
 author:
   - Bootwright contributors (@crmarques)
 """
@@ -82,6 +87,10 @@ rebooted:
   description: A changed boot ID was proved after the transaction.
   returned: on success
   type: bool
+pinnedRelease:
+  description: The persistent Subscription Manager release lock proved on the host.
+  returned: when a pin is proved
+  type: str
 reason:
   description: A closed refusal reason.
   returned: on refusal
@@ -123,7 +132,7 @@ def execute(params):
     try:
         with quiet_native():
             result = update.execute(params["operation"], params["owner"], params["request"], params["release"], params["policy"],
-                                    params["repositories"])
+                                    params["repositories"], pin=params["pin"])
         return dict(result, ok=True)
     except Refused as refused:
         reason = refused.reason if refused.reason in update.REFUSALS else "update-failed"
@@ -141,6 +150,7 @@ def main():
             "release": {"type": "str", "required": True},
             "policy": {"type": "str", "required": True, "choices": ["withinRelease", "toRelease"]},
             "repositories": {"type": "list", "elements": "str", "default": []},
+            "pin": {"type": "dict"},
         },
         supports_check_mode=False,
     )

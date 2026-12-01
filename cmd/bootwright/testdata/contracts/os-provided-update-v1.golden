@@ -1,12 +1,12 @@
 implementation: os-provided-update-v1
-content-digest: f57fefd542d339ba77830f5504c9461e97b28603c9f199146276b83df6ce7f20
+content-digest: e2fa16389619c7173bf688ded37777e8df6af9292b08ab802325cd576fd34d0d
 request-version: provided-os-update-request-v1
 automation-formats: none
 mark-formats: bootwright-provided-update:
 proof-ids: none
 fixed-places: /etc/bootwright/provided-updates
 effect-pins:
-  selected-repositories-and-pinned-rhel-transaction-and-reboot-proof-v1
+  release-lock-selected-repositories-rhel-transaction-and-reboot-proof-v1
 request-identity:
   identity.context
   identity.object
@@ -18,6 +18,8 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  pin *struct providedupdate.ReleasePin omitempty
+  pin.subscriptionManager *struct struct {} omitempty
   placement struct machine.Placement
   placement.address string omitempty
   placement.connection string
@@ -33,6 +35,7 @@ request-schema:
   version string
 evidence-schema:
   packages int
+  pinnedRelease string omitempty
   postcondition bool
   rebooted bool
   release string

@@ -28,6 +28,18 @@ def test_observation_can_prove_partial_convergence(monkeypatch):
     assert records[0][0]["evidence"]["postcondition"] is False
 
 
+@pytest.mark.parametrize("pin", ["9.8", "9.9"])
+def test_completion_reports_only_the_declared_live_pin(pin, monkeypatch):
+    request = arguments("complete", 0, False)
+    request["answer"]["pinnedRelease"] = pin
+    _module, answer, records = running(PLUGIN, request, monkeypatch)
+    if pin == "9.8":
+        assert records[0][0]["evidence"]["pinnedRelease"] == "9.8"
+    else:
+        assert answer["failed"] is True
+        assert records == []
+
+
 @pytest.mark.parametrize("invalid", [
     dict(arguments("complete", 3, True), release="9"),
     dict(arguments("complete", 3, True), answer=None),

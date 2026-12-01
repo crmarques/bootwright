@@ -12,7 +12,7 @@ const (
 	Implementation  = "os-provided-update-v1"
 	Version         = "provided-os-update-request-v1"
 	EvidenceVersion = "provided-os-update-evidence-v1"
-	WorkerRule      = "selected-repositories-and-pinned-rhel-transaction-and-reboot-proof-v1"
+	WorkerRule      = "release-lock-selected-repositories-rhel-transaction-and-reboot-proof-v1"
 )
 
 type Identity struct {
@@ -28,11 +28,16 @@ const (
 
 type Request struct {
 	Identity     Identity          `json:"identity"`
+	Pin          *ReleasePin       `json:"pin,omitempty"`
 	Placement    machine.Placement `json:"placement"`
 	Policy       string            `json:"policy"`
 	Release      string            `json:"release"`
 	Repositories []string          `json:"repositories,omitempty"`
 	Version      string            `json:"version"`
+}
+
+type ReleasePin struct {
+	SubscriptionManager *struct{} `json:"subscriptionManager,omitempty"`
 }
 
 func blockID(name string) string {
@@ -56,6 +61,9 @@ func decodeRequest(data []byte) (Request, error) {
 	}
 	if !slices.IsSorted(request.Repositories) {
 		return Request{}, requestInvalid.Fail("the frozen update repository selection is not in canonical order", "")
+	}
+	if request.Pin != nil && request.Pin.SubscriptionManager == nil {
+		return Request{}, requestInvalid.Fail("the frozen release pin does not name a supported mechanism", "")
 	}
 	for i, id := range request.Repositories {
 		if !api.ValidLexical(api.LexicalDNFRepositoryID, id) || i > 0 && id == request.Repositories[i-1] {

@@ -2254,15 +2254,31 @@ os:
         - snapshot-rhel-9.8-baseos
 ```
 
+A Machine can also persist its minor preference with
+`spec.os.provided.updates.pin.subscriptionManager: {}`. The same `release`
+sets the lock and bounds the update. The subscription service must offer
+that minor and the host's selected content must serve it.
+
 ### Implementations
 
-`providedupdate.Capability` freezes the policy, the declared minor, the sorted
-repository selection and the pinned placement in an `os-update-<machine>` block
+`providedupdate.Capability` freezes the policy, the declared minor, the pin,
+the sorted repository selection and the pinned placement in an `os-update-<machine>` block
 in the machines stage. It waits for the
 hardware claim and any managed lifecycle enrollment, and the blocks that wait
 for it are the [wait table](#provided-block-waits)'s, so a Machine's consumers
 start on the updated host. The firewall can run as a
 controller-stage prerequisite.
+
+The worker first proves the installed release is eligible under the policy.
+For a declared `subscriptionManager` pin, it requires the target minor in
+`subscription-manager release --list`, sets that minor with
+`subscription-manager release --set` only if needed, and proves it with
+`subscription-manager release --show` before resolving packages. An
+unavailable minor refuses without setting or clearing a release lock. The
+worker does not write DNF's release variable, change the Satellite assignment,
+or persist the transaction's repository selection. The RHSM lock governs
+repositories that honor it. Content that mixes minor releases is not a
+minor-release source, even if some RPMs name a minor in their release tag.
 
 The worker proves `ID=rhel` and the target's `VERSION_ID` before its
 transaction: `withinRelease` requires the declared minor, and `toRelease`
@@ -2291,8 +2307,7 @@ release tags need not identify a minor. The operator supplies repositories
 whose content is pinned to the requested minor, such as an internal snapshot
 or a Satellite content view. Naming a repository does not change the content
 its publisher serves. The worker preserves DNF signature verification and
-leaves the host's persistent release settings to its owner, and its
-registration too unless a [provided registration](#provided-registration)
+leaves the host's registration to its owner unless a [provided registration](#provided-registration)
 converges it.
 See the [DNF Base API](https://dnf.readthedocs.io/en/latest/api_base.html).
 
@@ -2302,10 +2317,11 @@ worker waits for the pinned host to return, proves a new boot ID, and proves
 the declared release and existing FIPS state. An interrupted apply observes
 the receipt and DNF history before resuming. An already completed apply runs
 no new update. Destroy retains the provided Machine, updated packages and
-update receipt. The update block's removal has no inverse host effect.
+update receipt. The update block's removal retains any configured release
+lock and has no inverse host effect.
 
 Each original apply owns its own receipt, in one of three states: `pending`,
-written before the transaction; `upgraded`, once the transaction is recorded;
+written before the transaction or lock change; `upgraded`, once the transaction is recorded;
 and `complete`, once the new boot ID and the release are proved. A resume reads
 the state. `pending` runs the update again, which finds a transaction the
 DNF history already holds. `upgraded` and `complete` prove the release, the FIPS
@@ -2314,6 +2330,16 @@ differs from the recorded one. A receipt that destroy retained belongs to its
 earlier apply, and a later apply neither reads nor replaces it. A receipt
 directory or file that is not root-only, or a receipt of the same apply naming
 another request digest, refuses `update-foreign`.
+
+The pending receipt records a proved pin before the transaction. A retry
+after a lost setter reply repeats the same setting before package resolution
+to finish the host-local RHSM cache and repository changes, even if the
+subscription service already reports the requested minor.
+The worker proves the lock again before committing packages and after a
+required reboot. Observation does not change the lock. It reports a live
+`pinnedRelease` when proved and never proves completion on missing or
+conflicting pin evidence. A proved pin stays in place if the package
+transaction later refuses.
 
 ### Update refusals
 
@@ -2325,6 +2351,8 @@ another request digest, refuses `update-foreign`.
 | `update-no-repository` | No enabled update source | Enable reachable repositories serving the declared minor and repeat apply. |
 | `update-repository-missing` | A selected repository is not configured on the host, with its ID as detail | Configure the selected repository on the host so it serves the declared minor, and repeat apply. |
 | `update-repository-drift` | A resolved package is not from a selected repository, with its ID or `unknown` as detail | Check DNF configuration and plugins, and repeat apply. |
+| `update-pin-unavailable` | Subscription Manager does not offer the target minor | Supply a minor-release source to the host and repeat apply. |
+| `update-pin-unproved` | The declared lock could not be set or read back | Check the host's subscription service and persistent release setting, and repeat apply. |
 | `update-release-drift` | A release drift in the transaction | Enable reachable repositories serving the declared minor and repeat apply. |
 | `update-unavailable` | A repository whose metadata or packages the host cannot read, with the detail `metadata@<repository id>` or `download`, or the host-wide update lock held by another apply, with the detail `busy` | Restore the host's route to its repositories, or wait for the other apply, and repeat apply. |
 | `update-foreign` | A receipt directory or file the update cannot attribute to this apply | Inspect the receipt under `/etc/bootwright/provided-updates` on the host and correct its owner, mode or content by hand, because Bootwright never replaces a receipt it cannot attribute, and repeat apply. |

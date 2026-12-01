@@ -2,6 +2,7 @@ package providedupdate
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -117,6 +118,62 @@ func TestProvidedUpdateFreezesDistinctRepositoryIDsInCanonicalOrder(t *testing.T
 		if _, err := decodeRequest(data); err == nil {
 			t.Fatalf("noncanonical repository selection %q decoded", ids)
 		}
+	}
+}
+
+func TestProvidedUpdateFreezesAndNamesThePersistentPin(t *testing.T) {
+	input := providedUpdateInput(PolicyToRelease)
+	objects := input.State.Effective().Objects()
+	pin := api.MapValue(api.FieldValue{Name: "subscriptionManager", Value: api.MapValue()})
+	for i, object := range objects {
+		if object.Name() == "witness" {
+			spec := object.Spec().WithPath(pin, "os", "provided", "updates", "pin")
+			objects[i] = api.NewObject(api.Machine, object.Name(), api.Value{}, spec)
+		}
+	}
+	catalog := api.NewCatalog(objects)
+	input.State = compilation.NewState(catalog, catalog, nil)
+	capability := New(nil)
+	plan, err := capability.Plan(t.Context(), input)
+	if err != nil || len(plan.Definitions) != 1 {
+		t.Fatalf("plan = %+v, %v", plan, err)
+	}
+	block := reconciliation.Block{BlockDefinition: plan.Definitions[0]}
+	request, err := decodeBlock(block)
+	if err != nil || request.Pin == nil || request.Pin.SubscriptionManager == nil ||
+		!strings.Contains(block.Description, "pin RHEL 9.8") {
+		t.Fatalf("request = %+v, %v, description = %q", request, err, block.Description)
+	}
+	removal, err := capability.Removal(t.Context(), block)
+	if err != nil || !slices.Contains(removal.Retains, "the persistent RHEL release lock on witness") {
+		t.Fatalf("removal = %+v, %v", removal, err)
+	}
+	request.Pin = &ReleasePin{}
+	data, err := reconciliation.Freeze(request, "provided OS update test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeRequest(data); err == nil {
+		t.Fatal("the frozen request admitted a pin without a mechanism")
+	}
+}
+
+func TestProvidedUpdateRequiresLivePinEvidenceAtCompletion(t *testing.T) {
+	request := Request{Release: "9.8", Pin: &ReleasePin{SubscriptionManager: &struct{}{}}}
+	for _, tc := range []struct {
+		state, release string
+		want           bool
+	}{
+		{"complete", "", false}, {"complete", "9.9", false}, {"complete", "9.8", true},
+		{"upgraded", "", false}, {"pending", "", true}, {"pending", "9.8", true},
+		{"absent", "9.8", false}, {"absent", "", true},
+	} {
+		if got := validPinEvidence(request, Evidence{State: tc.state, PinnedRelease: tc.release}); got != tc.want {
+			t.Fatalf("pin evidence for %s at %q = %t, want %t", tc.state, tc.release, got, tc.want)
+		}
+	}
+	if validPinEvidence(Request{Release: "9.8"}, Evidence{State: "complete", PinnedRelease: "9.8"}) {
+		t.Fatal("an unrequested pin was accepted as update evidence")
 	}
 }
 

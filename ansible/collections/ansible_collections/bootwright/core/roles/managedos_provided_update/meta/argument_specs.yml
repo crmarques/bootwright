@@ -29,6 +29,11 @@ argument_specs:
           repositories:
             type: list
             elements: str
+          pin:
+            type: dict
+            options:
+              subscriptionManager:
+                type: dict
       bootwright_provided_update_digest:
         type: str
         required: true

@@ -86,6 +86,95 @@ class Receipt:
         self.writes.append(value)
 
 
+def test_major_only_source_refuses_the_pin_before_writing_or_resolving_packages(monkeypatch):
+    monkeypatch.setattr(update, "prove_release", lambda release, **kwargs: "9.6")
+    monkeypatch.setattr(update, "boot_id", lambda: BOOT)
+    monkeypatch.setattr(update, "fips_mode", lambda: "0")
+    monkeypatch.setattr(update, "history", lambda owner, dnf: (0, 0))
+    monkeypatch.setattr(update, "upgrade", lambda *args: pytest.fail("DNF resolved without a pin"))
+    monkeypatch.setattr(update.rhsm, "bounded_run", lambda *args: pytest.fail("changed a major-only subscription"))
+
+    def capture(argv, timeout):
+        assert argv == ["/usr/bin/python3", "-I", "-c", update.RHSM_RELEASE, "--list"] and timeout > 0
+        return 0, b"Available Releases\n9\n"
+
+    monkeypatch.setattr(update.rhsm, "bounded_capture", capture)
+    receipt = Receipt()
+    machine = update.Update(receipt, OWNER, "9.8", "toRelease", pin=True, dnf=lambda: None)
+    with pytest.raises(Refused) as error:
+        machine.apply(None)
+    assert error.value.reason == "update-pin-unavailable"
+    assert "pin" not in receipt.writes[-1]
+
+
+def test_lost_pin_write_finishes_local_convergence_before_updating_once(monkeypatch):
+    current = {"pin": "", "local": "9.6", "boot": BOOT, "installed": "9.6", "history": (0, 0)}
+    setters = []
+    applied = []
+
+    def capture(argv, timeout):
+        assert argv[:-1] == ["/usr/bin/python3", "-I", "-c", update.RHSM_RELEASE] and timeout > 0
+        if argv[-1] == "--list":
+            return 0, b"Available Releases\n9\n9.8\n9.9\n"
+        assert argv[-1] == "--show"
+        return 0, f"Release: {current['pin']}\n".encode() if current["pin"] else b"Release not set\n"
+
+    def lose_reply(argv, timeout):
+        assert argv == ["/usr/bin/python3", "-I", "-c", update.RHSM_RELEASE, "--set=9.8"] and timeout > 0
+        setters.append(argv[-1])
+        current["pin"] = "9.8"
+        if len(setters) == 1:
+            return None
+        current["local"] = "9.8"
+        return 0
+
+    def upgrade(owner, release, installed, dnf, repositories, pin):
+        assert (owner, release, installed, repositories, pin) == (OWNER, "9.8", "9.6", (), True)
+        assert receipt.writes[-1]["pin"] == release and current["pin"] == current["local"] == release
+        applied.append(release)
+        current.update(installed=release, history=(31, 3))
+        return True
+
+    monkeypatch.setattr(update.rhsm, "bounded_capture", capture)
+    monkeypatch.setattr(update.rhsm, "bounded_run", lose_reply)
+    monkeypatch.setattr(update, "prove_release", lambda release, **kwargs: current["installed"])
+    monkeypatch.setattr(update, "boot_id", lambda: current["boot"])
+    monkeypatch.setattr(update, "fips_mode", lambda: "0")
+    monkeypatch.setattr(update, "history", lambda owner, dnf: current["history"])
+    monkeypatch.setattr(update, "upgrade", upgrade)
+    receipt = Receipt()
+    machine = update.Update(receipt, OWNER, "9.8", "toRelease", pin=True, dnf=lambda: None)
+    with pytest.raises(Refused) as error:
+        machine.apply(None)
+    assert error.value.cause == "timeout" and applied == []
+    pending = receipt.writes[-1]
+    assert pending["pin"] == "setting" and "pinnedRelease" not in machine.observe(pending)
+    assert machine.apply(pending)["state"] == "upgraded"
+    record = receipt.writes[-1]
+    current["boot"] = SECOND_BOOT
+    assert machine.finish(record, True)["pinnedRelease"] == "9.8"
+    current["pin"] = "9.9"
+    with pytest.raises(Refused) as error:
+        machine.observe(receipt.writes[-1])
+    assert error.value.reason == "update-pin-unproved" and setters == ["--set=9.8"] * 2 and applied == ["9.8"]
+
+
+def test_pin_setter_success_must_be_read_back(monkeypatch):
+    responses = iter(((0, b"9.8\n"), (0, b"Release not set\n"), (0, b"Release: 9.6\n")))
+    monkeypatch.setattr(update.rhsm, "bounded_capture", lambda *args: next(responses))
+    monkeypatch.setattr(update.rhsm, "bounded_run", lambda *args: 0)
+    with pytest.raises(Refused) as error:
+        update.converge_pin("9.8", lambda: None)
+    assert (error.value.reason, error.value.cause) == ("update-pin-unproved", "read-back")
+
+
+def test_an_already_set_pin_does_not_run_the_setter(monkeypatch):
+    responses = iter(((0, b"9.8\n"), (0, b"Release: 9.8\n")))
+    monkeypatch.setattr(update.rhsm, "bounded_capture", lambda *args: next(responses))
+    monkeypatch.setattr(update.rhsm, "bounded_run", lambda *args: pytest.fail("changed a matching lock"))
+    update.converge_pin("9.8", lambda: pytest.fail("marked a setter that did not run"))
+
+
 def test_updated_receipt_waits_for_reboot_and_recovers_without_running_again(monkeypatch):
     current = {"boot": BOOT, "history": (0, 0), "fips": "1"}
     monkeypatch.setattr(update, "prove_release", lambda release, **kwargs: release)
@@ -94,8 +183,8 @@ def test_updated_receipt_waits_for_reboot_and_recovers_without_running_again(mon
     monkeypatch.setattr(update, "history", lambda owner, dnf: current["history"])
     calls = []
 
-    def upgrade(owner, release, installed, dnf, repositories):
-        assert repositories == ()
+    def upgrade(owner, release, installed, dnf, repositories, pin):
+        assert repositories == () and pin is False
         calls.append((owner, release))
         current["history"] = (31, 3)
         return True
@@ -182,9 +271,9 @@ def test_a_move_upgrades_from_the_found_minor_and_proves_the_release_after(monke
             raise Refused("update-release-mismatch", detail=current["release"])
         return current["release"]
 
-    def upgrade(owner, release, installed, dnf, repositories):
+    def upgrade(owner, release, installed, dnf, repositories, pin):
         assert (release, installed) == ("9.8", "9.6")
-        assert repositories == ("snapshot-baseos",)
+        assert repositories == ("snapshot-baseos",) and pin is False
         current.update(release="9.8", history=(40, 120))
         return True
 
@@ -318,6 +407,16 @@ def test_only_the_inspected_solver_transaction_can_commit(monkeypatch):
     steps.clear()
     assert update.upgrade(OWNER, "9.8", "9.8", dnf, ("baseos",))
     assert steps == ["input", "upgrade", "resolve", "download", "signatures", "commit"]
+
+    def drift(release):
+        raise Refused("update-pin-unproved", "read-back")
+
+    monkeypatch.setattr(update, "prove_pin", drift)
+    steps.clear()
+    with pytest.raises(Refused) as error:
+        update.upgrade(OWNER, "9.8", "9.8", dnf, ("baseos",), pin=True)
+    assert error.value.reason == "update-pin-unproved"
+    assert steps == ["input", "upgrade", "resolve", "download", "signatures"]
 
 
 def test_a_metadata_failure_names_the_first_unreadable_repository(monkeypatch):

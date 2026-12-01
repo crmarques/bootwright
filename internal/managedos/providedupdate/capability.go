@@ -21,6 +21,7 @@ func New(runner Runner) Capability { return Capability{runner: runner} }
 
 type Evidence struct {
 	Packages      int    `json:"packages"`
+	PinnedRelease string `json:"pinnedRelease,omitempty"`
 	Postcondition bool   `json:"postcondition"`
 	Rebooted      bool   `json:"rebooted"`
 	Release       string `json:"release"`
@@ -54,6 +55,9 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 		repositories := machine.ProvidedUpdateRepositories(object)
 		slices.Sort(repositories)
 		request := Request{Identity: id, Placement: placement, Policy: policy, Release: release, Repositories: repositories, Version: Version}
+		if machine.ProvidedUpdateSubscriptionManagerPin(object) {
+			request.Pin = &ReleasePin{SubscriptionManager: &struct{}{}}
+		}
 		data, err := reconciliation.Freeze(request, "provided OS update")
 		if err != nil {
 			return plan, err
@@ -69,6 +73,10 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 		}
 		if len(repositories) != 0 {
 			description += " using repositories " + strings.Join(repositories, ", ")
+		}
+		if request.Pin != nil {
+			description = "pin RHEL " + release + " with Subscription Manager and " + description
+			impacts = append([]string{"set the persistent RHEL release lock on " + id.Object}, impacts...)
 		}
 		if input.Verb == reconciliation.Destroy {
 			description, impacts = retentionDescription(id.Object), nil
@@ -150,7 +158,7 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	}
 	evidence, err := reconciliation.DecodeEvidence[Evidence](result.Evidence, 4096, "provided OS update")
 	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != execution.Block.RequestDigest ||
-		evidence.Release != request.Release || evidence.Packages < 0 {
+		evidence.Release != request.Release || evidence.Packages < 0 || !validPinEvidence(request, evidence) {
 		return result, unknown, nil
 	}
 	switch evidence.State {
@@ -173,6 +181,14 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	return result, unknown, nil
 }
 
+func validPinEvidence(request Request, evidence Evidence) bool {
+	if request.Pin == nil || evidence.State == "absent" {
+		return evidence.PinnedRelease == ""
+	}
+	return evidence.PinnedRelease == request.Release ||
+		evidence.State == "pending" && evidence.PinnedRelease == ""
+}
+
 func refusals(request Request) map[string]error {
 	result := make(map[string]error)
 	major, _, _ := strings.Cut(request.Release, ".")
@@ -187,6 +203,8 @@ func refusals(request Request) map[string]error {
 		"update-release-drift":       "the resolved package transaction would leave RHEL " + request.Release + "; provide repositories or a Satellite content view that serve that minor without newer-minor content",
 		"update-repository-missing":  "a repository selected by spec.os.provided.updates.repositories is not configured on the host",
 		"update-repository-drift":    "the resolved package transaction includes a package outside spec.os.provided.updates.repositories; check the host's DNF repository configuration and plugins",
+		"update-pin-unavailable":     "Subscription Manager does not offer RHEL " + request.Release + "; make a minor-release source available to the host before retrying",
+		"update-pin-unproved":        "the persistent Subscription Manager release lock to RHEL " + request.Release + " could not be proved; check subscription-manager release --show and the host's subscription service before retrying",
 		"update-no-repository":       "no enabled update repository supplies packages",
 		"update-foreign":             "the update receipt could not be attributed to this operation",
 		"update-unavailable":         "the host could not read its enabled repositories or download the update",
@@ -206,7 +224,11 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: []string{retained(request.Identity.Object)}}, nil
+	retains := []string{retained(request.Identity.Object)}
+	if request.Pin != nil {
+		retains = append(retains, "the persistent RHEL release lock on "+request.Identity.Object)
+	}
+	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: retains}, nil
 }
 
 func retentionDescription(machine string) string { return "retain the installed updates on " + machine }

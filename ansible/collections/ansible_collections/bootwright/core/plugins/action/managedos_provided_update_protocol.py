@@ -26,9 +26,14 @@ def completion(arguments):
         raise ValueError("provided update postcondition")
     if arguments.get("observed") is not True and state != "complete":
         return None, "the provided host update did not prove completion"
-    return {"version": VERSION, "request": adapter_protocol.request_digest(arguments.get("digest")),
-            "state": state, "release": release, "packages": packages, "rebooted": rebooted,
-            "postcondition": state == "complete"}, None
+    evidence = {"version": VERSION, "request": adapter_protocol.request_digest(arguments.get("digest")),
+                "state": state, "release": release, "packages": packages, "rebooted": rebooted,
+                "postcondition": state == "complete"}
+    if "pinnedRelease" in answer:
+        if state == "absent" or answer["pinnedRelease"] != release:
+            raise ValueError("provided update release lock evidence")
+        evidence["pinnedRelease"] = release
+    return evidence, None
 
 
 CAPABILITY = adapter_protocol.Capability(

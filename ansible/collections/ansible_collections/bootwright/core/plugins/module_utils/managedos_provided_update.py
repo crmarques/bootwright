@@ -11,6 +11,7 @@ import secrets
 import stat
 
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_update_worker as shared
+from ansible_collections.bootwright.core.plugins.module_utils import managedos_rhsm_worker as rhsm
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 ROOT, DIRECTORY = os.path.split("/etc/bootwright/provided-updates")
@@ -18,6 +19,18 @@ BOOT_ID = "/proc/sys/kernel/random/boot_id"
 FIPS = "/proc/sys/crypto/fips_enabled"
 BOOT = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 RELEASE_TAG = re.compile(r"(?:^|[.+])el([0-9]+)(?:[_.]([0-9]+))?(?:$|[.+_])")
+RELEASE_PREFERENCE = re.compile(rb"Release: ([A-Za-z0-9._-]{1,64})")
+# The outer subscription-manager CLI can enable disabled DNF plugins and
+# change certificate permissions. Dispatch just its native release command.
+RHSM_RELEASE = """\
+import sys
+from subscription_manager.i18n import configure_i18n
+configure_i18n()
+from subscription_manager.injectioninit import init_dep_injection
+init_dep_injection()
+from subscription_manager.cli_command.release import ReleaseCommand
+sys.exit(ReleaseCommand().main([sys.argv[1]]))
+"""
 COMMENT = "bootwright-provided-update:"
 STATES = ("absent", "pending", "upgraded", "complete")
 POLICIES = ("withinRelease", "toRelease")
@@ -25,6 +38,7 @@ IDENTITY = ("redhat-release", "redhat-release-eula")
 REFUSALS = (
     "update-release-mismatch", "update-release-unavailable", "update-release-drift", "update-no-repository",
     "update-repository-missing", "update-repository-drift",
+    "update-pin-unavailable", "update-pin-unproved",
     "update-foreign", "update-unavailable", "update-failed", "update-reboot",
 )
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -65,6 +79,56 @@ def boot_id():
 
 def fips_mode():
     return read_value(FIPS, re.compile("[01]"), 4, "update-failed")
+
+
+def release_command(option):
+    return ["/usr/bin/python3", "-I", "-c", RHSM_RELEASE, option]
+
+
+def read_rhsm_release(option):
+    """Read a fixed Subscription Manager command with a bounded, C-locale answer."""
+    try:
+        answer = rhsm.bounded_capture(release_command(option), rhsm.RELEASE_CEILING)
+    except (rhsm.Refused, OSError):
+        raise shared.Refused("update-pin-unproved", "tooling") from None
+    if answer is None:
+        raise shared.Refused("update-pin-unproved", "timeout")
+    if answer[0] != 0 or len(answer[1]) > rhsm.MAX_RELEASES:
+        raise shared.Refused("update-pin-unproved", "query")
+    return answer[1]
+
+
+def read_pin():
+    answer = read_rhsm_release("--show").strip()
+    if answer == b"Release not set":
+        return ""
+    pinned = RELEASE_PREFERENCE.fullmatch(answer)
+    if not pinned:
+        raise shared.Refused("update-pin-unproved", "read-back")
+    return pinned[1].decode("ascii")
+
+
+def prove_pin(release):
+    if read_pin() != release:
+        raise shared.Refused("update-pin-unproved", "read-back")
+
+
+def converge_pin(release, before_set, unfinished=False):
+    """Repeat an interrupted setter to finish its local repo/cache updates as well."""
+    if release not in rhsm.offered(read_rhsm_release("--list")):
+        raise shared.Refused("update-pin-unavailable")
+    if read_pin() == release and not unfinished:
+        return
+    before_set()
+    try:
+        code = rhsm.bounded_run(release_command("--set=" + release), rhsm.RELEASE_CEILING)
+    except (rhsm.Refused, OSError):
+        raise shared.Refused("update-pin-unproved", "tooling") from None
+    if code is None:
+        raise shared.Refused("update-pin-unproved", "timeout")
+    if code != 0:
+        raise shared.Refused("update-pin-unproved", "set")
+    prove_pin(release)
 
 
 def sync_parent(path, parent):
@@ -116,10 +180,20 @@ def directory(root, apply):
         yield descriptor
 
 
+def valid_pin_record(value):
+    if "pin" not in value:
+        return True
+    pin = value["pin"]
+    if pin == "setting":
+        return value["state"] == "pending"
+    return isinstance(pin, str) and len(pin) <= 64 and bool(shared.RELEASE.fullmatch(pin))
+
+
 def valid_receipt(value, digest):
-    return (isinstance(value, dict) and set(value) == {"request", "boot", "fips", "state", "packages", "transaction"}
+    return (isinstance(value, dict) and set(value) - {"pin"} == {"request", "boot", "fips", "state", "packages", "transaction"}
             and value["request"] == digest and isinstance(value["boot"], str) and bool(BOOT.fullmatch(value["boot"]))
             and value["fips"] in ("0", "1") and value["state"] in STATES[1:]
+            and valid_pin_record(value)
             and all(type(value[key]) is int and 0 <= value[key] <= 2147483647  # pylint: disable=unidiomatic-typecheck
                     for key in ("packages", "transaction"))
             and bool(value["packages"]) == bool(value["transaction"])
@@ -278,7 +352,7 @@ def check_signatures(base, packages):
             raise shared.Refused("update-failed", "signature")
 
 
-def upgrade(owner, release, installed, dnf, repositories=()):
+def upgrade(owner, release, installed, dnf, repositories=(), pin=False):
     """Commit the inspected solver result once; do not let a second solve select different RPMs."""
     from dnf.callback import TransactionProgress  # pylint: disable=import-outside-toplevel
 
@@ -315,6 +389,8 @@ def upgrade(owner, release, installed, dnf, repositories=()):
             raise shared.Refused("update-unavailable", "download") from None
         check_signatures(base, packages)
         prove_release(installed)
+        if pin:
+            prove_pin(release)
         progress = Progress()
         base.do_transaction(progress)
         if progress.failed:
@@ -322,22 +398,26 @@ def upgrade(owner, release, installed, dnf, repositories=()):
     return True
 
 
-def result(record, changed=False):
-    return {"changed": changed, "state": record["state"] if record else "absent",
-            "packages": record["packages"] if record else 0,
-            "transaction": record["transaction"] if record else 0,
-            "rebooted": bool(record and record["state"] == "complete" and record["transaction"])}
+def result(record, changed=False, pin=""):
+    answer = {"changed": changed, "state": record["state"] if record else "absent",
+              "packages": record["packages"] if record else 0,
+              "transaction": record["transaction"] if record else 0,
+              "rebooted": bool(record and record["state"] == "complete" and record["transaction"])}
+    if pin:
+        answer["pinnedRelease"] = pin
+    return answer
 
 
 class Update:
     """Coordinate the receipt, exact transaction and boot proof."""
 
-    def __init__(self, receipt, owner, release, policy, repositories=(), dnf=shared.load_dnf):
+    def __init__(self, receipt, owner, release, policy, repositories=(), pin=False, dnf=shared.load_dnf):
         self.receipt = receipt
         self.owner = owner
         self.release = release
         self.policy = policy
         self.repositories = repositories
+        self.pin = pin
         self.dnf = dnf
 
     def starting_release(self):
@@ -346,13 +426,31 @@ class Update:
 
     def finish(self, record, changed):
         prove_release(self.release)
+        pin = self.prove_recorded_pin(record)
         if fips_mode() != record["fips"]:
             raise shared.Refused("update-reboot", "fips")
         self.prove_transaction(record)
         if record["state"] == "upgraded" and boot_id() != record["boot"]:
             record = dict(record, state="complete")
             self.receipt.write(record)
-        return result(record, changed)
+        return result(record, changed, pin)
+
+    def prove_recorded_pin(self, record):
+        want = self.release if self.pin else ""
+        if record.get("pin", "") != want:
+            raise shared.Refused("update-pin-unproved", "receipt")
+        if want:
+            prove_pin(want)
+        return want
+
+    def prepare_pin(self, record):
+        if not self.pin:
+            return record
+        converge_pin(self.release, lambda: self.receipt.write(dict(record, pin="setting")),
+                     unfinished=record.get("pin") == "setting")
+        record = dict(record, pin=self.release)
+        self.receipt.write(record)
+        return record
 
     def apply(self, record):
         if record is not None and record["state"] != "pending":
@@ -367,12 +465,14 @@ class Update:
         dnf = self.dnf()
         transaction, packages = history(self.owner, dnf)
         if not transaction:
+            record = self.prepare_pin(record)
             record = dict(record, boot=boot_id())
             self.receipt.write(record)
-            if upgrade(self.owner, self.release, installed, dnf, self.repositories):
+            if upgrade(self.owner, self.release, installed, dnf, self.repositories, self.pin):
                 transaction, packages = history(self.owner, dnf)
                 if not transaction:
                     raise shared.Refused("update-failed", "history")
+        self.prove_recorded_pin(record)
         record = dict(record, state="upgraded" if transaction else "complete", transaction=transaction, packages=packages)
         self.receipt.write(record)
         return self.finish(record, True)
@@ -384,16 +484,20 @@ class Update:
     def observe(self, record):
         if record is None:
             return result(None)
+        pin = ""
         if record["state"] == "pending":
             self.starting_release()
+            if self.pin and record.get("pin") == self.release and read_pin() == self.release:
+                pin = self.release
         else:
             prove_release(self.release)
+            pin = self.prove_recorded_pin(record)
         if record["state"] == "complete" and (fips_mode() != record["fips"] or record["transaction"] and boot_id() == record["boot"]):
             raise shared.Refused("update-reboot", "boot-proof")
-        return result(record)
+        return result(record, pin=pin)
 
 
-def execute(operation, owner, digest, release, policy, repositories=(), root=ROOT):
+def execute(operation, owner, digest, release, policy, repositories=(), pin=None, root=ROOT):
     if (operation not in ("apply", "complete", "observe") or policy not in POLICIES
             or not all(isinstance(value, str) and shared.DIGEST.fullmatch(value) for value in (owner, digest))
             or not isinstance(release, str) or len(release) > 64 or not shared.RELEASE.fullmatch(release)
@@ -403,10 +507,14 @@ def execute(operation, owner, digest, release, policy, repositories=(), root=ROO
             or any(not isinstance(repo, str) or not shared.REPOSITORY.fullmatch(repo) for repo in repositories)
             or len(set(repositories)) != len(repositories)):
         raise shared.Refused("update-failed", "authority")
+    if pin is not None and pin != {"subscriptionManager": {}}:
+        raise shared.Refused("update-failed", "authority")
     with directory(root, operation != "observe") as descriptor:
         receipt = Receipt(descriptor, owner, digest)
         current = receipt.read()
-        update = Update(receipt, owner, release, policy, tuple(repositories))
+        if current is not None and "pin" in current and (pin is None or current["pin"] not in (release, "setting")):
+            raise shared.Refused("update-pin-unproved", "receipt")
+        update = Update(receipt, owner, release, policy, tuple(repositories), pin is not None)
         if operation == "observe":
             return update.observe(current)
         if operation == "apply":
