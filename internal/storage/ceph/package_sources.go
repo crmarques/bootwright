@@ -88,6 +88,8 @@ func packageSources(c api.Catalog, r Request, contextName string) (*PackageReque
 			source, err = subscriptionPackageSource(c, own, hostMachine.Identity(), "spec.os.provided.subscription.entitlementRef", "")
 		} else if profile.Spec().Has("installer", "anaconda", "packageSource", "subscription") || !host.Provided && updatesFromSatellite(c, profile) {
 			source, err = subscriptionPackageSource(c, profile.Spec().Get("subscription", "entitlementRef").Text(), profile.Identity(), "spec.subscription.entitlementRef", ", or select hostedTree")
+		} else if managedos.UpdatesToRelease(profile) && profile.Spec().Has("installer", "anaconda", "packageSource", "hostedTree") {
+			err = toReleaseTreeRefusal(hostMachine, profile, host.Provided)
 		} else {
 			source, err = treePackageSource(c, profile, contextName)
 		}
@@ -115,6 +117,18 @@ func treePackageSource(c api.Catalog, profile api.Object, contextName string) (P
 	return PackageSource{Media: lent.Media, PublicationPath: lent.PublicationPath, URL: lent.URL, CertificateRef: lent.CertificateRef}, nil
 }
 
+func toReleaseTreeRefusal(host, profile api.Object, provided bool) error {
+	if provided {
+		return cephPackageSourceUnsupported.Fail(host.Identity()+" would take its Ceph dependencies from the hosted DVD of the bootstrap profile "+profile.Identity()+
+			", which updates to its release from an earlier minor's DVD, so a solve against that DVD would be a downgrade",
+			"declare spec.os.provided.subscription on "+host.Identity()+" with a managed Entitlement that declares spec.rhsm.satellite, or set spec.updates.policy to withinRelease on "+profile.Identity()+" with the DVD of its release")
+	}
+	return cephPackageSourceUnsupported.Fail(host.Identity()+" installs from the hosted DVD of "+profile.Identity()+
+		", which updates to its release from an earlier minor's DVD without a managed Satellite, so Ceph dependencies have no source at the installed release",
+		"name a managed Entitlement that declares spec.rhsm.satellite in spec.subscription.entitlementRef on "+profile.Identity()+
+			", or set spec.updates.policy to withinRelease there with the DVD of its release, or select subscription")
+}
+
 func subscriptionPackageSource(c api.Catalog, reference, owner, field, alternative string) (PackageSource, error) {
 	entitlement, found := c.Find(api.Entitlement, reference)
 	satellite := entitlement.Spec().Get("rhsm", "satellite")
@@ -132,7 +146,7 @@ func subscriptionPackageSource(c api.Catalog, reference, owner, field, alternati
 }
 
 func updatesFromSatellite(c api.Catalog, profile api.Object) bool {
-	if !managedos.UpdatesWithinRelease(profile) {
+	if !managedos.UpdatesAtInstallation(profile) {
 		return false
 	}
 	entitlement, found := c.Find(api.Entitlement, profile.Spec().Get("subscription", "entitlementRef").Text())

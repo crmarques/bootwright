@@ -134,8 +134,8 @@ class Setup:
                                   transactions=lambda request: worker.history(request, dnf=self.dnf),
                                   run=self.upgrade, kernel=lambda: KERNEL, clock=lambda: self.now)
 
-    def resolve(self, release):
-        counted = worker.preview(release, dnf=self.dnf)
+    def resolve(self, release, found=None):
+        counted = worker.preview(release, found, dnf=self.dnf)
         self.now += self.preview_seconds
         return counted
 
@@ -160,11 +160,11 @@ class Setup:
         except FileNotFoundError:
             return None
 
-    def call(self, operation, release="9.8", request=DIGEST, pin=None):
+    def call(self, operation, release="9.8", request=DIGEST, pin=None, policy="withinRelease"):
         output = io.StringIO()
         if pin is None:
             pin = "" if operation == "inspect" else "release"
-        payload = {"operation": operation, "pin": pin, "release": release, "request": request}
+        payload = {"operation": operation, "pin": pin, "policy": policy, "release": release, "request": request}
         assert worker.main(stdin=io.BytesIO(json.dumps(payload).encode()), stdout=output, guest=self.guest) == 0
         text = output.getvalue()
         assert text.endswith("\n") and text.count("\n") == 1
@@ -380,12 +380,14 @@ def test_the_worker_answers_transport_for_any_unexpected_failure(tmp_path):
     setup = Setup(tmp_path)
     for data in (b"{not json", b"[]", json.dumps({"operation": "apply", "request": DIGEST}).encode(),
                  json.dumps({"operation": "remove", "request": DIGEST, "release": "9.8"}).encode(),
-                 json.dumps({"operation": "apply", "pin": "release", "request": "ABC", "release": "9.8"}).encode(),
-                 json.dumps({"operation": "apply", "pin": "release", "request": DIGEST, "release": "9.08"}).encode(),
-                 json.dumps({"operation": "apply", "pin": "release", "request": DIGEST, "release": "9.8", "extra": 1}).encode(),
-                 json.dumps({"operation": "apply", "pin": "minor", "request": DIGEST, "release": "9.8"}).encode(),
-                 json.dumps({"operation": "apply", "pin": "", "request": DIGEST, "release": "9.8"}).encode(),
-                 json.dumps({"operation": "inspect", "pin": "release", "request": DIGEST, "release": "9.8"}).encode(),
+                 json.dumps({"operation": "apply", "pin": "release", "policy": "withinRelease", "request": "ABC", "release": "9.8"}).encode(),
+                 json.dumps({"operation": "apply", "pin": "release", "policy": "withinRelease", "request": DIGEST, "release": "9.08"}).encode(),
+                 json.dumps({"operation": "apply", "pin": "release", "policy": "withinRelease", "request": DIGEST, "release": "9.8", "extra": 1}).encode(),
+                 json.dumps({"operation": "apply", "pin": "minor", "policy": "withinRelease", "request": DIGEST, "release": "9.8"}).encode(),
+                 json.dumps({"operation": "apply", "pin": "", "policy": "withinRelease", "request": DIGEST, "release": "9.8"}).encode(),
+                 json.dumps({"operation": "inspect", "pin": "release", "policy": "withinRelease", "request": DIGEST, "release": "9.8"}).encode(),
+                 json.dumps({"operation": "apply", "pin": "release", "policy": "none", "request": DIGEST, "release": "9.8"}).encode(),
+                 json.dumps({"operation": "inspect", "pin": "", "policy": "", "request": DIGEST, "release": "9.8"}).encode(),
                  b" " * (worker.MAX_INPUT + 1)):
         output = io.StringIO()
         assert worker.main(stdin=io.BytesIO(data), stdout=output, guest=setup.guest) == 0
@@ -458,3 +460,63 @@ def test_a_record_without_a_pin_is_foreign(tmp_path):
     setup.with_record("pending", raw=json.dumps({"request": DIGEST, "state": "pending", "transaction": 0}).encode())
     assert setup.call("apply")[0] == {"ok": False, "reason": "update-foreign"}
     assert setup.call("inspect")[0]["result"]["state"] == "foreign"
+
+
+def moved(setup, version):
+    with open(setup.os_release, "w", encoding="ascii") as handle:
+        handle.write('NAME="Red Hat Enterprise Linux"\nID="rhel"\nVERSION_ID="%s"\n' % version)
+
+
+def test_an_update_to_the_release_moves_an_earlier_minor_and_proves_the_release_after_it(tmp_path):
+    setup = Setup(tmp_path, version="9.8", install=[Package("kernel", "5.14.0"), Package("redhat-release", "9.9")], ran=entry(4))
+    assert setup.call("apply", release="9.9", policy="toRelease")[0] == result("upgraded", 4, 2, release="9.9")
+    assert setup.read() == {"pin": "release", "request": DIGEST, "state": "upgraded", "transaction": 4}
+    assert setup.dnf.downloaded == [["kernel", "redhat-release"]]
+    assert setup.call("inspect", release="9.9", policy="toRelease")[0] == result("upgraded", 4, 2, changed=False, release="9.9")
+    assert setup.call("complete", release="9.9", policy="toRelease")[0] == {"ok": False, "reason": "update-release-mismatch", "detail": "9.8"}
+    moved(setup, "9.9")
+    assert setup.call("complete", release="9.9", policy="toRelease")[0] == result("complete", 4, 2, release="9.9")
+    assert setup.call("apply", release="9.9", policy="toRelease")[0] == result("complete", 4, 2, changed=False, release="9.9")
+    assert len(setup.upgrades) == 1
+
+
+def test_an_update_to_the_release_its_sources_do_not_offer_refuses_before_any_download(tmp_path):
+    setup = Setup(tmp_path, version="9.8", install=[Package("kernel", "5.14.0"), Package("redhat-release-eula", "9.9")])
+    assert setup.call("apply", release="9.9", policy="toRelease")[0] == {"ok": False, "reason": "update-release-unoffered", "detail": "9.8"}
+    assert setup.read() is None and setup.upgrades == [] and setup.dnf.downloaded == []
+    unchanged = Setup(tmp_path / "unchanged", version="9.8")
+    assert unchanged.call("apply", release="9.9", policy="toRelease")[0] == {"ok": False, "reason": "update-release-unoffered", "detail": "9.8"}
+    assert unchanged.read() is None and unchanged.upgrades == []
+
+
+def test_an_update_to_the_release_still_refuses_drift_a_later_minor_and_another_major(tmp_path):
+    drift = Setup(tmp_path, version="9.8", install=[Package("redhat-release", "9.10")])
+    assert drift.call("apply", release="9.9", policy="toRelease")[0] == {
+        "ok": False, "reason": "update-release-drift", "detail": "9.10@rhel-9-for-x86_64-baseos-rpms"}
+    assert drift.read() is None and drift.dnf.downloaded == []
+    for found in ("9.10", "10.0", "8.10", "9", ""):
+        setup = Setup(tmp_path / ("v" + found), version=found)
+        assert setup.call("apply", release="9.9", policy="toRelease")[0] == {
+            "ok": False, "reason": "update-release-mismatch", "detail": found or "unknown"}
+        assert setup.read() is None and setup.dnf.calls == []
+
+
+def test_an_update_to_the_release_already_on_it_updates_within_it(tmp_path):
+    setup = Setup(tmp_path, version="9.9", install=[Package("kernel", "5.14.0")], ran=entry(4))
+    assert setup.call("apply", release="9.9", policy="toRelease")[0] == result("upgraded", 4, 2, release="9.9")
+    assert setup.call("complete", release="9.9", policy="toRelease")[0] == result("complete", 4, 2, release="9.9")
+
+
+def test_a_pending_update_to_the_release_reads_its_earlier_minor_as_partial(tmp_path):
+    setup = Setup(tmp_path, version="9.8", install=[Package("redhat-release", "9.9")], ran=entry(4))
+    assert setup.call("inspect", release="9.9", policy="toRelease")[0] == result("absent", changed=False, release="")
+    setup.with_record("pending")
+    assert setup.call("inspect", release="9.9", policy="toRelease")[0] == result("pending", changed=False, release="9.9")
+    assert setup.call("apply", release="9.9", policy="toRelease")[0] == result("upgraded", 4, 2, release="9.9")
+
+
+@pytest.mark.parametrize("found, release, earlier", [
+    ("9.8", "9.9", True), ("9.9", "9.10", True), ("9.0", "9.10", True), ("9.10", "9.9", False), ("9.9", "9.9", False),
+    ("8.10", "9.9", False), ("10.0", "9.9", False), ("9", "9.9", False), ("9.08", "9.9", False), ("", "9.9", False)])
+def test_an_earlier_minor_compares_each_component_as_a_number(found, release, earlier):
+    assert worker.earlier_minor(found, release) is earlier

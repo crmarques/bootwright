@@ -1,10 +1,12 @@
-"""The fixed root worker that updates an installed machine within its release.
+"""The fixed root worker that updates an installed machine within or to its release.
 
 It runs on the installed machine as root, under the system's isolated Python,
 and reads one JSON request on standard input: the operation, the installation
-request's digest and the release. It proves that /etc/os-release names that
-release, resolves with the guest's own dnf what `dnf upgrade` would do, refusing
-a transaction that moves redhat-release off the release, then runs `dnf
+request's digest, the policy and the release. It proves that /etc/os-release
+names that release, or under toRelease an earlier minor of its major, resolves
+with the guest's own dnf what `dnf upgrade` would do, refusing a transaction
+that moves redhat-release off the release and, from an earlier minor, one that
+does not install the release's redhat-release, then runs `dnf
 upgrade --refresh --assumeyes --comment=bootwright:<digest>`, only with at least
 UPGRADE_FLOOR seconds of its session left; it never passes
 --nogpgcheck, --allowerasing or --repofrompath and never changes a repository.
@@ -47,17 +49,18 @@ UPGRADE_FLOOR = 900
 MAX_INPUT = 4096
 MAX_RECORD = 4096
 MAX_OS_RELEASE = 65536
-REASONS = ("update-release-mismatch", "update-release-drift", "update-no-repository", "update-foreign",
-           "update-unavailable", "update-failed", "transport")
+REASONS = ("update-release-mismatch", "update-release-drift", "update-release-unoffered", "update-no-repository",
+           "update-foreign", "update-unavailable", "update-failed", "transport")
 CAUSES = {"update-unavailable": ("metadata", "download", "timeout"),
           "update-failed": ("resolution", "transaction", "timeout", "history", "tooling")}
-DETAILED = ("update-release-mismatch", "update-release-drift")
+DETAILED = ("update-release-mismatch", "update-release-drift", "update-release-unoffered")
 STATES = {"apply": ("pending", "upgraded", "complete"),
           "complete": ("complete",),
           "inspect": ("absent", "pending", "upgraded", "complete", "foreign")}
 RECORD_STATES = ("pending", "upgraded", "complete")
-KEYS = frozenset(("operation", "request", "release", "pin"))
+KEYS = frozenset(("operation", "request", "policy", "release", "pin"))
 PINS = ("release", "contentView", "variable")
+POLICIES = ("withinRelease", "toRelease")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 RELEASE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 TOKEN = re.compile(r"[A-Za-z0-9._+~-]{1,64}")
@@ -134,8 +137,23 @@ def forward(item, dnf):
     return getattr(item, "action", None) in getattr(dnf.transaction, "FORWARD_ACTIONS", ())
 
 
-def preview(release, dnf=None):
-    """Resolve and download what dnf upgrade would do, applying nothing; the packages it would change."""
+def earlier_minor(found, release):
+    """Whether found names an earlier minor of the release's major."""
+    if not RELEASE.fullmatch(found) or not RELEASE.fullmatch(release):
+        return False
+    have, want = (tuple(int(part) for part in value.split(".")) for value in (found, release))
+    return have[0] == want[0] and have[1] < want[1]
+
+
+def offered(install, release):
+    return any(package.name == "redhat-release" and package.version == release for package in install)
+
+
+def preview(release, found=None, dnf=None):
+    """Resolve and download what dnf upgrade would do, applying nothing; the packages it would change.
+
+    From an earlier minor, found, the transaction must install the release's redhat-release.
+    """
     dnf = dnf or load_dnf()
     base = dnf.Base()
     try:
@@ -161,6 +179,8 @@ def preview(release, dnf=None):
             if package.name == "redhat-release" and package.version != release:
                 repository = package.reponame if isinstance(package.reponame, str) and REPOSITORY.fullmatch(package.reponame) else "unknown"
                 raise Refused("update-release-drift", detail=token(package.version) + "@" + repository)
+        if found is not None and found != release and not offered(install, release):
+            raise Refused("update-release-unoffered", detail=token(found))
         try:
             base.download_packages(install)
         except dnf.exceptions.Error:
@@ -284,10 +304,12 @@ class Guest:
         os.replace(temporary, self.record)
         self.sync_directory()
 
-    def prove_release(self, release):
+    def prove_release(self, release, earlier=False):
+        """VERSION_ID, which is the release, or with earlier an earlier minor of its major."""
         found = version_id(self.os_release)
-        if found != release:
+        if found != release and not (earlier and earlier_minor(found, release)):
             raise Refused("update-release-mismatch", detail=token(found))
+        return found
 
     def remaining(self):
         return max(1, int(SESSION_CEILING - (self.clock() - self.started)))
@@ -303,14 +325,17 @@ def result(guest, changed, state, release, transaction, packages, pin=""):
 def apply_operation(guest, payload):
     request, release, pin = payload["request"], payload["release"], payload["pin"]
     record = guest.owned(request)
-    guest.prove_release(release)
+    if payload["policy"] == "toRelease":
+        found = guest.prove_release(release, earlier=True)
+    else:
+        found = guest.prove_release(release)
     if record is not None and record["state"] != "pending":
         transaction = record["transaction"]
         if record["pin"] != pin:
             guest.write(request, record["state"], transaction, pin)
         packages = guest.transactions(request)[1] if transaction else 0
         return result(guest, record["state"] != "complete", record["state"], release, transaction, packages, pin)
-    counted = guest.resolve(release)
+    counted = guest.resolve(release) if found == release else guest.resolve(release, found)
     if guest.remaining() < UPGRADE_FLOOR:
         raise Refused("update-unavailable", "timeout")
     guest.write(request, "pending", 0, pin)
@@ -366,6 +391,8 @@ def parse_request(data):
     if not isinstance(payload["request"], str) or not DIGEST.fullmatch(payload["request"]):
         raise Refused("transport")
     if not isinstance(payload["release"], str) or not RELEASE.fullmatch(payload["release"]):
+        raise Refused("transport")
+    if payload["policy"] not in POLICIES:
         raise Refused("transport")
     if payload["pin"] not in (("",) if payload["operation"] == "inspect" else PINS):
         raise Refused("transport")

@@ -221,6 +221,35 @@ func TestATreeHostItsSatelliteUpdatesTakesItsDependenciesFromThatSatellite(t *te
 	}
 }
 
+func TestATreeHostUpdatedToItsReleaseNeverLendsItsHostedDVD(t *testing.T) {
+	r, err := subscribedRequest(t, updatedTreeCatalog("toRelease", "managed", true), nil)
+	if err != nil {
+		t.Fatalf("a toRelease tree host its Satellite updates refused: %+v", diagnostics.Of(err))
+	}
+	for _, source := range r.Packages.Sources {
+		if source.Subscription == nil || source.Subscription.Hostname != "satellite.example.test" || source.Media != "" || source.URL != "" {
+			t.Fatalf("host %s updated to its release from a Satellite does not take that Satellite: %+v", source.Host, source)
+		}
+	}
+	for name, test := range map[string]struct {
+		catalog  api.Catalog
+		provided bool
+		reason   string
+	}{
+		"registered to the CDN": {updatedTreeCatalog("toRelease", "managed", false), false, "without a managed Satellite"},
+		"external registration": {updatedTreeCatalog("toRelease", "external", true), false, "without a managed Satellite"},
+		"provided host":         {updatedTreeCatalog("toRelease", "managed", true), true, "hosted DVD of the bootstrap profile MachineInstallProfile/rhel"},
+	} {
+		_, err := subscribedRequest(t, test.catalog, func(r *Request) { r.Hosts[1].Provided = test.provided })
+		var failure *diagnostics.Failure
+		if !errors.As(err, &failure) || len(failure.Diagnostics) != 1 || failure.Diagnostics[0].Code != cephPackageSourceUnsupported.Code ||
+			!strings.Contains(failure.Diagnostics[0].Message, test.reason) || !strings.Contains(failure.Diagnostics[0].Message, "would be a downgrade") &&
+			!strings.Contains(failure.Diagnostics[0].Message, "no source at the installed release") {
+			t.Fatalf("%s: refusal %v does not say %q", name, err, test.reason)
+		}
+	}
+}
+
 func TestSubscriptionSourceBindsWithoutATreeProofAndLendsItsBundle(t *testing.T) {
 	r, err := subscribedRequest(t, subscribedCatalog("node-1", "node-2", "node-3"), nil)
 	if err != nil {

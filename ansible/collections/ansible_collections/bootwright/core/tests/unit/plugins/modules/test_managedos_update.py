@@ -1,4 +1,4 @@
-"""The update module runs the fixed worker over the pinned session with only the operation, the digest, the release and the pin."""
+"""The update module runs the fixed worker over the pinned session with only the operation, the digest, the policy, the release and the pin."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def params(tmp_path, operation="apply", **values):
     value = {"operation": operation, "address": "192.0.2.10", "user": "fleet", "identity": paths["identity"],
              "ssh_config": paths["ssh_config"], "known_hosts": paths["known_hosts"],
              "host_key_algorithms": "ecdsa-sha2-nistp256", "policy_host_key_algorithms": "ecdsa-sha2-nistp256,rsa-sha2-512",
-             "request": DIGEST, "release": "9.8", "pin": "" if operation == "inspect" else "release", "timeout": 1800}
+             "request": DIGEST, "policy": "withinRelease", "release": "9.8", "pin": "" if operation == "inspect" else "release", "timeout": 1800}
     value.update(values)
     return value
 
@@ -60,7 +60,10 @@ def test_only_the_operation_digest_and_release_reach_the_worker_over_the_pinned_
     update = {key: value for key, value in RESULT.items() if key != "changed"}
     assert outcome == {"changed": True, "evidence": update, "ok": True, "updated": True}
     call = popen.calls[0]
-    assert json.loads(call["stdin"]) == {"operation": "apply", "pin": "release", "release": "9.8", "request": DIGEST}
+    assert json.loads(call["stdin"]) == {"operation": "apply", "pin": "release", "policy": "withinRelease", "release": "9.8", "request": DIGEST}
+    popen = FakePopen(stdout=encoded({"ok": True, "result": RESULT}))
+    module.execute(params(tmp_path, policy="toRelease"), run=session(popen))
+    assert json.loads(popen.calls[0]["stdin"])["policy"] == "toRelease"
     assert call["timeout"] == 1800 and call["env"] == {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C"}
     remote = shlex.split(call["argv"][-1])
     assert remote == ["/usr/bin/sudo", "-n", "/usr/bin/python3", "-I", "-c", module.worker_source()]
@@ -114,6 +117,10 @@ def test_an_inspection_preserves_the_metadata_of_an_owned_update(tmp_path, state
      {"changed": False, "ok": False, "reason": "update-release-drift", "detail": "9.9@rhel-9-baseos"}),
     ("apply", FakePopen(stdout=encoded({"ok": False, "reason": "update-release-mismatch", "detail": "9.6"})),
      {"changed": False, "ok": False, "reason": "update-release-mismatch", "detail": "9.6"}),
+    ("apply", FakePopen(stdout=encoded({"ok": False, "reason": "update-release-unoffered", "detail": "9.8"})),
+     {"changed": False, "ok": False, "reason": "update-release-unoffered", "detail": "9.8"}),
+    ("apply", FakePopen(stdout=encoded({"ok": False, "reason": "update-release-unoffered", "detail": "9.8@x"})),
+     {"changed": False, "ok": False, "reason": "transport", "cause": "answer"}),
     ("apply", FakePopen(stdout=encoded({"ok": False, "reason": "update-release-mismatch", "detail": "9.6@x"})),
      {"changed": False, "ok": False, "reason": "transport", "cause": "answer"}),
     ("apply", FakePopen(stdout=encoded({"ok": False, "reason": "update-release-drift", "detail": "https://x/y"})),
@@ -141,7 +148,7 @@ def test_an_inspection_preserves_the_metadata_of_an_owned_update(tmp_path, state
      {"changed": False, "ok": False, "reason": "transport", "cause": "answer"}),
 ], ids=["timeout", "start-failure", "changed-key", "unreachable", "exit", "non-json", "wrong-state", "other-release",
         "rebooted-upgraded", "bad-kernel", "boolean-transaction", "extra-key", "complete-not-complete", "inspect-absent",
-        "absent-with-release", "drift", "mismatch", "mismatch-with-repository", "drift-url", "foreign-detail",
+        "absent-with-release", "drift", "mismatch", "unoffered", "unoffered-with-repository", "mismatch-with-repository", "drift-url", "foreign-detail",
         "unavailable", "wrong-cause", "missing-cause", "no-repository", "other-reason", "other-pin", "absent-with-pin",
         "inspect-recorded-pin", "inspect-recorded-without-pin"])
 def test_module_accepts_only_the_closed_worker_answer(tmp_path, operation, popen, expected):
@@ -153,6 +160,7 @@ def test_module_accepts_only_the_closed_worker_answer(tmp_path, operation, popen
     ({"request": "ABC"}, "request is not 64 lowercase hexadecimal characters"),
     ({"release": "9"}, "release is not a <major>.<minor> release"),
     ({"release": "9.8; reboot"}, "release is not a <major>.<minor> release"),
+    ({"policy": "none"}, "policy is withinRelease or toRelease"),
     ({"timeout": 1801}, "timeout is not between 1 and 1800 seconds"),
     ({"timeout": 0}, "timeout is not between 1 and 1800 seconds"),
     ({"pin": ""}, "pin is release, contentView or variable for apply and complete, and empty for inspect"),

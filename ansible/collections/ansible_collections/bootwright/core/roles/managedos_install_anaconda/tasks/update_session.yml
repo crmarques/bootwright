@@ -1,8 +1,8 @@
 ---
 # One session of the update worker, apply or complete, over the pinned fleet
 # connection guest.yml opens, as the registration worker's is. Only
-# the operation, the request digest, the release and the release pin reach the
-# machine, on the fixed worker's standard input. The pin is what the
+# the operation, the request digest, the policy, the release and the release
+# pin reach the machine, on the fixed worker's standard input. The pin is what the
 # registration worker answered on this run, set or unset, and the release
 # variable when nothing registers; any other answer names no pin and the
 # module refuses it. A refusal is named to the runner with its
@@ -27,6 +27,7 @@
     host_key_algorithms: '{{ managedos_install_anaconda_update_session.host_key_algorithms }}'
     policy_host_key_algorithms: '{{ managedos_install_anaconda_update_session.policy_host_key_algorithms }}'
     request: '{{ bootwright_os_install_digest }}'
+    policy: "{{ bootwright_os_install_request['update'].policy }}"
     release: "{{ bootwright_os_install_request['update'].release }}"
     pin: >-
       {{ 'variable' if bootwright_os_install_request.registration is not defined
@@ -51,7 +52,7 @@
     reason: '{{ managedos_install_anaconda_update_answer.reason }}'
     detail: >-
       {{ managedos_install_anaconda_update_answer.detail | default('')
-         if managedos_install_anaconda_update_answer.reason in ['update-release-mismatch', 'update-release-drift']
+         if managedos_install_anaconda_update_answer.reason in ['update-release-mismatch', 'update-release-drift', 'update-release-unoffered']
          else managedos_install_anaconda_update_answer.cause | default('') }}
   when:
     - not (managedos_install_anaconda_update_answer.ok | default(false) | bool)
@@ -60,6 +61,7 @@
     managedos_install_anaconda_update_refusals:
       - update-release-mismatch
       - update-release-drift
+      - update-release-unoffered
       - update-no-repository
       - update-foreign
       - update-unavailable
@@ -68,17 +70,17 @@
 
 # The message names the Machine and the worker's closed vocabulary only: the
 # worker's detail and any other module output never reach it.
-- name: Refuse a machine its update within the release did not complete on
+- name: Refuse a machine its update within or to the release did not complete on
   ansible.builtin.fail:
     msg: >-
       Machine {{ bootwright_os_install_request.identity.object }} was not
-      updated within its release:
+      updated {{ 'to' if bootwright_os_install_request['update'].policy == 'toRelease' else 'within' }} its release:
       {{ managedos_install_anaconda_update_reason }}{{ managedos_install_anaconda_update_cause }}
   vars:
     managedos_install_anaconda_update_reason: >-
       {{ managedos_install_anaconda_update_answer.reason | default('')
          if managedos_install_anaconda_update_answer.reason | default('') in
-         ['update-release-mismatch', 'update-release-drift', 'update-no-repository', 'update-foreign',
+         ['update-release-mismatch', 'update-release-drift', 'update-release-unoffered', 'update-no-repository', 'update-foreign',
           'update-unavailable', 'update-failed', 'transport']
          else 'unexpected answer' }}
     managedos_install_anaconda_update_cause: >-

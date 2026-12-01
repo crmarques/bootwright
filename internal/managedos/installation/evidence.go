@@ -326,10 +326,10 @@ func updatePresence(update UpdateEvidence, request Request) error {
 		return nil
 	}
 	if update.State != updateComplete || update.Release != request.Update.Release {
-		return installPostconditionUnmet.Fail("the installed machine has not completed its update within release "+request.Update.Release, "")
+		return installPostconditionUnmet.Fail("the installed machine has not completed its update "+request.Update.wording(), "")
 	}
 	if !slices.Contains(updatePins(request), update.Pin) {
-		return installPostconditionUnmet.Fail("the installed machine's update within release "+request.Update.Release+" names a pin its registration does not hold", "")
+		return installPostconditionUnmet.Fail("the installed machine's update "+request.Update.wording()+" names a pin its registration does not hold", "")
 	}
 	return nil
 }

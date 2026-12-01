@@ -39,8 +39,8 @@ REACHABLE = "managedos_install_anaconda_reachable.rc | default(1) == 0"
 NOT_REMOVAL = "not (managedos_install_anaconda_observes_removal | bool)"
 ANSWER = "managedos_install_anaconda_update_answer"
 DIGEST = "1" * 64
-NAMED = ["update-release-mismatch", "update-release-drift", "update-no-repository", "update-foreign",
-         "update-unavailable", "update-failed"]
+NAMED = ["update-release-mismatch", "update-release-drift", "update-release-unoffered", "update-no-repository",
+         "update-foreign", "update-unavailable", "update-failed"]
 SESSIONS = ("update_session.yml", "update_observe.yml")
 KERNEL = "5.14.0-611.5.1.el9_7.x86_64"
 
@@ -181,7 +181,9 @@ def test_update_session_is_the_guest_connection(name):
     arguments = run[UPDATE]
     assert render(arguments["address"]) == "192.0.2.10" and render(arguments["user"]) == "fleet"
     assert render(arguments["identity"]) == "/run/material/fleet-id" and render(arguments["request"]) == DIGEST
-    assert render(arguments["release"]) == "9.8"
+    assert render(arguments["release"]) == "9.8" and render(arguments["policy"]) == "withinRelease"
+    moving = dict(scope()["bootwright_os_install_request"], update={"policy": "toRelease", "release": "9.9"})
+    assert render(arguments["policy"], bootwright_os_install_request=moving) == "toRelease"
     assert module(name)["failed_when"] is False and module(name)["no_log"] is True
 
 
@@ -210,12 +212,13 @@ def session_task(predicate, description):
     ({"ok": False, "reason": "transport", "cause": "host-key", "detail": "SENTINEL"}, "transport (host-key)", None),
     ({"ok": False, "reason": "update-release-drift", "detail": "9.9@rhel-9-baseos"}, "update-release-drift", "9.9@rhel-9-baseos"),
     ({"ok": False, "reason": "update-release-mismatch", "detail": "9.6"}, "update-release-mismatch", "9.6"),
+    ({"ok": False, "reason": "update-release-unoffered", "detail": "9.8"}, "update-release-unoffered", "9.8"),
     ({"ok": False, "reason": "update-unavailable", "cause": "metadata"}, "update-unavailable (metadata)", "metadata"),
     ({"ok": False, "reason": "update-failed", "cause": "transaction"}, "update-failed (transaction)", "transaction"),
     ({"ok": False, "reason": "update-foreign"}, "update-foreign", ""),
     ({"ok": False, "reason": "SENTINEL", "cause": "SENTINEL"}, "unexpected answer", None),
     ({"failed": True, "msg": "SENTINEL"}, "unexpected answer", None),
-], ids=["transport", "drift", "mismatch", "unavailable", "failed", "foreign", "unknown", "no-answer"])
+], ids=["transport", "drift", "mismatch", "unoffered", "unavailable", "failed", "foreign", "unknown", "no-answer"])
 def test_update_refusals_are_named_with_their_detail_and_the_failure_is_closed(result, message, detail):
     named = session_task(lambda task: (task.get(PROTOCOL) or {}).get("phase") == "refused", "name an update refusal")
     assert sorted(named["vars"]["managedos_install_anaconda_update_refusals"]) == sorted(NAMED) and named["no_log"] is True
@@ -229,6 +232,9 @@ def test_update_refusals_are_named_with_their_detail_and_the_failure_is_closed(r
     rendered = render(refused[FAIL]["msg"], **dict(refused["vars"], **{ANSWER: result}))
     assert rendered == "Machine rhel-01 was not updated within its release: " + message
     assert "SENTINEL" not in rendered
+    moving = dict(scope()["bootwright_os_install_request"], update={"policy": "toRelease", "release": "9.9"})
+    rendered = render(refused[FAIL]["msg"], **dict(refused["vars"], **{ANSWER: result, "bootwright_os_install_request": moving}))
+    assert rendered == "Machine rhel-01 was not updated to its release: " + message
 
 
 def completion(name):

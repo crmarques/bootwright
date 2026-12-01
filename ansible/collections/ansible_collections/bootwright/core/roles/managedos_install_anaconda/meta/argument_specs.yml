@@ -204,6 +204,7 @@ argument_specs:
                 required: true
                 choices:
                   - withinRelease
+                  - toRelease
               release:
                 type: str
                 required: true

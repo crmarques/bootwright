@@ -12,6 +12,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -308,7 +309,7 @@ func groups(verb reconciliation.Verb, request Request) []reconciliation.Group {
 		steps = append(steps, [2]string{"register-subscription", "register the machine with its subscription service"})
 	}
 	if request.Update != nil {
-		steps = append(steps, [2]string{"update-packages", "update packages within the declared release, restart if needed and verify the result"})
+		steps = append(steps, [2]string{"update-packages", "update packages " + managedos.UpdatePhrase(request.Update.Policy, "the declared") + ", restart if needed and verify the result"})
 	}
 	steps = append(steps, [2]string{"verify-completion", "collect final installation evidence"})
 	if verb == reconciliation.Destroy {

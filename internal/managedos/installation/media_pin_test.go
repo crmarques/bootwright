@@ -273,7 +273,11 @@ func TestPlanRefusesAnImageThatIsNotTheDeclaredRelease(t *testing.T) {
 			"import a Red Hat Enterprise Linux x86_64 image with bootwright catalog media add and select it for " + profile},
 		"another minor": {rhelRelease("9.6"),
 			"%s holds release 9.6 and " + profile + " declares spec.os.version 9.8",
-			"set spec.os.version on " + profile + " to 9.6, or import the 9.8 image"},
+			"set spec.os.version on " + profile + " to 9.6, or import the 9.8 image, or, with an update source serving 9.8, set spec.updates.policy to toRelease on " +
+				profile + " to update from 9.6 to 9.8 during installation"},
+		"a later minor": {rhelRelease("9.10"),
+			"%s holds release 9.10 and " + profile + " declares spec.os.version 9.8",
+			"set spec.os.version on " + profile + " to 9.10, or import the 9.8 image"},
 	} {
 		for _, image := range []string{bootImageName, dvdImageName} {
 			t.Run(name+" "+image, func(t *testing.T) {

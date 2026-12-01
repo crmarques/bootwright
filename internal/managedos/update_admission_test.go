@@ -27,11 +27,11 @@ func updateIssues(o api.Object, c api.Catalog) []api.Issue {
 
 func TestAnOmittedUpdatePolicyNormalizesToWithinRelease(t *testing.T) {
 	effective, _ := Normalize(updating(), api.Catalog{})
-	if got := effective.Spec().Get("updates", "policy").Text(); got != UpdateWithinRelease || !UpdatesWithinRelease(effective) {
+	if got := effective.Spec().Get("updates", "policy").Text(); got != UpdateWithinRelease || !UpdatesAtInstallation(effective) {
 		t.Fatalf("an omitted policy normalizes to %q", got)
 	}
 	kept, _ := Normalize(updating("updates", m("policy", "none")), api.Catalog{})
-	if got := kept.Spec().Get("updates", "policy").Text(); got != UpdateNone || UpdatesWithinRelease(kept) {
+	if got := kept.Spec().Get("updates", "policy").Text(); got != UpdateNone || UpdatesAtInstallation(kept) {
 		t.Fatalf("a none policy normalizes to %q", got)
 	}
 }
@@ -105,5 +105,30 @@ func TestUpdatingWithinTheReleaseRefusesASealedBootMeasurement(t *testing.T) {
 		if issues := updateIssues(updating("customizations", sealed(pcrs...)), api.Catalog{}); len(issues) != 0 {
 			t.Errorf("PCRs %v refused %#v", pcrs, issues)
 		}
+	}
+}
+
+func TestUpdatingToTheReleaseNeedsAnUpdateSourceAndRefusesASealedBootMeasurement(t *testing.T) {
+	toRelease := m("policy", "toRelease")
+	refused := api.Issue{Code: "api.invariant", Field: "$.spec.updates.policy",
+		Message:     "MachineInstallProfile/install updates to its release but declares no update source: no managed subscription and no enabled configured repository",
+		Remediation: "set spec.updates.policy to none on MachineInstallProfile/install, or declare a managed spec.subscription or an enabled spec.customizations.repositories.configure entry"}
+	if issues := updateIssues(updating("updates", toRelease), api.Catalog{}); len(issues) != 1 || issues[0] != refused {
+		t.Fatalf("toRelease with no source: refusals = %#v", issues)
+	}
+	mirror := m("id", "mirror", "baseURL", "https://mirror.example.test/rhel/", "gpgCheck", false)
+	if issues := updateIssues(updating("updates", toRelease, "customizations", m("repositories", m("configure", list(mirror)))), api.Catalog{}); len(issues) != 0 {
+		t.Fatalf("toRelease with a repository refused %#v", issues)
+	}
+	sealed := m("repositories", m("configure", list(mirror)),
+		"security", m("diskEncryption", m("unlock", m("tpm2", m("pcrIds", list(api.IntegerValue("8")))), "recoveryPassphraseRef", "recovery")))
+	issues := updateIssues(updating("updates", toRelease, "customizations", sealed), api.Catalog{})
+	if len(issues) != 1 || issues[0].Message != "MachineInstallProfile/install seals its root disk to PCR 4, 8 or 9, which measure the boot loader, its commands and the kernel "+
+		"an update to the release replaces, so the disk would not unlock after the update's reboot" {
+		t.Fatalf("toRelease sealed to PCR 8: refusals = %#v", issues)
+	}
+	effective, _ := Normalize(updating("updates", toRelease), api.Catalog{})
+	if !UpdatesAtInstallation(effective) || !UpdatesToRelease(effective) || UpdatePolicy(effective) != UpdateToRelease {
+		t.Fatalf("toRelease normalizes to %q", UpdatePolicy(effective))
 	}
 }

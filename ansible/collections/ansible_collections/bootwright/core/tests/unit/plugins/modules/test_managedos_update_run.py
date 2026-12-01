@@ -14,7 +14,7 @@ from ansible_collections.bootwright.core.plugins.modules import managedos_update
 DIGEST = "0123456789abcdef" * 4
 ARGUMENTS = {"operation": "inspect", "address": "192.0.2.10", "user": "fleet", "identity": "/run/lent/key", "ssh_config": "/run/lent/ssh_config",
              "known_hosts": "/run/lent/known_hosts", "host_key_algorithms": "ssh-ed25519", "policy_host_key_algorithms": "ssh-ed25519",
-             "request": DIGEST, "release": "9.8", "timeout": 120}
+             "request": DIGEST, "policy": "withinRelease", "release": "9.8", "timeout": 120}
 
 
 @pytest.fixture(name="seen")
@@ -37,6 +37,7 @@ def test_the_defaults_reach_the_session_and_its_outcome_ends_the_task(seen, run_
     assert result["changed"] is False and result["ok"] is True and result["evidence"] == {"state": "current"}
     (params,) = seen["params"]
     assert params["pin"] == "" and params["timeout"] == 120 and params["release"] == "9.8" and params["request"] == DIGEST
+    assert params["policy"] == "withinRelease"
 
 
 def test_an_apply_reports_the_update_the_session_made(seen, run_module):

@@ -10,7 +10,11 @@ Satellite too, because the update moved the host past the DVD's packages and a
 solve against the DVD would be a downgrade. Either way BaseOS and AppStream
 come from that host's own subscription repositories, and the IBM repository,
 the decision, the solve, the signature verification and the package journal
-are unchanged. Any other `hostedTree` profile lends its hosted DVD as
+are unchanged. A `hostedTree` profile that
+[updates to its release](managed-os.md#to-release) never lends its hosted
+DVD, which may hold an earlier minor, so any solve against it would be a
+downgrade: it lends a managed Satellite it updates from, as above, and every
+other shape refuses at plan. Any other `hostedTree` profile lends its hosted DVD as
 [frozen release and trust](ceph.md#frozen-release-and-trust) states. Everything
 this page does not state follows [frozen release and trust](ceph.md#frozen-release-and-trust).
 
@@ -37,6 +41,25 @@ registration or a configured repository keeps its hosted DVD, and one updating
 from a managed Satellite and a configured repository takes the Satellite alone;
 a host holding a newer package than its DVD fails `package-resolution` on a
 downgrade at host preparation.
+
+A `hostedTree` profile updating `toRelease` from the CDN, an external
+registration or a configured repository alone refuses
+`ceph.package-source-unsupported` at plan with `Machine/<host> installs from
+the hosted DVD of <profile>, which updates to its release from an earlier
+minor's DVD without a managed Satellite, so Ceph dependencies have no source
+at the installed release`, remedied by `name a managed Entitlement that
+declares spec.rhsm.satellite in spec.subscription.entitlementRef on <profile>,
+or set spec.updates.policy to withinRelease there with the DVD of its release,
+or select subscription`. A provided host whose bootstrap profile is such a
+profile, and which declares no provided registration of its own, refuses with
+`Machine/<host> would take its Ceph dependencies from the hosted DVD of the
+bootstrap profile <profile>, which updates to its release from an earlier
+minor's DVD, so a solve against that DVD would be a downgrade`, remedied by
+`declare spec.os.provided.subscription on Machine/<host> with a managed
+Entitlement that declares spec.rhsm.satellite, or set spec.updates.policy to
+withinRelease on <profile> with the DVD of its release`; it never keeps that
+DVD, even under a Satellite-updated bootstrap profile.
+`TestATreeHostUpdatedToItsReleaseNeverLendsItsHostedDVD` holds this.
 
 Not yet met: a `hostedTree` host updated within its release takes its RHEL
 dependencies from the source that updated it, or refuses at plan before any

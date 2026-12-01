@@ -4,9 +4,12 @@ A profile whose `spec.installer.anaconda.packageSource` selects
 [`subscription`](api/machines.md#installer-arms) installs from the Satellite
 its `spec.subscription` registers with: the installer registers the machine,
 installs every package from the content the activation key selects, and hands
-the registration to the installed system. No DVD and no hosted tree is read;
-the boot image alone names the release, read from its `.discinfo` when it
-carries no `.treeinfo` ([media store](managed-os.md#media-store)).
+the registration to the installed system. No DVD and no hosted tree is read.
+The boot image names a release, read from its `.discinfo` when it carries no
+`.treeinfo` ([media store](managed-os.md#media-store)): the declared release
+under `withinRelease` and `none`, or an earlier minor of its major under
+[`toRelease`](managed-os.md#to-release). The installed release is what the
+content view serves, which the update proves.
 Everything this page does not state follows
 [installation](managed-os.md#installation) and
 [registration](managed-os.md#registration) unchanged.
@@ -92,10 +95,14 @@ key selects at the major's path, such as `.../rhel9/9/...`, as the installed
 system's dnf does with a Satellite
 ([release variable](managed-os.md#update-within-release)), unless the
 activation key sets a release, which the subscription service writes into the
-repository URLs literally. The content view is the pin, so a view holding a
+repository URLs literally. The boot image's own minor enters no path, so a
+9.8 boot image of a profile declaring 9.9 under `toRelease` reads the same
+content as a 9.9 one. The content view is the pin, so a view holding a
 newer minor at the major's path installs that minor, which a profile refuses
 at `update-release-mismatch` when the installed `VERSION_ID` differs from
-`spec.os.version`. A view synced only at
+`spec.os.version`; under `toRelease` an installed earlier minor is updated to
+`spec.os.version`, or refused at `update-release-unoffered` when the view
+offers no `redhat-release` of it. A view synced only at
 minor paths, such as `.../rhel9/9.8/...`, serves the installer only through a
 release its activation key sets.
 

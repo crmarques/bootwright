@@ -526,7 +526,7 @@ The managed OS installation capability's stops (`internal/managedos/installation
 | `install.registration-rejected` | adapter-run | possible | input | - | fix-then-repeat | the subscription service or Satellite did not accept the registration the installation declares | correct the registration declaration, then repeat the operation |
 | `install.service-unavailable` | adapter-run | possible | environment | `unreachable` | fix-then-repeat | the subscription service, an update repository or the machine's own tooling did not answer | restore the route from the machine to the service, then repeat the operation |
 | `install.foreign-record` | adapter-run | possible | target | - | other-verb | the machine holds a subscription registration or update record of another installation | take the context back with bootwright destroy --context <context> and apply again |
-| `install.update-refused` | adapter-run | possible | input | - | fix-then-repeat | the update sources cannot hold the machine within the release its installation declares | correct the update sources of the install profile, then apply again |
+| `install.update-refused` | adapter-run | possible | input | - | fix-then-repeat | the update sources cannot bring the machine to, or hold it at, the release its installation declares | correct the update sources of the install profile, then apply again |
 | `install.update-failed` | adapter-run | possible | target | - | fix-then-repeat | the package transaction of the machine's update failed | repeat the operation once the update sources offer a consistent transaction |
 
 ## Ceph stops

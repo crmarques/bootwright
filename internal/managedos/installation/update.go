@@ -40,16 +40,25 @@ var (
 )
 
 func updateFor(profile api.Object) (*Update, error) {
-	if !managedos.UpdatesWithinRelease(profile) {
+	if !managedos.UpdatesAtInstallation(profile) {
 		return nil, nil
 	}
-	release := profile.Spec().Get("os", "version").Text()
-	if !updateRelease.MatchString(release) {
-		return nil, installUnsupported.Fail(profile.Identity()+" updates within release "+release+
+	update := Update{Policy: managedos.UpdatePolicy(profile), Release: profile.Spec().Get("os", "version").Text()}
+	if !updateRelease.MatchString(update.Release) {
+		return nil, installUnsupported.Fail(profile.Identity()+" updates "+update.wording()+
 			", which is not a <major>.<minor> release such as 9.8",
 			"set spec.os.version on "+profile.Identity()+" to the exact release, or set spec.updates.policy to none on "+profile.Identity())
 	}
-	return &Update{Policy: managedos.UpdateWithinRelease, Release: release}, nil
+	return &update, nil
+}
+
+func (u Update) toRelease() bool { return u.Policy == managedos.UpdateToRelease }
+
+func (u Update) wording() string {
+	if u.toRelease() {
+		return "to release " + u.Release
+	}
+	return "within release " + u.Release
 }
 
 // DetailRefusal is completed by the worker's detail; without one the value reads unknown.
@@ -115,13 +124,17 @@ func updateRefusals(contextName string, request Request) map[string]error {
 			return refused(installUpdateRefused)("the update of "+machine+" would move redhat-release to "+found+" from repository "+repository+", outside release "+release,
 				"pin repository "+repository+" of "+profile+" to release "+release+" or disable it, "+again)
 		}},
+		"update-release-unoffered": DetailRefusal{Render: func(detail string) error {
+			return refused(installUpdateRefused)("the update sources of "+machine+" offer no redhat-release "+release+" to update from "+DetailOr(detail, updateFound.MatchString),
+				"make the update sources of "+profile+" serve release "+release+", or import "+release+" media and set spec.updates.policy to withinRelease, "+again)
+		}},
 		"update-no-repository": fixed(installUpdateRefused, machine+" has no enabled repository to update release "+release+" from",
 			"enable a repository for "+profile+" or set spec.updates.policy to none, "+again),
 		"update-foreign": fixed(installForeignRecord, machine+" holds an update record of another installation",
 			"run bootwright destroy --context "+contextName+" and apply again"),
-		"update-unavailable": caused(installServiceUnavailable, "update-unavailable", "a repository did not answer while "+machine+" updated within release "+release+": ",
+		"update-unavailable": caused(installServiceUnavailable, "update-unavailable", "a repository did not answer while "+machine+" updated "+request.Update.wording()+": ",
 			"restore the route from "+machine+" to its update sources, then run bootwright apply --context "+contextName+" again"),
-		"update-failed": caused(installUpdateFailed, "update-failed", "the package transaction of "+machine+" failed while it updated within release "+release+": ",
+		"update-failed": caused(installUpdateFailed, "update-failed", "the package transaction of "+machine+" failed while it updated "+request.Update.wording()+": ",
 			"run bootwright apply --context "+contextName+" again once the update sources of "+profile+
 				" offer a consistent transaction, or run bootwright destroy --context "+contextName+" and set spec.updates.policy to none"),
 	}

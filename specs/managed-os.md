@@ -155,7 +155,16 @@ installation installs only Red Hat Enterprise Linux on x86_64`, remedied by
 select it for <profile>`; and a release `version` other than the
 profile's `spec.os.version`, `<image> holds release <found> and
 <profile> declares spec.os.version <declared>`, remedied by `set
-spec.os.version on <profile> to <found>, or import the <declared> image`. A
+spec.os.version on <profile> to <found>, or import the <declared> image`.
+When `<found>` is an earlier minor of the declared major, the remedy adds `,
+or, with an update source serving <declared>, set spec.updates.policy to
+toRelease on <profile> to update from <found> to <declared> during
+installation`. A profile updating [`toRelease`](#to-release) admits, in every
+role of the table below, a release `version` naming the declared major and an
+earlier or equal minor, each component compared as a number, so `9.10` is
+later than `9.9`; a later minor or another major still refuses as above, and
+the missing-release, family and arch refusals are unchanged. A
+`withinRelease` or `none` profile requires the declared version exactly. A
 RHEL boot ISO carries no `.treeinfo` and names its version and arch in its
 `.discinfo`, with no family. Each image role meets the refusals above as this
 table states; for a release with no family the arch message names only
@@ -171,10 +180,26 @@ table states; for a release with no family the arch message names only
 A hosted-tree boot image with no release is bounded by its DVD's release and
 the installed system's `VERSION_ID` that
 [update within release](#update-within-release) proves. A plan therefore never
-installs one minor under a profile declaring another.
+completes an installation of one minor under a profile declaring another:
+under `withinRelease` and `none` the media names the declared minor, and under
+`toRelease` the media may name an earlier minor of its major but the
+installation completes only once the update proved `VERSION_ID` equals
+`spec.os.version`.
+A hosted DVD that [pins a provided Machine's minor](#hosted-dvd-pin) holds
+exactly that release under any policy: its publication refuses an earlier
+minor's DVD under `toRelease` with `<image> holds release <found> and
+<profile> declares spec.os.version <declared>, and a hosted DVD that pins a
+provided Machine's RHEL minor holds exactly that release under any
+spec.updates.policy`, remedied by `import the <declared> DVD with bootwright
+catalog media add and select it in
+spec.installer.anaconda.packageSource.hostedTree.fromMedia on <profile>`.
 `RefusedReleases` holds the installation rows, and
 `TestAHostedTreeBootImageIsComparedOnlyWhenItNamesARelease` and
 `TestASubscriptionSourceBootImageMayNameNoFamily` hold its two boot-image rows.
+`TestAnUpdateToReleaseAdmitsAnEarlierMinorOfItsMajorInEveryImageRole`,
+`TestAnUpdateToReleaseStillRefusesALaterMinorOrAnotherMajor` and
+`TestAHostedDVDThatPinsAProvidedMinorHoldsExactlyItsReleaseUnderToRelease`
+hold the `toRelease` rule.
 
 Not yet met: a subscription source installs what its content view serves at
 the major path, so a subscription installation updating `none` does not prove
@@ -2008,39 +2033,44 @@ the installed system inside its `os-install-<machine>` block: every installed
 package moves to the newest version its update sources offer within the
 release, the profile's `spec.os.version`, and the system reboots when anything
 changed. The release is installed from media that names it
-([media store](#media-store)) and never left. `none` installs the media's
-packages and updates nothing. The update is installation work: an apply after
+([media store](#media-store)) and never left. `toRelease` installs from media
+of an earlier minor of the same major and updates to exactly the release
+([to release](#to-release)). `none` installs the media's packages and updates
+nothing. The update is installation work: an apply after
 it completed never updates again, because day-2 operation is
 [out of scope](project.md#design-priorities-and-non-goals).
 
 **Admission.** An update source is a registration this installation performs,
 a `managed` `redhatRhel` Entitlement in `spec.subscription`, or at least one
 `spec.customizations.repositories.configure` entry with `enabled: true`. A
-profile updating `withinRelease` with neither refuses at
+profile updating `withinRelease` or `toRelease` with neither refuses at
 `spec.updates.policy` with `MachineInstallProfile/<profile> updates within its
 release but declares no update source: no managed subscription and no enabled
 configured repository`, remedied by `set spec.updates.policy to none on
 <profile>, or declare a managed spec.subscription or an enabled
-spec.customizations.repositories.configure entry`. An `external` Entitlement
+spec.customizations.repositories.configure entry`; under `toRelease` the
+message reads `updates to its release`. An `external` Entitlement
 alone is no source, because this executable neither registers nor proves it.
-A profile updating `withinRelease` whose
+A profile updating `withinRelease` or `toRelease` whose
 `spec.customizations.security.diskEncryption.unlock.tpm2.pcrIds` holds 4, 8 or
 9 refuses at that path with `MachineInstallProfile/<profile> seals its root
 disk to PCR 4, 8 or 9, which measure the boot loader, its commands and the
 kernel an update within the release replaces, so the disk would not unlock
 after the update's reboot`, remedied by `remove 4, 8 and 9 from
 spec.customizations.security.diskEncryption.unlock.tpm2.pcrIds on <profile>,
-or set spec.updates.policy to none on <profile>`.
+or set spec.updates.policy to none on <profile>`; under `toRelease` the
+message reads `an update to the release replaces`.
 
 **Frozen request.** The installation request freezes `update`, `{policy,
-release}`, omitted for `none`; its version stays fixed under the
+release}`, `policy` being `withinRelease` or `toRelease`, omitted for
+`none`; its version stays fixed under the
 [development policy](project.md#design-priorities-and-non-goals). A change
 of either changes the request and so the marker, so it is another
 installation: the context is taken back with `bootwright destroy` and applied
 again, as for [registration](#registration).
 
-**Release variable.** The `%post` of a profile updating `withinRelease` that
-registers with no Satellite writes `/etc/dnf/vars/releasever` holding the
+**Release variable.** The `%post` of a profile updating `withinRelease` or
+`toRelease` that registers with no Satellite writes `/etc/dnf/vars/releasever` holding the
 release and a newline, mode 0644 owned by root:root, so `$releasever` in every
 repository URL, configured or subscription, expands to the minor, such as
 `9.8`, rather than the major dnf derives from the installed `redhat-release`.
@@ -2077,13 +2107,17 @@ worker is:
    and `test_a_release_list_that_fails_on_a_satellite_unsets_the_release` hold
    these.
 2. It proves that `VERSION_ID` in the installed system's `/etc/os-release`
-   equals the release, else refuses `update-release-mismatch`.
+   equals the release or, under `toRelease`, names an earlier minor of its
+   major, else refuses `update-release-mismatch`.
 3. It resolves, and downloads, with the guest's own dnf and without applying
    it, the transaction `dnf upgrade` would run, never with `--nogpgcheck`,
    `--allowerasing` or `--repofrompath`: no enabled repository refuses
    `update-no-repository`, and a transaction that would move `redhat-release`
    to a version other than the release refuses `update-release-drift`, naming
-   the repository that offers it.
+   the repository that offers it. Under `toRelease` from an earlier minor, a
+   transaction that installs no `redhat-release` of exactly the release
+   refuses `update-release-unoffered`, naming the installed minor, before
+   any download.
 4. It runs `dnf upgrade --refresh --assumeyes
    --comment=bootwright:<request digest>`.
 5. When the transaction, the newest dnf history transaction carrying
@@ -2094,7 +2128,8 @@ worker is:
    [network restart](#network-convergence) does, waits for its identity
    channel, proves the marker and host key again and, when the profile enables
    `fips`, the [FIPS proof](#fips-mode) again.
-6. It proves `VERSION_ID` equals the release again.
+6. It proves `VERSION_ID` equals the release again, exactly, under either
+   policy.
 
 Sources: [subscription-manager(8)](https://www.mankier.com/8/subscription-manager),
 `release`, which sets the sticky minor release `--list` offers, and the
@@ -2116,7 +2151,8 @@ is not a root-only regular file of that closed form, refuses `update-foreign`
 and changes nothing. An observation reads the record,
 `VERSION_ID` and the history transaction carrying the comment, changing
 nothing: with the frozen marker, an absent, `pending` or `upgraded` record is a
-positive partial realization the next apply converges, and a foreign one stays
+positive partial realization the next apply converges, under `toRelease`
+also while `VERSION_ID` still names the earlier minor, and a foreign one stays
 unknown ([unknown resolution](#unknown-resolution)).
 
 **Evidence and completion.** The evidence records `update.state` (`none` or
@@ -2127,7 +2163,7 @@ when nothing changed), `update.packages` (the number of packages it changed),
 `update.pin`, the pin the record names: `release` when the registration set
 the release, `contentView` when a Satellite offered none and it was unset, and
 `variable` when nothing registers. An installation updating `withinRelease`
-completes only with `complete`, the release proved and a pin its registration
+or `toRelease` completes only with `complete`, the release proved and a pin its registration
 holds (`release` for the hosted service, `release` or `contentView` for a
 Satellite, `variable` without registration); one with `none` records state
 `none` and nothing else.
@@ -2143,16 +2179,19 @@ with the message and remedy Go owns, `<release>` being the frozen release and
 | `update-release-unavailable` | `the subscription service offers no release <release> to Machine/<machine>` | `set spec.os.version on <profile> to a release the subscription service offers, or set spec.updates.policy to none, then run bootwright destroy --context <context> and apply again` |
 | `update-release-mismatch` | `Machine/<machine> reports VERSION_ID <found>, and its installation declares release <release>` | `run bootwright destroy --context <context>, make the update sources of <profile> offer release <release> alone, and apply again` |
 | `update-release-drift` | `the update of Machine/<machine> would move redhat-release to <found> from repository <repository>, outside release <release>` | `pin repository <repository> of <profile> to release <release> or disable it, then run bootwright destroy --context <context> and apply again` |
+| `update-release-unoffered` | `the update sources of Machine/<machine> offer no redhat-release <release> to update from <found>` | `make the update sources of <profile> serve release <release>, or import <release> media and set spec.updates.policy to withinRelease, then run bootwright destroy --context <context> and apply again` |
 | `update-no-repository` | `Machine/<machine> has no enabled repository to update release <release> from` | `enable a repository for <profile> or set spec.updates.policy to none, then run bootwright destroy --context <context> and apply again` |
 | `update-foreign` | `Machine/<machine> holds an update record of another installation` | `run bootwright destroy --context <context> and apply again` |
-| `update-unavailable` | `a repository did not answer while Machine/<machine> updated within release <release>: <detail>` | `restore the route from Machine/<machine> to its update sources, then run bootwright apply --context <context> again` |
-| `update-failed` | `the package transaction of Machine/<machine> failed while it updated within release <release>: <detail>` | `run bootwright apply --context <context> again once the update sources of <profile> offer a consistent transaction, or run bootwright destroy --context <context> and set spec.updates.policy to none` |
+| `update-unavailable` | `a repository did not answer while Machine/<machine> updated within release <release>: <detail>`, `updated to release` under `toRelease` | `restore the route from Machine/<machine> to its update sources, then run bootwright apply --context <context> again` |
+| `update-failed` | `the package transaction of Machine/<machine> failed while it updated within release <release>: <detail>`, `updated to release` under `toRelease` | `run bootwright apply --context <context> again once the update sources of <profile> offer a consistent transaction, or run bootwright destroy --context <context> and set spec.updates.policy to none` |
 
 A worker that did not answer over its connection, or a session that failed,
 fails the apply with `Machine <machine> was not updated within its release:
-<reason>`, and the effect is resolved by observation.
+<reason>`, `to its release` under `toRelease`, and the effect is resolved by
+observation.
 
-**Bound.** The deadline of a request updating `withinRelease` adds 45 minutes
+**Bound.** The deadline of a request updating `withinRelease` or `toRelease`
+adds 45 minutes
 ([Budgets](#budgets)), the worker's whole session being bounded at 1800
 seconds and the reboot's return, from the power-off request until the
 installed system answers again, at 600 seconds, a quarter of the frozen reboot
@@ -2195,6 +2234,51 @@ them.
 | Configured repositories beside a Satellite | No release variable is written, so `$releasever` expands to the major; a minor is written literally in `baseURL`. |
 | `templateClone` qcow2 | A vSphere template clone consumes no QCOW2 or installer media ([MachineInstallProfile](api/machines.md#machineinstallprofile)). |
 | Provided Machine | [Provided OS updates](#provided-os-updates) use the host’s existing OS and repositories. |
+| `toRelease`, RHEL 9.8 boot ISO, subscription package source, major-only Satellite view serving 9.9 | The installer installs the view's newest minor at the major's path, and the update proves 9.9; a view still at 9.8 stops at `update-release-unoffered`. |
+| `toRelease`, RHEL 9.8 DVD `hostedTree`, Satellite serving 9.9 | The installation installs 9.8 from the DVD and the update moves it to 9.9; [Ceph dependencies](ceph-subscription-dependencies.md) come from the Satellite, never the DVD. |
+| `toRelease`, earlier DVD, internal mirror of the declared minor | The release variable names the declared minor, so `$releasever` reaches the mirror's 9.9 path. |
+| `toRelease`, media of a later minor or another major | Refused at plan, as under `withinRelease`. |
+
+### To release
+
+A profile updating `toRelease` installs from media of an earlier minor of the
+same RHEL major than `spec.os.version`, such as a 9.8 boot ISO or DVD under a
+profile declaring 9.9, and its installation updates the installed system to
+exactly that release. Only the media rule of the [media store](#media-store)
+is relaxed: an installation still completes only once `VERSION_ID` equals
+`spec.os.version`, so a Machine runs the minor its profile declares once
+installed. Everything else follows [update within release](#update-within-release):
+admission, the PCR refusal, the frozen request, the release pin, the record,
+the reboot and the evidence.
+
+The registration pins the release as for `withinRelease`: the hosted service
+and a Satellite that offers the release set it, and a Satellite that offers
+none has it unset so the content view is the pin. Without a Satellite the
+`%post` release variable holds `spec.os.version`, the release the update moves
+to, never the media's minor. A [subscription package
+source](managed-os-subscription-source.md) installs from the release path its
+`%pre` sets to the major, which no boot image minor enters, so its installer
+already installs the view's newest minor and only the boot image's version
+check stood in the way.
+
+Before the upgrade the worker admits an earlier minor of the release's major
+and, from one, requires the resolved transaction to install `redhat-release`
+of exactly the release: a transaction that moves it elsewhere refuses
+`update-release-drift`, and one that installs none of the release refuses
+`update-release-unoffered`, naming the installed minor, before any download.
+After the reboot it proves `VERSION_ID` equals the release exactly.
+`test_an_update_to_the_release_moves_an_earlier_minor_and_proves_the_release_after_it`
+and `test_an_update_to_the_release_its_sources_do_not_offer_refuses_before_any_download`
+hold the worker.
+
+The bounds are those of [update within release](#update-within-release): the
+1800-second worker session, the 900-second upgrade floor and the 45 minutes
+the deadline adds. A move across a minor changes more packages than an update
+within one; operator acceptance measures whether it fits those bounds.
+
+A hosted DVD that a profile updating `toRelease` installs from is never lent
+as a [Ceph dependency source](ceph-subscription-dependencies.md), and never
+serves a [hosted DVD pin](#hosted-dvd-pin) of a minor it does not hold.
 
 ## Provided block waits
 

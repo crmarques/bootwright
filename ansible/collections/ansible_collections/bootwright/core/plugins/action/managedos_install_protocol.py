@@ -21,7 +21,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 # Machine: those of the target's pre-boot proof (internal/substrate,
 # preboot.go), and that of a boot image that no longer has the size and
 # SHA-256 the operation froze (internal/managedos/installation, selection.go),
-# and those of the update within the release (update.go), whose detail names
+# and those of the update within or to the release (update.go), whose detail names
 # the version found, the repository offering it or the closed cause.
 # The tree image is the shared package-tree publication's to prove.
 REFUSALS = ("target-unanswered", "hardware-mismatch", "identity-mismatch", "machine-running", "tpm-absent", "firmware-setting-mismatch",
@@ -35,8 +35,8 @@ REGISTRATION_REFUSALS = (
     "registration-unavailable", "registration-repositories", "registration-unreachable", "registration-trust",
 )
 UPDATE_REFUSALS = (
-    "update-release-unavailable", "update-release-mismatch", "update-release-drift", "update-no-repository",
-    "update-foreign", "update-unavailable", "update-failed",
+    "update-release-unavailable", "update-release-mismatch", "update-release-drift", "update-release-unoffered",
+    "update-no-repository", "update-foreign", "update-unavailable", "update-failed",
 )
 # The update states: a record's, a none request's and an unread or foreign
 # one's; only a record's names a release, a transaction and a kernel.

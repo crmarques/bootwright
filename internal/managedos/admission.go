@@ -239,31 +239,51 @@ func validateSubscription(s api.Value, c api.Catalog) []api.Issue {
 
 const (
 	UpdateWithinRelease = "withinRelease"
+	UpdateToRelease     = "toRelease"
 	UpdateNone          = "none"
 )
 
-func UpdatesWithinRelease(profile api.Object) bool {
+func UpdatesAtInstallation(profile api.Object) bool {
 	return profile.Spec().Get("updates", "policy").Text() != UpdateNone
+}
+
+func UpdatePolicy(profile api.Object) string {
+	if policy := profile.Spec().Get("updates", "policy").Text(); policy != "" {
+		return policy
+	}
+	return UpdateWithinRelease
+}
+
+func UpdatesToRelease(profile api.Object) bool {
+	return UpdatePolicy(profile) == UpdateToRelease
+}
+
+func UpdatePhrase(policy, article string) string {
+	if policy == UpdateToRelease {
+		return "to " + article + " release"
+	}
+	return "within " + article + " release"
 }
 
 var sealedBootPCRs = []string{"4", "8", "9"}
 
 func validateUpdates(o api.Object, c api.Catalog) []api.Issue {
-	if !UpdatesWithinRelease(o) {
+	if !UpdatesAtInstallation(o) {
 		return nil
 	}
 	s := o.Spec()
 	profile := o.Identity()
+	policy := UpdatePolicy(o)
 	var issues []api.Issue
 	if !declaresUpdateSource(s, c) {
 		issues = api.AppendIssues(issues, issue("$.spec.updates.policy",
-			profile+" updates within its release but declares no update source: no managed subscription and no enabled configured repository",
+			profile+" updates "+UpdatePhrase(policy, "its")+" but declares no update source: no managed subscription and no enabled configured repository",
 			"set spec.updates.policy to none on "+profile+", or declare a managed spec.subscription or an enabled spec.customizations.repositories.configure entry"))
 	}
 	pcrs := s.Get("customizations", "security", "diskEncryption", "unlock", "tpm2", "pcrIds").Items()
 	if slices.ContainsFunc(pcrs, func(pcr api.Value) bool { return slices.Contains(sealedBootPCRs, pcr.Text()) }) {
 		issues = api.AppendIssues(issues, issue("$.spec.customizations.security.diskEncryption.unlock.tpm2.pcrIds",
-			profile+" seals its root disk to PCR 4, 8 or 9, which measure the boot loader, its commands and the kernel an update within the release replaces, so the disk would not unlock after the update's reboot",
+			profile+" seals its root disk to PCR 4, 8 or 9, which measure the boot loader, its commands and the kernel an update "+UpdatePhrase(policy, "the")+" replaces, so the disk would not unlock after the update's reboot",
 			"remove 4, 8 and 9 from spec.customizations.security.diskEncryption.unlock.tpm2.pcrIds on "+profile+", or set spec.updates.policy to none on "+profile))
 	}
 	return issues

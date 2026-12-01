@@ -165,7 +165,7 @@ func treeRequest(catalog api.Catalog, input lifecycle.PlanInput, tree plannedTre
 	}
 	media, err := pinned(tree.media, records, profile.Identity(), "spec.installer.anaconda.packageSource.hostedTree.fromMedia", "")
 	if err == nil {
-		err = refusedRelease(media.Name, records, profile, true)
+		err = refusedReleaseOf(media.Name, records, profile, true, slices.ContainsFunc(PinnedTreeProfiles(catalog), func(pinned api.Object) bool { return pinned.Name() == profile.Name() }))
 	}
 	if err != nil {
 		return TreeRequest{}, "", err

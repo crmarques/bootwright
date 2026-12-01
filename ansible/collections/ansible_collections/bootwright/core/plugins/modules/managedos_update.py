@@ -1,10 +1,10 @@
 #!/usr/bin/python
-"""Update an installed machine within its release, or read that update, through a fixed guest worker.
+"""Update an installed machine within or to its release, or read that update, through a fixed guest worker.
 
 The module runs on the controller. It runs the fixed root worker over the
 installation's pinned SSH session, the one the registration worker uses, with
-only the operation, the request digest, the release and the release pin on its
-standard input.
+only the operation, the request digest, the policy, the release and the release
+pin on its standard input.
 It returns closed reasons, states and counts only; no native output and no
 repository text reaches its result.
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 DOCUMENTATION = r"""
 module: managedos_update
-short_description: Update an installed machine within its release
+short_description: Update an installed machine within or to its release
 version_added: "0.1.0"
 description:
   - Runs one fixed worker as root through C(sudo -n) on the installed machine
@@ -21,8 +21,10 @@ description:
     registration worker's is, with host-key algorithms the placement host's
     SSH policy permits.
   - C(apply) proves that VERSION_ID in /etc/os-release equals the release,
-    resolves with the guest's own dnf the transaction C(dnf upgrade) would run
-    and refuses one that moves redhat-release to another version, then runs
+    or under C(toRelease) names an earlier minor of its major, resolves with
+    the guest's own dnf the transaction C(dnf upgrade) would run and refuses
+    one that moves redhat-release to another version and, from an earlier
+    minor, one that does not install the release's redhat-release, then runs
     C(dnf upgrade --refresh --assumeyes --comment=bootwright:<request>) and
     records the history transaction in the root-only record
     /etc/bootwright/update.json; C(complete) proves the release again after
@@ -35,6 +37,8 @@ description:
     C(detail) names.
   - C(update-release-drift) the transaction would move redhat-release to the
     version and from the repository C(detail) names as C(<found>@<repository>).
+  - C(update-release-unoffered) under C(toRelease) the transaction from the
+    earlier minor C(detail) names installs no redhat-release of the release.
   - C(update-no-repository) the machine has no enabled repository.
   - C(update-foreign) the machine holds an update record of another
     installation; nothing was changed.
@@ -85,6 +89,16 @@ options:
     description: The frozen installation request digest, 64 lowercase hexadecimal characters.
     type: str
     required: true
+  policy:
+    description:
+      - The frozen update policy. C(toRelease) admits an earlier minor of the
+        release's major before the upgrade and requires the upgrade to install
+        the release's redhat-release from it.
+    type: str
+    required: true
+    choices:
+      - withinRelease
+      - toRelease
   release:
     description: The frozen release, <major>.<minor>.
     type: str
@@ -116,6 +130,7 @@ EXAMPLES = r"""
     host_key_algorithms: ssh-ed25519
     policy_host_key_algorithms: ssh-ed25519,ecdsa-sha2-nistp256
     request: "{{ request_digest }}"
+    policy: withinRelease
     release: "9.8"
     timeout: "{{ request.budgets.sessions.update }}"
 """
@@ -132,6 +147,7 @@ reason:
   choices:
     - update-release-mismatch
     - update-release-drift
+    - update-release-unoffered
     - update-no-repository
     - update-foreign
     - update-unavailable
@@ -156,7 +172,7 @@ cause:
     - unreachable
 detail:
   description: The version found, or C(<found>@<repository>), of a closed character set; or fixed text naming a refused session check.
-  returned: for update-release-mismatch, update-release-drift and a refused session
+  returned: for update-release-mismatch, update-release-drift, update-release-unoffered and a refused session
   type: str
 updated:
   description: Whether the worker ran or resumed an update, which a caller's changed_when does not override.
@@ -216,6 +232,8 @@ def check_arguments(params):
         raise ArgumentError("request is not 64 lowercase hexadecimal characters")
     if not isinstance(params["release"], str) or not worker.RELEASE.fullmatch(params["release"]):
         raise ArgumentError("release is not a <major>.<minor> release")
+    if params["policy"] not in worker.POLICIES:
+        raise ArgumentError("policy is withinRelease or toRelease")
     if type(params["timeout"]) is not int or not 1 <= params["timeout"] <= MAX_TIMEOUT:  # pylint: disable=unidiomatic-typecheck
         raise ArgumentError("timeout is not between 1 and 1800 seconds")
     if params.get("pin", "") not in (("",) if params["operation"] == "inspect" else worker.PINS):
@@ -307,10 +325,11 @@ def interpret(operation, release, outcome, pin=""):
 
 
 def execute(params, run=managedos_guest_ssh.run):
-    """The module result; only the operation, the digest, the release and the pin reach the worker."""
+    """The module result; only the operation, the digest, the policy, the release and the pin reach the worker."""
     check_arguments(params)
     pin = params.get("pin", "")
-    payload = canonical({"operation": params["operation"], "pin": pin, "release": params["release"], "request": params["request"]})
+    payload = canonical({"operation": params["operation"], "pin": pin, "policy": params["policy"],
+                         "release": params["release"], "request": params["request"]})
     remote_argv = remote_command.fixed_worker_argv(worker_source())
     try:
         argv = managedos_guest_ssh.guest_argv(
@@ -334,6 +353,7 @@ def main():
             "host_key_algorithms": {"type": "str", "required": True, "no_log": False},
             "policy_host_key_algorithms": {"type": "str", "required": True, "no_log": False},
             "request": {"type": "str", "required": True},
+            "policy": {"type": "str", "required": True, "choices": ["withinRelease", "toRelease"]},
             "release": {"type": "str", "required": True},
             "pin": {"type": "str", "default": ""},
             "timeout": {"type": "int", "required": True},

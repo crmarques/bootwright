@@ -533,8 +533,25 @@ func RefusedReleases(catalog api.Catalog, request Request, records map[string]Me
 	return refusedRelease(request.TreeMedia.Name, records, profile, true)
 }
 
+func earlierMinor(found, declared string) bool {
+	have, want := updateRelease.FindStringSubmatch(found), updateRelease.FindStringSubmatch(declared)
+	if have == nil || want == nil || have[1] != want[1] {
+		return false
+	}
+	haveMinor, _ := strconv.Atoi(have[2])
+	wantMinor, _ := strconv.Atoi(want[2])
+	return haveMinor < wantMinor
+}
+
 func refusedRelease(image string, records map[string]MediaRecord, profile api.Object, packages bool) error {
+	return refusedReleaseOf(image, records, profile, packages, false)
+}
+
+func refusedReleaseOf(image string, records map[string]MediaRecord, profile api.Object, packages, pins bool) error {
 	release, declared := records[image].Release, profile.Spec().Get("os", "version").Text()
+	earlier := earlierMinor(release.Version, declared)
+	toRelease := managedos.UpdatesToRelease(profile)
+	admitted := toRelease && earlier && !pins
 	var message, remediation string
 	switch {
 	case !release.Present():
@@ -546,9 +563,17 @@ func refusedRelease(image string, records map[string]MediaRecord, profile api.Ob
 	case release.Family != "" && release.Family != "Red Hat Enterprise Linux" || release.Arch != "x86_64":
 		message = image + " holds a " + strings.TrimSpace(release.Family+" "+release.Arch) + " release, and an installation installs only Red Hat Enterprise Linux on x86_64"
 		remediation = "import a Red Hat Enterprise Linux x86_64 image with bootwright catalog media add and select it for " + profile.Identity()
-	case release.Version != declared:
+	case release.Version != declared && pins && toRelease && earlier:
+		message = image + " holds release " + release.Version + " and " + profile.Identity() + " declares spec.os.version " + declared +
+			", and a hosted DVD that pins a provided Machine's RHEL minor holds exactly that release under any spec.updates.policy"
+		remediation = "import the " + declared + " DVD with bootwright catalog media add and select it in spec.installer.anaconda.packageSource.hostedTree.fromMedia on " + profile.Identity()
+	case release.Version != declared && !admitted:
 		message = image + " holds release " + release.Version + " and " + profile.Identity() + " declares spec.os.version " + declared
 		remediation = "set spec.os.version on " + profile.Identity() + " to " + release.Version + ", or import the " + declared + " image"
+		if earlier && !pins {
+			remediation += ", or, with an update source serving " + declared + ", set spec.updates.policy to toRelease on " + profile.Identity() +
+				" to update from " + release.Version + " to " + declared + " during installation"
+		}
 	default:
 		return nil
 	}

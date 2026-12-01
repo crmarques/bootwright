@@ -67,9 +67,10 @@ options:
         reached only for a Machine whose apply proved its install marker,
         which precedes registration.
       - C(update-release-unavailable), C(update-release-mismatch),
-        C(update-release-drift), C(update-no-repository), C(update-foreign),
-        C(update-unavailable) and C(update-failed) name an update within the
-        release the update or registration worker refused.
+        C(update-release-drift), C(update-release-unoffered),
+        C(update-no-repository), C(update-foreign), C(update-unavailable) and
+        C(update-failed) name an update within or to the release the update
+        or registration worker refused.
     type: str
     required: false
   detail:
