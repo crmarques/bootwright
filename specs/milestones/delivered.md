@@ -19194,3 +19194,13 @@ after [X811](#x811--honor-group-throttles-during-lifecycle-recovery).
 Group throttles and the limits of observed diff and standalone Machine
 commands are unchanged. The delivering commit records the verification gates.
 No live run was performed.
+
+## X813 — Reconcile the provided-update coverage floor
+
+**Item:** B1946 (defect). **Owner:** Verification.
+**Date:** 2026-12-01. **Authority:** coverage gate blocker for X812.
+
+Bring the provided-update floor in line with the
+[coverage gate](../architecture.md#architecture-verification) after X810.
+The coverage mismatch reproduces on main without the lifecycle changes.
+The delivering commit records the measurement and gate results.
