@@ -185,3 +185,44 @@ func TestTreeRequestAndEvidenceOfAnotherVersionRefuse(t *testing.T) {
 		t.Fatal("accepted tree evidence of another version")
 	}
 }
+
+func TestAProfileThatOnlyPinsAProvidedMachinePublishesTheSameTree(t *testing.T) {
+	installed, _ := treeFixture(t)
+	updates := api.MapValue(text("policy", "toRelease"), text("release", "9.8"),
+		field("pin", api.MapValue(field("packageTree", api.MapValue(text("profileRef", "rhel-9-8"))))))
+	provided := api.NewObject(api.Machine, "rhel-01", api.Value{}, api.MapValue(field("os", api.MapValue(field("provided", api.MapValue(field("updates", updates)))))))
+	catalog := labCatalog(provided)
+	if len(InstalledMachines(catalog)) != 0 {
+		t.Fatal("the fixture still installs a Machine")
+	}
+	input := planInput(reconciliation.Apply)
+	input.State = compilation.NewState(catalog, catalog, nil)
+	plan, err := NewTree(nil).WithMedia(labMedia()).Plan(context.Background(), input)
+	if err != nil || len(plan.Definitions) != 1 {
+		t.Fatalf("tree plan: %+v (%v)", plan, diagnostics.Of(err))
+	}
+	if string(plan.Definitions[0].Request) != string(installed.Block.Request) {
+		t.Fatalf("pinned tree request = %s, want the installation's %s", plan.Definitions[0].Request, installed.Block.Request)
+	}
+	if claimed := (TreeCapability{}).Claimed(catalog); !slices.Equal(claimed, []string{"MachineInstallProfile/rhel-9-8"}) {
+		t.Fatalf("claimed = %v", claimed)
+	}
+	unpinned := labCatalog(api.NewObject(api.Machine, "rhel-01", api.Value{}, api.MapValue(field("os", api.MapValue(field("provided", api.MapValue()))))))
+	input.State = compilation.NewState(unpinned, unpinned, nil)
+	if plan, err := NewTree(nil).WithMedia(labMedia()).Plan(context.Background(), input); err != nil || len(plan.Definitions) != 0 {
+		t.Fatalf("unpinned tree plan: %+v (%v)", plan, err)
+	}
+}
+
+func TestAPinnedTreeIsPublishedOnlyOnTheController(t *testing.T) {
+	updates := api.MapValue(text("policy", "toRelease"), text("release", "9.8"),
+		field("pin", api.MapValue(field("packageTree", api.MapValue(text("profileRef", "rhel-9-8"))))))
+	provided := api.NewObject(api.Machine, "rhel-01", api.Value{}, api.MapValue(field("os", api.MapValue(field("provided", api.MapValue(field("updates", updates)))))))
+	catalog := labCatalog(provided, servicesHost(), artifactServer(text("machineRef", "services")))
+	input := planInput(reconciliation.Apply)
+	input.State = compilation.NewState(catalog, catalog, nil)
+	_, err := NewTree(nil).WithMedia(labMedia()).Plan(context.Background(), input)
+	if got := diagnostics.Of(err); len(got) != 1 || !strings.Contains(got[0].Message, "is placed on Machine/services") {
+		t.Fatalf("refusal = %+v", got)
+	}
+}

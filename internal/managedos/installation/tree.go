@@ -78,59 +78,102 @@ func (c TreeCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 		return lifecycle.CapabilityPlan{}, installUnconfigured.Fail("package tree planning requires compiled state", "")
 	}
 	catalog := input.State.Effective()
-	requests, _, err := plannedRequests(input, nil, false)
+	trees, err := plannedTrees(input, catalog)
 	if err != nil {
 		return lifecycle.CapabilityPlan{}, err
 	}
 	plan := lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{}}
-	seen := map[string]bool{}
 	paths := map[string]Media{}
 	var records map[string]MediaRecord
-	for _, install := range requests {
-		if install.Tree == nil || seen[install.Identity.Profile] {
-			continue
-		}
+	for _, tree := range trees {
 		if records == nil {
 			if c.media == nil {
 				return plan, installUnconfigured.Fail("package tree planning requires the media store reader", "")
 			}
-			records, err = c.media.MediaRecords(ctx)
-			if err != nil {
+			if records, err = c.media.MediaRecords(ctx); err != nil {
 				return plan, err
 			}
 		}
-		profile, _ := catalog.Find(api.MachineInstallProfile, install.Identity.Profile)
-		source := profile.Spec().Get("installer", "anaconda", "packageSource", "hostedTree")
-		server, err := artifactserver.Selected(catalog, source.Get("artifactServerEndpoint"), profile.Identity())
+		request, server, err := treeRequest(catalog, input, tree, records)
 		if err != nil {
 			return plan, err
 		}
-		placement, err := artifactserver.PlacementFor(catalog, server, input.Controller)
-		if err != nil {
-			return plan, err
-		}
-		media, err := pinned(*install.TreeMedia, records, profile.Identity(), "spec.installer.anaconda.packageSource.hostedTree.fromMedia", "")
-		if err == nil {
-			err = refusedRelease(media.Name, records, profile, true)
-		}
-		if err != nil {
-			return plan, err
-		}
-		request := TreeRequest{
-			Area: artifactserver.HostedArea(), Identity: TreeIdentity{Context: input.Context.Name, Profile: profile.Name()}, Media: media, Placement: placement, Publication: *install.Tree,
-			ServedRoot: artifactserver.ServedRoot(input.Context.Name, server.Name()), Server: artifactserver.ContentRoot(input.Context.Name, server.Name()), Version: TreeImplementation,
-		}
-		if other, exists := paths[request.Publication.Path]; exists && other != media {
+		if other, exists := paths[request.Publication.Path]; exists && other != request.Media {
 			return plan, installInputInvalid.Fail("one package tree path names conflicting source pins", "select one source per publication path")
 		}
-		paths[request.Publication.Path], seen[profile.Name()] = media, true
-		if err := appendTreePlan(&plan, catalog, input, request, server.Name()); err != nil {
+		paths[request.Publication.Path] = request.Media
+		if err := appendTreePlan(&plan, catalog, input, request, server); err != nil {
 			return plan, err
 		}
 	}
 	slices.Sort(plan.Secrets)
 	plan.Secrets = slices.Compact(plan.Secrets)
 	return plan, nil
+}
+
+// plannedTree is one profile's hosted tree some consumer reads: an
+// installation of a Machine, or a provided Machine whose RHEL minor the tree
+// pins.
+type plannedTree struct {
+	profile     string
+	media       Media
+	publication Publication
+}
+
+func plannedTrees(input lifecycle.PlanInput, catalog api.Catalog) ([]plannedTree, error) {
+	requests, _, err := plannedRequests(input, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	var trees []plannedTree
+	seen := map[string]bool{}
+	for _, install := range requests {
+		if install.Tree == nil || seen[install.Identity.Profile] {
+			continue
+		}
+		seen[install.Identity.Profile] = true
+		trees = append(trees, plannedTree{profile: install.Identity.Profile, media: *install.TreeMedia, publication: *install.Tree})
+	}
+	for _, profile := range PinnedTreeProfiles(catalog) {
+		if seen[profile.Name()] {
+			continue
+		}
+		source := profile.Spec().Get("installer", "anaconda", "packageSource", "hostedTree")
+		tree, err := treeFor(catalog, source, input.Context.Name, profile, &Requirements{})
+		if err != nil {
+			return nil, err
+		}
+		if server, _ := artifactserver.Selected(catalog, source.Get("artifactServerEndpoint"), profile.Identity()); server.Spec().Get("machineRef").Text() != input.Controller {
+			return nil, installInputInvalid.Fail("a hosted DVD is extracted and published on the controller, and "+server.Identity()+" is placed on "+machineIdentity(server.Spec().Get("machineRef").Text()),
+				"place "+server.Identity()+" on the controller Machine, or select a server placed there in spec.installer.anaconda.packageSource.hostedTree.artifactServerEndpoint on "+profile.Identity())
+		}
+		trees = append(trees, plannedTree{profile: profile.Name(), media: *tree.media, publication: *tree.publication})
+	}
+	return trees, nil
+}
+
+func treeRequest(catalog api.Catalog, input lifecycle.PlanInput, tree plannedTree, records map[string]MediaRecord) (TreeRequest, string, error) {
+	profile, _ := catalog.Find(api.MachineInstallProfile, tree.profile)
+	source := profile.Spec().Get("installer", "anaconda", "packageSource", "hostedTree")
+	server, err := artifactserver.Selected(catalog, source.Get("artifactServerEndpoint"), profile.Identity())
+	if err != nil {
+		return TreeRequest{}, "", err
+	}
+	placement, err := artifactserver.PlacementFor(catalog, server, input.Controller)
+	if err != nil {
+		return TreeRequest{}, "", err
+	}
+	media, err := pinned(tree.media, records, profile.Identity(), "spec.installer.anaconda.packageSource.hostedTree.fromMedia", "")
+	if err == nil {
+		err = refusedRelease(media.Name, records, profile, true)
+	}
+	if err != nil {
+		return TreeRequest{}, "", err
+	}
+	return TreeRequest{
+		Area: artifactserver.HostedArea(), Identity: TreeIdentity{Context: input.Context.Name, Profile: profile.Name()}, Media: media, Placement: placement, Publication: tree.publication,
+		ServedRoot: artifactserver.ServedRoot(input.Context.Name, server.Name()), Server: artifactserver.ContentRoot(input.Context.Name, server.Name()), Version: TreeImplementation,
+	}, server.Name(), nil
 }
 
 func appendTreePlan(plan *lifecycle.CapabilityPlan, catalog api.Catalog, input lifecycle.PlanInput, request TreeRequest, server string) error {

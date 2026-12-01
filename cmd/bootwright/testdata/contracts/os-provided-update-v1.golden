@@ -1,12 +1,12 @@
 implementation: os-provided-update-v1
-content-digest: e2fa16389619c7173bf688ded37777e8df6af9292b08ab802325cd576fd34d0d
+content-digest: c92db6fe19cef7af34b9ad7412e7358aa8eec0e71a537c51d0e9e9abb26390a0
 request-version: provided-os-update-request-v1
 automation-formats: none
-mark-formats: bootwright-provided-update:
+mark-formats: bootwright-owned:, bootwright-provided-update:, bootwright-tree-
 proof-ids: none
-fixed-places: /etc/bootwright/provided-updates
+fixed-places: /etc/bootwright/provided-updates, bootwright-tree-appstream, bootwright-tree-baseos, bootwright_release_policy
 effect-pins:
-  release-lock-selected-repositories-rhel-transaction-and-reboot-proof-v1
+  release-lock-or-dvd-package-policy-selected-repositories-rhel-transaction-and-reboot-proof-v1
 request-identity:
   identity.context
   identity.object
@@ -19,6 +19,12 @@ request-schema:
   identity.context string
   identity.object string
   pin *struct providedupdate.ReleasePin omitempty
+  pin.packageTree *struct providedupdate.PackageTreePin omitempty
+  pin.packageTree.certificateRef string
+  pin.packageTree.media string
+  pin.packageTree.profile string
+  pin.packageTree.publicationPath string
+  pin.packageTree.url string
   pin.subscriptionManager *struct struct {} omitempty
   placement struct machine.Placement
   placement.address string omitempty

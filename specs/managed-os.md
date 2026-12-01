@@ -2259,11 +2259,34 @@ A Machine can also persist its minor preference with
 sets the lock and bounds the update. The subscription service must offer
 that minor and the host's selected content must serve it.
 
+Where the host's content offers only the major, such as a Satellite content
+view that `subscription-manager release --list` shows as `9`, a Machine pins
+the minor to the RHEL DVD a profile already hosts:
+
+```yaml
+os:
+  provided:
+    updates:
+      policy: toRelease
+      release: "9.8"
+      pin:
+        packageTree:
+          profileRef: rhel-9-8-dvd
+```
+
+The DVD is both the source of the move to the minor and the list of that
+minor's builds. The host's own repositories and subscription stay as they
+are.
+
 ### Implementations
 
 `providedupdate.Capability` freezes the policy, the declared minor, the pin,
 the sorted repository selection and the pinned placement in an `os-update-<machine>` block
-in the machines stage. It waits for the
+in the machines stage. A `packageTree` pin also freezes the profile, its
+media store image, the [publication](#shared-package-tree-publication) path,
+the unique HTTPS URL of that path at the selected address and the server's
+`spec.tls.secretRef`, which the block lends to the worker as the only trust
+for the download; the block requires the profile's publication block. It waits for the
 hardware claim and any managed lifecycle enrollment, and the blocks that wait
 for it are the [wait table](#provided-block-waits)'s, so a Machine's consumers
 start on the updated host. The firewall can run as a
@@ -2341,6 +2364,77 @@ required reboot. Observation does not change the lock. It reports a live
 conflicting pin evidence. A proved pin stays in place if the package
 transaction later refuses.
 
+#### Hosted DVD pin
+
+Plan refuses a `packageTree` pin whose profile declares no
+`hostedTree`, another `spec.os.version` than `release`, or a DVD that is
+not a media store image, and whose artifact server has no unique HTTPS
+endpoint at the selected address or no serving certificate. The publication
+block refuses the DVD's own recorded release as it does for an installation.
+Before the worker runs, an apply proves that the original apply published the
+frozen image at the frozen path, and refuses `osupdate.pin-source-changed`
+otherwise.
+
+The worker adds two repositories to its own DNF session only, never to
+`/etc/yum.repos.d`: `bootwright-tree-baseos` at `<url>/BaseOS` and
+`bootwright-tree-appstream` at `<url>/AppStream`, verified against the lent
+certificate, with signature checks against the host's
+`/etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release`, no proxy and no cached
+metadata. It reads their packages, ignoring the host's excludes, into the
+package list: name, epoch, version, release, architecture and SHA-256 of
+each build. A build without a SHA-256 checksum, one build with two
+checksums, no `redhat-release` of exactly `release`, or metadata it cannot
+read refuses `update-package-index`.
+
+It then publishes the list and the plugin `bootwright_release_policy` into
+DNF's native plugin directory, the list first, each staged and renamed. The
+plugin carries an ownership line; a same-named plugin without it refuses
+`update-package-policy` with detail `foreign`, and a Bootwright plugin or list
+of another build or DVD is replaced. Disabled DNF plugins, a disabled
+`bootwright_release_policy`, or a same-named plugin in another plugin
+directory refuse `update-package-policy`. The receipt records the list's
+SHA-256 with the pin.
+
+The plugin runs in every DNF process on the host whose installroot is `/`,
+Bootwright's transaction and a later plain `dnf upgrade` alike. Before
+dependency resolution it polices each candidate whose name the list carries
+and whose release carries a Red Hat tag of the major, such as `.el9`,
+`.el9_9` or `module+el9.9.0`. It excludes such a candidate unless the list
+holds its exact name, epoch, version, release, architecture and SHA-256, or
+its release carries the minor's z-stream tag, such as `.el9_8` and not
+`.el9_80`. It also excludes a Red Hat build of another name that obsoletes a
+listed package unless that build carries the z-stream tag. A package whose
+name the list does not carry, or another vendor's build of a listed name,
+such as IBM Ceph's `librados2` tagged `.el9cp`, is never filtered. After resolution it audits the transaction by the
+same rule: `redhat-release` changes only to exactly `release` and is never
+removed, and on a host below the minor a transaction that installs anything
+must install that `redhat-release`. Before the transaction it reads the list
+again and refuses if it changed. A missing or unreadable list fails every
+DNF run on the host, closed, until apply publishes it again. Bootwright's own transaction runs only after
+it proves the plugin loaded that list, resolves with `best` set, keeps the
+signature and repository-drift checks, counting the two DVD repositories as
+selected, and reads the plugin and list back before committing.
+Observation, the post-reboot proof and replay read them back again and
+refuse `update-package-policy` on drift.
+
+The pin has these accepted limits. The `.el9_8` tag is Red Hat's naming
+convention for a minor's fixes, not a guarantee. A fix that needs a
+dependency only a later minor ships is not installable, and the transaction
+refuses `update-failed` with detail `resolution`. After the next minor's
+general availability, later fixes for the pinned minor are published only to
+Extended Update Support repositories, which a major-only view may not carry.
+A module stream's fixes name the minor as `module+el9.8.0` rather than
+`.el9_8`, so only the DVD's own module builds are admitted. A repository that
+publishes no SHA-256 checksums offers no exact build. A DNF run with
+`--disableplugin` or another installroot, and PackageKit or `microdnf`,
+which load no DNF plugin, bypass the policy.
+
+Removing the pin from desired state, or the block, leaves the policy in
+place, as it leaves an RHSM lock. To lift it, remove
+`bootwright_release_policy.py` and `bootwright_release_policy.json` from the
+directory `python3 -c 'import dnf.const; print(dnf.const.PLUGINPATH)'` names
+on the host.
+
 ### Update refusals
 
 | Reason | Input or observation | Remedy |
@@ -2353,6 +2447,10 @@ transaction later refuses.
 | `update-repository-drift` | A resolved package is not from a selected repository, with its ID or `unknown` as detail | Check DNF configuration and plugins, and repeat apply. |
 | `update-pin-unavailable` | Subscription Manager does not offer the target minor | Supply a minor-release source to the host and repeat apply. |
 | `update-pin-unproved` | The declared lock could not be set or read back | Check the host's subscription service and persistent release setting, and repeat apply. |
+| `osupdate.pin-source-unsupported`, at plan | A `packageTree` pin whose DVD is no media store image, or whose artifact server has no unique HTTPS endpoint at the selected address or no `spec.tls.secretRef` | Correct the profile or its artifact server as the message says. |
+| `osupdate.pin-source-changed` | The original apply's hosted DVD publication is not the frozen image at the frozen path | Restore the frozen publication, or take the context back and apply it again. |
+| `update-package-index` | The hosted DVD's metadata, with detail `metadata@<repository id>`, a checksum (`checksum`, `ambiguous`), its `redhat-release` (`release`), the lent certificate (`certificate`) or the host's release key (`release-key`) | Restore the host's HTTPS route to the artifact server and its signing key, or publish the DVD of the declared minor, and repeat apply. |
+| `update-package-policy` | The DNF release policy is foreign (`foreign`), cannot be published (`install`), did not load (`not-loaded`) or does not read back (`read-back`) | Enable DNF plugins, remove a foreign or shadowing `bootwright_release_policy`, and repeat apply. |
 | `update-release-drift` | A release drift in the transaction | Enable reachable repositories serving the declared minor and repeat apply. |
 | `update-unavailable` | A repository whose metadata or packages the host cannot read, with the detail `metadata@<repository id>` or `download`, or the host-wide update lock held by another apply, with the detail `busy` | Restore the host's route to its repositories, or wait for the other apply, and repeat apply. |
 | `update-foreign` | A receipt directory or file the update cannot attribute to this apply | Inspect the receipt under `/etc/bootwright/provided-updates` on the host and correct its owner, mode or content by hand, because Bootwright never replaces a receipt it cannot attribute, and repeat apply. |
@@ -2599,11 +2697,17 @@ any Ceph block runs.
 ## Shared package-tree publication
 
 For a hosted package source, Managed OS plans one block per context and
-referenced install profile in the `machines` stage. It realizes the
+install profile that an installation uses or a provided Machine's
+[DVD pin](#hosted-dvd-pin) names, in the `machines` stage. It realizes the
 `MachineInstallProfile` publication under the tree implementation and request
 version (`TreeImplementation` in `internal/managedos/installation/tree.go`);
 each machine installation requires that profile
-publication alongside its own Machine realization and referenced services.
+publication alongside its own Machine realization and referenced services,
+and so does each pinned provided update. A profile only a pin names is
+published on the controller like any other, and its server off the
+controller refuses at plan. Its request, capacity and claim are an
+installation's; Ceph's and the pin's remote package fetches resolve the
+lent URL and certificate through `artifactserver.LendTree`.
 An installation uses the request version `requestVersion` in
 `internal/managedos/installation/catalog.go`. A profile selecting no hosted
 tree contributes no publication block.

@@ -35,3 +35,35 @@ func TestProvidedUpdateRequiresARemotePinnedPlacement(t *testing.T) {
 		}
 	}
 }
+
+func TestPackageTreePinRequiresAHostedRHELDVDOfTheRelease(t *testing.T) {
+	environment := object(api.Environment, "example", m("controller", m("machineRef", "controller")))
+	tree := m("hostedTree", m("fromMedia", "local-media:rhel-9.8-x86_64-dvd.iso"))
+	profile := func(name, family, version string, source api.Value) api.Object {
+		return object(api.MachineInstallProfile, name, m("os", m("family", family, "version", version, "architecture", "x86_64"),
+			"installer", m("anaconda", m("packageSource", source))))
+	}
+	catalog := api.NewCatalog([]api.Object{environment,
+		profile("dvd-9-8", "rhel", "9.8", tree), profile("dvd-9-6", "rhel", "9.6", tree),
+		profile("subscribed", "rhel", "9.8", m("subscription", m())), profile("other", "centos", "9.8", tree)})
+	contacts := m("addresses", list(m("name", "ssh", "address", "192.0.2.234")))
+	access := m("ssh", m("addressRef", "ssh", "auth", m("operatorIdentity", m())),
+		"lifecycle", m("user", "maintenance", "privilege", "sudo", "privateKeyRef", "update-admin", "knownHostsRef", "host-key"))
+	pinned := func(profile string) api.Object {
+		updates := m("policy", "toRelease", "release", "9.8", "pin", m("packageTree", m("profileRef", profile)))
+		return object(api.Machine, "remote", m("os", m("provided", m("updates", updates))).WithPath(contacts, "network").WithPath(access, "access"))
+	}
+	if got := validateProvidedUpdate(pinned("dvd-9-8"), catalog); len(got) != 0 {
+		t.Fatal(got)
+	}
+	for profile, message := range map[string]string{
+		"dvd-9-6":    "declares RHEL 9.6 and spec.os.provided.updates.release is 9.8",
+		"subscribed": "declares no hosted RHEL DVD",
+		"other":      "declares no hosted RHEL DVD",
+	} {
+		issues := validateProvidedUpdate(pinned(profile), catalog)
+		if len(issues) != 1 || issues[0].Field != "$.spec.os.provided.updates.pin.packageTree.profileRef" || !strings.Contains(issues[0].Message, message) {
+			t.Errorf("%s issues = %+v, want %q", profile, issues, message)
+		}
+	}
+}

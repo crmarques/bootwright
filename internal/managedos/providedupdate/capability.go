@@ -15,9 +15,14 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
-type Capability struct{ runner Runner }
+type Capability struct {
+	runner Runner
+	trees  TreeProofs
+}
 
 func New(runner Runner) Capability { return Capability{runner: runner} }
+
+func (c Capability) WithTreeProofs(trees TreeProofs) Capability { c.trees = trees; return c }
 
 type Evidence struct {
 	Packages      int    `json:"packages"`
@@ -55,8 +60,8 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 		repositories := machine.ProvidedUpdateRepositories(object)
 		slices.Sort(repositories)
 		request := Request{Identity: id, Placement: placement, Policy: policy, Release: release, Repositories: repositories, Version: Version}
-		if machine.ProvidedUpdateSubscriptionManagerPin(object) {
-			request.Pin = &ReleasePin{SubscriptionManager: &struct{}{}}
+		if request.Pin, err = releasePin(input, object); err != nil {
+			return plan, err
 		}
 		data, err := reconciliation.Freeze(request, "provided OS update")
 		if err != nil {
@@ -65,19 +70,7 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 		if _, err := decodeRequest(data); err != nil {
 			return plan, err
 		}
-		description := "update " + id.Object + " within RHEL " + release
-		impacts := []string{"update packages and reboot if changed on " + id.Object}
-		if policy == PolicyToRelease {
-			description = "update " + id.Object + " to RHEL " + release
-			impacts = []string{"update packages to RHEL " + release + " and reboot if changed on " + id.Object}
-		}
-		if len(repositories) != 0 {
-			description += " using repositories " + strings.Join(repositories, ", ")
-		}
-		if request.Pin != nil {
-			description = "pin RHEL " + release + " with Subscription Manager and " + description
-			impacts = append([]string{"set the persistent RHEL release lock on " + id.Object}, impacts...)
-		}
+		description, impacts := planText(request)
 		if input.Verb == reconciliation.Destroy {
 			description, impacts = retentionDescription(id.Object), nil
 		}
@@ -85,10 +78,9 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 			ID: id.Block, Description: description, Stage: reconciliation.StageMachines,
 			Kind: string(api.Machine), Object: id.Object, Family: machine.ProvidedUpdateFamily,
 			Implementation: Implementation, ContentDigest: ContentDigest(), Request: data,
-			Requires: []reconciliation.ObjectRef{{Kind: string(api.Machine), Object: id.Object, Family: machine.HardwareFamily}},
-			Impacts:  impacts,
+			Requires: requires(request), Impacts: impacts,
 		})
-		plan.Secrets = append(plan.Secrets, placement.SecretReferences()...)
+		plan.Secrets = append(plan.Secrets, request.secretReferences()...)
 	}
 	plan.Secrets = lifecycle.SecretNames(plan.Secrets...)
 	return plan, nil
@@ -114,12 +106,16 @@ func (Capability) ProveBinding(_ context.Context, contextName string, block reco
 
 func (Capability) SecretReferences(block reconciliation.Block) ([]string, error) {
 	request, err := decodeBlock(block)
-	return request.Placement.SecretReferences(), err
+	return request.secretReferences(), err
 }
 
 func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, error) {
 	request, err := decodeBlock(block)
-	return request.Placement.SecretClasses(), err
+	classes := request.Placement.SecretClasses()
+	if err == nil && request.Pin != nil && request.Pin.PackageTree != nil {
+		classes = classes.Add(secrets.TrustAnchor, request.Pin.PackageTree.CertificateRef)
+	}
+	return classes, err
 }
 
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
@@ -147,10 +143,14 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	if c.runner == nil || execution.ApplyOperation == "" {
 		return lifecycle.RunResult{}, unknown, requestInvalid.Fail("provided OS update requires its adapter and original apply identity", "")
 	}
+	materials, err := c.treeMaterials(execution, request, operation)
+	if err != nil {
+		return lifecycle.RunResult{}, unknown, err
+	}
 	owner := reconciliation.ContentDigestOf(request.Version, request.Identity.Context, request.Identity.Block, execution.ApplyOperation)
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: Implementation, Operation: operation, Variable: "bootwright_provided_update",
-		Canonical: execution.Block.Request, Placement: request.Placement, Deadline: deadline,
+		Canonical: execution.Block.Request, Placement: request.Placement, Deadline: deadline, Materials: materials,
 		Values: map[string]string{"owner": owner}, Refusals: refusals(request),
 	}))
 	if err != nil {
@@ -203,6 +203,8 @@ func refusals(request Request) map[string]error {
 		"update-release-drift":       "the resolved package transaction would leave RHEL " + request.Release + "; provide repositories or a Satellite content view that serve that minor without newer-minor content",
 		"update-repository-missing":  "a repository selected by spec.os.provided.updates.repositories is not configured on the host",
 		"update-repository-drift":    "the resolved package transaction includes a package outside spec.os.provided.updates.repositories; check the host's DNF repository configuration and plugins",
+		"update-package-index":       "the hosted RHEL " + request.Release + " DVD could not be read as a complete package list with SHA-256 checksums and its own redhat-release; check the host's HTTPS route to the artifact server and the DVD the profile publishes",
+		"update-package-policy":      "the persistent DNF release policy could not be installed, loaded or proved; check that DNF plugins are enabled, that no other plugin of the same name exists, and that the policy files in the native DNF plugin directory are Bootwright's",
 		"update-pin-unavailable":     "Subscription Manager does not offer RHEL " + request.Release + "; make a minor-release source available to the host before retrying",
 		"update-pin-unproved":        "the persistent Subscription Manager release lock to RHEL " + request.Release + " could not be proved; check subscription-manager release --show and the host's subscription service before retrying",
 		"update-no-repository":       "no enabled update repository supplies packages",

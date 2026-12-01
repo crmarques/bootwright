@@ -2,9 +2,11 @@ package providedupdate
 
 import (
 	"slices"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -12,7 +14,7 @@ const (
 	Implementation  = "os-provided-update-v1"
 	Version         = "provided-os-update-request-v1"
 	EvidenceVersion = "provided-os-update-evidence-v1"
-	WorkerRule      = "release-lock-selected-repositories-rhel-transaction-and-reboot-proof-v1"
+	WorkerRule      = "release-lock-or-dvd-package-policy-selected-repositories-rhel-transaction-and-reboot-proof-v1"
 )
 
 type Identity struct {
@@ -37,7 +39,29 @@ type Request struct {
 }
 
 type ReleasePin struct {
-	SubscriptionManager *struct{} `json:"subscriptionManager,omitempty"`
+	PackageTree         *PackageTreePin `json:"packageTree,omitempty"`
+	SubscriptionManager *struct{}       `json:"subscriptionManager,omitempty"`
+}
+
+type PackageTreePin struct {
+	CertificateRef  string `json:"certificateRef"`
+	Media           string `json:"media"`
+	Profile         string `json:"profile"`
+	PublicationPath string `json:"publicationPath"`
+	URL             string `json:"url"`
+}
+
+func validPin(pin *ReleasePin) bool {
+	if pin == nil {
+		return true
+	}
+	tree := pin.PackageTree
+	if tree == nil {
+		return pin.SubscriptionManager != nil
+	}
+	return pin.SubscriptionManager == nil && tree.CertificateRef != "" && managedos.ValidMediaName(tree.Media) &&
+		api.ValidLexical(api.LexicalName, tree.Profile) && strings.HasSuffix(tree.PublicationPath, "/os/"+tree.Profile+"/tree") &&
+		strings.HasPrefix(tree.URL, "https://") && strings.HasSuffix(tree.URL, "/os/"+tree.Profile+"/tree") && len(tree.URL) <= 2048
 }
 
 func blockID(name string) string {
@@ -62,7 +86,7 @@ func decodeRequest(data []byte) (Request, error) {
 	if !slices.IsSorted(request.Repositories) {
 		return Request{}, requestInvalid.Fail("the frozen update repository selection is not in canonical order", "")
 	}
-	if request.Pin != nil && request.Pin.SubscriptionManager == nil {
+	if !validPin(request.Pin) {
 		return Request{}, requestInvalid.Fail("the frozen release pin does not name a supported mechanism", "")
 	}
 	for i, id := range request.Repositories {

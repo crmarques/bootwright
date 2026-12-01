@@ -135,3 +135,16 @@ func TestValidateAuthoredChecksOnlyRHELEntitlementsAndInstallProfiles(t *testing
 		t.Errorf("a RHEL entitlement = %v, want the RHSM validation %v", got, want)
 	}
 }
+
+func TestInstallerMediaHostsIncludeTheServerOfAPinnedDVD(t *testing.T) {
+	tree := m("hostedTree", m("artifactServerEndpoint", m("serverRef", "dvd")))
+	pinned := obj(api.Machine, "provided", m("os", m("provided", m("updates", m("pin", m("packageTree", m("profileRef", "rhel-dvd")))))))
+	catalog := api.NewCatalog([]api.Object{
+		obj(api.ArtifactServer, "dvd", m("machineRef", "controller")),
+		obj(api.MachineInstallProfile, "rhel-dvd", m("installer", m("anaconda", m("packageSource", tree)))),
+		pinned, obj(api.Machine, "unpinned", m("os", m("provided", m()))),
+	})
+	if got, want := InstallerMediaHosts(catalog), []string{"controller"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("installer media hosts = %v, want %v", got, want)
+	}
+}

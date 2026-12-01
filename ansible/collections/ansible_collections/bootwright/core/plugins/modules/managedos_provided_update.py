@@ -50,8 +50,14 @@ options:
   pin:
     description:
       - Optional persistent release lock.
-      - The supported selection is C(subscriptionManager) with an empty mapping.
+      - Choose C(subscriptionManager) with an empty mapping, or C(packageTree) with the hosted DVD's frozen
+        C(certificateRef), C(media), C(profile), C(publicationPath) and HTTPS C(url).
     type: dict
+  tree_ca:
+    description:
+      - The PEM certificates the hosted DVD's HTTPS server is verified against.
+      - Required by C(apply) with a C(packageTree) pin and refused otherwise.
+    type: str
 author:
   - Bootwright contributors (@crmarques)
 """
@@ -88,7 +94,7 @@ rebooted:
   returned: on success
   type: bool
 pinnedRelease:
-  description: The persistent Subscription Manager release lock proved on the host.
+  description: The persistent release lock or DNF release policy proved on the host.
   returned: when a pin is proved
   type: str
 reason:
@@ -132,7 +138,7 @@ def execute(params):
     try:
         with quiet_native():
             result = update.execute(params["operation"], params["owner"], params["request"], params["release"], params["policy"],
-                                    params["repositories"], pin=params["pin"])
+                                    params["repositories"], pin=params["pin"], tree_ca=params["tree_ca"])
         return dict(result, ok=True)
     except Refused as refused:
         reason = refused.reason if refused.reason in update.REFUSALS else "update-failed"
@@ -151,6 +157,7 @@ def main():
             "policy": {"type": "str", "required": True, "choices": ["withinRelease", "toRelease"]},
             "repositories": {"type": "list", "elements": "str", "default": []},
             "pin": {"type": "dict"},
+            "tree_ca": {"type": "str", "no_log": True},
         },
         supports_check_mode=False,
     )

@@ -152,6 +152,24 @@ func InstalledMachines(catalog api.Catalog) []api.Object {
 	return found
 }
 
+// PinnedTreeProfiles lists the hosted-tree profiles that pin some provided
+// Machine's RHEL minor, in canonical name order. Each is published like a
+// profile an installation uses.
+func PinnedTreeProfiles(catalog api.Catalog) []api.Object {
+	var found []api.Object
+	for _, machine := range catalog.OfKind(api.Machine) {
+		name := machineref.ProvidedUpdatePackageTree(machine)
+		profile, ok := catalog.Find(api.MachineInstallProfile, name)
+		if name == "" || !ok || !profile.Spec().Has("installer", "anaconda", "packageSource", "hostedTree") ||
+			slices.ContainsFunc(found, func(other api.Object) bool { return other.Name() == name }) {
+			continue
+		}
+		found = append(found, profile)
+	}
+	slices.SortFunc(found, func(x, y api.Object) int { return strings.Compare(x.Name(), y.Name()) })
+	return found
+}
+
 // Requirements are the API objects one installation waits for: the Machine's
 // own realization, every artifact server it publishes through and every
 // managed resolver and time source the guest uses while installing. An

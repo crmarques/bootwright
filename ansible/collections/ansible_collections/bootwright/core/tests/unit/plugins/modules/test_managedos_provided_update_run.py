@@ -13,15 +13,20 @@ INPUT = {"operation": "apply", "owner": "1" * 64, "request": "2" * 64, "release"
 def test_the_module_passes_the_frozen_request(monkeypatch, run_module):
     seen = []
 
-    def update(*args, pin):
-        seen.append((*args, pin))
+    def update(*args, pin, tree_ca):
+        seen.append((*args, pin, tree_ca))
         return {"changed": True, "state": "upgraded", "packages": 3, "transaction": 42, "rebooted": False}
 
     monkeypatch.setattr(module.update, "execute", update)
     pin = {"subscriptionManager": {}}
     result = run_module(module, dict(INPUT, pin=pin))
+    tree = {"packageTree": {"certificateRef": "artifacts-tls", "media": "rhel-9.8-x86_64-dvd.iso", "profile": "dvd",
+                            "publicationPath": "/p/os/dvd/tree", "url": "https://192.0.2.1:8443/os/dvd/tree"}}
+    ca = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+    run_module(module, dict(INPUT, pin=tree, tree_ca=ca))
 
-    assert seen == [("apply", INPUT["owner"], INPUT["request"], "9.8", "toRelease", INPUT["repositories"], pin)]
+    frozen = ("apply", INPUT["owner"], INPUT["request"], "9.8", "toRelease", INPUT["repositories"])
+    assert seen == [frozen + (pin, None), frozen + (tree, ca)]
     assert result["ok"] and result["changed"] and result["state"] == "upgraded"
     assert result["transaction"] == 42
 

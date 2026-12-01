@@ -23,6 +23,13 @@ func InstallerMediaHosts(catalog api.Catalog) []string {
 			hosts = append(hosts, infrastructureservices.Placement(server))
 		}
 	}
+	for _, machine := range catalog.OfKind(api.Machine) {
+		profile, found := catalog.Find(api.MachineInstallProfile, machine.Spec().Get("os", "provided", "updates", "pin", "packageTree", "profileRef").Text())
+		endpoint := profile.Spec().Get("installer", "anaconda", "packageSource", "hostedTree", "artifactServerEndpoint")
+		if server, served := catalog.Find(api.ArtifactServer, endpoint.Get("serverRef").Text()); found && served {
+			hosts = append(hosts, infrastructureservices.Placement(server))
+		}
+	}
 	for _, cluster := range catalog.OfKind(api.OpenShiftCluster) {
 		if !api.ClusterInstallsByAgent(cluster) || !slices.ContainsFunc(api.ClusterNodeMachines(cluster), func(name string) bool {
 			node, found := catalog.Find(api.Machine, name)

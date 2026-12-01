@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/substrate/capacity"
 )
 
@@ -59,6 +60,31 @@ func TestCapacityWritesSeparateUnfinishedInstallAndSharedTree(t *testing.T) {
 			})
 			if len(writes) != 0 || !errors.Is(err, missing) {
 				t.Fatalf("unknown completion yielded writes %+v and error %v", writes, err)
+			}
+		})
+	}
+}
+
+func TestCapacityWritesCountAPinnedTreeOnce(t *testing.T) {
+	updates := api.MapValue(text("policy", "toRelease"), text("release", "9.8"),
+		field("pin", api.MapValue(field("packageTree", api.MapValue(text("profileRef", "rhel-9-8"))))))
+	pinned := func(name string) api.Object {
+		return api.NewObject(api.Machine, name, api.Value{}, api.MapValue(field("os", api.MapValue(field("provided", api.MapValue(field("updates", updates)))))))
+	}
+	project := CapacityWrites(func(context.Context) (map[string]int64, error) {
+		return map[string]int64{dvdImageName: 100, bootImageName: 200}, nil
+	})
+	allocation := capacity.Allocation{Machine: "rhel-01", Host: "controller", Context: testContext, Local: true}
+	for name, catalog := range map[string]api.Catalog{
+		"installed and pinned": labCatalog(pinned("provided-01")),
+		"only pinned":          labCatalog(pinned("rhel-01"), pinned("provided-01")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			writes, err := project(context.Background(), catalog, testContext, []capacity.Allocation{allocation}, func(kind, _, _ string) (bool, error) {
+				return kind == TreeKind, nil
+			})
+			if err != nil || len(writes) != 1 || writes[0].Label != TreeWrite+" rhel-9-8" || writes[0].Bytes != 100+TreeAllowance {
+				t.Fatalf("writes = %+v, %v", writes, err)
 			}
 		})
 	}

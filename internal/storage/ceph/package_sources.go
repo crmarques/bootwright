@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos"
@@ -102,29 +101,18 @@ func packageSources(c api.Catalog, r Request, contextName string) (*PackageReque
 }
 
 func treePackageSource(c api.Catalog, profile api.Object, contextName string) (PackageSource, error) {
-	tree := profile.Spec().Get("installer", "anaconda", "packageSource", "hostedTree")
-	media, local := strings.CutPrefix(tree.Get("fromMedia").Text(), "local-media:")
-	if !local || !managedos.ValidMediaName(media) {
+	lent, gap, err := artifactserver.LendTree(c, profile, contextName)
+	switch {
+	case err != nil:
+		return PackageSource{}, err
+	case gap == artifactserver.TreeNotStoreMedia || gap == artifactserver.TreeLendable && !managedos.ValidMediaName(lent.Media):
 		return PackageSource{}, cephPackageSourceUnsupported.Fail("Ceph dependencies require the installed Machine's pinned hosted DVD or its Satellite subscription", "import the provider DVD and select hostedTree, or select subscription to take them from the Satellite the Machine registers with")
-	}
-	selection := tree.Get("artifactServerEndpoint")
-	server, err := artifactserver.Selected(c, selection, profile.Identity())
-	if err != nil {
-		return PackageSource{}, err
-	}
-	publication, err := artifactserver.PublicPath(c, server, selection, contextName, "os", profile.Name(), "tree", profile.Identity())
-	if err != nil {
-		return PackageSource{}, err
-	}
-	endpoint, err := packageEndpoint(c, server, selection, profile.Identity())
-	if err != nil {
-		return PackageSource{}, err
-	}
-	certificate := server.Spec().Get("tls", "secretRef").Text()
-	if certificate == "" {
+	case gap == artifactserver.TreeNoHTTPSEndpoint:
+		return PackageSource{}, cephPackageSourceUnsupported.Fail("the hosted DVD has no unique HTTPS endpoint at its declared address", "declare one HTTPS endpoint for the hostedTree server and address; package downloads require verified TLS")
+	case gap == artifactserver.TreeNoCertificate:
 		return PackageSource{}, failure("api.required", "the DVD package source requires its managed server's TLS certificate", "declare ArtifactServer.spec.tls.secretRef and its HTTPS endpoint")
 	}
-	return PackageSource{Media: media, PublicationPath: publication.Path, URL: endpoint + "/os/" + profile.Name() + "/tree", CertificateRef: certificate}, nil
+	return PackageSource{Media: lent.Media, PublicationPath: lent.PublicationPath, URL: lent.URL, CertificateRef: lent.CertificateRef}, nil
 }
 
 func subscriptionPackageSource(c api.Catalog, reference, owner, field, alternative string) (PackageSource, error) {
@@ -158,34 +146,6 @@ func dottedPath(raw string) bool {
 	}
 	decoded, err := url.PathUnescape(parsed.EscapedPath())
 	return err != nil || strings.Contains(decoded, `\`) || slices.ContainsFunc(strings.Split(decoded, "/"), func(part string) bool { return part == "." || part == ".." })
-}
-
-func packageEndpoint(c api.Catalog, server api.Object, selection api.Value, identity string) (string, error) {
-	addressRef := ""
-	for _, endpoint := range server.Spec().Get("endpoints").Items() {
-		if endpoint.Get("name").Text() == selection.Get("endpointRef").Text() || selection.Get("endpointRef").Text() == "" && server.Spec().Get("endpoints").Len() == 1 {
-			addressRef = endpoint.Get("addressRef").Text()
-		}
-	}
-	var candidates []string
-	for _, endpoint := range server.Spec().Get("endpoints").Items() {
-		if endpoint.Get("addressRef").Text() != addressRef || addressRef == "" {
-			continue
-		}
-		url, err := infrastructureservices.ResolveEndpointURL(c, server, endpoint.Get("name").Text(), identity)
-		if err != nil {
-			return "", err
-		}
-		if strings.HasPrefix(url, "https://") {
-			candidates = append(candidates, url)
-		}
-	}
-	slices.Sort(candidates)
-	candidates = slices.Compact(candidates)
-	if len(candidates) != 1 {
-		return "", cephPackageSourceUnsupported.Fail("the hosted DVD has no unique HTTPS endpoint at its declared address", "declare one HTTPS endpoint for the hostedTree server and address; package downloads require verified TLS")
-	}
-	return candidates[0], nil
 }
 
 func bindPackageSources(e lifecycle.Execution, packages *PackageRequest, readers DependencyProofs) (*PackageRequest, error) {

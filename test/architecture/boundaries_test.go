@@ -175,7 +175,10 @@ func applicationDependencies() map[string][]string {
 		// The host firewall, physical erase and disk discovery plan from the installation requests
 		// this package derives and decode its frozen request, so each consumes installation; disk
 		// discovery also refuses what physical erase owns.
-		"internal/managedos/providedupdate":              {"internal/reconciliation/lifecycle"},
+		// A provided update pinned to a hosted DVD lends that tree to its host
+		// through ArtifactServer's published selection and endpoint rules, as
+		// Ceph's package sources do.
+		"internal/managedos/providedupdate":              {"internal/reconciliation/lifecycle", "internal/infrastructureservices/artifactserver"},
 		"internal/managedos/providedhostname":            {"internal/reconciliation/lifecycle"},
 		"internal/managedos/providedregistration":        {"internal/reconciliation/lifecycle"},
 		"internal/managedos/providedtime":                {"internal/reconciliation/lifecycle"},

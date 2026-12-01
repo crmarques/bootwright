@@ -32,6 +32,24 @@ argument_specs:
           pin:
             type: dict
             options:
+              packageTree:
+                type: dict
+                options:
+                  certificateRef:
+                    type: str
+                    required: true
+                  media:
+                    type: str
+                    required: true
+                  profile:
+                    type: str
+                    required: true
+                  publicationPath:
+                    type: str
+                    required: true
+                  url:
+                    type: str
+                    required: true
               subscriptionManager:
                 type: dict
       bootwright_provided_update_digest:
@@ -50,6 +68,8 @@ argument_specs:
           owner:
             type: str
             required: true
+          treeCA:
+            type: str
 
   observe:
     short_description: Read a provided RHEL host's update receipt.

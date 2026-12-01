@@ -448,7 +448,7 @@ The policy and release are required when it is present.
 | `policy` | string | `withinRelease` or `toRelease`. Omit the `updates` record to leave OS updates to the operator. |
 | `release` | string | Target RHEL major and minor, such as `"9.8"`. `withinRelease` requires that release. `toRelease` also permits an earlier minor of the same major. |
 | `repositories` | set of strings | Optional nonempty set of exact host DNF repository IDs. Each has 1–90 ASCII letters, digits, or `-`, `_`, `.`, `:`. If omitted, use the host's enabled repositories. |
-| `pin` | choice | Optional `subscriptionManager: {}` persists the requested minor as the host's RHSM release lock. Omission leaves the host's release lock alone. |
+| `pin` | choice | Optional, one arm. `subscriptionManager: {}` persists the minor as the host's RHSM release lock. `packageTree: {profileRef}` names a `MachineInstallProfile` hosting the RHEL DVD of `release` over HTTPS and persists its package set as a [DNF release policy](../managed-os.md#hosted-dvd-pin). Omission leaves both alone. |
 
 The remote Machine needs pinned [lifecycle or root SSH](#addresses-and-access),
 unattended reboot and repositories that supply the target minor. See

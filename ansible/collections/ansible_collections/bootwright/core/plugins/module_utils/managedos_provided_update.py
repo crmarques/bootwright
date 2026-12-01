@@ -10,6 +10,7 @@ import re
 import secrets
 import stat
 
+from ansible_collections.bootwright.core.plugins.module_utils import managedos_release_index as release_index
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_update_worker as shared
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_rhsm_worker as rhsm
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
@@ -38,7 +39,7 @@ IDENTITY = ("redhat-release", "redhat-release-eula")
 REFUSALS = (
     "update-release-mismatch", "update-release-unavailable", "update-release-drift", "update-no-repository",
     "update-repository-missing", "update-repository-drift",
-    "update-pin-unavailable", "update-pin-unproved",
+    "update-pin-unavailable", "update-pin-unproved", "update-package-index", "update-package-policy",
     "update-foreign", "update-unavailable", "update-failed", "update-reboot",
 )
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -182,15 +183,16 @@ def directory(root, apply):
 
 def valid_pin_record(value):
     if "pin" not in value:
-        return True
+        return "index" not in value
     pin = value["pin"]
     if pin == "setting":
-        return value["state"] == "pending"
-    return isinstance(pin, str) and len(pin) <= 64 and bool(shared.RELEASE.fullmatch(pin))
+        return value["state"] == "pending" and "index" not in value
+    return (isinstance(pin, str) and len(pin) <= 64 and bool(shared.RELEASE.fullmatch(pin))
+            and ("index" not in value or isinstance(value["index"], str) and bool(shared.DIGEST.fullmatch(value["index"]))))
 
 
 def valid_receipt(value, digest):
-    return (isinstance(value, dict) and set(value) - {"pin"} == {"request", "boot", "fips", "state", "packages", "transaction"}
+    return (isinstance(value, dict) and set(value) - {"pin", "index"} == {"request", "boot", "fips", "state", "packages", "transaction"}
             and value["request"] == digest and isinstance(value["boot"], str) and bool(BOOT.fullmatch(value["boot"]))
             and value["fips"] in ("0", "1") and value["state"] in STATES[1:]
             and valid_pin_record(value)
@@ -299,8 +301,8 @@ def check_release_transaction(transaction, release, installed):
     return installing
 
 
-def configure(base, owner, repositories=()):
-    """Read host DNF configuration and select only the requested repositories for this solve."""
+def configure(base, owner, repositories=(), tree=None):
+    """Read host DNF configuration and select only the requested repositories, and a pinned DVD's, for this solve."""
     base.conf.read()
     base.conf.substitutions.update_from_etc(base.conf.installroot, varsdir=base.conf.varsdir)
     base.conf.history_record = True
@@ -315,7 +317,8 @@ def configure(base, owner, repositories=()):
         for repository_id in repositories:
             if repository_id not in base.repos:
                 raise shared.Refused("update-repository-missing", detail=repository_id)
-        selected = set(repositories)
+    selected = set(repositories) | set(tree.repositories(base) if tree else ())
+    if repositories:
         for repository_id, repo in base.repos.items():
             if repository_id in selected:
                 repo.enable()
@@ -352,8 +355,31 @@ def check_signatures(base, packages):
             raise shared.Refused("update-failed", "signature")
 
 
-def upgrade(owner, release, installed, dnf, repositories=(), pin=False):
-    """Commit the inspected solver result once; do not let a second solve select different RPMs."""
+def load_sack(base, dnf, tree):
+    try:
+        base.fill_sack(load_system_repo=True)
+    except dnf.exceptions.Error as error:
+        if tree and not isinstance(error, dnf.exceptions.RepoError):
+            raise shared.Refused("update-package-policy", "not-loaded") from None
+        detail = unreadable_repository(base, dnf)
+        reason = "update-package-index" if detail.startswith("metadata@bootwright-tree-") else "update-unavailable"
+        raise shared.Refused(reason, "metadata", detail=detail) from None
+
+
+def check_sources(packages, selected):
+    if selected is None:
+        return
+    for package in packages:
+        source = getattr(package, "reponame", "")
+        if source not in selected:
+            raise shared.Refused("update-repository-drift", detail=repository_token(source))
+
+
+def upgrade(owner, release, installed, dnf, repositories=(), pin=False, tree=None):
+    """Commit the inspected solver result once; do not let a second solve select different RPMs.
+
+    A package-tree pin is (PackageTree, list digest): the solve runs under the published plugin it proves loaded.
+    """
     from dnf.callback import TransactionProgress  # pylint: disable=import-outside-toplevel
 
     class Progress(TransactionProgress):
@@ -363,24 +389,21 @@ def upgrade(owner, release, installed, dnf, repositories=(), pin=False):
             del message
             self.failed = True
 
+    policy, digest = tree or (None, None)
     with dnf.Base() as base:
-        configure(base, owner, repositories)
-        try:
-            base.fill_sack(load_system_repo=True)
-        except dnf.exceptions.Error:
-            raise shared.Refused("update-unavailable", "metadata", detail=unreadable_repository(base, dnf)) from None
+        configure(base, owner, repositories, policy)
+        selected = set(repositories) | set(release_index.TREE_IDS if policy else ()) if repositories else None
+        load_sack(base, dnf, policy)
+        if policy:
+            policy.prove_loaded(base, digest)
+            base.conf.best = True
         base.upgrade_all()
         try:
             base.resolve()
         except dnf.exceptions.Error:
             raise shared.Refused("update-failed", "resolution") from None
         packages = check_release_transaction(base.transaction, release, installed)
-        if repositories:
-            selected = set(repositories)
-            for package in packages:
-                source = getattr(package, "reponame", "")
-                if source not in selected:
-                    raise shared.Refused("update-repository-drift", detail=repository_token(source))
+        check_sources(packages, selected)
         if not packages:
             return False
         try:
@@ -391,6 +414,8 @@ def upgrade(owner, release, installed, dnf, repositories=(), pin=False):
         prove_release(installed)
         if pin:
             prove_pin(release)
+        if policy:
+            policy.prove(dnf, digest)
         progress = Progress()
         base.do_transaction(progress)
         if progress.failed:
@@ -411,14 +436,17 @@ def result(record, changed=False, pin=""):
 class Update:
     """Coordinate the receipt, exact transaction and boot proof."""
 
-    def __init__(self, receipt, owner, release, policy, repositories=(), pin=False, dnf=shared.load_dnf):
+    def __init__(self, receipt, owner, release, policy, repositories=(), pin=False, dnf=shared.load_dnf, tree=None,
+                 hawkey=None):
         self.receipt = receipt
         self.owner = owner
         self.release = release
         self.policy = policy
         self.repositories = repositories
         self.pin = pin
+        self.tree = tree
         self.dnf = dnf
+        self.hawkey = hawkey or load_hawkey
 
     def starting_release(self):
         """Before its transaction a move to the release also admits an earlier minor."""
@@ -436,21 +464,38 @@ class Update:
         return result(record, changed, pin)
 
     def prove_recorded_pin(self, record):
-        want = self.release if self.pin else ""
-        if record.get("pin", "") != want:
+        want = self.release if self.pin or self.tree else ""
+        if record.get("pin", "") != want or ("index" in record) != bool(self.tree):
             raise shared.Refused("update-pin-unproved", "receipt")
-        if want:
+        if self.tree:
+            self.tree.prove(self.dnf(), record["index"])
+        elif self.pin:
             prove_pin(want)
         return want
 
     def prepare_pin(self, record):
-        if not self.pin:
+        if self.tree:
+            record = dict(record, pin=self.release, index=self.tree.prepare(self.dnf(), self.hawkey()))
+        elif self.pin:
+            converge_pin(self.release, lambda: self.receipt.write(dict(record, pin="setting")),
+                         unfinished=record.get("pin") == "setting")
+            record = dict(record, pin=self.release)
+        else:
             return record
-        converge_pin(self.release, lambda: self.receipt.write(dict(record, pin="setting")),
-                     unfinished=record.get("pin") == "setting")
-        record = dict(record, pin=self.release)
         self.receipt.write(record)
         return record
+
+    def observed_pin(self, record):
+        """A pending receipt reports a pin only while the host still proves it; apply repeats an unproved one."""
+        if record.get("pin") != self.release:
+            return ""
+        if self.tree:
+            try:
+                self.tree.prove(self.dnf(), record.get("index", ""))
+            except shared.Refused:
+                return ""
+            return self.release
+        return self.release if self.pin and read_pin() == self.release else ""
 
     def apply(self, record):
         if record is not None and record["state"] != "pending":
@@ -468,7 +513,8 @@ class Update:
             record = self.prepare_pin(record)
             record = dict(record, boot=boot_id())
             self.receipt.write(record)
-            if upgrade(self.owner, self.release, installed, dnf, self.repositories, self.pin):
+            tree = ((self.tree, record["index"]),) if self.tree else ()
+            if upgrade(self.owner, self.release, installed, dnf, self.repositories, self.pin, *tree):
                 transaction, packages = history(self.owner, dnf)
                 if not transaction:
                     raise shared.Refused("update-failed", "history")
@@ -484,11 +530,9 @@ class Update:
     def observe(self, record):
         if record is None:
             return result(None)
-        pin = ""
         if record["state"] == "pending":
             self.starting_release()
-            if self.pin and record.get("pin") == self.release and read_pin() == self.release:
-                pin = self.release
+            pin = self.observed_pin(record)
         else:
             prove_release(self.release)
             pin = self.prove_recorded_pin(record)
@@ -497,31 +541,81 @@ class Update:
         return result(record, pin=pin)
 
 
-def execute(operation, owner, digest, release, policy, repositories=(), pin=None, root=ROOT):
-    if (operation not in ("apply", "complete", "observe") or policy not in POLICIES
-            or not all(isinstance(value, str) and shared.DIGEST.fullmatch(value) for value in (owner, digest))
-            or not isinstance(release, str) or len(release) > 64 or not shared.RELEASE.fullmatch(release)
-            or os.geteuid() != 0):
+def load_hawkey():
+    try:
+        import hawkey  # pylint: disable=import-outside-toplevel,import-error
+    except ImportError:
+        raise shared.Refused("update-failed", "tooling") from None
+    return hawkey
+
+
+def tree_pin(pin, release, certificate):
+    """The package-tree arm of the frozen pin, or None for the Subscription Manager arm or no pin."""
+    if pin is None or pin == {"subscriptionManager": {}}:
+        return None
+    if not isinstance(pin, dict) or set(pin) != {"packageTree"} or not release_index.valid_tree(pin["packageTree"]):
         raise shared.Refused("update-failed", "authority")
-    if (not isinstance(repositories, (list, tuple))
-            or any(not isinstance(repo, str) or not shared.REPOSITORY.fullmatch(repo) for repo in repositories)
-            or len(set(repositories)) != len(repositories)):
+    return release_index.PackageTree(pin["packageTree"], release, certificate)
+
+
+@contextlib.contextmanager
+def tree_certificate(root, descriptor, owner, bundle):
+    """The DVD server's CA, root-only beside the receipts for this apply alone, as the transient repositories' only trust."""
+    if bundle is None:
+        yield None
+        return
+    try:
+        data = rhsm.ca_bundle(bundle)
+    except Exception:  # pylint: disable=broad-exception-caught
+        raise shared.Refused("update-package-index", "certificate") from None
+    name = owner + ".tree-ca.pem"
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(name, dir_fd=descriptor)
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=descriptor)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+        yield os.path.join(root, DIRECTORY, name)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(name, dir_fd=descriptor)
+
+
+def valid_request(operation, owner, digest, release, policy, repositories):
+    return (operation in ("apply", "complete", "observe") and policy in POLICIES
+            and all(isinstance(value, str) and shared.DIGEST.fullmatch(value) for value in (owner, digest))
+            and isinstance(release, str) and len(release) <= 64 and shared.RELEASE.fullmatch(release)
+            and isinstance(repositories, (list, tuple))
+            and all(isinstance(repo, str) and shared.REPOSITORY.fullmatch(repo) for repo in repositories)
+            and len(set(repositories)) == len(repositories) and os.geteuid() == 0)
+
+
+def execute(operation, owner, digest, release, policy, repositories=(), pin=None, root=ROOT, tree_ca=None):
+    if not valid_request(operation, owner, digest, release, policy, repositories):
         raise shared.Refused("update-failed", "authority")
-    if pin is not None and pin != {"subscriptionManager": {}}:
+    tree = tree_pin(pin, release, None)
+    if tree is None and tree_ca is not None or tree is not None and (tree_ca is None) == (operation == "apply"):
         raise shared.Refused("update-failed", "authority")
     with directory(root, operation != "observe") as descriptor:
         receipt = Receipt(descriptor, owner, digest)
         current = receipt.read()
         if current is not None and "pin" in current and (pin is None or current["pin"] not in (release, "setting")):
             raise shared.Refused("update-pin-unproved", "receipt")
-        update = Update(receipt, owner, release, policy, tuple(repositories), pin is not None)
-        if operation == "observe":
-            return update.observe(current)
-        if operation == "apply":
-            return update.apply(current)
-        if current is None or current["state"] == "pending":
-            raise shared.Refused("update-reboot", "boot-proof")
-        outcome = update.finish(current, current["state"] == "upgraded")
-        if outcome["state"] != "complete":
-            raise shared.Refused("update-reboot", "boot-proof")
-        return outcome
+        with tree_certificate(root, descriptor, owner, tree_ca) as certificate:
+            if tree:
+                tree.certificate = certificate
+            update = Update(receipt, owner, release, policy, tuple(repositories), pin == {"subscriptionManager": {}}, tree=tree)
+            return run(update, operation, current)
+
+
+def run(update, operation, current):
+    if operation == "observe":
+        return update.observe(current)
+    if operation == "apply":
+        return update.apply(current)
+    if current is None or current["state"] == "pending":
+        raise shared.Refused("update-reboot", "boot-proof")
+    outcome = update.finish(current, current["state"] == "upgraded")
+    if outcome["state"] != "complete":
+        raise shared.Refused("update-reboot", "boot-proof")
+    return outcome

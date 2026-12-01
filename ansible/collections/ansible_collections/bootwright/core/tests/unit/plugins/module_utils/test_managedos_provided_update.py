@@ -515,3 +515,131 @@ def test_foreign_receipts_are_never_replaced(tmp_path, monkeypatch):
     with pytest.raises(Refused) as error:
         update.execute("observe", OWNER, DIGEST, "9.8", "withinRelease", root=root)
     assert error.value.reason == "update-foreign"
+
+
+TREE = {"certificateRef": "artifacts-tls", "media": "rhel-9.8-x86_64-dvd.iso", "profile": "rhel-9-8-dvd",
+        "publicationPath": "/var/lib/bootwright-hosted/c/services/artifact-server/a/public/os/rhel-9-8-dvd/tree",
+        "url": "https://192.0.2.1:8443/os/rhel-9-8-dvd/tree"}
+LIST = "3" * 64
+CA = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+
+
+class Tree:
+    """The published DNF policy as the host would prove it."""
+
+    def __init__(self):
+        self.published = None
+        self.prepared = 0
+
+    def prepare(self, dnf, hawkey):
+        self.prepared += 1
+        self.published = LIST
+        return LIST
+
+    def prove(self, dnf, digest):
+        if self.published != digest:
+            raise Refused("update-package-policy", "read-back")
+
+
+def test_a_package_tree_pin_publishes_its_policy_before_the_transaction_and_reproves_it(monkeypatch):
+    current = {"boot": BOOT, "history": (0, 0), "installed": "9.6"}
+    tree = Tree()
+
+    def upgrade(owner, release, installed, dnf, repositories, pin, pinned):
+        assert pinned == (tree, LIST) and pin is False and installed == "9.6"
+        assert receipt.writes[-1]["pin"] == "9.8" and receipt.writes[-1]["index"] == LIST
+        current.update(history=(31, 3), installed="9.8")
+        return True
+
+    monkeypatch.setattr(update, "prove_release", lambda release, **kwargs: current["installed"])
+    monkeypatch.setattr(update, "boot_id", lambda: current["boot"])
+    monkeypatch.setattr(update, "fips_mode", lambda: "0")
+    monkeypatch.setattr(update, "history", lambda owner, dnf: current["history"])
+    monkeypatch.setattr(update, "upgrade", upgrade)
+    receipt = Receipt()
+    machine = update.Update(receipt, OWNER, "9.8", "toRelease", dnf=lambda: None, tree=tree, hawkey=lambda: None)
+    assert machine.apply(None)["state"] == "upgraded" and tree.prepared == 1
+    record = receipt.writes[-1]
+    assert update.valid_receipt(record, DIGEST)
+    current["boot"] = SECOND_BOOT
+    assert machine.finish(record, True)["pinnedRelease"] == "9.8"
+    assert machine.observe(receipt.writes[-1])["pinnedRelease"] == "9.8"
+    tree.published = "4" * 64
+    with pytest.raises(Refused) as error:
+        machine.observe(receipt.writes[-1])
+    assert (error.value.reason, error.value.cause) == ("update-package-policy", "read-back")
+    pending = dict(receipt.writes[0], pin="9.8", index=LIST)
+    assert "pinnedRelease" not in machine.observe(pending)
+    for broken in (dict(record, index="x"), dict(record, pin="setting", state="pending", transaction=0, packages=0),
+                   {key: value for key, value in record.items() if key != "pin"}):
+        assert not update.valid_receipt(broken, DIGEST)
+
+
+def test_a_package_tree_solve_runs_under_its_loaded_plugin_with_the_dvd_as_a_selected_source(monkeypatch):
+    monkeypatch.setitem(sys.modules, "dnf.callback", SimpleNamespace(TransactionProgress=object))
+    monkeypatch.setattr(update, "configure", lambda *args: None)
+    monkeypatch.setattr(update, "prove_release", lambda release, **kwargs: release)
+    monkeypatch.setattr(update, "check_signatures", lambda *args: None)
+    steps = []
+    fix = SimpleNamespace(name="kernel", version="5.14.0", release="611.5.1.el9_8", reponame="bootwright-tree-baseos")
+    base = SimpleNamespace(conf=SimpleNamespace(), transaction=SimpleNamespace(install_set=[fix], remove_set=[]),
+                           fill_sack=lambda **kwargs: None, upgrade_all=lambda: None, resolve=lambda: None,
+                           download_packages=lambda packages: None, do_transaction=lambda progress: steps.append("commit"))
+    tree = SimpleNamespace(prove_loaded=lambda solver, digest: steps.append(("loaded", solver is base, digest)),
+                           prove=lambda dnf, digest: steps.append(("proved", digest)))
+    dnf = SimpleNamespace(Base=lambda: nullcontext(base))
+    assert update.upgrade(OWNER, "9.8", "9.8", dnf, ("snapshot-baseos",), False, (tree, LIST))
+    assert steps == [("loaded", True, LIST), ("proved", LIST), "commit"] and base.conf.best is True
+
+
+def test_unreadable_dvd_metadata_or_an_unloadable_policy_refuses_before_solving(monkeypatch):
+    monkeypatch.setitem(sys.modules, "dnf.callback", SimpleNamespace(TransactionProgress=object))
+    monkeypatch.setattr(update, "configure", lambda *args: None)
+
+    class Error(Exception):
+        pass
+
+    class RepoError(Error):
+        pass
+
+    def broken(repository):
+        def load():
+            raise Error(repository)
+        return SimpleNamespace(id=repository, load=load)
+
+    for error, reason, detail in ((RepoError, "update-package-index", "metadata@bootwright-tree-appstream"),
+                                  (Error, "update-package-policy", "")):
+        def fill_sack(error=error, **kwargs):
+            raise error("sack")
+
+        base = SimpleNamespace(conf=SimpleNamespace(), fill_sack=fill_sack,
+                               repos=SimpleNamespace(iter_enabled=lambda: [broken("bootwright-tree-appstream")]))
+        dnf = SimpleNamespace(Base=lambda base=base: nullcontext(base), exceptions=SimpleNamespace(Error=Error, RepoError=RepoError))
+        with pytest.raises(Refused) as refused:
+            update.upgrade(OWNER, "9.8", "9.8", dnf, (), False, (Tree(), LIST))
+        assert (refused.value.reason, refused.value.detail) == (reason, detail)
+
+
+def test_the_dvd_certificate_is_lent_to_apply_alone_and_removed_after(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "os", RootView())
+    root = tmp_path / "bootwright"
+    pin = {"packageTree": TREE}
+    for operation, ca, frozen in (("apply", None, pin), ("observe", CA, pin), ("apply", CA, None),
+                                  ("apply", CA, {"subscriptionManager": {}}), ("apply", CA, {"packageTree": dict(TREE, url="http://h/os/x/tree")})):
+        with pytest.raises(Refused) as error:
+            update.execute(operation, OWNER, DIGEST, "9.8", "toRelease", pin=frozen, root=root, tree_ca=ca)
+        assert (error.value.reason, error.value.cause) == ("update-failed", "authority")
+    seen = []
+
+    def run(machine, operation, current):
+        path = machine.tree.certificate
+        seen.append((path, os.stat(path).st_mode & 0o777, open(path).read()))
+        return {"state": "absent"}
+
+    monkeypatch.setattr(update, "run", run)
+    update.execute("apply", OWNER, DIGEST, "9.8", "toRelease", pin=pin, root=root, tree_ca=CA)
+    assert seen == [(str(root / update.DIRECTORY / (OWNER + ".tree-ca.pem")), 0o600, CA)]
+    assert sorted(path.name for path in (root / update.DIRECTORY).iterdir()) == []
+    with pytest.raises(Refused) as error:
+        update.execute("apply", OWNER, DIGEST, "9.8", "toRelease", pin=pin, root=root, tree_ca="not a certificate")
+    assert (error.value.reason, error.value.cause) == ("update-package-index", "certificate")

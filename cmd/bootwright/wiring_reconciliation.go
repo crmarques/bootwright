@@ -340,7 +340,7 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 		kind: installation.Kind, implementation: installation.Implementation, family: installation.InstallFamily,
 	}, {
 		kind: installation.Kind, implementation: providedupdate.Implementation, family: machine.ProvidedUpdateFamily,
-		capability: providedupdate.New(runner),
+		capability: providedupdate.New(runner).WithTreeProofs(providedUpdateTree),
 	}, {
 		kind: installation.Kind, implementation: providedhostname.Implementation, family: machine.ProvidedHostnameFamily,
 		capability: providedhostname.New(runner),
@@ -567,6 +567,11 @@ func (cephDependencyProofs) PackageTree(proofs []lifecycle.BlockEvidence, profil
 		return ceph.PackageTree{}, err
 	}
 	return ceph.PackageTree{Context: request.Identity.Context, Media: request.Media.Name, MediaSHA256: request.Media.SHA256, MediaSize: request.Media.Size, Path: request.Publication.Path}, nil
+}
+
+func providedUpdateTree(proofs []lifecycle.BlockEvidence, profile string) (providedupdate.TreeProof, error) {
+	request, err := installation.ProvedPackageTree(proofs, profile)
+	return providedupdate.TreeProof{Media: request.Media.Name, Path: request.Publication.Path}, err
 }
 
 func (cephDependencyProofs) PhysicalMachine(block reconciliation.Block, evidence []byte) (ceph.PhysicalIdentity, bool, error) {

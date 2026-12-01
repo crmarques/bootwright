@@ -467,6 +467,8 @@ Stops for [provided OS updates](../managed-os.md#provided-os-updates).
 | Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `osupdate.request-invalid` | block | none | defect | - | none | the provided OS update request is invalid, so no adapter ran | report the message as a defect |
+| `osupdate.pin-source-unsupported` | block | none | input | - | change-input | the hosted DVD that pins the Machine's RHEL minor cannot be lent to the Machine over verified TLS, so nothing ran | correct the MachineInstallProfile or its artifact server as the message says, then repeat the command |
+| `osupdate.pin-source-changed` | block | none | target | - | fix-then-repeat | the hosted DVD publication differs from the one the provided OS update froze, so no adapter ran | restore the frozen hosted DVD publication, or take the context back and apply it again |
 | `osupdate.refused` | adapter-run | possible | target | - | fix-then-repeat | the Machine or its update source did not satisfy the provided OS update policy | check the Machine's OS release, update repositories and lifecycle access, then repeat the operation |
 | `osupdate.unproved` | block | unproved | target | - | repeat | the provided OS update adapter ended without proving the update | repeat the operation to observe the Machine before resuming the update |
 

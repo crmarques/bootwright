@@ -71,7 +71,7 @@ type plannedWrite struct {
 
 func CapacityWrites(sizes MediaSizes) capacity.WriteProjector {
 	return func(ctx context.Context, catalog api.Catalog, contextName string, allocations []capacity.Allocation, pending capacity.Unfinished) ([]capacity.Write, error) {
-		if len(allocations) == 0 || len(InstalledMachines(catalog)) == 0 {
+		if len(allocations) == 0 || len(InstalledMachines(catalog)) == 0 && len(PinnedTreeProfiles(catalog)) == 0 {
 			return nil, nil
 		}
 		controller, err := lifecycle.ControllerMachine(catalog)
@@ -152,6 +152,33 @@ func plannedWrites(catalog api.Catalog, controller, contextName string, requests
 				write: capacity.Write{Label: StagedWrite, Host: allocation.Host, Path: allocation.Staging, Context: allocation.Context, Local: allocation.Local},
 				image: request.BootMedia.Name, allowance: InstallerAllowance,
 			})
+		}
+	}
+	return pinnedTreeWrites(catalog, controller, contextName, planned, trees, pending)
+}
+
+// pinnedTreeWrites adds the tree of each profile that only pins a provided
+// Machine's RHEL minor, which no installation request carries.
+func pinnedTreeWrites(catalog api.Catalog, controller, contextName string, planned []plannedWrite, trees map[string]bool, pending capacity.Unfinished) ([]plannedWrite, error) {
+	for _, profile := range PinnedTreeProfiles(catalog) {
+		source := profile.Spec().Get("installer", "anaconda", "packageSource", "hostedTree")
+		tree, err := treeFor(catalog, source, contextName, profile, &Requirements{})
+		if err != nil {
+			return nil, err
+		}
+		write, err := publishedWrite(catalog, source.Get("artifactServerEndpoint"), profile.Identity(), controller, contextName, TreeWrite+" "+profile.Name(), tree.media.Name, TreeAllowance)
+		if err != nil {
+			return nil, err
+		}
+		key := write.write.Host + "\x00" + tree.publication.Path
+		if trees[key] {
+			continue
+		}
+		trees[key] = true
+		if waiting, err := pending(TreeKind, TreeImplementation, profile.Name()); err != nil {
+			return nil, err
+		} else if waiting {
+			planned = append(planned, write)
 		}
 	}
 	return planned, nil

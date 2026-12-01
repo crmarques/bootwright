@@ -26,6 +26,9 @@
     policy: '{{ bootwright_provided_update_request.policy }}'
     repositories: '{{ bootwright_provided_update_request.repositories | default([]) }}'
     pin: '{{ bootwright_provided_update_request.pin | default(omit) }}'
+    tree_ca: >-
+      {{ lookup('ansible.builtin.file', bootwright_provided_update_material.treeCA, rstrip=false)
+         if 'packageTree' in bootwright_provided_update_request.pin | default({}) else omit }}
   register: managedos_provided_update_initial
   failed_when: false
   timeout: 1800
