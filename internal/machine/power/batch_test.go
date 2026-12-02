@@ -223,23 +223,23 @@ func TestSeveralMachinesRunConcurrentlyInOneScope(t *testing.T) {
 	}
 }
 
-// No more than eight runs hold the runtime at once,
+// No more than lifecycle.MaxRunningBlocks runs hold the runtime at once,
 // beside the one admission hold that checks the whole batch first.
-func TestABatchRunsAtMostEightMachinesAtOnce(t *testing.T) {
+func TestABatchRunsAtMostMaxRunningBlocksMachinesAtOnce(t *testing.T) {
 	names := []string{"metal", "rack", "zero"}
-	for index := range 8 {
+	for index := range lifecycle.MaxRunningBlocks {
 		names = append(names, fmt.Sprintf("node-%02d", index+1))
 	}
 	runner := &fleet{gate: make(chan struct{}), started: make(chan string, len(names))}
 	scoped := &scope{fleet: runner}
-	service, runtime, _ := batchService(8, runner, scoped.begin, nil, nil)
+	service, runtime, _ := batchService(lifecycle.MaxRunningBlocks, runner, scoped.begin, nil, nil)
 	done := make(chan error, 1)
 	go func() {
 		_, err := service.Start(context.Background(), PowerRequest{ContextName: "lab", Names: names})
 		done <- err
 	}()
 	var first []string
-	const want = 8
+	const want = lifecycle.MaxRunningBlocks
 	for range want {
 		first = append(first, startedWithin(t, runner.started))
 	}

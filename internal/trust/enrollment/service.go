@@ -18,7 +18,7 @@ import (
 
 // observers bounds how many endpoints one enrollment reads at once, so a wide
 // selection stays a bounded amount of concurrent work.
-const observers = 8
+const observers = 16
 
 type Options struct {
 	Observer  Observer

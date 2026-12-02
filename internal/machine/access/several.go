@@ -191,7 +191,7 @@ func (s Service) prove(ctx context.Context, contextName string, members []member
 	return sessions, nil
 }
 
-const maxConcurrentSessions = 8
+const maxConcurrentSessions = lifecycle.MaxRunningBlocks
 
 func (s Service) launch(ctx context.Context, sessions []machine.Session) []outcome {
 	out, errOut := newDestination(s.options.Streams.Out), newDestination(s.options.Streams.Err)

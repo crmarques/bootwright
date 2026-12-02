@@ -22,7 +22,7 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
-const maxConcurrentMachines = 8
+const maxConcurrentMachines = lifecycle.MaxRunningBlocks
 
 type Service struct {
 	state       EffectiveState

@@ -19204,3 +19204,16 @@ Bring the provided-update floor in line with the
 [coverage gate](../architecture.md#architecture-verification) after X810.
 The coverage mismatch reproduces on main without the lifecycle changes.
 The delivering commit records the measurement and gate results.
+
+## X819 — Use the lifecycle default for every command bound
+
+**Item:** B1952 (safety). **Owners:** Machine, Reconciliation, Substrate, Trust and CLI.
+**Date:** 2026-12-01. **Authority:** explicit owner request.
+
+Several-Machine sessions, Machine power batches and readings, and observed
+diff take the [running-block default](../state-reconciliation.md#stages-and-the-pause-boundary)
+again, which [X812](#x812--raise-default-lifecycle-parallelism) left at eight;
+their help derives the number from it. Capacity probes and `machine trust`
+host-key reads run sixteen at once; the per-host probe limit and the group
+throttle are unchanged. The delivering commit records the verification gates.
+No live run was performed.

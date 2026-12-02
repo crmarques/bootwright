@@ -545,9 +545,12 @@ func TestObservationsStayWithinTheConcurrencyBound(t *testing.T) {
 	for _, test := range []struct {
 		name        string
 		limit, want int
-	}{{"default", 0, 8}, {"override", 2, 2}} {
+	}{{"default", 0, MaxRunningBlocks}, {"override", 2, 2}} {
 		t.Run(test.name, func(t *testing.T) {
-			names := []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india"}
+			names := make([]string, MaxRunningBlocks+1)
+			for index := range names {
+				names[index] = fmt.Sprintf("node-%02d", index+1)
+			}
 			f, _, _ := observedFixture(t, names...)
 			f.service.options.Concurrency = test.limit
 			watch := newOverlap(len(names))

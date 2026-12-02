@@ -135,13 +135,8 @@ func (s Service) inspectAll(ctx context.Context, view RunView, store recordReade
 		waiting = append(waiting, block)
 	}
 	shared := NewSharedReadings()
-	limit := s.options.Concurrency
-	if limit <= 0 {
-		// Standalone observations keep their own default, apart from apply and destroy.
-		limit = 8
-	}
 	fanout.Run(ctx, fanout.Options[reconciliation.Block, blockReading]{
-		Limit: limit, Throttle: s.Throttle(),
+		Limit: s.Concurrency(), Throttle: s.Throttle(),
 		Key: func(block reconciliation.Block) string { return block.Throttle },
 		Settled: func(index int, outcome fanout.Outcome[blockReading]) {
 			if !outcome.Started {

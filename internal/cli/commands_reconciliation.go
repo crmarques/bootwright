@@ -227,6 +227,10 @@ func applyTargetsFlag(name string) flagSpec {
 	return flag
 }
 
+func concurrentLimitText() string {
+	return "at most " + strconv.Itoa(lifecycle.MaxRunningBlocks) + " at a time"
+}
+
 func parallelismFlag() flagSpec {
 	return flagSpec{name: "parallelism", help: "Set the maximum number of running steps (positive integer)", kind: "string", defaultValue: strconv.Itoa(lifecycle.MaxRunningBlocks)}
 }

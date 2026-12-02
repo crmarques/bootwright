@@ -55,7 +55,7 @@ func clusterExecCommand() commandSpec {
 			stringFlag("node", "Select declared nodes by comma-separated name, then FQDN (default: each cluster's administrator node)")}})
 	spec.long += " --name takes a comma-separated list, and each cluster runs the command on the Machine behind its administrator node." +
 		" --node takes a comma-separated list and selects those nodes, by name then by FQDN, in every listed cluster that declares them." +
-		" The command runs on every resolved Machine concurrently, at most eight at a time, each output line is prefixed by its Machine, and the exit status is the highest any client returned." +
+		" The command runs on every resolved Machine concurrently, " + concurrentLimitText() + ", each output line is prefixed by its Machine, and the exit status is the highest any client returned." +
 		clusterSessionLimits
 	return spec
 }
