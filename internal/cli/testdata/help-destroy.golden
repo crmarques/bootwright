@@ -46,8 +46,8 @@
       --clusters      With --stage clusters or add-ons, take back the steps of the
                       comma-separated clusters and what depends on them, keeping the others
       --dry-run       Limit work to the command's dry-run boundary
-      --keep-going    Continue independent cleanup after a target-local failure or a refused
-                      enrollment proof
+      --keep-going    Continue independent cleanup past a failure its stop declares confined,
+                      or a refused enrollment proof
       --parallelism   Set the maximum number of running steps (positive integer) · default 16
       --stage         Take back one stage and every stage built on it, keeping the stages below
                       (values: substrates, machines, clusters, add-ons)
