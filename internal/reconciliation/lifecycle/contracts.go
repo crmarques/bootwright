@@ -595,8 +595,6 @@ type Unresolved struct {
 // Composition binds it to the Workspace-held area for each invocation.
 type OperationStore interface {
 	ApplyInvocations(context.Context) ([]operationstore.ApplyInvocation, error)
-	// ApplyInvocationRoom reports whether the ledger takes one more receipt: a
-	// fresh apply's for an empty operation, else that operation's continuation.
 	ApplyInvocationRoom(context.Context, string) (bool, error)
 	AdmitApplyInvocation(context.Context, operationstore.ApplyInvocation, operationstore.Operation, reconciliation.Plan, bool) (int, error)
 	FinishApplyInvocation(context.Context, int, operationstore.InvocationOutcome) error
