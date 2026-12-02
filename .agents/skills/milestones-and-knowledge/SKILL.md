@@ -27,6 +27,11 @@ read them whole.
   owns; re-point, re-scope or delete the paragraph with the item change.
 - Item detail holds the bounded outcome, a link to the owning spec section,
   exit evidence and any deferral reason. Never restate a spec rule in an item.
+- When an item moves to `awaiting operator acceptance`, end its section with
+  the `**Live acceptance:**` line of the
+  [acceptance track](../../../docs/acceptance.md#acceptance-track): environment,
+  batch and origin, the phase whose package delivered it. `make acceptance-report`
+  counts it.
 
 ## Not yet met
 

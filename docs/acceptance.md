@@ -56,6 +56,41 @@ additions.
   profile and a registered specialization; no row or specialization approves
   or refuses a release.
 
+## Acceptance track
+
+Each item that [awaits operator acceptance](../specs/milestones.md#completion-and-verification)
+ends its `### B<n>` section on its [milestone page](../specs/milestones.md#status) with
+one line, written in the commit that moves it there and removed when the item
+completes:
+
+```text
+**Live acceptance:** environment <environment>; batch <batch>; origin <origin>.
+```
+
+`make acceptance-report` reads these lines and the table below, and
+`make docs-check` refuses an awaiting item without one.
+
+| Field | Content |
+| --- | --- |
+| Environment | The lab or hardware the operator gate needs, one of `libvirt-lab`, `kubevirt-lab`, `vsphere-lab`, `provided-host` (a host Bootwright does not install), `real-bare-metal`, `real-ceph-hardware`, `any-lab`, `controller-host` (a disposable controller host and no lab) or `no-live-run` (the owner accepts without a run). It names a class, never a host or address. |
+| Batch | The run that qualifies the item: `P<n>`, a phase of the plan of [audit 010](../audits/010-lifecycle-coherence/report-fable.md) (section 9) whose live runs take it, or a landing run, `WP3.4`, `WP6.11` or `WP8.68`, which counts as its phase. A backlog item's batch follows its environment: `any-lab`, `controller-host` and `no-live-run` in P1, `libvirt-lab` in P1 (P4 for Ceph, P7 for add-ons), `kubevirt-lab` and the installation items of `real-bare-metal` in P2, `provided-host` in P5, `vsphere-lab` in P8, the other `real-bare-metal` and `real-ceph-hardware` in P4, and their destroys in P6, and a Ceph identity provider in P9. A new item takes the next landing run for a destructive real-hardware gate and otherwise a named lab batch. |
+| Origin | `backlog` for an item awaiting acceptance when phase 1 began, else the phase whose packages delivered it, `P<n>`. |
+
+The report keeps two counts, by phase and environment. The **backlog** count
+is the items with origin `backlog`, by their batch phase; it falls only when
+the owner accepts one. The **new** count is the items with a phase origin, by
+that phase; none may be overdue at its phase's exit. An item is **overdue**
+when its batch run is before the current phase. The owner sets a numeric
+target for the backlog count at each phase entry, as a row of this table, and
+the exit count is recorded when the phase ends. The backlog count must fall by
+at least the target; two missed targets in a row re-plan the live track. The
+current phase is the last row; the report reads the count still owed against
+its target.
+
+| Phase | Entry backlog | Target | Exit backlog |
+| --- | --- | --- | --- |
+| 1 | 371 | not set | not recorded |
+
 ## Setup fresh-install row
 
 [B555](../specs/milestones/delivered.md#x93--the-owner-run-of-2026-10-14)'s owner gate is one row per host, a

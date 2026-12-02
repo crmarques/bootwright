@@ -244,6 +244,15 @@ func TestTheCoverageFloorUnitsPass(t *testing.T) {
 	}
 }
 
+// The acceptance report's own unit tests run with the offline gates, since
+// only Go tests run there.
+func TestTheAcceptanceReportUnitsPass(t *testing.T) {
+	command := exec.Command("python3", "-I", "-B", filepath.Join("..", "..", "scripts", "tools", "acceptance_report_test.py"))
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("acceptance_report_test.py failed: %v\n%s", err, output)
+	}
+}
+
 // A go:embed directory pattern descends into every subdirectory, one holding
 // another package included, and stops only at a module boundary
 // (https://github.com/golang/go/blob/go1.26.8/src/cmd/go/internal/load/pkg.go#L2247-L2251),

@@ -23,6 +23,8 @@ const (
 	milestoneSlicesHeader      = "| Slice | Kind | Items in order | Owner decisions | Requires |"
 	milestoneActiveHeader      = "| Slice | Milestone | Authorized by | State |"
 	milestoneItemsMarker       = "**Items:**"
+	milestoneLivePrefix        = "**Live acceptance:**"
+	milestoneAwaiting          = "awaiting operator acceptance"
 	milestoneProgramLimit      = 2
 )
 
@@ -42,6 +44,7 @@ var (
 	milestoneNamedMilestone = regexp.MustCompile(`\bM[0-9]+\b`)
 	milestoneItemDeliveries = []string{"not started", "in progress", "awaiting operator acceptance", "blocked", "completed"}
 	milestoneDeliveries     = []string{"not started", "in progress", "done"}
+	milestoneLiveAcceptance = regexp.MustCompile(`^\*\*Live acceptance:\*\* environment (libvirt-lab|kubevirt-lab|vsphere-lab|provided-host|real-bare-metal|real-ceph-hardware|any-lab|controller-host|no-live-run); batch (P[1-9]|WP3\.4|WP6\.11|WP8\.68); origin (backlog|P[1-9])\.$`)
 	milestoneKinds          = []string{"product", "safety", "defect", "enabling"}
 )
 
@@ -208,6 +211,9 @@ func (c *milestoneCheck) items(path, heading, header string) []milestoneItem {
 	}
 	listed := map[string]bool{}
 	for _, item := range items {
+		if header == milestoneItemsHeader && len(sections[item.id]) == 1 {
+			c.liveAcceptance(path, lines, item, sections[item.id][0])
+		}
 		listed[item.id] = true
 		c.rows[item.id] = append(c.rows[item.id], item)
 		if count := len(sections[item.id]); count != 1 {
@@ -220,6 +226,28 @@ func (c *milestoneCheck) items(path, heading, header string) []milestoneItem {
 		}
 	}
 	return items
+}
+
+func (c *milestoneCheck) liveAcceptance(path string, lines []string, item milestoneItem, heading int) {
+	var marked []int
+	for index := heading; index < len(lines) && !strings.HasPrefix(lines[index], "#"); index++ {
+		if strings.HasPrefix(lines[index], milestoneLivePrefix) {
+			marked = append(marked, index)
+		}
+	}
+	if item.delivery != milestoneAwaiting {
+		for _, index := range marked {
+			c.report(path, index+1, "%s carries a Live acceptance line but is not awaiting operator acceptance", item.id)
+		}
+		return
+	}
+	if len(marked) != 1 {
+		c.report(path, item.line, "%s awaits operator acceptance with %d Live acceptance lines, want 1 (docs/acceptance.md, Acceptance track)", item.id, len(marked))
+		return
+	}
+	if !milestoneLiveAcceptance.MatchString(lines[marked[0]]) {
+		c.report(path, marked[0]+1, "%s Live acceptance line %q is not the form docs/acceptance.md states", item.id, lines[marked[0]])
+	}
 }
 
 func (c *milestoneCheck) status() map[string]milestoneStatusEntry {
@@ -577,6 +605,8 @@ func TestDocsMilestoneCheckReadsOnlyTrackedPages(t *testing.T) {
 	}
 }
 
+const milestoneFixtureLive = "**Live acceptance:** environment libvirt-lab; batch P1; origin backlog."
+
 func milestoneFixtureRow(id, delivery string) string {
 	return fmt.Sprintf("| [%s](#%s) | new | defect | Architecture | An outcome | none | Candidate | %s |", id, strings.ToLower(id), delivery)
 }
@@ -630,7 +660,8 @@ func milestoneFixture() map[string]string {
 		"specs/milestones/m1.md": milestoneFixturePage(1, " [X1](delivered.md#x1--first) delivered toward it.", milestoneFixtureSlice("X2", "enabling", "B1, B2"),
 			[]string{row("B1", "in progress, X2"), row("B2", "not started, X2")}, "B1", "B2"),
 		"specs/milestones/m2.md": milestoneFixturePage(2, "", "", []string{row("B3", "blocked")}, "B3"),
-		"specs/milestones/m3.md": milestoneFixturePage(3, "", "", []string{row("B4", "awaiting operator acceptance")}, "B4"),
+		"specs/milestones/m3.md": strings.Replace(milestoneFixturePage(3, "", "", []string{row("B4", "awaiting operator acceptance")}, "B4"),
+			"Detail of B4.\n", "Detail of B4.\n\n"+milestoneFixtureLive+"\n", 1),
 		"specs/milestones/m4.md": milestoneFixturePage(4, " [X3](delivered.md#x3--third) delivered toward it.", "", []string{}),
 		"specs/milestones/m5.md": milestoneFixturePage(5, " It follows [M4](m4.md).", "", []string{row("B5", "not started")}, "B5"),
 		"specs/milestones/m6.md": milestoneFixturePage(6, "", "", nil),
@@ -704,6 +735,21 @@ func TestDocsMilestoneCheckFindsEachDisagreement(t *testing.T) {
 		want  string
 	}{
 		{"the fixture agrees", nil, ""},
+		{"an awaiting item without its Live acceptance line",
+			[]milestoneEdit{milestoneReplace(m3, milestoneFixtureLive, "")},
+			m3 + ":13: B4 awaits operator acceptance with 0 Live acceptance lines, want 1"},
+		{"an awaiting item with two Live acceptance lines",
+			[]milestoneEdit{milestoneReplace(m3, milestoneFixtureLive, milestoneFixtureLive+"\n\n"+milestoneFixtureLive)},
+			"B4 awaits operator acceptance with 2 Live acceptance lines, want 1"},
+		{"an environment the track does not name",
+			[]milestoneEdit{milestoneReplace(m3, "environment libvirt-lab", "environment the-lab")},
+			`B4 Live acceptance line "**Live acceptance:** environment the-lab; batch P1; origin backlog." is not the form`},
+		{"a batch the plan does not run",
+			[]milestoneEdit{milestoneReplace(m3, "batch P1", "batch P10")},
+			"B4 Live acceptance line"},
+		{"a Live acceptance line on an item that is not awaiting",
+			[]milestoneEdit{milestoneReplace(m1, "Detail of B2.", "Detail of B2.\n\n"+milestoneFixtureLive)},
+			"B2 carries a Live acceptance line but is not awaiting operator acceptance"},
 		{"a blocked item starts its milestone",
 			[]milestoneEdit{milestoneReplace(milestoneStatusPath, status(2, "in progress"), status(2, "not started"))},
 			`M2 Status Delivery is "not started" but its page reads "in progress"`},

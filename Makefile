@@ -1,4 +1,4 @@
-.PHONY: build release wheels vulngate licenses licenses-check tool-table tool-table-outdated tool-records-refresh tool-records-verify container-build test vet fmt-check modules-check tidy-check completion-test vulncheck ansible-check docs-check execution-contracts-check focus quick race check-offline check check-go staticcheck cover cover-floors
+.PHONY: build release wheels vulngate licenses licenses-check tool-table tool-table-outdated tool-records-refresh tool-records-verify container-build test vet fmt-check modules-check tidy-check completion-test vulncheck ansible-check docs-check acceptance-report execution-contracts-check focus quick race check-offline check check-go staticcheck cover cover-floors
 
 GO := ./scripts/go
 VULNDB ?= https://vuln.go.dev
@@ -249,6 +249,11 @@ ansible-check:
 DOCS_CHECKS := test/docs/testdata/docs-checks.txt
 docs-check: wheels
 	$(GO) test -count=1 -run '^($(shell awk '{print $$2}' $(DOCS_CHECKS) | paste -sd'|' -))$$' $(shell awk '{print "./" $$1}' $(DOCS_CHECKS) | sort -u)
+
+# The live acceptance owed, by phase batch and environment: the backlog and the
+# new items. It reads the milestone pages and docs/acceptance.md.
+acceptance-report:
+	python3 -I scripts/tools/acceptance_report.py
 
 # The probe tier: the narrowest checks of each file this branch changed, which
 # stop at the first failure. It is no gate; make check is.
