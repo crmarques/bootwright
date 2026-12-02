@@ -362,6 +362,35 @@ def test_removal_keeps_a_left_data_volume_another_controller_holds():
     assert not [p for m, p in api.requests if m == "DELETE"]
 
 
+def test_removal_deletes_a_left_data_volume_without_owner_references_only_by_its_recorded_uid():
+    api = FakeAPI()
+    ignored_changed, applied = arm.apply(host(api), request(), context())
+    root = "/apis/cdi.kubevirt.io/v1beta1/namespaces/guests/datavolumes/" + VM + "-root"
+    root_uid = api.objects[root]["metadata"]["uid"]
+    del api.objects[VM_PATH]
+    api.objects[root]["metadata"]["ownerReferences"] = []
+    unrecorded = [r for r in applied["receipts"] if r["kind"] != "DataVolume"]
+    with pytest.raises(kapi.Refused, match="is not this context's, so nothing was deleted"):
+        arm.destroy(host(api), request(), context(unrecorded))
+    assert not [p for m, p in api.requests if m == "DELETE"] and root in api.objects
+    assert {"kind": "DataVolume", "name": VM + "-root", "uid": root_uid} in [
+        {k: r[k] for k in ("kind", "name", "uid")} for r in applied["receipts"]]
+    changed, evidence = arm.destroy(host(api), request(), context(applied["receipts"]))
+    assert changed and root not in api.objects
+    assert [p for m, p in api.requests if m == "DELETE"] == [root]
+
+
+def test_removal_refuses_a_running_instance_its_absent_machine_left_and_deletes_nothing():
+    api = FakeAPI()
+    ignored_changed, applied = arm.apply(host(api), request(), context())
+    root = "/apis/cdi.kubevirt.io/v1beta1/namespaces/guests/datavolumes/" + VM + "-root"
+    del api.objects[VM_PATH]
+    api.put("/apis/kubevirt.io/v1/namespaces/guests/virtualmachineinstances/" + VM, {"status": {"phase": "Running"}})
+    with pytest.raises(kapi.Refused, match="VirtualMachineInstance guests/" + VM + " is running without its VirtualMachine"):
+        arm.destroy(host(api), request(), context(applied["receipts"]))
+    assert root in api.objects and not [p for m, p in api.requests if m == "DELETE"]
+
+
 def test_removal_reads_every_claim_page_and_counts_a_truncated_listing_unanswered():
     api = FakeAPI()
     ignored_changed, applied = arm.apply(host(api), request(), context())

@@ -806,22 +806,27 @@ def destroy(host, request, context):
         keep(receipts, "VirtualMachine", vm, live, "mark-recovered")
         changed = delete(host, host.vm(vm), uid(live)) or changed
     scoped = dict(context, pinned=dict(context["pinned"], receipts=receipts))
+    if state == "absent" and running(instance_phase(host, vm)):
+        raise Refused("VirtualMachineInstance %s/%s is running without its VirtualMachine; stop it before its removal" % (request["namespace"], vm))
     if state == "absent":
-        changed = delete_orphans(host, request, scoped, receipts) or changed
+        changed = delete_orphans(host, request, scoped, receipts, context["pinned"]["receipts"]) or changed
     evidence = host.wait(lambda: settled(read_machine(host, request, scoped, receipts), request),
                          lambda observed: observed["absent"], max(1, host.remaining() - 30))
     return changed, evidence
 
 
-def delete_orphans(host, request, context, receipts):
+def delete_orphans(host, request, context, receipts, recorded):
     """Delete each owned DataVolume its VirtualMachine left behind, which garbage collection no longer removes: one this
-    context owns whose every controller is a VirtualMachine of the receipts, now absent; True when one was deleted."""
+    context owns with no controller other than a VirtualMachine of the receipts, now absent, and with no controller at all
+    only one whose UID a receipt pinned before this removal proves; True when one was deleted."""
     machines = {r["uid"] for r in receipts if r["kind"] == "VirtualMachine" and r["uid"]}
     changed = False
     for volume in (request["rootVolume"], request["mediaVolume"]):
         held = host.client.get(host.dv(volume))
         controllers = [ref.get("uid") for ref in ((held or {}).get("metadata") or {}).get("ownerReferences") or [] if ref.get("controller")]
-        if ownership("DataVolume", held, receipts, context) == "own" and all(owner in machines for owner in controllers):
+        if ownership("DataVolume", held, receipts, context) != "own" or not all(owner in machines for owner in controllers):
+            continue
+        if controllers or any(r["kind"] == "DataVolume" and r["name"] == volume and r["uid"] and r["uid"] == uid(held) for r in recorded):
             changed = delete(host, host.dv(volume), uid(held)) or changed
     return changed
 

@@ -564,14 +564,16 @@ class UsageWorker:
         self.markers = base.Markers({"owner.json": ceph_native.marker_identity(value)})
         self.entities = list(ALLOWED)
         self.pools = [{"name": ".mgr", "id": 1, "stats": {"objects": 4, "stored": 9000}}, {"name": "rbd", "id": 2, "stats": {"objects": 0, "stored": 0}}]
-        self.reads, self.unread = [], False
+        self.reads, self.unread, self.failing, self.available = [], False, set(), True
 
     def ceph(self, *args, **unused):
         self.reads.append(args)
-        if self.unread:
+        if self.unread or args in self.failing:
             raise ceph_native.NativeFailure("native-timeout", "ceph df", b"timed out")
         if args == ("auth", "ls"):
             return {"auth_dump": [{"entity": name, "key": "AQ-secret"} for name in self.entities]}
+        if args == ("mgr", "stat"):
+            return {"epoch": 9, "available": self.available, "active_name": "node-1.abcdef", "num_standby": 1}
         assert args == ("df",)
         return {"stats": {}, "pools": self.pools}
 
@@ -604,6 +606,25 @@ def test_a_client_created_between_attempts_refuses_while_a_monitor_answers(usage
     with pytest.raises(ceph_native.Refusal, match="^kept-foreign-client$"):
         check(usage)
     assert usage.reads[4:] == [("auth", "ls")]
+
+
+def test_a_failed_usage_read_after_the_pass_refuses_unread_while_a_manager_is_available(usage):  # pylint: disable=redefined-outer-name
+    assert check(usage) == {"unused": True}
+    usage.failing.add(("df",))
+    with pytest.raises(ceph_native.Refusal, match="^kept-unread$"):
+        check(usage)
+    assert usage.reads[2:] == [("auth", "ls"), ("df",), ("mgr", "stat")]
+    usage.failing.add(("mgr", "stat"))
+    with pytest.raises(ceph_native.Refusal, match="^kept-unread$"):
+        check(usage)
+    usage.failing.discard(("mgr", "stat"))
+    usage.available = False
+    assert check(usage) == {"unused": True}
+    usage.failing = set()
+    usage.markers.records.pop(kept.UNUSED)
+    usage.failing.add(("df",))
+    with pytest.raises(ceph_native.Refusal, match="^kept-unread$"):
+        check(usage)
 
 
 @pytest.mark.parametrize("stats", [{"objects": 1, "stored": 0}, {"objects": 0, "stored": 1}])

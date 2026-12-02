@@ -3399,9 +3399,10 @@ is consumed; the preview names, per host, what goes and what stays.
   host may hold only `mon.`, `client.admin`, bootstrap keys and daemon keys
   of mgr, osd, crash, ceph-exporter and a placed mds, and `ceph df` no data
   outside `.mgr`, a dependent's keys and pools included; else it refuses `kept-foreign-client`, `kept-user-data` or `kept-unread`,
-  naming the whole destroy; keys are read each attempt a monitor answers and
-  `ceph df` each attempt a manager answers, and `kept-unused.json` stands in
-  only for a read the stopped daemons cannot answer.
+  naming the whole destroy; both are read each attempt, and `kept-unused.json`
+  stands in only for a read the stopped daemons cannot answer: keys once no
+  monitor answers, usage once no monitor answers or `ceph mgr stat` reads no
+  manager available; any other failed read refuses `kept-unread`.
 - **Effect.** The cluster step's removal runs on every host: it stops and
   disables each manager of the FSID, reads them stopped in a second round,
   both repeated as the [manager retirement](#manager-retirement) repeats them,
