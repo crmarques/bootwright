@@ -1,6 +1,7 @@
 package reconciliation
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -334,10 +335,11 @@ func RequestDigest(definition BlockDefinition) (string, error) {
 // block dependencies. A block never depends on itself, and a requirement no
 // block in this plan realizes refuses before the plan exists.
 func ResolveRequirements(definitions []BlockDefinition) ([]BlockDefinition, error) {
-	return ResolveRequirementsBeside(definitions, nil)
+	resolved, _, err := ResolveRequirementsBeside(definitions, nil)
+	return resolved, err
 }
 
-func ResolveRequirementsBeside(definitions []BlockDefinition, external func(ObjectRef) bool) ([]BlockDefinition, error) {
+func ResolveRequirementsBeside(definitions []BlockDefinition, external func(ObjectRef) bool) ([]BlockDefinition, []ObjectRef, error) {
 	realized := map[ObjectRef][]string{}
 	for _, definition := range definitions {
 		reference := ObjectRef{Kind: definition.Kind, Object: definition.Object}
@@ -348,12 +350,16 @@ func ResolveRequirementsBeside(definitions []BlockDefinition, external func(Obje
 		}
 	}
 	resolved := make([]BlockDefinition, 0, len(definitions))
+	var outside []ObjectRef
 	for _, definition := range definitions {
 		dependencies := slices.Clone(definition.Dependencies)
 		for _, requirement := range definition.Requires {
 			target := ObjectRef{Kind: requirement.Kind, Object: requirement.Object, Family: requirement.Family}
 			blocks, found := realized[target]
-			if !found && external != nil && external(ObjectRef{Kind: target.Kind, Object: target.Object}) {
+			if reference := (ObjectRef{Kind: target.Kind, Object: target.Object}); !found && external != nil && external(reference) {
+				if !slices.Contains(outside, reference) {
+					outside = append(outside, reference)
+				}
 				continue
 			}
 			if !found {
@@ -364,7 +370,7 @@ func ResolveRequirementsBeside(definitions []BlockDefinition, external func(Obje
 				if requirement.Field != "" {
 					subject += " through " + requirement.Field
 				}
-				return nil, planError("lifecycle block " + definition.ID + " of " + definition.Kind + "/" + definition.Object + " requires " + subject + ", which no block in this plan realizes")
+				return nil, nil, planError("lifecycle block " + definition.ID + " of " + definition.Kind + "/" + definition.Object + " requires " + subject + ", which no block in this plan realizes")
 			}
 			for _, id := range blocks {
 				if id != definition.ID && !slices.Contains(dependencies, id) {
@@ -377,7 +383,10 @@ func ResolveRequirementsBeside(definitions []BlockDefinition, external func(Obje
 		definition.Requires, definition.Family = nil, ""
 		resolved = append(resolved, definition)
 	}
-	return resolved, nil
+	slices.SortFunc(outside, func(a, b ObjectRef) int {
+		return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.Object, b.Object))
+	})
+	return resolved, outside, nil
 }
 
 func checkPrerequisites(verb Verb, definitions []BlockDefinition) error {

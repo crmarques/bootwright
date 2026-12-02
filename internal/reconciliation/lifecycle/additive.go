@@ -22,6 +22,7 @@ type additiveAdmission struct {
 	merged          reconciliation.Plan
 	secrets         []string
 	controller      string
+	external        []string
 }
 
 const packagesPath = "spec.packages"
@@ -171,7 +172,7 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	if err != nil {
 		return nil, err
 	}
-	admission.controller = planned.controller
+	admission.controller, admission.external = planned.controller, planned.external
 	if err := d.refuseUnnamedSecrets(view, chain, admission, addedSecrets); err != nil {
 		return nil, err
 	}
@@ -334,7 +335,7 @@ func (d decider) additiveTransition(view View, operation operationstore.Operatio
 	if err := refuseStageBoundary(name, admission.plan, nil, selection); err != nil {
 		return operationPlan{}, err
 	}
-	binding := capabilityBinding{controller: admission.controller, secrets: admission.secrets}
+	binding := capabilityBinding{controller: admission.controller, secrets: admission.secrets, external: admission.external}
 	if admission.preparedBinding != nil {
 		binding = *admission.preparedBinding
 	}

@@ -232,6 +232,9 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		}
 		closing = append(closing, field{Label: "Restore", Value: fmt.Sprintf("the next apply restores the %d steps this takes back over the %d it keeps, whose frozen values change only once a destroy takes them back", len(scope.Removed), len(scope.Kept))})
 	}
+	if len(result.External) != 0 {
+		closing = append(closing, field{Label: "External", Value: strings.Join(displayLines(result.External), ", ") + ", run outside this context; no step waits for them"})
+	}
 	if len(result.Stops) != 0 {
 		label := "Stop first"
 		if selected {

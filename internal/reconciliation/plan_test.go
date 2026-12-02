@@ -637,15 +637,15 @@ func TestAnExternalTargetGivesNoEdgeAndAMissingOneRefuses(t *testing.T) {
 	managed := definition("dns-server-lab")
 	managed.Kind, managed.Object = "DNSServer", "lab"
 	external := func(target ObjectRef) bool { return target == ObjectRef{Kind: "DNSServer", Object: "site"} }
-	resolved, err := ResolveRequirementsBeside([]BlockDefinition{consumer, managed}, external)
+	resolved, outside, err := ResolveRequirementsBeside([]BlockDefinition{consumer, managed}, external)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	if !slices.Equal(resolved[0].Dependencies, []string{"dns-server-lab"}) || resolved[0].Requires != nil {
-		t.Fatalf("the consumer resolves to %+v", resolved[0])
+	if !slices.Equal(resolved[0].Dependencies, []string{"dns-server-lab"}) || resolved[0].Requires != nil || !slices.Equal(outside, []ObjectRef{{Kind: "DNSServer", Object: "site"}}) {
+		t.Fatalf("the consumer resolves to %+v beside %v", resolved[0], outside)
 	}
 	for _, besides := range []func(ObjectRef) bool{nil, func(ObjectRef) bool { return false }} {
-		_, err = ResolveRequirementsBeside([]BlockDefinition{consumer, managed}, besides)
+		_, _, err = ResolveRequirementsBeside([]BlockDefinition{consumer, managed}, besides)
 		issues := diagnostics.Of(err)
 		if len(issues) != 1 || issues[0].Code != "records.plan-invalid" || issues[0].Message !=
 			"lifecycle block ceph-consumer-a of CephConsumer/a requires DNSServer/site through spec.dataFoundation.objectGatewayRef, which no block in this plan realizes" {
@@ -653,8 +653,8 @@ func TestAnExternalTargetGivesNoEdgeAndAMissingOneRefuses(t *testing.T) {
 		}
 	}
 	consumer.Requires = []ObjectRef{{Kind: "DNSServer", Object: "lab", Field: "spec.dataFoundation.objectGatewayRef"}}
-	resolved, err = ResolveRequirementsBeside([]BlockDefinition{consumer, managed}, func(ObjectRef) bool { return true })
-	if err != nil || !slices.Equal(resolved[0].Dependencies, []string{"dns-server-lab"}) {
-		t.Fatalf("a realized target resolves to %v, %v", resolved, diagnostics.Of(err))
+	resolved, outside, err = ResolveRequirementsBeside([]BlockDefinition{consumer, managed}, func(ObjectRef) bool { return true })
+	if err != nil || !slices.Equal(resolved[0].Dependencies, []string{"dns-server-lab"}) || outside != nil {
+		t.Fatalf("a realized target resolves to %v beside %v, %v", resolved, outside, diagnostics.Of(err))
 	}
 }

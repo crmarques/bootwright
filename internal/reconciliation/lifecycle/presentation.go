@@ -37,6 +37,8 @@ func (s Service) presentation(ctx context.Context, decided operationPlan) (PlanR
 	result.Continuation = !decided.fresh
 	if !decided.fresh {
 		result.Warnings = append(result.Warnings, s.unremovableWarnings(decided.removed())...)
+	} else if decided.verb == reconciliation.Apply {
+		result.External = slices.Clone(decided.binding.external)
 	}
 	result.AddsTo, result.Restores, result.Scope, result.Widens = decided.predecessor, decided.restores, decided.scope(), decided.widening()
 	if decided.restores != "" {

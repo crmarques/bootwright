@@ -28,6 +28,7 @@ type capabilityBinding struct {
 	reservations []infrastructureservices.HostReservation
 	hostKeyed    []hostKeyedClaim
 	secrets      []string
+	external     []string
 	// controller is the Machine this Environment selects: on a first apply, the host it runs on.
 	controller string
 	// warnings are the capabilities' preview rows, shown and never stored.
@@ -270,7 +271,10 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 	if _, err := canonicalReservations(binding.reservations); err != nil {
 		return reconciliation.Plan{}, capabilityBinding{}, err
 	}
-	plan, err := s.freezeApplyGraph(definitions, scope, ExternalTargets(state.Effective()))
+	plan, outside, err := s.freezeApplyGraph(definitions, scope, ExternalTargets(state.Effective()))
+	for _, reference := range outside {
+		binding.external = append(binding.external, reference.Kind+"/"+reference.Object)
+	}
 	return plan, binding, err
 }
 
@@ -281,27 +285,29 @@ func ExternalTargets(catalog api.Catalog) func(reconciliation.ObjectRef) bool {
 	}
 }
 
-func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool) (reconciliation.Plan, error) {
+func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool) (reconciliation.Plan, []reconciliation.ObjectRef, error) {
 	definitions = dependOnProvidedUpdates(dependOnEnrollment(definitions))
 	definitions, err := s.dependOnStageTails(definitions)
 	if err != nil {
-		return reconciliation.Plan{}, err
+		return reconciliation.Plan{}, nil, err
 	}
 	definitions, err = s.dependOnProducedInputs(definitions)
 	if err != nil {
-		return reconciliation.Plan{}, err
+		return reconciliation.Plan{}, nil, err
 	}
-	if definitions, err = reconciliation.ResolveRequirementsBeside(definitions, external); err != nil {
-		return reconciliation.Plan{}, err
+	definitions, outside, err := reconciliation.ResolveRequirementsBeside(definitions, external)
+	if err != nil {
+		return reconciliation.Plan{}, nil, err
 	}
 	if definitions, err = s.dependOnController(definitions); err != nil {
-		return reconciliation.Plan{}, err
+		return reconciliation.Plan{}, nil, err
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
 	if err != nil {
-		return reconciliation.Plan{}, err
+		return reconciliation.Plan{}, nil, err
 	}
-	return s.freezeExecutionPlan(plan, scope)
+	plan, err = s.freezeExecutionPlan(plan, scope)
+	return plan, outside, err
 }
 
 func (s Service) planInput(view View, state *compilation.State, controller string, scope *reconciliation.PreparationScope) PlanInput {

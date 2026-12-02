@@ -1044,6 +1044,11 @@ recorded. Steps that are done or not selected are left out, and a fresh plan, a
 finalization, a continuation under the registering build and a continuation
 with no step left to run under this build carry no such field. A new apply or destroy plan adds a `Stop first` field naming the managed Machines checked on entry,
 as `Stop first  rhel-01, rhel-02`. A scoped apply labels it `Stop first (fleet)`.
+A fresh or additive apply whose blocks require an
+[external target](../state-reconciliation.md#unrealized-targets) closes with an
+`External` field naming each, as `External  DNSServer/site-dns, run outside this
+context; no step waits for them`; it is human output only, and no structured
+result, frozen plan or record carries it.
 The gate follows the prompt. A continuation is not gated again and carries none. An additive apply's plan
 opens with `adds to operation <id>; runs none of its blocks`, a restoring
 apply's with `restores what operation <id> took back; runs none of the steps

@@ -230,6 +230,7 @@ type PlanResult struct {
 	StopsAfterOnline   []string
 	Authorizations     []string
 	AuthorizationSteps []int
+	External           []string
 	Warnings           []diagnostics.Diagnostic
 	Receipt            Receipt
 }
