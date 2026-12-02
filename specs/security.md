@@ -345,6 +345,13 @@ managed host over SSH is not in that tree: a Ceph native worker ends its
 process group on `SIGHUP`, `SIGTERM` or `SIGINT`, and a concurrent bootstrap is
 fenced by its attempt marker.
 
+Not yet met: the supervisor's own termination bound is as long as the
+runner's drain and starts later, so a supervisor still ending
+session-isolated workers can be killed with its process group, and its sweep
+reads a thread group whose leader is a zombie as gone while other threads of
+it still run; both are found by review and not proved live; tracked as
+[B1757](milestones/m2.md#b1757).
+
 Not yet met: a worker on a managed host survives a lost SSH channel that
 delivers no signal until its aggregate limit (640 seconds for a Ceph native
 worker, longer for a package or bootstrap worker), while the attempt already

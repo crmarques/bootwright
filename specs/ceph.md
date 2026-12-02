@@ -930,7 +930,7 @@ leave) and the `ceph-packages/<fsid>` package journal are retained too; they
 hold no credential. The [registry broker](#registry-broker) owns guest pulls.
 
 Each bootstrap, enrollment, service and resource attempt observes first; the
-[interruption table](#cluster-execution-budget) states the cluster's
+[interruption table](#interruptions-and-their-exits) states the cluster's
 partial-completion evidence and safe retry, and
 [Resources, readiness and access](#resources-readiness-and-access) states each
 resource's, except two states that
@@ -938,7 +938,7 @@ refuse until their recovery is defined: a cluster that is not ready after a
 non-bootstrap host carries a daemon refuses `partial-cluster`
 ([B659](milestones/m2.md#b659)), and a nonempty or partial DB/WAL device
 refuses before submission ([B1084](milestones/m2.md#b1084)). The
-[interruption table](#cluster-execution-budget) states their exits. Complete
+[interruption table](#interruptions-and-their-exits) states their exits. Complete
 owned state is unchanged; other owned differences converge only through
 qualified transitions.
 Command success alone proves neither ownership nor readiness.
@@ -1127,39 +1127,6 @@ the ceiling refuses at planning, coded `ceph.budget-exceeded`, with the
 [refusal table](#refusal-table)'s row for more Ceph hosts than the cluster run
 deadline admits.
 
-Each readiness wait counts 900 s ([OSD creation wait](#osd-creation-wait)).
-A readiness timeout after the services call
-is recoverable: once cephadm has converged, the next apply observes a ready
-cluster, every host's stage is complete, and the apply passes.
-
-| An apply that stops | The next apply |
-| --- | --- |
-| before the bootstrap call | continues each host from its `unclaimed`, `claimed` or `prepared` stage |
-| inside bootstrap, tunnel configuration or tunnel mount | continues from the seed stages of the [verified transport](ceph-native-api.md#verified-native-orchestration-transport) |
-| inside enrollment, devices, host device identities, OSD preparation or the services calls, before any non-bootstrap host carries a daemon | continues from `enrolling`, every other host `prepared` |
-| after a non-bootstrap host is past `prepared`, with the cluster observed ready | passes, every host's stage complete |
-| after a non-bootstrap host is past `prepared`, with the cluster observed not ready | refuses `partial-cluster` |
-
-The next apply raises `partial-cluster` from the host stages it reads again
-and the cluster it observes again, never from a stored stop. On Bootwright-owned virtual hosts, `machine stop` and a
-destroy that retires the cluster with its hosts
-([removal](#removal-and-concurrency)), then a fresh apply, leave either
-refusal. On physical hosts the only retirement is the erase-backed
-[physical retirement](#devices-and-destructive-ownership), which needs each
-Machine's original erase policy to cover every selected
-data, DB and WAL disk. Context deletion with orphan acknowledgement
-([context deletion](contexts.md#permanent-deletion)) abandons the hosts, their
-daemons, the claimed disks and their data.
-
-Not yet met: a cluster that refuses `partial-cluster` has no forward exit, and an
-interrupted physical deployment whose Machines lack the original erase policy has
-no retirement exit short of orphan-acknowledged context deletion; tracked as
-[B659](milestones/m2.md#b659).
-
-Not yet met: a nonempty or partial DB/WAL device of [devices](#devices-and-destructive-ownership)
-refuses before submission and has no recovery; tracked as
-[B1084](milestones/m2.md#b1084).
-
 The budget changes no `partial-cluster` refusal. Observation, destruction,
 child blocks, host blocks and service units keep their deadlines; the ones that
 grow with the host count n take n + 3 calls to observe the cluster, n + 2 to
@@ -1189,6 +1156,54 @@ stay inside their bounds. At eleven hosts the
 frozen request and the ready cluster evidence stay well inside the 256 KiB
 request and 60 KiB evidence bounds, and the physical retirement policy admits
 the same host count as the cluster.
+
+#### Interruptions and their exits
+
+Each readiness wait counts 900 s ([OSD creation wait](#osd-creation-wait)).
+A readiness timeout after the services call
+is recoverable: once cephadm has converged, the next apply observes a ready
+cluster, every host's stage is complete, and the apply passes.
+
+| An apply that stops | The next apply |
+| --- | --- |
+| before the bootstrap call | continues each host from its `unclaimed`, `claimed` or `prepared` stage |
+| inside bootstrap, tunnel configuration or tunnel mount, leaving the exact one-monitor, one-manager seed | continues from the seed stages of the [verified transport](ceph-native-api.md#verified-native-orchestration-transport) |
+| inside bootstrap after its attempt record, leaving no seed or only part of it | refuses `partial-cluster` |
+| inside enrollment, devices, host device identities, OSD preparation or the services calls, before any non-bootstrap host carries a daemon | continues from `enrolling`, every other host `prepared` |
+| after a non-bootstrap host is past `prepared`, with the cluster observed ready | passes, every host's stage complete |
+| after a non-bootstrap host is past `prepared`, with the cluster observed not ready | refuses `partial-cluster` |
+
+The next apply raises `partial-cluster` from the host stages and bootstrap
+records it reads again and the cluster it observes again, never from a stored
+stop. Its observation proves nothing either, so the cluster step stays
+`unknown`, and its exits are these:
+
+- Wait: when cephadm was still converging the services, apply again once it
+  has finished; an apply that then observes the cluster ready passes.
+- The whole destroy, which retires the cluster with its hosts
+  ([removal](#removal-and-concurrency)), then a fresh apply. On
+  Bootwright-owned virtual hosts `machine stop` precedes it. On physical
+  hosts the only retirement is the erase-backed
+  [physical retirement](#devices-and-destructive-ownership), which needs each
+  Machine's original erase policy to cover every selected data, DB and WAL
+  disk.
+- Context deletion with orphan acknowledgement
+  ([context deletion](contexts.md#permanent-deletion)), which abandons the
+  hosts, their daemons, the claimed disks and their data.
+
+A staged destroy that keeps the hosts ([a never-used cluster on kept
+hosts](#a-never-used-cluster-on-kept-hosts)) admits only a `failed` or
+`pending` cluster step, so it refuses this `unknown` one.
+
+Not yet met: a cluster that refuses `partial-cluster` has no forward exit and
+no exit that keeps its hosts, and an interrupted physical deployment whose
+Machines lack the original erase policy has no retirement exit short of
+orphan-acknowledged context deletion; tracked as
+[B659](milestones/m2.md#b659).
+
+Not yet met: a nonempty or partial DB/WAL device of [devices](#devices-and-destructive-ownership)
+refuses before submission and has no recovery; tracked as
+[B1084](milestones/m2.md#b1084).
 
 ### OSD creation wait
 
@@ -3322,7 +3337,9 @@ from its holder's records, and `lifecycle.OnlineKeptHosts` with every host
 Machine of its clusters, provided and physical ones included, or a host step
 with its own. Such a step is admitted only `failed` or `pending`: one done
 refuses `destroy.stage-keeps-host` naming what it handed out and B491, one
-`unknown` or `running` naming `bootwright apply`, which resolves it; one any
+`unknown` or `running` naming `bootwright apply`, which resolves it unless its
+observation keeps it `unknown`, as a cluster that refuses
+[`partial-cluster`](#interruptions-and-their-exits) does; one any
 earlier record of the lineage completed, done in an earlier member or with an
 attempt or resolution that observed its effect completed, refuses as done.
 Data-loss

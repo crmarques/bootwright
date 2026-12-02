@@ -153,7 +153,7 @@ enrolled and labelled, runs `orch accept-license --image` for the selected
 image at the end of the enroll step when the image carries the IBM license
 contract and the provider's MON acceptance entry is absent, then requires that
 entry. Enrollment interruption and the `partial-cluster` refusal follow the
-[interruption table](ceph.md#cluster-execution-budget).
+[interruption table](ceph.md#interruptions-and-their-exits).
 Candidate daemon inventory follows the [host directory ownership](#host-directory-ownership)
 proofs.
 

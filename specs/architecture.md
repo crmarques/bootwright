@@ -1092,7 +1092,13 @@ plus each tool source's
 starts. A lifecycle run's is the one its request states, which its capability
 derives from the wait budgets that request froze plus a margin for the rest of
 the run, honored unclamped; a request that states none keeps 2
-hours, and the
+hours. Some capabilities instead pass a fixed Go value that no frozen request
+carries, so a build that changes it changes the deadline of a block it
+continues: `machineDeadline` of the KubeVirt and vSphere Machines,
+`lendDeadline` of KubeVirt, `imageDeadline` of the Ceph image,
+`firewallDeadline` of the host firewall, `withdrawDeadline` of the erase
+relaxation, and the `time.Hour` the package tree passes in
+`internal/managedos/installation/tree.go`. The
 [bounds table](contexts.md#storage-locking-and-publication) names each
 constant. A descendant still holding the channel after the adapter exits is
 drained for 5 seconds, or 60 once a controller run is prepared or cancelled,

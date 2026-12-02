@@ -3126,7 +3126,9 @@ installation's; Ceph's and the pin's remote package fetches resolve the
 lent URL and certificate through `artifactserver.LendTree`.
 An installation uses the request version `requestVersion` in
 `internal/managedos/installation/catalog.go`. A profile selecting no hosted
-tree contributes no publication block.
+tree contributes no publication block. Its run takes a
+[fixed deadline](architecture.md#decoding-refusals-and-outputs) that the request does not
+freeze.
 
 The request freezes only context and profile identity, artifact-server
 placement, publication path and URL, serving certificate reference, the

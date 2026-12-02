@@ -12,10 +12,9 @@ diagnostic's `code`; this catalog registers it, and the
 [diagnostic registry](output.md#diagnostic-taxonomy-and-order) does not list it
 again. [`bootwright explain`](commands.md#command-and-flag-catalog) prints
 the catalog, or one row with `--code`. A firing's message is composed where it is raised; its remedy defaults
-to the row's when the raising code has none. Its certainty decides the
-attempt's outcome, when it fires inside an apply or destroy attempt:
-`unproved` leaves it `unknown`, every other certainty `failed`. A stop's remedy
-follows the [remediation rule](output.md#json-output). Codes not yet moved onto a declared stop remain in the registry, and
+to the row's when the raising code has none. The
+[stop vocabulary](#stop-vocabulary) says what an attempt records when a stop
+fires inside it. A stop's remedy follows the [remediation rule](output.md#json-output). Codes not yet moved onto a declared stop remain in the registry, and
 `TestEveryLifecycleDiagnosticIsBuiltFromADeclaredStop` counts them in a ledger
 that only shrinks.
 
@@ -49,6 +48,22 @@ declared stops.
 attribute, such as a role task that failed without naming a declared reason.
 A row's Recovery names the first step its Remedy asks. Every value of a catalog
 column is defined here.
+
+When a stop fires inside an apply or
+destroy attempt, the attempt records the outcome its capability returns, as
+[attempt outcomes](../state-reconciliation.md#attempt-outcomes) defines: a
+failure whose stops include one of certainty `unproved` records `unknown`, any
+other failure `failed`, and an attempt the invocation's cancellation
+interrupted `canceled`, whatever its stops say. The engine's own effects inside
+an attempt (moving produced material into custody before a removal, the
+readiness and power-off of a removal's stop group) record `failed` whatever
+the certainty of their stop.
+
+Not yet met: a stop's certainty agrees with the outcome its attempt records;
+`baremetal.postcondition-unproved`, `libvirt.postcondition-unproved` and the
+`*.evidence-mismatch` stops are `possible` while their attempt records
+`unknown`, and an `unproved` stop of the engine's own effects records `failed`;
+tracked as [B1797](../milestones/m1.md#b1797).
 
 An adapter-run stop a declared reason raises is selected by that reason, and an
 optional detail, a closed token, only fills its message; neither is the stop's

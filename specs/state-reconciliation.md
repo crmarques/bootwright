@@ -2011,9 +2011,12 @@ every block that did not complete, in frozen plan order, because blocks run
 together and which of them failed first is a race rather than a fact about the
 environment. An attempt that ends `unknown` admits nothing further, first
 attempts and retries alike, and waits for what is in flight; the invocation
-never observes it, because its own attempt left it unproved. Cancellation is
-the same: it admits nothing further and waits for what is in flight, and it is
-never a pause. See [keep-going removal](#keep-going-removal) for the opt-in
+never observes it, because its own attempt left it unproved. Cancellation also
+admits nothing further, but unlike a failure it does not let running blocks
+finish: it stops every running adapter, and each attempt it interrupts records
+`canceled`, which leaves its effect `unknown` for the next verb's observation
+([attempt outcomes](#attempt-outcomes)). The first interrupt cancels; there is
+no draining stage. Cancellation is never a pause. See [keep-going removal](#keep-going-removal) for the opt-in
 destroy policy.
 
 ### Removal ownership
