@@ -185,10 +185,17 @@ func TestApplyInvocationRoomTellsTheLedgerLimitBeforeAdmissionDoes(t *testing.T)
 	plan := testPlan(t, "alpha")
 	operation := testOperation(t, plan)
 	request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}
-	if room, err := store.ApplyInvocationRoom(ctx); err != nil || !room {
+	if room, err := store.ApplyInvocationRoom(ctx, ""); err != nil || !room {
 		t.Fatalf("room over no ledger = %t (%v)", room, err)
 	}
-	if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true); err != nil {
+	first, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FinishApplyInvocation(ctx, first, InvocationFailed); err != nil {
 		t.Fatal(err)
 	}
 	receipts, _ := store.ApplyInvocations(ctx)
@@ -209,17 +216,30 @@ func TestApplyInvocationRoomTellsTheLedgerLimitBeforeAdmissionDoes(t *testing.T)
 		area.files[ApplyInvocationRecordPath] = data
 	}
 	padded(MaxApplyInvocations-1, nil)
-	if room, err := store.ApplyInvocationRoom(ctx); err != nil || !room {
+	if room, err := store.ApplyInvocationRoom(ctx, ""); err != nil || !room {
 		t.Fatalf("room at one receipt below the limit = %t (%v)", room, err)
 	}
 	padded(MaxApplyInvocations, nil)
-	room, err := store.ApplyInvocationRoom(ctx)
+	room, err := store.ApplyInvocationRoom(ctx, "")
 	if err != nil || room {
 		t.Fatalf("room at the receipt limit = %t (%v)", room, err)
 	}
 	_, refused := store.AdmitApplyInvocation(ctx, request, operation, plan, true)
 	if !AtTheLedger(refused) || AtTheBound(refused) || invocationCode(refused) != "operations.retention-full" {
 		t.Fatalf("admission at the receipt limit = %v", refused)
+	}
+	if room, err := store.ApplyInvocationRoom(ctx, operation.ID); err != nil || !room {
+		t.Fatalf("room for a continuation at the receipt limit = %t (%v)", room, err)
+	}
+	if admitted, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); err != nil || admitted != MaxApplyInvocations+1 {
+		t.Fatalf("a continuation at the receipt limit = %d (%v)", admitted, err)
+	}
+	padded(MaxInvocationReceipts, nil)
+	if room, err := store.ApplyInvocationRoom(ctx, operation.ID); err != nil || room {
+		t.Fatalf("room for a continuation at the hard ceiling = %t (%v)", room, err)
+	}
+	if _, refused := store.AdmitApplyInvocation(ctx, request, operation, plan, false); !AtTheLedger(refused) {
+		t.Fatalf("a continuation at the hard ceiling = %v", refused)
 	}
 	names := func(count int) []string {
 		machines := make([]string, count)
@@ -237,7 +257,7 @@ func TestApplyInvocationRoomTellsTheLedgerLimitBeforeAdmissionDoes(t *testing.T)
 		}
 		count += (MaxInvocationHistoryBytes - 100 - size) / 10
 	}
-	if room, err := store.ApplyInvocationRoom(ctx); err != nil || room {
+	if room, err := store.ApplyInvocationRoom(ctx, ""); err != nil || room {
 		t.Fatalf("room beside a ledger of %d bytes = %t (%v)", len(area.files[ApplyInvocationRecordPath]), room, err)
 	}
 	_, refused = store.AdmitApplyInvocation(ctx, request, operation, plan, true)

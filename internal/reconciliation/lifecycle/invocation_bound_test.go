@@ -19,11 +19,16 @@ const (
 )
 
 // fillLedger replaces the apply invocation ledger with one that holds the most
-// receipts it keeps and returns the ledger it replaced.
+// receipts it keeps for new work and returns the ledger it replaced.
 func fillLedger(t *testing.T, h *harness) []byte {
 	t.Helper()
+	return fillLedgerTo(t, h, operationstore.MaxApplyInvocations)
+}
+
+func fillLedgerTo(t *testing.T, h *harness, count int) []byte {
+	t.Helper()
 	retained := h.workspace.area.files[operationstore.ApplyInvocationRecordPath]
-	records := make([]operationstore.ApplyInvocation, operationstore.MaxApplyInvocations)
+	records := make([]operationstore.ApplyInvocation, count)
 	for index := range records {
 		records[index] = operationstore.ApplyInvocation{
 			Sequence: index + 1, Revision: "rev-example", EntryPoint: "apply", Outcome: operationstore.InvocationSucceeded,
@@ -42,10 +47,10 @@ func fillLedger(t *testing.T, h *harness) []byte {
 }
 
 // Status offers no apply the ledger limit would refuse: where the apply it
-// offered is fresh or restoring, it offers the removal and the deletion that
-// frees the ledger instead, and where the ledger has room the offer is
-// unchanged. A continuation is not counted against the limit, so the offer of
-// one is not on this list.
+// offered is fresh, it offers the removal and the deletion that frees the
+// ledger instead, and where the ledger has room the offer is unchanged. The
+// apply that restores a log fault settles and takes no receipt, so the limit
+// leaves its offer as it is.
 func TestStatusOffersNoApplyTheInvocationLedgerLimitRefuses(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -71,7 +76,7 @@ func TestStatusOffersNoApplyTheInvocationLedgerLimitRefuses(t *testing.T) {
 				return h
 			},
 			room: []string{"bootwright apply --context lab"},
-			full: []string{destroy, "bootwright context delete --name lab --purge --allow-orphans"},
+			full: []string{"bootwright apply --context lab"},
 		},
 		{
 			name: "a trimmed context",
@@ -96,10 +101,11 @@ func TestStatusOffersNoApplyTheInvocationLedgerLimitRefuses(t *testing.T) {
 			if err != nil || !slices.Equal(status.NextSteps, row.full) {
 				t.Fatalf("status at the ledger limit = %q (%v), want %q", status.NextSteps, err, row.full)
 			}
-			if command := row.full[len(row.full)-1]; !strings.HasPrefix(command, "bootwright context delete") {
+			if command := row.full[len(row.full)-1]; strings.HasPrefix(command, "bootwright context delete") {
+				requireGuardAdmitsAs(t, h, command)
+			} else if !slices.Equal(row.full, row.room) {
 				t.Fatalf("the last step at the ledger limit is %q, want the deletion", command)
 			}
-			requireGuardAdmitsAs(t, h, row.full[len(row.full)-1])
 			if len(retained) != 0 {
 				h.workspace.area.files[operationstore.ApplyInvocationRecordPath] = retained
 			} else {
@@ -107,6 +113,31 @@ func TestStatusOffersNoApplyTheInvocationLedgerLimitRefuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A failed apply's continuation passes the limit of new work up to the hard
+// ceiling, so status still offers it at the limit and offers the removal and
+// the deletion only at the ceiling.
+func TestStatusOffersAContinuationUntilTheLedgerCeiling(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newPlannedHarness(t, chainedDefinitions())
+	failedApply(t, h)
+	status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+	if err != nil || !slices.Contains(status.NextSteps, "bootwright apply --context lab") {
+		t.Fatalf("status after a failed apply = %q (%v)", status.NextSteps, err)
+	}
+	room := status.NextSteps
+	fillLedger(t, h)
+	if status, err = h.service.Status(ctx, StatusRequest{ContextName: testContextName}); err != nil || !slices.Equal(status.NextSteps, room) {
+		t.Fatalf("status at the ledger limit = %q (%v), want %q", status.NextSteps, err, room)
+	}
+	fillLedgerTo(t, h, operationstore.MaxInvocationReceipts)
+	full := []string{"bootwright destroy --context lab", "bootwright context delete --name lab --purge --allow-orphans"}
+	if status, err = h.service.Status(ctx, StatusRequest{ContextName: testContextName}); err != nil || !slices.Equal(status.NextSteps, full) {
+		t.Fatalf("status at the ledger ceiling = %q (%v), want %q", status.NextSteps, err, full)
+	}
+	requireGuardAdmitsAs(t, h, full[1])
 }
 
 // requireGuardAdmitsAs holds a deletion command to the one the context guard

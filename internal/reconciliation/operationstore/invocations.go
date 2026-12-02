@@ -153,16 +153,17 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 	}
 	sequence := receipt.Sequence
 	if sequence == 0 {
-		if limit := ledgerLimit(fresh); len(history.Receipts) >= limit {
-			return 0, invocationLimit("the context has retained the maximum number of apply invocations")
+		if err := checkLedger(history, fresh); err != nil {
+			return 0, err
 		}
 		started, err := s.now()
 		if err != nil {
 			return 0, err
 		}
-		sequence = len(history.Receipts) + 1
-		receipt.Sequence, receipt.Started, receipt.Recorded = sequence, started, started
-		history.Receipts = append(history.Receipts, receipt)
+		if err := nextReceipt(&history, receipt, started, fresh); err != nil {
+			return 0, err
+		}
+		sequence = len(history.Receipts)
 	}
 	if sequence > len(history.Receipts) || sequence < 1 {
 		return 0, recordError("apply invocation history lost the active receipt")
@@ -177,9 +178,9 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 	if err := validateInvocation(*active, sequence); err != nil {
 		return 0, err
 	}
-	data, err := encode(history, MaxInvocationHistoryBytes)
+	data, err := encodeLedger(history)
 	if err != nil {
-		return 0, invocationLimit("the context has retained the maximum bytes for apply invocation history")
+		return 0, err
 	}
 	entries := 0
 	if expected == nil {
@@ -230,19 +231,48 @@ func ledgerLimit(fresh bool) int {
 	return MaxInvocationReceipts
 }
 
-func (s *Store) ApplyInvocationRoom(ctx context.Context) (bool, error) {
+func checkLedger(history invocationHistory, fresh bool) error {
+	if len(history.Receipts) >= ledgerLimit(fresh) {
+		return invocationLimit("the context has retained the maximum number of apply invocations")
+	}
+	return nil
+}
+
+func nextReceipt(history *invocationHistory, receipt ApplyInvocation, started string, fresh bool) error {
+	if err := checkLedger(*history, fresh); err != nil {
+		return err
+	}
+	receipt.Sequence, receipt.Started, receipt.Recorded = len(history.Receipts)+1, started, started
+	history.Receipts = append(history.Receipts, receipt)
+	return nil
+}
+
+func encodeLedger(history invocationHistory) ([]byte, error) {
+	data, err := encode(history, MaxInvocationHistoryBytes)
+	if err != nil {
+		return nil, invocationLimit("the context has retained the maximum bytes for apply invocation history")
+	}
+	return data, nil
+}
+
+func (s *Store) ApplyInvocationRoom(ctx context.Context, continued string) (bool, error) {
 	history, _, err := s.readInvocations(ctx)
 	if err != nil || len(history.Receipts) == 0 {
-		return true, err
+		return err == nil, err
 	}
-	if len(history.Receipts) == MaxApplyInvocations {
+	fresh := continued == ""
+	probe := ApplyInvocation{EntryPoint: "apply", Revision: history.Receipts[len(history.Receipts)-1].Revision}
+	if !fresh {
+		probe.Continued = []string{continued}
+	}
+	err = nextReceipt(&history, probe, history.Receipts[0].Started, fresh)
+	if err == nil {
+		_, err = encodeLedger(history)
+	}
+	if AtTheLedger(err) {
 		return false, nil
 	}
-	next := ApplyInvocation{Sequence: len(history.Receipts) + 1, EntryPoint: "apply", Revision: history.Receipts[len(history.Receipts)-1].Revision,
-		Started: history.Receipts[0].Started, Recorded: history.Receipts[0].Started}
-	history.Receipts = append(history.Receipts, next)
-	_, err = encode(history, MaxInvocationHistoryBytes)
-	return err == nil, nil
+	return err == nil, err
 }
 
 type ledgerRefusal struct{ error }

@@ -88,8 +88,9 @@ func documentedBounds() []documentedBound {
 		{contexts, "| [Bounded runs](cli/output.md#bounded-run-output) one context's runs area keeps | %s |", boundedRuns, "maxBoundedRuns", nil, false},
 		{contexts, "| Root lock wait of a mutator | %s |", "internal/workspace/contextfs/files_linux_amd64.go", "rootLockWait", &application{runner: "awaitRoot"}, false},
 		{contexts, "| Lifecycle operations one context retains | %s |", operations, "MaxOperations", nil, false},
-		{contexts, "| Apply invocations one context keeps, freed only by deleting it, and their ledger bytes | %s and 2 MiB |", invocations, "MaxApplyInvocations", nil, false},
-		{contexts, "| Apply invocations one context keeps, freed only by deleting it, and their ledger bytes | 256 and %s |", invocations, "MaxInvocationHistoryBytes", nil, true},
+		{contexts, "| Apply invocations, continuation ceiling, ledger bytes | %s, 4096 and 2 MiB |", invocations, "MaxApplyInvocations", nil, false},
+		{contexts, "| Apply invocations, continuation ceiling, ledger bytes | 256, %s and 2 MiB |", invocations, "MaxInvocationReceipts", nil, false},
+		{contexts, "| Apply invocations, continuation ceiling, ledger bytes | 256, 4096 and %s |", invocations, "MaxInvocationHistoryBytes", nil, true},
 		{contexts, "| Entries in one context's lifecycle operation area, and in its SSH-trust area | %s |", operations, "MaxEntries", nil, false},
 		{contexts, "and must still keep %s entries free", operations, "ReservedEntries", nil, false},
 		{contexts, "| Bytes in one context's lifecycle operation area, and in its SSH-trust area | %s |", operations, "MaxBytes", nil, true},
@@ -161,7 +162,8 @@ func TestDocumentedBoundsMatchCode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			value, duration := boundValue(t, boundExpression(t, syntax, bound.source, bound.constant))
+			resolve := func(name string) ast.Expr { return boundExpression(t, syntax, bound.source, name) }
+			value, duration := boundValue(t, resolve(bound.constant), resolve)
 			if duration && bound.size {
 				t.Fatalf("%s: a duration is not a size in bytes", bound.constant)
 			}
@@ -496,7 +498,7 @@ func isSelector(expression ast.Expr, pkg, name string) bool {
 
 // boundValue folds a constant expression of literals, time units and
 // arithmetic, and reports whether it is a duration.
-func boundValue(t *testing.T, expression ast.Expr) (constant.Value, bool) {
+func boundValue(t *testing.T, expression ast.Expr, resolve func(string) ast.Expr) (constant.Value, bool) {
 	t.Helper()
 	units := map[string]time.Duration{
 		"Nanosecond": time.Nanosecond, "Microsecond": time.Microsecond, "Millisecond": time.Millisecond,
@@ -506,14 +508,16 @@ func boundValue(t *testing.T, expression ast.Expr) (constant.Value, bool) {
 	case *ast.BasicLit:
 		return constant.MakeFromLiteral(node.Value, node.Kind, 0), false
 	case *ast.ParenExpr:
-		return boundValue(t, node.X)
+		return boundValue(t, node.X, resolve)
+	case *ast.Ident:
+		return boundValue(t, resolve(node.Name), resolve)
 	case *ast.SelectorExpr:
 		if unit, ok := units[node.Sel.Name]; ok && isSelector(node, "time", node.Sel.Name) {
 			return constant.MakeInt64(int64(unit)), true
 		}
 	case *ast.BinaryExpr:
-		x, xDuration := boundValue(t, node.X)
-		y, yDuration := boundValue(t, node.Y)
+		x, xDuration := boundValue(t, node.X, resolve)
+		y, yDuration := boundValue(t, node.Y, resolve)
 		if node.Op == token.SHL || node.Op == token.SHR {
 			shift, ok := constant.Uint64Val(y)
 			if !ok {
@@ -521,7 +525,11 @@ func boundValue(t *testing.T, expression ast.Expr) (constant.Value, bool) {
 			}
 			return constant.Shift(x, node.Op, uint(shift)), xDuration
 		}
-		return constant.BinaryOp(x, node.Op, y), xDuration || yDuration
+		op := node.Op
+		if op == token.QUO && x.Kind() == constant.Int && y.Kind() == constant.Int {
+			op = token.QUO_ASSIGN
+		}
+		return constant.BinaryOp(x, op, y), xDuration || yDuration
 	}
 	t.Fatalf("bound expression %T is not a supported constant expression", expression)
 	return nil, false

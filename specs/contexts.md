@@ -633,7 +633,7 @@ Secrets limits additionally bound their trees.
 | Host [reservation](contexts/controller-record.md#record) entries the controller record holds | 256 | `maxControllerReservations` in `internal/workspace/contextfs/controller_records.go` |
 | Retained [controller bundle namespaces](contexts/controller-record.md#bounds), the tool areas | 16 | `maxControllerBundles` in `internal/workspace/contextfs/controller_records.go` |
 | Lifecycle operations one context retains | 1024 | `MaxOperations` in `internal/reconciliation/operationstore/records.go` |
-| Apply invocations one context keeps, freed only by deleting it, and their ledger bytes | 256 and 2 MiB | `MaxApplyInvocations` and `MaxInvocationHistoryBytes` in `internal/reconciliation/operationstore/invocations.go` |
+| Apply invocations, continuation ceiling, ledger bytes | 256, 4096 and 2 MiB | `MaxApplyInvocations`, `MaxInvocationReceipts` and `MaxInvocationHistoryBytes` in `internal/reconciliation/operationstore/invocations.go` |
 | Entries in one context's lifecycle operation area, and in its SSH-trust area | 8192 | `MaxEntries` in `internal/reconciliation/operationstore/records.go` |
 | Bytes in one context's lifecycle operation area, and in its SSH-trust area | 64 MiB | `MaxBytes` in `internal/reconciliation/operationstore/records.go` |
 | Bytes in one lifecycle attempt log | 128 KiB | `AttemptLogBytes` in `internal/reconciliation/operationstore/logs.go` |

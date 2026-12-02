@@ -715,7 +715,8 @@ fresh, additive, restoring or preparation apply refuses
 A continuation of the registered operation is not new work: it may pass that
 limit up to the hard ceiling `operationstore.MaxInvocationReceipts`, the count
 at which receipts of 512 bytes fill the ledger's bytes, and the operation
-area's budget (`TestAContinuationIsNeverRefusedByTheApplyLedger`). Nothing
+area's budget (`TestAContinuationIsNeverRefusedByTheApplyLedger`), and status
+withholds a continuation past it (`TestStatusOffersAContinuationUntilTheLedgerCeiling`). Nothing
 prunes the ledger and a destroy frees none of it, so only deleting the context
 frees it. The refusal names taking back what the context owns with destroy,
 then deleting the context and creating it again, and `bootwright status` offers
