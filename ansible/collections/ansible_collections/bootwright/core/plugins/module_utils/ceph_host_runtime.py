@@ -339,7 +339,7 @@ def root_executable(path):
     """Whether a path names a regular file owned by root that its owner may execute."""
     try:
         status = os.stat(path)
-    except FileNotFoundError:
+    except OSError:
         return False
     return stat.S_ISREG(status.st_mode) and status.st_uid == 0 and bool(status.st_mode & stat.S_IXUSR)
 

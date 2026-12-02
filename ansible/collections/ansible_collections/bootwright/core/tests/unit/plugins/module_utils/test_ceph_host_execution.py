@@ -575,6 +575,10 @@ def test_the_cryptsetup_read_admits_only_a_root_owned_regular_executable(tmp_pat
     assert ceph_host_runtime.CRYPTSETUP == "/usr/sbin/cryptsetup"
     program = tmp_path / "cryptsetup"
     assert ceph_host_runtime.root_executable(str(program)) is False
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop)
+    assert ceph_host_runtime.root_executable(str(loop)) is False
+    assert ceph_host_runtime.root_executable(str(tmp_path / "loop" / "cryptsetup")) is False
     program.write_bytes(b"")
     program.chmod(0o755)
     assert ceph_host_runtime.root_executable(str(program)) is (program.stat().st_uid == 0)
