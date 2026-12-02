@@ -77,7 +77,7 @@ def place(params):
             differing = model.difference(body[key], live.get(key), key, strict=True)
             if differing:
                 return {"accepted": False, "difference": differing}
-        differing = model.difference(body["metadata"].get("labels", {}), live["metadata"].get("labels", {}), "metadata.labels")
+        differing = model.difference(body["metadata"].get("labels", {}), model.labels(live), "metadata.labels")
         if differing:
             return {"accepted": False, "difference": differing}
         return {"accepted": True, "equal": True, "uid": live["metadata"]["uid"], "basis": model.basis(obj, live, params["context"])}
@@ -87,7 +87,7 @@ def place(params):
     live = read_private(params)
     if live and model.ownership(obj, live, params["context"]) == "own":
         differing = model.difference(body["data"], live.get("data"), "data", strict=True)
-        labels = model.difference(body["metadata"].get("labels", {}), live["metadata"].get("labels", {}), "metadata.labels")
+        labels = model.difference(body["metadata"].get("labels", {}), model.labels(live), "metadata.labels")
         if not differing and not labels and live.get("type") == body["type"]:
             basis = "created" if code == 0 else model.basis(obj, live, params["context"])
             return {"accepted": True, "equal": code != 0, "uid": live["metadata"]["uid"], "basis": basis}

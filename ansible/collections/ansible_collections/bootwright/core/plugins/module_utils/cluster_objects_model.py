@@ -76,6 +76,11 @@ def basis(obj, live, context):
     return "mark-recovered"
 
 
+def labels(live):
+    """A live object's labels; the API omits an empty map, which a projection reads back as null."""
+    return (live.get("metadata") or {}).get("labels") or {}
+
+
 def difference(wanted, live, path="", strict=False):
     if isinstance(wanted, dict):
         if not isinstance(live, dict):

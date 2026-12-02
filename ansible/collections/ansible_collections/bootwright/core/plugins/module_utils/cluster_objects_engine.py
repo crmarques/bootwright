@@ -161,7 +161,7 @@ class Engine:
         equal = bool(live and own == "own" and live.get("type") == placement["type"]
                      and sorted(live.get("dataKeys", [])) == keys
                      and all(live.get("stringsEqual", {}).get(key) is True for key in placement.get("strings", {}))
-                     and not model.difference(placement.get("labels", {}), live["metadata"].get("labels", {})))
+                     and not model.difference(placement.get("labels", {}), model.labels(live)))
         if observe:
             self.record(obj, live, own, equal)
             return

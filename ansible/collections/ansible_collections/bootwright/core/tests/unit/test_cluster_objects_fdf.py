@@ -153,6 +153,30 @@ def test_fdf_full_journey_and_continuation(tmp_path, monkeypatch, fdf_request):
     assert any(check["lastObservation"] == "Configuring" for check in pending["state"]["checks"])
 
 
+def test_fdf_placed_secret_without_labels_reads_equal_as_the_api_returns_it(tmp_path, monkeypatch, fdf_request):
+    cluster = FDFCluster(fdf_request)
+    cluster.noobaa_ready = True
+    ignored_payload, ignored_path, calls = private_channel(monkeypatch, tmp_path, fdf_request, cluster)
+    create = secrets.native.run
+
+    def unlabelled(oc, kubeconfig, argv, deadline, body=None):
+        answer = create(oc, kubeconfig, argv, deadline, body)
+        for value in cluster.live.values():
+            if value["kind"] == "Secret" and not value["metadata"].get("labels"):
+                value["metadata"]["labels"] = None
+        return answer
+
+    monkeypatch.setattr(secrets.native, "run", unlabelled)
+    first = Engine(fdf_request, cluster.read, cluster.write, clock=lambda: 0, sleep=lambda _: None).execute()
+    assert first["state"]["postcondition"] and len(calls) == 1
+    secret = next(value for value in cluster.live.values() if value["kind"] == "Secret")
+    assert secret["metadata"]["labels"] is None
+    repeated = Engine(fdf_request, cluster.read, cluster.write, clock=lambda: 0).execute()
+    assert repeated["state"]["postcondition"] and not repeated["changed"] and len(calls) == 1
+    observed = Engine(fdf_request, cluster.read, lambda *_: pytest.fail("observation wrote"), clock=lambda: 0).execute(observe=True)
+    assert observed["state"]["postcondition"]
+
+
 def test_fdf_differing_produced_key_reports_only_its_name(tmp_path, monkeypatch, fdf_request):
     cluster = FDFCluster(fdf_request)
     cluster.noobaa_ready = True
