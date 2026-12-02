@@ -181,6 +181,14 @@ func (a *admission) topology(ceph api.Value) {
 					a.invalid(field+".machineRef", "FIPS storage requires a FIPS install profile on installed nodes", "select Machines installed with FIPS enabled or disable FIPS for the storage cluster")
 				}
 			}
+			if node.Has("fips") && !provided {
+				a.invalid(field+".fips", "storage node "+textOf(node, "name")+" admits FIPS subpolicies, but Bootwright installs Machine/"+host.Name()+" with the FIPS policy alone",
+					"remove topology.nodes[].fips from this node; only a provided Machine runs a crypto policy its operator chose")
+			}
+		}
+		if node.Has("fips") && !ceph.Get("security", "fips", "enabled").Bool() {
+			a.invalid(field+".fips", "storage node "+textOf(node, "name")+" admits FIPS subpolicies, but the cluster does not require FIPS mode",
+				"remove topology.nodes[].fips, or set spec.security.fips.enabled to true")
 		}
 		a.storageSite(textOf(node, "site"), field+".site")
 		a.location(ceph, node, field)

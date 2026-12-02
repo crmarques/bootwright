@@ -229,7 +229,7 @@ func (e HostEvidence) prepared(r HostRequest) bool {
 		!hex64(e.PolicySHA256) || !hex64(e.CephadmSHA256) || !hex64(e.PlanDigest) || len(e.Devices) != len(host.Devices) {
 		return false
 	}
-	if observed := host.Provided && r.Cluster.Security != nil && r.Cluster.Security.FIPS; observed != (e.FIPS != nil) || observed && !e.FIPS.proved() {
+	if observed := host.Provided && r.Cluster.Security != nil && r.Cluster.Security.FIPS; observed != (e.FIPS != nil) || observed && !e.FIPS.proved(host.FIPSSubpolicies) {
 		return false
 	}
 	for i, device := range host.Devices {
@@ -440,7 +440,7 @@ func provedFor(e lifecycle.Execution) []lifecycle.BlockEvidence {
 }
 
 func hostRefusals() map[string]error {
-	out := map[string]error{"unsupported-release": unsupportedFailure(), "fips-policy": adapterRefusals()["fips-policy"], "fips-not-enabled": fipsNotEnabled(""), "stretch-intent": stretchRefusals()["stretch-intent"]}
+	out := map[string]error{"unsupported-release": unsupportedFailure(), "fips-policy": adapterRefusals()["fips-policy"], "fips-not-enabled": fipsNotEnabled("", nil), "stretch-intent": stretchRefusals()["stretch-intent"]}
 	for reason, message := range map[string]string{
 		"image-pull":               "the frozen Ceph image or an auxiliary image digest could not be pulled within its three bounded attempts",
 		"image-platform":           "a pulled image is not its frozen linux/amd64 digest",
@@ -579,7 +579,7 @@ func (c HostCapability) run(ctx context.Context, e lifecycle.Execution, operatio
 	refusals := hostRefusals()
 	host, _ := r.target()
 	if host.Provided {
-		refusals["fips-not-enabled"] = fipsNotEnabled(host.Machine)
+		refusals["fips-not-enabled"] = fipsNotEnabled(host.Machine, host.FIPSSubpolicies)
 		refusals["transport"] = providedTransport(host)
 		if index, ok := r.source(); ok && r.Cluster.Packages.Sources[index].Subscription != nil {
 			refusals["packages"] = providedRegistration(host, *r.Cluster.Packages.Sources[index].Subscription)

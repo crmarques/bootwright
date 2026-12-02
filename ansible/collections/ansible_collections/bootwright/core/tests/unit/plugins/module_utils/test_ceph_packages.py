@@ -126,7 +126,7 @@ def boundary(package_request, monkeypatch):
     state = {"inventorySHA256": plan["beforeSHA256"], "rootsReady": False}
     events = []
     monkeypatch.setattr(os, "geteuid", lambda: 0)
-    monkeypatch.setattr(packages, "host_admission", lambda value: None)
+    monkeypatch.setattr(packages, "host_admission", lambda value, host: None)
     monkeypatch.setattr(native_resolution, "solve4", lambda *args: copy.deepcopy(plan))
     monkeypatch.setattr(native_resolution, "inspect", lambda *args: state.copy())
     monkeypatch.setattr(native_apply, "verified_payloads", lambda *args: events.append("payload-integrity"))
@@ -892,7 +892,7 @@ def test_actual_guest_platform_is_proved_read_only(release, machine, valid, monk
 
 @pytest.mark.parametrize("reason", ["package-platform", "package-host", "foreign-cluster"])
 def test_drift_or_foreign_host_refuses_before_any_package_effects(package_request, boundary, monkeypatch, reason):
-    def refuse(value):
+    def refuse(value, host):
         raise ceph_native.Refusal(reason)
 
     monkeypatch.setattr(packages, "host_admission", refuse)

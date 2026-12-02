@@ -292,6 +292,28 @@ func TestAFIPSClusterBindsAProvidedTiebreakerWithoutAnInstallProfile(t *testing.
 	}
 }
 
+func TestAProvidedTiebreakerFreezesTheSortedFIPSSubpoliciesItsNodeAdmits(t *testing.T) {
+	catalog, cluster := tiebreakerCatalog(nil)
+	r, err := boundTiebreaker(catalog, cluster)
+	if err != nil || tieHost(t, r).FIPSSubpolicies != nil {
+		t.Fatalf("a node admitting no subpolicy froze %v: %v", tieHost(t, r).FIPSSubpolicies, err)
+	}
+	catalog, cluster = tiebreakerCatalog(func(m, c api.Value) (api.Value, api.Value) {
+		nodes := c.Get("topology", "nodes").Items()
+		nodes[len(nodes)-1] = nodes[len(nodes)-1].With("fips", requestMap("subpolicies", api.StringList("OSPP", "AD-SUPPORT")))
+		return m, c.WithPath(api.ListValue(nodes...), "topology", "nodes")
+	})
+	r, err = boundTiebreaker(catalog, cluster)
+	if err != nil || !slices.Equal(tieHost(t, r).FIPSSubpolicies, []string{"AD-SUPPORT", "OSPP"}) {
+		t.Fatalf("frozen subpolicies %v: %v", tieHost(t, r).FIPSSubpolicies, err)
+	}
+	for _, host := range r.Hosts {
+		if !host.Provided && host.FIPSSubpolicies != nil {
+			t.Fatalf("installed host %s froze subpolicies", host.Name)
+		}
+	}
+}
+
 func wire(parts ...[]byte) string {
 	var blob bytes.Buffer
 	for _, part := range parts {
@@ -349,6 +371,7 @@ func TestAProvidedHostOfAFIPSClusterIsPreparedOnlyWithItsObservedFIPSMode(t *tes
 		{&HostFIPS{Kernel: "1", Policy: "FIPS"}, true},
 		{&HostFIPS{Kernel: "1", Policy: "FIPS:OSPP"}, false},
 		{&HostFIPS{Kernel: "0", Policy: "FIPS"}, false},
+		{&HostFIPS{Kernel: "1", Policy: "FIPS:AD-SUPPORT"}, false},
 		{nil, false},
 	} {
 		evidence.FIPS = test.fips
@@ -356,6 +379,20 @@ func TestAProvidedHostOfAFIPSClusterIsPreparedOnlyWithItsObservedFIPSMode(t *tes
 			t.Fatalf("fips %+v: prepared %v", test.fips, !test.prepared)
 		}
 	}
+	r.Cluster.Hosts[0].FIPSSubpolicies = []string{"AD-SUPPORT", "OSPP"}
+	for _, test := range []struct {
+		policy   string
+		prepared bool
+	}{
+		{"FIPS", true}, {"FIPS:AD-SUPPORT", true}, {"FIPS:OSPP:AD-SUPPORT", true}, {"FIPS:AD-SUPPORT:AD-SUPPORT", false},
+		{"FIPS:NO-ENFORCE-EMS", false}, {"FIPS:", false}, {"DEFAULT:AD-SUPPORT", false}, {"FIPS:AD-SUPPORT:", false},
+	} {
+		evidence.FIPS = &HostFIPS{Kernel: "1", Policy: test.policy}
+		if evidence.prepared(r) != test.prepared {
+			t.Fatalf("admitted AD-SUPPORT and OSPP, policy %q: prepared %v", test.policy, !test.prepared)
+		}
+	}
+	r.Cluster.Hosts[0].FIPSSubpolicies = nil
 	r.Cluster.Security = nil
 	evidence.FIPS = &HostFIPS{Kernel: "1", Policy: "FIPS"}
 	if evidence.prepared(r) {
@@ -378,14 +415,24 @@ func TestAClusterBlockReadsAProvidedHostsFIPSModeFromItsHostBlock(t *testing.T) 
 		block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: string(api.CephCluster), Object: "example", Implementation: HostImplementation, Request: request}, RequestDigest: strings.Repeat("b", 64)}
 		return []lifecycle.BlockEvidence{{Block: block, Kind: block.Kind, Object: block.Object, Implementation: block.Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: evidence}}
 	}
-	if err := observedFIPS(proof(&HostFIPS{Kernel: "1", Policy: "FIPS"}), "example", "tie"); err != nil {
+	tie := scope.Hosts[0]
+	if err := observedFIPS(proof(&HostFIPS{Kernel: "1", Policy: "FIPS"}), "example", tie); err != nil {
 		t.Fatal(err)
 	}
 	for _, fips := range []*HostFIPS{nil, {Kernel: "1", Policy: "FIPS:OSPP"}} {
-		err := observedFIPS(proof(fips), "example", "tie")
-		if d := diagnostics.Of(err); len(d) != 1 || !strings.Contains(d[0].Message, "does not report FIPS mode") || !strings.Contains(d[0].Remediation, "never switches") {
+		err := observedFIPS(proof(fips), "example", tie)
+		if d := diagnostics.Of(err); len(d) != 1 || !strings.Contains(d[0].Message, "does not report FIPS mode") || !strings.Contains(d[0].Message, "exactly FIPS") ||
+			!strings.Contains(d[0].Remediation, "never switches") || !strings.Contains(d[0].Remediation, "spec.topology.nodes[].fips.subpolicies") {
 			t.Fatalf("fips %+v: %v", fips, err)
 		}
+	}
+	tie.FIPSSubpolicies = []string{"AD-SUPPORT"}
+	if err := observedFIPS(proof(&HostFIPS{Kernel: "1", Policy: "FIPS:AD-SUPPORT"}), "example", tie); err != nil {
+		t.Fatal(err)
+	}
+	err = observedFIPS(proof(&HostFIPS{Kernel: "1", Policy: "FIPS:OSPP"}), "example", tie)
+	if d := diagnostics.Of(err); len(d) != 1 || !strings.Contains(d[0].Message, "followed by subpolicies among AD-SUPPORT") {
+		t.Fatalf("an unadmitted subpolicy: %v", err)
 	}
 }
 

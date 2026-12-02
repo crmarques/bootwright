@@ -44,6 +44,7 @@ request-schema:
   cluster.hosts[].devices[].serial string
   cluster.hosts[].devices[].sizeBytes int64
   cluster.hosts[].devices[].wwn string omitempty
+  cluster.hosts[].fipsSubpolicies []string omitempty
   cluster.hosts[].hardware *struct ceph.PhysicalIdentity omitempty
   cluster.hosts[].hardware.macs []string
   cluster.hosts[].hardware.uuid string

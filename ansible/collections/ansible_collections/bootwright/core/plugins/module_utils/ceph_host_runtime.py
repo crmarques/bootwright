@@ -653,7 +653,7 @@ class HostRuntime:
 
         The call's deadline is the share of the images step's budget the controller has left, never more than the launcher's.
         """
-        ceph_native.prove_fips(self.request)
+        ceph_native.prove_fips(self.request, self.host)
         require(isinstance(pull, dict) and set(pull) == {"names", "seconds", "ceiling"} and isinstance(pull["names"], list), "request")
         seconds, ceiling = pull["seconds"], pull["ceiling"]
         require(type(ceiling) is int and type(seconds) is int and 0 < seconds <= ceiling, "request")
@@ -678,7 +678,7 @@ class HostRuntime:
 
     def profile(self, names):
         """Prove the pulled image's runtime facts in contained probes, once its pull calls recorded every digest of the host."""
-        ceph_native.prove_fips(self.request)
+        ceph_native.prove_fips(self.request, self.host)
         with self.journal() as durable:
             original = self.pulled(durable, names)
             existing = durable.read(PROFILE)

@@ -6564,6 +6564,9 @@ activation. (12) Destroy of a cluster with a provided tiebreaker keeps
 refusing by the surviving-host rule until [B892](m2.md#b892) removes that
 host's MON daemon and cluster data.
 
+Revised in part: (9)'s exact `FIPS` policy of a provided host by
+[B1951](m2.md#b1951), at the owner's request, 2026-12-01.
+
 ### D197
 
 **session-pending** (2026-10-28, the owner; the clauses after the owner's

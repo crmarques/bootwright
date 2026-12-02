@@ -93,8 +93,8 @@ def ceph_directory(directory, request, owned):
                 os.close(child)
 
 
-def host_admission(request):
-    ceph_native.prove_fips(request)
+def host_admission(request, host):
+    ceph_native.prove_fips(request, next((item for item in request["hosts"] if item["name"] == host), None))
     actual_platform()
     directory = ceph_root()
     if directory is None:
@@ -248,7 +248,7 @@ def prepare(request, host, certificate, *, trust=None, acquisition=None, journal
     ceph_native.require(isinstance(certificate, str), "material")
     trust_ref = request["packages"].get("packageRepositoryTrustBundleRef")
     ceph_native.require((trust is None) == (trust_ref is None) and (trust is None or isinstance(trust, str)), "material")
-    host_admission(request)
+    host_admission(request, host)
     binding = native_resolution.digest({"request": request, "host": host, "source": source,
                                         "certificateSHA256": hashlib.sha256(certificate.encode()).hexdigest()})
     acquire = acquisition or ceph_package_sources.Acquisition(source, certificate, repository=request["packageRepository"],
@@ -299,7 +299,7 @@ def prepare(request, host, certificate, *, trust=None, acquisition=None, journal
             return {"changed": bool(plan["actions"]), "planDigest": plan["digest"], "ready": True}
         ceph_native.require(before["inventorySHA256"] == plan["beforeSHA256"] and bool(plan["actions"]), "package-drift")
         grant["operation"] = "apply"
-        host_admission(request)
+        host_admission(request, host)
         with accepted_license(request["packages"]["licenseAccepted"]), phase("package-transaction"):
             result = native_apply.apply(grant, scratch)
         ceph_native.require(result["planDigest"] == plan["digest"] and result["afterSHA256"] == plan["afterSHA256"], "packages")

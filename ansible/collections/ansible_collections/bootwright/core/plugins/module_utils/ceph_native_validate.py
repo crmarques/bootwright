@@ -10,7 +10,7 @@ import re
 import uuid
 
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
-    DEVICE, DEVICE_CLASS, HOST_LABEL, Refusal, SERIAL_DEVICE, SUBVOLUME_UUID, class_groups, digest, named, package_proxy, package_url,
+    CRYPTO_SUBPOLICY, DEVICE, DEVICE_CLASS, HOST_LABEL, Refusal, SERIAL_DEVICE, SUBVOLUME_UUID, class_groups, digest, named, package_proxy, package_url,
     registry_authority, registry_proxy, call_home_proxy, require, selected_device, tunnel_helpers, validate_auxiliary,
 )
 
@@ -133,12 +133,17 @@ def validate_hosts(request):
     for host in hosts:
         require(isinstance(host, dict) and set(host) >= {"name", "machine", "address", "user", "port", "devices", "labels", "location", "sshKeyRef"})
         require(not set(host) - {"name", "machine", "address", "user", "port", "devices", "labels", "location", "sshKeyRef",
-                                 "hostKeyRef", "knownHosts", "knownHostsRef", "physical", "hardware", "provided", "retainRoot", "rootSerial", "rootWWN"})
+                                 "hostKeyRef", "knownHosts", "knownHostsRef", "physical", "hardware", "provided", "retainRoot", "rootSerial", "rootWWN",
+                                 "fipsSubpolicies"})
         provided = host.get("provided", False)
         require(type(provided) is bool and ("provided" not in host or provided))
         require(not provided or named(host.get("knownHostsRef")) and not host["devices"]
                 and not {"hostKeyRef", "knownHosts", "physical", "hardware", "retainRoot", "rootSerial", "rootWWN"} & set(host))
         require(provided or "knownHostsRef" not in host)
+        subpolicies = host.get("fipsSubpolicies")
+        require(subpolicies is None or provided and request.get("security", {}).get("fips") is True and isinstance(subpolicies, list)
+                and subpolicies and all(isinstance(v, str) and CRYPTO_SUBPOLICY.fullmatch(v) for v in subpolicies)
+                and subpolicies == sorted(set(subpolicies)))
         require(all(named(host[k]) for k in ("name", "machine", "user")))
         require(named(host["sshKeyRef"]))
         require(host["labels"] is None or isinstance(host["labels"], list) and all(isinstance(v, str) and HOST_LABEL.fullmatch(v) for v in host["labels"]))

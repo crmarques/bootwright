@@ -423,6 +423,8 @@ missing required field is `api.required`.
     `packageRepository`;
   - a FIPS cluster's Bootwright-installed node refuses at its `machineRef` unless
     the Machine's install profile enables FIPS;
+  - `topology.nodes[].fips` refuses at that path on a cluster without
+    `security.fips.enabled` and on a node whose Machine Bootwright installs;
   - `cephadm.clusterSSH.keyRef`, an access credential, is required unless the
     user is `root`, and it names a Secret distinct, by reference name, from the
     fleet key, every Machine access, lifecycle and host key and every other
@@ -554,6 +556,8 @@ missing required field is `api.required`.
 
 A FIPS cluster admits a provided Machine, whose FIPS mode its host block
 observes ([frozen release and trust](../ceph.md#frozen-release-and-trust));
+its node's `fips.subpolicies`, a set of crypto-policies module names such as
+`AD-SUPPORT`, admits the host's policy as `FIPS` followed by any of them;
 planning admits a provided Machine only as the stretch tiebreaker
 ([stretch topology](../ceph.md#stretch-topology)). The MON address proof
 covers each MON host whose address reference resolves to a declared IP

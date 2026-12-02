@@ -49,7 +49,7 @@ func proveFIPS(e lifecycle.Execution, r Request, readers DependencyProofs) error
 			if r.Cluster == "" {
 				continue
 			}
-			if err := observedFIPS(proofs, r.Cluster, host.Machine); err != nil {
+			if err := observedFIPS(proofs, r.Cluster, host); err != nil {
 				return err
 			}
 			continue
@@ -61,13 +61,13 @@ func proveFIPS(e lifecycle.Execution, r Request, readers DependencyProofs) error
 	return nil
 }
 
-func observedFIPS(proofs []lifecycle.BlockEvidence, cluster, machineName string) error {
-	_, evidence, err := preparedHostProof(proofs, cluster, machineName)
+func observedFIPS(proofs []lifecycle.BlockEvidence, cluster string, host Host) error {
+	_, evidence, err := preparedHostProof(proofs, cluster, host.Machine)
 	if err != nil {
 		return err
 	}
-	if !evidence.FIPS.proved() {
-		return fipsNotEnabled(machineName)
+	if !evidence.FIPS.proved(host.FIPSSubpolicies) {
+		return fipsNotEnabled(host.Machine, host.FIPSSubpolicies)
 	}
 	return nil
 }

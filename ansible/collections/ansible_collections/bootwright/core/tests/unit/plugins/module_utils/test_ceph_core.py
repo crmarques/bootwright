@@ -2694,21 +2694,39 @@ def test_a_request_without_a_declared_key_type_proves_no_key(request_value):
     ceph_native.prove_cephx_key(request_value, "not base64!")
 
 
-@pytest.mark.parametrize("kernel,policy", [(b"1\n", b"FIPS"), (b"0\n", b"FIPS"), (b"1\n", b"DEFAULT"), (b"1\n", b"FIPS:OSPP")])
-def test_host_fips_policy_is_observed_before_claim(monkeypatch, kernel, policy):
+@pytest.mark.parametrize("kernel,policy,admitted,proved", [
+    (b"1\n", b"FIPS", (), True), (b"0\n", b"FIPS", (), False), (b"1\n", b"DEFAULT", (), False), (b"1\n", b"FIPS:OSPP", (), False),
+    (b"1\n", b"FIPS:AD-SUPPORT\n", ("AD-SUPPORT",), True), (b"1\n", b"FIPS\n", ("AD-SUPPORT",), True),
+    (b"1\n", b"FIPS:AD-SUPPORT:OSPP", ("AD-SUPPORT", "OSPP"), True), (b"1\n", b"FIPS:OSPP", ("AD-SUPPORT",), False),
+    (b"1\n", b"FIPS:AD-SUPPORT:NO-ENFORCE-EMS", ("AD-SUPPORT",), False), (b"1\n", b"FIPS:AD-SUPPORT:AD-SUPPORT", ("AD-SUPPORT",), False),
+    (b"1\n", b"FIPS:", ("AD-SUPPORT",), False), (b"1\n", b"DEFAULT:AD-SUPPORT", ("AD-SUPPORT",), False), (b"0\n", b"FIPS:AD-SUPPORT", ("AD-SUPPORT",), False)])
+def test_host_fips_policy_is_observed_before_claim(monkeypatch, kernel, policy, admitted, proved):
     import io
     request = {"security": {"fips": True}}
+    host = {"name": "tie", "provided": True, "fipsSubpolicies": list(admitted)} if admitted else {"name": "node-1"}
     monkeypatch.setattr("builtins.open", lambda path, mode: io.BytesIO(kernel))
     monkeypatch.setattr(ceph_native, "read_regular", lambda *args, **kwargs: policy)
-    if kernel == b"1\n" and policy == b"FIPS":
-        ceph_native.prove_fips(request)
+    if proved:
+        ceph_native.prove_fips(request, host)
     else:
         with pytest.raises(ceph_native.NativeFailure, match="fips-policy"):
-            ceph_native.prove_fips(request)
+            ceph_native.prove_fips(request, host)
+
+
+def test_only_the_host_s_own_admitted_subpolicies_prove_fips_mode():
+    values = {"kernel": "1", "policy": "FIPS:AD-SUPPORT"}
+    assert ceph_native.fips_proved(values, ceph_native.fips_subpolicies({"fipsSubpolicies": ["AD-SUPPORT"]}))
+    assert not ceph_native.fips_proved(values, ceph_native.fips_subpolicies({"name": "node-1"}))
+    assert not ceph_native.fips_proved(values, ceph_native.fips_subpolicies(None))
+    assert ceph_native.fips_shaped(values) and ceph_native.fips_shaped({"kernel": "1", "policy": "FIPS"})
+    for shape in ({"kernel": "1", "policy": "FIPS:AD SUPPORT"}, {"kernel": "1", "policy": "FIPS:"}, {"kernel": "1", "policy": "FIPS:A:A"},
+                  {"kernel": "0", "policy": "FIPS"}, {"kernel": "1", "policy": "LEGACY:AD-SUPPORT"}, {"kernel": "1"}, {"kernel": "1", "policy": 1}):
+        assert not ceph_native.fips_shaped(shape)
 
 
 @pytest.mark.parametrize("kernel,policy,proved", [(b"1\n", b"FIPS\n", True), (b"0\n", b"FIPS\n", False), (b"1\n", b"FIPS:OSPP\n", False),
-                                                  (b"1\n", b"DEFAULT\n", False), (None, b"FIPS\n", False), (b"1\n", None, False)])
+                                                  (b"1\n", b"DEFAULT\n", False), (None, b"FIPS\n", False), (b"1\n", None, False),
+                                                  (b"1\n", b"FIPS:AD-SUPPORT\n", False)])
 def test_a_provided_host_observes_exact_fips_mode_or_refuses_fips_not_enabled(monkeypatch, kernel, policy, proved):
     import io
 
@@ -2734,6 +2752,12 @@ def test_a_provided_host_observes_exact_fips_mode_or_refuses_fips_not_enabled(mo
         ceph_native.observe_fips({"security": {"fips": False}}, host)
     with pytest.raises(ceph_native.Refusal, match="request"):
         ceph_native.observe_fips(request, dict(host, provided=False))
+    admitted = dict(host, fipsSubpolicies=["AD-SUPPORT"])
+    if kernel == b"1\n" and policy in (b"FIPS\n", b"FIPS:AD-SUPPORT\n"):
+        assert ceph_native.observe_fips(request, admitted) == {"kernel": "1", "policy": policy.decode().strip()}
+    else:
+        with pytest.raises(ceph_native.NativeFailure, match="fips-not-enabled"):
+            ceph_native.observe_fips(request, admitted)
 
 
 def test_missing_live_fips_refuses_before_any_claim_effect(core_request, monkeypatch):
@@ -2750,12 +2774,12 @@ def test_missing_live_fips_refuses_before_any_claim_effect(core_request, monkeyp
 def test_missing_live_fips_refuses_before_package_host_inspection(monkeypatch):
     import io
     from ansible_collections.bootwright.core.plugins.module_utils import ceph_packages
-    request = {"security": {"fips": True}}
+    request = {"security": {"fips": True}, "hosts": [{"name": "tie", "provided": True, "fipsSubpolicies": ["AD-SUPPORT"]}]}
     monkeypatch.setattr("builtins.open", lambda path, mode: io.BytesIO(b"0\n"))
-    monkeypatch.setattr(ceph_native, "read_regular", lambda *args, **kwargs: b"FIPS")
+    monkeypatch.setattr(ceph_native, "read_regular", lambda *args, **kwargs: b"FIPS:AD-SUPPORT")
     monkeypatch.setattr(ceph_packages, "actual_platform", lambda: pytest.fail("reached package inspection"))
     with pytest.raises(ceph_native.NativeFailure, match="fips-policy"):
-        ceph_packages.host_admission(request)
+        ceph_packages.host_admission(request, "tie")
 
 
 def test_a_cluster_bootstrapped_again_under_the_same_fsid_presents_another_incarnation(core_request):

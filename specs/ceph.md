@@ -107,7 +107,16 @@ installation proof, so its host block reads the same two files over the fleet
 connection before host preparation and on every apply and observation, and
 records them as its `fips` host evidence, never as a Machine installation
 proof; a mismatch or an unreadable file refuses `fips-not-enabled`, naming the
-Machine, and the cluster block requires that evidence. Its pinned host key
+Machine, and the cluster block requires that evidence. A provided host's
+operator may run a crypto policy that loosens `FIPS` with subpolicies, such as
+`FIPS:AD-SUPPORT` on an Active Directory member, so its storage node's
+`fips.subpolicies` names the ones the cluster admits, and every proof of that
+host, on the host and of its evidence, also accepts `FIPS` followed by distinct
+admitted names in any order. Omitting the field admits exactly `FIPS`; an
+unadmitted, repeated or empty subpolicy refuses `fips-not-enabled` before
+preparation, or `fips-policy` when the policy changes during a run. Bootwright
+never admits a subpolicy implicitly, and an installed host's proof stays exactly
+`FIPS`. Its pinned host key
 must be ECDSA or RSA of at least 2048 bits. Bootwright never switches a
 host's FIPS mode; FIPS mode at installation, disk encryption and patching of
 a provided host stay the operator's. Under a FIPS Ceph request, an Ed25519

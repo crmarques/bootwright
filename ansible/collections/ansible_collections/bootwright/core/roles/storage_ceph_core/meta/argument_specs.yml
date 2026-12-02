@@ -262,6 +262,9 @@ argument_specs:
                     required: true
                   wwn:
                     type: str
+              fipsSubpolicies:
+                type: list
+                elements: str
               hardware:
                 type: dict
                 options:

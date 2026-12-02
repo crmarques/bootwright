@@ -38,24 +38,25 @@ type PhysicalIdentity struct {
 }
 
 type Host struct {
-	Address       string            `json:"address"`
-	Devices       []Device          `json:"devices"`
-	Hardware      *PhysicalIdentity `json:"hardware,omitempty"`
-	HostKeyRef    string            `json:"hostKeyRef,omitempty"`
-	KnownHosts    string            `json:"knownHosts,omitempty"`
-	KnownHostsRef string            `json:"knownHostsRef,omitempty"`
-	Labels        []string          `json:"labels"`
-	Location      map[string]string `json:"location"`
-	Machine       string            `json:"machine"`
-	Name          string            `json:"name"`
-	Physical      bool              `json:"physical,omitempty"`
-	Port          int               `json:"port"`
-	Provided      bool              `json:"provided,omitempty"`
-	RetainRoot    bool              `json:"retainRoot,omitempty"`
-	RootSerial    string            `json:"rootSerial,omitempty"`
-	RootWWN       string            `json:"rootWWN,omitempty"`
-	SSHKeyRef     string            `json:"sshKeyRef"`
-	User          string            `json:"user"`
+	Address         string            `json:"address"`
+	Devices         []Device          `json:"devices"`
+	FIPSSubpolicies []string          `json:"fipsSubpolicies,omitempty"`
+	Hardware        *PhysicalIdentity `json:"hardware,omitempty"`
+	HostKeyRef      string            `json:"hostKeyRef,omitempty"`
+	KnownHosts      string            `json:"knownHosts,omitempty"`
+	KnownHostsRef   string            `json:"knownHostsRef,omitempty"`
+	Labels          []string          `json:"labels"`
+	Location        map[string]string `json:"location"`
+	Machine         string            `json:"machine"`
+	Name            string            `json:"name"`
+	Physical        bool              `json:"physical,omitempty"`
+	Port            int               `json:"port"`
+	Provided        bool              `json:"provided,omitempty"`
+	RetainRoot      bool              `json:"retainRoot,omitempty"`
+	RootSerial      string            `json:"rootSerial,omitempty"`
+	RootWWN         string            `json:"rootWWN,omitempty"`
+	SSHKeyRef       string            `json:"sshKeyRef"`
+	User            string            `json:"user"`
 }
 
 type Tool struct {

@@ -109,6 +109,7 @@ request-schema:
   hosts[].devices[].serial string
   hosts[].devices[].sizeBytes int64
   hosts[].devices[].wwn string omitempty
+  hosts[].fipsSubpolicies []string omitempty
   hosts[].hardware *struct ceph.PhysicalIdentity omitempty
   hosts[].hardware.macs []string
   hosts[].hardware.uuid string

@@ -45,6 +45,7 @@ NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\Z")
 # A host label: a name, or `_admin`, the one special cephadm label qualified (specs/ceph-native-api.md, hosts and placement).
 ADMIN_LABEL, ADMIN_ENTITY = "_admin", "client.admin"
 HOST_LABEL = re.compile(r"(?:_admin|[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127})\Z")
+CRYPTO_SUBPOLICY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 HEX = re.compile(r"[0-9a-f]{64}\Z")
 DEVICE = re.compile(r"/dev/(?:disk/by-id/|disk/by-serial/)?[a-zA-Z0-9_.:+-]{1,200}\Z")
 # A native CRUSH device class name (CrushWrapper::is_valid_crush_name), bounded.
@@ -553,18 +554,34 @@ def read_fips():
     return values
 
 
-def fips_proved(values):
-    """FIPS mode is exactly kernel 1 and policy FIPS; FIPS:OSPP selects a subpolicy and proves nothing."""
-    return values == {"kernel": "1", "policy": "FIPS"}
+def fips_subpolicies(host):
+    """The subpolicies a provided host's storage node admits on top of FIPS; none for any other host."""
+    return tuple(host.get("fipsSubpolicies", ())) if isinstance(host, dict) else ()
 
 
-def prove_fips(request):
+def fips_proved(values, admitted=()):
+    """FIPS mode is kernel 1 and policy FIPS alone or followed by distinct admitted subpolicies; FIPS:OSPP proves nothing unless admitted."""
+    if not isinstance(values, dict) or set(values) != {"kernel", "policy"} or values["kernel"] != "1" or not isinstance(values["policy"], str):
+        return False
+    modules = values["policy"].split(":")
+    return modules[0] == "FIPS" and len(set(modules[1:])) == len(modules) - 1 and all(module in admitted for module in modules[1:])
+
+
+def fips_shaped(values):
+    """Kernel 1 and policy FIPS followed by distinct well-formed module names: the bound host evidence holds without its request."""
+    if not isinstance(values, dict) or not isinstance(values.get("policy"), str):
+        return False
+    modules = values["policy"].split(":")
+    return fips_proved(values, tuple(module for module in modules[1:] if CRYPTO_SUBPOLICY.fullmatch(module)))
+
+
+def prove_fips(request, host):
     if not request.get("security", {}).get("fips"):
         return
     values = read_fips()
     if None in values.values():
         raise NativeFailure("fips-policy", "FIPS host policy", b"the host kernel or inherited crypto policy cannot be proved")
-    if not fips_proved(values):
+    if not fips_proved(values, fips_subpolicies(host)):
         raise NativeFailure("fips-policy", "FIPS host policy", b"the host kernel and inherited crypto policy must both report FIPS mode")
 
 
@@ -572,7 +589,7 @@ def observe_fips(request, host):
     """A provided host of a FIPS cluster: read-only, before any preparation; refuses fips-not-enabled."""
     require(request.get("security", {}).get("fips") is True and host.get("provided") is True, "request")
     values = read_fips()
-    if not fips_proved(values):
+    if not fips_proved(values, fips_subpolicies(host)):
         detail = ", ".join(name + "=" + ("unreadable" if value is None else repr(value)[:40]) for name, value in sorted(values.items()))
         raise NativeFailure("fips-not-enabled", "FIPS mode of provided host " + host["machine"], detail.encode())
     return values
@@ -1840,7 +1857,7 @@ class Worker:
         return value["uid"]
 
     def host_state(self):
-        prove_fips(self.request)
+        prove_fips(self.request, self.host)
         owned = self.markers.owned()
         daemons = self.daemons()
         exists = bool(daemons)
@@ -1906,7 +1923,7 @@ class Worker:
         return ceph_native_osd.Devices(self).prove_completed_osd_variants(physical, services)
 
     def prerequisites(self):
-        prove_fips(self.request)
+        prove_fips(self.request, self.host)
         self.prove_hostname()
         self.verify_tool()
         for executable in ("/usr/bin/ceph", "/usr/bin/rbd", "/usr/bin/rados", "/usr/bin/podman", "/usr/sbin/lvm", "/usr/bin/systemctl"):
@@ -1934,7 +1951,7 @@ class Worker:
                                 + b", so the host's clock is not synchronized to a time source")
 
     def claim(self):
-        prove_fips(self.request)
+        prove_fips(self.request, self.host)
         existing = self.daemons()
         owned = self.markers.owned()
         require(owned or not existing, "foreign-cluster")
@@ -2792,7 +2809,7 @@ class Worker:
         return "unneeded" if self.selection.variant("ceph.mgr.license-contract") == "absent" else "pending"
 
     def prove_cluster_policy(self):
-        prove_fips(self.request)
+        prove_fips(self.request, self.host)
         require(self.ceph("fsid") == {"fsid": self.request["fsid"]}, "ownership")
         if cephx_key_type_declared(self.request):
             keys = self.ceph("auth", "ls")

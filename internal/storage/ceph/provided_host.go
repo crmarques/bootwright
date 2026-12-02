@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"math/big"
+	"slices"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
@@ -21,8 +23,32 @@ type HostFIPS struct {
 	Policy string `json:"policy"`
 }
 
-func (f *HostFIPS) proved() bool {
-	return f != nil && f.Kernel == FIPSKernelEnabled && f.Policy == FIPSPolicy
+func (f *HostFIPS) proved(admitted []string) bool {
+	if f == nil || f.Kernel != FIPSKernelEnabled {
+		return false
+	}
+	modules := strings.Split(f.Policy, ":")
+	if modules[0] != FIPSPolicy {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, module := range modules[1:] {
+		if seen[module] || !slices.Contains(admitted, module) {
+			return false
+		}
+		seen[module] = true
+	}
+	return true
+}
+
+func fipsSubpolicies(node api.Value) []string {
+	modules := node.Get("fips", "subpolicies").Strings()
+	if len(modules) == 0 {
+		return nil
+	}
+	modules = slices.Clone(modules)
+	slices.Sort(modules)
+	return modules
 }
 
 func bindProvidedHost(r *Request, c api.Catalog, m api.Object, node api.Value, tiebreaker, bootstrap, addressRef string) error {
@@ -65,7 +91,7 @@ func bindProvidedHost(r *Request, c api.Catalog, m api.Object, node api.Value, t
 		}
 	}
 	r.Hosts = append(r.Hosts, Host{Name: name, Machine: m.Name(), Address: ssh.Address, User: user, Port: ssh.Port, Devices: []Device{}, Labels: node.Get("labels").Strings(),
-		Location: map[string]string{}, SSHKeyRef: fleet, KnownHostsRef: ssh.KnownHostsRef, Provided: true})
+		Location: map[string]string{}, SSHKeyRef: fleet, KnownHostsRef: ssh.KnownHostsRef, Provided: true, FIPSSubpolicies: fipsSubpolicies(node)})
 	return nil
 }
 
@@ -150,13 +176,17 @@ func rsaBits(encoded string) (int, bool) {
 	return new(big.Int).SetBytes(fields[2]).BitLen(), true
 }
 
-func fipsNotEnabled(machineName string) error {
+func fipsNotEnabled(machineName string, admitted []string) error {
 	host := "a provided Ceph host"
 	if machineName != "" {
 		host = "provided Ceph host Machine/" + machineName
 	}
-	return failure("api.value", host+" does not report FIPS mode: /proc/sys/crypto/fips_enabled must read exactly "+FIPSKernelEnabled+" and /etc/crypto-policies/state/current exactly "+FIPSPolicy,
-		"enable FIPS mode on "+host+" (fips-mode-setup --enable at installation, then reboot), then apply again; Bootwright never switches a host's FIPS mode")
+	policy := "exactly " + FIPSPolicy
+	if len(admitted) > 0 {
+		policy = FIPSPolicy + " alone or followed by subpolicies among " + strings.Join(admitted, ", ")
+	}
+	return failure("api.value", host+" does not report FIPS mode: /proc/sys/crypto/fips_enabled must read exactly "+FIPSKernelEnabled+" and /etc/crypto-policies/state/current "+policy,
+		"when the kernel reads 0, enable FIPS mode on "+host+" (fips-mode-setup --enable, then reboot); when the crypto policy carries another subpolicy, set it on that host (update-crypto-policies --set "+FIPSPolicy+", then reboot) or admit that subpolicy in spec.topology.nodes[].fips.subpolicies of its storage node; then apply again; Bootwright never switches a host's FIPS mode or crypto policy")
 }
 
 func EnrollmentClusterKey(catalog api.Catalog, machineName string) string {

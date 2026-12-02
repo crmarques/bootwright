@@ -1813,7 +1813,7 @@ def host_step(request, step, request_digest, transport, *, plan_digest="", appli
     host = next(item for item in cluster["hosts"] if item["name"] == request["host"])
     if step == "packages" and ceph_host_runtime.observes_fips(cluster, host):
         observed = transport.call(host, "fips_observe")
-        ceph_native.require(ceph_native.fips_proved(observed), "fips-not-enabled")
+        ceph_native.require(ceph_native.fips_proved(observed, ceph_native.fips_subpolicies(host)), "fips-not-enabled")
     ceph_native.require(ceph_native.supported_transport(cluster), "unsupported-release")
     if step == "packages":
         packages = transport.packages(host)
@@ -1886,7 +1886,7 @@ def execute_host(request, operation, request_digest, transport, kept=False):
     host = next(item for item in cluster["hosts"] if item["name"] == request["host"])
     if ceph_host_runtime.observes_fips(cluster, host):
         observed = transport.call(host, "fips_observe")
-        ceph_native.require(ceph_native.fips_proved(observed), "fips-not-enabled")
+        ceph_native.require(ceph_native.fips_proved(observed, ceph_native.fips_subpolicies(host)), "fips-not-enabled")
     observed = transport.call(host, "host_observe")
     ceph_native.require(isinstance(observed, dict), "evidence")
     observation = ceph_evidence.host_evidence(dict(observed, request=request_digest), request_digest, request)

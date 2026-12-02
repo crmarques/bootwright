@@ -161,7 +161,7 @@ def prepared_fixture(monkeypatch):
         item["source"].update(sha256=hashlib.sha256(b"payload").hexdigest(), bytes=7)
     plan["digest"] = native_resolution.digest({name: item for name, item in plan.items() if name != "digest"})
     monkeypatch.setattr(os, "geteuid", lambda: 0)
-    monkeypatch.setattr(packages, "host_admission", lambda value: None)
+    monkeypatch.setattr(packages, "host_admission", lambda value, host: None)
     monkeypatch.setattr(native_resolution, "solve4", lambda *args: copy.deepcopy(plan))
     monkeypatch.setattr(native_resolution, "inspect", lambda *args: {"inventorySHA256": plan["beforeSHA256"], "rootsReady": False})
     monkeypatch.setattr(native_apply, "verified_payloads", lambda *args: None)

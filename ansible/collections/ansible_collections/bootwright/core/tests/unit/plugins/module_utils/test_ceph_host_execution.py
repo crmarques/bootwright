@@ -562,6 +562,45 @@ def test_provided_host_evidence_carries_exactly_its_proved_fips_mode(tiebreaker_
         ceph_evidence.host_evidence(installed, DIGEST, host_request_of(tiebreaker_request))
 
 
+def test_a_provided_host_proves_fips_mode_with_the_subpolicies_its_node_admits(tiebreaker_request):
+    tiebreaker_request["cluster"]["hosts"][-1]["fipsSubpolicies"] = ["AD-SUPPORT"]
+    ceph_core.host_request(copy.deepcopy(tiebreaker_request))
+    fips = {"kernel": "1", "policy": "FIPS:AD-SUPPORT"}
+
+    class Observed(Transport):
+        def call(self, host, phase, private=None, *, timeout=660, names=None):
+            if phase == "fips_observe":
+                self.calls.append((host["name"], phase))
+                return dict(fips)
+            return super().call(host, phase, private, timeout=timeout, names=names)
+    transport = Observed(tiebreaker_request, prepared_evidence(tiebreaker_request, devices=[], fips=fips))
+    result = ceph_core.execute_host(tiebreaker_request, "apply", DIGEST, transport)
+    assert result["evidence"]["fips"] == fips
+    value = dict(prepared_evidence(tiebreaker_request, devices=[], fips=dict(fips)), request=DIGEST)
+    assert ceph_evidence.host_evidence(copy.deepcopy(value), DIGEST, tiebreaker_request)["fips"] == fips
+    value["fips"]["policy"] = "FIPS:AD-SUPPORT:NO-ENFORCE-EMS"
+    with pytest.raises(ceph_native.Refusal, match="evidence"):
+        ceph_evidence.host_evidence(copy.deepcopy(value), DIGEST, tiebreaker_request)
+    fips["policy"] = "FIPS:OSPP"
+    refused = Observed(tiebreaker_request, prepared_evidence(tiebreaker_request, devices=[]))
+    with pytest.raises(ceph_native.Refusal, match="fips-not-enabled"):
+        ceph_core.execute_host(tiebreaker_request, "apply", DIGEST, refused)
+    assert refused.calls == [("tie", "fips_observe")]
+
+
+@pytest.mark.parametrize("change", [
+    lambda r: r["cluster"]["hosts"][-1].update(fipsSubpolicies=[]), lambda r: r["cluster"]["hosts"][-1].update(fipsSubpolicies=["OSPP", "AD-SUPPORT"]),
+    lambda r: r["cluster"]["hosts"][-1].update(fipsSubpolicies=["AD-SUPPORT", "AD-SUPPORT"]),
+    lambda r: r["cluster"]["hosts"][-1].update(fipsSubpolicies=["FIPS:AD-SUPPORT"]), lambda r: r["cluster"]["hosts"][-1].update(fipsSubpolicies="AD-SUPPORT"),
+    lambda r: r["cluster"]["hosts"][0].update(fipsSubpolicies=["AD-SUPPORT"]), lambda r: r["cluster"].update(security={"fips": False})])
+def test_fips_subpolicies_are_a_sorted_admission_of_a_provided_host_of_a_fips_cluster(tiebreaker_request, change):
+    tiebreaker_request["cluster"]["hosts"][-1]["fipsSubpolicies"] = ["AD-SUPPORT", "OSPP"]
+    ceph_core.host_request(copy.deepcopy(tiebreaker_request))
+    change(tiebreaker_request)
+    with pytest.raises(ceph_native.Refusal):
+        ceph_core.host_request(tiebreaker_request)
+
+
 def host_request_of(tiebreaker_request):
     return dict(tiebreaker_request, host="node-2")
 

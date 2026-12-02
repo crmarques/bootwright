@@ -49,6 +49,10 @@ var interfacePattern = regexp.MustCompile(`^[A-Za-z0-9_.+-]{1,15}$`)
 var bridgePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`)
 var cephHostLabelPattern = regexp.MustCompile(`^(?:_admin|[A-Za-z0-9][A-Za-z0-9_.-]{0,127})$`)
 
+// cryptoSubpolicyPattern is one crypto-policies module name, which
+// /etc/crypto-policies/state/current joins to its policy with a colon.
+var cryptoSubpolicyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+
 // uriExcluded are the printable ASCII characters RFC 3986 admits nowhere in a
 // URI. kickstartSeparators are those a Kickstart line reads as a quote, an
 // escape, a comment or a list separator.
@@ -80,6 +84,7 @@ const (
 	LexicalKickstartToken       LexicalRule = "kickstart-token"
 	LexicalIfname               LexicalRule = "ifname"
 	LexicalCephHostLabel        LexicalRule = "ceph-host-label"
+	LexicalCryptoSubpolicy      LexicalRule = "crypto-subpolicy"
 	LexicalBridge               LexicalRule = "bridge"
 	LexicalRegistry             LexicalRule = "registry"
 	LexicalRegistryBase         LexicalRule = "registry-base"
@@ -152,7 +157,8 @@ var lexicalRules = map[LexicalRule]func(string) bool{
 	LexicalIfname: func(value string) bool {
 		return interfacePattern.MatchString(value) && value != "." && value != ".."
 	},
-	LexicalCephHostLabel: cephHostLabelPattern.MatchString,
+	LexicalCephHostLabel:   cephHostLabelPattern.MatchString,
+	LexicalCryptoSubpolicy: cryptoSubpolicyPattern.MatchString,
 	LexicalBridge: func(value string) bool {
 		return bridgePattern.MatchString(value) && value != "." && value != ".."
 	},

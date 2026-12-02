@@ -94,6 +94,27 @@ func TestReferenceStretchTopologyAdmitsAProvidedTiebreakerOnASecondPublicCIDR(t 
 	}
 }
 
+func TestOnlyAProvidedNodeOfAFIPSClusterAdmitsFIPSSubpolicies(t *testing.T) {
+	admit := func(spec api.Value, index int) api.Value {
+		nodes := spec.Get("topology", "nodes").Items()
+		nodes[index] = nodes[index].With("fips", m("subpolicies", api.StringList("AD-SUPPORT")))
+		return spec.WithPath(api.ListValue(nodes...), "topology", "nodes")
+	}
+	fips := func(spec api.Value) api.Value {
+		return spec.WithPath(api.BoolValue(true), "security", "fips", "enabled").WithPath(m("keyType", "aes256k"), "security", "cephx")
+	}
+	cluster, catalog := stretchCatalog(t, func(spec api.Value) api.Value { return admit(fips(spec), 6) })
+	if issues := clusterIssuesAt(Validate(cluster, catalog), "$.spec.topology.nodes[6].fips"); len(issues) != 0 {
+		t.Fatalf("a FIPS cluster refused its provided tiebreaker's subpolicies: %#v", issues)
+	}
+	cluster, catalog = stretchCatalog(t, func(spec api.Value) api.Value { return admit(fips(spec), 0) })
+	installed := find(t, catalog, api.Machine, "machine-a1")
+	catalog = replace(catalog, installed.WithSpec(installed.Spec().With("os", m("install", m("profileRef", "rhel")))))
+	requireOnlyIssue(t, clusterIssuesAt(Validate(cluster, catalog), "$.spec.topology.nodes[0].fips"), "$.spec.topology.nodes[0].fips", "Bootwright installs Machine/")
+	cluster, catalog = stretchCatalog(t, func(spec api.Value) api.Value { return admit(spec, 6) })
+	requireOnlyIssue(t, Validate(cluster, catalog), "$.spec.topology.nodes[6].fips", "the cluster does not require FIPS mode")
+}
+
 func TestStretchTopologyRefusesEachBrokenInput(t *testing.T) {
 	for _, test := range []struct {
 		name, field, message string

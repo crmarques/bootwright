@@ -383,7 +383,7 @@ def host_evidence(value, request_digest, request=None):
     ceph_native.require(isinstance(value, dict) and fields <= set(value) <= fields | {"specializations", "fips", "nativeRemoved"}, "evidence")
     ceph_native.require("nativeRemoved" not in value or value["nativeRemoved"] is True and value["removed"], "evidence")
     ceph_native.require("specializations" not in value or specialization_ids(value["specializations"]), "evidence")
-    ceph_native.require("fips" not in value or ceph_native.fips_proved(value["fips"]), "evidence")
+    ceph_native.require("fips" not in value or ceph_native.fips_shaped(value["fips"]), "evidence")
     ceph_native.require(value["version"] == ceph_host_runtime.EVIDENCE_VERSION and value["request"] == request_digest and ceph_native.digest(request_digest),
                         "evidence")
     ceph_native.require(all(type(value[key]) is bool for key in ("ready", "removed", "route")), "evidence")
@@ -410,6 +410,7 @@ def host_evidence(value, request_digest, request=None):
                             and value["image"] == cluster["image"], "evidence")
         host = next(item for item in cluster["hosts"] if item["name"] == request["host"])
         ceph_native.require(("fips" in value) == (ceph_host_runtime.observes_fips(cluster, host) and not value["removed"]), "evidence")
+        ceph_native.require("fips" not in value or ceph_native.fips_proved(value["fips"], ceph_native.fips_subpolicies(host)), "evidence")
     # Fifteen serial selections, each with its longest serial, device ID, observed WWN and alias, fit below Go's 24 KiB decoder.
     ceph_native.require(len(ceph_native.canonical(value)) <= 24000, "evidence")
     return value

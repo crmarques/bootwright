@@ -309,6 +309,11 @@ func TestDNFRepositoryIDsAreLiteral(t *testing.T) {
 		[]string{"", "*", "baseos?", "https://mirror.example.test", "baseos\n", "@System", strings.Repeat("a", 91)})
 }
 
+func TestCryptoSubpolicyIsOneModuleName(t *testing.T) {
+	lexicalRows(t, LexicalCryptoSubpolicy, []string{"AD-SUPPORT", "OSPP", "NO-ENFORCE-EMS", "local_1", strings.Repeat("A", 64)},
+		[]string{"", "FIPS:AD-SUPPORT", "-AD", "_AD", "AD SUPPORT", "AD.SUPPORT", "AD/SUPPORT", "AD\n", strings.Repeat("A", 65)})
+}
+
 func TestCLIVersionAdmitsAnyExactPublisherReleaseTagAndNoLatest(t *testing.T) {
 	lexicalRows(t, "cli-version", []string{"1.2.3", "v1.2.3", "v1.9.0-rc.0", "4.22.0-rc.1", "1.2.3+build", "1.02.3", "v1.2", "4.18.0-okd-scos.8", strings.Repeat("1", 95), "v" + strings.Repeat("1", 95)},
 		[]string{"", "latest", "v", "vlatest", "latest-1", "Latest", "-1.2.3", "1.2 3", "1.2.3/x", "1.2.3:x", "1.2.3~rc", "v1.2.3\n", strings.Repeat("1", 96), "v" + strings.Repeat("1", 96)})
