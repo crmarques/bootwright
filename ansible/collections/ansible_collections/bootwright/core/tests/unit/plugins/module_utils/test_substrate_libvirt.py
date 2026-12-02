@@ -25,6 +25,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt 
     pool_state,
     unit_enabled,
     unit_state,
+    uuid_holder,
 )
 
 OWNED_NETWORK = """<network>
@@ -1248,3 +1249,14 @@ def test_a_foreign_table_of_the_routing_units_name_refuses_before_any_effect(tmp
     observation = observe_host(foreign, dict(TAGGED, poolPath=str(tmp_path / "pool")))
     assert observation["routing"]["present"] and not observation["routing"]["owned"]
     assert "nft delete table inet bootwright-lab-host-routing" in observation["routingRefusals"][0]
+
+
+def test_a_domain_holding_the_frozen_uuid_under_another_name_is_named():
+    renamed = runner_for({"domname " + DOMAIN_UUID: (0, "renamed-by-hand\n", "")})
+    assert uuid_holder(renamed, "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") == "renamed-by-hand"
+    same = runner_for({"domname " + DOMAIN_UUID: (0, "bootwright-lab-rhel-01\n", "")})
+    assert uuid_holder(same, "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") == ""
+    none = runner_for({"domname " + DOMAIN_UUID: (1, "", "error: failed to get domain '%s'" % DOMAIN_UUID)})
+    assert uuid_holder(none, "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") == ""
+    silent = runner_for({"domname " + DOMAIN_UUID: (1, "", "error: failed to connect to the hypervisor")})
+    assert uuid_holder(silent, "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") is None

@@ -32,6 +32,7 @@
 - name: Observe the machine before removal
   bootwright.core.libvirt_domain_inspect:
     request: '{{ bootwright_substrate_machine_request }}'
+    uuid_holder: true
   register: substrate_libvirt_machine_before
 
 # A hypervisor that did not answer reports no domain too, and every guard below
@@ -56,8 +57,23 @@
       a libvirt domain named {{ bootwright_substrate_machine_request.domain }}
       exists without this context's ownership of Machine
       {{ bootwright_substrate_machine_request.identity.object }} under UUID
-      {{ bootwright_substrate_machine_request.uuid }}; remove or rename it, then
-      repeat the removal
+      {{ bootwright_substrate_machine_request.uuid }}; remove that domain, which
+      is not this context's, then repeat the removal
+    quiet: true
+
+# Removal finds the domain by its frozen name. A domain holding the frozen UUID
+# under another name would keep this Machine's disks while their files go.
+- name: Refuse to remove a machine whose UUID a domain of another name holds
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before.observation.uuidHolder | length == 0
+    fail_msg: >-
+      the libvirt domain {{ substrate_libvirt_machine_before.observation.uuidHolder }}
+      holds Machine {{ bootwright_substrate_machine_request.identity.object }}'s
+      UUID {{ bootwright_substrate_machine_request.uuid }} under another name than
+      {{ bootwright_substrate_machine_request.domain }}; rename it back with
+      virsh domrename {{ substrate_libvirt_machine_before.observation.uuidHolder }}
+      {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
     quiet: true
 
 # Removing a running machine takes its memory and disks out from under whatever

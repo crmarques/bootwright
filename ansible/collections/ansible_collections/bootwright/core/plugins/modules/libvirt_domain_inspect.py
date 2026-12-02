@@ -31,6 +31,13 @@ options:
     description: Admit a positively identified pristine provider host on the first apply.
     type: bool
     default: false
+  uuid_holder:
+    description:
+      - Also name a domain that holds the request's UUID under another name, as
+        I(uuidHolder); a hypervisor that does not answer that lookup reports the
+        observation unanswered.
+    type: bool
+    default: false
   power_only:
     description: Read only the native domain identity and power for lifecycle admission.
     type: bool
@@ -63,13 +70,13 @@ observation:
 """
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import command_runner, observe_machine, observe_machine_power
+from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import command_runner, observe_machine, observe_machine_power, uuid_holder
 
 
 def main():
     module = AnsibleModule(
         argument_spec={"request": {"type": "dict", "required": True}, "power_only": {"type": "bool", "default": False},
-                       "bootstrap": {"type": "bool", "default": False}},
+                       "bootstrap": {"type": "bool", "default": False}, "uuid_holder": {"type": "bool", "default": False}},
         supports_check_mode=True,
     )
     try:
@@ -77,6 +84,11 @@ def main():
             observation = observe_machine_power(command_runner(), module.params["request"], bootstrap=module.params["bootstrap"])
         else:
             observation = observe_machine(command_runner(), module.params["request"])
+            if module.params["uuid_holder"]:
+                request = module.params["request"]
+                holder = uuid_holder(command_runner(), request["uri"], request["uuid"], request["domain"])
+                observation["uuidHolder"] = holder or ""
+                observation["answered"] = observation["answered"] and holder is not None
     except (OSError, ValueError, KeyError) as failure:
         module.fail_json(msg="the machine could not be observed: %s" % type(failure).__name__)
         return

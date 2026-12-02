@@ -1112,7 +1112,8 @@ machine whose disk differs from its frozen size reads unknown, with the size
 refusal as its reason. The [observable
 fields](state-reconciliation.md#observable-fields-by-implementation) table owns
 the paths.
-The inverse refuses a domain that is not shut off, as Quiescence states. It then
+The inverse refuses a domain that is not shut off, as Quiescence states, and a
+domain of another name holding the frozen UUID, naming it to rename back. It then
 stops and removes the BMC unit, container and state, undefines the domain,
 deletes the disks this context owns and proves each absent. The BMC state is
 `/var/lib/bootwright-hosted/<context>/machines/<machine>/bmc/` in the

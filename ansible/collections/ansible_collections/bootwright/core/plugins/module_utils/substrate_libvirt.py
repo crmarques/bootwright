@@ -563,6 +563,19 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
     return result
 
 
+def uuid_holder(runner, uri, uuid, name):
+    """Name the domain that holds the frozen UUID under a name other than the frozen one.
+
+    It is empty when no domain holds the UUID, or the frozen name does, and None
+    when the hypervisor did not answer, which proves nothing.
+    """
+    code, output, err = virsh_reason(runner, uri, "domname", uuid)
+    if code != 0:
+        return "" if LOOKUP_REFUSED in err else None
+    held = output.strip()
+    return "" if held == name else held
+
+
 def attached_disks(root, disks):
     """List the disks the domain holds beyond the frozen ones, read-only and bounded.
 
