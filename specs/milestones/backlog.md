@@ -10218,3 +10218,22 @@ Rejected by the owner: merging the credential into the running cluster's global
 pull secret from the add-on (Q33 (b), B773), and a preflight check alone.
 [Registry policy](../api/openshift-clusters.md#registry-policy) and
 [registry mirrors](../openshift-clusters.md#installation-features) own the rule.
+
+### D295
+
+**owner** (2026-12-02): “proceed with implementation”. After the owner had to
+inventory OpenShift Agent nodes for their `linuxPreflight` root identity
+through a scratch context declaring them as RHEL discovery targets, the owner
+chose that `machine discover` inventories a physical Agent node declaring
+`rootDisk.linuxPreflight` in its own context, that the identity may stay
+undeclared until then, and that the operator declares the identity
+`machine inventory` offers. Authorizes X851 (M3, B1984). The installation
+still proves the declared identity fresh, and discovery never boots a node of
+a cluster the context owns.
+Rejected: automatic root selection for Agent nodes (`rootDisk.discover` on
+`os.clusterInstalled`), which would bypass the operator's qualification
+[B1913](m3.md#b1913) requires and keep the erased disk's identity out of the
+input; the BMC-only `machine check`, which reports no serial number and
+cannot prove a root; Bootwright writing the identity into the input, which is
+rendered elsewhere; and a separate inventory command beside `machine discover`.
+[Agent node inventory](../managed-os.md#agent-node-inventory) owns the rule.

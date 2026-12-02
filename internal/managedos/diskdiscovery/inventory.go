@@ -10,6 +10,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 type DiscoveryInventory struct {
@@ -17,6 +18,7 @@ type DiscoveryInventory struct {
 	Operation string
 	Source    string
 	Disks     []diskselection.Disk
+	Root      *diskselection.DiskIdentity
 }
 
 type InventoryRequest struct {
@@ -33,7 +35,29 @@ type DiscoverResult struct {
 	Inventories []DiscoveryInventory
 }
 
+func declarableRoot(source string, disks []diskselection.Disk) *diskselection.DiskIdentity {
+	if len(disks) != 1 {
+		return nil
+	}
+	root := disks[0].DiskIdentity
+	if !soleAgentRoot(diskselection.Report{Source: source, Disks: disks}, root) || !substrate.ValidRootWWN(root.WWN) ||
+		!diskselection.ValidSerial(root.SerialNumber) || !diskselection.ValidSize(root.SizeBytes) {
+		return nil
+	}
+	return &root
+}
+
 func RecordedInventory(name string, records []lifecycle.BlockEvidence) (DiscoveryInventory, bool, error) {
+	for _, preflight := range []bool{false, true} {
+		out, found, err := inventoryOf(name, records, preflight)
+		if err != nil || found {
+			return out, found, err
+		}
+	}
+	return DiscoveryInventory{Machine: name}, false, nil
+}
+
+func inventoryOf(name string, records []lifecycle.BlockEvidence, preflight bool) (DiscoveryInventory, bool, error) {
 	out := DiscoveryInventory{Machine: name}
 	found := false
 	for _, record := range records {
@@ -43,6 +67,9 @@ func RecordedInventory(name string, records []lifecycle.BlockEvidence) (Discover
 		request, err := DecodeDiscoveryRequest(record.Block.Request)
 		if err != nil {
 			return out, false, err
+		}
+		if (request.Agent != nil) != preflight {
+			continue
 		}
 		e, report, err := discoveryEvidence(record.Evidence, record.Block.RequestDigest)
 		if err != nil {
@@ -56,6 +83,9 @@ func RecordedInventory(name string, records []lifecycle.BlockEvidence) (Discover
 		}
 		out.Disks = slices.Clone(report.Disks)
 		out.Operation, out.Source = record.Operation, report.Source
+		if preflight || agentInventory(request) {
+			out.Root = declarableRoot(report.Source, out.Disks)
+		}
 		found = true
 	}
 	return out, found, nil

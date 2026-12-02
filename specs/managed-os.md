@@ -1913,6 +1913,48 @@ Machine takes the discovery back only when its records hold that completed
 inventory, and its restore discovers the disks again through the automatic
 preparation, under its own identity, before it installs.
 
+### Agent node inventory
+
+`machine discover` also admits a physical Agent node that declares
+`rootDisk.linuxPreflight`, with or without its
+[root identity](api/machines.md#linux-root-preflight-fields), so the identity
+the [Linux root preflight](openshift-clusters.md#linux-root-preflight) proves
+can be read before it is declared. It takes the `boot` inventory alone: the RAM
+worker boots the pinned `linuxPreflight.imageRef` image from the cluster's
+controller-local HTTPS artifact server under the identity, cleanup and
+power-off rules above, and the report selects nothing and authorizes no
+installation. Only the explicit command prepares it; `apply` never does.
+A pending identity takes no `bootVolume` default, and planning the node's
+installation refuses `discovery.unsupported`, naming `bootwright machine
+discover` and `bootwright machine inventory` for the node.
+
+A node of a cluster that the context's apply lineage already holds steps for
+refuses `discovery.machine-installed` before the plan, and a powered-on target
+refuses before any media is inserted, so discovery never boots a running node.
+
+The inventory is its own step, `os-disk-inventory-<machine>`, apart from the
+preflight step that proves the root at installation. While its record remains
+in the lineage, an apply plans it unchanged beside the fresh preflight. The
+apply that follows the completed discovery admits one change to the node:
+declaring, or replacing, its three root identity fields, and only when they
+equal the report's one supported whole disk. Any other change, or an identity
+the report does not show alone, refuses `discovery.refinement-refused` and
+names `bootwright machine inventory`. That command answers with the explicit
+inventory before a preflight report, and offers the fields to declare when its
+one disk qualifies ([output](cli/output.md#machine-results)). The inventory
+lists whole SCSI and NVMe disks only, so the preflight can still refuse a node
+for another block device or a multipath path it finds. The installation's root
+proof never reads the inventory step's record.
+
+Code: [Agent requests](../internal/managedos/diskdiscovery/agent.go) and
+[preparation](../internal/managedos/diskdiscovery/preparation.go).
+Held by: `TestAgentNodeInventoriesBeforeItsRootIdentityIsDeclared`,
+`TestAgentNodeDiscoveryAdmitsOnlyANodeOfAnUnownedCluster`,
+`TestAnAgentApplyKeepsThePreparedInventoryUnchangedBesideItsPreflight`,
+`TestAnAgentRootRefinementAcceptsOnlyTheRecordedSoleDisk`,
+`TestTheExplicitInventoryAnswersBeforeAnAgentPreflight` and
+`TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage`.
+
 ## Root-disk encryption
 
 A profile selecting `spec.customizations.security.diskEncryption` installs the

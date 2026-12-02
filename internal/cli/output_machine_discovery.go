@@ -23,6 +23,13 @@ type discoveryInventoryPresentation struct {
 	Operation string                      `json:"operation,omitempty"`
 	Source    string                      `json:"source,omitempty"`
 	Disks     []discoveryDiskPresentation `json:"disks"`
+	Root      *discoveryRootPresentation  `json:"root,omitempty"`
+}
+
+type discoveryRootPresentation struct {
+	WWN          string `json:"wwn"`
+	SerialNumber string `json:"serialNumber"`
+	SizeBytes    int64  `json:"sizeBytes"`
 }
 
 type discoveryDiskPresentation struct {
@@ -62,6 +69,9 @@ func displayDiskInventories(inventories []diskdiscovery.DiscoveryInventory) []di
 		}
 		for _, d := range inventory.Disks {
 			row.Disks = append(row.Disks, discoveryDiskPresentation{WWN: escapeDisplayLine(d.WWN), SerialNumber: escapeDisplayLine(d.SerialNumber), SizeBytes: d.SizeBytes, Model: escapeDisplayLine(d.Model), ControllerPCIAddress: escapeDisplayLine(d.ControllerPCIAddress), Transport: escapeDisplayLine(d.Transport), Fixed: d.Fixed, Writable: d.Writable, Whole: d.Whole, Hidden: d.Hidden})
+		}
+		if root := inventory.Root; root != nil {
+			row.Root = &discoveryRootPresentation{WWN: escapeDisplayLine(root.WWN), SerialNumber: escapeDisplayLine(root.SerialNumber), SizeBytes: root.SizeBytes}
 		}
 		shown = append(shown, row)
 	}
@@ -120,5 +130,10 @@ func appendDiskInventories(text *display, inventories []discoveryInventoryPresen
 			rows = append(rows, []string{displayValue(strings.Join(identities, " ")), humanBytes(d.SizeBytes), strconv.FormatInt(d.SizeBytes, 10), displayValue(d.Model), displayValue(d.ControllerPCIAddress), displayValue(d.Transport)})
 		}
 		text.resourceTable([]string{"DISK", "SIZE", "BYTES", "MODEL", "CONTROLLER", "TRANSPORT"}, rows, tableStyle{Kind: "disk", Identity: 0})
+		if root := inventory.Root; root != nil {
+			text.section("Linux preflight root · " + inventory.Machine)
+			text.lines([]string{"The only disk listed; declare it beside rootDisk.linuxPreflight:"})
+			text.commandLines([]string{"rootDisk:", "  wwn: " + strconv.Quote(root.WWN), "  serialNumber: " + strconv.Quote(root.SerialNumber), "  sizeBytes: " + strconv.FormatInt(root.SizeBytes, 10)})
+		}
 	}
 }

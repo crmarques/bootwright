@@ -320,8 +320,11 @@ Machine proofs or the `data-loss` authorization.
 
 Import the qualified RHEL boot ISO with `bootwright catalog media add`, and
 declare its `local-media:` entry and publisher SHA-256 on a `MachineImage`.
-On each opted-in Machine, record the exact Linux-visible WWN, serial number
-and byte capacity and declare the preflight image.
+On each opted-in Machine, declare the preflight image and record the exact
+Linux-visible WWN, serial number and byte capacity. To learn them, declare the
+image alone, run `bootwright machine discover --name <machine>` before the
+cluster's first apply, and copy the three fields `bootwright machine inventory`
+offers ([Agent node inventory](managed-os.md#agent-node-inventory)).
 
 ```yaml
 rootDisk:
@@ -332,8 +335,7 @@ rootDisk:
     imageRef: inventory-rhel
 ```
 
-Saved inventory guides those declarations. `data-loss` authorizes the
-physical installation. The apply's own preflight supplies the fresh proof.
+`data-loss` authorizes the physical installation. The apply's own preflight supplies the fresh proof.
 After building the Agent ISO, Bootwright boots a read-only RAM worker through
 the BMC, verifies the original Machine UUID and full physical MAC set, and
 reads the local block devices. The report must show precisely one supported

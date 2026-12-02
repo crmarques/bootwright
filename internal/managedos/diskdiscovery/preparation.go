@@ -3,6 +3,7 @@ package diskdiscovery
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -64,8 +65,14 @@ func (c Capability) ValidatePreparation(ctx context.Context, input lifecycle.Pla
 	}
 	for _, name := range scope.Targets {
 		m, found := input.State.Effective().Find(api.Machine, name)
-		if !found || !discoveryMachine(m) || name == input.Controller {
-			return refusal("api.invariant", "discovery selects only non-controller physical Machines declaring spec.hardware.rootDisk.discover", "select a powered-off physical RHEL installation target")
+		if !found || !(discoveryMachine(m) || agentInventoryMachine(m)) || name == input.Controller {
+			return refusal("api.invariant", "discovery selects only non-controller physical Machines declaring spec.hardware.rootDisk.discover or, on an Agent node, spec.hardware.rootDisk.linuxPreflight",
+				"select a powered-off physical RHEL installation target or Agent node")
+		}
+		if agentInventoryMachine(m) {
+			if err := ownedClusterRefusal(ctx, input, m); err != nil {
+				return err
+			}
 		}
 		owned, err := input.AppliedEvidence(ctx, installation.Kind, name)
 		if err != nil {
@@ -104,9 +111,25 @@ func (c Capability) ValidatePreparation(ctx context.Context, input lifecycle.Pla
 	return nil
 }
 
+func ownedClusterRefusal(ctx context.Context, input lifecycle.PlanInput, m api.Object) error {
+	cluster, err := agentCluster(input.State.Effective(), m)
+	if err != nil {
+		return err
+	}
+	owned, err := input.AppliedEvidence(ctx, string(api.OpenShiftCluster), cluster.Name())
+	if err != nil {
+		return err
+	}
+	if len(owned) != 0 {
+		return discoveryMachineInstalled.Fail("Machine/"+m.Name()+" is a node of "+cluster.Identity()+", which this context already owns, and discovery never boots a node of an owned cluster",
+			"inventory the node before its cluster's first apply, or remove the cluster through its recorded lifecycle first")
+	}
+	return nil
+}
+
 func (c Capability) AdvancePreparation(ctx context.Context, input lifecycle.PreparationAdvance) error {
 	if input.Before != nil {
-		if err := c.refinement(input.Before.Effective(), input.State.Effective(), input.Owned, c.refinementInventory(ctx, input)); err != nil {
+		if err := c.refinement(input.Before.Effective(), input.State.Effective(), input.Owned, c.refinementInventory(ctx, input), recordedInventory(ctx, input)); err != nil {
 			return err
 		}
 	}
@@ -126,7 +149,7 @@ func (c Capability) AdvancePreparation(ctx context.Context, input lifecycle.Prep
 	return ctx.Err()
 }
 
-func (c Capability) refinement(before, after api.Catalog, owned reconciliation.Plan, inventory func(string) ([]diskselection.Disk, error)) error {
+func (c Capability) refinement(before, after api.Catalog, owned reconciliation.Plan, inventory func(string) ([]diskselection.Disk, error), recorded func(string) (DiscoveryInventory, bool, error)) error {
 	refused := func() error {
 		return discoveryRefinementRefused.Fail("only root-discovery policy and unowned storage-device refinements may follow preparation", "keep prepared ownership unchanged and update only the disk-selection fields")
 	}
@@ -149,6 +172,13 @@ func (c Capability) refinement(before, after api.Catalog, owned reconciliation.P
 			return refused()
 		}
 		allowed := false
+		if current.Kind() == api.Machine && agentInventoryMachine(current) && agentInventoryMachine(old) &&
+			withoutRootIdentity(old).Value().Equal(withoutRootIdentity(current).Value()) {
+			if err := declaresRecordedRoot(current, recorded); err != nil {
+				return err
+			}
+			continue
+		}
 		if current.Kind() == api.Machine && discoveryMachine(current) && discoveryMachine(old) {
 			left := substrate.WithMachineDiscoveryPolicy(old, api.MapValue())
 			right := substrate.WithMachineDiscoveryPolicy(current, api.MapValue())
@@ -171,6 +201,49 @@ func (c Capability) refinement(before, after api.Catalog, owned reconciliation.P
 		}
 	}
 	return nil
+}
+
+func withoutRootIdentity(m api.Object) api.Object {
+	root := substrate.MachineRootDisk(m).Without("wwn").Without("serialNumber").Without("sizeBytes")
+	return m.WithSpec(m.Spec().WithPath(root, "hardware", "rootDisk"))
+}
+
+func declaresRecordedRoot(m api.Object, recorded func(string) (DiscoveryInventory, bool, error)) error {
+	if machine.LinuxPreflightPending(m) {
+		return nil
+	}
+	inspect := "bootwright machine inventory --name " + m.Name()
+	hints := substrate.MachineRootDeviceHints(m)
+	size, err := strconv.ParseInt(hints.SizeBytes, 10, 64)
+	if err != nil {
+		return discoveryRefinementRefused.Fail("Machine/"+m.Name()+" declares a partial Linux root identity", "copy rootDisk.wwn, serialNumber and sizeBytes from "+inspect)
+	}
+	if recorded == nil {
+		return discoveryUnconfigured.Fail("disk refinement has no original inventory reader", "")
+	}
+	inventory, found, err := recorded(m.Name())
+	if err != nil {
+		return err
+	}
+	root := diskselection.DiskIdentity{WWN: hints.WWN, SerialNumber: hints.SerialNumber, SizeBytes: size}
+	if !found || !soleAgentRoot(diskselection.Report{Source: inventory.Source, Disks: inventory.Disks}, root) {
+		return discoveryRefinementRefused.Fail("Machine/"+m.Name()+" declares a root identity that its recorded inventory does not show as its only supported whole disk",
+			"copy rootDisk.wwn, serialNumber and sizeBytes from "+inspect+"; the Linux preflight also refuses any additional disk")
+	}
+	return nil
+}
+
+func recordedInventory(ctx context.Context, input lifecycle.PreparationAdvance) func(string) (DiscoveryInventory, bool, error) {
+	return func(name string) (DiscoveryInventory, bool, error) {
+		if input.AppliedEvidence == nil {
+			return DiscoveryInventory{}, false, discoveryUnconfigured.Fail("disk refinement has no original inventory reader", "")
+		}
+		records, err := input.AppliedEvidence(ctx, installation.Kind, name)
+		if err != nil {
+			return DiscoveryInventory{}, false, err
+		}
+		return RecordedInventory(name, records)
+	}
 }
 
 func (c Capability) protectedClaims(catalog api.Catalog, target api.Object) ([]diskselection.DiskIdentity, error) {

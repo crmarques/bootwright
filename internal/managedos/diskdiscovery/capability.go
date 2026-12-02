@@ -66,50 +66,67 @@ func discoveryMachine(m api.Object) bool {
 	return substrate.MachineDiscoveryPolicy(m).Present()
 }
 
+type requestDerivation func(api.Catalog, api.Object, lifecycle.PlanInput, map[string]installation.MediaRecord) (DiscoveryRequest, installation.Requirements, error)
+
+type plannedRequest struct {
+	machine api.Object
+	derive  requestDerivation
+}
+
 func (c Capability) requests(ctx context.Context, input lifecycle.PlanInput, includeAgent bool) ([]DiscoveryRequest, []installation.Requirements, error) {
-	var requests []DiscoveryRequest
-	var requirements []installation.Requirements
-	var records map[string]installation.MediaRecord
-	read := false
 	if input.State == nil {
 		return nil, nil, discoveryUnconfigured.Fail("disk discovery requires compiled state", "")
 	}
 	catalog := input.State.Effective()
-	machines := installation.InstalledMachines(catalog)
-	if includeAgent && input.Preparation == nil {
-		for _, m := range catalog.OfKind(api.Machine) {
-			if api.MachineClusterInstalled(m) && substrate.MachineLinuxPreflight(m).Present() {
-				machines = append(machines, m)
-			}
+	targeted := func(m api.Object) bool {
+		return input.Preparation == nil || slices.Contains(input.Preparation.Targets, m.Name())
+	}
+	var planned []plannedRequest
+	for _, m := range installation.InstalledMachines(catalog) {
+		if discoveryMachine(m) && targeted(m) {
+			planned = append(planned, plannedRequest{machine: m, derive: discoveryRequest})
 		}
 	}
-	for _, m := range machines {
-		agent := substrate.MachineLinuxPreflight(m).Present()
-		if !discoveryMachine(m) && !agent {
+	for _, m := range catalog.OfKind(api.Machine) {
+		if !agentInventoryMachine(m) {
 			continue
 		}
-		if input.Preparation != nil && (agent || !slices.Contains(input.Preparation.Targets, m.Name())) {
+		if input.Preparation != nil {
+			if targeted(m) {
+				planned = append(planned, plannedRequest{machine: m, derive: agentInventoryRequest})
+			}
 			continue
 		}
-		if c.media == nil {
-			return nil, nil, discoveryUnconfigured.Fail("disk discovery has no media reader", "")
+		if !includeAgent {
+			continue
 		}
-		if !read {
-			found, err := c.media.MediaRecords(ctx)
-			if err != nil {
-				return nil, nil, err
-			}
-			records, read = found, true
+		inventoried, err := ownsAgentInventory(ctx, input, m.Name())
+		if err != nil {
+			return nil, nil, err
 		}
-		derive := discoveryRequest
-		if agent {
-			protected, err := c.protectedClaims(catalog, m)
-			if err != nil || len(protected) != 0 {
-				return nil, nil, discoveryUnsupported.Fail("Machine/"+m.Name()+" has declared storage that Linux Agent preflight cannot certify as safe to write", "use the normal Agent disk proof or a Machine with no protected storage")
-			}
-			derive = agentRequest
+		if inventoried {
+			planned = append(planned, plannedRequest{machine: m, derive: agentInventoryRequest})
 		}
-		r, needs, err := derive(catalog, m, input, records)
+		protected, err := c.protectedClaims(catalog, m)
+		if err != nil || len(protected) != 0 {
+			return nil, nil, discoveryUnsupported.Fail("Machine/"+m.Name()+" has declared storage that Linux Agent preflight cannot certify as safe to write", "use the normal Agent disk proof or a Machine with no protected storage")
+		}
+		planned = append(planned, plannedRequest{machine: m, derive: agentRequest})
+	}
+	if len(planned) == 0 {
+		return nil, nil, nil
+	}
+	if c.media == nil {
+		return nil, nil, discoveryUnconfigured.Fail("disk discovery has no media reader", "")
+	}
+	records, err := c.media.MediaRecords(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	var requests []DiscoveryRequest
+	var requirements []installation.Requirements
+	for _, p := range planned {
+		r, needs, err := p.derive(catalog, p.machine, input, records)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -117,6 +134,20 @@ func (c Capability) requests(ctx context.Context, input lifecycle.PlanInput, inc
 		requirements = append(requirements, needs)
 	}
 	return requests, requirements, nil
+}
+
+func ownsAgentInventory(ctx context.Context, input lifecycle.PlanInput, name string) (bool, error) {
+	if input.AppliedEvidence == nil {
+		return false, nil
+	}
+	owned, err := input.AppliedEvidence(ctx, installation.Kind, name)
+	return slices.ContainsFunc(owned, func(record lifecycle.BlockEvidence) bool {
+		return record.Implementation == DiscoveryImplementation && record.Block.ID == InventoryBlockID(name)
+	}), err
+}
+
+func agentInventory(r DiscoveryRequest) bool {
+	return r.Agent == nil && r.Identity.Block == InventoryBlockID(r.Identity.Object)
 }
 
 func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {
@@ -233,6 +264,9 @@ func (c Capability) Roots(ctx context.Context, input lifecycle.PlanInput) (map[s
 	}
 	proofs := map[string]diskselection.Proof{}
 	for _, r := range requests {
+		if r.Agent != nil || agentInventory(r) {
+			continue
+		}
 		report, found, err := c.completedInventory(ctx, input, r)
 		if err != nil {
 			return nil, err

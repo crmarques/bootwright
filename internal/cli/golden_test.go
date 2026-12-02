@@ -273,8 +273,10 @@ func cliGoldens() []cliGolden {
 		}
 		r.result.machineDiscovery = &diskdiscovery.DiscoverResult{Operation: result, Inventories: []diskdiscovery.DiscoveryInventory{discoveryInventory}}
 	}
+	agentInventory := discoveryInventory
+	agentInventory.Machine, agentInventory.Root = "node-01", &discoveryInventory.Disks[0].DiskIdentity
 	inventoryOutput := func(r *dispatchRecord) {
-		r.result.diskInventories = &diskdiscovery.InventoryResult{Inventories: []diskdiscovery.DiscoveryInventory{discoveryInventory, {Machine: "rhel-02"}}}
+		r.result.diskInventories = &diskdiscovery.InventoryResult{Inventories: []diskdiscovery.DiscoveryInventory{discoveryInventory, agentInventory, {Machine: "rhel-02"}}}
 	}
 	status := func() *lifecycle.StatusResult {
 		// Each block reports the attempts its record counts: the failed
@@ -795,8 +797,8 @@ func cliGoldens() []cliGolden {
 		}},
 		{golden: "cli-machine-discover", args: "machine discover --name rhel-01 --yes", record: discoveryOutput},
 		{golden: "cli-machine-discover-json", args: "machine discover --name rhel-01 --yes --output json", record: discoveryOutput},
-		{golden: "cli-machine-inventory", args: "machine inventory --name rhel-01,rhel-02", record: inventoryOutput},
-		{golden: "cli-machine-inventory-json", args: "machine inventory --name rhel-01,rhel-02 --output json", record: inventoryOutput},
+		{golden: "cli-machine-inventory", args: "machine inventory --name rhel-01,node-01,rhel-02", record: inventoryOutput},
+		{golden: "cli-machine-inventory-json", args: "machine inventory --name rhel-01,node-01,rhel-02 --output json", record: inventoryOutput},
 		{golden: "cli-apply-prepared-authorization-json", args: "apply --yes --output json", code: 1, record: func(r *dispatchRecord) {
 			r.result.lifecycleOperation = operation("done")
 			r.result.lifecycleOperation.Steps = []lifecycle.PlanStep{{ID: "inventory", Kind: "Machine", Object: "metal-01", Description: "inventory Linux-visible disks of metal-01 in RAM, then power off", Stage: "machines", State: "done"}}

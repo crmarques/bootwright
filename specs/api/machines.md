@@ -1089,11 +1089,12 @@ owns its remaining controller-to-installer race and capacity limitation.
 
 `rootDisk.linuxPreflight.imageRef` names a `MachineImage` with a
 checksum-pinned x86_64 RHEL boot ISO from the controller's local media store.
-`rootDisk.linuxPreflight.sshPort` defaults to 22 and controls the RAM worker's connection. Bootwright reaches it over the Machine's static IPv4
-installation address. Ethernet, bond and VLAN use the existing [RAM boot
+`rootDisk.linuxPreflight.sshPort`, default 22, is the RAM worker's port on the
+Machine's static IPv4 installation address. Ethernet, bond and VLAN use the [RAM boot
 network contract](../managed-os.md#automatic-root-disk-discovery).
 
-Declare all three exact identity fields beside `linuxPreflight`. A
+Declare all three exact identity fields beside `linuxPreflight`, or
+[none yet](../managed-os.md#agent-node-inventory). A
 `volumeRef`, `bootVolume`, `discover`, any other root hint, authored
 `dataDisks`, an active storage protection, or `firmware.mode: enforce`
 refuses. Root removal defaults to `retain`.

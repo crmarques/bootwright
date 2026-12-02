@@ -23,25 +23,65 @@ type AgentPreflight struct {
 
 const agentProofLifetime = time.Hour
 
-func agentRequest(catalog api.Catalog, m api.Object, input lifecycle.PlanInput, records map[string]installation.MediaRecord) (DiscoveryRequest, installation.Requirements, error) {
-	needs := installation.Requirements{Machine: m.Name()}
+func InventoryBlockID(name string) string {
+	return reconciliation.BlockIdentity("os-disk-inventory-", name)
+}
+
+func agentInventoryMachine(m api.Object) bool {
+	return api.MachineClusterInstalled(m) && substrate.MachineLinuxPreflight(m).Present()
+}
+
+func agentCluster(catalog api.Catalog, m api.Object) (api.Object, error) {
 	var cluster api.Object
 	for _, candidate := range catalog.OfKind(api.OpenShiftCluster) {
 		if candidate.Spec().Has("install", "agent") && slices.ContainsFunc(candidate.Spec().Get("nodes").Items(), func(node api.Value) bool {
 			return node.Get("machineRef").Text() == m.Name()
 		}) {
 			if cluster.Name() != "" {
-				return DiscoveryRequest{}, needs, discoveryUnsupported.Fail("the Linux preflight Machine belongs to multiple Agent clusters", "")
+				return cluster, discoveryUnsupported.Fail("the Linux preflight Machine belongs to multiple Agent clusters", "")
 			}
 			cluster = candidate
 		}
 	}
 	if cluster.Name() == "" {
-		return DiscoveryRequest{}, needs, discoveryUnsupported.Fail("the Linux preflight Machine belongs to no Agent cluster", "bind it to the nodes of one OpenShift Agent cluster")
+		return cluster, discoveryUnsupported.Fail("the Linux preflight Machine belongs to no Agent cluster", "bind it to the nodes of one OpenShift Agent cluster")
+	}
+	return cluster, nil
+}
+
+func agentRequest(catalog api.Catalog, m api.Object, input lifecycle.PlanInput, records map[string]installation.MediaRecord) (DiscoveryRequest, installation.Requirements, error) {
+	cluster, err := agentCluster(catalog, m)
+	if err != nil {
+		return DiscoveryRequest{}, installation.Requirements{Machine: m.Name()}, err
 	}
 	if reason, remedy := machine.AgentRootDeviceRefusal(catalog, m); reason != "" {
-		return DiscoveryRequest{}, needs, discoveryUnsupported.Fail(reason, remedy)
+		return DiscoveryRequest{}, installation.Requirements{Machine: m.Name()}, discoveryUnsupported.Fail(reason, remedy)
 	}
+	r, needs, err := agentBoot(catalog, m, cluster, input, records)
+	if err != nil {
+		return r, needs, err
+	}
+	hints := substrate.MachineRootDeviceHints(m)
+	size, err := strconv.ParseInt(hints.SizeBytes, 10, 64)
+	if err != nil {
+		return DiscoveryRequest{}, needs, err
+	}
+	r.Agent = &AgentPreflight{Cluster: cluster.Name(), Root: diskselection.DiskIdentity{WWN: hints.WWN, SerialNumber: hints.SerialNumber, SizeBytes: size}}
+	return r, needs, nil
+}
+
+func agentInventoryRequest(catalog api.Catalog, m api.Object, input lifecycle.PlanInput, records map[string]installation.MediaRecord) (DiscoveryRequest, installation.Requirements, error) {
+	cluster, err := agentCluster(catalog, m)
+	if err != nil {
+		return DiscoveryRequest{}, installation.Requirements{Machine: m.Name()}, err
+	}
+	r, needs, err := agentBoot(catalog, m, cluster, input, records)
+	r.Identity.Block = InventoryBlockID(m.Name())
+	return r, needs, err
+}
+
+func agentBoot(catalog api.Catalog, m, cluster api.Object, input lifecycle.PlanInput, records map[string]installation.MediaRecord) (DiscoveryRequest, installation.Requirements, error) {
+	needs := installation.Requirements{Machine: m.Name()}
 	target, err := substrate.TargetFor(catalog, m, input.Context.Name, input.Controller)
 	if err != nil {
 		return DiscoveryRequest{}, needs, err
@@ -73,17 +113,11 @@ func agentRequest(catalog api.Catalog, m api.Object, input lifecycle.PlanInput, 
 	if _, err := installation.NetworkLine(network); err != nil {
 		return DiscoveryRequest{}, needs, err
 	}
-	hints := target.RootDeviceHints
-	size, err := strconv.ParseInt(hints.SizeBytes, 10, 64)
-	if err != nil {
-		return DiscoveryRequest{}, needs, err
-	}
 	port := int64(22)
 	if specified, ok := policy.Get("sshPort").Int64(); ok {
 		port = specified
 	}
 	r := DiscoveryRequest{
-		Agent:     &AgentPreflight{Cluster: cluster.Name(), Root: diskselection.DiskIdentity{WWN: hints.WWN, SerialNumber: hints.SerialNumber, SizeBytes: size}},
 		BootMedia: boot, DeadlineSeconds: 1800, Identity: installation.Identity{Block: DiscoveryBlockID(m.Name()), Context: input.Context.Name, Object: m.Name(), Profile: policy.Get("imageRef").Text()},
 		Inventory: InventoryBoot, MachinePort: target.MachinePort(""), Placement: placement, Private: publication, SSH: DiscoverySSH{Port: int(port)}, Version: discoveryVersion,
 		Controller: installation.Controller{Endpoint: controller.Endpoint, CredentialsRef: controller.CredentialsRef, TrustBundleRef: controller.TrustBundleRef,
@@ -128,7 +162,7 @@ func ProveAgentRoot(e lifecycle.Execution, cluster, machine, uuid string, macs [
 	var deadline int64
 	slices.Sort(macs)
 	for _, record := range records {
-		if record.Object != machine || record.Implementation != DiscoveryImplementation {
+		if record.Object != machine || record.Implementation != DiscoveryImplementation || record.Block.ID == InventoryBlockID(machine) {
 			continue
 		}
 		if deadline != 0 || record.Operation != e.ApplyOperation || record.Verb != reconciliation.Apply ||

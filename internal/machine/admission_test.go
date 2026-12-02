@@ -909,3 +909,37 @@ func TestAutomaticRootDiscoveryRequiresExclusivePolicyAndVerifiedPhysicalInstall
 		}
 	}
 }
+
+func TestALinuxPreflightCompilesBeforeItsRootIdentityAndPlansOnlyAfterIt(t *testing.T) {
+	original, catalog := fixture()
+	original = original.WithSpec(original.Spec().WithPath(m("verification", "full"), "hardware", "bmc", "tls"))
+	preflight := m("linuxPreflight", m("imageRef", "inventory-rhel"))
+	pending := original.WithSpec(original.Spec().WithPath(preflight, "hardware", "rootDisk"))
+	normalized, issues := Normalize(pending, replaced(catalog, pending))
+	if len(issues) != 0 || normalized.Spec().Has("hardware", "rootDisk", "bootVolume") {
+		t.Fatalf("pending preflight normalized to %v: %+v", normalized.Spec().Get("hardware", "rootDisk"), issues)
+	}
+	if issues := Validate(normalized, replaced(catalog, normalized)); len(issues) != 0 {
+		t.Fatalf("pending preflight refused at compilation: %+v", issues)
+	}
+	reason, remedy := AgentRootDeviceRefusal(replaced(catalog, normalized), normalized)
+	if reason == "" || !strings.Contains(remedy, "bootwright machine discover --name node") || !strings.Contains(remedy, "bootwright machine inventory --name node") {
+		t.Fatalf("pending preflight at planning = %q, %q", reason, remedy)
+	}
+	for name, root := range map[string]api.Value{
+		"WWN alone":               preflight.With("wwn", api.StringValue("0x5000c500a1b2c3d4")),
+		"serial without capacity": preflight.With("serialNumber", api.StringValue("EXAMPLE-RAID")),
+		"pending beside a hint":   preflight.With("hints", m("model", "EXAMPLE")),
+		"pending beside a volume": preflight.With("bootVolume", m()),
+	} {
+		partial := original.WithSpec(original.Spec().WithPath(root, "hardware", "rootDisk"))
+		if issues := Validate(partial, replaced(catalog, partial)); !mentions(issues, "$.spec.hardware.rootDisk") {
+			t.Fatalf("%s admitted: %+v", name, issues)
+		}
+	}
+	declared := original.WithSpec(original.Spec().WithPath(preflight.With("wwn", api.StringValue("0x5000c500a1b2c3d4")).
+		With("serialNumber", api.StringValue("EXAMPLE-RAID")).With("sizeBytes", api.IntegerValue("8192")), "hardware", "rootDisk"))
+	if reason, _ := AgentRootDeviceRefusal(replaced(catalog, declared), declared); reason != "" || LinuxPreflightPending(declared) {
+		t.Fatalf("declared preflight refused at planning: %s", reason)
+	}
+}

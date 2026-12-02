@@ -78,6 +78,13 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 			saved.Agent = nil
 			b.Block.Request, _ = saved.Canonical()
 		}},
+		{name: "explicit inventory beside the preflight is no proof", valid: true, change: func(e *lifecycle.Execution, _ *lifecycle.BlockEvidence, _ *diskselection.Report, _ *DiscoveryEvidence) {
+			e.ApplyProved = append(e.ApplyProved, explicitInventory(t, name))
+		}},
+		{name: "explicit inventory alone is no proof", change: func(e *lifecycle.Execution, _ *lifecycle.BlockEvidence, _ *diskselection.Report, _ *DiscoveryEvidence) {
+			e.ApplyOperation = "op-" + strings.Repeat("0", 32)
+			e.ApplyProved = append(e.ApplyProved, explicitInventory(t, name))
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			record := base
@@ -97,7 +104,7 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			e.ApplyProved = []lifecycle.BlockEvidence{record}
+			e.ApplyProved = append([]lifecycle.BlockEvidence{record}, e.ApplyProved...)
 			deadline, err := ProveAgentRoot(e, cluster, name, uuid, []string{mac}, root.DiskIdentity, now)
 			if (err == nil) != tc.valid || tc.valid && deadline != proof.BootStartedAt+3600 {
 				t.Fatalf("proof deadline %d, error %v", deadline, err)
@@ -165,4 +172,15 @@ func TestAgentDiscoveryPlansOnlyWithAPinnedImageAndNoProtectedDisks(t *testing.T
 			}
 		})
 	}
+}
+
+func explicitInventory(t *testing.T, name string) lifecycle.BlockEvidence {
+	t.Helper()
+	request := DiscoveryRequest{Identity: installation.Identity{Context: testContext, Object: name, Block: InventoryBlockID(name)}, Inventory: InventoryBoot, Version: discoveryVersion}
+	wire, err := request.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lifecycle.BlockEvidence{Operation: "op-" + strings.Repeat("e", 32), Kind: installation.Kind, Object: name, Implementation: DiscoveryImplementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone,
+		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: InventoryBlockID(name), ContentDigest: DiscoveryContentDigest(), Request: wire}, RequestDigest: strings.Repeat("f", 64)}}
 }

@@ -46,7 +46,8 @@ func Normalize(o api.Object, c api.Catalog) (api.Object, []api.Issue) {
 		}
 		s = s.WithPath(substrate.NormalizeBMCDefaults(bmc), "hardware", "bmc")
 	}
-	if found && substrate.RealizesPhysicalNICs(provider) && !api.MachineProvided(o) && len(substrate.MachineRootDeviceHints(o.WithSpec(s)).Names()) == 0 {
+	if found && substrate.RealizesPhysicalNICs(provider) && !api.MachineProvided(o) && len(substrate.MachineRootDeviceHints(o.WithSpec(s)).Names()) == 0 &&
+		!substrate.MachineLinuxPreflight(o.WithSpec(s)).Present() {
 		s = s.WithPath(api.MapValue(), "hardware", "rootDisk", "bootVolume")
 	}
 	o = o.WithSpec(s)
@@ -713,7 +714,7 @@ func validateBaremetal(c api.Catalog, o api.Object) []api.Issue {
 			"set "+substrate.RootDiskPath+".wwn on "+o.Identity()+" to the disk's WWN in that form, as its /dev/disk/by-id/wwn-0x link names it"))
 	}
 	if !installed(o) {
-		if reason, remedy := AgentRootDeviceRefusal(c, o); reason != "" {
+		if reason, remedy := agentRootDeviceRefusal(c, o, true); reason != "" {
 			issues = api.AppendIssues(issues, invariant("$."+substrate.RootDiskPath, reason, remedy))
 		}
 		return issues
@@ -749,6 +750,15 @@ func PhysicalRootDeviceNameRefusal(c api.Catalog, o api.Object) (reason, remedy 
 
 // AgentRootDeviceRefusal requires the durable selector the agent can carry.
 func AgentRootDeviceRefusal(c api.Catalog, o api.Object) (string, string) {
+	return agentRootDeviceRefusal(c, o, false)
+}
+
+func LinuxPreflightPending(o api.Object) bool {
+	root := substrate.MachineRootDisk(o)
+	return substrate.MachineLinuxPreflight(o).Present() && !root.Has("wwn") && !root.Has("serialNumber") && !root.Has("sizeBytes")
+}
+
+func agentRootDeviceRefusal(c api.Catalog, o api.Object, admitPending bool) (string, string) {
 	if substrate.MachineArm(c, o) != substrate.ArmBaremetal {
 		return "", ""
 	}
@@ -756,13 +766,20 @@ func AgentRootDeviceRefusal(c api.Catalog, o api.Object) (string, string) {
 		return reason, remedy
 	}
 	hints := substrate.MachineRootDeviceHints(o)
+	if LinuxPreflightPending(o) && !admitPending {
+		return o.Identity() + " declares a Linux root preflight without its root identity",
+			"run bootwright machine discover --name " + o.Name() + ", then set rootDisk.wwn, serialNumber and sizeBytes from bootwright machine inventory --name " + o.Name()
+	}
 	if substrate.MachineLinuxPreflight(o).Present() {
 		size, err := strconv.ParseInt(hints.SizeBytes, 10, 64)
-		if !api.MachineClusterInstalled(o) || !slices.Equal(hints.Names(), []string{"serialNumber", "sizeBytes", "wwn"}) ||
-			!diskselection.ValidWWN(hints.WWN) || !diskselection.ValidSerial(hints.SerialNumber) || err != nil || !diskselection.ValidSize(size) ||
-			len(o.Spec().Get("hardware", "dataDisks").Items()) != 0 {
+		exact := slices.Equal(hints.Names(), []string{"serialNumber", "sizeBytes", "wwn"}) &&
+			diskselection.ValidWWN(hints.WWN) && diskselection.ValidSerial(hints.SerialNumber) && err == nil && diskselection.ValidSize(size)
+		if admitPending && LinuxPreflightPending(o) {
+			exact = len(hints.Names()) == 0
+		}
+		if !api.MachineClusterInstalled(o) || !exact || len(o.Spec().Get("hardware", "dataDisks").Items()) != 0 {
 			return "Linux root preflight requires a physical Agent node with exact WWN, serial and byte capacity and no additional drive declarations or root hints",
-				"set rootDisk.wwn, serialNumber and sizeBytes to the recorded Linux identity and remove any other selectors and data disks"
+				"set rootDisk.wwn, serialNumber and sizeBytes to the recorded Linux identity, or none of them until bootwright machine discover records it, and remove any other selectors and data disks"
 		}
 		bmc := substrate.MachineBMC(o)
 		if !substrate.BMCVerified(bmc) {

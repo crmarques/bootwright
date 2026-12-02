@@ -300,11 +300,11 @@ func TestDiscoveryRefinementChangesOnlyUninstalledSelectionPolicy(t *testing.T) 
 	}
 	owner := New(nil)
 	after := api.NewCatalog(objects)
-	if err := owner.refinement(before, after, reconciliation.Plan{}, nil); err != nil {
+	if err := owner.refinement(before, after, reconciliation.Plan{}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	owned := reconciliation.Plan{Blocks: []reconciliation.Block{{BlockDefinition: reconciliation.BlockDefinition{Implementation: installation.Implementation, Object: m.Name()}}}}
-	if err := owner.refinement(before, after, owned, nil); err == nil {
+	if err := owner.refinement(before, after, owned, nil, nil); err == nil {
 		t.Fatal("changed policy of an owned installation")
 	}
 	for i, object := range objects {
@@ -312,7 +312,7 @@ func TestDiscoveryRefinementChangesOnlyUninstalledSelectionPolicy(t *testing.T) 
 			objects[i] = changed.WithSpec(changed.Spec().WithPath(api.StringValue("https://another.example.test/redfish/v1/Systems/1"), "hardware", "bmc", "address"))
 		}
 	}
-	if err := owner.refinement(before, api.NewCatalog(objects), reconciliation.Plan{}, nil); err == nil {
+	if err := owner.refinement(before, api.NewCatalog(objects), reconciliation.Plan{}, nil, nil); err == nil {
 		t.Fatal("unrelated BMC drift admitted after preparation")
 	}
 }
@@ -366,12 +366,12 @@ func TestDiscoveryStorageRefinementCannotBypassInstallationOwnership(t *testing.
 	owner := New(nil).WithRefinements(func(old, current api.Object, _ reconciliation.Plan) bool {
 		return old.Kind() == api.CephCluster && current.Kind() == api.CephCluster
 	})
-	if err := owner.refinement(before, after, reconciliation.Plan{}, nil); err != nil {
+	if err := owner.refinement(before, after, reconciliation.Plan{}, nil, nil); err != nil {
 		t.Fatal("unowned storage refinement refused")
 	}
 	for _, implementation := range []string{installation.Implementation, physicalerase.EraseImplementation} {
 		owned := reconciliation.Plan{Blocks: []reconciliation.Block{{BlockDefinition: reconciliation.BlockDefinition{Implementation: implementation, Object: target.Name()}}}}
-		if err := owner.refinement(before, after, owned, nil); err == nil {
+		if err := owner.refinement(before, after, owned, nil, nil); err == nil {
 			t.Fatal("storage owner bypassed installation/erase ownership")
 		}
 	}

@@ -602,6 +602,12 @@ requested with `machine inventory` that has no completed report in the
 current apply lineage has an empty `disks` array and omits both fields.
 A completed discovery with reports names the read-only `machine inventory`
 command for the reported targets in its resolved context.
+An inventory of an [Agent node](../managed-os.md#agent-node-inventory) whose
+Linux report lists exactly one supported whole disk, with a WWN in the root
+form and a valid serial number and capacity, adds `root` with that disk's
+`wwn`, `serialNumber` and `sizeBytes`. The human form shows them as the
+`rootDisk` fields to declare beside `linuxPreflight`; the installation's
+preflight still proves them.
 
 `machine info` extends the inventory row with optional `session` and
 `lifecyclePlacement` records. Each reports its applicable `user`,

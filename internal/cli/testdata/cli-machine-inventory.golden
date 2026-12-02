@@ -8,5 +8,22 @@
       CONTROLLER  0000:01:00.0
       TRANSPORT   scsi
 
+  Disk inventory · node-01
+    Source     linux
+    Operation  op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+  ○ disk | wwn:0x5000000000000001 serial:EXAMPLE-OS
+      SIZE        1 GiB
+      BYTES       1073741824
+      MODEL       EXAMPLE SSD
+      CONTROLLER  0000:01:00.0
+      TRANSPORT   scsi
+
+  Linux preflight root · node-01
+    The only disk listed; declare it beside rootDisk.linuxPreflight:
+      rootDisk:
+        wwn: "0x5000000000000001"
+        serialNumber: "EXAMPLE-OS"
+        sizeBytes: 1073741824
+
   Disk inventory · rhel-02
     No completed disk inventory in the current apply lineage
