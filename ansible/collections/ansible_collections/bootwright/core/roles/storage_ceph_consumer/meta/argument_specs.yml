@@ -53,6 +53,10 @@ argument_specs:
           principals:
             type: dict
             required: true
+          providedMachines:
+            type: list
+            elements: str
+            required: true
           scope:
             type: dict
           version:
@@ -66,7 +70,7 @@ argument_specs:
       bootwright_ceph_export_material:
         type: dict
         required: true
-      bootwright_ceph_export_outputs:
+      bootwright_ceph_export_output:
         type: dict
         required: true
 

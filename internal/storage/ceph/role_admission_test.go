@@ -84,6 +84,29 @@ func TestSMBRoleEntryPointDeclaresExactlyTheRequestItReceives(t *testing.T) {
 	requireRoleRequest(t, "storage_ceph_smb", "bootwright_ceph_smb_request", []string{"apply", "observe", "destroy"}, reflect.TypeFor[SMBRequest](), false)
 }
 
+func TestConsumerRoleEntryPointDeclaresExactlyTheRequestItReceives(t *testing.T) {
+	requireRoleRequest(t, "storage_ceph_consumer", "bootwright_ceph_export_request", []string{"apply", "observe"}, reflect.TypeFor[ConsumerRequest](), false)
+}
+
+func TestConsumerRoleEntryPointsRequireOnlyTheVariablesTheRunnerPasses(t *testing.T) {
+	var document struct {
+		ArgumentSpecs map[string]specEntry `yaml:"argument_specs"`
+	}
+	if err := yaml.Unmarshal(ansible.Assets()["collections/ansible_collections/bootwright/core/roles/storage_ceph_consumer/meta/argument_specs.yml"], &document); err != nil {
+		t.Fatal(err)
+	}
+	passed := []string{"bootwright_ceph_export_digest", "bootwright_ceph_export_material", "bootwright_ceph_export_output", "bootwright_ceph_export_request"}
+	for _, entry := range []string{"apply", "observe"} {
+		options := document.ArgumentSpecs[entry].Options
+		if got := slices.Sorted(maps.Keys(options)); !slices.Equal(got, passed) {
+			t.Errorf("%s declares %v, and the runner passes %v", entry, got, passed)
+		}
+		if output := options["bootwright_ceph_export_output"]; output.Type != "dict" || !output.Required {
+			t.Errorf("%s does not require the dict of output paths the runner passes", entry)
+		}
+	}
+}
+
 func requireRoleRequest(t *testing.T, role, variable string, entries []string, request reflect.Type, nested bool) {
 	t.Helper()
 	path := "collections/ansible_collections/bootwright/core/roles/" + role + "/meta/argument_specs.yml"

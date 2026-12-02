@@ -19,7 +19,7 @@
     operation: observe
     digest: '{{ bootwright_ceph_export_digest }}'
     material: '{{ bootwright_ceph_export_material }}'
-    outputs: '{{ bootwright_ceph_export_outputs }}'
+    outputs: '{{ bootwright_ceph_export_output }}'
   register: storage_ceph_consumer_result
   failed_when: false
   no_log: true
