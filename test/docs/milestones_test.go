@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -25,6 +26,7 @@ const (
 	milestoneItemsMarker       = "**Items:**"
 	milestoneLivePrefix        = "**Live acceptance:**"
 	milestoneAwaiting          = "awaiting operator acceptance"
+	milestoneLastBacklogItem   = 1958
 	milestoneProgramLimit      = 2
 )
 
@@ -44,6 +46,7 @@ var (
 	milestoneNamedMilestone = regexp.MustCompile(`\bM[0-9]+\b`)
 	milestoneItemDeliveries = []string{"not started", "in progress", "awaiting operator acceptance", "blocked", "completed"}
 	milestoneDeliveries     = []string{"not started", "in progress", "done"}
+	milestoneLandingRuns    = map[string]int{"WP3.4": 3, "WP6.11": 6, "WP8.68": 8}
 	milestoneLiveAcceptance = regexp.MustCompile(`^\*\*Live acceptance:\*\* environment (libvirt-lab|kubevirt-lab|vsphere-lab|provided-host|real-bare-metal|real-ceph-hardware|any-lab|controller-host|no-live-run); batch (P[1-9]|WP3\.4|WP6\.11|WP8\.68); origin (backlog|P[1-9])\.$`)
 	milestoneKinds          = []string{"product", "safety", "defect", "enabling"}
 )
@@ -245,9 +248,26 @@ func (c *milestoneCheck) liveAcceptance(path string, lines []string, item milest
 		c.report(path, item.line, "%s awaits operator acceptance with %d Live acceptance lines, want 1 (docs/acceptance.md, Acceptance track)", item.id, len(marked))
 		return
 	}
-	if !milestoneLiveAcceptance.MatchString(lines[marked[0]]) {
+	match := milestoneLiveAcceptance.FindStringSubmatch(lines[marked[0]])
+	if match == nil {
 		c.report(path, marked[0]+1, "%s Live acceptance line %q is not the form docs/acceptance.md states", item.id, lines[marked[0]])
+		return
 	}
+	batch, origin := milestoneBatchPhase(match[2]), match[3]
+	if number, _ := strconv.Atoi(strings.TrimPrefix(item.id, "B")); origin == "backlog" && number > milestoneLastBacklogItem {
+		c.report(path, marked[0]+1, "%s is numbered above B%d, so its origin is the phase that delivered it, not backlog", item.id, milestoneLastBacklogItem)
+	}
+	if phase, _ := strconv.Atoi(strings.TrimPrefix(origin, "P")); origin != "backlog" && phase > batch {
+		c.report(path, marked[0]+1, "%s origin %s is later than its batch %s", item.id, origin, match[2])
+	}
+}
+
+func milestoneBatchPhase(batch string) int {
+	if phase, ok := milestoneLandingRuns[batch]; ok {
+		return phase
+	}
+	phase, _ := strconv.Atoi(batch[1:])
+	return phase
 }
 
 func (c *milestoneCheck) status() map[string]milestoneStatusEntry {
@@ -747,6 +767,12 @@ func TestDocsMilestoneCheckFindsEachDisagreement(t *testing.T) {
 		{"a batch the plan does not run",
 			[]milestoneEdit{milestoneReplace(m3, "batch P1", "batch P10")},
 			"B4 Live acceptance line"},
+		{"a backlog origin on an item numbered above the frozen set",
+			[]milestoneEdit{milestoneReplace(m3, "| [B4](#b4) |", "| [B1959](#b1959) |"), milestoneReplace(m3, "### B4\n", "### B1959\n")},
+			"B1959 is numbered above B1958, so its origin is the phase that delivered it, not backlog"},
+		{"an origin phase later than its batch phase",
+			[]milestoneEdit{milestoneReplace(m3, "batch P1; origin backlog", "batch P1; origin P2")},
+			"B4 origin P2 is later than its batch P1"},
 		{"a Live acceptance line on an item that is not awaiting",
 			[]milestoneEdit{milestoneReplace(m1, "Detail of B2.", "Detail of B2.\n\n"+milestoneFixtureLive)},
 			"B2 carries a Live acceptance line but is not awaiting operator acceptance"},
@@ -988,5 +1014,34 @@ func TestDocsMilestoneCheckFindsEachDisagreement(t *testing.T) {
 				t.Fatalf("no finding contains %q; findings:\n%s", tc.want, strings.Join(findings, "\n"))
 			}
 		})
+	}
+}
+
+func TestDocsLiveAcceptanceValuesAreTheAcceptanceTrackValues(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "acceptance.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string][]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		for _, field := range []string{"Environment", "Batch"} {
+			if strings.HasPrefix(line, "| "+field+" |") {
+				cell, _, _ := strings.Cut(strings.TrimPrefix(line, "| "+field+" |"), ". ")
+				for _, match := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(cell, -1) {
+					listed[field] = append(listed[field], match[1])
+				}
+			}
+		}
+	}
+	alternatives := regexp.MustCompile(`environment \(([^)]*)\); batch \(([^)]*)\);`).FindStringSubmatch(milestoneLiveAcceptance.String())
+	if alternatives == nil {
+		t.Fatal("the Live acceptance expression names no environment and batch alternatives")
+	}
+	for index, field := range []string{"Environment", "Batch"} {
+		want := slices.Sorted(slices.Values(listed[field]))
+		got := slices.Sorted(slices.Values(strings.Split(strings.NewReplacer(`\.`, ".", "P[1-9]", "P1|P2|P3|P4|P5|P6|P7|P8|P9").Replace(alternatives[index+1]), "|")))
+		if len(want) == 0 || !slices.Equal(got, want) {
+			t.Errorf("the %s values of docs/acceptance.md are %q, and the docs check accepts %q", field, want, got)
+		}
 	}
 }

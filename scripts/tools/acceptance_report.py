@@ -7,9 +7,10 @@ the backlog, the items owed when the audit 010 plan began, and the new items,
 which the packages of a phase owe. docs/acceptance.md owns the line's form,
 the environments and batches, and the phase targets this tool reads.
 
-Usage: acceptance_report.py [--root ROOT] [--phase N]
-Exit status: 0 when every awaiting item is triaged, 1 when one is not, so the
-report is complete or it says what it lacks.
+Usage: acceptance_report.py [--root ROOT] [--phase N] [--exit N]
+Exit status: 0 when every awaiting item is triaged, 1 when one is not or, with
+--exit N, when a new item whose batch run is phase N or earlier still awaits,
+so the report is complete or it says what it lacks.
 """
 
 from __future__ import annotations
@@ -29,14 +30,20 @@ LINE = re.compile(
 )
 PREFIX = "**Live acceptance:**"
 
-# The phase of each landing run a batch may name instead of a phase.
+# The phase of each landing run a batch may name instead of a phase, and the
+# environments an item may name; docs/acceptance.md lists the same values.
 RUNS = {"WP3.4": 3, "WP6.11": 6, "WP8.68": 8}
+ENVIRONMENTS = (
+    "libvirt-lab", "kubevirt-lab", "vsphere-lab", "provided-host", "real-bare-metal",
+    "real-ceph-hardware", "any-lab", "controller-host", "no-live-run",
+)
 
 ITEM_ROW = re.compile(r"^\| \[(B\d+)\]\(#b\d+\) \|")
 SECTION = re.compile(r"^### (B\d+)\s*$")
 HEADING = re.compile(r"^#{1,6} ")
 TRACK_HEADING = "## Acceptance track"
 TRACK_HEADER = "| Phase | Entry backlog | Target | Exit backlog |"
+UNSET = {"target": "not set", "exit": "not recorded"}
 
 
 def batch_phase(batch: str) -> int | None:
@@ -84,6 +91,9 @@ def read_pages(root: Path) -> tuple[list[dict], list[str]]:
             if match is None:
                 problems.append(f"{where} has a malformed Live acceptance line: {marked[0]}")
                 continue
+            if match.group("environment") not in ENVIRONMENTS:
+                problems.append(f"{where} names environment {match.group('environment')}, which docs/acceptance.md does not list")
+                continue
             phase = batch_phase(match.group("batch"))
             if phase is None:
                 problems.append(f"{where} names batch {match.group('batch')}, which no phase runs")
@@ -116,10 +126,18 @@ def read_track(root: Path) -> tuple[list[dict], list[str]]:
         if len(cells) != 4 or not cells[0].isdigit():
             problems.append(f"{LEDGER} track row is malformed: {line}")
             continue
-        rows.append({"phase": int(cells[0]), **{
-            name: int(cell) if cell.isdigit() else None
-            for name, cell in zip(("entry", "target", "exit"), cells[1:])
-        }})
+        row = {"phase": int(cells[0])}
+        valid = True
+        for name, cell, unset in (("entry", cells[1], None), ("target", cells[2], UNSET["target"]), ("exit", cells[3], UNSET["exit"])):
+            if cell.isdigit():
+                row[name] = int(cell)
+            elif cell == unset:
+                row[name] = None
+            else:
+                problems.append(f"{LEDGER} track row of phase {cells[0]} has {name} {cell!r}, want a number" + (f" or {unset!r}" if unset else ""))
+                valid = False
+        if valid:
+            rows.append(row)
     if not seen_header:
         problems.append(f"{LEDGER} track table lacks the header {TRACK_HEADER!r}")
     return rows, problems
@@ -148,14 +166,16 @@ def label(value, key: str) -> str:
     return f"P{value}" if key == "phase" else str(value)
 
 
-def verdicts(track: list[dict], backlog: int, current: int) -> tuple[list[str], int]:
-    """Return one line per phase row on target, and the missed targets in a row now.
+def verdicts(track: list[dict], backlog: int, current: int) -> tuple[list[str], int, list[str]]:
+    """Return one line per phase row on target, the missed targets in a row now, and problems.
 
     A finished phase row holds its exit count; the current phase is read
     against the backlog still owed. Two missed targets in a row call for a
-    re-plan of the live track.
+    re-plan of the live track. A finished phase with no target is a problem:
+    the owner sets the target at the phase entry.
     """
     lines = []
+    problems = []
     streak = 0
     for row in sorted(track, key=lambda row: row["phase"]):
         exit_count = row["exit"]
@@ -165,6 +185,8 @@ def verdicts(track: list[dict], backlog: int, current: int) -> tuple[list[str], 
         where = f"phase {row['phase']}: entry {row['entry']}"
         if row["target"] is None:
             lines.append(f"{where}, target not set; the owner sets it at the phase entry")
+            if done:
+                problems.append(f"{LEDGER} phase {row['phase']} has an exit count and no target")
             continue
         if exit_count is None or row["entry"] is None:
             lines.append(f"{where}, target {row['target']}, exit not recorded")
@@ -175,40 +197,53 @@ def verdicts(track: list[dict], backlog: int, current: int) -> tuple[list[str], 
         lines.append(f"{where}, target {row['target']}, {'exit' if done else 'now'} {exit_count}, reduced {reduction}: {state}")
         if done:
             streak = 0 if met else streak + 1
-    return lines, streak
+    return lines, streak, problems
 
 
-def report(root: Path, phase: int | None) -> tuple[str, int]:
+def listing(title: str, items: list[dict]) -> list[str]:
+    """Return a titled list of items, one line each."""
+    lines = [f"{title}: {len(items)}"]
+    lines += [f"  {item['id']} ({item['environment']}, batch {item['batch']}, origin {item['origin']})" for item in items]
+    return lines
+
+
+def report(root: Path, phase: int | None, exiting: int | None = None) -> tuple[str, int]:
     """Return the report text and its exit status."""
     items, problems = read_pages(root)
     track, track_problems = read_track(root)
     problems += track_problems
-    current = phase if phase is not None else max([row["phase"] for row in track], default=1)
+    current = phase if phase is not None else exiting if exiting is not None else max([row["phase"] for row in track], default=1)
     backlog = [item for item in items if item["origin"] == "backlog"]
     new = [item for item in items if item["origin"] != "backlog"]
     out = [f"Live acceptance owed, current phase {current}", ""]
     out += table("Backlog (owed at the start of phase 1), by phase batch", backlog, "phase") + [""]
     out += table("New (owed by the packages of a phase), by origin phase", new, "origin") + [""]
-    overdue = sorted((item for item in items if item["phase"] < current), key=lambda item: (item["phase"], item["id"]))
-    out.append(f"Overdue (batch run is before phase {current}): {len(overdue)}")
-    out += [f"  {item['id']} ({item['environment']}, batch {item['batch']}, origin {item['origin']})" for item in overdue]
-    out.append("")
-    lines, streak = verdicts(track, len(backlog), current)
+    order = lambda item: (item["phase"], item["id"])
+    out += listing(f"Backlog overdue (batch run is before phase {current})", sorted((item for item in backlog if item["phase"] < current), key=order)) + [""]
+    out += listing(f"New overdue (batch run is before phase {current})", sorted((item for item in new if item["phase"] < current), key=order)) + [""]
+    status = 0
+    if exiting is not None:
+        blocking = sorted((item for item in new if item["phase"] <= exiting), key=order)
+        out += listing(f"Blocking the exit of phase {exiting} (new items batched in phase {exiting} or earlier)", blocking) + [""]
+        status = 1 if blocking else 0
+    lines, streak, track_verdict_problems = verdicts(track, len(backlog), current)
+    problems += track_verdict_problems
     out.append("Backlog target by phase")
     out += ["  " + line for line in lines] or ["  none recorded"]
     if streak >= 2:
         out.append(f"  {streak} missed targets in a row: re-plan the live acceptance track")
     if problems:
         out += ["", "Untriaged or malformed:"] + ["  " + problem for problem in problems]
-    return "\n".join(out) + "\n", 1 if problems else 0
+    return "\n".join(out) + "\n", 1 if problems else status
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--phase", type=int, help="the current phase; the last row of the track table by default")
+    parser.add_argument("--exit", type=int, dest="exiting", help="a phase being exited: new items batched in it or earlier block the exit")
     arguments = parser.parse_args()
-    text, status = report(arguments.root, arguments.phase)
+    text, status = report(arguments.root, arguments.phase, arguments.exiting)
     sys.stdout.write(text)
     return status
 

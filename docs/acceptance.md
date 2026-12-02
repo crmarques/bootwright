@@ -72,9 +72,16 @@ completes:
 
 | Field | Content |
 | --- | --- |
-| Environment | The lab or hardware the operator gate needs, one of `libvirt-lab`, `kubevirt-lab`, `vsphere-lab`, `provided-host` (a host Bootwright does not install), `real-bare-metal`, `real-ceph-hardware`, `any-lab`, `controller-host` (a disposable controller host and no lab) or `no-live-run` (the owner accepts without a run). It names a class, never a host or address. |
-| Batch | The run that qualifies the item: `P<n>`, a phase of the plan of [audit 010](../audits/010-lifecycle-coherence/report-fable.md) (section 9) whose live runs take it, or a landing run, `WP3.4`, `WP6.11` or `WP8.68`, which counts as its phase. A backlog item's batch follows its environment: `any-lab`, `controller-host` and `no-live-run` in P1, `libvirt-lab` in P1 (P4 for Ceph, P7 for add-ons), `kubevirt-lab` and the installation items of `real-bare-metal` in P2, `provided-host` in P5, `vsphere-lab` in P8, the other `real-bare-metal` and `real-ceph-hardware` in P4, and their destroys in P6, and a Ceph identity provider in P9. A new item takes the next landing run for a destructive real-hardware gate and otherwise a named lab batch. |
-| Origin | `backlog` for an item awaiting acceptance when phase 1 began, else the phase whose packages delivered it, `P<n>`. |
+| Environment | The lab or hardware the operator gate needs, one of `libvirt-lab`, `kubevirt-lab`, `vsphere-lab`, `provided-host`, `real-bare-metal`, `real-ceph-hardware`, `any-lab`, `controller-host` or `no-live-run`. `provided-host` is a host Bootwright does not install, `controller-host` a disposable controller host with no lab, and `no-live-run` an item the owner accepts without a run. It names a class, never a host or address. |
+| Batch | The run that qualifies the item, one of `P1`, `P2`, `P3`, `P4`, `P5`, `P6`, `P7`, `P8`, `P9`, the phase of the [audit 010 plan](../audits/010-lifecycle-coherence/report-fable.md) (section 9) whose live runs take it, or a landing run, `WP3.4`, `WP6.11` or `WP8.68`, which counts as its phase. |
+| Origin | `backlog` for an item awaiting acceptance when phase 1 began, which is no item numbered above B1958, else the phase whose packages delivered it, `P<n>`, which is never later than the batch phase. |
+
+A backlog item's batch is the one its triage set: the earliest phase whose
+debt batch or packages cover it, and `P9` for an item no phase names. A new
+item takes the landing run of its phase, `WP3.4`, `WP6.11` or `WP8.68`, for a
+destructive real-hardware gate, and otherwise a named lab batch of its phase.
+An item whose operator gate is another item's run takes that item's
+environment and batch.
 
 The report keeps two counts, by phase and environment. The **backlog** count
 is the items with origin `backlog`, by their batch phase; it falls only when
@@ -85,7 +92,9 @@ target for the backlog count at each phase entry, as a row of this table, and
 the exit count is recorded when the phase ends. The backlog count must fall by
 at least the target; two missed targets in a row re-plan the live track. The
 current phase is the last row; the report reads the count still owed against
-its target.
+its target. `make acceptance-report EXIT=N` lists the new items whose
+batch run is phase N or earlier, which block that phase's exit, apart from
+the overdue backlog.
 
 | Phase | Entry backlog | Target | Exit backlog |
 | --- | --- | --- | --- |

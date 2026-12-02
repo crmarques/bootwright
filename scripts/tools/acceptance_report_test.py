@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import importlib.util
+import re
 import subprocess
 import sys
 import tempfile
@@ -70,21 +71,43 @@ class ReportTest(unittest.TestCase):
         self.assertRegex(backlog, r"real-bare-metal\s+0\s+1\s+1\n")
         self.assertRegex(new, r"libvirt-lab\s+1\s+1\n")
         self.assertRegex(new, r"real-bare-metal\s+1\s+1\n")
-        self.assertIn("Overdue (batch run is before phase 1): 0", out)
+        self.assertIn("Backlog overdue (batch run is before phase 1): 0", out)
+        self.assertIn("New overdue (batch run is before phase 1): 0", out)
 
-    def test_an_item_past_its_batch_run_is_overdue(self):
+    def test_an_item_past_its_batch_run_is_overdue_and_the_two_counts_list_apart(self):
         root = self.tree({"m1.md": page([
             ("B1", "awaiting operator acceptance", line("any-lab", "P1", "backlog")),
             ("B2", "awaiting operator acceptance", line("any-lab", "WP3.4", "P2")),
             ("B3", "awaiting operator acceptance", line("any-lab", "P4", "P3")),
+            ("B4", "awaiting operator acceptance", line("any-lab", "P2", "P2")),
         ])}, ["| 1 | 1 | 1 | 1 |", "| 2 | 1 | 1 | not recorded |", "| 3 | 1 | 1 | not recorded |"])
         out = self.run_tool(root).stdout
-        self.assertIn("Overdue (batch run is before phase 3): 1", out)
-        self.assertIn("B1 (any-lab, batch P1, origin backlog)", out)
-        self.assertNotIn("B2 (any-lab", out)
+        backlog, new = out.split("New overdue")
+        self.assertIn("Backlog overdue (batch run is before phase 3): 1", backlog)
+        self.assertIn("B1 (any-lab, batch P1, origin backlog)", backlog)
+        self.assertIn("New overdue (batch run is before phase 3)", out)
+        self.assertIn("B4 (any-lab, batch P2, origin P2)", new)
+        self.assertNotIn("B2 (any-lab", new.split("Backlog target")[0])
         later = self.run_tool(root, "--phase", "4").stdout
-        self.assertIn("Overdue (batch run is before phase 4): 2", later)
-        self.assertIn("B2 (any-lab, batch WP3.4, origin P2)", later)
+        self.assertIn("B2 (any-lab, batch WP3.4, origin P2)", later.split("New overdue")[1])
+
+    def test_an_exit_is_blocked_by_a_new_item_batched_in_the_exiting_phase_or_earlier(self):
+        root = self.tree({"m1.md": page([
+            ("B1", "awaiting operator acceptance", line("any-lab", "P1", "backlog")),
+            ("B2", "awaiting operator acceptance", line("libvirt-lab", "P1", "P1")),
+            ("B3", "awaiting operator acceptance", line("libvirt-lab", "WP3.4", "P1")),
+        ])}, ["| 1 | 1 | 1 | not recorded |"])
+        blocked = self.run_tool(root, "--exit", "1")
+        self.assertEqual(blocked.returncode, 1, blocked.stdout)
+        self.assertIn("Blocking the exit of phase 1 (new items batched in phase 1 or earlier): 1", blocked.stdout)
+        self.assertIn("B2 (libvirt-lab, batch P1, origin P1)", blocked.stdout.split("Blocking")[1])
+        self.assertNotIn("B1 (any-lab", blocked.stdout.split("Blocking")[1])
+        self.assertNotIn("B3 (libvirt-lab", blocked.stdout.split("Blocking")[1])
+        clear = self.run_tool(root, "--exit", "0")
+        self.assertEqual(clear.returncode, 0, clear.stdout)
+        later = self.run_tool(root, "--exit", "3")
+        self.assertEqual(later.returncode, 1)
+        self.assertIn("B3 (libvirt-lab, batch WP3.4, origin P1)", later.stdout.split("Blocking")[1])
 
     def test_an_untriaged_or_malformed_item_is_named_and_fails_the_report(self):
         root = self.tree({"m1.md": page([
@@ -93,9 +116,11 @@ class ReportTest(unittest.TestCase):
             ("B3", "awaiting operator acceptance", line("any-lab", "WP9.9", "backlog")),
             ("B4", "awaiting operator acceptance", line("any-lab", "P1", "backlog") + "\n" + line("any-lab", "P1", "backlog")),
             ("B5", "awaiting operator acceptance", line("any-lab", "P1", "backlog")),
+            ("B6", "awaiting operator acceptance", line("the-lab", "P1", "backlog")),
         ])}, ["| 1 | 1 | 1 | not recorded |"])
         result = self.run_tool(root)
         self.assertEqual(result.returncode, 1)
+        self.assertIn("m1.md B6 names environment the-lab, which docs/acceptance.md does not list", result.stdout)
         self.assertIn("m1.md B1 has 0 Live acceptance lines, want 1", result.stdout)
         self.assertIn("m1.md B2 has a malformed Live acceptance line", result.stdout)
         self.assertIn("m1.md B3 names batch WP9.9, which no phase runs", result.stdout)
@@ -120,6 +145,30 @@ class ReportTest(unittest.TestCase):
     def test_an_unset_target_says_the_owner_sets_it(self):
         root = self.tree({"m1.md": page([])}, ["| 1 | 5 | not set | not recorded |"])
         self.assertIn("phase 1: entry 5, target not set; the owner sets it at the phase entry", self.run_tool(root).stdout)
+
+    def test_a_track_cell_that_is_not_a_number_or_its_literal_is_a_problem(self):
+        root = self.tree({"m1.md": page([])}, ["| 1 | 5 | soon | not recorded |", "| 2 | many | 1 | n/a |", "| 3 | 4 | not set | not recorded |"])
+        result = self.run_tool(root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("phase 1 has target 'soon', want a number or 'not set'", result.stdout)
+        self.assertIn("phase 2 has entry 'many', want a number", result.stdout)
+        self.assertIn("phase 2 has exit 'n/a', want a number or 'not recorded'", result.stdout)
+        self.assertNotIn("phase 3 has", result.stdout)
+
+    def test_a_finished_phase_without_a_target_is_a_problem(self):
+        root = self.tree({"m1.md": page([])}, ["| 1 | 5 | not set | 4 |"])
+        result = self.run_tool(root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("phase 1 has an exit count and no target", result.stdout)
+
+    def test_the_tool_and_the_ledger_list_the_same_environments_and_batches(self):
+        text = (Path(__file__).resolve().parents[2] / "docs/acceptance.md").read_text(encoding="utf-8")
+        rows = {cells[0]: cells[1] for cells in (
+            [cell.strip() for cell in line.strip("|\n ").split("|", 1)] for line in text.splitlines() if line.startswith("| ") and "|" in line[2:]
+        )}
+        listed = lambda field: set(re.findall(r"`([^`]+)`", rows[field].split(". ")[0]))
+        self.assertEqual(listed("Environment"), set(report.ENVIRONMENTS))
+        self.assertEqual(listed("Batch"), {f"P{n}" for n in range(1, 10)} | set(report.RUNS))
 
     def test_a_ledger_without_the_track_table_fails(self):
         root = self.tree({"m1.md": page([])}, [])

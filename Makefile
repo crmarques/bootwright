@@ -251,9 +251,10 @@ docs-check: wheels
 	$(GO) test -count=1 -run '^($(shell awk '{print $$2}' $(DOCS_CHECKS) | paste -sd'|' -))$$' $(shell awk '{print "./" $$1}' $(DOCS_CHECKS) | sort -u)
 
 # The live acceptance owed, by phase batch and environment: the backlog and the
-# new items. It reads the milestone pages and docs/acceptance.md.
+# new items. EXIT=<phase> lists what blocks that phase's exit. It reads the
+# milestone pages and docs/acceptance.md.
 acceptance-report:
-	python3 -I scripts/tools/acceptance_report.py
+	python3 -I scripts/tools/acceptance_report.py $(if $(EXIT),--exit $(EXIT))
 
 # The probe tier: the narrowest checks of each file this branch changed, which
 # stop at the first failure. It is no gate; make check is.
