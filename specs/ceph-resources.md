@@ -70,7 +70,10 @@ tools judge their own limits and report a refusal through `nativeError`. No
 new field inherits an undocumented default from another resource.
 
 Removal of a resource while its cluster remains refuses; a resource retires with
-its cluster's hosts, as [removal](ceph.md#removal-and-concurrency) states.
+the installed hosts of its cluster, of both clusters for a replication, as
+[removal](ceph.md#removal-and-concurrency) states. The kind sections below
+repeat that rule in shorthand; a consumer's retirement is in
+[Consumer refusals](#consumer-refusals).
 
 ## Retained resource owners
 
@@ -519,7 +522,7 @@ for every image. Native initial synchronization must finish before readiness.
 An unavailable peer retains partial owned state and retry uses the original
 apply identity; no bootstrap credential or peer token is produced material.
 The [lifecycle owner](ceph.md#rbd-replication) defines custody and budgets.
-Removal retires only with all installed Machines of both clusters, a
+Removal retires only with all installed hosts of both clusters, a
 [provided stretch tiebreaker](ceph.md#a-provided-tiebreakers-removal) left to
 its cluster block; removal while either cluster survives refuses.
 
@@ -1924,11 +1927,16 @@ operator acceptance. Changes to completed declarations retain the existing
 destroy/fresh-apply rule; this contract introduces no resize, snapshot,
 failover-management or continuous reconciliation API.
 
-Destroy consumes the frozen applied graph, client-quiescence proof and any
-required data-loss authorization. It removes owned exports/shares, access
-mappings and peer links before their backing resources, keeping administrative
-access and credentials needed for recovery until the transaction permits
-withdrawal. A parent delete may remove native-generated children only when its
-qualified effect contract names and proves them. Foreign dependencies,
-unexplained identity changes and unbounded cascades refuse. Cluster teardown
-does not substitute for per-resource absence and ownership evidence.
+Destroy consumes the frozen applied graph and any required data-loss
+authorization. A resource's removal is its cluster's retirement with the
+cluster's hosts, or the kept-host teardown of a
+[never-used cluster](ceph.md#a-never-used-cluster-on-kept-hosts): the resource
+block records retirement with no native call, and its absence is proved by the
+hosts' stop proof or the teardown, as [removal](ceph.md#removal-and-concurrency)
+states, which owns the order and the proofs. Foreign dependencies and
+unexplained identity changes refuse.
+
+Per-resource online removal while its cluster survives, with client-quiescence
+proof, owned exports, shares, access mappings and peer links removed before
+their backing resources, and per-resource absence and ownership evidence, is not
+built; [removal](ceph.md#removal-and-concurrency) owns that target.

@@ -1581,7 +1581,9 @@ and a realized cluster's removal refuses before registration. Storage first reco
 so consumer removal and managed-OS cleanup can precede the offline erase worker.
 A separate terminal verification block then matches every complete original-policy
 erase receipt to the original machine UUID, complete MAC set and observed Ceph
-disk serial and capacity, and its WWN where the erase target declares one. Only that terminal proof permits claim release.
+disk serial and capacity, and its WWN where the erase target declares one. Only a terminal proof permits claim release: that
+verification, the relaxed or unstarted forms below, or the retaining cleanup of
+an unstarted policy.
 An [erase relaxation](state-reconciliation.md#removal-time-relaxation) of one
 destroy is honored the same way: a complete `metadataClear` receipt of the
 relaxed removal, or its waived retention matched by the original policy's
@@ -2091,8 +2093,8 @@ the cluster and the samba image references. Execution takes the owner, FSID,
 bootstrap host, cluster scope and the samba image digests only from the core
 cluster and image proofs of the original apply. Evidence carries its flags,
 owner, FSID, the native resource name and, for a share, the generated daemons'
-host, name and service only. The block retires with every Machine of its
-cluster and refuses removal while any survives
+host, name and service only. The block retires with its cluster's
+hosts and refuses removal while any survives
 ([B491](milestones/m2.md#b491)). The block runs its native calls on the
 bootstrap host. Before any effect it proves the cluster's ownership, that the
 `smb` manager module is enabled (`smb-module-disabled`), and for an SMB cluster

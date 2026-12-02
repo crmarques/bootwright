@@ -3264,8 +3264,9 @@ warns of each such consumer with `plan.consumer-outlives-destroy`, from the
 decision taken over the apply's inverse. It is not an
 online effect, its Machines are `Stop first`, its quiescence derives from
 their stop proof, and its inverse and removal observation record retirement
-without contacting the hosts; that observation reads its frozen request, and the controller-local destroy
-runs of the image and host blocks are not host-contacting calls.
+from its request without contacting the hosts, as its image and host blocks'
+local destroy runs do, except a physical cluster with a retained root or
+provided tiebreaker, whose [retirement](ceph.md#manager-retirement) starts them.
 
 Bootwright removes and replaces only what is out of use. A Machine capability
 that probes quiescence (libvirt, KubeVirt and vSphere) proves its targets
