@@ -515,6 +515,82 @@ def test_the_package_call_relays_the_bound_repository_bundle(host_request, tmp_p
     assert len(calls) == 1
 
 
+class CryptsetupTransport(Transport):
+    """A host whose cryptsetup read reports ``present``, or answers ``present`` itself when ``raw``."""
+
+    def __init__(self, request, present, raw=False):
+        super().__init__(request)
+        self.present, self.raw = present, raw
+
+    def call(self, host, phase, private=None, *, timeout=660, names=None):
+        if phase == "cryptsetup_observe":
+            self.calls.append((host["name"], phase))
+            return self.present if self.raw else {"present": self.present}
+        return super().call(host, phase, private, timeout=timeout, names=names)
+
+
+def encrypted(host_request):
+    host_request["cluster"]["services"][2]["spec"]["encrypted"] = True
+    return host_request
+
+
+def test_an_encrypted_osd_host_without_cryptsetup_refuses_before_any_package_or_osd_effect(host_request):
+    transport = CryptsetupTransport(encrypted(host_request), False)
+    with pytest.raises(ceph_native.Refusal, match="^cryptsetup-absent$"):
+        ceph_core.execute_host(host_request, "apply", DIGEST, transport)
+    assert transport.calls == [("node-2", "cryptsetup_observe")]
+    assert ceph_core.refusal(ceph_native.Refusal("cryptsetup-absent"), ceph_core.HOST_REASONS) == ("cryptsetup-absent", "cryptsetup-absent")
+    for value in ({}, {"present": 1}, {"present": True, "path": "/usr/sbin/cryptsetup"}, None):
+        with pytest.raises(ceph_native.Refusal, match="^evidence$"):
+            ceph_core.host_step(host_request, "packages", DIGEST, CryptsetupTransport(host_request, value, raw=True))
+
+
+def test_an_encrypted_osd_host_continues_its_apply_once_cryptsetup_is_installed(host_request):
+    transport = CryptsetupTransport(encrypted(host_request), True)
+    result = ceph_core.execute_host(host_request, "apply", DIGEST, transport)
+    assert transport.calls == [("node-2", "cryptsetup_observe"), ("node-2", "packages"), ("node-2", "images"), ("node-2", "images haproxy keepalived"),
+                               ("node-2", "profile"), ("node-2", "route"), ("node-2", "device_identity"), ("node-2", "host_observe")]
+    assert result["evidence"]["ready"] is True and result["evidence"]["request"] == DIGEST
+
+
+def test_only_the_packages_step_of_a_host_with_an_encrypted_osd_reads_cryptsetup(host_request):
+    plain = CryptsetupTransport(host_request, False)
+    ceph_core.execute_host(host_request, "apply", DIGEST, plain)
+    assert ("node-2", "cryptsetup_observe") not in plain.calls
+    other = encrypted(copy.deepcopy(host_request))
+    services = other["cluster"]["services"]
+    services.append(dict(copy.deepcopy(services[2]), service_id="plain", placement={"hosts": ["node-2"]}, spec={"data_devices": {"paths": ["/dev/sda"]}}))
+    services[2]["placement"]["hosts"] = [name for name in services[2]["placement"]["hosts"] if name != "node-2"]
+    elsewhere = CryptsetupTransport(other, False)
+    ceph_core.execute_host(other, "apply", DIGEST, elsewhere)
+    assert ("node-2", "cryptsetup_observe") not in elsewhere.calls
+    observed = CryptsetupTransport(encrypted(host_request), False)
+    ceph_core.execute_host(host_request, "observe", DIGEST, observed)
+    ceph_core.host_step(host_request, "route", DIGEST, observed)
+    assert ("node-2", "cryptsetup_observe") not in observed.calls
+
+
+def test_the_cryptsetup_read_admits_only_a_root_owned_regular_executable(tmp_path, monkeypatch):
+    assert "cryptsetup_observe" in ceph_native.HOST_PHASES and ceph_native.HOST_PHASES == ceph_host_runtime.PHASES
+    assert ceph_host_runtime.CRYPTSETUP == "/usr/sbin/cryptsetup"
+    program = tmp_path / "cryptsetup"
+    assert ceph_host_runtime.root_executable(str(program)) is False
+    program.write_bytes(b"")
+    program.chmod(0o755)
+    assert ceph_host_runtime.root_executable(str(program)) is (program.stat().st_uid == 0)
+    real = ceph_host_runtime.os.stat
+
+    def as_root(path, mode=0o100755):
+        status = list(real(path))
+        status[0], status[4] = mode, 0
+        return ceph_host_runtime.os.stat_result(status)
+    monkeypatch.setattr(ceph_host_runtime.os, "stat", as_root)
+    assert ceph_host_runtime.root_executable(str(program)) is True
+    for mode in (0o100644, 0o040755, 0o020755):
+        monkeypatch.setattr(ceph_host_runtime.os, "stat", lambda path, mode=mode: as_root(path, mode))
+        assert ceph_host_runtime.root_executable(str(program)) is False
+
+
 @pytest.fixture
 def tiebreaker_request(host_request):
     """A FIPS cluster whose provided tiebreaker runs a MON alone and holds no device."""

@@ -454,6 +454,7 @@ func hostRefusals() map[string]error {
 	} {
 		out[reason] = cephBoundaryUnproved.Fail(message, "inspect the attempt's adapter output, then apply again; host preparation resumes from its journal")
 	}
+	out["cryptsetup-absent"] = cryptsetupAbsent("")
 	out["not-removed"] = cephBoundaryUnproved.Fail("the selected FSID host state remains after cleanup",
 		"inspect the remaining checks on the named Machine, then continue the same destroy with its original authorizations; do not apply over an unfinished removal")
 	for reason, refusal := range packageRefusals() {
@@ -462,6 +463,15 @@ func hostRefusals() map[string]error {
 	maps.Copy(out, sshPolicyRefusals())
 	maps.Copy(out, boundaryRefusals("the Ceph host preparation", "inspect the retained operation evidence before continuing"))
 	return out
+}
+
+func cryptsetupAbsent(machine string) error {
+	host := "a Ceph host"
+	if machine != "" {
+		host = "Ceph host Machine/" + machine
+	}
+	return cephCryptsetupMissing.Fail(host+" runs an encrypted OSD service but holds no root-owned executable /usr/sbin/cryptsetup, which its OSD readiness reads each LUKS header with; Bootwright does not install the cryptsetup package yet, so the preparation stopped before any package or OSD effect",
+		"install the cryptsetup package on "+host+" by hand from its own repositories, then continue the apply or apply again")
 }
 
 func serialDeviceRefusals(host Host) map[string]error {
@@ -585,6 +595,7 @@ func (c HostCapability) run(ctx context.Context, e lifecycle.Execution, operatio
 			refusals["packages"] = providedRegistration(host, *r.Cluster.Packages.Sources[index].Subscription)
 		}
 	}
+	refusals["cryptsetup-absent"] = cryptsetupAbsent(host.Machine)
 	maps.Copy(refusals, serialDeviceRefusals(host))
 	maps.Copy(refusals, rootDeviceRefusals(host))
 	values := map[string]string{}

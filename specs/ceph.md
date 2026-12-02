@@ -1450,6 +1450,15 @@ absent or stale after the container's format, so it never proves the header
 and only a contradicting type refuses. TPM2 also requires a `systemd-tpm2` token in that metadata. A submitted ServiceSpec alone
 does not establish readiness. Encryption keys remain in Ceph's store and
 are never read or exported by Bootwright.
+No preparation step installs `cryptsetup` yet
+([B1617](milestones/m2.md#b1617)). Until one does, the packages step of a host
+that an `encrypted` OSD service places on first reads, read-only, whether
+`/usr/sbin/cryptsetup` is a root-owned regular executable, and otherwise
+refuses `cryptsetup-absent` (`ceph.cryptsetup-missing`) before any package or
+OSD effect; the exit is to install the `cryptsetup` package on that host by
+hand from its own repositories, then continue the apply or apply again. The
+read adds nothing to the host request, the package journal or the host
+evidence.
 
 P1's HDD-data/SSD-DB prerequisite is bounded to declared libvirt `media: hdd`
 and `media: ssd` disks. The frozen request binds rotational identity as well

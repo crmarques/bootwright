@@ -83,8 +83,10 @@ PULL_CONCURRENCY = 3
 # for its connections), each process and pause ending within a second of the cancellation. The images launcher's
 # signal comes CANCEL_RESERVE (ceph_host_worker) before its supervisor's deadline to leave this wait its time.
 PULL_CANCEL_SECONDS = 1 + 31 + 3
-PHASES = frozenset(("images", "profile", "route", "device_identity", "host_devices", "host_observe", "fips_observe", "host_release",
-                    "host_release_observe"))
+PHASES = frozenset(("images", "profile", "route", "device_identity", "host_devices", "host_observe", "fips_observe", "cryptsetup_observe",
+                    "host_release", "host_release_observe"))
+# The program an encrypted OSD's readiness reads its LUKS header with; no preparation step installs it yet (B1617).
+CRYPTSETUP = "/usr/sbin/cryptsetup"
 ARTIFACTS = ("/usr/sbin/cephadm", "/usr/share/ceph/mgr/cephadm/ssh.py", "/usr/share/ceph/mgr/cephadm/module.py",
              "/usr/share/ceph/mgr/cephadm/serve.py", "/usr/bin/ceph", "/usr/bin/ceph-authtool")
 SOURCE_PATHS = ARTIFACTS[1:4]
@@ -331,6 +333,15 @@ def pull_registration(ready, mask):
             ready.set()
         finally:
             signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+
+
+def root_executable(path):
+    """Whether a path names a regular file owned by root that its owner may execute."""
+    try:
+        status = os.stat(path)
+    except FileNotFoundError:
+        return False
+    return stat.S_ISREG(status.st_mode) and status.st_uid == 0 and bool(status.st_mode & stat.S_IXUSR)
 
 
 class HostRuntime:
@@ -870,6 +881,10 @@ class HostRuntime:
     def fips_observe(self):
         """Read-only: the FIPS mode of a provided host, which has no installation proof."""
         return ceph_native.observe_fips(self.request, self.host)
+
+    def cryptsetup_observe(self):
+        """Read-only: whether this host holds cryptsetup as a root-owned regular executable for its encrypted OSDs."""
+        return {"present": root_executable(CRYPTSETUP)}
 
     def host_observe(self):
         """Read-only evidence; absence is proved only from the absent owner record."""
