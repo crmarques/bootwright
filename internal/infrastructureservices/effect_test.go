@@ -29,7 +29,7 @@ func TestEffectBearingNamesOnlyManagedServices(t *testing.T) {
 
 func TestUnclaimedRemedyIsOfferedOnlyForALoadBalancer(t *testing.T) {
 	balancer := obj(api.LoadBalancer, "front", m())
-	want := "declare spec.management: external on " + balancer.Identity() + " to use a LoadBalancer the operator runs, or remove it from the selected Environment"
+	want := "declare spec.management: external, without machineRef, implementation or image, on " + balancer.Identity() + " to use a LoadBalancer the operator runs, or remove it from the selected Environment"
 	if got := UnclaimedRemedy(balancer); got != want {
 		t.Errorf("remedy = %q, want %q", got, want)
 	}

@@ -509,12 +509,13 @@ def test_a_replay_of_a_stranded_rendezvous_fails_the_same_way():
         assert not all(templar.evaluate_conditional(condition) for condition in probe["when"])
     assert release_gate(registered, state) == first
     assert first[0] is True and "perform a fresh apply: destroy this context, or, where its nodes are virtual" in first[1]
+    assert "--stage clusters --clusters compact --context lab." in first[1]
 
 
 def test_the_host_error_hint_names_a_destroy_and_a_fresh_apply_never_a_repeat():
-    hint = waiting.HOST_ERROR_HINT
+    hint = waiting.HOST_ERROR_HINT % ("compact", "lab")
     assert "perform a fresh apply: destroy this context, or, where its nodes are virtual" in hint
-    assert "--stage clusters --clusters <cluster>" in hint
+    assert "--stage clusters --clusters compact --context lab." in hint
     assert "repeat the apply" not in hint.lower()
 
 

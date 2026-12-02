@@ -65,7 +65,7 @@ HOST_ERROR_HINT = (
     "would watch a state that cannot change. A cluster diverted into recovery is never pivoted out of bootstrap, so "
     "an install left short of a declared node does not finish on its own. Repair the host, then take the cluster back "
     "and perform a fresh apply: destroy this context, or, where its nodes are virtual, preview the narrower destroy of "
-    "this cluster alone with bootwright destroy --dry-run --stage clusters --clusters <cluster>.")
+    "this cluster alone with bootwright destroy --dry-run --stage clusters --clusters %s --context %s.")
 STALLED_HINT = (
     "the cluster reached ready but the rendezvous node never started installing. It starts only once every declared "
     "node reports known, so a node that never booted the image, whose declared hardware address is not the one it "
@@ -196,7 +196,7 @@ def message(outcome, record, request, milestone, budget, registration=None, rest
     identity = request["identity"]
     if outcome == "restore-refused":
         return RESTORE_REFUSED % (identity["cluster"], milestone, identity["context"])
-    hints = {"host-error": HOST_ERROR_HINT, "budget-spent": BUDGET_SPENT_HINT % budget, "timeout": TIMEOUT_HINT,
+    hints = {"host-error": HOST_ERROR_HINT % (identity["cluster"], identity["context"]), "budget-spent": BUDGET_SPENT_HINT % budget, "timeout": TIMEOUT_HINT,
              "unclassified": UNCLASSIFIED_HINT}
     hint = hints.get(outcome, STALLED_HINT)
     if outcome == "stalled" and (record["rc"] is None or record["rc"] in SPENT):

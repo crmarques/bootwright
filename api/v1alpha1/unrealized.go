@@ -16,7 +16,7 @@ type Unrealized struct {
 }
 
 var unrealized = []Unrealized{
-	{Kind: LoadBalancer, Path: "$.spec.management", Value: "managed", Item: "B100", Declare: "spec.management: external"},
+	{Kind: LoadBalancer, Path: "$.spec.management", Value: "managed", Item: "B100", Declare: "spec.management: external without machineRef, implementation or image"},
 	{Kind: OpenShiftCluster, Path: "$.spec.distribution.type", Value: "okd", Item: "B748"},
 	{Kind: OpenShiftCluster, Path: "$.spec.install.mode", Value: "disconnected", Item: "B69"},
 	{Kind: OpenShiftCluster, Path: "$.spec.install.servingCertificates", Item: "B723"},

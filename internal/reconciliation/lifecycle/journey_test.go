@@ -4802,7 +4802,7 @@ func TestUnclaimedKindsRefuseBeforeRegistration(t *testing.T) {
 	want := []diagnostics.Diagnostic{
 		unclaimed("CephCluster", "ceph", "no capability of this executable realizes the CephCluster kind"),
 		{Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Message: "no capability of this executable manages the LoadBalancer kind",
-			Remediation: "declare spec.management: external on LoadBalancer/lab-balancer to use a LoadBalancer the operator runs, or remove it from the selected Environment",
+			Remediation: "declare spec.management: external, without machineRef, implementation or image, on LoadBalancer/lab-balancer to use a LoadBalancer the operator runs, or remove it from the selected Environment",
 			Object:      &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: "LoadBalancer", Name: "lab-balancer"}},
 		unclaimed("Machine", "bare", "no capability of this executable realizes a Machine whose operating system is not provided"),
 		unclaimed("Proxy", "lab-proxy", "no capability of this executable manages the Proxy kind"),

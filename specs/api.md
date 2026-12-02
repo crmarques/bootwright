@@ -49,7 +49,8 @@ proves each row warned and refused at planning. The warning's remedy removes
 the declaration, except where removal leaves it declared or invalid: it
 declares `spec.enabled: false` on a CustomPlaybook, whose omitted `enabled`
 reads `true`, and `spec.management: external` on a LoadBalancer, whose
-`management` is required
+`management` is required, without the `machineRef`, `implementation` and `image`
+an external service forbids
 (`TestAnUnrealizedWarningNamesADeclarationThatClearsIt`).
 
 | Kind | Declaration | Tracked by |

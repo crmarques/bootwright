@@ -13,7 +13,7 @@ func UnclaimedRemedy(object api.Object) string {
 	if object.Kind() != api.LoadBalancer {
 		return ""
 	}
-	return "declare spec.management: external on " + object.Identity() + " to use a " + string(object.Kind()) + " the operator runs, or remove it from the selected Environment"
+	return "declare spec.management: external, without machineRef, implementation or image, on " + object.Identity() + " to use a " + string(object.Kind()) + " the operator runs, or remove it from the selected Environment"
 }
 
 func Placement(object api.Object) string {

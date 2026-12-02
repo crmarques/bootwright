@@ -192,7 +192,7 @@ func TestAnUnrealizedWarningNamesADeclarationThatClearsIt(t *testing.T) {
 		want    string
 	}{
 		{"an enabled playbook", api.CustomPlaybook, "$.spec.enabled", "declare spec.enabled: false in CustomPlaybook/"},
-		{"the admissible projection", api.LoadBalancer, "$.spec.management", "declare spec.management: external in LoadBalancer/"},
+		{"the admissible projection", api.LoadBalancer, "$.spec.management", "declare spec.management: external without machineRef, implementation or image in LoadBalancer/"},
 	} {
 		warned := advisory(fixtures[row.fixture], row.kind, row.path)
 		if len(warned) == 0 || !strings.HasPrefix(warned[0].Remediation, row.want) || !strings.HasSuffix(warned[0].Remediation, " to plan with this build") {
@@ -202,6 +202,10 @@ func TestAnUnrealizedWarningNamesADeclarationThatClearsIt(t *testing.T) {
 	cleared := patchedSources(t, admissibleExampleSources(t, true), "extras.yaml", "      - ceph-multidc-01\n\n  enabled: false\n", "      - ceph-multidc-01\n\n  enabled: false\n", nil)
 	if warned := advisory(cleared, api.CustomPlaybook, "$.spec.enabled"); len(warned) != 0 {
 		t.Errorf("a playbook declaring enabled: false is still warned: %+v", warned)
+	}
+	external := patchedSources(t, admissibleExampleSources(t, true), "extras.yaml", "  management: managed\n\n  implementation: haproxy\n  machineRef: acceptance-hypervisor\n  bindAddresses:", "  management: external\n\n  bindAddresses:", nil)
+	if warned := advisory(external, api.LoadBalancer, "$.spec.management"); len(warned) != 0 {
+		t.Errorf("a LoadBalancer declaring management: external without machineRef, implementation or image is still warned: %+v", warned)
 	}
 	omitted := patchedSources(t, admissibleExampleSources(t, true), "extras.yaml", "      - ceph-multidc-01\n\n  enabled: false\n", "      - ceph-multidc-01\n", nil)
 	if warned := advisory(omitted, api.CustomPlaybook, "$.spec.enabled"); len(warned) == 0 {
