@@ -353,8 +353,9 @@ apply starts a node's preflight only while every exclusive key of the
 installation waiting on it, the context's install key and its BMC media keys
 among them, is free; the preflight holds those keys while it runs and, once
 done, keeps them for that installation until it starts, when the apply's
-selection admits it. The preflights of one installation's nodes still start
-in turn under that hold. Two clusters' media builds still overlap, but
+selection admits it and every other block it waits on is done or still to
+run. The preflights of one installation's nodes share that hold and run
+together, each under its own BMC media key. Two clusters' media builds still overlap, but
 another cluster's installation waits for this cluster's to start
 (`TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts`).
 This is a temporary scheduling guard, read from the frozen graph and blocks

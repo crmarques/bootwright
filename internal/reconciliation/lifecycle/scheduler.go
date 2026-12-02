@@ -56,6 +56,7 @@ type scheduler struct {
 	// held maps each exclusive resource in use to the block using it.
 	held          map[string]string
 	leases        map[string]proofLease
+	leasedKeys    map[string]*leaseHold
 	throttled     map[string]int
 	throttle      int
 	causes        map[string]error
@@ -164,7 +165,7 @@ func (s Service) newScheduler(work invocation, states map[string]reconciliation.
 		service:   s, invocation: work, selection: selection, bound: s.Concurrency(),
 		states: states, readiness: newReadiness(plan, states), running: map[string]bool{}, observed: map[string]bool{}, worked: map[string]bool{},
 		unstarted: map[string]bool{}, announced: map[string]int{},
-		held: map[string]string{}, leases: s.proofLeases(plan), throttled: map[string]int{}, throttle: s.Throttle(), causes: map[string]error{},
+		held: map[string]string{}, leases: s.proofLeases(plan), leasedKeys: map[string]*leaseHold{}, throttled: map[string]int{}, throttle: s.Throttle(), causes: map[string]error{},
 		results: make(chan step, len(plan.Blocks)),
 		phases:  phases, removalPlanPhases: removalPlanPhases,
 	}
@@ -335,23 +336,11 @@ func (c *scheduler) free(block reconciliation.Block) bool {
 		return false
 	}
 	for _, key := range block.Exclusive {
-		if holder, busy := c.held[key]; busy && holder != block.ID && !slices.Contains(c.leases[block.ID][holder], key) {
+		if _, busy := c.held[key]; busy {
 			return false
 		}
 	}
-	for consumer, keys := range c.leases[block.ID] {
-		for _, key := range keys {
-			if holder, busy := c.held[key]; busy && holder != consumer && !slices.Contains(c.leases[holder][consumer], key) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func (c *scheduler) leaseKept(consumer string) bool {
-	index := slices.IndexFunc(c.plan.Blocks, func(block reconciliation.Block) bool { return block.ID == consumer })
-	return index >= 0 && c.selection.Admits(c.plan.Blocks[index]) && c.states[consumer] == reconciliation.BlockPending && !c.worked[consumer]
+	return c.leaseFree(block)
 }
 
 // start puts one block in flight under its own goroutine. Its position is the
@@ -366,9 +355,10 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 	} else {
 		c.worked[block.ID] = true
 	}
-	for _, key := range append(slices.Clone(block.Exclusive), c.leases[block.ID].keys()...) {
+	for _, key := range block.Exclusive {
 		c.held[key] = block.ID
 	}
+	c.takeLease(block)
 	if block.Throttle != "" {
 		c.throttled[block.Throttle]++
 	}
@@ -449,17 +439,9 @@ func (c *scheduler) settle(finished step) {
 			delete(c.held, key)
 		}
 	}
-	if finished.state == reconciliation.BlockDone {
-		for consumer, keys := range c.leases[finished.block] {
-			if c.leaseKept(consumer) {
-				for _, key := range keys {
-					c.held[key] = consumer
-				}
-			}
-		}
-	}
 	c.readiness.moved(finished.block, c.states[finished.block], finished.state)
 	c.states[finished.block] = finished.state
+	c.settleLease(finished)
 	c.warn(finished)
 	if c.keepGoing && c.worked[finished.block] && finished.state == reconciliation.BlockFailed && !localRemovalFailure(finished.err) {
 		c.stopAdmission = true
