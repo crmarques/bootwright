@@ -633,6 +633,7 @@ Secrets limits additionally bound their trees.
 | Host [reservation](contexts/controller-record.md#record) entries the controller record holds | 256 | `maxControllerReservations` in `internal/workspace/contextfs/controller_records.go` |
 | Retained [controller bundle namespaces](contexts/controller-record.md#bounds), the tool areas | 16 | `maxControllerBundles` in `internal/workspace/contextfs/controller_records.go` |
 | Lifecycle operations one context retains | 1024 | `MaxOperations` in `internal/reconciliation/operationstore/records.go` |
+| Apply invocations one context keeps, freed only by deleting it, and their ledger bytes | 256 and 2 MiB | `MaxApplyInvocations` and `MaxInvocationHistoryBytes` in `internal/reconciliation/operationstore/invocations.go` |
 | Entries in one context's lifecycle operation area, and in its SSH-trust area | 8192 | `MaxEntries` in `internal/reconciliation/operationstore/records.go` |
 | Bytes in one context's lifecycle operation area, and in its SSH-trust area | 64 MiB | `MaxBytes` in `internal/reconciliation/operationstore/records.go` |
 | Bytes in one lifecycle attempt log | 128 KiB | `AttemptLogBytes` in `internal/reconciliation/operationstore/logs.go` |
@@ -660,7 +661,7 @@ without target clients, and otherwise the base plus each client source's
 clamped to the client-installation ceiling; a closure past that ceiling is
 refused before Ansible starts, so the clamp never shortens a run it admits.
 
-### Operation-area admission
+## Operation-area admission
 
 A claim or registration refuses `operations.retention-full` at the retained-operation
 bound once the context could not retain the operation directories the new
@@ -736,24 +737,24 @@ pristine names `bootwright destroy --context <name>` and then the apply again:
 that destroy removes or releases what the evidence protects, which a deletion
 would have to abandon. One refused beside pristine evidence and a claim that
 holds nothing names the same destroy, which
-[reclaims](state-reconciliation.md#context-mutation-evidence) that claim. The
+[reclaims](state-reconciliation.md#context-mutation-evidence) that claim; the
 repeated apply fits in what the destroy freed or refuses again. A fresh apply
 refused beside pristine evidence and no such claim names
 `bootwright context delete --name <name> --purge` and then
 `bootwright context init --name <name>` from the context's original
-configuration and input. Since an apply's own attempts keep its removal's
-entries, a removal refuses at its registration only over an area something
-else filled, or that the resolutions above took
-(`TestARemovalTheAreaCannotHoldRefusesAtItsRegistration`). It has
-no destroy left to name, so it names the deletion the guard admits, with
-`--allow-orphans`, which abandons what the context may still own, and then the
-same init. Over evidence the guard cannot read, either refusal names the
-deletion with `--allow-orphans`, which cannot list what the context may still
-own, and then the same init
-(`TestTheRetainedOperationRefusalsMatchTheirGolden`,
+configuration and input. A removal refuses at its registration only over an
+area something else filled, or that the resolutions above took, since an
+apply's own attempts keep its removal's entries
+(`TestARemovalTheAreaCannotHoldRefusesAtItsRegistration`); it has no destroy
+left to name, so it names the deletion the guard admits, with
+`--allow-orphans`, which abandons what the context may still own. Over
+evidence the guard cannot read, either refusal names that deletion, which
+cannot list what the context may still own. Each refusal that names the
+`--allow-orphans` deletion then names `bootwright context init` of another
+name (`TestTheRetainedOperationRefusalsMatchTheirGolden`,
 `TestEachRetainedOperationExitLeadsOutOfTheBound`).
 
-### Missing registry and root admission
+## Missing registry and root admission
 
 Missing registry in a nonempty root is
 corruption, except that explicit init may finish publication when the root's
@@ -1111,11 +1112,14 @@ An abandoned object keeps the identity its context's name gave it, so a
 context initialized again under that name, or a context of that name on
 another controller that shares a provider host, reads it as its own and may
 continue, reinstall or remove it, although a name never proves ownership under
-[mutation safety](state-reconciliation.md#mutation-safety). The orphan confirmation therefore
-says to remove the abandoned objects by hand before initializing the same name
-again, and never to reuse a context name across controllers that share a
-provider host; every exit that names an acknowledged deletion followed by
-`bootwright context init` of the same name carries the same warning.
+[mutation safety](state-reconciliation.md#mutation-safety). The name of a
+context deleted with objects abandoned is therefore never used for a context
+again, on this controller or on another that shares a provider host. The orphan
+confirmation and the deletion plan say so and say to remove the abandoned
+objects by hand, and every exit that names an acknowledged deletion names
+`bootwright context init` of another name
+(`TestTheOrphanAcknowledgementAbandonsAContextWhoseEvidenceCannotBeRead`,
+`TestTheRetainedOperationRefusalsMatchTheirGolden`).
 
 Not yet met: a context incarnation enters no ownership marker, so a recreated
 context cannot tell an abandoned object from its own; tracked as

@@ -230,7 +230,7 @@ func (s Service) status(ctx context.Context, view View) (*StatusResult, *api.Cat
 		if result.Contradictions, err = unindexed(ctx, view, store); err != nil {
 			return nil, nil, err
 		}
-		result.NextSteps = idleSteps(view, result.Contradictions)
+		result.NextSteps = idleSteps(view, result.Contradictions, s.ledgerRoom(ctx, store))
 		return result, selected, nil
 	}
 	operation, err := store.ReadOperation(ctx, index.Current)
@@ -281,7 +281,7 @@ func (s Service) status(ctx context.Context, view View) (*StatusResult, *api.Cat
 	result.Clusters = realizedClusters(result.Clusters, realized)
 	result.StorageClusters = realizedStorage(result.StorageClusters, realized)
 	result.Shared = realizedServices(result.Shared, realized)
-	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, result.Contradictions); err != nil {
+	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, result.Contradictions, s.ledgerRoom(ctx, store)); err != nil {
 		return nil, nil, err
 	}
 	return result, selected, nil
@@ -356,9 +356,9 @@ func bindingsHeld(ctx context.Context, view View, store recordReader, operation 
 // acknowledgement, which cannot list what it abandons. An apply claims this
 // host only once its setup completed, so until then setup is the only step;
 // otherwise the first plan and apply.
-func idleSteps(view View, unindexed []string) []string {
+func idleSteps(view View, unindexed []string, room bool) []string {
 	switch {
-	case len(unindexed) != 0:
+	case len(unindexed) != 0 || !room && setupComplete(view.Controller()):
 		command, _ := deletionCommand(view)
 		return []string{command}
 	case !setupComplete(view.Controller()):
@@ -380,7 +380,7 @@ func idleSteps(view View, unindexed []string) []string {
 // then that removal and the deletion its apply's refusal names are offered. A
 // completed removal holding such a block is refused by both verbs, which name
 // the deletion the context guard admits, so that deletion alone is offered.
-func (s Service) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, next string, contradicted []string) ([]string, error) {
+func (s Service) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, next string, contradicted []string, room bool) ([]string, error) {
 	steps := []string{}
 	if operation.State == reconciliation.OperationDone {
 		held, err := unfinishedOver(ctx, store, operation, frozen, states)
@@ -389,11 +389,17 @@ func (s Service) offered(ctx context.Context, view View, store OperationStore, o
 		}
 		unfinished := len(held) != 0
 		if operation.Verb == reconciliation.Apply && operation.LogFault && inputDrift(view, operation) == "" && !unfinished {
+			if !room {
+				return s.ledgerSteps(ctx, view), nil
+			}
 			return []string{contextCommand(view.Identity().Name, string(reconciliation.Apply))}, nil
 		}
 		if trimmed(operation) && !unfinished {
 			if s.setupGates(ctx, view) {
 				return []string{setupStep}, nil
+			}
+			if !room && next == string(reconciliation.Apply) {
+				return s.ledgerSteps(ctx, view), nil
 			}
 			return trimmedSteps(view.Identity().Name, next), nil
 		}
@@ -429,6 +435,20 @@ func (s Service) offered(ctx context.Context, view View, store OperationStore, o
 		}
 	}
 	return steps, nil
+}
+
+func (s Service) ledgerRoom(ctx context.Context, store OperationStore) bool {
+	room, err := store.ApplyInvocationRoom(ctx)
+	return room || err != nil
+}
+
+func (s Service) ledgerSteps(ctx context.Context, view View) []string {
+	removal := contextCommand(view.Identity().Name, string(reconciliation.Destroy))
+	if s.setupGates(ctx, view) {
+		removal = setupStep
+	}
+	command, _ := deletionCommand(view)
+	return []string{removal, command}
 }
 
 func trimmedSteps(name, next string) []string {

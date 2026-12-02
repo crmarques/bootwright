@@ -50,6 +50,7 @@ func documentedBounds() []documentedBound {
 		logRoot          = "internal/workspace/contextfs/logs_linux_amd64.go"
 		logRootSpec      = "specs/contexts/log-root.md"
 		operations       = "internal/reconciliation/operationstore/records.go"
+		invocations      = "internal/reconciliation/operationstore/invocations.go"
 		lifecycleRun     = "internal/reconciliation/ansiblerunner/process_linux_amd64.go"
 		lifecycleRequest = "internal/reconciliation/lifecycle/invocation.go"
 		setupRun         = "internal/controller/ansiblelocal/runner_linux_amd64.go"
@@ -87,6 +88,8 @@ func documentedBounds() []documentedBound {
 		{contexts, "| [Bounded runs](cli/output.md#bounded-run-output) one context's runs area keeps | %s |", boundedRuns, "maxBoundedRuns", nil, false},
 		{contexts, "| Root lock wait of a mutator | %s |", "internal/workspace/contextfs/files_linux_amd64.go", "rootLockWait", &application{runner: "awaitRoot"}, false},
 		{contexts, "| Lifecycle operations one context retains | %s |", operations, "MaxOperations", nil, false},
+		{contexts, "| Apply invocations one context keeps, freed only by deleting it, and their ledger bytes | %s and 2 MiB |", invocations, "MaxApplyInvocations", nil, false},
+		{contexts, "| Apply invocations one context keeps, freed only by deleting it, and their ledger bytes | 256 and %s |", invocations, "MaxInvocationHistoryBytes", nil, true},
 		{contexts, "| Entries in one context's lifecycle operation area, and in its SSH-trust area | %s |", operations, "MaxEntries", nil, false},
 		{contexts, "and must still keep %s entries free", operations, "ReservedEntries", nil, false},
 		{contexts, "| Bytes in one context's lifecycle operation area, and in its SSH-trust area | %s |", operations, "MaxBytes", nil, true},

@@ -2,6 +2,7 @@ package operationstore
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -220,9 +221,32 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 	return sequence, nil
 }
 
+func (s *Store) ApplyInvocationRoom(ctx context.Context) (bool, error) {
+	history, _, err := s.readInvocations(ctx)
+	if err != nil || len(history.Receipts) == 0 {
+		return true, err
+	}
+	if len(history.Receipts) == MaxApplyInvocations {
+		return false, nil
+	}
+	next := ApplyInvocation{Sequence: len(history.Receipts) + 1, EntryPoint: "apply", Revision: history.Receipts[len(history.Receipts)-1].Revision,
+		Started: history.Receipts[0].Started, Recorded: history.Receipts[0].Started}
+	history.Receipts = append(history.Receipts, next)
+	_, err = encode(history, MaxInvocationHistoryBytes)
+	return err == nil, nil
+}
+
+type ledgerRefusal struct{ error }
+
+func (r ledgerRefusal) Unwrap() error { return r.error }
+
+func AtTheLedger(err error) bool {
+	var refusal ledgerRefusal
+	return errors.As(err, &refusal)
+}
+
 func invocationLimit(reason string) error {
-	return operationsRetentionFull.Fail(reason,
-		"save any needed history, destroy any owned effects, then purge and recreate the context before applying again")
+	return ledgerRefusal{operationsRetentionFull.Fail(reason, "take back what the context owns with destroy, which frees no apply invocation, then delete the context and create it again")}
 }
 
 func (s *Store) FinishApplyInvocation(ctx context.Context, sequence int, outcome InvocationOutcome) error {

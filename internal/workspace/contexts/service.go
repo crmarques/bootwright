@@ -551,7 +551,7 @@ func (s Service) Current(ctx context.Context, _ CurrentRequest) (*CurrentResult,
 // its directory, so its confirmation names none.
 func deleteAction(plan DeletionPlan) string {
 	custody := " any custodied cluster kubeconfig (export it first with bootwright cluster kubeconfig --context " + plan.Context + " --name <cluster>)"
-	left := retained(plan.WorkAreas) + " (remove the abandoned objects before initializing the same context name again and use distinct context names across controllers that share a provider host)"
+	left := retained(plan.WorkAreas) + " (remove the abandoned objects by hand and never use the same context name for a context again, on this controller or on another that shares a provider host)"
 	switch {
 	case plan.Abandons == AbandonsUnlisted && plan.Lost:
 		return "delete with orphaned objects that cannot be listed (" + plan.Reason + ")" + left

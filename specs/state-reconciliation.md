@@ -704,17 +704,26 @@ retain their own outcomes.
 
 Receipt order comes from its durable sequence. History reads the bounded
 ledger in full on each page. `operationstore.MaxApplyInvocations` and
-`operationstore.MaxInvocationHistoryBytes` define its limits. Each append takes its own budget
+`operationstore.MaxInvocationHistoryBytes` define its limits, which the
+[operator-visible bounds](contexts.md#storage-locking-and-publication) list. Each append takes its own budget
 in addition to the current operation and removal reserves. Closing an
-admitted receipt takes no additional record bytes. At the ledger limit,
-apply refuses new work with `operations.retention-full`. Destroy keeps
+admitted receipt takes no additional record bytes. At the ledger limit, a
+fresh, additive, restoring or preparation apply refuses
+`operations.retention-full` before it registers anything, and a continuation
+of the registered operation is not counted against the limit. Nothing prunes
+the ledger and a destroy frees none of it, so only deleting the context frees
+it. The refusal names taking back what the context owns with destroy, then
+deleting the context and creating it again, and `bootwright status` offers
+that removal and deletion in place of the apply it would refuse. Destroy keeps
 its existing reserve and can still resolve unknown effects. Purging the context removes the
 ledger along with its other records. History excludes raw arguments,
 authorization tokens, manifest values and adapter output.
 `TestInvocationHistoryAtApplyPublicationBoundaries` checks the receipt
 and operation at interrupted publication boundaries.
 `TestApplyInvocationLimitsLeaveDestroyAvailable` checks the cap and
-the removal path.
+the removal path. `TestStatusOffersNoApplyTheInvocationLedgerLimitRefuses` and
+`TestTheInvocationLedgerLimitNamesExitsThatFreeIt` check the offer and the
+exits at the limit.
 
 ### Record encoding and versions
 

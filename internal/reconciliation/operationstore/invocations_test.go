@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -107,6 +108,73 @@ func TestInvocationAdmissionPreservesRemovalCapacityAndRejectsLostHistory(t *tes
 	}
 	if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); invocationCode(err) != "operations.retention-full" {
 		t.Fatalf("receipt over the ledger limit = %v", err)
+	}
+}
+
+func TestApplyInvocationRoomTellsTheLedgerLimitBeforeAdmissionDoes(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	plan := testPlan(t, "alpha")
+	operation := testOperation(t, plan)
+	request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}
+	if room, err := store.ApplyInvocationRoom(ctx); err != nil || !room {
+		t.Fatalf("room over no ledger = %t (%v)", room, err)
+	}
+	if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true); err != nil {
+		t.Fatal(err)
+	}
+	receipts, _ := store.ApplyInvocations(ctx)
+	padded := func(count int, edit func(*ApplyInvocation)) {
+		history := invocationHistory{Version: 1}
+		for sequence := 1; sequence <= count; sequence++ {
+			receipt := receipts[0]
+			receipt.Sequence = sequence
+			if edit != nil {
+				edit(&receipt)
+			}
+			history.Receipts = append(history.Receipts, receipt)
+		}
+		data, err := encode(history, MaxInvocationHistoryBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		area.files[ApplyInvocationRecordPath] = data
+	}
+	padded(MaxApplyInvocations-1, nil)
+	if room, err := store.ApplyInvocationRoom(ctx); err != nil || !room {
+		t.Fatalf("room at one receipt below the limit = %t (%v)", room, err)
+	}
+	padded(MaxApplyInvocations, nil)
+	room, err := store.ApplyInvocationRoom(ctx)
+	if err != nil || room {
+		t.Fatalf("room at the receipt limit = %t (%v)", room, err)
+	}
+	_, refused := store.AdmitApplyInvocation(ctx, request, operation, plan, true)
+	if !AtTheLedger(refused) || AtTheBound(refused) || invocationCode(refused) != "operations.retention-full" {
+		t.Fatalf("admission at the receipt limit = %v", refused)
+	}
+	names := func(count int) []string {
+		machines := make([]string, count)
+		for index := range machines {
+			machines[index] = fmt.Sprintf("m%06d", index)
+		}
+		return machines
+	}
+	count := (MaxInvocationHistoryBytes - 4096) / 10
+	for {
+		padded(1, func(receipt *ApplyInvocation) { receipt.Machines = names(count) })
+		size := len(area.files[ApplyInvocationRecordPath])
+		if size > MaxInvocationHistoryBytes-300 {
+			break
+		}
+		count += (MaxInvocationHistoryBytes - 100 - size) / 10
+	}
+	if room, err := store.ApplyInvocationRoom(ctx); err != nil || room {
+		t.Fatalf("room beside a ledger of %d bytes = %t (%v)", len(area.files[ApplyInvocationRecordPath]), room, err)
+	}
+	_, refused = store.AdmitApplyInvocation(ctx, request, operation, plan, true)
+	if !AtTheLedger(refused) {
+		t.Fatalf("admission beside a ledger of %d bytes = %v", len(area.files[ApplyInvocationRecordPath]), refused)
 	}
 }
 

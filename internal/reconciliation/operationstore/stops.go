@@ -36,7 +36,7 @@ var (
 		Meaning: "the frozen plan of an operation is not one this build could have produced", Remedy: "destroy the context with the build that registered the operation"}
 	operationsRetentionFull = diagnostics.Stop{Code: "operations.retention-full", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBound, Recovery: diagnostics.RecoveryOtherVerb,
-		Meaning: "the context has retained the most operations it keeps, or its operation area cannot hold a new one, so none was registered", Remedy: "take back what the context owns with destroy, or delete the context and create it again"}
+		Meaning: "the context has retained the most operations or apply invocations it keeps, or its operation area cannot hold a new one, so none was registered", Remedy: "take back what the context owns with destroy, which frees no apply invocation, then delete the context and create it again"}
 	operationsAreaReserved = diagnostics.Stop{Code: "operations.area-reserved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBound, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "the operation area keeps its remaining room for the removal of the apply, so it cannot hold another attempt", Remedy: "take back what the context owns with destroy, or delete the context and create it again"}

@@ -195,10 +195,15 @@ func (s Service) publish(ctx context.Context, store OperationStore, operation op
 // other error as it is.
 func atTheBound(ctx context.Context, view View, store OperationStore, verb reconciliation.Verb, err error) error {
 	reported := diagnostics.Of(err)
-	if !operationstore.AtTheBound(err) || len(reported) != 1 {
+	switch {
+	case len(reported) != 1:
 		return err
+	case operationstore.AtTheBound(err):
+		return remedied(reported[0], retainedExit(ctx, view, store, verb))
+	case operationstore.AtTheLedger(err):
+		return remedied(reported[0], ledgerExit(view))
 	}
-	return remedied(reported[0], retainedExit(ctx, view, store, verb))
+	return err
 }
 
 func remedied(reported diagnostics.Diagnostic, remediation string) error {
@@ -231,12 +236,26 @@ func retainedExit(ctx context.Context, view View, store OperationStore, verb rec
 			return "reclaim the operation directories interrupted applies left with bootwright destroy --context " + name + ", then repeat the apply"
 		}
 	}
-	exit := deletionExit(view) + ", then create it again with bootwright context init --name " + name + " from its original configuration and input"
-	if command, _ := deletionCommand(view); strings.HasSuffix(command, " "+allowOrphans) {
-		exit += "; before that init, remove by hand the objects the deletion abandons, because the same name reads them as its own, " +
-			"and never reuse " + name + " on another controller that shares a provider host"
+	return recreation(view)
+}
+
+func ledgerExit(view View) string {
+	evidence, readable := reconciliation.ReadEvidence(view.Evidence())
+	name := view.Identity().Name
+	if readable && evidence != reconciliation.PristineEvidence() {
+		return "take back what the context owns with bootwright destroy --context " + name + ", which frees no apply invocation; then delete the context with " +
+			"bootwright context delete --name " + name + " --purge, then create it again with bootwright context init --name " + name + " from its original configuration and input"
 	}
-	return exit
+	return recreation(view)
+}
+
+func recreation(view View) string {
+	name := view.Identity().Name
+	if command, _ := deletionCommand(view); strings.HasSuffix(command, " "+allowOrphans) {
+		return deletionExit(view) + ", then create the context again under another name, with bootwright context init --name <new-name> from its original configuration and input; " +
+			"remove the abandoned objects by hand and never use " + name + " for a context again, on this controller or on another that shares a provider host, because that name reads them as its own"
+	}
+	return deletionExit(view) + ", then create it again with bootwright context init --name " + name + " from its original configuration and input"
 }
 
 // unregistered gives back what a registration that provably did not happen
