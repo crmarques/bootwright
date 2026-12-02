@@ -605,3 +605,8 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 	return r.Placement.SecretClasses().Add(secrets.AccessCredential, r.Controller.CredentialsRef).
 		Add(secrets.TrustAnchor, r.Controller.TrustBundleRef, r.Private.CertificateRef), nil
 }
+
+func (Capability) LeasesProof(block reconciliation.Block) bool {
+	request, err := DecodeDiscoveryRequest(block.Request)
+	return err == nil && request.Agent != nil
+}

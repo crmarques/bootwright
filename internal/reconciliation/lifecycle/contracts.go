@@ -957,3 +957,8 @@ type CredentialVersionBinder interface {
 type KeyRoleReferencer interface {
 	KeyRoles(reconciliation.Block) ([]secrets.KeyReference, error)
 }
+
+// TEMPORARY guard for audit 010 D12c-F01, until TB-W6.
+type ProofLessor interface {
+	LeasesProof(reconciliation.Block) bool
+}

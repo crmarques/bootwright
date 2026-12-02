@@ -1038,6 +1038,8 @@ type testCapability struct {
 	unclassified map[string][]string
 	// keyRoles names, per block, the role of each SSH key Secret it references.
 	keyRoles map[string][]secrets.KeyReference
+	// lessors names the blocks whose proof expires.
+	lessors []string
 	// identity names the identity a produced output presents; nil names none.
 	identity func(string, secrets.Material) string
 }
@@ -1051,6 +1053,13 @@ func (c *testCapability) ProducedIdentity(_ reconciliation.Block, name string, m
 		return "", nil
 	}
 	return identity(name, material), nil
+}
+
+// LeasesProof answers from the fixture.
+func (c *testCapability) LeasesProof(block reconciliation.Block) bool {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return slices.Contains(c.lessors, block.ID)
 }
 
 // KeyRoles answers from the fixture.

@@ -184,3 +184,24 @@ func explicitInventory(t *testing.T, name string) lifecycle.BlockEvidence {
 	return lifecycle.BlockEvidence{Operation: "op-" + strings.Repeat("e", 32), Kind: installation.Kind, Object: name, Implementation: DiscoveryImplementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone,
 		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: InventoryBlockID(name), ContentDigest: DiscoveryContentDigest(), Request: wire}, RequestDigest: strings.Repeat("f", 64)}}
 }
+
+// Only an Agent node's Linux root preflight leases its installation's keys:
+// its proof expires, and an inventory read does not.
+func TestOnlyAnAgentPreflightLeasesItsProof(t *testing.T) {
+	for name, request := range map[string]DiscoveryRequest{
+		"agent":     {Agent: &AgentPreflight{Cluster: "edge"}, Version: discoveryVersion},
+		"inventory": {Version: discoveryVersion},
+	} {
+		wire, err := request.Canonical()
+		if err != nil {
+			t.Fatal(err)
+		}
+		block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: wire}}
+		if leases := (Capability{}).LeasesProof(block); leases != (name == "agent") {
+			t.Fatalf("%s preflight leases its proof: %v", name, leases)
+		}
+	}
+	if (Capability{}).LeasesProof(reconciliation.Block{}) {
+		t.Fatal("an undecodable request leases a proof")
+	}
+}

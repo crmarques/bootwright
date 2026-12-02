@@ -348,9 +348,20 @@ and off state before each new insert. Root Storage inventory from Redfish
 is unnecessary for this route.
 
 A new Agent handoff can start for one hour following the controller's durable
-RAM boot preparation. A candidate receipt from a different apply, an invalid
-receipt, or an expired receipt for a node still to boot prevents a new
-handoff. A retry may continue waiting for a node with a durable Agent boot mark
+RAM boot preparation. So that no other installation slips into that hour, an
+apply starts a node's preflight only while every exclusive key of the
+installation waiting on it, the context's install key and its BMC media keys
+among them, is free; the preflight holds those keys while it runs and, once
+done, keeps them for that installation until it starts, when the apply's
+selection admits it. The preflights of one installation's nodes still start
+in turn under that hold. Two clusters' media builds still overlap, but
+another cluster's installation waits for this cluster's to start
+(`TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts`).
+This is a temporary scheduling guard, read from the frozen graph and blocks
+alone; a continuation keeps no such hold, and a later design keeps the proof
+and its installation in one scheduling unit. A candidate receipt from a
+different apply, an invalid receipt, or an expired receipt for a node still
+to boot prevents a new handoff. A retry may continue waiting for a node with a durable Agent boot mark
 that is still running from this installation's owned media. A marked node
 that stopped requires recovery because storage writes may have started. Existing scoped recovery enforces its custody
 rules. Review `bootwright destroy --dry-run --stage clusters --clusters
