@@ -98,9 +98,16 @@ def no_creation_running(session, req):
     # registers the VM only when it finishes. Until vCenter lists no such task
     # on this Machine's template or folder, the VM may still appear; a list
     # vCenter does not give proves nothing, so the removal waits on it too.
-    source = session.lookup(req["template"], session.vim.VirtualMachine) if req.get("template") else api.placement(session, req)[3]
+    # vCenter deletes no template or folder a running clone or create uses, so
+    # one it positively does not find has no such task left.
+    path, kind = (req["template"], session.vim.VirtualMachine) if req.get("template") else (req["folder"], session.vim.Folder)
+    api.require(isinstance(path, str) and path.startswith("/") and all(part not in ("", ".", "..") for part in path[1:].split("/")),
+                "an absolute inventory path is required")
     try:
-        running = creation_tasks(session, source)
+        source = session.content.searchIndex.FindByInventoryPath(inventoryPath=path)
+        if source is None:
+            return
+        running = creation_tasks(session, source) if isinstance(source, kind) else None
     except Exception:  # pylint: disable=broad-exception-caught
         running = None
     api.require(running is not None, "vCenter did not list the tasks on this Machine's template or folder; "

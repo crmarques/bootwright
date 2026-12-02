@@ -716,6 +716,7 @@ def test_an_apply_killed_during_its_clone_waits_for_the_task_then_its_destroy_ta
     session = Mock(vim=vim)
     session.vim, session.uuid = vim, "vc-uuid"
     session.lookup.return_value = template
+    session.content.searchIndex.FindByInventoryPath.return_value = template
     filters = history(session, clone_task("running", template), clone_task("running", vim.VirtualMachine("vm-11")))
     monkeypatch.setattr(machine, "creation_candidate", lambda *_: None)
     absent = Mock(return_value={"absent": True})
@@ -778,6 +779,7 @@ def test_a_creating_vm_whose_disks_differ_from_its_recorded_keys_is_not_sealed(m
     set_options(vm, {api.OWNER: "owner:op"})
     session = make_session(vm)
     session.lookup.return_value = vim.VirtualMachine("vm-10")
+    session.content.searchIndex.FindByInventoryPath.return_value = session.lookup.return_value
     history(session)
     monkeypatch.setattr(machine, "recovery", lambda *_args, **_kwargs: None)
     sealed = Mock()
@@ -788,3 +790,24 @@ def test_a_creating_vm_whose_disks_differ_from_its_recorded_keys_is_not_sealed(m
     with pytest.raises(api.Refused, match="differ from its recorded keys"):
         machine.destroy(session, req, pin, vm, "2026-01-01T00:00:00Z")
     sealed.assert_not_called()
+
+
+def test_a_deleted_template_proves_no_clone_from_it_runs_and_an_unread_one_waits(monkeypatch):
+    """vCenter deletes no template a running clone uses, so its positive absence ends the wait."""
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity={"block": "machine-node"}, owner="a" * 64, name="node",
+               template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[{"name": "data", "sizeGiB": 8}],
+               interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
+    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}")
+    session = Mock(vim=vim)
+    session.vim, session.uuid = vim, "vc-uuid"
+    session.lookup.side_effect = api.Refused("a required inventory path is missing or identifies the wrong type")
+    history(session, clone_task("running", vim.VirtualMachine("vm-10")))
+    monkeypatch.setattr(machine, "creation_candidate", lambda *_: None)
+    monkeypatch.setattr(machine, "prove_absent", Mock(return_value={"absent": True}))
+    session.content.searchIndex.FindByInventoryPath.return_value = None
+    assert machine.block(session, "destroy", req, op) == (False, {"absent": True})
+    session.content.taskManager.CreateCollectorForTasks.assert_not_called()
+    for unread in (Mock(side_effect=vim.fault.NoPermission()), Mock(return_value=vim.Folder("group-v3"))):
+        session.content.searchIndex.FindByInventoryPath = unread
+        with pytest.raises(api.Refused, match="did not list the tasks"):
+            machine.block(session, "destroy", req, op)
