@@ -17,6 +17,7 @@ Alias cell.
 
 | ID | Alias | Kind | Owner | Outcome | Why parked |
 | --- | --- | --- | --- | --- | --- |
+| [B2010](#b2010) | new, 2026-12-02 (D296) | safety | Agent guidance | Codex ask rules prompt for a Bootwright command whatever flags precede it (audit 010 finding K16-F01) | No Codex rule form matches a flag before the command today |
 | [B1846](#b1846) | new, 2026-11-25 (X746 dependency audit) | enabling | Verification tooling | Retire vulnerable Ansible test-only pip, Pylint and floor pytest pins | The qualified ansible-test owns the pip and Pylint pins, and fixed pytest releases require Python 3.10 or newer |
 | [B1848](#b1848) | new, 2026-11-25 (X746 image scan) | enabling | Infrastructure services and Substrate | Qualify updated managed-service and emulated-BMC images with fewer high and critical findings | Digest changes move execution contracts and need capability-specific validation |
 | [B1611](#b1611) | new, 2026-11-18 (proxy audit) | product | Managed OS, Container cluster and State reconciliation | Observe installed proxy drift and support an owned transition between direct and proxy | Changing a completed installation needs a separate rollout and recovery contract |
@@ -265,7 +266,6 @@ Alias cell.
 | [B1088](#b1088) | new, 2026-11-03 (D227) | product | Managed OS, with Substrate | A virtual Machine whose guest agent is read on another host than its image server's installs | No consumer installs RHEL on a libvirt host other than the controller's |
 | [B1092](#b1092) | new, 2026-11-04 (B1101) | enabling | Controller and Verification tooling | The Go tool catalog and the collection's tool vocabulary cannot drift apart, and a tool refusal outside acquisition is named | B1101 fixed the one drift found; the run still completes without the guard |
 | [B1094](#b1094) | new, 2026-11-04 (X294's first live run) | defect | Controller | A controller stage whose tool publication failed can be retried in place | Destroying the context retires the area and the next apply recovers; gates no milestone |
-| [B1095](#b1095) | new, 2026-11-04 (X294's pre-run review) | defect | Reconciliation, with Substrate | A host one controller drives over SSH keeps that controller's run scratch while the host's own controller sweeps | Only a host that is both a controller and another controller's SSH target; the case runbook keeps the two apart |
 | [B1096](#b1096) | new, 2026-11-04 (X294's pre-run review) | defect | Reconciliation | A host driven over SSH keeps no remote-temp directory after a run | `/run` clears at reboot, and the host's own sweep refuses only after 256 left directories |
 | [B1097](#b1097) | new, 2026-11-04 (X294's pre-run review) | defect | Substrate | An emulated BMC unit starts after the libvirt daemon the host actually runs, after a reboot too | Matters only after a host reboot; a running BMC is unaffected |
 | [B1098](#b1098) | new, 2026-11-04 (X294's pre-run review) | product | Substrate and Security | One emulated BMC's credential cannot change another domain's virtual media on the same host | Upstream sushy-tools behavior; every domain on a lab host is the operator's own |
@@ -330,7 +330,6 @@ Alias cell.
 | [B1424](#b1424) | new, 2026-11-16 (owner request) | defect | CLI, with State reconciliation | Resolution failures are readable through a precise supported logs command without opening private files manually | Owner requested backlog recording; explicit resolution selection and diagnostic handoff remain unpromoted |
 | [B1428](#b1428) | new, 2026-11-16 (D272) | enabling | Managed OS | The inventory boot starts its entry without the installer's 60-second boot-menu timeout | Found while rehearsing X490; mkksiso offers no timeout option, so a change means owning boot-configuration edits beyond its documented ones |
 | [B1534](#b1534) | new, 2026-11-17 (X560 review) | defect | Managed OS | A Machine's physical erase publication directory never equals another Machine's installation publication directory | Pre-existing; found by X560's safety review, outside its relaxation outcome |
-| [B1545](#b1545) | new, 2026-11-17 (X566 review) | product | Managed OS | An erase policy whose install network the erase image cannot carry is refused at admission or plan, not first at destroy | Found by X566's safety review; the owner's bond is carried, and the destroy-time refusal names its release |
 | [B1551](#b1551) | new, 2026-11-17 (X571 review) | defect | Storage | A Ceph package decision resolved from a subscription names its cause and recovery when the host's repositories later select other URLs | Found by X571's safety review, unconfirmed; it fails closed with the generic packages refusal |
 | [B1552](#b1552) | new, 2026-11-17 (X572) | defect | Storage | A hosted-DVD Ceph host updated within its release from the CDN or a configured repository prepares without a downgrade refusal | No such update source can be read back as a package source yet; no owner run has met it |
 | [B1555](#b1555) | new, 2026-11-17 (X573 review) | product | Substrate, with CLI | `machine media eject` releases every virtual-media device a management controller exposes, not only the one Bootwright inserts through | Bootwright inserts through one device, so only that one has refused an insert; no owner run has met another |
@@ -343,6 +342,16 @@ Alias cell.
 | [B1839](#b1839) | new, 2026-11-25 (X739) | product | Storage | A completed object gateway rotates its LDAP bind password, its directory's CA bundle or its STS key in place | The leaves are effect material the gateway block placed; revive when an owner asks for in-place rotation |
 | [B1869](#b1869) | new, 2026-11-25 (X759 review) | product | Reconciliation | A trimmed context whose input drops what its staged destroy took back settles on the new input | It is the first reconciliation of changed desired state, which the owner asked to prepare for but not build now; the restore refuses `apply.restore-empty` and names the whole destroy |
 | [B1927](#b1927) | X797 fix-pack audit | enabling | Release engineering and Reconciliation | Establish the first production state baseline and qualify forward patch continuation | Requires the owner's production-readiness decision |
+
+### B2010
+
+**Owner:** Agent guidance. **Kind:** safety. **Requires:** none. **Definition:** Candidate.
+**Outcome:** a Codex ask rule prompts for a Bootwright command whatever flags are written before
+the command, so a flag-first spelling of an asked command cannot skip the owner's prompt. Audit
+010 finding K16-F01, recorded under [D296](#d296) with package WP1.25, which only states the
+limit in [AGENTS.md](../../AGENTS.md) ([B2009](m1.md#b2009)). **Exit evidence:** a rule test in
+which an asked command with a flag before it still prompts. Parked because no Codex rule form
+matches a flag before the command today.
 
 ### B1927
 
@@ -2904,20 +2913,6 @@ milestone.
 **Exit evidence:** a test that fails a publication after some tools land,
 then retries the same stage and publishes the rest.
 
-### B1095
-
-The runner's sweep in `internal/reconciliation/ansiblerunner/jobs_linux_amd64.go`
-removes every scratch directory under `/var/lib/bootwright-staging/runs` whose
-job directory is gone. A controller that drives this host over SSH creates its
-run scratch there through `lifecycle_scratch`, while its job directory lives on
-that controller. A command of the host's own context run during such an apply
-therefore finds the remote run's scratch orphaned and removes it between two of
-that run's tasks. The pre-run review of lab-sno-fips-controller found this in
-the code; it was not reproduced live.
-**Outcome:** a sweep removes only scratch its own controller issued.
-**Exit evidence:** a test with a scratch directory another controller issued,
-which a sweep on this host leaves in place.
-
 ### B1096
 
 The SSH arm passes `ANSIBLE_REMOTE_TEMP` as `<job>/remote`, with the job under
@@ -3619,19 +3614,6 @@ same consumer, so destroying that Machine cannot remove a live erase image.
 publication paths, and an erase test that one Machine's removal leaves the
 other's publication. Parked because X560's review found it pre-existing,
 outside the relaxation outcome.
-
-### B1545
-
-**Owner:** Managed OS. **Kind:** product. **Requires:** X566.
-**Definition:** Candidate. **Outcome:** a Machine with an
-[erase policy](../state-reconciliation.md#erase-image) whose install bond
-option holds a comma or colon, which the image's dracut `bond=` argument
-cannot carry, is refused before its installation instead of installing and
-then refusing `install-network-unsupported` at destroy; or the image carries
-such a bond another way, such as NetworkManager keyfiles its `%pre` loads.
-**Exit evidence:** an admission or plan test of such a bond under an erase
-policy. Parked because X566's safety review found it outside the owner's
-failure, whose active-backup bond the arguments carry.
 
 ### B1551
 
@@ -10237,3 +10219,39 @@ input; the BMC-only `machine check`, which reports no serial number and
 cannot prove a root; Bootwright writing the identity into the input, which is
 rendered elsewhere; and a separate inventory command beside `machine discover`.
 [Agent node inventory](../managed-os.md#agent-node-inventory) owns the rule.
+
+### D296
+
+**owner** (2026-12-02): shown [audit 010](../../audits/010-lifecycle-coherence/report-fable.md)
+and the five decisions its phase 1 needs, explained option by option, says
+"proceed phase 1 implementation with the recommendation decisions. when you
+finish, merge it to main". This authorizes, out of sequence, the plan's
+phase 1 (packages WP1.1 to WP1.25 of the report's section 9.3) as slices
+X853 to X877, one per package in the plan's order, landing on main together
+after one full gate; the plan's later phases are not authorized. The owner
+answers the phase's five decisions (numbered OD1 to OD5 in the report, a
+numbering local to it) with the report's recommendations:
+
+1. An apply whose destroy could never remove what it builds, such as
+   physical Ceph disks with no erase policy, is always refused before
+   registration; no acceptance admits it.
+2. An erase whose install network the erase image cannot carry is refused
+   at plan by one shared check of the whole network line; the image carries
+   the network as keyfiles later ([B1990](m1.md#b1990)).
+3. The repository may keep an anonymized test input with the shape of the
+   environment-ha template, guarded against real values.
+4. An attempt whose host link was lost after its remote task started is
+   recorded unknown and observed before any retry.
+5. While the dashboard sign-on bypass stands ([B1829](m2.md#b1829)), a plan
+   refuses a CephSignOn where a manager host's firewall is the operator's;
+   where Bootwright manages it, the plan names every bypassable port and the
+   `bootwright cluster sign-on suspend` exit until Bootwright restricts those
+   ports. This answers [M2](m2.md) Q153: (a) stays the target, and the
+   refusal replaces (c).
+
+Rejected: an acceptance that admits an unremovable build; keyfiles before
+the refusal; a synthetic input built by hand; recording a lost link as
+failed; admitting an operator-managed firewall with a printed duty; refusing
+every sign-on until the vendor fixes the token check. Each slice lands on its
+focused checks, with one full gate and `make race` before the fast-forward.
+No real-host operation, release or push is authorized.

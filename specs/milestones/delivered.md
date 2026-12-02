@@ -11595,7 +11595,7 @@ restored and both contexts purged.
 4. TPM2 disk encryption ([B720](#x302--two-isolated-environments-on-one-node)) was not exercised.
 
 **What stays open.** [B1099](backlog.md#b1099)'s remote reuse credit,
-[B1095](backlog.md#b1095) to [B1098](backlog.md#b1098) and
+[B1095](m1.md#b1095) to [B1098](backlog.md#b1098) and
 [B1094](backlog.md#b1094) from the same runs, and [B1088](backlog.md#b1088),
 the managed-OS twin of B743.
 

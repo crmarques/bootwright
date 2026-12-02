@@ -500,7 +500,7 @@ sudo tail -n 60 /var/lib/bootwright-hosted/lab-sno-fips-controller/clusters/sno/
 
 Run no `CTX_BOOT` command on the host while a `CTX_FIPS` apply runs: both
 contexts drive the host through the same staging root, and a bootstrap run
-reclaims run directories it does not own ([B1095](../../specs/milestones/backlog.md#b1095)).
+reclaims run directories it does not own ([B1095](../../specs/milestones/m1.md#b1095)).
 
 ### Diagnose an add-on failure after installation
 
