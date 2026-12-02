@@ -1760,14 +1760,17 @@ reason and remedy is the diagnostic's message and remediation, in which
 
 A removal prerequisite that a capability decides from the request a plan
 freezes is an apply admission condition: a fresh `apply`, its `--dry-run`
-preview, an [additive apply](#additive-apply) and a
-[restoring apply](#restoring-apply) refuse before anything is bound, reserved
-or logged when a planned block's later removal would refuse on that request.
+preview, an [additive apply](#additive-apply), the apply that adds a
+preparation's remaining blocks and a [restoring apply](#restoring-apply)
+refuse before anything is bound, reserved or logged, and before a preparation
+advances, when a planned block's later removal would refuse on that request.
 Each unmet prerequisite is its own `plan.removal-unavailable` diagnostic naming
 the Machine, the field to declare and the remedy; no acceptance admits it. A
 block whose request its capability cannot read refuses
 `plan.capability-defect`, naming the block. A removal plan and a continuation
-are never refused this way. The prerequisites are physical Ceph retirement's
+are never refused this way; a continuation's preview shows each unmet
+prerequisite of its blocks as a `plan.removal-unavailable` warning, never
+stored. The prerequisites are physical Ceph retirement's
 [erase coverage](ceph.md#devices-and-destructive-ownership) of every selected
 data, DB and WAL disk, and a physical erase whose install network the
 [erase image](managed-os.md#physical-removal) cannot raise, over the whole

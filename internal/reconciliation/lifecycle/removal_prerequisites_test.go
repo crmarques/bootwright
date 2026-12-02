@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 var uncoveredDisk = Unremovable{Kind: "Machine", Object: "metal-01", Field: "spec.hardware.dataDisks",
@@ -69,6 +71,12 @@ func TestAContinuationAndADestroyAreNeverRefusedForARemovalPrerequisite(t *testi
 	failed, _ := durableOperation(t, h)
 	h.capability.errorFor = nil
 	h.capability.unremovable = map[string][]Unremovable{"alpha": {uncoveredDisk}, "beta": {uncoveredDisk}}
+	warning := unremovableRefusal(uncoveredDisk)
+	warning.Severity = "warning"
+	if preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil || !preview.Continuation ||
+		!reflect.DeepEqual(preview.Warnings, []diagnostics.Diagnostic{warning, warning}) {
+		t.Fatalf("the continuation preview = %+v (%v), want each unmet removal prerequisite as a warning", preview, diagnostics.Of(err))
+	}
 	if result, err := apply(h); err != nil || result.Receipt.State != "done" || result.Receipt.Operation != failed.ID {
 		t.Fatalf("continuation = %+v (%v)", result, diagnostics.Of(err))
 	}
@@ -83,15 +91,66 @@ func TestAnAdditiveApplyRefusesAnAddedBlockItsDestroyCouldNotRemove(t *testing.T
 	root := f.root(t)
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
 	f.capability.unremovable = map[string][]Unremovable{"addon-nmstate": {uncoveredDisk}}
-	_, err := apply(f.harness)
+	h := f.harness
+	files, logs, mutations, bound, reserved := len(h.workspace.area.files), len(h.workspace.logArea.files), h.workspace.mutations, len(h.binder.bound), len(h.workspace.reservations)
+	_, err := apply(h)
 	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, []diagnostics.Diagnostic{unremovableRefusal(uncoveredDisk)}) {
 		t.Fatalf("the additive apply reported %+v", reported)
 	}
-	if head, _ := headPlan(t, f.harness); head.ID != root.ID || len(f.capability.applies) != 1 {
-		t.Fatalf("a refused addition left head %s and ran %v", head.ID, f.capability.applies)
+	if head, _ := headPlan(t, h); head.ID != root.ID || len(f.capability.applies) != 1 ||
+		len(h.workspace.area.files) != files || len(h.workspace.logArea.files) != logs || h.workspace.mutations != mutations ||
+		len(h.binder.bound) != bound || len(h.workspace.reservations) != reserved {
+		t.Fatalf("a refused addition left head %s, ran %v, wrote %d records, %d logs in %d mutations, bound %d and reserved %d",
+			head.ID, f.capability.applies, len(h.workspace.area.files)-files, len(h.workspace.logArea.files)-logs, h.workspace.mutations-mutations, len(h.binder.bound)-bound, len(h.workspace.reservations)-reserved)
 	}
 	f.capability.unremovable = nil
 	if result, err := apply(f.harness); err != nil || result.Receipt.State != "done" {
 		t.Fatalf("the declared exit does not add: %+v (%v)", result, diagnostics.Of(err))
+	}
+}
+
+func TestARestoringApplyRefusesARestoredStepItsDestroyCouldNotRemove(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newPlannedHarness(t, chainedDefinitions())
+	completeApply(t, h)
+	stagedDestroy(t, h, reconciliation.StageClusters)
+	removal, _ := currentRecord(t, h)
+	h.capability.unremovable = map[string][]Unremovable{"alpha": {uncoveredDisk}, "charlie": {uncoveredDisk}}
+	h.capability.applies = nil
+	files, logs, mutations, bound, reserved := len(h.workspace.area.files), len(h.workspace.logArea.files), h.workspace.mutations, len(h.binder.bound), len(h.workspace.reservations)
+	_, planned := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+	_, applied := apply(h)
+	want := []diagnostics.Diagnostic{unremovableRefusal(uncoveredDisk)}
+	for verb, err := range map[string]error{"plan": planned, "apply": applied} {
+		if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) {
+			t.Fatalf("the restoring %s reported %+v, want only the restored step's %+v", verb, reported, want)
+		}
+	}
+	if current, _ := currentRecord(t, h); current.ID != removal.ID || len(h.capability.applies) != 0 ||
+		len(h.workspace.area.files) != files || len(h.workspace.logArea.files) != logs || h.workspace.mutations != mutations ||
+		len(h.binder.bound) != bound || len(h.workspace.reservations) != reserved {
+		t.Fatalf("a refused restore left head %s, ran %v, wrote %d records, %d logs in %d mutations, bound %d and reserved %d",
+			current.ID, h.capability.applies, len(h.workspace.area.files)-files, len(h.workspace.logArea.files)-logs, h.workspace.mutations-mutations, len(h.binder.bound)-bound, len(h.workspace.reservations)-reserved)
+	}
+	h.capability.unremovable = map[string][]Unremovable{"alpha": {uncoveredDisk}}
+	result := restoreWith(t, h)
+	if restoring, plan := currentRecord(t, h); restoring.Restores != removal.ID || !slices.Equal(planIDs(plan), []string{"charlie"}) || result.Receipt.State != "done" {
+		t.Fatalf("the declared exit restored %+v over %v: %+v", restoring, planIDs(plan), result.Receipt)
+	}
+}
+
+func TestAPreparedApplyRefusesAnInstallationItsDestroyCouldNotRemove(t *testing.T) {
+	t.Parallel()
+	h := automaticHarness(t)
+	h.capability.definitions[2].Consumes = nil
+	h.capability.unremovable = map[string][]Unremovable{"installation": {uncoveredDisk}}
+	_, err := apply(h)
+	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, []diagnostics.Diagnostic{unremovableRefusal(uncoveredDisk)}) || slices.Contains(h.capability.applies, "installation") {
+		t.Fatalf("the prepared apply reported %+v and ran %v", reported, h.capability.applies)
+	}
+	h.capability.unremovable = nil
+	if result, err := apply(h); err != nil || result.Receipt.State != "done" || !slices.Contains(h.capability.applies, "installation") {
+		t.Fatalf("the declared exit does not install: %+v ran %v (%v)", result, h.capability.applies, diagnostics.Of(err))
 	}
 }

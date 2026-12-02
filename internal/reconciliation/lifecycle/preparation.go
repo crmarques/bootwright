@@ -324,12 +324,15 @@ func (d decider) preparationAddition(ctx context.Context, view View, store recor
 	if !found || !validPreparationDefinition(definition) || !definition.admitsCommand(scope.Command) {
 		return nil, refusal(prepareUnsupported.Fail("the preparation owner is not registered or is incomplete", ""))
 	}
-	if err := definition.Advance(ctx, PreparationAdvance{AppliedEvidence: d.planner.planInput(view, state, binding.controller, d.preparation).AppliedEvidence, Scope: *scope, Context: view.Identity(), State: state, Before: before, Owned: owned, Fresh: fresh}); err != nil {
-		return nil, verdict(err)
-	}
 	added, err := reconciliation.AdditiveOver(fresh, chain.members()...)
 	if err != nil {
 		return nil, err
+	}
+	if err := d.planner.refuseUnremovable(added); err != nil {
+		return nil, err
+	}
+	if err := definition.Advance(ctx, PreparationAdvance{AppliedEvidence: d.planner.planInput(view, state, binding.controller, d.preparation).AppliedEvidence, Scope: *scope, Context: view.Identity(), State: state, Before: before, Owned: owned, Fresh: fresh}); err != nil {
+		return nil, verdict(err)
 	}
 	merged, err := chain.merged(added)
 	if err != nil {

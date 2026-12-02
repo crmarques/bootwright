@@ -35,6 +35,9 @@ func (s Service) presentation(ctx context.Context, decided operationPlan) (PlanR
 		markSourceProofs(result.Steps, decided.basis.blocks, abandonedBlocks(decided.plan))
 	}
 	result.Continuation = !decided.fresh
+	if !decided.fresh {
+		result.Warnings = append(result.Warnings, s.unremovableWarnings(decided.removed())...)
+	}
 	result.AddsTo, result.Restores, result.Scope, result.Widens = decided.predecessor, decided.restores, decided.scope(), decided.widening()
 	if decided.restores != "" {
 		result.AddsTo = ""

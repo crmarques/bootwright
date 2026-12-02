@@ -399,7 +399,23 @@ func (s Service) retainedRootWarnings(plan reconciliation.Plan, phases removalPh
 }
 
 func (s Service) refuseUnremovable(plan reconciliation.Plan) error {
-	var refused []diagnostics.Diagnostic
+	refused, err := s.unremovable(plan, "error")
+	if err != nil || len(refused) == 0 {
+		return err
+	}
+	return &diagnostics.Failure{Diagnostics: refused}
+}
+
+func (s Service) unremovableWarnings(plan reconciliation.Plan) []diagnostics.Diagnostic {
+	if plan.Verb != reconciliation.Apply {
+		return nil
+	}
+	warnings, _ := s.unremovable(plan, "warning")
+	return warnings
+}
+
+func (s Service) unremovable(plan reconciliation.Plan, severity string) ([]diagnostics.Diagnostic, error) {
+	var rows []diagnostics.Diagnostic
 	for _, block := range plan.Blocks {
 		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
 		source, checks := capability.(RemovalPrerequisites)
@@ -408,18 +424,15 @@ func (s Service) refuseUnremovable(plan reconciliation.Plan) error {
 		}
 		unmet, err := source.RemovalPrerequisites(block)
 		if err != nil {
-			return planCapabilityDefect.Fail("the request of block "+block.ID+" cannot be read, so its removal cannot be checked", "")
+			return nil, planCapabilityDefect.Fail("the request of block "+block.ID+" cannot be read, so its removal cannot be checked", "")
 		}
 		for _, row := range unmet {
-			refused = append(refused, diagnostics.Diagnostic{Severity: "error", Code: planRemovalUnavailable.Code, Message: row.Kind + "/" + row.Object + " " + row.Reason,
+			rows = append(rows, diagnostics.Diagnostic{Severity: severity, Code: planRemovalUnavailable.Code, Message: row.Kind + "/" + row.Object + " " + row.Reason,
 				Object: &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: row.Kind, Name: row.Object}, Field: row.Field, Remediation: row.Remedy,
 				Cause: planRemovalUnavailable.Cause, Recovery: planRemovalUnavailable.Recovery, Certainty: planRemovalUnavailable.Certainty})
 		}
 	}
-	if len(refused) == 0 {
-		return nil
-	}
-	return &diagnostics.Failure{Diagnostics: refused}
+	return rows, nil
 }
 
 func compareSurvivors(a, b SurvivingConsumer) int {
