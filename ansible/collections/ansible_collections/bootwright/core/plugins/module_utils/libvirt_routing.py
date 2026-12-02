@@ -603,6 +603,9 @@ def settle(runner, table, root, owner, rules):
     if not before["enabled"]:
         wants = os.path.join(root, WANTS)
         os.makedirs(wants, mode=0o755, exist_ok=True)
+        if not stat.S_ISDIR(os.lstat(wants).st_mode):
+            raise ValueError("the multi-user wants directory is not a directory")
+        os.chmod(wants, 0o755)
         os.symlink(path, os.path.join(wants, name))
         changed = True
     if not before["unit_current"] or not before["enabled"] or before.get("stale"):

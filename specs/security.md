@@ -242,7 +242,11 @@ substitution, links, special files, alternate streams, and unexpected mount or
 device crossings are rejected. Directories use mode `0700` and private files
 use `0600`, with a restrictive creation mask: an elevated process sets
 `0077` before it runs anything, so its children inherit it
-(`TestAnElevatedProcessStartsItsChildrenUnderAPrivateCreationMask`). These are the only exceptions:
+(`TestAnElevatedProcessStartsItsChildrenUnderAPrivateCreationMask`,
+`TestARootProcessRestrictsThenSweepsBeforeItWiresServices`), and a file or
+directory that grants a group or other accounts anything sets that mode
+explicitly rather than through the mask
+(`test_every_created_mode_is_set_explicitly`). These are the only exceptions:
 
 - A tool area's published executables are
   [Workspace's](contexts/controller-record.md#location-and-file-modes)

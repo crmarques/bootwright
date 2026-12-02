@@ -625,7 +625,7 @@ func (j *lifecycleJudge) failedExit(ending adapterprotocol.Ending, remediation s
 	}
 	if j.loaded && j.stop != nil && j.stop.Kind == "unreachable" {
 		return runnerHostLost.Fail("the adapter operation did not complete"+exitDetail(ending.Exit)+j.stopped()+j.during()+
-			", so an effect may still run there", "")
+			", so an effect may still run there", remediation)
 	}
 	stop := runnerExited
 	if j.stop != nil {

@@ -362,9 +362,12 @@ func TestAHostLostAfterTheLoadLeavesTheEffectUnproved(t *testing.T) {
 			var output bytes.Buffer
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			_, err := runner.Run(ctx, adapterRequest(t, &output))
+			request := adapterRequest(t, &output)
+			request.OutputRemediation = "read the block's output, then repeat the operation"
+			_, err := runner.Run(ctx, request)
 			reported := diagnostics.Of(err)
-			if len(reported) != 1 || reported[0].Code != test.code || reported[0].Certainty != test.certainty || !diagnostics.Unproved(err) != (test.certainty != diagnostics.CertaintyUnproved) {
+			if len(reported) != 1 || reported[0].Code != test.code || reported[0].Certainty != test.certainty || !diagnostics.Unproved(err) != (test.certainty != diagnostics.CertaintyUnproved) ||
+				reported[0].Remediation != request.OutputRemediation {
 				t.Fatalf("a host lost %s reported %+v (%v)", test.name, reported, err)
 			}
 		})

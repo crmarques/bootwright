@@ -222,6 +222,7 @@ def manage(runner, request, state, root=SYSTEMD, owner=0):
             os.makedirs(wants, mode=0o755, exist_ok=True)
             if not stat.S_ISDIR(os.lstat(wants).st_mode):
                 raise ValueError("the network driver's wants directory is not a directory")
+            os.chmod(wants, 0o755)
             os.symlink(path, link)
             changed = True
         require(runner, [SYSTEMCTL, "daemon-reload"])

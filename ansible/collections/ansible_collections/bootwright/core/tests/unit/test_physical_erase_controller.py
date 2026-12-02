@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import json
 import os
+import stat
 from pathlib import Path
 import secrets
 import tempfile
@@ -122,8 +123,15 @@ class ControllerTests(unittest.TestCase):
                 patch.object(controller, "native", side_effect=build),
                 patch.object(os, "fstat", side_effect=owned),
             ):
-                instance.build()
+                # The elevated process creates under umask 0077; the image
+                # still publishes 0640 for the server's group-root workers.
+                umask = os.umask(0o077)
+                try:
+                    instance.build()
+                finally:
+                    os.umask(umask)
             self.assertEqual((published / token / "erase.iso").read_bytes(), b"built private image")
+            self.assertEqual(stat.S_IMODE((published / token / "erase.iso").stat().st_mode), 0o640)
             self.assertFalse((work / "erase.iso").exists())
             self.assertTrue(observed[0].startswith("/proc/" + str(os.getpid()) + "/fd/"))
             with self.assertRaises(FileNotFoundError):

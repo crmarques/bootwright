@@ -30,6 +30,7 @@ def write(path, data, mode=0o600):
     stage = path.parent / (".stage-" + secrets.token_hex(16))
     fd = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode)
     try:
+        os.fchmod(fd, mode)
         if os.write(fd, data) != len(data):
             raise Refused("custody-write")
         os.fsync(fd)
@@ -52,6 +53,12 @@ def directory(path, create, mode=0o700):
             os.mkdir(path, mode)
         except FileExistsError:
             pass
+        else:
+            created = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            try:
+                os.fchmod(created, mode)
+            finally:
+                os.close(created)
     for ancestor in [path, *path.parents]:
         info = ancestor.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:

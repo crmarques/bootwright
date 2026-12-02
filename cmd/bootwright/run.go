@@ -44,13 +44,14 @@ type privilegeBoundary struct {
 	directRoot    func() bool
 	restrict      func()
 	sweep         func() error
+	wire          func(processDependencies) (cli.Services, func())
 }
 
 func processBoundary() privilegeBoundary {
 	elevator := privilege.Elevator{Executable: privilege.ReexecutionPath, Sudo: privilege.QualifiedSudo, Executor: privilege.ProcessExecutor{}, Delay: privilege.Timer{}}
 	return privilegeBoundary{lookupEnv: os.LookupEnv, accounts: privilege.Resolver{}, guard: privilege.GuardParent, euid: os.Geteuid, elevate: elevator.Run, inputTerminal: stdinTerminal,
 		sudoEnviron: privilege.ConfirmSudoEnvironment, directRoot: privilege.DirectRootInput, restrict: restrictCreationMask,
-		sweep: ansiblerunner.New(nil, nil).Sweep}
+		sweep: ansiblerunner.New(nil, nil).Sweep, wire: wireServices}
 }
 
 const delegatedSessionEntry = "__bootwright_delegate"
@@ -112,21 +113,35 @@ func (b privilegeBoundary) run(ctx context.Context, args []string, stdout, stder
 	if classification.RequiresRoot && b.euid() != 0 {
 		return b.runElevated(ctx, classification, args, stdout, stderr, route)
 	}
-	if classification.RequiresRoot && b.restrict != nil {
-		b.restrict()
-	}
-	if classification.RequiresRoot && b.sweep != nil {
-		_ = b.sweep()
-	}
+	b.enterRoot(classification)
 	process, hooks := interactiveProcess(classification, args, stdout, stderr, route)
 	process.Delegated = delegated
 	sudoCommand, _ := b.lookupEnv("SUDO_COMMAND")
 	if !delegated && classification.EnrollmentInput && (verifiedInput || sudoCommand == "" && privilege.DirectRootInput()) {
 		process.EnrollmentTerminal = process.SecretTerminal
 	}
-	services, release := wireServices(process)
+	services, release := b.wired(process)
 	defer release()
 	return runServices(ctx, args, stdout, stderr, services, hooks)
+}
+
+func (b privilegeBoundary) enterRoot(classification cli.InvocationClass) {
+	if !classification.RequiresRoot {
+		return
+	}
+	if b.restrict != nil {
+		b.restrict()
+	}
+	if b.sweep != nil {
+		_ = b.sweep()
+	}
+}
+
+func (b privilegeBoundary) wired(process processDependencies) (cli.Services, func()) {
+	if b.wire == nil {
+		return wireServices(process)
+	}
+	return b.wire(process)
 }
 
 func (b privilegeBoundary) unverifiedSudoLogging(classification cli.InvocationClass) (diagnostics.Diagnostic, int, bool) {

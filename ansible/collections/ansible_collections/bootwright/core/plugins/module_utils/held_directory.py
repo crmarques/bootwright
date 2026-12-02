@@ -76,12 +76,17 @@ def child(parent, prefix, name, create, follow):
     except FileNotFoundError:
         if create is None:
             return None
+    created = False
     try:
         os.mkdir(name, create, dir_fd=parent)
         os.fsync(parent)
+        created = True
     except FileExistsError:
         pass
-    return os.open(name, DIRECTORY, dir_fd=parent)
+    descriptor = os.open(name, DIRECTORY, dir_fd=parent)
+    if created:
+        os.fchmod(descriptor, create)
+    return descriptor
 
 
 def reprove(chain):

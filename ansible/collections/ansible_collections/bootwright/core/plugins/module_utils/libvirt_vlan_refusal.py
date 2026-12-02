@@ -306,6 +306,7 @@ def settle(runner, request, root, owner, path):
         os.makedirs(wants, mode=0o755, exist_ok=True)
         if not stat.S_ISDIR(os.lstat(wants).st_mode):
             raise ValueError("the multi-user wants directory is not a directory")
+        os.chmod(wants, 0o755)
         os.symlink(path, os.path.join(wants, name))
         changed = True
     if reload:

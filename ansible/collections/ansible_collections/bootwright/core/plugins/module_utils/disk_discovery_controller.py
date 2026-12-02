@@ -639,6 +639,7 @@ def copy_image(source_fd, stage, size):
         raise OSError(errno.ENOSPC, "discovery publication capacity")
     fd = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o640)
     try:
+        os.fchmod(fd, 0o640)
         remaining = size
         while remaining:
             chunk = os.read(source_fd, min(remaining, 1 << 20))

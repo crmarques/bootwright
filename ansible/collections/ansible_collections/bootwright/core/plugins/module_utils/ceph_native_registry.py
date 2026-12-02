@@ -86,10 +86,14 @@ def route_directory(create=False):
         except FileNotFoundError:
             if not create:
                 raise
+            created = False
             with contextlib.suppress(FileExistsError):
                 os.mkdir(name, 0o755, dir_fd=parent)
                 os.fsync(parent)
+                created = True
             directory = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+            if created:
+                os.fchmod(directory, 0o755)
     finally:
         os.close(parent)
     try:

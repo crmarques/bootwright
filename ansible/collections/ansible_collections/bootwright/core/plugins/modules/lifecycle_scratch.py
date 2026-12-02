@@ -117,6 +117,12 @@ def owned(path, owner, mode, create):
             os.mkdir(path, mode)
         except FileExistsError:
             pass
+        else:
+            created = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            try:
+                os.fchmod(created, mode)
+            finally:
+                os.close(created)
     try:
         info = os.lstat(path)
     except FileNotFoundError:

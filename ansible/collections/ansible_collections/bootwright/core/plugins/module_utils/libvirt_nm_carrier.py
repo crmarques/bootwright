@@ -86,6 +86,7 @@ def directory(root, owner, create=False):
                     return None
                 os.mkdir(component, 0o755, dir_fd=descriptor)
                 child = os.open(component, flags, dir_fd=descriptor)
+                os.fchmod(child, 0o755)
             os.close(descriptor)
             descriptor = child
             info = os.fstat(descriptor)

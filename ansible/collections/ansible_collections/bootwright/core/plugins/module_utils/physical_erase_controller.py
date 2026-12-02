@@ -478,6 +478,7 @@ class Controller:
         stage = private / (".stage-" + secrets.token_hex(16))
         out = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
         try:
+            os.fchmod(out, 0o640)
             with image.open("rb") as stream:
                 while chunk := stream.read(1024 * 1024):
                     if os.write(out, chunk) != len(chunk):

@@ -229,13 +229,17 @@ def sync_parent(path, parent):
 
 
 def safe_directory(path, *, parent=None, create=False, mode=0o700):
+    created = False
     if create:
         with contextlib.suppress(FileExistsError):
             os.mkdir(path, mode, dir_fd=parent)
+            created = True
         # Another apply may just have created the same entry. Synchronize
         # either way before a transaction can depend on the directory.
         sync_parent(path, parent)
     descriptor = os.open(path, DIRECTORY_FLAGS, dir_fd=parent)
+    if created:
+        os.fchmod(descriptor, mode)
     info = os.fstat(descriptor)
     if info.st_uid != 0 or info.st_mode & (0o022 if parent is None else 0o077):
         os.close(descriptor)
