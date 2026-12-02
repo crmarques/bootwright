@@ -573,3 +573,22 @@ func TestTheSweepRemovesAnotherContextsUnheldJob(t *testing.T) {
 		t.Fatalf("another context's unheld job and its scratch stayed: %v and %v", jobs, scratch)
 	}
 }
+
+// B1095: a host that is also another controller's SSH target holds that
+// controller's run scratch with no job of its own. The scratch lifecycle_scratch
+// issued over SSH is marked, and this host's sweep leaves it to its issuer,
+// while it still removes its own scratch whose job is gone.
+func TestTheSweepLeavesScratchAnotherControllerIssuedOverSSH(t *testing.T) {
+	runner := sweepingRunner(t, completing)
+	remote := plant(t, filepath.Join(runner.scratchParent, scratchPrefix+"7-7"), map[string]string{remoteMark: "", "libvirt-host/network.xml": "theirs"})
+	own := plantAnsibleScratch(t, runner.scratchParent, scratchPrefix+"8-8")
+	if err := runner.sweep("alpha"); err != nil {
+		t.Fatalf("the sweep: %+v", diagnostics.Of(err))
+	}
+	if content, err := os.ReadFile(filepath.Join(remote, "libvirt-host", "network.xml")); err != nil || string(content) != "theirs" {
+		t.Fatalf("the sweep removed another controller's scratch: %q, %v", content, err)
+	}
+	if _, err := os.Lstat(own); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the sweep kept its own orphaned scratch: %v", err)
+	}
+}

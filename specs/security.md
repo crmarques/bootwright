@@ -445,7 +445,16 @@ it holds the scratch directory's own lock exclusively, so two sweeps never empty
 one scratch together: one that cannot take that lock leaves the scratch to
 the sweep removing it, and one that takes it after the scratch went leaves it
 (`TestAnOrphanedScratchAnotherSweepIsRemovingRefusesNoRun`,
-`TestTwoContextsSweepsOverOneOrphanedScratchNeverRefuse`). A held
+`TestTwoContextsSweepsOverOneOrphanedScratchNeverRefuse`). A sweep removes
+only scratch its own controller issued. A role reaching a host over SSH
+creates its run scratch there under the issuing runner's name, already holding
+a `bootwright-remote-scratch` mark, because it builds the directory with the
+mark inside under another name and renames it into place; the host's own sweep
+never removes a marked scratch, which only its issuer's cleanup removes, mark
+last, once it is otherwise empty. Scratch the runner made on its own host is
+never marked and is swept as before. A remote scratch whose issuer never
+returns stays until an operator removes it
+(`TestTheSweepLeavesScratchAnotherControllerIssuedOverSSH`). A held
 job's record and holder decide what it says to a run only while its lock is
 still held once they are read; a job let go meanwhile is free. A job's
 record, holder and lock go last, in that order, so a job it could not remove

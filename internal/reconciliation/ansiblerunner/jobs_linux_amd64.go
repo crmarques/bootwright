@@ -33,6 +33,7 @@ const (
 	lockName      = "lock"
 	holderName    = "holder"
 	recordName    = "record"
+	remoteMark    = "bootwright-remote-scratch"
 )
 
 // Bounds on one sweep: the run directories one parent may hold at once, live
@@ -582,6 +583,9 @@ func (d runDirectories) removeDirectory(parent *os.Root, name string) error {
 	}
 	if now, ok := listed.Sys().(*syscall.Stat_t); !ok || now.Dev != stat.Dev || now.Ino != stat.Ino {
 		return nil
+	}
+	if _, err := dir.Lstat(remoteMark); !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
 	remaining := d.entries
 	if err := nativefs.RemoveTree(dir, runTree(stat.Dev, &remaining)); err != nil {

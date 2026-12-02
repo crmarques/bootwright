@@ -13,6 +13,8 @@ description:
   - Refuses an unsafe parent or one on a noexec filesystem, naming the directory and its remedy.
   - Refuses links, foreign ownership and non-private directories before accessing files.
   - Removes only the named role's files and empty invocation directory.
+  - Creates an invocation directory the runner did not issue on this host already marked as issued over SSH, so this
+    host's own runner sweep never removes another controller's scratch; removing the root removes the mark.
 options:
   root:
     description: The runner-issued scratch directory beneath C(/var/lib/bootwright-staging/runs).
@@ -61,12 +63,42 @@ import fcntl
 import os
 import re
 import stat
+import tempfile
 
 from ansible.module_utils.basic import AnsibleModule
 
 SCOPES = frozenset(("libvirt-host", "libvirt-machine", "managedos-firewall", "managedos-install", "mirror-files", "mirror-release"))
 PARENT = "/var/lib/bootwright-staging/runs"
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+REMOTE_MARK = "bootwright-remote-scratch"
+STAGING_PREFIX = ".bootwright-remote-staging-"
+
+
+def issue_remote(parent_path, name):
+    """Create the invocation directory with its remote mark already inside, so no sweep sees it unmarked."""
+    try:
+        os.lstat(os.path.join(parent_path, name))
+        return
+    except FileNotFoundError:
+        pass
+    staging = tempfile.mkdtemp(prefix=STAGING_PREFIX, dir=parent_path)
+    try:
+        os.close(os.open(os.path.join(staging, REMOTE_MARK), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600))
+        try:
+            os.rename(staging, os.path.join(parent_path, name))
+            return
+        except OSError as error:
+            if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+                raise
+        os.unlink(os.path.join(staging, REMOTE_MARK))
+    except BaseException:
+        try:
+            os.unlink(os.path.join(staging, REMOTE_MARK))
+        except FileNotFoundError:
+            pass
+        os.rmdir(staging)
+        raise
+    os.rmdir(staging)
 
 
 def private(parent, name, owner):
@@ -111,13 +143,10 @@ def manage(root, scope, state, parent_path=PARENT, owner=0, remove_root=False):
         return os.path.join(root, scope)
     if present and os.statvfs(parent_path).f_flag & os.ST_NOEXEC:
         raise ValueError("the run scratch parent %s lies on a noexec filesystem; remount it with exec" % parent_path)
+    if present:
+        issue_remote(parent_path, name)
     parent = os.open(parent_path, FLAGS)
     try:
-        if state == "present":
-            try:
-                os.mkdir(name, 0o700, dir_fd=parent)
-            except FileExistsError:
-                pass
         try:
             invocation = private(parent, name, owner)
         except FileNotFoundError:
@@ -151,6 +180,8 @@ def manage(root, scope, state, parent_path=PARENT, owner=0, remove_root=False):
                     os.close(child)
                 os.rmdir(scope, dir_fd=invocation)
                 if remove_root:
+                    if os.listdir(invocation) == [REMOTE_MARK]:
+                        os.unlink(REMOTE_MARK, dir_fd=invocation)
                     try:
                         os.rmdir(name, dir_fd=parent)
                     except OSError as error:

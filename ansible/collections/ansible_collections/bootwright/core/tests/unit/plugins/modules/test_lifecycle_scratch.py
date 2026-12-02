@@ -76,6 +76,7 @@ def test_cleanup_refuses_unsafe_directories_without_removing_files(tmp_path, cha
     (target / "valuable").write_text("untouched")
     if change == "root-link":
         directory.rmdir()
+        (directory.parent / scratch.REMOTE_MARK).unlink()
         directory.parent.rmdir()
         directory.parent.symlink_to(target, target_is_directory=True)
     elif change == "child-link":
@@ -183,3 +184,22 @@ def test_a_parent_on_a_noexec_filesystem_refuses_naming_the_remount(tmp_path, mo
     with pytest.raises(ValueError, match="lies on a noexec filesystem; remount it with exec"):
         scratch.manage(str(parent / "bootwright-scratch-1-1"), "libvirt-host", "present", str(parent), os.getuid())
     assert list(parent.iterdir()) == []
+
+
+def test_a_root_issued_over_ssh_carries_its_mark_until_its_issuer_removes_it(tmp_path):
+    root = tmp_path / "bootwright-scratch-1-1"
+    first = call(tmp_path, 1, "libvirt-host")
+    assert sorted(path.name for path in root.iterdir()) == [scratch.REMOTE_MARK, "libvirt-host"]
+    call(tmp_path, 1, "libvirt-machine")
+    call(tmp_path, 1, "libvirt-host", "absent")
+    assert (root / scratch.REMOTE_MARK).exists() and not first.exists()
+    call(tmp_path, 1, "libvirt-machine", "absent")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_root_the_runner_issued_here_is_never_marked(tmp_path):
+    root = tmp_path / "bootwright-scratch-1-1"
+    root.mkdir(mode=0o700)
+    scratch.manage(str(root), "libvirt-host", "present", str(tmp_path), os.getuid())
+    assert [path.name for path in root.iterdir()] == ["libvirt-host"]
+    assert [path.name for path in tmp_path.iterdir()] == [root.name]

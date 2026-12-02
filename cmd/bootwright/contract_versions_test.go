@@ -492,6 +492,8 @@ func automationIdentities() map[string]automationFormat {
 		"bootwright-host-probe-":                            scratch,
 		"bootwright-route-probe-":                           scratch,
 		"bootwright-scratch-":                               transient("the per-run scratch directory the runner creates and removes"),
+		".bootwright-remote-staging-":                       scratch,
+		"bootwright-remote-scratch":                         transient("the mark of run scratch a role creates over SSH, removed with that scratch by its issuer"),
 		"/.bootwright-build":                                transient("the work area's private directory one image build lends its trust bundles and client wrapper in, removed by the same build"),
 		"/run/bootwright-ceph-route":                        transient("the route probe's synthetic root, removed by the call that made it"),
 		"bootwright-route":                                  transient("the route probe's synthetic account, removed by the call that made it"),
