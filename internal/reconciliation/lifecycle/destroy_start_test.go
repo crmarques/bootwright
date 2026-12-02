@@ -230,3 +230,21 @@ func TestTheDestroyPreviewNamesTheRunTimeAccount(t *testing.T) {
 		t.Fatalf("preview names %v", named)
 	}
 }
+
+func TestAContinuedDestroyRefusedAtItsStartSaysItStartedNoFurtherRemoval(t *testing.T) {
+	t.Parallel()
+	h, _ := accessHarness(t)
+	partial, _ := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true})
+	if partial == nil || !slices.Equal(h.capability.destroys, []string{"service"}) {
+		t.Fatalf("keep-going destroy = %+v, destroys %v", partial, h.capability.destroys)
+	}
+	_, err := destroy(h)
+	reported := diagnostics.Of(err)
+	refused := slices.IndexFunc(reported, func(d diagnostics.Diagnostic) bool { return d.Code == "destroy.access-unproved" })
+	if refused < 0 || !slices.Equal(h.capability.destroys, []string{"service"}) {
+		t.Fatalf("continued destroy = %v, destroys %v", reported, h.capability.destroys)
+	}
+	if got, want := reported[refused].Message, "Machine/node could not prove first access as the invoking operator's account (operator), so this run started no further removal"; got != want {
+		t.Fatalf("message = %q, want %q", got, want)
+	}
+}

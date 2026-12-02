@@ -97,6 +97,9 @@ func (s Service) accessUnproved(ctx context.Context, name string, decided operat
 		}
 	}
 	outcome := "so this destroy started no removal"
+	if !decided.fresh {
+		outcome = "so this run started no further removal"
+	}
 	if s.keepGoing {
 		outcome = "so its removal and every removal ordered after it wait"
 	}
