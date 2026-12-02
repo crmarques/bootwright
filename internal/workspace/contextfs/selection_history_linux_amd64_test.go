@@ -11,9 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/contextguard"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/logview"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
@@ -68,23 +71,8 @@ func TestSelectedRevisionRequiresASelectionReceiptPointer(t *testing.T) {
 	store, sources := fixture(t)
 	other := publish(t, store, "other", sources)
 	record := publish(t, store, "example", sources)
-	registry, err := store.View(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range registry.Contexts {
-		if registry.Contexts[i].Name == record.Name {
-			registry.Contexts[i].SelectionSequence, registry.Contexts[i].SelectionDigest = 0, ""
-		}
-	}
-	data, err := encodeRecord(registry, maxRegistry)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(store.options.Root, "registry.json"), data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	_, err = selectionPage(store, record.Name, "")
+	selectBeforeHistory(t, store, record.Name)
+	_, err := selectionPage(store, record.Name, "")
 	expectRefusal(t, err, "context example selected its input before selection history, so this build cannot read or change it")
 	if reported := diagnostics.Of(err); !strings.Contains(reported[0].Remediation, "bootwright context delete --name example --purge") {
 		t.Fatalf("the refusal names no exit: %#v", reported)
@@ -117,6 +105,67 @@ func TestSelectedRevisionRequiresASelectionReceiptPointer(t *testing.T) {
 		t.Fatalf("deleting the legacy context: %v", diagnostics.Of(err))
 	}
 	if registry, err := store.View(ctx); err != nil || len(registry.Contexts) != 2 {
+		t.Fatalf("after the deletion the registry reads %+v (%v)", registry, err)
+	}
+}
+
+func selectBeforeHistory(t *testing.T, store *Store, name string) {
+	t.Helper()
+	registry, err := store.View(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range registry.Contexts {
+		if registry.Contexts[i].Name == name {
+			registry.Contexts[i].SelectionSequence, registry.Contexts[i].SelectionDigest = 0, ""
+		}
+	}
+	data, err := encodeRecord(registry, maxRegistry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store.options.Root, "registry.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type heldSelection struct{ contexts.Selection }
+
+func (s *heldSelection) Read(context.Context) (contexts.Selection, error) { return s.Selection, nil }
+func (s *heldSelection) Write(_ context.Context, next contexts.Selection) error {
+	s.Selection = next
+	return nil
+}
+func (s *heldSelection) Clear(context.Context, contexts.Selection) error {
+	s.Selection = contexts.Selection{}
+	return nil
+}
+
+func TestEveryCommandNamingAContextSelectedBeforeHistoryRefusesButDeletion(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, sources := fixture(t)
+	record := publish(t, store, "example", sources)
+	selectBeforeHistory(t, store, record.Name)
+	refused := func(what string, err error) {
+		t.Helper()
+		if reported := diagnostics.Of(err); len(reported) != 1 || !strings.HasPrefix(reported[0].Message, "context example selected its input before selection history") {
+			t.Fatalf("%s of the legacy context = %v", what, err)
+		}
+	}
+	_, err := store.ReadInputs(ctx, record.Name)
+	refused("reading its inputs", err)
+	_, err = store.SecretContext(ctx, record.Name)
+	refused("reading its secrets", err)
+	refused("reading its logs", store.ReadLogs(ctx, record.Name, func(logview.View) error { return nil }))
+	refused("the controller view naming it", store.ReadController(ctx, record.Name, func(prerequisites.StorageView) error { return nil }))
+	selection := &heldSelection{contexts.Selection{Version: 1, Name: record.Name}}
+	service := contexts.New(nil, nil, store, contextguard.Guard{}, nil, contexts.Options{Selection: selection})
+	result, err := service.Delete(ctx, contexts.DeleteRequest{Name: record.Name, Purge: true, AllowOrphans: true, SkipConfirmation: true})
+	if err != nil || result.Outcome != "deleted" || !result.CurrentCleared {
+		t.Fatalf("deleting the legacy context = %+v (%v)", result, diagnostics.Of(err))
+	}
+	if registry, err := store.View(ctx); err != nil || len(registry.Contexts) != 0 {
 		t.Fatalf("after the deletion the registry reads %+v (%v)", registry, err)
 	}
 }

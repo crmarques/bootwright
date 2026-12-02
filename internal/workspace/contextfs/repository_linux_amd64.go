@@ -805,20 +805,19 @@ func (s *Store) ReadInputs(ctx context.Context, name string) (desiredstate.Sourc
 	}
 	var result desiredstate.Sources
 	err := s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name)}, func(root *directory, registry contexts.Registry) error {
-		for _, record := range registry.Contexts {
-			if record.Name == name {
-				if record.Mode != contexts.Ready {
-					return contexts.NotReady(record)
-				}
-				if record.Revision == "" {
-					return contexts.MissingInput(record.Name)
-				}
-				read, err := readSnapshot(ctx, root, record)
-				result = read
-				return safeError(err)
-			}
+		record, err := namedRecord(registry, name)
+		if err != nil {
+			return err
 		}
-		return contexts.AbsentContext(name)
+		if record.Mode != contexts.Ready {
+			return contexts.NotReady(record)
+		}
+		if record.Revision == "" {
+			return contexts.MissingInput(record.Name)
+		}
+		read, err := readSnapshot(ctx, root, record)
+		result = read
+		return safeError(err)
 	})
 	if err != nil {
 		return desiredstate.Sources{}, err

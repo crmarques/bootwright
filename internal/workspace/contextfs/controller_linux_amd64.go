@@ -194,25 +194,23 @@ func controllerSnapshot(ctx context.Context, root *directory, registry contexts.
 	if !contextName(name) {
 		return prerequisites.StorageView{}, controllerStored{}, state("explicit controller context name is invalid")
 	}
-	for _, record := range registry.Contexts {
-		if record.Name != name {
-			continue
-		}
-		if record.Mode != contexts.Ready {
-			return prerequisites.StorageView{}, controllerStored{}, contexts.NotReady(record)
-		}
-		if record.Revision == "" {
-			return prerequisites.StorageView{}, controllerStored{}, contexts.MissingInput(record.Name)
-		}
-		sources, err := readSnapshot(ctx, root, record)
-		if err != nil {
-			return prerequisites.StorageView{}, controllerStored{}, err
-		}
-		view.Context = prerequisites.SetupContext{Name: record.Name, Revision: record.Revision}
-		view.Sources = sources
-		return view, stored, nil
+	record, err := namedRecord(registry, name)
+	if err != nil {
+		return prerequisites.StorageView{}, controllerStored{}, err
 	}
-	return prerequisites.StorageView{}, controllerStored{}, contexts.AbsentContext(name)
+	if record.Mode != contexts.Ready {
+		return prerequisites.StorageView{}, controllerStored{}, contexts.NotReady(record)
+	}
+	if record.Revision == "" {
+		return prerequisites.StorageView{}, controllerStored{}, contexts.MissingInput(record.Name)
+	}
+	sources, err := readSnapshot(ctx, root, record)
+	if err != nil {
+		return prerequisites.StorageView{}, controllerStored{}, err
+	}
+	view.Context = prerequisites.SetupContext{Name: record.Name, Revision: record.Revision}
+	view.Sources = sources
+	return view, stored, nil
 }
 
 func (s *Store) ReadController(ctx context.Context, name string, callback func(prerequisites.StorageView) error) error {

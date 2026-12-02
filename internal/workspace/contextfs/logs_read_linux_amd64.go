@@ -156,16 +156,11 @@ func (s *Store) readLogs(ctx context.Context, name string, callback func(*logsVi
 }
 
 func (s *Store) readLogsContext(root *directory, registry contexts.Registry, name string, callback func(*logsView) error) error {
-	var record *contexts.Record
-	for index := range registry.Contexts {
-		if registry.Contexts[index].Name == name {
-			record = &registry.Contexts[index]
-		}
+	record, err := namedRecord(registry, name)
+	if err != nil {
+		return err
 	}
-	if record == nil {
-		return contexts.AbsentContext(name)
-	}
-	container, dir, err := openContext(root, *record)
+	container, dir, err := openContext(root, record)
 	if err != nil {
 		return safeError(err)
 	}

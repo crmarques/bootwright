@@ -158,16 +158,14 @@ func lifecycleRecord(registry contexts.Registry, name string) (contexts.Record, 
 }
 
 func readyLifecycleRecord(registry contexts.Registry, name string) (contexts.Record, error) {
-	for _, record := range registry.Contexts {
-		if record.Name != name {
-			continue
-		}
-		if record.Mode != contexts.Ready {
-			return contexts.Record{}, contexts.NotReady(record)
-		}
-		return record, selectedBeforeHistory(record)
+	record, err := namedRecord(registry, name)
+	if err != nil {
+		return contexts.Record{}, err
 	}
-	return contexts.Record{}, contexts.AbsentContext(name)
+	if record.Mode != contexts.Ready {
+		return contexts.Record{}, contexts.NotReady(record)
+	}
+	return record, nil
 }
 
 // ReadLifecycle takes a coherent read under the shared root lock. It creates,

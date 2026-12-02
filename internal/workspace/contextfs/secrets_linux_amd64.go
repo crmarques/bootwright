@@ -204,12 +204,7 @@ func namedSecretRecord(registry contexts.Registry, name string) (contexts.Record
 	if !contextName(name) {
 		return contexts.Record{}, state("no valid current context is selected")
 	}
-	for _, record := range registry.Contexts {
-		if record.Name == name {
-			return record, nil
-		}
-	}
-	return contexts.Record{}, contexts.AbsentContext(name)
+	return namedRecord(registry, name)
 }
 
 func exactSecretRecord(registry contexts.Registry, expected secretstore.Context) (contexts.Record, error) {

@@ -797,7 +797,8 @@ sequence and receipt digest. An entry that selected its input before selection
 history refuses each command that names it, naming it and two exits: finish
 or remove it with the build that selected its input, or `context delete --name
 <name> --purge --allow-orphans`; the registry, every other context and
-that deletion stay available (`TestSelectedRevisionRequiresASelectionReceiptPointer`).
+that deletion stay available (`TestSelectedRevisionRequiresASelectionReceiptPointer`,
+`TestEveryCommandNamingAContextSelectedBeforeHistoryRefusesButDeletion`).
 The context keeps its receipts in `desired-state/selection-history/`.
 
 A receipt records the context directory incarnation, sequence, previous and new

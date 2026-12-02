@@ -204,6 +204,15 @@ func validateRegistry(r contexts.Registry) error {
 	return validateRegistryCandidate(r)
 }
 
+func namedRecord(registry contexts.Registry, name string) (contexts.Record, error) {
+	for _, record := range registry.Contexts {
+		if record.Name == name {
+			return record, selectedBeforeHistory(record)
+		}
+	}
+	return contexts.Record{}, contexts.AbsentContext(name)
+}
+
 func selectedBeforeHistory(record contexts.Record) error {
 	if record.Revision == "" || record.SelectionSequence != 0 {
 		return nil
