@@ -592,3 +592,19 @@ func TestTheSweepLeavesScratchAnotherControllerIssuedOverSSH(t *testing.T) {
 		t.Fatalf("the sweep kept its own orphaned scratch: %v", err)
 	}
 }
+
+// Remote scratch the sweep leaves never counts toward the bound on what one
+// sweep lists, so leftovers of other controllers never refuse this host's runs.
+func TestRemoteScratchLeftoversNeverReachTheSweepBound(t *testing.T) {
+	runner := sweepingRunner(t, completing)
+	for n := range maxRunDirectories + 1 {
+		plant(t, filepath.Join(runner.scratchParent, scratchPrefix+strconv.Itoa(n+1)+"-7"), map[string]string{remoteMark: ""})
+	}
+	own := plantAnsibleScratch(t, runner.scratchParent, scratchPrefix+"9999-9")
+	if err := runner.sweep("alpha"); err != nil {
+		t.Fatalf("%d remote scratch leftovers refused the sweep: %+v", maxRunDirectories+1, diagnostics.Of(err))
+	}
+	if _, err := os.Lstat(own); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the sweep kept its own orphaned scratch: %v", err)
+	}
+}

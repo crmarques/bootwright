@@ -679,6 +679,13 @@ func (d runDirectories) matching(parent *os.Root, match func(string) (string, bo
 			if _, private := d.private(listed, nil); !private || !listed.IsDir() {
 				continue
 			}
+			if parent == d.scratch {
+				if _, err := parent.Lstat(name + "/" + remoteMark); err == nil {
+					continue
+				} else if !errors.Is(err, fs.ErrNotExist) {
+					return nil, err
+				}
+			}
 			if count++; count > maxRunDirectories {
 				return nil, errors.New("run directory bound")
 			}

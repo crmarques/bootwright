@@ -453,8 +453,14 @@ mark inside under another name and renames it into place; the host's own sweep
 never removes a marked scratch, which only its issuer's cleanup removes, mark
 last, once it is otherwise empty. Scratch the runner made on its own host is
 never marked and is swept as before. A remote scratch whose issuer never
-returns stays until an operator removes it
-(`TestTheSweepLeavesScratchAnotherControllerIssuedOverSSH`). A held
+returns stays until an operator removes it, and never counts toward the bound
+on what one sweep lists, so leftovers never refuse the host's own runs
+(`TestTheSweepLeavesScratchAnotherControllerIssuedOverSSH`,
+`TestRemoteScratchLeftoversNeverReachTheSweepBound`). An issuer that stops
+between creating its staging directory and renaming it into place leaves a
+`.bootwright-remote-staging-*` directory in the scratch parent, which no sweep
+removes; once no controller runs a role against that host, remove each
+leftover marked scratch and staging directory there with `rm -r`. A held
 job's record and holder decide what it says to a run only while its lock is
 still held once they are read; a job let go meanwhile is free. A job's
 record, holder and lock go last, in that order, so a job it could not remove
