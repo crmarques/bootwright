@@ -2095,6 +2095,16 @@ logs. Record and report its location for the operator. Datastore permissions
 continue to protect those files after VM removal. Raw devices and cluster-created
 volumes require separate storage contracts.
 
+An apply that stopped in the creating phase leaves an owned VM without a disk
+receipt. Its removal reads it as partial and takes it back: it proves the
+single creation event again, seals the observed disk keys as the receipt in
+the configuration revision it read them from, then removes the VM as above.
+While vCenter lists a queued or running clone from the frozen template, or a
+create into the frozen folder, a removal that finds no VM, or a creating one,
+refuses and is repeated once the task ends, because that task can still
+register the VM; a vCenter that does not answer refuses the same way. A
+refusal during a destroy names the destroy, never an apply.
+
 ## Identity and power operations
 
 Substrate publishes the operations other domains use to act on a realized

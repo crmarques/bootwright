@@ -137,8 +137,8 @@ func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, opera
 	if operation == "apply" && held.Retiring {
 		return lifecycle.RunResult{}, unproved.Fail("the VM has already started retiring its recorded disks", "continue the original destroy operation")
 	}
-	if operation == "destroy" && (!held.Owned || held.phase() == creating) {
-		return lifecycle.RunResult{}, unproved.Fail("removal has no recorded owned VM and VMDK set", "resolve the original Machine apply first")
+	if operation == "destroy" && !held.Owned {
+		return lifecycle.RunResult{}, unproved.Fail("removal has no recorded owned VM and VMDK set", "repeat the destroy, which first reads the VM vCenter holds for this Machine")
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(e, lifecycle.Invocation{Implementation: Implementation, Operation: operation, Variable: "bootwright_substrate_vsphere", Canonical: data, Placement: r.Placement, Materials: materials, Values: values, Deadline: machineDeadline}))
 	if err != nil {
@@ -155,7 +155,7 @@ func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, opera
 }
 
 func sameReceipt(r Request, held, observed Evidence, owner string) error {
-	changed := observed.Retiring && (!held.Owned || held.phase() == creating) || held.VCenterUUID != "" && held.VCenterUUID != observed.VCenterUUID ||
+	changed := observed.Retiring && !held.Owned || held.VCenterUUID != "" && held.VCenterUUID != observed.VCenterUUID ||
 		held.VMHome != "" && held.VMHome != observed.VMHome ||
 		held.StagingDatastoreRef != "" && held.StagingDatastoreRef != observed.StagingDatastoreRef
 	if observed.Owned {
@@ -179,9 +179,14 @@ func (c MachineCapability) mutation() lifecycle.Mutation[Request] {
 			presence := func(data []byte) error { return ValidatePresence(data, r, digest) }
 			return lifecycle.EffectReading{
 				Presence: presence, Unremoved: presence,
-				Partial:    func(data []byte) error { return validateOwned(data, r, digest, creating) },
-				Unfinished: func(data []byte) error { return validateOwned(data, r, digest, retiring) },
-				Absence:    func(data []byte) error { return validateAbsence(data, digest) },
+				Partial: func(data []byte) error { return validateOwned(data, r, digest, creating) },
+				Unfinished: func(data []byte) error {
+					if validateOwned(data, r, digest, creating) == nil {
+						return nil
+					}
+					return validateOwned(data, r, digest, retiring)
+				},
+				Absence: func(data []byte) error { return validateAbsence(data, digest) },
 			}
 		},
 	}
@@ -258,7 +263,7 @@ func (c MachineCapability) Quiescent(ctx context.Context, p lifecycle.Probe) (li
 		return lifecycle.Quiescence{}, err
 	}
 	result, err := c.run(ctx, e, "observe", r)
-	unknown := lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "vCenter did not prove the VM's identity and power"}
+	unknown := lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "vCenter did not prove the VM's identity and power, or that no task still creates it"}
 	if err != nil {
 		return unknown, ctx.Err()
 	}
@@ -268,6 +273,9 @@ func (c MachineCapability) Quiescent(ctx context.Context, p lifecycle.Probe) (li
 	if ValidatePresence(result.Evidence, r, e.Block.RequestDigest) != nil {
 		if validateOwned(result.Evidence, r, e.Block.RequestDigest, retiring) == nil {
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the stopped VM has retired its owned disks"}, nil
+		}
+		if validateOwned(result.Evidence, r, e.Block.RequestDigest, creating) == nil {
+			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the VM stopped in its creating phase is off"}, nil
 		}
 		return unknown, nil
 	}

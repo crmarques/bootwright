@@ -683,3 +683,84 @@ def test_empty_disk_creation_seals_original_receipt_and_replay_refuses_a_substit
         machine.block(session, "apply", req, saved)
     folder.CreateVM_Task.assert_called_once()
     assert vm.ReconfigVM_Task.call_count == 2
+
+
+def clone_task(state, entity, description="VirtualMachine.clone"):
+    return NS(info=NS(state=state, descriptionId=description, entity=entity))
+
+
+def test_an_apply_killed_during_its_clone_waits_for_the_task_then_its_destroy_takes_the_vm_back(monkeypatch):
+    """C03-F01: the killed apply left no receipt and its clone task kept running in vCenter."""
+    template = vim.VirtualMachine("vm-10")
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity={"block": "machine-node"}, owner="a" * 64, name="node",
+               template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[{"name": "data", "sizeGiB": 8}],
+               interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
+    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}")
+    session = Mock(vim=vim)
+    session.vim, session.uuid = vim, "vc-uuid"
+    session.lookup.return_value = template
+    session.content.taskManager.recentTask = [clone_task("running", template), clone_task("running", vim.VirtualMachine("vm-11"))]
+    monkeypatch.setattr(machine, "creation_candidate", lambda *_: None)
+    absent = Mock(return_value={"absent": True})
+    monkeypatch.setattr(machine, "prove_absent", absent)
+    for operation in ("observe", "destroy"):
+        with pytest.raises(api.Refused, match="still be creating"):
+            machine.block(session, operation, req, op)
+    absent.assert_not_called()
+    session.content.taskManager.recentTask = [clone_task("success", template), clone_task("running", vim.VirtualMachine("vm-11"))]
+    assert machine.block(session, "observe", req, op) == (False, {"absent": True})
+
+    # The clone finished: its VM carries the creation marks and no disk receipt.
+    vm = guest()
+    vm.config.template = False
+    set_options(vm, {api.OWNER: req["owner"] + ":op-42", api.OPERATION: "machine-node"})
+    root = hw.disk_receipt(vim, "root", vm.config.hardware.device[1])
+    pin = dict(moRef="vm-1", owner=req["owner"] + ":op-42", disks=[root], vmHome=vm.config.files.vmPathName,
+               stagingDatastoreRef=STORE._moId, postcondition=False)
+    session.pinned_vm.return_value = vm
+    session.guard.side_effect = lambda v: v.config
+    monkeypatch.setattr(media, "resolve", lambda *_: (None, STORE))
+    monkeypatch.setattr(media, "prove_empty", lambda *_: None)
+    proved = []
+    monkeypatch.setattr(machine, "recovery", lambda _s, _vm, registered, customized=False: proved.append((registered, customized)))
+    sealed, changes = [], []
+
+    def reconfigure(_session, _vm, actions=(), settings=None, revision=None):
+        assert revision == vm.config.changeVersion
+        if settings and machine.DISKS in settings:
+            sealed.append(settings[machine.DISKS])
+        changes.extend(actions)
+        if actions:
+            vm.config.hardware.device = [dev for dev in vm.config.hardware.device if not isinstance(dev, DEVICE.VirtualDisk)]
+        set_options(vm, settings or {})
+    monkeypatch.setattr(api, "config_change", reconfigure)
+    vm.UnregisterVM = Mock(side_effect=lambda: setattr(session.pinned_vm, "return_value", None))
+
+    session.content.taskManager.recentTask = [clone_task("running", template)]
+    with pytest.raises(api.Refused, match="still be creating"):
+        machine.block(session, "destroy", req, dict(op, pinned=json.dumps(pin)))
+    assert not sealed and not changes
+    vm.UnregisterVM.assert_not_called()
+
+    session.content.taskManager.recentTask = []
+    changed, obs = machine.block(session, "destroy", req, dict(op, pinned=json.dumps(pin)))
+    assert changed and obs == {"absent": True}
+    assert proved == [("2026-01-01T00:00:00Z", False)] and sealed == [canonical([root]).decode()]
+    assert [(c.device.key, c.operation, c.fileOperation) for c in changes] == [(2000, "remove", "destroy")]
+    vm.UnregisterVM.assert_called_once()
+
+
+def test_a_creating_vm_whose_disks_differ_from_its_recorded_keys_is_not_sealed(monkeypatch):
+    vm = guest()
+    set_options(vm, {api.OWNER: "owner:op"})
+    session = make_session(vm)
+    session.content.taskManager.recentTask = []
+    monkeypatch.setattr(machine, "recovery", lambda *_args, **_kwargs: None)
+    sealed = Mock()
+    monkeypatch.setattr(api, "config_change", sealed)
+    req = dict(name="node", owner="owner", template="/dc/vm/source")
+    foreign = dict(hw.disk_receipt(vim, "root", disk()), uuid="6000c290-0000-0000-0000-000000000009")
+    pin = dict(disks=[foreign], vmHome=vm.config.files.vmPathName, stagingDatastoreRef=STORE._moId, owner="owner:op", postcondition=False)
+    with pytest.raises(api.Refused, match="differ from its recorded keys"):
+        machine.destroy(session, req, pin, vm, "2026-01-01T00:00:00Z")
+    sealed.assert_not_called()

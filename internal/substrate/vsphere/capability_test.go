@@ -248,8 +248,8 @@ func TestPartialCloneRootCanOnlyResumeWithTheSameRoot(t *testing.T) {
 	}
 	e.PreviousEvidence = partial.Evidence
 	before := len(runner.calls)
-	if _, err := c.Destroy(t.Context(), e); err == nil || len(runner.calls) != before {
-		t.Fatal("partial root authorized removal")
+	if _, err := c.Destroy(t.Context(), e); err == nil || len(runner.calls) != before+1 || runner.calls[before].MaterialValues["pinned"] != string(partial.Evidence) {
+		t.Fatal("a partial clone root was not taken back through its pinned receipt, or an unproved absence passed")
 	}
 	runner.e = observed
 	if _, err := c.Apply(t.Context(), e); err != nil {
@@ -376,4 +376,47 @@ func TestRemovalReportsLiveStoppedAndUnprovedMachinePower(t *testing.T) {
 			t.Fatalf("live Machine has no actionable stop: %+v", q)
 		}
 	}
+}
+
+// C03-F01: an apply that stopped in the creating phase leaves an owned VM that
+// its removal reads as partial and takes back, never naming an apply.
+func TestARemovalTakesBackAVMItsApplyLeftCreating(t *testing.T) {
+	_, e, obs := fixture(t)
+	creating := obs
+	creating.Postcondition = false
+	runner := &fakeRunner{e: creating}
+	capability := NewMachine(runner)
+	if _, err := capability.Destroy(t.Context(), e); err == nil || strings.Contains(diagnostics.Of(err)[0].Remediation, "apply") || len(runner.calls) != 0 {
+		t.Fatalf("a removal with no recorded VM = %v, calls %d", diagnostics.Of(err), len(runner.calls))
+	}
+	partial, err := capability.ObserveRemoval(t.Context(), lifecycle.Execution{Context: e.Context, ApplyOperation: e.ApplyOperation, ApplyRegistered: e.ApplyRegistered, Block: e.Block, PreviousEvidence: mustJSON(t, creating)})
+	if err != nil || partial.Effect != reconciliation.EffectPartial {
+		t.Fatalf("removal reading of a creating VM: %+v (%v)", partial, err)
+	}
+	e.PreviousEvidence = partial.Evidence
+	probe := lifecycle.Probe{ApplyOperation: e.ApplyOperation, Context: e.Context, Block: e.Block, PreviousEvidence: partial.Evidence}
+	if q, err := capability.Quiescent(t.Context(), probe); err != nil || q.State != lifecycle.Quiescent {
+		t.Fatalf("the stopped creating VM blocks its removal: %+v (%v)", q, err)
+	}
+	runner.e = Evidence{Request: obs.Request, VCenterUUID: obs.VCenterUUID, VMHome: obs.VMHome, StagingDatastoreRef: obs.StagingDatastoreRef,
+		Answered: true, Absent: true, Postcondition: true, Disks: []Disk{}}
+	calls := len(runner.calls)
+	if _, err := capability.Destroy(t.Context(), e); err != nil || len(runner.calls) != calls+1 || runner.calls[calls].Operation != "destroy" ||
+		runner.calls[calls].MaterialValues["pinned"] != string(partial.Evidence) {
+		t.Fatalf("the creating VM was not taken back: %v", diagnostics.Of(err))
+	}
+	runner.e = Evidence{Request: obs.Request, VCenterUUID: obs.VCenterUUID, Answered: true}
+	if q, _ := capability.Quiescent(t.Context(), lifecycle.Probe{ApplyOperation: e.ApplyOperation, Context: e.Context, Block: e.Block}); q.State != lifecycle.Unproved ||
+		!strings.Contains(q.Reason, "no task still creates it") {
+		t.Fatalf("a vCenter that proved nothing, such as a clone task still running, = %+v", q)
+	}
+}
+
+func mustJSON(t *testing.T, value any) []byte {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

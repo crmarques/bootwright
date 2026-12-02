@@ -14,6 +14,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import vsphere_ses
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 DISKS = "bootwright.disks"
+CREATION_TASKS = ("VirtualMachine.clone", "Folder.createVm")
 
 
 def evidence():
@@ -69,6 +70,31 @@ def recovery(session, vm, registered, customized=False):
     api.require(len(events) == 1 and isinstance(events[0], (ev.VmCreatedEvent, ev.VmClonedEvent, ev.VmDeployedEvent))
                 and events[0].createdTime >= since and events[0].vm.vm == vm,
                 "the original creation and uninterrupted disk ownership cannot be recovered")
+
+
+def no_creation_running(session, req):
+    # A killed apply leaves its clone or create task running in vCenter, which
+    # registers the VM only when it finishes. Until vCenter lists no such task
+    # from this Machine's template or into its folder, the VM may still appear.
+    source = session.lookup(req["template"], session.vim.VirtualMachine) if req.get("template") else api.placement(session, req)[3]
+    running = [task for task in session.content.taskManager.recentTask or []
+               if task.info.state in ("queued", "running") and task.info.descriptionId in CREATION_TASKS and task.info.entity == source]
+    api.require(not running, "a vCenter task may still be creating this Machine's VM; wait for it to finish, then repeat")
+
+
+def seal_creating(session, req, pin, vm, registered):
+    # A VM whose apply stopped in the creating phase has no disk receipt yet.
+    # Its creation is proved again and its observed keys, in the revision they
+    # are read from, are sealed as that receipt before anything is removed.
+    no_creation_running(session, req)
+    config = vm.config
+    revision = config.changeVersion
+    recovery(session, vm, registered, bool(api.options(config).get("bootwright.cloneRoot")))
+    attached = {d.key: d for _slot, d in hw.disks(session.vim, config)}
+    api.require(attached.keys() == {item["key"] for item in pin["disks"]}
+                and all(hw.disk_receipt(session.vim, item["name"], attached[item["key"]]) == item for item in pin["disks"]),
+                "the creating VM's disks differ from its recorded keys")
+    api.config_change(session, vm, settings={DISKS: canonical(pin["disks"]).decode()}, revision=revision)
 
 
 def pin_for(session, vm, owner):
@@ -160,10 +186,13 @@ def retiring(session, req, pin, vm):
                 stagingDatastoreRef=stage._moId, vmHome=config.files.vmPathName)
 
 
-def destroy(session, req, pin, vm):
+def destroy(session, req, pin, vm, registered=""):
     api.off(vm)
     api.require(pin.get("disks") and not vm.snapshot, "removal requires pinned disk receipts and a snapshot-free Machine")
     options = api.options(vm.config)
+    if not options.get(DISKS) and not options.get("bootwright.removed") and not pin.get("postcondition"):
+        seal_creating(session, req, pin, vm, registered)
+        options = api.options(vm.config)
     api.require(options.get(DISKS) == canonical(pin["disks"]).decode(), "the VM disk receipt differs from the original operation")
     volume = volume_for(req)
     _dc, staging = media.resolve(session, volume)
@@ -218,6 +247,8 @@ def block(session, operation, req, material):
     changed = False
     if vm is None:
         if operation != "apply":
+            if not pin.get("moRef"):
+                no_creation_running(session, req)
             return False, prove_absent(session, req, pin)
         api.require(not pin.get("moRef"), "the originally recorded VM is absent; re-creation requires a fresh operation")
         vm = hw.provision(session, req, owner)
@@ -230,7 +261,7 @@ def block(session, operation, req, material):
         return False, retiring(session, req, pin, vm)
     if operation == "destroy":
         api.require(pin.get("moRef"), "removal requires the original VM and VMDK receipts")
-        return True, destroy(session, req, pin, vm)
+        return True, destroy(session, req, pin, vm, material.get("registered", ""))
     where = api.placement(session, req)
     _dc, staging = media.resolve(session, volume_for(req))
     home = vm.config.files.vmPathName
