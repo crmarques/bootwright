@@ -471,7 +471,7 @@ def test_a_removal_the_hypervisor_did_not_answer_for_publishes_nothing(monkeypat
     arguments = {"phase": "completed", "outcome": "changed", "digest": DIGEST, "removed": True}
     result = machine_action(dict(arguments, observation=dict(GONE, answered=False))).run(task_vars={})
     assert result["failed"] is True
-    assert result["msg"].endswith("the hypervisor did not answer for: domain")
+    assert result["msg"].endswith("the hypervisor, or systemd and podman for its controller, did not answer for: domain")
     assert published == []
     assert machine_action(dict(arguments, observation=GONE)).run(task_vars={}) == {"changed": False}
     assert published[0]["evidence"]["answered"] is True

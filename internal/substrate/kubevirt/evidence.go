@@ -170,7 +170,7 @@ func ValidateHostAbsence(data []byte, digest string) error {
 // VirtualMachine present, owned by a receipt carrying its UID, its root
 // DataVolume present, and the cluster identity the proof recorded.
 func ValidateMachinePresence(data []byte, request MachineRequest, digest string) error {
-	evidence, err := decodeMachineEvidence(data, digest)
+	evidence, err := freshMachineEvidence(data, digest)
 	if err != nil {
 		return err
 	}
@@ -202,7 +202,7 @@ func ValidateMachinePresence(data []byte, request MachineRequest, digest string)
 // read reports the VirtualMachine, its instance and every DataVolume and claim
 // it owned gone.
 func ValidateMachineAbsence(data []byte, digest string) error {
-	evidence, err := decodeMachineEvidence(data, digest)
+	evidence, err := freshMachineEvidence(data, digest)
 	if err != nil {
 		return err
 	}
@@ -265,7 +265,7 @@ func ValidateMachineRemovalUnfinished(data []byte, request MachineRequest, diges
 // VirtualMachine part way realized: owned, without everything the presence
 // form needs.
 func ValidateMachinePartial(data []byte, digest string) error {
-	evidence, err := decodeMachineEvidence(data, digest)
+	evidence, err := freshMachineEvidence(data, digest)
 	if err != nil {
 		return err
 	}
@@ -333,6 +333,13 @@ func decodeHostEvidence(data []byte, digest string) (HostEvidence, error) {
 	return evidence, nil
 }
 
+func freshMachineEvidence(data []byte, digest string) (MachineEvidence, error) {
+	if claimed, err := reconciliation.DecodeEvidence[MachineEvidence](data, maxEvidenceBytes, "machine"); err == nil && claimed.Postcondition && !claimed.Answered {
+		return MachineEvidence{}, kubevirtHostSilent.Fail("the KubeVirt machine evidence claims its postcondition from reads the host cluster did not answer", "")
+	}
+	return decodeMachineEvidence(data, digest)
+}
+
 func decodeMachineEvidence(data []byte, digest string) (MachineEvidence, error) {
 	evidence, err := reconciliation.DecodeEvidence[MachineEvidence](data, maxEvidenceBytes, "KubeVirt machine")
 	if err != nil {
@@ -341,8 +348,8 @@ func decodeMachineEvidence(data []byte, digest string) (MachineEvidence, error) 
 	if evidence.Request != digest {
 		return MachineEvidence{}, kubevirtEvidenceMismatch.Fail("the KubeVirt machine evidence names another request", "")
 	}
-	if evidence.Postcondition && !evidence.Answered {
-		return MachineEvidence{}, kubevirtHostSilent.Fail("the KubeVirt machine evidence claims its postcondition from reads the host cluster did not answer", "")
+	if !evidence.Answered {
+		evidence.Postcondition = false
 	}
 	return evidence, nil
 }

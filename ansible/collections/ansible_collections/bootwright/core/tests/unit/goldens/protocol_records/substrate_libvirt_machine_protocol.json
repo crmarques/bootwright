@@ -240,7 +240,7 @@
     "records": [],
     "result": {
       "failed": true,
-      "msg": "the machine did not reach its postcondition; the hypervisor did not answer for: domain"
+      "msg": "the machine did not reach its postcondition; the hypervisor, or systemd and podman for its controller, did not answer for: domain"
     }
   },
   {

@@ -198,7 +198,7 @@ def completion(arguments):
             raise ValueError("an observation proves no removal")
         evidence = absence(observation, power, system, request_digest)
         if not evidence["answered"]:
-            return evidence, ["domain"], "the hypervisor did not answer for"
+            return evidence, ["domain"], "the hypervisor, or systemd and podman for its controller, did not answer for"
         return evidence, remaining(observation), "still present"
     if arguments.get("observed"):
         evidence = absence(observation, power, system, request_digest)

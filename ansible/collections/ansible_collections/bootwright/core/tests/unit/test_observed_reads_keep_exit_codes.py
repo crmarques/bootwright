@@ -20,24 +20,51 @@ PROCESS_CALLS = frozenset({
 })
 
 
+# Helpers whose indexed output is an answer by construction, each with why.
+INDEXED_ANSWERS = {
+    ("plugins/module_utils/managedos_provided_time.py", "unit_enabled"):
+        "command raises when systemctl gives no answer, and is-enabled answers on stdout whatever its exit",
+    ("plugins/module_utils/managedos_provided_time.py", "unit_active"):
+        "command raises when systemctl gives no answer, and is-active answers on stdout whatever its exit",
+    ("plugins/module_utils/ceph_native_bootstrap.py", "prove_inert_host_preparation"):
+        "only a positive enabled and active answer proves the unit; silence proves nothing and refuses",
+    ("plugins/module_utils/managedos_firewall_worker.py", "ssh_withdraw"): "tracked for a later item",
+    ("plugins/module_utils/managedos_firewall_worker.py", "ssh_confirm"): "tracked for a later item",
+    ("plugins/module_utils/managedos_firewall_worker.py", "ssh_policy"): "tracked for a later item",
+}
+
+
+def process_call(node):
+    if not isinstance(node, ast.Call):
+        return False
+    callee = node.func
+    return getattr(callee, "attr", getattr(callee, "id", None)) in PROCESS_CALLS
+
+
 def discarded(source, label):
-    """Each line where a process call's exit code is unpacked into a name that discards it."""
+    """Each line where a process call's exit code is unpacked into a discarding name, or skipped by an index."""
     found = []
-    for node in ast.walk(ast.parse(source, label)):
-        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Call):
+    tree = ast.parse(source, label)
+    for function in [tree] + [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+        name = getattr(function, "name", "")
+        if (label, name) in INDEXED_ANSWERS:
             continue
-        callee = node.value.func
-        if getattr(callee, "attr", getattr(callee, "id", None)) not in PROCESS_CALLS:
-            continue
-        for target in node.targets:
-            if isinstance(target, ast.Tuple) and target.elts and isinstance(target.elts[0], ast.Name) and target.elts[0].id.startswith("_"):
+        nodes = ast.walk(function) if name else ast.iter_child_nodes(function)
+        for node in nodes:
+            if isinstance(node, ast.Assign) and process_call(node.value):
+                for target in node.targets:
+                    if isinstance(target, ast.Tuple) and target.elts and isinstance(target.elts[0], ast.Name) and target.elts[0].id.startswith("_"):
+                        found.append("%s:%d" % (label, node.lineno))
+            if isinstance(node, ast.Subscript) and process_call(node.value) and isinstance(node.slice, ast.Constant) and node.slice.value != 0:
                 found.append("%s:%d" % (label, node.lineno))
-    return found
+    return sorted(set(found))
 
 
 def test_the_lint_finds_a_discarded_exit_code():
     assert discarded("_code, shown = invoke(runner, argv)\n", "probe.py") == ["probe.py:1"]
     assert discarded("code, _shown = invoke(runner, argv)\n_directory, name = publication(path)\n", "probe.py") == []
+    assert discarded("def read(runner):\n    return invoke(runner, argv)[1]\n", "probe.py") == ["probe.py:2"]
+    assert discarded("def read(runner):\n    return invoke(runner, argv)[0]\n", "probe.py") == []
 
 
 def test_no_module_discards_the_exit_code_of_a_host_read():

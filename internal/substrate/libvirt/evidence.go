@@ -553,7 +553,7 @@ func holdsOwned(evidence HostEvidence) error {
 // domain is defined and owned, every disk is present at its frozen size, the
 // controller unit runs the pinned image and its ComputerSystem answers.
 func ValidateMachinePresence(data []byte, request MachineRequest, digest string) error {
-	evidence, err := decodeMachineEvidence(data, digest)
+	evidence, err := freshMachineEvidence(data, digest)
 	if err != nil {
 		return err
 	}
@@ -620,7 +620,7 @@ func pairDisks(observed []DiskEvidence, frozen []Disk) ([]DiskEvidence, []Disk, 
 // controller's socket, so the removal can release that reservation. An empty
 // domain proves the domain gone only when the hypervisor answered for it.
 func ValidateMachineAbsence(data []byte, digest string) error {
-	evidence, err := decodeMachineEvidence(data, digest)
+	evidence, err := freshMachineEvidence(data, digest)
 	if err != nil {
 		return err
 	}
@@ -628,7 +628,7 @@ func ValidateMachineAbsence(data []byte, digest string) error {
 		return libvirtPostconditionUnproved.Fail("the machine adapter did not prove removal", "")
 	}
 	if !evidence.Answered {
-		return libvirtHostSilent.Fail("the hypervisor did not answer for the machine's domain, so its removal is not proved", "")
+		return libvirtHostSilent.Fail("the hypervisor, or systemd and podman for its controller, did not answer for the machine, so its removal is not proved", "")
 	}
 	if evidence.Domain != "" || evidence.Unit != "" || evidence.Controller != "" || evidence.System != "" || evidence.Power != "" || evidence.State != "" {
 		return libvirtRemovalIncomplete.Fail("the machine removal evidence still reports an owned resource", "")
@@ -699,7 +699,7 @@ func decodeMachineRemains(data []byte, digest string) (MachineEvidence, error) {
 
 func machineUnremoved(evidence MachineEvidence, request MachineRequest) error {
 	if !evidence.Answered {
-		return libvirtHostSilent.Fail("the hypervisor did not answer for the machine's domain", "")
+		return libvirtHostSilent.Fail("the hypervisor, or systemd and podman for its controller, did not answer for the machine", "")
 	}
 	if evidence.Domain != request.Domain || !evidence.Owned {
 		return libvirtHostDrifted.Fail("the machine no longer holds its owned domain", "")
@@ -717,7 +717,7 @@ func machineUnremoved(evidence MachineEvidence, request MachineRequest) error {
 // without this context's ownership is foreign and is never converged, so it
 // leaves the effect unknown rather than failed.
 func ValidateMachinePartial(data []byte, digest string) error {
-	evidence, err := decodeMachineEvidence(data, digest)
+	evidence, err := freshMachineEvidence(data, digest)
 	if err != nil {
 		return err
 	}
@@ -751,6 +751,13 @@ func decodeHostEvidence(data []byte, digest string) (HostEvidence, error) {
 	return evidence, nil
 }
 
+func freshMachineEvidence(data []byte, digest string) (MachineEvidence, error) {
+	if claimed, err := reconciliation.DecodeEvidence[MachineEvidence](data, maxEvidenceBytes, "machine"); err == nil && claimed.Postcondition && !claimed.Answered {
+		return MachineEvidence{}, libvirtHostSilent.Fail("the machine evidence claims its postcondition from reads the host did not answer", "")
+	}
+	return decodeMachineEvidence(data, digest)
+}
+
 func decodeMachineEvidence(data []byte, digest string) (MachineEvidence, error) {
 	evidence, err := reconciliation.DecodeEvidence[MachineEvidence](data, maxEvidenceBytes, "machine")
 	if err != nil {
@@ -759,8 +766,8 @@ func decodeMachineEvidence(data []byte, digest string) (MachineEvidence, error) 
 	if evidence.Request != digest {
 		return MachineEvidence{}, libvirtEvidenceMismatch.Fail("the machine evidence names another request", "")
 	}
-	if evidence.Postcondition && !evidence.Answered {
-		return MachineEvidence{}, libvirtHostSilent.Fail("the machine evidence claims its postcondition from reads the host did not answer", "")
+	if !evidence.Answered {
+		evidence.Postcondition = false
 	}
 	if slices.ContainsFunc(evidence.Attached, func(disk DiskEvidence) bool { return !attachedTarget.MatchString(disk.Target) }) {
 		return MachineEvidence{}, libvirtEvidenceMismatch.Fail("the machine evidence lists an attached disk under a target no host observation reports", "")

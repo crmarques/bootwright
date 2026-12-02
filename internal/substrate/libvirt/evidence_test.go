@@ -2,6 +2,7 @@ package libvirt
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -537,8 +538,13 @@ func TestMachineEvidenceClaimingAPostconditionWithoutAnAnswerIsRefused(t *testin
 	if err != nil || !answered.Postcondition {
 		t.Fatalf("answered evidence: %v", diagnostics.Of(err))
 	}
-	_, err = decodeMachineEvidence([]byte(`{"answered":false,"postcondition":true,"request":"digest","disks":[]}`), "digest")
-	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != libvirtHostSilent.Code {
+	contradictory := []byte(`{"answered":false,"postcondition":true,"request":"digest","disks":[]}`)
+	err = ValidateMachineAbsence(contradictory, "digest")
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != libvirtHostSilent.Code || !strings.Contains(reported[0].Message, "claims its postcondition") {
 		t.Fatalf("contradictory evidence was not refused as silent: %v", reported)
+	}
+	stored, err := decodeMachineEvidence(contradictory, "digest")
+	if err != nil || stored.Postcondition {
+		t.Fatalf("evidence an earlier build stored reads %+v (%v), want it kept without its postcondition", stored, diagnostics.Of(err))
 	}
 }

@@ -528,7 +528,7 @@ func (c MachineCapability) Quiescent(ctx context.Context, probe lifecycle.Probe)
 	if err != nil {
 		return unprovedStop("its power state could not be read", stop), nil
 	}
-	if !evidence.Answered {
+	if !evidence.Answered && evidence.State == "" {
 		return silentHypervisor(evidence.Power, stop), nil
 	}
 	switch {
@@ -555,7 +555,9 @@ func silentHypervisor(power, stop string) lifecycle.Quiescence {
 	case "On":
 		return lifecycle.Quiescence{State: lifecycle.Live, Reason: "its hypervisor did not answer and its emulated BMC reports it on", Stop: stop}
 	}
-	return unprovedStop("neither its hypervisor nor its controller answered", stop)
+	quiescence := unprovedStop("neither its hypervisor nor systemd and podman for its controller answered", stop)
+	quiescence.Remedy = "restore libvirt, systemd and podman on the provider host, then repeat the destroy"
+	return quiescence
 }
 
 func unprovedStop(reason, stop string) lifecycle.Quiescence {

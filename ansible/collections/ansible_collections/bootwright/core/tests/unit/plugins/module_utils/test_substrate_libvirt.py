@@ -719,9 +719,13 @@ def test_each_unanswered_controller_read_leaves_the_machine_unanswered(controlle
     assert (observation["answered"], observation["unit"], observation["controller"]) == (False, "", "")
 
 
-def test_a_silent_systemd_never_reads_as_an_idle_hypervisor():
-    with pytest.raises(OSError):
-        observe_machine_power(runner_for({}), machine_request())
+def test_a_silent_systemd_never_reads_as_an_idle_hypervisor(monkeypatch):
+    from ansible_collections.bootwright.core.plugins.module_utils import substrate_libvirt
+
+    for processes in (False, True):
+        monkeypatch.setattr(substrate_libvirt, "no_hypervisor_process", lambda: processes)
+        answer = observe_machine_power(runner_for({}), machine_request(), bootstrap=True)
+        assert answer["answered"] is processes and answer["hostIdle"] is processes and not answer["absent"]
 
 
 def test_admission_reads_only_the_named_domain_and_the_proved_uuid():

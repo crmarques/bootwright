@@ -1020,7 +1020,13 @@ def observe_machine_power(runner, request, *, bootstrap=False):
     identity = request["identity"]
     if request["uri"] != "qemu:///system":
         raise ValueError("unsupported power admission URI")
-    if not any(unit_state(runner, unit) == "active" for unit in ("virtqemud.service", "libvirtd.service")):
+    try:
+        active = any(unit_state(runner, unit) == "active" for unit in ("virtqemud.service", "libvirtd.service"))
+    except Unanswered:
+        # A silent systemd proves nothing about the daemons; only an empty process table proves the host idle.
+        idle = no_hypervisor_process()
+        return {"absent": False, "answered": idle, "domain": "", "hostIdle": idle, "owned": False, "state": "", "uuid": ""}
+    if not active:
         # An idle socket-activated daemon exits once no guest runs; waking it could autostart one.
         if bootstrap and unprovisioned_hypervisor(runner):
             return {"absent": True, "answered": True, "domain": "", "hostIdle": False, "owned": False, "state": "", "uuid": ""}

@@ -801,18 +801,19 @@ func TestMachineQuiescenceAdmitsOnlyAShutOffDomain(t *testing.T) {
 		evidence MachineEvidence
 		want     string
 	}{
-		"shut off":         {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, State: "shut off"}, lifecycle.Quiescent},
-		"never defined":    {MachineEvidence{Request: "digest", Answered: true}, lifecycle.Quiescent},
-		"controller off":   {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, Power: "Off"}, lifecycle.Quiescent},
-		"running":          {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, State: "running"}, lifecycle.Live},
-		"paused":           {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, State: "paused"}, lifecycle.Live},
-		"suspended":        {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, State: "pmsuspended"}, lifecycle.Live},
-		"controller on":    {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, Power: "On"}, lifecycle.Live},
-		"nothing readable": {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain}, lifecycle.Unproved},
-		"silent, off":      {MachineEvidence{Request: "digest", Power: "Off"}, lifecycle.Quiescent},
-		"silent, on":       {MachineEvidence{Request: "digest", Power: "On"}, lifecycle.Live},
-		"silent, unknown":  {MachineEvidence{Request: "digest"}, lifecycle.Unproved},
-		"silent, shut off": {MachineEvidence{Request: "digest", Domain: request.Domain, State: "shut off", Power: "On"}, lifecycle.Live},
+		"shut off":                    {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, State: "shut off"}, lifecycle.Quiescent},
+		"never defined":               {MachineEvidence{Request: "digest", Answered: true}, lifecycle.Quiescent},
+		"controller off":              {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, Power: "Off"}, lifecycle.Quiescent},
+		"running":                     {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, State: "running"}, lifecycle.Live},
+		"paused":                      {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, State: "paused"}, lifecycle.Live},
+		"suspended":                   {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, State: "pmsuspended"}, lifecycle.Live},
+		"controller on":               {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain, Power: "On"}, lifecycle.Live},
+		"nothing readable":            {MachineEvidence{Request: "digest", Answered: true, Domain: request.Domain}, lifecycle.Unproved},
+		"silent, off":                 {MachineEvidence{Request: "digest", Power: "Off"}, lifecycle.Quiescent},
+		"silent, on":                  {MachineEvidence{Request: "digest", Power: "On"}, lifecycle.Live},
+		"silent, unknown":             {MachineEvidence{Request: "digest"}, lifecycle.Unproved},
+		"controller silent, shut off": {MachineEvidence{Request: "digest", Domain: request.Domain, Owned: true, State: "shut off", Power: "On"}, lifecycle.Quiescent},
+		"controller silent, running":  {MachineEvidence{Request: "digest", Domain: request.Domain, Owned: true, State: "running"}, lifecycle.Live},
 	} {
 		t.Run(name, func(t *testing.T) {
 			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(t, tc.evidence)}}
@@ -825,6 +826,10 @@ func TestMachineQuiescenceAdmitsOnlyAShutOffDomain(t *testing.T) {
 			}
 			if state.Stop != "bootwright machine stop --context lab-b --name "+request.Identity.Object {
 				t.Fatalf("a machine that is not idle did not name the command that stops it: %q", state.Stop)
+			}
+			if name == "silent, unknown" && (state.Remedy != "restore libvirt, systemd and podman on the provider host, then repeat the destroy" ||
+				!strings.Contains(state.Reason, "systemd and podman")) {
+				t.Fatalf("a machine nothing answered for names %+v", state)
 			}
 		})
 	}

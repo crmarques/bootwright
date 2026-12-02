@@ -510,8 +510,13 @@ func TestMachineEvidenceClaimingAPostconditionWithoutAnAnswerIsRefused(t *testin
 	if _, err := decodeMachineEvidence(machineFixture(t, digest, nil), digest); err != nil {
 		t.Fatalf("answered evidence: %v", diagnostics.Of(err))
 	}
-	_, err := decodeMachineEvidence(machineFixture(t, digest, func(e *MachineEvidence) { e.Answered = false }), digest)
+	contradictory := machineFixture(t, digest, func(e *MachineEvidence) { e.Answered = false; e.Receipts = []Receipt{{}} })
+	err := ValidateMachineAbsence(contradictory, digest)
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != kubevirtHostSilent.Code {
 		t.Fatalf("contradictory evidence was not refused as silent: %v", reported)
+	}
+	stored, err := decodeMachineEvidence(contradictory, digest)
+	if err != nil || stored.Postcondition || len(stored.Receipts) != 1 {
+		t.Fatalf("evidence an earlier build stored reads %+v (%v), want its receipts kept without its postcondition", stored, diagnostics.Of(err))
 	}
 }
