@@ -404,7 +404,7 @@ class Transport:
 
 
 def answered(host, phase):
-    return {"kept_unused": {"unused": True}, "kept_managers_stop": {"changed": True}, "kept_managers_observe": {"stopped": True},
+    return {"kept_unused": {"unused": True}, "kept_managers_stop": {"changed": True}, "kept_managers_observe": {"stopped": True, "remaining": []},
             "kept_host_remove": {"changed": True, "removed": True, "attempted": True, "remaining": False},
             "kept_host_observe": {"removed": True, "attempted": False}}[phase]
 
@@ -436,7 +436,7 @@ def test_the_cluster_teardown_refuses_a_running_manager_an_unclean_host_or_one_t
     def answers(host, phase):
         if host["name"] == value["hosts"][1]["name"]:
             if failure == "running" and phase == "kept_managers_observe":
-                return {"stopped": False}
+                return {"stopped": False, "remaining": ["enabled ceph-" + value["fsid"] + "@mgr.x.service"]}
             if failure == "unclean" and phase == "kept_host_remove":
                 return {"changed": True, "removed": False, "attempted": True, "remaining": False}
             if failure == "unreachable" and phase == "kept_managers_stop":

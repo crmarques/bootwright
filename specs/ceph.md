@@ -3062,14 +3062,20 @@ the FSID's layout back onto one just cleaned
   stopped when a retained-root host's cleanup powers that host on. Nothing else of the FSID changes.
 - **Absence.** A second round, after every host's stop, reads on each
   physical host that no such unit runs or is enabled and that Podman runs no
-  `ceph-<fsid>-mgr-` container. The controller publishes the closed manager
+  `ceph-<fsid>-mgr-` container. A manager still running on a host whose stop
+  has not finished can start one again on a host whose stop already has, so a
+  read finding one repeats the stop round and the read, up to
+  `MANAGER_STOP_ROUNDS` times; once a read finds every host stopped, no
+  manager runs to start another. The controller publishes the closed manager
   proof for the frozen request. A destroy publishes success only when the
   proof affirms the stop. An observation may publish either state. The
   cluster block durably records the positive proof
   before shutting the installed physical Machines down. Only after shutdown
   does it reach the tiebreaker and record its retirement. A manager still
   running or enabled refuses `managers-running`, and a host that does not
-  answer refuses `transport`. Both stop `ceph.boundary-unproved` with an
+  answer refuses `transport`. The refusal after the last round names each
+  Machine and the units and containers still present there, by name and
+  Podman state only. Both stop `ceph.boundary-unproved` with an
   unknown outcome and no retirement record.
 - **Recovery.** A recorded manager proof leaves shutdown to complete without
   booting or changing any manager again. Read-only resolution checks the
@@ -3353,6 +3359,7 @@ is consumed; the preview names, per host, what goes and what stays.
   `kept-unused.json` replaces `ceph df`.
 - **Effect.** The cluster step's removal runs on every host: it stops and
   disables each manager of the FSID, reads them stopped in a second round,
+  both repeated as the [manager retirement](#manager-retirement) repeats them,
   then each host proves its footprint its own as a
   [tiebreaker's removal](#a-provided-tiebreakers-removal) does, any daemon type
   admitted, writes an attempt record, removes the recorded key line and sshd

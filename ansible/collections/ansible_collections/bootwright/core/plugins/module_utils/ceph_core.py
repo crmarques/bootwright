@@ -75,6 +75,9 @@ HOST_REASONS = (
 )
 # The retirement selector of the round that stops every data host's managers before any FSID removal.
 MANAGERS_RETIREMENT = "managers"
+# A manager still running elsewhere may start one again on a host whose stop already finished; once one read-back round finds every
+# host's managers stopped, none runs to start another, so the stop round repeats until then.
+MANAGER_STOP_ROUNDS = 3
 # The retirement selector of a never-used cluster taken back from kept hosts that stay running (a staged destroy, B1862).
 KEPT_RETIREMENT = "kept"
 # A sign-on's suspension operations (specs/cli/cluster-sign-on.md), and the selector of a suspended sign-on's observation.
@@ -711,7 +714,8 @@ def execute_tiebreaker(request, operation, request_digest, transport, outputs):
 
 def execute_managers(request, operation, request_digest, transport, outputs):
     """Every physical host's managers of this FSID stopped and disabled in one round, then read back in a second, so a manager one host
-    stopped is proved not started again by another host's manager before that one stopped; an observation reads only the second round.
+    stopped is proved not started again by another host's manager before that one stopped. A read-back that finds one again repeats both
+    rounds, up to MANAGER_STOP_ROUNDS, and the last refuses naming each Machine and what remains there; an observation reads once.
 
     The cluster retires its managers before the tiebreaker or any host removes its FSID: a running manager keeps its SSH connections past
     the removal of its key line and writes the FSID's layout back onto a host just cleaned. A virtual host is shut off before its cluster
@@ -720,25 +724,48 @@ def execute_managers(request, operation, request_digest, transport, outputs):
     ceph_native.require(operation in ("observe", "destroy") and request["action"] == "cluster" and not outputs, "request")
     hosts = [host for host in request["hosts"] if host.get("physical") is True]
     ceph_native.require(bool(hosts), "request")
-    changed = False
-    if operation == "destroy":
-        stops = host_round(transport, hosts, "managers_stop")
-        ceph_native.require(all(isinstance(stop, dict) and set(stop) == {"changed"} and type(stop["changed"]) is bool for stop in stops), "evidence")
-        changed = any(stop["changed"] for stop in stops)
-    readings = host_round(transport, hosts, "managers_observe")
-    ceph_native.require(all(isinstance(read, dict) and set(read) == {"stopped"} and type(read["stopped"]) is bool for read in readings), "evidence")
-    stopped = all(read["stopped"] for read in readings)
-    ceph_native.require(operation == "observe" or stopped, "managers-running")
+    changed, stopped = manager_rounds(transport, hosts, "managers", stop=operation == "destroy")
     value = {"version": ceph_evidence.MANAGERS_EVIDENCE, "request": request_digest, "owner": request["owner"], "fsid": request["fsid"],
              "stopped": stopped}
     return {"changed": changed, "evidence": ceph_evidence.managers_evidence(value, request_digest, request)}
+
+
+def manager_rounds(transport, hosts, phases, stop):
+    """The managers' stop round over every host, then their read-back round, repeated while a read-back finds one again, up to
+    MANAGER_STOP_ROUNDS; past the last a stop refuses `managers-running`, naming each Machine and what remains there. Without stop,
+    one read-back round. Returns whether a stop changed anything and whether the last read-back found every host's managers stopped."""
+    changed = False
+    for unused in range(MANAGER_STOP_ROUNDS if stop else 1):
+        if stop:
+            stops = host_round(transport, hosts, phases + "_stop")
+            ceph_native.require(all(isinstance(result, dict) and set(result) == {"changed"} and type(result["changed"]) is bool for result in stops),
+                                "evidence")
+            changed = changed or any(result["changed"] for result in stops)
+        readings = host_round(transport, hosts, phases + "_observe")
+        ceph_native.require(all(manager_reading(read) for read in readings), "evidence")
+        if all(read["stopped"] for read in readings):
+            return changed, True
+    if not stop:
+        return changed, False
+    left = [(host["machine"], read["remaining"]) for host, read in zip(hosts, readings) if not read["stopped"]]
+    raise ceph_native.NativeFailure("managers-running", "manager read-back after " + str(MANAGER_STOP_ROUNDS) + " stop rounds on "
+                                    + ", ".join("Machine/" + machine for machine, unused in left),
+                                    "; ".join("Machine/" + machine + ": " + ", ".join(remaining) for machine, remaining in left).encode("ascii", "replace"))
+
+
+def manager_reading(read):
+    """One host's manager read-back: whether none runs or stays enabled, and each unit or container still present, by name and state."""
+    return (isinstance(read, dict) and set(read) == {"stopped", "remaining"} and type(read["stopped"]) is bool
+            and isinstance(read["remaining"], list) and all(type(item) is str and item for item in read["remaining"])
+            and read["stopped"] == (not read["remaining"]))
 
 
 def execute_kept(request, operation, request_digest, transport, outputs):
     """A never-used cluster taken back from every kept host while it runs, or the read-only observation of that teardown.
 
     A removal first proves on the bootstrap host that the cluster holds no client or data its own steps did not create, then stops and disables every host's
-    managers in one round and reads them stopped in a second, so no manager writes the FSID back onto a host just cleaned; then each host
+    managers in one round and reads them stopped in a second, both repeated as the physical managers' are, so no manager writes the FSID
+    back onto a host just cleaned; then each host
     removes the FSID and the records kept of it, one device zap per call, in rounds over the hosts that still report work remaining. A
     host that does not answer refuses `transport`, which leaves the outcome unknown, never absent.
     """
@@ -748,12 +775,7 @@ def execute_kept(request, operation, request_digest, transport, outputs):
     if operation == "destroy":
         bootstrap = next(host for host in hosts if host["name"] == request["bootstrap"])
         ceph_native.require(transport.call(bootstrap, "kept_unused") == {"unused": True}, "evidence")
-        stops = host_round(transport, hosts, "kept_managers_stop")
-        ceph_native.require(all(isinstance(stop, dict) and set(stop) == {"changed"} and type(stop["changed"]) is bool for stop in stops), "evidence")
-        readings = host_round(transport, hosts, "kept_managers_observe")
-        ceph_native.require(all(isinstance(read, dict) and set(read) == {"stopped"} and type(read["stopped"]) is bool for read in readings), "evidence")
-        ceph_native.require(all(read["stopped"] for read in readings), "managers-running")
-        changed = any(stop["changed"] for stop in stops)
+        changed, unused = manager_rounds(transport, hosts, "kept_managers", stop=True)
         results = kept_removal_rounds(transport, hosts)
     else:
         results = host_round(transport, hosts, "kept_host_observe")

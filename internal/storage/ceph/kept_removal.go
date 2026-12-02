@@ -243,7 +243,7 @@ func keptRefusals(r Request) map[string]error {
 			"inspect the host as the native error names and remove what another tool placed there, then repeat the destroy; Bootwright never removes what it cannot prove its own"),
 		"device-identity": cephBoundaryUnproved.Fail("a named disk of a kept physical host of Ceph cluster "+r.Cluster+" no longer reads as its host preparation bound it, so the teardown cannot prove which disk holds the cluster's volumes and zaps none",
 			"inspect the disk the native error names and restore the bound disk, then repeat the destroy, or take back the whole context with bootwright destroy --context <context>; Bootwright never zaps a disk it cannot identify"),
-		"managers-running": cephBoundaryUnproved.Fail("a manager of Ceph cluster "+r.Cluster+" still runs or stays enabled on a kept host after the stop round, so no host's FSID removal started",
+		"managers-running": cephBoundaryUnproved.Fail("a manager of Ceph cluster "+r.Cluster+" still runs or stays enabled on a kept host after every stop round, so no host's FSID removal started",
 			"inspect the attempt's adapter output, then repeat the destroy; the stop round repeats first"),
 	})
 	return refusals

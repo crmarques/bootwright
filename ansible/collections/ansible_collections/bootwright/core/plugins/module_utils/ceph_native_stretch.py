@@ -1102,7 +1102,8 @@ class ManagerStop:
         return left
 
     def observe(self):
-        return {"stopped": self.stopped()}
+        left = self.remaining()
+        return {"stopped": not left, "remaining": left}
 
     def stop(self):
         """Each running or enabled manager unit, disabled and stopped by its validated name; then none may run or stay enabled."""

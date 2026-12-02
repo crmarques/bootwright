@@ -140,10 +140,11 @@ def disables(host):
 
 def test_a_running_enabled_manager_is_disabled_and_stopped_by_its_name_then_read_back_stopped(wants):
     host = manager_host(wants)
-    assert stretch.ManagerStop(host).observe() == {"stopped": False}
+    remaining = ["running " + UNIT, "enabled " + UNIT, "container ceph-" + FSID + "-mgr-node-1-abcdef (running)"]
+    assert stretch.ManagerStop(host).observe() == {"stopped": False, "remaining": remaining}
     assert stretch.ManagerStop(host).stop() == {"changed": True}
     assert disables(host) == [["/usr/bin/systemctl", "disable", "--now", UNIT]]
-    assert stretch.ManagerStop(host).observe() == {"stopped": True}
+    assert stretch.ManagerStop(host).observe() == {"stopped": True, "remaining": []}
 
 
 @pytest.mark.parametrize("state,enabled", [("inactive", True), ("failed", True), ("active", False), ("activating", False), ("deactivating", False)])
@@ -183,7 +184,7 @@ def test_a_manager_container_left_running_by_a_stopped_unit_is_stopped_by_its_na
     host = manager_host(wants, state=state, enabled=False, container=True)
     assert stretch.ManagerStop(host).stop() == {"changed": True}
     assert not disables(host) and podman_stops(host) == [host.names[0]]
-    assert stretch.ManagerStop(host).observe() == {"stopped": True}
+    assert stretch.ManagerStop(host).observe() == {"stopped": True, "remaining": []}
 
 
 def test_a_container_still_listed_while_its_unit_runs_is_left_to_systemd(wants):
@@ -284,7 +285,7 @@ def test_the_retirement_stops_every_physical_hosts_managers_then_reads_every_one
     value["services"] = [service for service in value["services"] if service.get("service_id") != "data-4"]
     value["services"].append({"service_type": "osd", "service_id": "data-4", "placement": {"hosts": ["node-4"]},
                               "spec": {"data_devices": {"paths": ["/dev/vdb"]}}})
-    transport = Transport({"managers_stop": lambda name: {"changed": name == "node-2"}, "managers_observe": {"stopped": True}})
+    transport = Transport({"managers_stop": lambda name: {"changed": name == "node-2"}, "managers_observe": STOPPED})
     result = ceph_core.execute(value, "destroy", DIGEST, transport, retirement="managers")
     hosts = physical_hosts(value)
     assert hosts == ["node-1", "node-2", "node-3"]
@@ -294,11 +295,38 @@ def test_the_retirement_stops_every_physical_hosts_managers_then_reads_every_one
                                                     "fsid": FSID, "stopped": True}}
 
 
-def test_a_manager_started_again_after_its_hosts_stop_refuses_the_retirement_and_an_observation_reports_it():
+STOPPED = {"stopped": True, "remaining": []}
+LEFT = {"stopped": False, "remaining": ["enabled " + UNIT, "container ceph-" + FSID + "-mgr-node-1-abcdef (running)"]}
+
+
+def test_a_manager_started_again_after_its_hosts_stop_is_stopped_by_the_next_round_before_the_retirement_completes():
     value = physical_request()
-    answers = {"managers_stop": {"changed": True}, "managers_observe": lambda name: {"stopped": name != "node-3"}}
-    with pytest.raises(ceph_native.Refusal, match="^managers-running$"):
-        ceph_core.execute(value, "destroy", DIGEST, Transport(answers), retirement="managers")
+    hosts = physical_hosts(value)
+    read = []
+
+    def reading(name):
+        read.append(name)
+        return LEFT if name == "node-3" and read.count(name) == 1 else STOPPED
+
+    transport = Transport({"managers_stop": {"changed": False}, "managers_observe": reading})
+    result = ceph_core.execute(value, "destroy", DIGEST, transport, retirement="managers")
+    assert [phase for unused, phase in transport.calls] == (["managers_stop"] * len(hosts) + ["managers_observe"] * len(hosts)) * 2
+    assert result["evidence"]["stopped"] is True
+
+
+def test_a_manager_started_again_after_every_stop_round_refuses_naming_its_machine_and_what_remains_and_an_observation_reports_it():
+    value = physical_request()
+    answers = {"managers_stop": {"changed": True}, "managers_observe": lambda name: LEFT if name == "node-3" else STOPPED}
+    transport = Transport(answers)
+    with pytest.raises(ceph_native.NativeFailure, match="^managers-running$") as refused:
+        ceph_core.execute(value, "destroy", DIGEST, transport, retirement="managers")
+    hosts = physical_hosts(value)
+    assert [phase for unused, phase in transport.calls].count("managers_stop") == len(hosts) * ceph_core.MANAGER_STOP_ROUNDS
+    machine = next(host["machine"] for host in value["hosts"] if host["name"] == "node-3")
+    detail = refused.value.native_error
+    assert detail["coordinate"] == "manager read-back after %d stop rounds on Machine/%s" % (ceph_core.MANAGER_STOP_ROUNDS, machine)
+    assert detail["cause"] == "Machine/" + machine + ": " + ", ".join(LEFT["remaining"])
+    assert ceph_core.refusal(refused.value, ceph_core.CLUSTER_REASONS)[0] == "managers-running"
     transport = Transport(answers)
     result = ceph_core.execute(value, "observe", DIGEST, transport, retirement="managers")
     assert result["changed"] is False and result["evidence"]["stopped"] is False
@@ -310,10 +338,14 @@ def test_a_manager_started_again_after_its_hosts_stop_refuses_the_retirement_and
     ("managers_observe", ceph_native.Refusal("transport"), "transport"),
     ("managers_stop", ceph_native.RemoteRefusal("native-refusal:managers-running@fixed"), "managers-running"),
     ("managers_stop", {"changed": "yes"}, "evidence"),
-    ("managers_observe", {"stopped": True, "extra": 1}, "evidence"),
+    ("managers_observe", {"stopped": True, "remaining": [], "extra": 1}, "evidence"),
+    ("managers_observe", {"stopped": True}, "evidence"),
+    ("managers_observe", {"stopped": True, "remaining": ["running " + UNIT]}, "evidence"),
+    ("managers_observe", {"stopped": False, "remaining": []}, "evidence"),
+    ("managers_observe", {"stopped": False, "remaining": [""]}, "evidence"),
 ])
 def test_a_host_that_does_not_answer_or_answers_outside_the_closed_shape_never_reads_stopped(phase, answer, reason):
-    answers = {"managers_stop": {"changed": False}, "managers_observe": {"stopped": True}}
+    answers = {"managers_stop": {"changed": False}, "managers_observe": STOPPED}
     answers[phase] = lambda name: answer if name == "node-2" else answers_default(phase)
     with pytest.raises(ceph_native.Refusal) as refused:
         ceph_core.execute(physical_request(), "destroy", DIGEST, Transport(answers), retirement="managers")
@@ -321,7 +353,7 @@ def test_a_host_that_does_not_answer_or_answers_outside_the_closed_shape_never_r
 
 
 def answers_default(phase):
-    return {"changed": False} if phase == "managers_stop" else {"stopped": True}
+    return {"changed": False} if phase == "managers_stop" else STOPPED
 
 
 def test_the_managers_retirement_is_a_cluster_selector_with_no_output_and_only_its_reading_is_read_only():

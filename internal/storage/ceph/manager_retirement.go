@@ -175,8 +175,8 @@ func decodeManagersEvidence(data []byte, r Request, digest string) (ManagersEvid
 }
 
 func managersRunning() error {
-	return cephBoundaryUnproved.Fail("a manager of this cluster still runs or stays enabled on a physical host after the stop round, so no host's FSID removal starts",
-		"inspect the attempt's adapter output, then destroy again; the stop round repeats before the tiebreaker or any host is cleaned")
+	return cephBoundaryUnproved.Fail("a manager of this cluster still runs or stays enabled on a physical host after every stop round, so no host's FSID removal starts",
+		"read the adapter output, which names each Machine and the manager unit or container still present there, then destroy again; the stop rounds repeat before the tiebreaker or any host is cleaned")
 }
 
 func managersUnreachable() error {
