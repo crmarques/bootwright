@@ -352,12 +352,6 @@ func (s Service) removalWarnings(plan reconciliation.Plan) []diagnostics.Diagnos
 	}
 	slices.SortFunc(found, compareSurvivors)
 	var warnings []diagnostics.Diagnostic
-	for _, block := range plan.Blocks {
-		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-		if source, warns := capability.(RemovalWarningSource); ok && warns {
-			warnings = append(warnings, source.RemovalWarnings(block)...)
-		}
-	}
 	for _, survivor := range slices.Compact(found) {
 		warnings = append(warnings, warned(planConsumerOutlivesDestroy,
 			"a destroy of this context refuses before registration while "+consumption([]SurvivingConsumer{survivor})+" and outlives that destroy",
@@ -402,6 +396,30 @@ func (s Service) retainedRootWarnings(plan reconciliation.Plan, phases removalPh
 			"erase the root disk of Machine/"+machine+", or remove them from it by hand, before the host is used again"))
 	}
 	return warnings
+}
+
+func (s Service) refuseUnremovable(plan reconciliation.Plan) error {
+	var refused []diagnostics.Diagnostic
+	for _, block := range plan.Blocks {
+		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
+		source, checks := capability.(RemovalPrerequisites)
+		if !ok || !checks {
+			continue
+		}
+		unmet, err := source.RemovalPrerequisites(block)
+		if err != nil {
+			return planCapabilityDefect.Fail("the request of block "+block.ID+" cannot be read, so its removal cannot be checked", "")
+		}
+		for _, row := range unmet {
+			refused = append(refused, diagnostics.Diagnostic{Severity: "error", Code: planRemovalUnavailable.Code, Message: row.Kind + "/" + row.Object + " " + row.Reason,
+				Object: &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: row.Kind, Name: row.Object}, Field: row.Field, Remediation: row.Remedy,
+				Cause: planRemovalUnavailable.Cause, Recovery: planRemovalUnavailable.Recovery, Certainty: planRemovalUnavailable.Certainty})
+		}
+	}
+	if len(refused) == 0 {
+		return nil
+	}
+	return &diagnostics.Failure{Diagnostics: refused}
 }
 
 func compareSurvivors(a, b SurvivingConsumer) int {

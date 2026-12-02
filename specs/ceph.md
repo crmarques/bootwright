@@ -1575,8 +1575,9 @@ the retirement policy Managed OS installation and erasure honor through
 [their retirement port](managed-os.md#physical-removal): each physical node's
 Machine waits for its cluster's retirement verification, named as the
 CephCluster in the storage physical-retirement family, and the verification
-waits for each node's substrate claim the same way. Without it, a
-realized cluster's removal refuses before registration. Storage first records a pending-erasure disposition
+waits for each node's substrate claim the same way. Without it, a fresh
+apply refuses as a [removal prerequisite](state-reconciliation.md#removal-prerequisites),
+and a realized cluster's removal refuses before registration. Storage first records a pending-erasure disposition
 so consumer removal and managed-OS cleanup can precede the offline erase worker.
 A separate terminal verification block then matches every complete original-policy
 erase receipt to the original machine UUID, complete MAC set and observed Ceph

@@ -594,6 +594,9 @@ func (d decider) freshApply(ctx context.Context, view View, selection reconcilia
 	if err != nil {
 		return operationPlan{}, err
 	}
+	if err := d.planner.refuseUnremovable(plan); err != nil {
+		return operationPlan{}, err
+	}
 	if len(plan.Blocks) == 0 {
 		return operationPlan{}, applyNothingDeclared.Fail("the selected Environment declares nothing this executable would create", "declare a managed infrastructure service, or see "+supportedExample)
 	}

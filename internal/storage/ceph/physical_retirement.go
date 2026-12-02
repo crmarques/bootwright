@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -254,29 +253,27 @@ func (h PhysicalRetirementHost) covers(device Device) bool {
 	})
 }
 
-func retirementWarning(message, remedy string) diagnostics.Diagnostic {
-	return diagnostics.Diagnostic{Severity: "warning", Code: cephRetirementUnavailable.Code, Message: message, Remediation: remedy}
-}
-
-func (PhysicalRetirementCapability) RemovalWarnings(block reconciliation.Block) []diagnostics.Diagnostic {
+func (PhysicalRetirementCapability) RemovalPrerequisites(block reconciliation.Block) ([]lifecycle.Unremovable, error) {
 	request, err := DecodePhysicalRetirementRequest(block.Request)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	var warnings []diagnostics.Diagnostic
+	var unmet []lifecycle.Unremovable
 	for _, host := range request.Hosts {
-		name := "CephCluster/" + request.Cluster + " on Machine/" + host.Machine
 		if len(host.Devices) == 0 && len(host.EraseTargets) == 0 && !host.RetainRoot {
-			warnings = append(warnings, retirementWarning(name+" has no original erase target", "declare the root's removal policy before apply"))
+			unmet = append(unmet, lifecycle.Unremovable{Kind: string(api.Machine), Object: host.Machine, Field: "spec.hardware.rootDisk.onRemoval",
+				Reason: "declares no erase target, so a destroy could not retire CephCluster/" + request.Cluster + " from it",
+				Remedy: "declare the root disk's removal policy on Machine/" + host.Machine + ", then apply again"})
 		}
 		for _, device := range host.Devices {
 			if !host.covers(device) {
-				warnings = append(warnings, retirementWarning(name+" cannot retire because "+device.Path+" has no erase policy",
-					"declare this disk's exact identity and a non-retain onRemoval on the Machine before apply"))
+				unmet = append(unmet, lifecycle.Unremovable{Kind: string(api.Machine), Object: host.Machine, Field: "spec.hardware.dataDisks",
+					Reason: "selects " + device.Path + " for CephCluster/" + request.Cluster + " with no erase policy, so a destroy could not retire the cluster",
+					Remedy: "declare " + device.Path + " by its exact identity with a logicalOverwrite or metadataClear onRemoval in spec.hardware.dataDisks of Machine/" + host.Machine + ", then apply again"})
 			}
 		}
 	}
-	return warnings
+	return unmet, nil
 }
 
 func usesPhysicalRetirement(block reconciliation.Block, cluster string) bool {

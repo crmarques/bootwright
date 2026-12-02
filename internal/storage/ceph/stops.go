@@ -64,9 +64,6 @@ var (
 	cephBudgetExceeded = diagnostics.Stop{Code: "ceph.budget-exceeded", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBound, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a Ceph operation needs a run deadline past the bound Ceph holds its derived deadlines to, so no adapter ran", Remedy: "declare fewer hosts, namespaces or initiator hosts"}
-	cephRetirementUnavailable = diagnostics.Stop{Code: "ceph.retirement-unavailable", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
-		Meaning: "a warning: the planned Ceph cluster would refuse automatic retirement, because it has a selected physical disk that the frozen erase policy cannot retire", Remedy: "review the original erase policy and cluster consumers before apply"}
 	cephRetirementRefused = diagnostics.Stop{Code: "ceph.retirement-refused", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryAbandonContext,
 		Meaning: "a physical Ceph host holds no disk-erasure authority that covers every selected disk, so its retirement took nothing back", Remedy: "automatic retirement needs every selected data, DB and WAL disk in a hardware.dataDisks entry of each Machine, as originally applied, with a non-retain onRemoval; without it only bootwright context delete --name <context> --purge --allow-orphans remains, which abandons what the context owns"}
@@ -157,7 +154,7 @@ const partialClusterRemedy = "if cephadm was still converging the cluster's serv
 var stops = []diagnostics.Stop{
 	cephRequestInvalid, cephUnconfigured, cephRecordsMissing, cephEvidenceMismatch, cephProofMismatch, cephOtherBuild, cephHostKeyInvalid, cephDisksShared, cephFipsUnproved,
 	cephUnsupportedRelease, cephLicenseUnaccepted, cephImageInvalid, cephUnsupportedProfile, cephUnsupportedTopology, cephUnsupportedService, cephUnsupportedDisk, cephUnsupportedPool,
-	cephPackageSourceUnsupported, cephBudgetExceeded, cephRetirementUnavailable, cephRetirementRefused, cephHostsSurvive, cephSecretInvalid, cephStretchIntent, cephSSHPolicyExcluded, cephSSHPolicyUnreadable,
+	cephPackageSourceUnsupported, cephBudgetExceeded, cephRetirementRefused, cephHostsSurvive, cephSecretInvalid, cephStretchIntent, cephSSHPolicyExcluded, cephSSHPolicyUnreadable,
 	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
 	cephConsumerIncomplete, cephUnproved, cephResultInvalid, cephEvidenceUnproved, cephTiebreakerUnproved, cephSignOnUnaddable, cephSignOnFirewallUnmanaged, cephSignOnBypassOpen,
 }

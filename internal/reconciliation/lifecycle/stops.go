@@ -293,6 +293,9 @@ var (
 	planControllerOrder = diagnostics.Stop{Code: "plan.controller-order", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a block the controller stage waits for runs only after that stage", Remedy: "place the object the message names where the controller stage need not wait for it"}
+	planRemovalUnavailable = diagnostics.Stop{Code: "plan.removal-unavailable", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
+		Meaning: "a destroy of what this apply would build would refuse on what its request freezes, so nothing was registered", Remedy: "declare the field the message names, then apply again"}
 	planReservationKeyTooLong = diagnostics.Stop{Code: "plan.reservation-key-too-long", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a host reservation key would exceed its bound once keyed by the SSH host it is placed on", Remedy: "reach the Machine by a shorter address, or give the reserving service a shorter name"}
@@ -361,7 +364,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineCredentialUnapplied, engineCredentialClusterUnknown, engineCredentialLoginInapplicable, engineCredentialExternal, engineCredentialCustody, engineCredentialPending,
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,
-	planControllerOrder, planReservationKeyTooLong, planHostKeyUnreadable, planSocketConflict, planTemplateValue, planObjectUnsupported,
+	planControllerOrder, planRemovalUnavailable, planReservationKeyTooLong, planHostKeyUnreadable, planSocketConflict, planTemplateValue, planObjectUnsupported,
 	planConsumerOutlivesDestroy, destroyRetainedRoot, storageHealth, storageNotReady, substrateShadowedRoute, controllerOutdatedClient,
 	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved}
 

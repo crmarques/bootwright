@@ -246,6 +246,9 @@ func (d decider) admission(ctx context.Context, view View, chain lineage, held, 
 	if err != nil {
 		return nil, unremovable(chain.head().operation, err)
 	}
+	if err := d.planner.refuseUnremovable(added); err != nil {
+		return nil, err
+	}
 	var references []string
 	for _, block := range added.Blocks {
 		named, err := d.admitted(ctx, held, block, view)

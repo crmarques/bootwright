@@ -464,10 +464,23 @@ func TestPhysicalRetirementPolicyRefusesMissingDataDBOrWALIntent(t *testing.T) {
 		t.Fatal(err)
 	}
 	block := retirementBlock(t, PhysicalRetirementBlockID(request.Cluster), string(api.CephCluster), request.Cluster, PhysicalRetirementImplementation, raw)
-	warnings := NewPhysicalRetirement().RemovalWarnings(block)
-	if len(warnings) != 1 || warnings[0].Code != cephRetirementUnavailable.Code ||
-		!strings.Contains(warnings[0].Message, request.Hosts[0].Devices[1].Path) {
-		t.Fatalf("warning should identify the uncovered disk: %+v", warnings)
+	unmet, err := NewPhysicalRetirement().RemovalPrerequisites(block)
+	if err != nil || len(unmet) != 1 || unmet[0].Kind != string(api.Machine) || unmet[0].Object != request.Hosts[0].Machine || unmet[0].Field != "spec.hardware.dataDisks" ||
+		!strings.Contains(unmet[0].Reason, request.Hosts[0].Devices[1].Path) || !strings.Contains(unmet[0].Remedy, "onRemoval") {
+		t.Fatalf("the unmet prerequisite should identify the uncovered disk: %+v (%v)", unmet, err)
+	}
+	request.Hosts[0].EraseTargets = eraseTargetsOf(request.Hosts[0].Machine, request.Hosts[0].Devices)
+	raw, err = request.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	block = retirementBlock(t, block.ID, block.Kind, block.Object, block.Implementation, raw)
+	if unmet, err := NewPhysicalRetirement().RemovalPrerequisites(block); err != nil || len(unmet) != 0 {
+		t.Fatalf("a covered disk leaves %+v (%v)", unmet, err)
+	}
+	block.Request = []byte("{")
+	if _, err := NewPhysicalRetirement().RemovalPrerequisites(block); err == nil {
+		t.Fatal("an unreadable request was checked")
 	}
 }
 
@@ -525,10 +538,9 @@ func TestMonitorOnlyPhysicalHostStillNeedsItsOriginalRootErasePolicy(t *testing.
 	if err := request.authorized(); err == nil {
 		t.Fatal("an empty data-disk list bypassed root erasure authorization")
 	}
-	warnings := capability.RemovalWarnings(execution.Block)
-	if len(warnings) != 1 || warnings[0].Code != cephRetirementUnavailable.Code ||
-		!strings.Contains(warnings[0].Message, "no original erase target") {
-		t.Fatalf("missing root erasure warning: %+v", warnings)
+	unmet, err := capability.RemovalPrerequisites(execution.Block)
+	if err != nil || len(unmet) != 1 || unmet[0].Field != "spec.hardware.rootDisk.onRemoval" || !strings.Contains(unmet[0].Reason, "no erase target") {
+		t.Fatalf("missing root erasure prerequisite: %+v (%v)", unmet, err)
 	}
 }
 

@@ -127,6 +127,20 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	return eraseRemoval(request, ""), nil
 }
 
+func (c Capability) RemovalPrerequisites(block reconciliation.Block) ([]lifecycle.Unremovable, error) {
+	request, err := DecodeEraseRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	if _, carried := ParseBootNetwork(request.Network); carried {
+		return nil, nil
+	}
+	machine := request.Install.Identity.Object
+	return []lifecycle.Unremovable{{Kind: string(api.Machine), Object: machine, Field: "spec.network",
+		Reason: "erases its disks on removal, but the erase image cannot raise its install network: a bond option, interface name, VLAN or network field the image's boot arguments do not carry",
+		Remedy: "change the install interface of Machine/" + machine + " to bond options, interface names and a VLAN the erase image carries, or set onRemoval to retain, or omit it, on each of its disks, then apply again"}}, nil
+}
+
 func eraseGroups(request EraseRequest) []reconciliation.Group {
 	machines := []string{request.Install.Identity.Object}
 	groups := make([]reconciliation.Group, 0, len(request.Targets))

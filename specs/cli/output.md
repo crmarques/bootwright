@@ -460,9 +460,9 @@ never change the frozen plan or register an operation. An apply preview
 also reports one `plan.consumer-outlives-destroy` warning for each consumer and
 effect a destroy of the context would refuse over
 ([quiescence before removal](../state-reconciliation.md#quiescence-before-removal)),
-in `diagnostics` and on standard error before the plan, and the
-`ceph.retirement-unavailable` warning its [catalog row](stops.md#ceph-stops)
-defines.
+in `diagnostics` and on standard error before the plan; an unmet
+[removal prerequisite](../state-reconciliation.md#removal-prerequisites)
+refuses the preview instead.
 
 JSON retains the complete report when checks fail. Uninstalled guests remain
 pending without remote probes; dry-run performs no live capacity or guest

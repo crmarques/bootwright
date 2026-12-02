@@ -1756,6 +1756,24 @@ reason and remedy is the diagnostic's message and remediation, in which
 | An enabled CustomPlaybook | a CustomPlaybook with `spec.enabled: true`, its kind unbound | `no capability of this executable runs an enabled CustomPlaybook` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 | An unclaimed object of a claimed kind | an effect-bearing object of a bound kind none claims | `no implementation of this executable claims <object>` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 
+### Removal prerequisites
+
+A removal prerequisite that a capability decides from the request a plan
+freezes is an apply admission condition: a fresh `apply`, its `--dry-run`
+preview, an [additive apply](#additive-apply) and a
+[restoring apply](#restoring-apply) refuse before anything is bound, reserved
+or logged when a planned block's later removal would refuse on that request.
+Each unmet prerequisite is its own `plan.removal-unavailable` diagnostic naming
+the Machine, the field to declare and the remedy; no acceptance admits it. A
+block whose request its capability cannot read refuses
+`plan.capability-defect`, naming the block. A removal plan and a continuation
+are never refused this way. The prerequisites are physical Ceph retirement's
+[erase coverage](ceph.md#devices-and-destructive-ownership) of every selected
+data, DB and WAL disk, and a physical erase whose install network the
+[erase image](managed-os.md#physical-removal) cannot raise, over the whole
+network line. A consumer that would outlive a destroy stays the
+`plan.consumer-outlives-destroy` warning, because it names a working exit.
+
 ### Unusable bound material
 
 A fresh `apply` also refuses, once it has bound the Secrets

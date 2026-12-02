@@ -1,0 +1,92 @@
+{
+  "carried": [
+    {
+      "line": "network --bootproto=static --device=bond0 --bondslaves=enp1s0,enp2s0 --bondopts=mode=active-backup,miimon=100 --vlanid=120 --interfacename=bond0.120 --ip=198.51.100.20 --netmask=255.255.255.0 --hostname=metal-1.example.test --onboot=on --activate --gateway=198.51.100.1 --nameserver=192.0.2.1,192.0.2.2\n",
+      "arguments": [
+        "bond=bond0:enp1s0,enp2s0:mode=active-backup,miimon=100",
+        "vlan=bond0.120:bond0",
+        "ip=198.51.100.20::198.51.100.1:255.255.255.0:metal-1.example.test:bond0.120:none",
+        "rd.neednet=1"
+      ]
+    },
+    {
+      "line": "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate\n",
+      "arguments": [
+        "ip=192.0.2.10:::255.255.255.0:metal-01:eno1:none",
+        "rd.neednet=1"
+      ]
+    },
+    {
+      "line": "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1,eno2 --bondopts=mode=802.3ad --gateway=192.0.2.1",
+      "arguments": [
+        "bond=bond0:eno1,eno2:mode=802.3ad",
+        "ip=192.0.2.10::192.0.2.1:255.255.255.0:metal-01:bond0:none",
+        "rd.neednet=1"
+      ]
+    },
+    {
+      "line": "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=20 --interfacename=eno1.20",
+      "arguments": [
+        "vlan=eno1.20:eno1",
+        "ip=192.0.2.10:::255.255.255.0:metal-01:eno1.20:none",
+        "rd.neednet=1"
+      ]
+    },
+    {
+      "line": "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=active-backup --vlanid=120 --interfacename=mgmt",
+      "arguments": [
+        "bond=bond0:eno1:mode=active-backup",
+        "vlan=bond0.120:bond0",
+        "ip=192.0.2.10:::255.255.255.0:metal-01:bond0.120:none",
+        "rd.neednet=1"
+      ]
+    },
+    {
+      "line": "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=120 --interfacename=net2",
+      "arguments": [
+        "vlan=eno1.120:eno1",
+        "ip=192.0.2.10:::255.255.255.0:metal-01:eno1.120:none",
+        "rd.neednet=1"
+      ]
+    },
+    {
+      "line": "network --bootproto=static --device=enp200s0f0np0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=4094 --interfacename=enp200s0f0np0.4",
+      "arguments": [
+        "vlan=vlan4094:enp200s0f0np0",
+        "ip=192.0.2.10:::255.255.255.0:metal-01:vlan4094:none",
+        "rd.neednet=1"
+      ]
+    }
+  ],
+  "refused": [
+    "",
+    "network --bootproto=dhcp --device=eno1",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01\nnetwork --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01",
+    "network --bootproto=static --device=eno:1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01",
+    "network --bootproto=static --device=eno1 --ip=2001:db8::1 --netmask=255.255.255.0 --hostname=metal-01",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.0.255.0 --hostname=metal-01",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --mtu=9000",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --gateway",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --gateway=",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --activate=yes",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --hostname=again",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal_01",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 ",
+    "network --bootproto=static --device=eno1234567890123 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01",
+    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1,eno1 --bondopts=mode=active-backup",
+    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=miimon=100,mode=active-backup",
+    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=802.3ad;xmit_hash_policy=layer3+4",
+    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=802.3ad,xmit_hash_policy=layer3+4",
+    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=active-backup;arp_ip_target=192.0.2.1,192.0.2.2",
+    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=active-backup,primary=a:b",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=0 --interfacename=eno1.0",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=4095 --interfacename=eno1.4095",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=020 --interfacename=eno1.20",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=20",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --interfacename=eno1.20",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.010 --netmask=255.255.255.0 --hostname=metal-01",
+    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --gateway=192.0.2.256",
+    "network  --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bootproto=static",
+    "kickstart --bootproto=static"
+  ]
+}

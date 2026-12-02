@@ -369,9 +369,13 @@ type HostRetirement interface {
 	RetiresHost(terminal, dependent reconciliation.Block, machine string) bool
 }
 
-// RemovalWarningSource reports reasons a fresh apply plan cannot later retire.
-type RemovalWarningSource interface {
-	RemovalWarnings(reconciliation.Block) []diagnostics.Diagnostic
+type RemovalPrerequisites interface {
+	RemovalPrerequisites(reconciliation.Block) ([]Unremovable, error)
+}
+
+type Unremovable struct {
+	Kind, Object, Field string
+	Reason, Remedy      string
 }
 
 type MachineDeletion interface {
@@ -656,6 +660,7 @@ type decisionPlanner interface {
 	planFromEvidence(context.Context, View, *compilation.State, *reconciliation.PreparationScope, ownersOf) (reconciliation.Plan, capabilityBinding, error)
 	planInput(View, *compilation.State, string, *reconciliation.PreparationScope) PlanInput
 	refuseUnsupported(*compilation.State, *reconciliation.PreparationScope) error
+	refuseUnremovable(reconciliation.Plan) error
 	freshDestroy(context.Context, string, operationstore.Executable, string, removalScope, bool) (operationPlan, error)
 	computePhases(reconciliation.Plan) removalPhases
 	stagedScope(context.Context, string, stagedFloor, liveState) ([]string, keptAnswer, error)

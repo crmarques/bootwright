@@ -152,6 +152,9 @@ func (d decider) restoring(ctx context.Context, view View, store decisionRecords
 	if err != nil {
 		return operationPlan{}, unremovable(head, err)
 	}
+	if err := d.planner.refuseUnremovable(added); err != nil {
+		return operationPlan{}, err
+	}
 	merged, err := chain.merged(added)
 	if err != nil {
 		return operationPlan{}, unremovable(head, err)

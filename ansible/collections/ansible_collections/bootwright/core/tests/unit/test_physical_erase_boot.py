@@ -1,6 +1,7 @@
 """The erase image boots on the installer runtime as Lorax ships it and raises the frozen install network itself."""
 
 import inspect
+import json
 import re
 import subprocess
 import sys
@@ -21,6 +22,7 @@ INSTALLER_RUNTIME = {
     "/usr/sbin/chpasswd", "/usr/bin/anaconda", "/usr/sbin/anaconda",
 }
 PRE_COMMANDS = {"umask", "fail_closed()", "trap", "set", "test", "mkdir", "cat", "systemctl", "fail_closed", "/usr/bin/python3"}
+NETWORK_LINES = Path(__file__).parent / "goldens" / "physical_erase_network_lines.json"
 BOND_VLAN = ("network --bootproto=static --device=bond0 --bondslaves=enp1s0,enp2s0 --bondopts=mode=active-backup,miimon=100 "
              "--vlanid=120 --interfacename=bond0.120 --ip=198.51.100.20 --netmask=255.255.255.0 --hostname=metal-1.example.test "
              "--onboot=on --activate --gateway=198.51.100.1 --nameserver=192.0.2.1,192.0.2.2")
@@ -125,5 +127,15 @@ class NetworkArgumentTests(unittest.TestCase):
             static + " --vlanid=0 --interfacename=eno1.0", static + " --vlanid=4095 --interfacename=eno1.4095",
             static + " --vlanid=20", static + " --interfacename=eno1.20",
         ):
+            with self.subTest(line=line), self.assertRaisesRegex(worker.Refusal, "^install-network$"):
+                boot.network_arguments(line)
+
+    def test_the_shared_network_line_vectors_answer_as_the_plan_check_does(self):
+        vectors = json.loads(NETWORK_LINES.read_text(encoding="utf-8"))
+        self.assertTrue(vectors["carried"] and vectors["refused"])
+        for vector in vectors["carried"]:
+            with self.subTest(line=vector["line"]):
+                self.assertEqual(boot.network_arguments(vector["line"]), vector["arguments"])
+        for line in vectors["refused"]:
             with self.subTest(line=line), self.assertRaisesRegex(worker.Refusal, "^install-network$"):
                 boot.network_arguments(line)

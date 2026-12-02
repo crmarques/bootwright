@@ -1007,6 +1007,10 @@ type testCapability struct {
 	removalErr   error
 	removalErrs  map[string]error
 	consumes     map[string][]string
+	// unremovable answers RemovalPrerequisites per block, and unreadable
+	// names a block whose request it cannot read.
+	unremovable map[string][]Unremovable
+	unreadable  string
 	// hold runs at the start of an attempt and released at its end, so a test
 	// can keep blocks in flight and observe exactly which of them overlap.
 	// observeHold is the same moment of an observation.
@@ -1070,6 +1074,15 @@ func (c *testCapability) KeyRoles(block reconciliation.Block) ([]secrets.KeyRefe
 }
 
 // SecretClasses answers from the fixture.
+func (c *testCapability) RemovalPrerequisites(block reconciliation.Block) ([]Unremovable, error) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if block.ID == c.unreadable {
+		return nil, errors.New("the request does not decode")
+	}
+	return slices.Clone(c.unremovable[block.ID]), nil
+}
+
 func (c *testCapability) SecretClasses(block reconciliation.Block) (secrets.Classes, error) {
 	references, err := c.SecretReferences(block)
 	if err != nil {
