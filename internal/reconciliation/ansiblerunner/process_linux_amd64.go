@@ -297,8 +297,9 @@ func materialName(name string) bool {
 }
 
 func (r Runner) materialize(job string, request lifecycle.RunRequest, pinned string) (map[string]string, error) {
-	contents, err := materialBytes(request)
-	if err != nil {
+	contents := map[string][]byte{}
+	defer clearMaterial(contents)
+	if err := materialBytes(request, contents); err != nil {
 		return nil, err
 	}
 	if pinned != "" {
@@ -314,7 +315,10 @@ func (r Runner) materialize(job string, request lifecycle.RunRequest, pinned str
 		target := filepath.Join(job, file.Name)
 		// Every bound part is private to this invocation and to root alone.
 		if err := os.WriteFile(target, value, 0600); err != nil {
-			clear(value)
+			for _, written := range paths {
+				_ = os.Remove(written)
+			}
+			_ = os.Remove(target)
 			return nil, runnerMaterialUnprepared.Fail("bound Secret material could not be prepared for the adapter", lifecycle.ReopenBindings(request.Context, request.Repeat))
 		}
 		clear(value)
@@ -618,6 +622,10 @@ func (j *lifecycleJudge) result(ctx context.Context, ending adapterprotocol.Endi
 func (j *lifecycleJudge) failedExit(ending adapterprotocol.Ending, remediation string) error {
 	if !j.loaded && j.stop == nil {
 		return runnerExitedBeforeLoad.Fail("the adapter exited before it loaded its request"+exitDetail(ending.Exit)+", so it performed no effect", remediation)
+	}
+	if j.loaded && j.stop != nil && j.stop.Kind == "unreachable" {
+		return runnerHostLost.Fail("the adapter operation did not complete"+exitDetail(ending.Exit)+j.stopped()+j.during()+
+			", so an effect may still run there", "")
 	}
 	stop := runnerExited
 	if j.stop != nil {

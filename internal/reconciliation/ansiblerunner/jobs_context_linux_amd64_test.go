@@ -608,3 +608,33 @@ func TestRemoteScratchLeftoversNeverReachTheSweepBound(t *testing.T) {
 		t.Fatalf("the sweep kept its own orphaned scratch: %v", err)
 	}
 }
+
+// A run whose elevated child was killed never released its job, so the lent
+// material stays under /run until something sweeps it. Every elevated command
+// sweeps first: the killed run's job and scratch go, a run still holding its
+// lock stays, and the sweep refuses no command over it.
+func TestTheElevatedSweepRemovesAKilledRunsJobAndRefusesNothing(t *testing.T) {
+	runner := sweepingRunner(t, completing)
+	request := adapterRequest(t, &bytes.Buffer{})
+	killed, killedScratch, lock, holder := claimJob(t, runner, request, 2)
+	if err := os.WriteFile(filepath.Join(killed, "id"), []byte("PRIVATE"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	unlockAndClose(holder)
+	unlockAndClose(lock)
+	held, heldScratch, heldLock, heldHolder := claimJob(t, runner, request, 1)
+	defer runner.release(held, heldScratch, heldLock, heldHolder)
+	if err := runner.Sweep(); err != nil {
+		t.Fatalf("the sweep refused beside a held job: %v", diagnostics.Of(err))
+	}
+	for _, gone := range []string{killed, killedScratch} {
+		if _, err := os.Lstat(gone); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("the killed run's %s stayed: %v", gone, err)
+		}
+	}
+	for _, kept := range []string{held, heldScratch} {
+		if _, err := os.Lstat(kept); err != nil {
+			t.Fatalf("the held run's %s went: %v", kept, err)
+		}
+	}
+}

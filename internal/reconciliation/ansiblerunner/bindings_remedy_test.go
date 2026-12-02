@@ -17,10 +17,10 @@ func TestAMissingBindingNamesTheCommandThatReopensIt(t *testing.T) {
 			"the Secret": nil,
 			"its part":   {"key": secrets.NewMaterial(map[secrets.Part][]byte{secrets.PublicKeyPart: []byte("public")})},
 		} {
-			_, err := materialBytes(lifecycle.RunRequest{
+			err := materialBytes(lifecycle.RunRequest{
 				Context: "lab", Repeat: repeat, Material: material,
 				Materials: []lifecycle.MaterialFile{{Name: "id", Part: secrets.PrivateKeyPart, Secret: "key"}},
-			})
+			}, map[string][]byte{})
 			want := "repeat bootwright apply --context lab --authorize data-loss, which reopens this operation's Secret bindings"
 			if repeat == "" {
 				want = "run bootwright status --context lab and repeat the command it names, which reopens this operation's Secret bindings"

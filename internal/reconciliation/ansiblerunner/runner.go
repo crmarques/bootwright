@@ -197,20 +197,27 @@ func checkHostKey(request lifecycle.RunRequest) (string, error) {
 	return key.Line(placement.Address, placement.Port), nil
 }
 
-func materialBytes(request lifecycle.RunRequest) (map[string][]byte, error) {
-	out := map[string][]byte{}
+func materialBytes(request lifecycle.RunRequest, out map[string][]byte) error {
 	for _, file := range request.Materials {
 		bound, ok := request.Material[file.Secret]
 		if !ok {
-			return nil, runnerBindingUnavailable.Fail("a bound Secret this operation needs is not available to this attempt", lifecycle.ReopenBindings(request.Context, request.Repeat))
+			clearMaterial(out)
+			return runnerBindingUnavailable.Fail("a bound Secret this operation needs is not available to this attempt", lifecycle.ReopenBindings(request.Context, request.Repeat))
 		}
 		value, ok := bound.Part(file.Part)
 		if !ok || len(value) == 0 || len(value) > maxMaterialBytes {
-			return nil, runnerBindingUnavailable.Fail("a bound Secret does not carry the part this operation needs", lifecycle.ReopenBindings(request.Context, request.Repeat))
+			clearMaterial(out)
+			return runnerBindingUnavailable.Fail("a bound Secret does not carry the part this operation needs", lifecycle.ReopenBindings(request.Context, request.Repeat))
 		}
 		out[file.Name] = slices.Clone(value)
 	}
-	return out, nil
+	return nil
+}
+
+func clearMaterial(values map[string][]byte) {
+	for _, value := range values {
+		clear(value)
+	}
 }
 
 // Each adapter failure names the recovery its own cause needs. One shared

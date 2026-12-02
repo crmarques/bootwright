@@ -342,6 +342,35 @@ func TestAnAdapterFailureNamesTheOutputItsRequestNames(t *testing.T) {
 	}
 }
 
+// A host that stops answering after the adapter loaded its request may still
+// run the effect its task started, so the attempt is unproved and the repeat
+// observes it before any retry; one that never answered before the load ran
+// nothing, which stays a definite failure.
+func TestAHostLostAfterTheLoadLeavesTheEffectUnproved(t *testing.T) {
+	t.Parallel()
+	const stop = `printf '%s\n' '{"host":"node-1","kind":"unreachable","phase":"stopped","task":"wipe"}' >&3; exit 4`
+	for _, test := range []struct {
+		name, script, code string
+		certainty          diagnostics.Certainty
+	}{
+		{"after the load", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; ` + stop, "runner.host-lost", diagnostics.CertaintyUnproved},
+		{"before the load", stop, "runner.host-unreachable", diagnostics.CertaintyPossible},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", test.script) })
+			var output bytes.Buffer
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_, err := runner.Run(ctx, adapterRequest(t, &output))
+			reported := diagnostics.Of(err)
+			if len(reported) != 1 || reported[0].Code != test.code || reported[0].Certainty != test.certainty || !diagnostics.Unproved(err) != (test.certainty != diagnostics.CertaintyUnproved) {
+				t.Fatalf("a host lost %s reported %+v (%v)", test.name, reported, err)
+			}
+		})
+	}
+}
+
 // An adapter names a refusal its caller remedies by name, then fails. The run
 // fails with the caller's own diagnostic for it, which carries the object,
 // reason and remedy, whether the refusal is read before or after the failed
@@ -1133,5 +1162,32 @@ func TestACompletedRunHandsItsWarningsOnce(t *testing.T) {
 	handed, _, err = run(`printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + unregistered + `' >&3; exit 0`)
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "runner.result-incomplete" || len(handed) != 0 {
 		t.Fatalf("an unregistered warning code reported %+v and handed %+v", reported, handed)
+	}
+}
+
+// A refusal after some parts were cloned clears every clone it made, and a
+// file that cannot be written removes the parts already written, so neither
+// Go memory nor the job keeps Secret bytes a failed preparation lent nothing.
+func TestAFailedPreparationKeepsNoSecretBytes(t *testing.T) {
+	partial := localRequest()
+	partial.Materials = append(slices.Clone(partial.Materials), lifecycle.MaterialFile{Name: "id", Part: secrets.PrivateKeyPart, Secret: "absent"})
+	values := map[string][]byte{}
+	if err := materialBytes(partial, values); err == nil || len(values) != 2 {
+		t.Fatalf("material = %v (%v)", values, err)
+	}
+	for name, value := range values {
+		if strings.Trim(string(value), "\x00") != "" {
+			t.Fatalf("the refused clone %s was not cleared: %q", name, value)
+		}
+	}
+	job := t.TempDir()
+	if err := os.Mkdir(filepath.Join(job, "tls.key"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (Runner{}).materialize(job, localRequest(), ""); err == nil {
+		t.Fatal("a part that could not be written was accepted")
+	}
+	if _, err := os.Lstat(filepath.Join(job, "tls.crt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the part written before the failure was kept: %v", err)
 	}
 }

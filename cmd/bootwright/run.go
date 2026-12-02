@@ -15,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/encoding"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	machineaccess "github.com/crmarques/bootwright/internal/machine/access"
+	"github.com/crmarques/bootwright/internal/reconciliation/ansiblerunner"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -41,12 +42,15 @@ type privilegeBoundary struct {
 	inputTerminal func() (bool, error)
 	sudoEnviron   func() *diagnostics.Diagnostic
 	directRoot    func() bool
+	restrict      func()
+	sweep         func() error
 }
 
 func processBoundary() privilegeBoundary {
 	elevator := privilege.Elevator{Executable: privilege.ReexecutionPath, Sudo: privilege.QualifiedSudo, Executor: privilege.ProcessExecutor{}, Delay: privilege.Timer{}}
 	return privilegeBoundary{lookupEnv: os.LookupEnv, accounts: privilege.Resolver{}, guard: privilege.GuardParent, euid: os.Geteuid, elevate: elevator.Run, inputTerminal: stdinTerminal,
-		sudoEnviron: privilege.ConfirmSudoEnvironment, directRoot: privilege.DirectRootInput}
+		sudoEnviron: privilege.ConfirmSudoEnvironment, directRoot: privilege.DirectRootInput, restrict: restrictCreationMask,
+		sweep: ansiblerunner.New(nil, nil).Sweep}
 }
 
 const delegatedSessionEntry = "__bootwright_delegate"
@@ -107,6 +111,12 @@ func (b privilegeBoundary) run(ctx context.Context, args []string, stdout, stder
 	}
 	if classification.RequiresRoot && b.euid() != 0 {
 		return b.runElevated(ctx, classification, args, stdout, stderr, route)
+	}
+	if classification.RequiresRoot && b.restrict != nil {
+		b.restrict()
+	}
+	if classification.RequiresRoot && b.sweep != nil {
+		_ = b.sweep()
 	}
 	process, hooks := interactiveProcess(classification, args, stdout, stderr, route)
 	process.Delegated = delegated

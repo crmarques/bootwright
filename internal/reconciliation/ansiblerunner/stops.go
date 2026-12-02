@@ -36,6 +36,10 @@ var (
 	runnerHostUnreachable = diagnostics.Stop{Code: "runner.host-unreachable", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseEnvironment, Fault: diagnostics.FaultUnreachable, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a host the adapter's role works on did not answer", Remedy: readAndRepeat}
+	runnerHostLost = diagnostics.Stop{Code: "runner.host-lost", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseEnvironment, Fault: diagnostics.FaultUnreachable, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "a host the adapter's role works on stopped answering after the adapter loaded its request, so an effect may still run there",
+		Remedy:  "restore the controller's route to the host, then repeat the operation, which observes the effect before anything else starts"}
 	runnerExited = diagnostics.Stop{Code: "runner.exited", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseUnclassified, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the adapter exited with a failure after it loaded its request and named no task", Remedy: readAndRepeat}
@@ -105,7 +109,7 @@ var (
 )
 
 var stops = []diagnostics.Stop{runnerResultChannel, runnerAuthorizationChannel, runnerNotStarted, runnerChannelRetained, runnerOutputRetained,
-	runnerExitedBeforeLoad, runnerTaskFailed, runnerHostUnreachable, runnerExited, runnerResultIncomplete, runnerProtocolInvalid,
+	runnerExitedBeforeLoad, runnerTaskFailed, runnerHostUnreachable, runnerHostLost, runnerExited, runnerResultIncomplete, runnerProtocolInvalid,
 	runnerAuthorizationUncertain, runnerDeadline, runnerNoResult, runnerRequestInvalid, runnerHostKeyUnbound, runnerBoundaryUnavailable,
 	runnerUnsupportedPlatform, runnerStorage, runnerScratchUnusable, runnerStaleRun, runnerAdapterRunning, runnerMaterialUnprepared,
 	runnerInvocationEnded, runnerOutputInvalid, runnerPreparationUnrecorded, runnerBindingUnavailable, runnerHostKeyInvalid, runnerAutomationMismatch,

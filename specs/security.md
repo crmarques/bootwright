@@ -173,7 +173,9 @@ checked role template is refused (`test_no_file_transfer_carries_lent_material`,
 `test_no_playbook_transfer_carries_lent_material`).
 
 The lifecycle runner writes each lent file once
-and then clears its copy of the value, so a run request whose material list
+and then clears its copy of the value, as it clears every copy a refused or
+failed preparation took, removing what it wrote
+(`TestAFailedPreparationKeepsNoSecretBytes`), so a run request whose material list
 names one file twice, or binds one adapter variable to two files, refuses with
 `runner.request-invalid` before the runner creates its job directory or writes any
 file. It writes each file at its name joined to the job directory, and the
@@ -238,7 +240,9 @@ All managed writes remain beneath an explicitly selected and verified root.
 Components are validated single path segments; traversal, absolute
 substitution, links, special files, alternate streams, and unexpected mount or
 device crossings are rejected. Directories use mode `0700` and private files
-use `0600`, with a restrictive creation mask. These are the only exceptions:
+use `0600`, with a restrictive creation mask: an elevated process sets
+`0077` before it runs anything, so its children inherit it
+(`TestAnElevatedProcessStartsItsChildrenUnderAPrivateCreationMask`). These are the only exceptions:
 
 - A tool area's published executables are
   [Workspace's](contexts/controller-record.md#location-and-file-modes)
@@ -419,7 +423,9 @@ own directories when it ends only if their lock is free; otherwise they stay,
 with the material in them, for the processes that still use them. Every run
 first removes each job on the host whose lock is free, whatever its context,
 with its scratch, and each scratch whose job is gone, as after a reboot empties
-`/run` (`TestTheSweepRemovesAnotherContextsUnheldJob`). Like the
+`/run` (`TestTheSweepRemovesAnotherContextsUnheldJob`), and every elevated
+command does the same once it starts, refusing nothing it finds held
+(`TestTheElevatedSweepRemovesAKilledRunsJobAndRefusesNothing`). Like the
 [abandoned media stage](contexts.md#media-acquisition), it considers only
 entries with the runner's exact names that are private directories owned by
 root, reaches each through its held parent, decides on the opened handle,

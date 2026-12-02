@@ -844,7 +844,11 @@ deadline does, the step it was in: `, during step <group>`, the last
 [group](architecture.md#adapter-warnings-and-group-progress) still running,
 when its id is lowercase letters, digits, `.` and `-`. One before
 the adapter loaded its request reads that it exited before it loaded its
-request, so it performed no effect. A broken protocol names what broke it: a
+request, so it performed no effect. One whose host stopped answering after the
+adapter loaded its request reports `runner.host-lost`, of certainty
+`unproved`, because an effect may still run there, so its attempt is
+observed before any retry
+(`TestAHostLostAfterTheLoadLeavesTheEffectUnproved`). A broken protocol names what broke it: a
 record that is not canonical, names a phase the run does not admit, carries the
 wrong members, passes the record or line bound, or arrives where the run does
 not admit it.

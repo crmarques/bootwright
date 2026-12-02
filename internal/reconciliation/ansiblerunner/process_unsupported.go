@@ -19,6 +19,8 @@ func New(playbooks map[string]string, _ prerequisites.AutomationStager) Runner {
 	return Runner{playbooks: maps.Clone(playbooks)}
 }
 
+func (Runner) Sweep() error { return nil }
+
 func (Runner) BeginInvocation(ctx context.Context) (context.Context, func()) {
 	return context.WithCancel(ctx)
 }

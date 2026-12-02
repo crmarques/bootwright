@@ -211,7 +211,15 @@ func (r Runner) sweep(contextName string) error {
 	return r.sweepLocked(contextName)
 }
 
+func (r Runner) Sweep() error {
+	return r.sweepJobs("", false)
+}
+
 func (r Runner) sweepLocked(contextName string) error {
+	return r.sweepJobs(contextName, true)
+}
+
+func (r Runner) sweepJobs(contextName string, refuse bool) error {
 	dirs, err := r.openRunDirectories()
 	if err != nil {
 		return runnerStorage.Fail("private adapter invocation storage is unavailable", "")
@@ -231,7 +239,7 @@ func (r Runner) sweepLocked(contextName string) error {
 		if err != nil {
 			return r.unswept()
 		}
-		if state == jobHeld && refusal == nil {
+		if refuse && state == jobHeld && refusal == nil {
 			refusal = r.heldRefusal(contextName, filepath.Join(r.jobParent, jobPrefix+suffix, lockName), held)
 		}
 		// Its scratch was settled with the job, whatever the job's state.

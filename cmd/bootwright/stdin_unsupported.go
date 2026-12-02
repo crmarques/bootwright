@@ -11,6 +11,8 @@ import (
 
 func stdinTerminal() (bool, error) { return false, nil }
 
+func restrictCreationMask() {}
+
 func terminalFile(io.Writer) (*os.File, bool) { return nil, false }
 
 func terminalColumns(io.Writer) func() int { return nil }

@@ -103,20 +103,21 @@ func TestMaterialFilesCoverExactlyTheBoundParts(t *testing.T) {
 }
 
 func TestMaterialBytesRefuseMissingOrUnusableParts(t *testing.T) {
-	values, err := materialBytes(localRequest())
+	values := map[string][]byte{}
+	err := materialBytes(localRequest(), values)
 	if err != nil || string(values["tls.crt"]) != "CERTIFICATE" || string(values["tls.key"]) != "PRIVATE" {
 		t.Fatalf("material = %v (%v)", values, err)
 	}
 	absent := localRequest()
 	absent.Material = nil
-	if _, err := materialBytes(absent); err == nil {
+	if err := materialBytes(absent, map[string][]byte{}); err == nil {
 		t.Fatal("absent bound material was accepted")
 	}
 	empty := localRequest()
 	empty.Material = map[string]secrets.Material{"artifact-server-tls": secrets.NewMaterial(map[secrets.Part][]byte{
 		secrets.CertificatePart: nil, secrets.PrivateKeyPart: []byte("PRIVATE"),
 	})}
-	if _, err := materialBytes(empty); err == nil {
+	if err := materialBytes(empty, map[string][]byte{}); err == nil {
 		t.Fatal("an empty part was accepted")
 	}
 }
