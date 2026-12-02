@@ -2420,6 +2420,10 @@ spec:
       - serverRef: default-01
       - serverRef: default-02
       - serverRef: default-03
+    registries:
+      credentials:
+        - registry: cp.icr.io
+          credentialsRef: ceph-registry-credentials
     endpoints:
       api:
         address: 192.0.2.11
@@ -2522,6 +2526,10 @@ spec:
       - serverRef: default-01
       - serverRef: default-02
       - serverRef: default-03
+    registries:
+      credentials:
+        - registry: cp.icr.io
+          credentialsRef: ceph-registry-credentials
     endpoints:
       api:
         address: 192.0.2.141
@@ -2624,6 +2632,10 @@ spec:
       - serverRef: default-01
       - serverRef: default-02
       - serverRef: default-03
+    registries:
+      credentials:
+        - registry: cp.icr.io
+          credentialsRef: ceph-registry-credentials
     endpoints:
       api:
         address: 192.0.2.1
@@ -2727,6 +2739,10 @@ spec:
       - serverRef: default-01
       - serverRef: default-02
       - serverRef: default-03
+    registries:
+      credentials:
+        - registry: cp.icr.io
+          credentialsRef: ceph-registry-credentials
     endpoints:
       api:
         address: 192.0.2.131

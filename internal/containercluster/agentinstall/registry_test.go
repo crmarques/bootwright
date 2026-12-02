@@ -1,6 +1,7 @@
 package agentinstall
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 func mirrorCatalog(credentialType string, trust bool) api.Catalog {
@@ -235,5 +237,143 @@ func TestAReleaseTheMirrorHostCannotCopyRefuses(t *testing.T) {
 	}
 	if _, _, _, err := Requests(underTheManagedImageMirror(singleNodeCatalog(), "quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64"), "controller", testContext); err != nil {
 		t.Fatalf("the version's own tag refused: %v", diagnostics.Of(err))
+	}
+}
+
+func credentialCatalog(catalog api.Catalog, declared ...[2]string) api.Catalog {
+	objects := catalog.Objects()
+	var entries []api.Value
+	for _, entry := range declared {
+		entries = append(entries, api.MapValue(text("registry", entry[0]), text("credentialsRef", entry[1])))
+	}
+	for i, object := range objects {
+		if object.Kind() == api.OpenShiftCluster {
+			objects[i] = object.WithSpec(object.Spec().WithPath(api.ListValue(entries...), "install", "registries", "credentials"))
+		}
+	}
+	return api.NewCatalog(objects)
+}
+
+func withSecrets(catalog api.Catalog, types map[string]string) api.Catalog {
+	objects := catalog.Objects()
+	for _, name := range slices.Sorted(maps.Keys(types)) {
+		objects = append(objects, api.NewObject(api.Secret, name, api.Value{}, api.MapValue(text("type", types[name]))))
+	}
+	return api.NewCatalog(objects)
+}
+
+func TestRegistryCredentialsJoinTheRequestSortedByHostBesideTheMirror(t *testing.T) {
+	catalog := withSecrets(credentialCatalog(mirrorCatalog("usernamePassword", true), [2]string{"quay.example.test", "quay-login"}, [2]string{"cp.icr.io", "ibm-login"}),
+		map[string]string{"ibm-login": "usernamePassword", "quay-login": "dockerConfigJson"})
+	media, _, _ := onlyRequests(t, catalog)
+	want := []RegistryCredential{
+		{CredentialsRef: "ibm-login", CredentialsType: "usernamePassword", Host: "cp.icr.io"},
+		{CredentialsRef: "quay-login", CredentialsType: "dockerConfigJson", Host: "quay.example.test"},
+	}
+	if !slices.Equal(media.RegistryCredentials, want) {
+		t.Fatalf("credentials = %+v", media.RegistryCredentials)
+	}
+	canonical, err := media.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	matchesGolden(t, "media-request-registry-credentials", canonical, false)
+	if _, err := DecodeMediaRequest(canonical); err != nil {
+		t.Fatal(err)
+	}
+	references := media.SecretReferences()
+	for _, name := range []string{"ibm-login", "quay-login", "mirror-credentials"} {
+		if !slices.Contains(references, name) {
+			t.Fatalf("%s not frozen: %v", name, references)
+		}
+	}
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: canonical}}
+	classes, err := (MediaCapability{}).SecretClasses(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	effect := classes.Named(secrets.EffectMaterial)
+	if !slices.Contains(effect, "ibm-login") || !slices.Contains(effect, "quay-login") {
+		t.Fatalf("effect material = %v", effect)
+	}
+}
+
+func TestAClusterDeclaringNoRegistryCredentialFreezesNoField(t *testing.T) {
+	media, _, _ := onlyRequests(t, singleNodeCatalog())
+	canonical, err := media.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(canonical), "registryCredentials") || media.RegistryCredentials != nil {
+		t.Fatalf("an undeclared credential reached the request: %s", canonical)
+	}
+}
+
+func TestALoginForTheMirrorHostRefusesOnlyWhenTheMirrorBringsOne(t *testing.T) {
+	withMirror := func(url, credentials string) api.Catalog {
+		objects := credentialCatalog(mirrorCatalog("usernamePassword", true), [2]string{"mirror.example.test", "extra-login"}).Objects()
+		for i, object := range objects {
+			if object.Kind() == api.Registry {
+				spec := object.Spec().WithPath(api.StringValue(url), "url")
+				if credentials == "" {
+					spec = spec.Without("credentialsRef")
+				}
+				objects[i] = object.WithSpec(spec)
+			}
+		}
+		return withSecrets(api.NewCatalog(objects), map[string]string{"extra-login": "usernamePassword"})
+	}
+	cluster := clusterOf(t, withMirror("Mirror.Example.Test", "mirror-credentials"))
+	mirror, err := registryMirror(withMirror("Mirror.Example.Test", "mirror-credentials"), cluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registryCredentials(withMirror("Mirror.Example.Test", "mirror-credentials"), cluster, mirror); err == nil || diagnostics.Of(err)[0].Code != "api.duplicate" {
+		t.Fatalf("a login for the mirror's host in another case = %v", err)
+	}
+	bare := withMirror("mirror.example.test", "")
+	cluster = clusterOf(t, bare)
+	if mirror, err = registryMirror(bare, cluster); err != nil || mirror.CredentialsRef != "" {
+		t.Fatal(mirror, err)
+	}
+	credentials, err := registryCredentials(bare, cluster, mirror)
+	if err != nil || len(credentials) != 1 || credentials[0].Host != "mirror.example.test" {
+		t.Fatalf("the login a mirror without one needs = %+v, %v", credentials, err)
+	}
+}
+
+func TestARegistryCredentialTheClusterCannotUseRefuses(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		catalog api.Catalog
+		code    string
+		message string
+		remedy  string
+	}{
+		{"absent Secret", credentialCatalog(singleNodeCatalog(), [2]string{"cp.icr.io", "ibm-login"}), "api.reference",
+			"the registry credential Secret for cp.icr.io is absent", "declare Secret ibm-login"},
+		{"unsupported type", withSecrets(credentialCatalog(singleNodeCatalog(), [2]string{"cp.icr.io", "ibm-login"}), map[string]string{"ibm-login": "caBundle"}), "api.value",
+			"the registry credential Secret for cp.icr.io has an unsupported type", "select a usernamePassword or dockerConfigJson Secret"},
+		{"the mirror's own host", withSecrets(credentialCatalog(mirrorCatalog("usernamePassword", true), [2]string{"mirror.example.test", "extra-login"}), map[string]string{"extra-login": "usernamePassword"}), "api.duplicate",
+			"the registry credential for mirror.example.test repeats the selected registry mirror, whose credentialsRef already joins the install pull secret", "remove the mirror.example.test entry from install.registries.credentials on OpenShiftCluster/sno"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cluster := clusterOf(t, test.catalog)
+			mirror, err := registryMirror(test.catalog, cluster)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = registryCredentials(test.catalog, cluster, mirror)
+			reported := diagnostics.Of(err)
+			if len(reported) == 0 || reported[0].Code != test.code || reported[0].Message != test.message || reported[0].Remediation != test.remedy {
+				t.Fatalf("refusal = %+v", reported)
+			}
+			if _, _, _, err := Requests(test.catalog, "controller", testContext); err == nil {
+				t.Fatal("a refused credential reached a request")
+			}
+			if got := Refusals(test.catalog); len(got) != 1 || got[0].Reason != test.message || got[0].Remediation != test.remedy {
+				t.Fatalf("unsupported = %+v", got)
+			}
+		})
 	}
 }

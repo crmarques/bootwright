@@ -3,6 +3,7 @@ package packages
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -17,12 +18,28 @@ func fdf() addons.Package {
 	}, OLM: &addons.OLM{Namespace: "openshift-storage", NamespaceLabels: map[string]string{"openshift.io/cluster-monitoring": "true"}, OperatorGroup: addons.OwnNamespace, GroupName: "openshift-storage", Subscription: "odf-operator", Package: "odf-operator", Approval: addons.OperatorManaged, OperatorManagedReason: "odf-operator approves its own later plans"}, Consumes: consumesFDF, Admit: admitFDF, Render: renderFDF}
 }
 
+const (
+	ibmCatalogRegistry  = "icr.io"
+	ibmEntitledRegistry = "cp.icr.io"
+)
+
+func imageRegistry(image string) string {
+	host, _, found := strings.Cut(image, "/")
+	if !found {
+		return ""
+	}
+	return strings.TrimSuffix(strings.ToLower(host), ":443")
+}
+
 func admitFDF(i addons.Instance, facts addons.ClusterFacts) []api.Issue {
 	issues := []api.Issue{}
 	sub := i.Config.Get("subscription")
 	source := sub.Get("source").Text()
 	if !sub.Has("catalogSource") && !slices.Contains(addons.DefaultCatalogs(), source) {
 		issues = append(issues, api.Issue{Code: "api.invariant", Field: ".subscription.source", Message: "package fdf subscribes from catalog " + source + ", which no cluster Bootwright installs serves", Remediation: "declare subscription.catalogSource named " + source + " with the IBM catalog image and an explicit priority, or name redhat-operators"})
+	}
+	if image := sub.Get("catalogSource", "image").Text(); imageRegistry(image) == ibmCatalogRegistry && !slices.Contains(facts.RegistryLogins, ibmEntitledRegistry) {
+		issues = append(issues, api.Issue{Code: "api.invariant", Field: ".subscription.catalogSource.image", Message: "package fdf installs from IBM catalog " + image + ", whose operand images need a " + ibmEntitledRegistry + " login that OpenShiftCluster/" + facts.Name + " does not declare", Remediation: "add {registry: " + ibmEntitledRegistry + ", credentialsRef: <a usernamePassword Secret of user cp and the IBM entitlement key>} to spec.install.registries.credentials of " + facts.Name})
 	}
 	name := i.Config.Get("cephConsumerRef").Text()
 	for _, export := range facts.Exports {

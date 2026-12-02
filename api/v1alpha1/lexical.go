@@ -88,6 +88,7 @@ const (
 	LexicalBridge               LexicalRule = "bridge"
 	LexicalRegistry             LexicalRule = "registry"
 	LexicalRegistryBase         LexicalRule = "registry-base"
+	LexicalRegistryHost         LexicalRule = "registry-host"
 	LexicalImage                LexicalRule = "image"
 	LexicalPackageRepository    LexicalRule = "package-repository"
 	LexicalPackageRepositoryKey LexicalRule = "package-repository-key"
@@ -164,6 +165,7 @@ var lexicalRules = map[LexicalRule]func(string) bool{
 	},
 	LexicalRegistry:     validRegistry,
 	LexicalRegistryBase: validRegistry,
+	LexicalRegistryHost: func(value string) bool { return !strings.Contains(value, "/") && validRegistry(value) },
 	LexicalImage:        validImage,
 	LexicalPackageRepository: func(value string) bool {
 		u, err := neturl.Parse(value)

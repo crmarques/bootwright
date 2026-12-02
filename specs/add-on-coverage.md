@@ -187,10 +187,12 @@ registry holds no pairing between them (D163), and the operator reads the
 channel's CSV from the PackageManifest `odf-operator` in `openshift-marketplace`
 of the catalog it chose
 ([knowledge](../.agents/knowledge/fusion-data-foundation-catalog.md)). The catalog `subscription.source` names serves the package `odf-operator`
-([package fdf](api/addons.md#package-fdf)). The cluster's install pull secret carries `cp.icr.io` with
-user `cp` and the IBM entitlement key, and the Red Hat registries the selected
-bundle's images name; Bootwright never merges a registry credential into a
-running cluster (Q33). v1 observed NooBaa failing with `x509` against a
+([package fdf](api/addons.md#package-fdf)). The cluster declares a `cp.icr.io` login of user `cp` and the IBM entitlement
+key in `spec.install.registries.credentials`, which Bootwright joins to the
+install pull secret at installation
+([D294](milestones/backlog.md#d294)), and the install pull secret carries the
+Red Hat registries the selected bundle's images name; Bootwright never merges a
+registry credential into a running cluster (Q33). v1 observed NooBaa failing with `x509` against a
 private RGW CA until the issuing CA was in the cluster-wide trusted bundle;
 the trust source is not established for any release
 ([knowledge](../.agents/knowledge/data-foundation-external-mode.md#noobaa-and-the-rgw-certificate)).

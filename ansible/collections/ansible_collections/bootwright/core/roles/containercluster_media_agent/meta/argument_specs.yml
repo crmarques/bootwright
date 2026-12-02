@@ -56,6 +56,10 @@ argument_specs:
           registryMirror:
             type: dict
             required: false
+          registryCredentials:
+            type: list
+            elements: dict
+            required: false
           sshKeyRef:
             type: str
             required: true

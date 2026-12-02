@@ -58,6 +58,44 @@ func TestFDFTrustAndCatalogAdmission(t *testing.T) {
 	}
 }
 
+func TestFDFFromTheIBMCatalogNeedsACpIcrIoLogin(t *testing.T) {
+	catalog := func(image string) api.Value {
+		return packageTestConfig("fdf").WithPath(api.MapValue(api.FieldValue{Name: "name", Value: api.StringValue("ibm-operators")}, api.FieldValue{Name: "image", Value: api.StringValue(image)}), "subscription", "catalogSource").
+			WithPath(api.StringValue("ibm-operators"), "subscription", "source")
+	}
+	const ibm = "icr.io/cpopen/isf-data-foundation-catalog@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	for _, tc := range []struct {
+		name   string
+		config api.Value
+		logins []string
+		issues int
+	}{
+		{"IBM catalog without a login", catalog(ibm), nil, 1},
+		{"IBM catalog with another login", catalog(ibm), []string{"quay.example.test"}, 1},
+		{"IBM catalog with the cp.icr.io login", catalog(ibm), []string{"quay.example.test", "cp.icr.io"}, 0},
+		{"another catalog image", catalog("registry.example.test/team/catalog:1"), nil, 0},
+		{"a registry merely ending in icr.io", catalog("notricr.io/team/catalog:1"), nil, 0},
+		{"redhat-operators", packageTestConfig("fdf"), nil, 0},
+		{"IBM catalog through its default port", catalog("icr.io:443/cpopen/isf-data-foundation-catalog:v4.22"), nil, 1},
+		{"IBM catalog in upper case", catalog("ICR.IO/cpopen/isf-data-foundation-catalog:v4.22"), nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			issues := admitFDF(addons.Instance{Config: tc.config}, addons.ClusterFacts{Name: "cluster", RegistryLogins: tc.logins})
+			if len(issues) != tc.issues {
+				t.Fatal(issues)
+			}
+			if tc.issues == 1 {
+				want := api.Issue{Code: "api.invariant", Field: ".subscription.catalogSource.image",
+					Message:     "package fdf installs from IBM catalog " + tc.config.Get("subscription", "catalogSource", "image").Text() + ", whose operand images need a cp.icr.io login that OpenShiftCluster/cluster does not declare",
+					Remediation: "add {registry: cp.icr.io, credentialsRef: <a usernamePassword Secret of user cp and the IBM entitlement key>} to spec.install.registries.credentials of cluster"}
+				if issues[0] != want {
+					t.Fatalf("issue = %+v", issues[0])
+				}
+			}
+		})
+	}
+}
+
 func TestFDFRenderGoldens(t *testing.T) {
 	for _, test := range []struct{ gateway, mcg bool }{{false, true}, {true, true}, {false, false}, {true, false}} {
 		gateway := test.gateway

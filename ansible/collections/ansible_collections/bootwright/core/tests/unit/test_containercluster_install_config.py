@@ -134,9 +134,10 @@ PROXY = {"httpProxy": "http://proxy.example.test:3128", "httpsProxy": "http://pr
 USERNAME = {"host": "mirror.example.test:8443", "credentialsRef": "mirror", "credentialsType": "usernamePassword"}
 DOCKER = {"host": "mirror.example.test:8443", "credentialsRef": "mirror", "credentialsType": "dockerConfigJson"}
 PROXIED = {"credentialsRef": "proxy"}
+IBM = {"host": "cp.icr.io", "credentialsRef": "ibm", "credentialsType": "usernamePassword"}
 
 
-def composed(tmp_path, mirror=None, credentials=(), proxy=None, bundles=0):
+def composed(tmp_path, mirror=None, credentials=(), proxy=None, bundles=0, registries=()):
     """The task's content over a request binding the mirror and proxy credentials it names."""
     config = dict(install_config("ocp"), additionalTrustBundle="")
     request = {"installConfig": config}
@@ -144,6 +145,8 @@ def composed(tmp_path, mirror=None, credentials=(), proxy=None, bundles=0):
     material = {"pullSecret": str(tmp_path / "pull-secret"), "sshKey": SSH_KEY}
     if mirror:
         request["registryMirror"] = mirror
+    if registries:
+        request["registryCredentials"] = list(registries)
     if proxy is not None:
         config["proxy"] = dict(PROXY)
         request["installProxy"] = proxy
@@ -182,8 +185,11 @@ def composed(tmp_path, mirror=None, credentials=(), proxy=None, bundles=0):
     ({"mirror": USERNAME, "proxy": PROXIED, "bundles": 2, "credentials": (
         ("mirrorUsername", "mirror"), ("mirrorPassword", "secret"), ("proxyUsername", "user"), ("proxyPassword", "pass"))},
      "39a66cacf66c469e1ce1b7a1240243e98b090ea68b483c2e3d48728ac5408ce9"),
+    ({"mirror": USERNAME, "registries": (IBM,), "credentials": (
+        ("mirrorUsername", "mirror"), ("mirrorPassword", "secret"), ("registryCredential0Username", "cp"), ("registryCredential0Password", "entitlement"))},
+     "15f47a2332dfeb91cf99b5d42b749bb1ffa4959bd344538f5cddf14b4551def9"),
 ], ids=["plain", "bundles", "username mirror", "username without password", "docker mirror", "proxy credentials",
-        "proxy without credentials", "everything"])
+        "proxy without credentials", "everything", "mirror and declared registry credential"])
 def test_the_install_configuration_bytes_are_pinned(tmp_path, arguments, digest):
     found = hashlib.sha256(composed(tmp_path, **arguments).encode("utf-8")).hexdigest()
     assert found == digest, found

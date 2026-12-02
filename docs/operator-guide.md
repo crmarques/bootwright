@@ -315,6 +315,9 @@ source ([registry policy](../specs/api/openshift-clusters.md#registry-policy)).
 The Registry's credential joins the install pull secret, and its trust bundle
 is one the cluster selects
 ([installation features](../specs/openshift-clusters.md#installation-features)).
+A cluster that needs another registry's login declares it in
+`spec.install.registries.credentials`, which joins the same pull secret at
+installation; a login added later needs a reinstall.
 You fill that registry, for example with the release's own
 `oc adm release mirror`, and map every repository the release names: a node
 fetches a component whose repository is not mapped from its source. The live

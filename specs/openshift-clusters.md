@@ -593,6 +593,17 @@ refuses, because one install pull secret carries one mirror credential. An
 `additionalTrustBundlePolicy` still needs an authored
 `additionalTrustBundleRefs` entry.
 
+Each entry of `install.registries.credentials` joins the same pull secret as one
+entry for its registry, after the mirror's, with the mirror credential's merge:
+a `usernamePassword` Secret gives `base64(user:password)` and a
+`dockerConfigJson` Secret its `auths` entry for that registry, an identical
+existing entry is kept, and a different one refuses the media build before the
+installer runs, naming no secret material. An entry for the mirror's own host
+refuses, as does an absent Secret or one of another type. Bootwright merges no credential into a
+running cluster: a login added after installation needs a reinstall, which the
+changed install input already requires
+([D294](milestones/backlog.md#d294)).
+
 **IPv6.** A cluster whose networks are all IPv6 installs with IPv6 VIPs and
 rendezvous address, and each static IPv6 interface states `dhcp: false` and
 `autoconf: false`.

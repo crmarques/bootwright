@@ -10200,3 +10200,21 @@ references to the removed storage until a new apply reinstalls it.
 [Quiescence before removal](../state-reconciliation.md#quiescence-before-removal)
 and [consumer refusals](../ceph-resources.md#consumer-refusals) own the rule.
 Revises [D183](#d183) Q68 in part and answers [M3](m3.md) Q12 with (a).
+
+### D294
+
+**owner** (2026-12-02): “Join it at install”. After a Fusion Data Foundation
+add-on from IBM's catalog pulled its operand images from `cp.icr.io` with an
+install pull secret that lacked that registry, the owner chose that a cluster
+declares extra registry logins and Bootwright merges each into the install pull
+secret at installation, with the safe merge the registry mirror credential
+already uses. Authorizes X824 (M2, B1957): package `fdf` from an IBM catalog
+refuses at validation when its cluster declares no `cp.icr.io` login. Running
+clusters are still never changed; a login added after installation needs a
+reinstall, as any changed install input does. This refines
+[Q33](m4.md) (a), which [D174](#d174) accepted, and leaves
+[B773](#b773) parked.
+Rejected by the owner: merging the credential into the running cluster's global
+pull secret from the add-on (Q33 (b), B773), and a preflight check alone.
+[Registry policy](../api/openshift-clusters.md#registry-policy) and
+[registry mirrors](../openshift-clusters.md#installation-features) own the rule.

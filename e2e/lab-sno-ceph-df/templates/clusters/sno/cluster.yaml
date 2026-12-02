@@ -12,6 +12,13 @@ spec:
 
   install:
     mode: connected
+{{- if eq .Values.fdf.subscription.source "ibm" }}
+
+    registries:
+      credentials:
+        - registry: cp.icr.io
+          credentialsRef: ibm-registry
+{{- end }}
 
     endpoints:
       api:

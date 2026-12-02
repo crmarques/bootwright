@@ -96,10 +96,12 @@ nothing in this case changes the cipher policy to avoid it.
 Complete [host preparation](../README.md#prepare-the-host), including the RHEL
 9.8 boot and DVD ISOs as media and the IBM entitlement key file for
 `cp.icr.io`. Prepare the OpenShift pull secret at `~/openshift-pull-secret`
-with mode `0600`. With `fdf.subscription.source=ibm` that pull secret must also
-carry `cp.icr.io` with user `cp` and the IBM entitlement key, beside the Red
-Hat registries the bundle's images name: Bootwright never merges a registry
-credential into a running cluster, so add the entry before `secret set`. The
+with mode `0600`. With `fdf.subscription.source=ibm` the rendered cluster
+declares a `cp.icr.io` login from `ibm-registry` (user `cp`, the IBM entitlement
+key), which Bootwright joins to the install pull secret at installation beside
+the Red Hat registries the bundle's images name; it merges no registry
+credential into a running cluster, so set `ibm-registry` before the first apply
+([D294](../../specs/milestones/backlog.md#d294)). The
 rendered Entitlement carries `license.accept: true`; accepting the IBM license
 terms is your act. Install an `oc` matching `openshift.version`, independent
 of Bootwright, and require `oc version --client` to succeed. Require `python3`

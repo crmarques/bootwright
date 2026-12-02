@@ -69,6 +69,37 @@ func registryMirror(catalog api.Catalog, cluster api.Object) (*RegistryMirror, e
 	return mirror, nil
 }
 
+// RegistryCredential names only the credential binding and the registry it
+// authorizes. The attempt merges its material into the pull secret beside the
+// mirror's before building media.
+type RegistryCredential struct {
+	CredentialsRef  string `json:"credentialsRef"`
+	CredentialsType string `json:"credentialsType"`
+	Host            string `json:"host"`
+}
+
+func registryCredentials(catalog api.Catalog, cluster api.Object, mirror *RegistryMirror) ([]RegistryCredential, error) {
+	var credentials []RegistryCredential
+	for _, entry := range cluster.Spec().Get("install", "registries", "credentials").Items() {
+		host, reference := entry.Get("registry").Text(), entry.Get("credentialsRef").Text()
+		if mirror != nil && mirror.CredentialsRef != "" && strings.EqualFold(host, mirror.Host) {
+			return nil, refusal("api.duplicate", "the registry credential for "+host+" repeats the selected registry mirror, whose credentialsRef already joins the install pull secret",
+				"remove the "+host+" entry from install.registries.credentials on "+cluster.Identity())
+		}
+		declaration, found := catalog.Find(api.Secret, reference)
+		if !found {
+			return nil, refusal("api.reference", "the registry credential Secret for "+host+" is absent", "declare Secret "+reference)
+		}
+		credential := RegistryCredential{CredentialsRef: reference, CredentialsType: declaration.Spec().Get("type").Text(), Host: host}
+		if credential.CredentialsType != "usernamePassword" && credential.CredentialsType != "dockerConfigJson" {
+			return nil, refusal("api.value", "the registry credential Secret for "+host+" has an unsupported type", "select a usernamePassword or dockerConfigJson Secret")
+		}
+		credentials = append(credentials, credential)
+	}
+	slices.SortFunc(credentials, func(a, b RegistryCredential) int { return strings.Compare(a.Host, b.Host) })
+	return credentials, nil
+}
+
 func mirroredReleaseRefusal(cluster api.Object) (reason, remediation string) {
 	image := cluster.Spec().Get("distribution", "release", "image").Text()
 	if image == "" {

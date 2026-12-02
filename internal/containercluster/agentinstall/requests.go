@@ -175,21 +175,22 @@ type MediaRequest struct {
 	AgentConfig map[string]any `json:"agentConfig"`
 	// Budgets bound the build in wall-clock time, and the run's deadline is
 	// derived from them.
-	Budgets        MediaBudgets         `json:"budgets"`
-	BuildEgress    map[string]string    `json:"buildEgress,omitempty"`
-	DeliveryKind   string               `json:"deliveryKind"`
-	DiskEncryption *DiskEncryption      `json:"diskEncryption,omitempty"`
-	Identity       Identity             `json:"identity"`
-	Image          Publication          `json:"image"`
-	InstallConfig  map[string]any       `json:"installConfig"`
-	InstallProxy   *InstallProxy        `json:"installProxy,omitempty"`
-	Manifests      []InstallManifest    `json:"manifests"`
-	Placement      machineref.Placement `json:"placement"`
-	PullSecretRef  string               `json:"pullSecretRef"`
-	RegistryMirror *RegistryMirror      `json:"registryMirror,omitempty"`
-	Release        Release              `json:"release"`
-	RootVolumes    []RootVolumeBinding  `json:"rootVolumes,omitempty"`
-	SSHKeyRef      string               `json:"sshKeyRef"`
+	Budgets             MediaBudgets         `json:"budgets"`
+	BuildEgress         map[string]string    `json:"buildEgress,omitempty"`
+	DeliveryKind        string               `json:"deliveryKind"`
+	DiskEncryption      *DiskEncryption      `json:"diskEncryption,omitempty"`
+	Identity            Identity             `json:"identity"`
+	Image               Publication          `json:"image"`
+	InstallConfig       map[string]any       `json:"installConfig"`
+	InstallProxy        *InstallProxy        `json:"installProxy,omitempty"`
+	Manifests           []InstallManifest    `json:"manifests"`
+	Placement           machineref.Placement `json:"placement"`
+	PullSecretRef       string               `json:"pullSecretRef"`
+	RegistryCredentials []RegistryCredential `json:"registryCredentials,omitempty"`
+	RegistryMirror      *RegistryMirror      `json:"registryMirror,omitempty"`
+	Release             Release              `json:"release"`
+	RootVolumes         []RootVolumeBinding  `json:"rootVolumes,omitempty"`
+	SSHKeyRef           string               `json:"sshKeyRef"`
 	// TLSCertificateRef names the selected server's serving certificate, which
 	// the fetch proving the publication verifies the listener against. Only its
 	// certificate part reaches the adapter, at execution.
@@ -411,6 +412,9 @@ func (r MediaRequest) SecretReferences() []string {
 	}
 	if r.RegistryMirror != nil {
 		references = append(references, r.RegistryMirror.CredentialsRef)
+	}
+	for _, credential := range r.RegistryCredentials {
+		references = append(references, credential.CredentialsRef)
 	}
 	return sortedUnique(append(references, r.TrustBundleRefs...))
 }

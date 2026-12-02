@@ -35,6 +35,7 @@ var lexicalSeeds = map[LexicalRule]string{
 	"bridge":                 "br-lab",
 	"registry":               "registry.example.test:5000/mirror",
 	"registry-base":          "registry.example.test",
+	"registry-host":          "registry.example.test:5000",
 	"image":                  "registry.example.test/team/app:1.2",
 	"package-repository":     "https://repo.example.test/el9",
 	"package-repository-key": "https://repo.example.test/RPM-GPG-KEY",

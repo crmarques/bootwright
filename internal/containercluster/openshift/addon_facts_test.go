@@ -392,3 +392,15 @@ func withoutNetwork(catalog api.Catalog, name string) []api.Object {
 func storageNetwork() api.Object {
 	return obj(api.Network, "storage-lan", m("provided", true, "ipv4", m("cidr", "203.0.113.0/24")))
 }
+
+func TestAddonFactsNameTheRegistriesTheClusterDeclaresALoginFor(t *testing.T) {
+	cluster, catalog := fixture("libvirt", 1, false)
+	if facts := AddonFacts(catalog, cluster.Name()); len(facts.RegistryLogins) != 0 {
+		t.Fatalf("logins = %v", facts.RegistryLogins)
+	}
+	declared := cluster.WithSpec(cluster.Spec().WithPath(list(m("registry", "cp.icr.io", "credentialsRef", "ibm"), m("registry", "quay.example.test:8443", "credentialsRef", "quay")), "install", "registries", "credentials"))
+	facts := AddonFacts(api.NewCatalog(append(catalog.Objects(), declared)), cluster.Name())
+	if !slices.Equal(facts.RegistryLogins, []string{"cp.icr.io", "quay.example.test:8443"}) {
+		t.Fatalf("logins = %v", facts.RegistryLogins)
+	}
+}

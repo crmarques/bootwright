@@ -260,6 +260,12 @@ func TestImageAndRegistryPathsFollowTheOCIGrammar(t *testing.T) {
 	lexicalRows(t, "image", admitted, append(refused, "registry.example.test/squid:latest", "squid:6.10", "registry.example.test:5000", "squid@"+lexicalDigest))
 }
 
+func TestRegistryHostsAreAHostWithAnOptionalPortAndNoPath(t *testing.T) {
+	lexicalRows(t, "registry-host",
+		[]string{"cp.icr.io", "registry.example.test:5000", "192.0.2.10", "192.0.2.10:5000", "[2001:db8::1]:5000"},
+		[]string{"cp.icr.io/cp", "registry.example.test:5000/team", "https://cp.icr.io", "cp.icr.io/", "/cp.icr.io", "user@cp.icr.io", "cp.icr.io:99999", "cp icr.io", "Cp.icr.io", ""})
+}
+
 // A download mirror is an HTTPS base URL the controller stage appends a
 // release path to, so nothing after the path and no escape in it survives.
 func TestMirrorURLsAreHTTPSBaseURLs(t *testing.T) {

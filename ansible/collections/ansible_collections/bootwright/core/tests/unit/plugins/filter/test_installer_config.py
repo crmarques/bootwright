@@ -1,4 +1,7 @@
 """The install configuration writer refuses without disclosing a path or a secret."""
+import base64
+import json
+
 import pytest
 from ansible.errors import AnsibleFilterError
 from ansible_collections.bootwright.core.plugins.filter.installer_config import installer_config
@@ -38,3 +41,32 @@ def test_the_frozen_request_is_never_changed(tmp_path):
     request = dict(REQUEST, installConfig=dict(REQUEST["installConfig"]))
     installer_config(request, material(tmp_path))
     assert request["installConfig"] == REQUEST["installConfig"]
+
+
+def test_declared_registry_credentials_join_the_pull_secret_after_the_mirror(tmp_path):
+    mirror = {"host": "mirror.example.test", "credentialsRef": "mirror", "credentialsType": "usernamePassword"}
+    declared = [{"host": "cp.icr.io", "credentialsRef": "ibm", "credentialsType": "usernamePassword"},
+                {"host": "quay.example.test", "credentialsRef": "quay", "credentialsType": "dockerConfigJson"}]
+    docker = json.dumps({"auths": {"quay.example.test": {"auth": "quay-auth"}}})
+    bound = material(tmp_path, mirrorUsername="mirror", mirrorPassword="mirror-pass", registryCredential0Username="cp",
+                     registryCredential0Password="entitlement", registryCredential1Auth=docker)
+    rendered = installer_config(dict(REQUEST, registryMirror=mirror, registryCredentials=declared), bound)
+    pull_secret = json.loads(json.loads(rendered)["pullSecret"])["auths"]
+    assert pull_secret == {"mirror.example.test": {"auth": base64.b64encode(b"mirror:mirror-pass").decode()},
+                           "cp.icr.io": {"auth": base64.b64encode(b"cp:entitlement").decode()},
+                           "quay.example.test": {"auth": "quay-auth"}}
+
+
+def test_a_declared_registry_credential_the_runner_did_not_bind_refuses(tmp_path):
+    declared = [{"host": "cp.icr.io", "credentialsRef": "ibm", "credentialsType": "usernamePassword"}]
+    with pytest.raises(AnsibleFilterError, match="registry credential is not bound"):
+        installer_config(dict(REQUEST, registryCredentials=declared), material(tmp_path))
+
+
+def test_a_registry_credential_that_conflicts_discloses_nothing(tmp_path):
+    declared = [{"host": "cp.icr.io", "credentialsRef": "ibm", "credentialsType": "usernamePassword"}]
+    bound = material(tmp_path, registryCredential0Username="cp", registryCredential0Password="entitlement-s3cret")
+    (tmp_path / "pullSecret").write_text('{"auths": {"cp.icr.io": {"auth": "existing-s3cret"}}}\n')
+    with pytest.raises(AnsibleFilterError) as refused:
+        installer_config(dict(REQUEST, registryCredentials=declared), bound)
+    assert "s3cret" not in str(refused.value)

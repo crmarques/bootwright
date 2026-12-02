@@ -353,6 +353,16 @@ func (c MediaCapability) runWithOutputs(ctx context.Context, execution lifecycle
 				materials = append(materials, lifecycle.MaterialFile{Name: "mirror-auth", Part: secrets.ValuePart, Secret: mirror.CredentialsRef, Variable: "mirrorAuth"})
 			}
 		}
+		for index, credential := range request.RegistryCredentials {
+			number := strconv.Itoa(index)
+			if credential.CredentialsType == "usernamePassword" {
+				materials = append(materials,
+					lifecycle.MaterialFile{Name: "registry-" + number + "-username", Part: secrets.UsernamePart, Secret: credential.CredentialsRef, Variable: "registryCredential" + number + "Username"},
+					lifecycle.MaterialFile{Name: "registry-" + number + "-password", Part: secrets.PasswordPart, Secret: credential.CredentialsRef, Variable: "registryCredential" + number + "Password"})
+			} else {
+				materials = append(materials, lifecycle.MaterialFile{Name: "registry-" + number + "-auth", Part: secrets.ValuePart, Secret: credential.CredentialsRef, Variable: "registryCredential" + number + "Auth"})
+			}
+		}
 		for index, reference := range request.TrustBundleRefs {
 			materials = append(materials, lifecycle.MaterialFile{
 				Name:     "trust-" + strconv.Itoa(index),

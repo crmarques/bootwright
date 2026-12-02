@@ -530,11 +530,19 @@ Rules, each at its field under `$.spec.packages.fdf`:
 | Fault | Code | Field | Message | Remedy |
 | --- | --- | --- | --- | --- |
 | The catalog is neither owned nor a default catalog | `api.invariant` | `subscription.source` | `package fdf subscribes from catalog <source>, which no cluster Bootwright installs serves` | `declare subscription.catalogSource named <source> with the IBM catalog image and an explicit priority, or name redhat-operators` |
+| An IBM catalog without a `cp.icr.io` login | `api.invariant` | `subscription.catalogSource.image` | `package fdf installs from IBM catalog <image>, whose operand images need a cp.icr.io login that OpenShiftCluster/<cluster> does not declare` | `add {registry: cp.icr.io, credentialsRef: <a usernamePassword Secret of user cp and the IBM entitlement key>} to spec.install.registries.credentials of <cluster>` |
 | The consumer is consumed twice | `api.duplicate` | `cephConsumerRef` of the later binding in canonical order | `CephConsumer/<consumer> is already consumed by package fdf of ClusterAddonBinding/<binding>` | `give each consuming cluster its own CephConsumer` |
 | A TLS object gateway reaches no cluster trust | `api.invariant` | `cephConsumerRef` | `CephConsumer/<consumer> attaches an object gateway over TLS, and OpenShiftCluster/<cluster> adds no trust bundle to its cluster-wide trusted CA` | `add the gateway certificate's issuing CA to spec.install.additionalTrustBundleRefs of <cluster> under additionalTrustBundlePolicy Always` |
 
 The default catalogs are `redhat-operators`, `certified-operators`,
-`community-operators` and `redhat-marketplace`. The trust refusal applies
+`community-operators` and `redhat-marketplace`. The login refusal applies to an
+owned `catalogSource` whose `image` registry host is `icr.io`, in any case and
+with or without its default port `443`; a default catalog
+and any other registry need none. Why: the operator images come from public
+`icr.io/cpopen`, while the operand images need a login on `cp.icr.io` that the
+install pull secret joins at installation and never later
+([D294](../milestones/backlog.md#d294), [registry policy](openshift-clusters.md#registry-policy)).
+The trust refusal applies
 whenever the cluster selects no additional trust bundle under the effective
 policy `Always`, which [B195](../milestones/delivered.md#b195) defines,
 including for a gateway whose certificate already chains to a CA in cluster

@@ -28,6 +28,11 @@ spec:
     additionalTrustBundlePolicy: Always
     mode: connected
 
+    registries:
+      credentials:
+        - registry: cp.icr.io
+          credentialsRef: ceph-registry-credentials
+
     platform:
       none: {}
 

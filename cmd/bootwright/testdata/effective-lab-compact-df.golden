@@ -491,6 +491,10 @@ spec:
     ntp:
       - serverRef: lab-ntp
         endpointRef: ip
+    registries:
+      credentials:
+        - registry: cp.icr.io
+          credentialsRef: ibm-registry
     endpoints:
       api:
         address: 198.51.100.10

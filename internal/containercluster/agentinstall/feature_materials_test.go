@@ -59,3 +59,43 @@ func TestFeatureCredentialsAreLentOnlyForMediaApply(t *testing.T) {
 		})
 	}
 }
+
+func TestRegistryCredentialsAreLentByIndexForMediaApply(t *testing.T) {
+	execution, request := mediaExecution(t, testDigest)
+	request.RegistryCredentials = []RegistryCredential{
+		{CredentialsRef: "ibm-login", CredentialsType: "usernamePassword", Host: "cp.icr.io"},
+		{CredentialsRef: "quay-login", CredentialsType: "dockerConfigJson", Host: "quay.example.test"},
+	}
+	execution.Material["ibm-login"] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.UsernamePart: []byte("cp"), secrets.PasswordPart: []byte("sensitive-sentinel")})
+	execution.Material["quay-login"] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(`{"auths":{"quay.example.test":{"auth":"sensitive-sentinel"}}}`)})
+	canonical, err := request.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution.Block.Request = canonical
+	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: mediaEvidence(t, testDigest, nil)}}
+	capability := NewMedia(runner, material.AuthorizedKey)
+	if _, err := capability.Apply(context.Background(), execution); err != nil {
+		t.Fatal(err)
+	}
+	run := runner.requests[0]
+	if strings.Contains(string(run.Canonical), "sensitive-sentinel") {
+		t.Fatal("secret frozen")
+	}
+	lent := map[string]lifecycle.MaterialFile{}
+	for _, file := range run.Materials {
+		lent[file.Variable] = file
+	}
+	for variable, want := range map[string]lifecycle.MaterialFile{
+		"registryCredential0Username": {Name: "registry-0-username", Part: secrets.UsernamePart, Secret: "ibm-login", Variable: "registryCredential0Username"},
+		"registryCredential0Password": {Name: "registry-0-password", Part: secrets.PasswordPart, Secret: "ibm-login", Variable: "registryCredential0Password"},
+		"registryCredential1Auth":     {Name: "registry-1-auth", Part: secrets.ValuePart, Secret: "quay-login", Variable: "registryCredential1Auth"},
+	} {
+		if lent[variable] != want {
+			t.Fatalf("lent %s = %+v, want %+v", variable, lent[variable], want)
+		}
+	}
+	if _, found := lent["registryCredential1Username"]; found {
+		t.Fatal("a Docker configuration credential lent a username")
+	}
+}

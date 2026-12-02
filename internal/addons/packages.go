@@ -82,6 +82,7 @@ type ClusterFacts struct {
 	SecondaryNetworks                                 []SecondaryNetwork
 	Exports                                           []ConsumerFacts
 	Trust                                             TrustFacts
+	RegistryLogins                                    []string
 	HostedNamespaces                                  []HostedNamespace
 }
 

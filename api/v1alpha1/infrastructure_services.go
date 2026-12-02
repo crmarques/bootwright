@@ -91,5 +91,6 @@ func serverSelections(kind Kind) *Shape {
 
 func registrySelections() *Shape {
 	mirror := atomic(record(required("registryRef", ref(Registry)), field("endpointRef", endpointOf("registryRef", Registry))))
-	return record(field("mirror", mirror), field("imageDigestSources", array(record(required("source", lexical(LexicalRegistry)), required("mirrors", nonemptyArray(array(lexical(LexicalRegistry)))), field("sourcePolicy", enumeration("NeverContactSource", "AllowContactingSource"))))))
+	credentials := &Shape{Type: Sequence, Atomic: true, NameKey: "registry", Element: record(required("registry", lexical(LexicalRegistryHost)), required("credentialsRef", secret("usernamePassword", "dockerConfigJson")))}
+	return record(field("mirror", mirror), field("imageDigestSources", array(record(required("source", lexical(LexicalRegistry)), required("mirrors", nonemptyArray(array(lexical(LexicalRegistry)))), field("sourcePolicy", enumeration("NeverContactSource", "AllowContactingSource"))))), field("credentials", credentials))
 }

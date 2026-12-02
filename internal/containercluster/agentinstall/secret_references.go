@@ -39,6 +39,9 @@ func (MediaCapability) SecretClasses(block reconciliation.Block) (secrets.Classe
 	if request.RegistryMirror != nil {
 		classes.Add(secrets.EffectMaterial, request.RegistryMirror.CredentialsRef)
 	}
+	for _, credential := range request.RegistryCredentials {
+		classes.Add(secrets.EffectMaterial, credential.CredentialsRef)
+	}
 	return classes, nil
 }
 

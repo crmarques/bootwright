@@ -495,7 +495,8 @@ components each matching `[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*`, then either
 grammar of the
 [OCI distribution specification](https://github.com/opencontainers/distribution-spec/blob/v1.1.0/spec.md#pulling-manifests),
 outside of which a container runtime refuses to pull. Registry and
-registry-base values follow the same host and path rule.
+registry-base values follow the same host and path rule, and a `registry-host`
+value is that `host[:port]` with no path.
 
 ## Defaults, normalization, and effective state
 

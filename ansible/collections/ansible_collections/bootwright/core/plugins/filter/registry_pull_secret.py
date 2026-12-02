@@ -1,4 +1,4 @@
-"""Merge one explicitly selected mirror credential without replacing existing auth."""
+"""Merge explicitly selected registry credentials without replacing existing auth."""
 
 from __future__ import annotations
 
@@ -66,29 +66,42 @@ _value:
 """
 
 
-def registry_pull_secret(original, mirror, credential="", password=""):
-    """Keep every existing field and admit only an identical existing credential."""
-    if not mirror or not mirror.get("credentialsRef"):
+def credential_entry(binding, credential, password):
+    """The one auths entry a frozen binding and its bound material describe."""
+    host = binding["host"]
+    if binding["credentialsType"] == "usernamePassword":
+        return host, {"auth": base64.b64encode((credential + ":" + password).encode("utf-8")).decode("ascii")}
+    if binding["credentialsType"] == "dockerConfigJson":
+        entry = json.loads(credential)["auths"][host]
+        if not isinstance(entry, dict) or not entry:
+            raise ValueError()
+        return host, entry
+    raise ValueError()
+
+
+def merge_registry_credentials(original, bindings):
+    """Keep every existing field and admit only an identical existing credential, in binding order."""
+    if not bindings:
         return original
     try:
         config = json.loads(original)
         if not isinstance(config, dict) or not isinstance(config.get("auths"), dict):
             raise ValueError()
-        host = mirror["host"]
-        if mirror["credentialsType"] == "usernamePassword":
-            entry = {"auth": base64.b64encode((credential + ":" + password).encode("utf-8")).decode("ascii")}
-        elif mirror["credentialsType"] == "dockerConfigJson":
-            entry = json.loads(credential)["auths"][host]
-            if not isinstance(entry, dict) or not entry:
-                raise ValueError()
-        else:
-            raise ValueError()
-        if host in config["auths"] and config["auths"][host] != entry:
-            raise AnsibleFilterError("registry pull secret conflicts with the selected mirror credential")
-        config["auths"][host] = entry
+        for binding, credential, password in bindings:
+            host, entry = credential_entry(binding, credential, password)
+            if host in config["auths"] and config["auths"][host] != entry:
+                raise AnsibleFilterError("registry pull secret conflicts with a selected registry credential")
+            config["auths"][host] = entry
         return canonical(config).decode("ascii")
     except (KeyError, TypeError, ValueError):
-        raise AnsibleFilterError("registry pull secret or selected mirror credential is invalid") from None
+        raise AnsibleFilterError("registry pull secret or a selected registry credential is invalid") from None
+
+
+def registry_pull_secret(original, mirror, credential="", password=""):
+    """Merge the selected mirror credential, or return the secret as it is when the mirror has none."""
+    if not mirror or not mirror.get("credentialsRef"):
+        return original
+    return merge_registry_credentials(original, [(mirror, credential, password)])
 
 
 class FilterModule:

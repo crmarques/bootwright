@@ -137,8 +137,8 @@ shared grammar otherwise admits one.
 
 ### Registry policy
 
-`spec.install.registries` contains optional `mirror` then
-`imageDigestSources`. `mirror` selects a declared Registry; connection details,
+`spec.install.registries` contains optional `mirror`, `imageDigestSources`
+then `credentials`. `mirror` selects a declared Registry; connection details,
 credentials and trust belong to that object.
 
 | Field | Type | Required | Rule |
@@ -148,8 +148,17 @@ credentials and trust belong to that object.
 | `imageDigestSources[].source` | string | yes | Source image registry. |
 | `imageDigestSources[].mirrors` | array of strings | yes | Non-empty ordered mirror registries. |
 | `imageDigestSources[].sourcePolicy` | string | no | `NeverContactSource` or `AllowContactingSource`. |
+| `credentials[].registry` | string | yes | A registry host with an optional port, no scheme and no path, as `cp.icr.io`; the `registry-host` rule of [image references](../api.md#graph-validation). |
+| `credentials[].credentialsRef` | string | yes | A global Secret of type `usernamePassword` or `dockerConfigJson`; effect material, lent to the media build alone. |
 
-Source entries are unique by `source`. Registry locations contain no inline
+Source entries are unique by `source`, credential entries by `registry`.
+A credential for the selected mirror's own host, compared without regard to
+case, refuses `api.duplicate` when the mirror's Registry names a
+`credentialsRef`, which already joins the pull secret; a mirror without one
+takes the declared login. Each credential joins
+the install pull secret at installation
+([registry mirrors](../openshift-clusters.md#installation-features)), and a
+login added after installation needs a reinstall. Registry locations contain no inline
 credentials. Defaults can share complete cluster mirror policy; another cluster's
 choice never changes this cluster's route. A mirror selection and its image
 source mapping describe different facts and do not implicitly create each

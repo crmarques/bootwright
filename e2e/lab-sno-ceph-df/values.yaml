@@ -110,7 +110,7 @@ fdf:
     # redhat-operators installs Red Hat OpenShift Data Foundation from the
     # cluster's Red Hat catalog. ibm installs IBM Fusion Data Foundation through
     # the owned catalog source isf-data-foundation-catalog below, and then the
-    # OpenShift pull secret must also carry cp.icr.io.
+    # cluster declares a cp.icr.io login from the Secret ibm-registry.
     source: redhat-operators
 
   # Used only with source ibm: the IBM catalog image the operator chooses, by

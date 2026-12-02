@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ansible.errors import AnsibleFilterError
 from ansible_collections.bootwright.core.plugins.filter.installer_proxy_credentials import installer_proxy_credentials
-from ansible_collections.bootwright.core.plugins.filter.registry_pull_secret import registry_pull_secret
+from ansible_collections.bootwright.core.plugins.filter.registry_pull_secret import merge_registry_credentials
 from ansible_collections.bootwright.core.plugins.filter.to_installer_yaml import to_installer_yaml
 
 DOCUMENTATION = r"""
@@ -61,14 +61,28 @@ def bound(material, key):
         raise AnsibleFilterError("installer_config: a bound material file could not be read") from None
 
 
+def registry_bindings(request, material):
+    """The mirror credential, then each declared registry credential, with the material bound to each."""
+    bindings = []
+    mirror = request.get("registryMirror") or {}
+    if mirror.get("credentialsRef"):
+        mirror_credential = bound(material, "mirrorUsername") if "mirrorUsername" in material else bound(material, "mirrorAuth")
+        bindings.append((mirror, mirror_credential, bound(material, "mirrorPassword")))
+    for index, credential in enumerate(request.get("registryCredentials") or []):
+        prefix = "registryCredential%d" % index
+        first = prefix + ("Username" if credential.get("credentialsType") == "usernamePassword" else "Auth")
+        if first not in material:
+            raise AnsibleFilterError("installer_config: a selected registry credential is not bound")
+        bindings.append((credential, bound(material, first), bound(material, prefix + "Password")))
+    return bindings
+
+
 def installer_config(request, material):
     """The frozen install configuration with every bound value substituted."""
     if not isinstance(request, dict) or not isinstance(material, dict) or "pullSecret" not in material:
         raise AnsibleFilterError("installer_config: the media request or its material is malformed")
-    mirror_credential = bound(material, "mirrorUsername") if "mirrorUsername" in material else bound(material, "mirrorAuth")
     config = dict(request["installConfig"])
-    config["pullSecret"] = registry_pull_secret(bound(material, "pullSecret").strip(), request.get("registryMirror") or {},
-                                                mirror_credential, bound(material, "mirrorPassword"))
+    config["pullSecret"] = merge_registry_credentials(bound(material, "pullSecret").strip(), registry_bindings(request, material))
     config["sshKey"] = material["sshKey"]
     bundles = ["trustBundle%d" % index for index in range(len(request.get("trustBundleRefs") or []))]
     if not set(bundles) <= set(material):

@@ -129,7 +129,9 @@ func unsupportedReason(catalog api.Catalog, cluster api.Object) (reason, remedia
 	if _, _, err := installationProxy(catalog, cluster); err != nil {
 		return featureRefusal(err)
 	}
-	if _, err := registryMirror(catalog, cluster); err != nil {
+	if mirror, err := registryMirror(catalog, cluster); err != nil {
+		return featureRefusal(err)
+	} else if _, err := registryCredentials(catalog, cluster, mirror); err != nil {
 		return featureRefusal(err)
 	}
 	for _, path := range unsupportedSelections {
@@ -334,6 +336,10 @@ func projectMediaFeatures(catalog api.Catalog, cluster api.Object, controllerMac
 	if err != nil {
 		return err
 	}
+	credentials, err := registryCredentials(catalog, cluster, mirror)
+	if err != nil {
+		return err
+	}
 
 	proxy, managedProxy, err := installationProxy(catalog, cluster)
 	if err != nil {
@@ -362,7 +368,7 @@ func projectMediaFeatures(catalog api.Catalog, cluster api.Object, controllerMac
 			"NO_PROXY": bypass, "no_proxy": bypass,
 		}
 	}
-	request.RegistryMirror, request.InstallProxy = mirror, proxy
+	request.RegistryMirror, request.RegistryCredentials, request.InstallProxy = mirror, credentials, proxy
 	if _, managed := MirroredRelease(catalog, cluster); managed {
 		needs.MirroredRelease = cluster.Name()
 	}

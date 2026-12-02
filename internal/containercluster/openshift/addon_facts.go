@@ -11,6 +11,14 @@ import (
 	"github.com/crmarques/bootwright/internal/network"
 )
 
+func registryLogins(spec api.Value) []string {
+	var logins []string
+	for _, credential := range spec.Get("install", "registries", "credentials").Items() {
+		logins = append(logins, credential.Get("registry").Text())
+	}
+	return logins
+}
+
 func AddonFacts(catalog api.Catalog, name string) addons.ClusterFacts {
 	facts := addons.ClusterFacts{Name: name}
 	cluster, found := catalog.Find(api.OpenShiftCluster, name)
@@ -18,7 +26,7 @@ func AddonFacts(catalog api.Catalog, name string) addons.ClusterFacts {
 		return facts
 	}
 	spec := cluster.Spec()
-	facts.Trust = addons.TrustFacts{Policy: spec.Get("install", "additionalTrustBundlePolicy").Text(), Bundles: spec.Get("install", "additionalTrustBundleRefs").Len()}
+	facts.Trust, facts.RegistryLogins = addons.TrustFacts{Policy: spec.Get("install", "additionalTrustBundlePolicy").Text(), Bundles: spec.Get("install", "additionalTrustBundleRefs").Len()}, registryLogins(spec)
 	facts.Release = spec.Get("distribution", "release", "version").Text()
 	networks, _ := machineNetworks(cluster, catalog)
 	facts.MachineNetworks = uniquePrefixes(networks)

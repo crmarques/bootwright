@@ -59,6 +59,10 @@ request-schema:
   placement.privilege string omitempty
   placement.user string omitempty
   pullSecretRef string
+  registryCredentials []struct agentinstall.RegistryCredential omitempty
+  registryCredentials[].credentialsRef string
+  registryCredentials[].credentialsType string
+  registryCredentials[].host string
   registryMirror *struct agentinstall.RegistryMirror omitempty
   registryMirror.credentialsRef string omitempty
   registryMirror.credentialsType string omitempty
