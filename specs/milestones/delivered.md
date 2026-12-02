@@ -19217,3 +19217,15 @@ their help derives the number from it. Capacity probes and `machine trust`
 host-key reads run sixteen at once; the per-host probe limit and the group
 throttle are unchanged. The delivering commit records the verification gates.
 No live run was performed.
+
+## X852 — Wait out a loaded gate for held sibling runs
+
+**Item:** B1985 (defect). **Owner:** Verification.
+**Date:** 2026-12-02. **Authority:** gate blocker for X851.
+
+`TestTheComposedInvocationScopeAdmitsSiblingRunsOfItsRunner` waits up to two
+minutes, not ten seconds, for each held sibling run's adapter to report. Alone
+the wait takes about 0.15 s; under the full gate's parallel load it passed ten
+seconds and failed `make check` on 2026-12-02 with "a sibling run's adapter
+never reported". What the test proves is unchanged. The delivering commit
+records the gate results.

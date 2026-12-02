@@ -78,7 +78,7 @@ func runHeldBy(t *testing.T, parent context.Context, runner ansiblerunner.Runner
 	case err := <-ended:
 		ended <- err
 		t.Fatalf("a sibling run ended before its adapter ran: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(2 * time.Minute):
 		t.Fatal("a sibling run's adapter never reported")
 	}
 	return stop
