@@ -657,6 +657,19 @@ func TestADiffOverATrimmedContextReadsWhatItKeeps(t *testing.T) {
 	}
 }
 
+// An observing diff over a trimmed context reads every step the context still
+// holds, never a live reading of nothing.
+func TestAnObservingDiffOverATrimmedContextReadsTheKeptSteps(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	completeApply(t, h)
+	stagedDestroy(t, h, reconciliation.StageClusters)
+	diff, err := h.service.Diff(context.Background(), DiffRequest{ContextName: testContextName, Observe: true})
+	if err != nil || !diff.Observed || diff.Blocks.Observed+diff.Blocks.Unknown != 2 {
+		t.Fatalf("the observing diff over the trimmed context read %+v (%v)", diff.Blocks, err)
+	}
+}
+
 // A whole destroy over a trimmed context reopens the binding the staged
 // destroy rebound, so it presents the rotated credential the kept steps now
 // need, and releases that binding beside the lineage's once it completes.

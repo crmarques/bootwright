@@ -2853,7 +2853,7 @@ of this build's runtime.
 **Observed set.** It observes what a removal of the owning apply would take
 back: a completed apply's whole frozen plan, so a lost block record drops no
 block, and an incomplete apply's blocks its records show started. Under an
-apply that is the whole set; under a removal only those the current removal
+apply or a trimmed context that is the whole set; under a removal, those it
 names and has not recorded done. A block this executable plans differently from the build that
 froze it is not observed: it reads unknown with
 `this executable plans block <id> differently from the build that froze it, so its observation is not read`

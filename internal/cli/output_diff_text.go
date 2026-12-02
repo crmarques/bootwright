@@ -101,6 +101,8 @@ func diffAgainst(result *lifecycle.DiffResult) string {
 	switch {
 	case operation.ID == "":
 		return "nothing; this context holds no operation, so nothing is realized"
+	case result.Observed && result.Blocks == (lifecycle.DiffBlocks{}):
+		return "what apply " + operation.Apply + " (" + operation.State + ") realized: nothing to observe, so no host was contacted"
 	case result.Observed:
 		return "what apply " + operation.Apply + " (" + operation.State + ") realized, read live: " + strconv.Itoa(result.Blocks.Observed) +
 			" blocks observed, " + strconv.Itoa(result.Blocks.Unknown) + " unknown, " + strconv.Itoa(result.Blocks.Unprojected) + " not projected"

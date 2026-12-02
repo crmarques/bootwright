@@ -93,7 +93,7 @@ func (r diffRead) observedBlocks() []reconciliation.Block {
 		return nil
 	}
 	owned := slices.Clone(coveredBy(r.owning, r.owningPlan, r.owningStates).Blocks)
-	if r.operation.Verb == reconciliation.Apply {
+	if r.operation.Verb == reconciliation.Apply || trimmed(r.operation) {
 		return owned
 	}
 	return slices.DeleteFunc(owned, func(block reconciliation.Block) bool {

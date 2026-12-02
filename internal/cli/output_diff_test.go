@@ -147,6 +147,15 @@ func TestDiffNamesWhatAnObservedComparisonReadAndDidNotCompare(t *testing.T) {
 	}
 }
 
+func TestAnObservingDiffThatReadNothingSaysSo(t *testing.T) {
+	result := diffRecorded()
+	result.Observed = true
+	text := writeDiffText(t, result)
+	if want := "Against:  what apply op-3f9a0c12 (done) realized: nothing to observe, so no host was contacted\n"; !strings.Contains(text, want) || strings.Contains(text, "read live") {
+		t.Fatalf("output lacks %q:\n%s", want, text)
+	}
+}
+
 func TestDiffReportsPartialRealizationWithoutComparedFieldDifferences(t *testing.T) {
 	for _, state := range []string{"partial", "present"} {
 		t.Run(state, func(t *testing.T) {
