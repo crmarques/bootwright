@@ -1012,6 +1012,13 @@ MANAGER_RUNNING = frozenset(("active", "activating", "deactivating", "reloading"
 MANAGER_STOP_TIMEOUT = 180
 # How long a stopped manager's unit and container may take to leave systemd's and podman's listings.
 MANAGER_SETTLE_TIMEOUT, MANAGER_SETTLE_INTERVAL = 60, 2
+# cephadm's units run with KillMode=none, so a unit whose own stop failed leaves its container running; podman stops it by name.
+MANAGER_CONTAINER_GRACE = 30
+
+
+def manager_container(fsid):
+    """cephadm's container name for one of the FSID's managers: ceph-<fsid>-mgr-<daemon id, dots as dashes>."""
+    return re.compile("ceph-" + re.escape(fsid) + r"-mgr-[A-Za-z0-9][A-Za-z0-9_.-]{0,250}\Z")
 
 
 class ManagerStop:
@@ -1028,6 +1035,7 @@ class ManagerStop:
         self.fsid = worker.request["fsid"]
         self.prefix = "ceph-" + self.fsid + "@mgr."
         self.unit = re.compile(re.escape(self.prefix) + r"[A-Za-z0-9][A-Za-z0-9_.-]{0,250}\.service\Z")
+        self.container = manager_container(self.fsid)
 
     def running(self):
         listing_output = self.worker.command(["/usr/bin/systemctl", "list-units", "--all", "--no-legend", "--plain", "--no-pager",
@@ -1073,6 +1081,26 @@ class ManagerStop:
     def stopped(self):
         return not self.remaining()
 
+    def orphans(self):
+        """The manager containers still running once no manager unit runs or stays enabled: a unit stopped while its container stayed up."""
+        if self.running() or self.enabled():
+            return []
+        names = []
+        for container in self.containers():
+            found = container.get("Names") if isinstance(container, dict) else None
+            require(isinstance(found, list) and len(found) == 1 and isinstance(found[0], str) and self.container.fullmatch(found[0]) is not None,
+                    "native-output")
+            names.append(found[0])
+        return sorted(names)
+
+    def settle(self):
+        deadline = time.monotonic() + MANAGER_SETTLE_TIMEOUT
+        left = self.remaining()
+        while left and time.monotonic() < deadline:
+            time.sleep(MANAGER_SETTLE_INTERVAL)
+            left = self.remaining()
+        return left
+
     def observe(self):
         return {"stopped": self.stopped()}
 
@@ -1082,12 +1110,14 @@ class ManagerStop:
         for unit in units:
             require(self.unit.fullmatch(unit) is not None, "native-output")
             self.worker.command(["/usr/bin/systemctl", "disable", "--now", unit], timeout=MANAGER_STOP_TIMEOUT, json_result=False)
-        deadline = time.monotonic() + MANAGER_SETTLE_TIMEOUT
-        left = self.remaining()
-        while left and time.monotonic() < deadline:
-            time.sleep(MANAGER_SETTLE_INTERVAL)
-            left = self.remaining()
+        left = self.settle()
+        orphans = self.orphans() if left else []
+        for name in orphans:
+            self.worker.command(["/usr/bin/podman", "stop", "--ignore", "--time", str(MANAGER_CONTAINER_GRACE), name],
+                                timeout=MANAGER_STOP_TIMEOUT, json_result=False)
+        if orphans:
+            left = self.settle()
         if left:
             raise NativeFailure("managers-running", "manager stop on Machine/" + self.worker.host["machine"],
                                 ("still present after the stop: " + "; ".join(left)).encode("ascii", "replace"))
-        return {"changed": bool(units)}
+        return {"changed": bool(units) or bool(orphans)}

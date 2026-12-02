@@ -85,6 +85,7 @@ class Host:
         self.restarts = False
         self.listed = None
         self.lingers = 0
+        self.names = ["ceph-" + FSID + "-mgr-node-1-abcdef"]
 
     def command(self, argv, timeout=60, json_result=True):
         self.commands.append(list(argv))
@@ -98,7 +99,13 @@ class Host:
             if self.lingers:
                 self.lingers -= 1
                 return [{"Names": ["ceph-" + FSID + "-mgr-node-1-abcdef"], "State": "stopping"}]
-            return [{"Names": ["ceph-" + FSID + "-mgr-node-1-abcdef"], "State": "running"}] if self.container else []
+            return [{"Names": self.names, "State": "running"}] if self.container else []
+        if argv[:2] == ["/usr/bin/podman", "stop"]:
+            assert argv[2:6] == ["--ignore", "--time", str(stretch.MANAGER_CONTAINER_GRACE), self.names[0]] and len(argv) == 6
+            assert timeout == stretch.MANAGER_STOP_TIMEOUT and not json_result
+            if not self.restarts:
+                self.container = False
+            return b""
         assert argv[:3] == ["/usr/bin/systemctl", "disable", "--now"] and timeout == stretch.MANAGER_STOP_TIMEOUT and not json_result
         if not self.restarts:
             self.state, self.enabled, self.container = "inactive", False, False
@@ -160,9 +167,40 @@ def test_a_manager_that_still_runs_after_the_stop_refuses(wants):
     with pytest.raises(ceph_native.Refusal, match="^managers-running$"):
         stretch.ManagerStop(host).stop()
     container_only = manager_host(wants, state="", enabled=False, container=True)
-    with pytest.raises(ceph_native.Refusal, match="^managers-running$"):
+    container_only.restarts = True
+    with pytest.raises(ceph_native.NativeFailure, match="^managers-running$") as refused:
         stretch.ManagerStop(container_only).stop()
-    assert not disables(container_only)
+    assert not disables(container_only) and podman_stops(container_only) == [container_only.names[0]]
+    assert "container ceph-" + FSID + "-mgr-node-1-abcdef (running)" in refused.value.native_error["cause"]
+
+
+def podman_stops(host):
+    return [argv[-1] for argv in host.commands if argv[:2] == ["/usr/bin/podman", "stop"]]
+
+
+@pytest.mark.parametrize("state", ["", "inactive", "failed"])
+def test_a_manager_container_left_running_by_a_stopped_unit_is_stopped_by_its_name(wants, state):
+    host = manager_host(wants, state=state, enabled=False, container=True)
+    assert stretch.ManagerStop(host).stop() == {"changed": True}
+    assert not disables(host) and podman_stops(host) == [host.names[0]]
+    assert stretch.ManagerStop(host).observe() == {"stopped": True}
+
+
+def test_a_container_still_listed_while_its_unit_runs_is_left_to_systemd(wants):
+    host = manager_host(wants)
+    host.restarts = True
+    with pytest.raises(ceph_native.NativeFailure, match="^managers-running$"):
+        stretch.ManagerStop(host).stop()
+    assert not podman_stops(host)
+
+
+@pytest.mark.parametrize("names", [["ceph-" + FSID + "-mon-node-1"], ["ceph-other-mgr-node-1-abcdef"], ["a", "b"], []])
+def test_a_container_podman_names_outside_this_fsids_managers_is_never_stopped(wants, names):
+    host = manager_host(wants, state="", enabled=False, container=True)
+    host.names = names
+    with pytest.raises(ceph_native.Refusal, match="^native-output$"):
+        stretch.ManagerStop(host).stop()
+    assert not podman_stops(host)
 
 
 def test_a_stopped_managers_container_that_leaves_podmans_listing_within_the_settle_wait_completes_the_stop(wants, clock):

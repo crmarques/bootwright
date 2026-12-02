@@ -26,7 +26,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import
     OSD_CLEAR_SECONDS, NativeFailure, Refusal, lvm_devices_lists, require,
 )
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native_stretch import (
-    DATA_ROOT, UNIT_ROOT, ManagerStop, PhysicalHostRemoval, listing, walked,
+    DATA_ROOT, UNIT_ROOT, ManagerStop, PhysicalHostRemoval, listing, manager_container, walked,
 )
 
 MAX_VOLUMES = 1024
@@ -76,6 +76,7 @@ class KeptManagerStop(ManagerStop):
         self.fsid = worker.request["fsid"]
         self.prefix = "ceph-" + self.fsid + "@mgr."
         self.unit = re.compile(re.escape(self.prefix) + r"[A-Za-z0-9][A-Za-z0-9_.-]{0,250}\.service\Z")
+        self.container = manager_container(self.fsid)
 
 
 def removal_record(request, host):
