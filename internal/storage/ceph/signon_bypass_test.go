@@ -92,7 +92,7 @@ func TestASignOnOnAnOperatorOwnedFirewallRefusesAndBothExitsAreAdmitted(t *testi
 		_, err := bypassPlan(refused, reconciliation.Apply)
 		reported := diagnostics.Of(err)
 		if len(reported) != 1 || reported[0].Code != "ceph.sign-on-firewall-unmanaged" || !strings.Contains(reported[0].Message, "reaches Machine/node-2 use") ||
-			reported[0].Remediation != "let Bootwright manage the firewall of Machine/node-2 (spec.firewall.management: managed), or remove CephSignOn ceph-sso" {
+			reported[0].Remediation != "set customizations.security.firewall.enabled: true in the install profile of each installed Machine of Machine/node-2, set spec.firewall.management: managed on each provided one, or remove CephSignOn ceph-sso" {
 			t.Fatalf("firewall %q: the sign-on was not refused naming its exits: %+v", management, reported)
 		}
 		if _, err := bypassPlan(refused, reconciliation.Destroy); err != nil {
@@ -105,5 +105,26 @@ func TestASignOnOnAnOperatorOwnedFirewallRefusesAndBothExitsAreAdmitted(t *testi
 	plan, err := bypassPlan(bypassCatalog("external"), reconciliation.Apply)
 	if err != nil || len(plan.Definitions) != 0 || len(plan.Warnings) != 0 {
 		t.Fatalf("a cluster without its sign-on was not admitted: %v %+v", diagnostics.Of(err), plan)
+	}
+}
+
+func TestASignOnOnAnInstalledMachineWhoseProfileEnablesTheFirewallIsAdmitted(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		objects := bypassCatalog("managed", signOnObject()).Objects()
+		for i, object := range objects {
+			if object.Kind() == api.Machine && object.Name() == "node-2" {
+				objects[i] = object.WithSpec(object.Spec().Without("firewall").WithPath(api.StringValue("rhel-firewalled"), "os", "install", "profileRef"))
+			}
+		}
+		profile := api.NewObject(api.MachineInstallProfile, "rhel-firewalled", api.Value{},
+			requestMap("customizations", requestMap("security", requestMap("firewall", requestMap("enabled", enabled)))))
+		_, err := bypassPlan(api.NewCatalog(append(objects, profile)), reconciliation.Apply)
+		reported := diagnostics.Of(err)
+		if enabled && err != nil {
+			t.Fatalf("a sign-on on an installed Machine whose profile enables the firewall was refused: %+v", reported)
+		}
+		if !enabled && (len(reported) != 1 || reported[0].Code != "ceph.sign-on-firewall-unmanaged") {
+			t.Fatalf("a sign-on on an installed Machine whose profile leaves the firewall off was not refused: %+v", reported)
+		}
 	}
 }

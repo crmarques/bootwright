@@ -724,10 +724,8 @@ Ceph manager host's dashboard port 8443 acts as the dashboard admin with a
 forged token, and the prometheus manager module (9283), Prometheus,
 Alertmanager and Grafana serve it with their local logins off; a managed
 firewall's grants choose interfaces, not clients, so Bootwright restricts none
-of these ports, and until it does a plan refuses such a sign-on where the
-operator owns a serving Machine's firewall and otherwise names each open port
-([gateway sign-on headers](ceph.md#gateway-sign-on-headers)); tracked as
-[B1829](milestones/m2.md#b1829).
+of these ports ([gateway sign-on headers](ceph.md#gateway-sign-on-headers));
+tracked as [B1829](milestones/m2.md#b1829).
 
 | Listener | Clients | Transport and authentication | Privilege | Client restriction |
 | --- | --- | --- | --- | --- |

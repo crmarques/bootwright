@@ -68,7 +68,8 @@ func signOnExposure(catalog api.Catalog, cluster api.Object, object, contextName
 	if len(unmanaged) != 0 {
 		return nil, cephSignOnFirewallUnmanaged.Fail("CephSignOn "+object+" of CephCluster "+cluster.Name()+" would let any client that reaches "+strings.Join(unmanaged, ", ")+
 			" use the dashboard as its admin or the monitoring services without signing in (an upstream defect), and the operator manages the firewall of each, so Bootwright cannot later restrict who reaches them",
-			"let Bootwright manage the firewall of "+strings.Join(unmanaged, ", ")+" (spec.firewall.management: managed), or remove CephSignOn "+object)
+			"set customizations.security.firewall.enabled: true in the install profile of each installed Machine of "+strings.Join(unmanaged, ", ")+
+				", set spec.firewall.management: managed on each provided one, or remove CephSignOn "+object)
 	}
 	warnings := make([]diagnostics.Diagnostic, 0, len(machines))
 	for _, name := range machines {

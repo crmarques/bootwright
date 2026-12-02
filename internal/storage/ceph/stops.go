@@ -141,7 +141,7 @@ var (
 	cephSignOnFirewallUnmanaged = diagnostics.Stop{Code: "ceph.sign-on-firewall-unmanaged", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a CephSignOn would leave the dashboard sign-on bypass open on a Ceph Machine whose firewall the operator manages, so the plan refused it before registration",
-		Remedy:  "let Bootwright manage the firewall of each named Machine, or remove the CephSignOn"}
+		Remedy:  "set customizations.security.firewall.enabled: true in the install profile of each named installed Machine, set spec.firewall.management: managed on each named provided Machine, or remove the CephSignOn"}
 	cephSignOnBypassOpen = diagnostics.Stop{Code: "ceph.sign-on-bypass-open", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "a warning: while sign-on is on, a Ceph Machine serves the dashboard and the monitoring services to every client in its firewall zone without sign-on, and Bootwright restricts none of their ports yet",

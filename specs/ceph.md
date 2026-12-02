@@ -2722,9 +2722,11 @@ proved.
 While the bypass below stands, an apply plan of a CephSignOn refuses
 `ceph.sign-on-firewall-unmanaged` before registration while a Machine serving
 one of the listeners below has a firewall Bootwright does not manage, naming
-the Machines and the exits: let Bootwright manage their firewall, or remove
-the CephSignOn
-(`TestASignOnOnAnOperatorOwnedFirewallRefusesAndBothExitsAreAdmitted`).
+the Machines and the exits: enable the firewall in an installed Machine's
+install profile (`customizations.security.firewall.enabled: true`,
+`TestASignOnOnAnInstalledMachineWhoseProfileEnablesTheFirewallIsAdmitted`),
+set `spec.firewall.management: managed` on a provided one, or remove the
+CephSignOn (`TestASignOnOnAnOperatorOwnedFirewallRefusesAndBothExitsAreAdmitted`).
 Otherwise it shows, for each Machine serving the dashboard (8443), the prometheus manager module (9283),
 Prometheus, Alertmanager or Grafana, a `ceph.sign-on-bypass-open` warning that
 names each such port, open to every client in its firewall zone, and
