@@ -207,7 +207,20 @@ func (Capability) ApplyStartCheck(block reconciliation.Block) string {
 	return "prove first access to Machine/" + block.Object + ", changing nothing"
 }
 
-func (c Capability) CheckApplyStart(ctx context.Context, p lifecycle.Probe) error {
+func (c Capability) StartAccount(ctx context.Context, block reconciliation.Block) string {
+	request, err := decode(block)
+	if err != nil || request.Bootstrap.User != "" {
+		return ""
+	}
+	if remote, ok := c.Remote.(Remote); ok && remote.Caller != nil {
+		if user, err := remote.Caller(ctx); err == nil && validUser(user) {
+			return "the invoking operator's account (" + user + ")"
+		}
+	}
+	return "the invoking operator's account"
+}
+
+func (c Capability) CheckStart(ctx context.Context, p lifecycle.Probe) error {
 	_, err := c.run(ctx, p.Execution(), "observe", false)
 	return err
 }

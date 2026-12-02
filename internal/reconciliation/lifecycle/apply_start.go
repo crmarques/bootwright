@@ -6,8 +6,12 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-type applyStartChecker interface {
-	CheckApplyStart(context.Context, Probe) error
+type startChecker interface {
+	CheckStart(context.Context, Probe) error
+}
+
+type startAccountNamer interface {
+	StartAccount(context.Context, reconciliation.Block) string
 }
 
 type applyStartPrompter interface {
@@ -44,7 +48,7 @@ func (s Service) promptApplyStart(ctx context.Context, name string, decided oper
 func (s Service) checkApplyStart(ctx context.Context, run invocation, states map[string]reconciliation.BlockState) error {
 	for _, block := range applyStartBlocks(run.plan, states, run.effects) {
 		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
-		checker, ok := capability.(applyStartChecker)
+		checker, ok := capability.(startChecker)
 		if !ok {
 			continue
 		}
@@ -57,20 +61,20 @@ func (s Service) checkApplyStart(ctx context.Context, run invocation, states map
 		if describer, described := capability.(applyStartDescriber); described {
 			description = describer.ApplyStartCheck(block)
 		}
-		if err := s.runApplyStartCheck(ctx, checker, probe, description); err != nil {
+		if err := s.runStartCheck(ctx, checker, probe, "apply-start-", description); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s Service) runApplyStartCheck(ctx context.Context, checker applyStartChecker, probe Probe, description string) error {
+func (s Service) runStartCheck(ctx context.Context, checker startChecker, probe Probe, row, description string) error {
 	if description == "" {
-		return checker.CheckApplyStart(ctx, probe)
+		return checker.CheckStart(ctx, probe)
 	}
-	event := ProgressEvent{Phase: CheckPhase, Block: "apply-start-" + probe.Block.ID, Description: description, Status: "running"}
+	event := ProgressEvent{Phase: CheckPhase, Block: row + probe.Block.ID, Description: description, Status: "running"}
 	s.report(ctx, event)
-	err := checker.CheckApplyStart(ctx, probe)
+	err := checker.CheckStart(ctx, probe)
 	event.Status = "ok"
 	if err != nil {
 		event.Status = "failed"

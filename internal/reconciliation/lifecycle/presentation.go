@@ -12,7 +12,7 @@ func (s Service) present(ctx context.Context, name string, decided operationPlan
 	if s.options.Presenter == nil {
 		return engineRequestDefect.Fail("lifecycle plan presentation is not configured", "")
 	}
-	result, err := s.presentation(decided)
+	result, err := s.presentation(ctx, decided)
 	if err != nil {
 		return err
 	}
@@ -27,7 +27,7 @@ func (s Service) present(ctx context.Context, name string, decided operationPlan
 
 // presentation is the plan a transition shows: what apply and destroy present
 // before they confirm, and what plan previews of the same transition.
-func (s Service) presentation(decided operationPlan) (PlanResult, error) {
+func (s Service) presentation(ctx context.Context, decided operationPlan) (PlanResult, error) {
 	result := planPreview(decided.plan, decided.states, decided.selection, s.Throttle())
 	result.Verb, result.Warnings = string(decided.verb), append(slices.Clone(decided.binding.warnings), s.removalWarnings(decided.removed())...)
 	result.KeepGoing = s.keepGoing && decided.verb == reconciliation.Destroy
@@ -60,6 +60,7 @@ func (s Service) presentation(decided operationPlan) (PlanResult, error) {
 	}
 	if decided.verb == reconciliation.Destroy {
 		result.StopsAfterOnline = stopsAfterOnline(decided.plan, decided.phases, decided.states)
+		s.nameStartAccounts(ctx, decided, result.Steps)
 	}
 	if result.Continuation && !result.Finalizes && decided.operation.ID != "" && s.otherBuild(decided.operation) && decided.executionProof.proved {
 		result.AnotherBuild = anotherBuildOf(decided.operation, result.Steps)

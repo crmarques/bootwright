@@ -330,12 +330,12 @@ func (s Service) preview(ctx context.Context, decision decider, view View, previ
 		result.Verb = string(verb)
 		result.Receipt = Receipt{Operation: "none", Verb: "plan", State: "preview", Next: string(verb)}
 	case decided.fresh:
-		if result, err = s.presentation(decided); err != nil {
+		if result, err = s.presentation(ctx, decided); err != nil {
 			return nil, operationPlan{}, basis{}, err
 		}
 		result.Receipt = Receipt{Operation: "none", Verb: "plan", State: "preview", Next: string(decided.verb)}
 	default:
-		if result, err = s.presentation(decided); err != nil {
+		if result, err = s.presentation(ctx, decided); err != nil {
 			return nil, operationPlan{}, basis{}, err
 		}
 		result.Receipt = Receipt{Operation: decided.operation.ID, Verb: "plan", State: "preview", Next: nextAction(decided.operation, decided.plan, decided.states)}

@@ -218,11 +218,11 @@ func (s Service) run(ctx context.Context, tx Transaction, decided operationPlan,
 	if err != nil {
 		return nil, err
 	}
-	stopGroups, deferred, err := s.removalStart(ctx, tx, store, located, decided, material)
+	stopGroups, deferred, access, err := s.removalStart(ctx, tx, store, located, decided, material)
 	if err != nil {
 		return nil, err
 	}
-	decided.deferredSourceProofs = slices.Sorted(maps.Keys(deferred))
+	decided.deferredSourceProofs, deferred = slices.Sorted(maps.Keys(deferred)), joinDeferred(deferred, access)
 	operation, plan, log, err := s.register(s.invocationContext(ctx), tx, store, decided, opened, record, located)
 	if err != nil {
 		return nil, err

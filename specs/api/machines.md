@@ -842,7 +842,16 @@ declared bootstrap authentication and its own current credential.
 Destroy removes the managed login after its dependents through the bootstrap
 administrator under the
 [ownership rules](#managed-login-ownership-and-removal). Unknown attempts
-inspect the owned effect before retrying. See
+inspect the owned effect before retrying. Before any removal effect, a destroy
+runs the same read-only first-access check on each enrollment it has not
+finished or abandoned. Its preview names an account a run takes from its
+operator as `the invoking operator's account (<login>)`. A failed check
+refuses the destroy with `destroy.access-unproved` before any removal starts,
+naming the account and two exits: run the destroy as an operator who
+administers the Machine, or abandon a Machine that is gone. Under
+[`--keep-going`](../state-reconciliation.md#keep-going-removal) only that
+enrollment's removal and the removals ordered after it wait with that cause;
+every other removal proceeds and nothing new is recorded. See
 [machine enroll](../cli.md#managed-machine-enrollment).
 A destroy that [abandons](../state-reconciliation.md#abandoned-removal) the
 Machine leaves the managed login, its home, its authorized key and its

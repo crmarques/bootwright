@@ -197,15 +197,15 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 	return nil
 }
 
-func (s Service) removalStart(ctx context.Context, tx Transaction, store OperationStore, located approved, decided operationPlan, material stepMaterial) ([]*removalMachineGroup, map[string]error, error) {
+func (s Service) removalStart(ctx context.Context, tx Transaction, store OperationStore, located approved, decided operationPlan, material stepMaterial) ([]*removalMachineGroup, map[string]error, map[string]error, error) {
 	if decided.verb != reconciliation.Destroy {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	if err := survivorRefusal(decided.plan.Blocks, decided.phases.survivors); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err := s.proveKeptPower(ctx, store, tx.Identity().Name, located, decided, material); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	skip := maps.Clone(decided.phases.machines)
 	maps.Copy(skip, decided.phases.preStopMachines)
@@ -221,15 +221,20 @@ func (s Service) removalStart(ctx context.Context, tx Transaction, store Operati
 		var err error
 		deferred, err = s.proveRemovable(ctx, tx, store, located, decided, material)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
+	}
+	access, err := s.checkDestroyStart(ctx, store, tx.Identity().Name, decided, material, deferred)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	if decided.basis.record.Verb == reconciliation.Destroy {
 		stopExclusions := maps.Clone(skip)
 		maps.Copy(stopExclusions, heldRemovalBlocks(decided.plan, deferred))
+		maps.Copy(stopExclusions, heldRemovalBlocks(decided.plan, access))
 		retirementStops, err := s.retirementStopGroups(decided, stopExclusions)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if group := s.deferMachineStops(decided.plan, stopExclusions); group != nil {
 			groups = append(groups, group)
@@ -242,14 +247,14 @@ func (s Service) removalStart(ctx context.Context, tx Transaction, store Operati
 		}
 	}
 	if !decided.fresh {
-		return groups, deferred, nil
+		return groups, deferred, access, nil
 	}
 	chain, err := sourceLineage(ctx, store, decided.source)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	err = s.proveQuiescent(ctx, store, tx.Identity().Name, decided.floor(), decided.stage, located, decided.plan, decided.phases, material, chain, skip)
-	return groups, deferred, err
+	return groups, deferred, access, err
 }
 
 func heldRemovalBlocks(plan reconciliation.Plan, deferred map[string]error) map[string]bool {

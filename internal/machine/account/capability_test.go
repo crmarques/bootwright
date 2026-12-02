@@ -147,6 +147,26 @@ func enrollmentFixture(t *testing.T, responses ...string) (Capability, lifecycle
 	return Capability{Remote: remote}, lifecycle.Execution{Context: "fixture", ApplyOperation: "op-" + strings.Repeat("a", 32), Block: block, Material: material}, f, &prompts
 }
 
+func TestTheStartAccountNamesOnlyAnAccountTakenAtRunTime(t *testing.T) {
+	capability, execution, _, _ := enrollmentFixture(t)
+	if got := capability.StartAccount(context.Background(), execution.Block); got != "the invoking operator's account (operator)" {
+		t.Fatalf("run-time account = %q", got)
+	}
+	r, err := decode(execution.Block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Bootstrap.User = "admin"
+	canonical, err := reconciliation.Freeze(r, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := reconciliation.Block{BlockDefinition: enrollmentBlock(r, canonical), RequestDigest: strings.Repeat("a", 64)}
+	if got := capability.StartAccount(context.Background(), declared); got != "" {
+		t.Fatalf("declared account named as %q", got)
+	}
+}
+
 func TestEnrollmentUsesSeparateCredentialsAndProvesAHandoff(t *testing.T) {
 	capability, execution, ssh, prompts := enrollmentFixture(t, "absent", "[]", "ready", "bootwright", "0")
 	ctx, release := BeginInvocation(context.Background())
@@ -159,7 +179,7 @@ func TestEnrollmentUsesSeparateCredentialsAndProvesAHandoff(t *testing.T) {
 	if check := capability.ApplyStartCheck(execution.Block); check != "prove first access to Machine/node, changing nothing" {
 		t.Fatalf("start check is described as %q", check)
 	}
-	if err := capability.CheckApplyStart(ctx, probe); err != nil {
+	if err := capability.CheckStart(ctx, probe); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(*prompts, []string{"SSH password for operator on Machine/node: ", "Sudo password for operator on Machine/node (Enter reuses the SSH password): "}) {
@@ -246,7 +266,7 @@ func TestEnrollmentExplainsRemoteSudoTTYRefusal(t *testing.T) {
 		}
 	}
 	probe := lifecycle.Probe{Context: execution.Context, ApplyOperation: execution.ApplyOperation, Block: execution.Block, Material: execution.Material}
-	denied := capability.CheckApplyStart(ctx, probe)
+	denied := capability.CheckStart(ctx, probe)
 	stops := diagnostics.Of(denied)
 	if !machine.IsEnrollmentSudoTTY(denied) || len(stops) != 1 || !strings.Contains(stops[0].Message, "could not prepare one") ||
 		!strings.Contains(stops[0].Remediation, "terminal allocation") || strings.Contains(stops[0].Message, "fixture-private") {
@@ -350,7 +370,7 @@ func TestBootstrapRefusalsNameTheirCause(t *testing.T) {
 				ctx, release := BeginInvocation(t.Context())
 				defer release()
 				probe := lifecycle.Probe{Context: execution.Context, ApplyOperation: execution.ApplyOperation, Block: execution.Block, Material: execution.Material}
-				stops := diagnostics.Of(capability.CheckApplyStart(ctx, probe))
+				stops := diagnostics.Of(capability.CheckStart(ctx, probe))
 				if len(stops) != 1 || stops[0].Code != "machine.enrollment" || !strings.Contains(stops[0].Message, want) ||
 					strings.ContainsAny(stops[0].Message+stops[0].Remediation, "{}") || strings.Contains(stops[0].Message, "sudoers file") {
 					t.Fatalf("unexpected diagnostic: %v", stops)
@@ -401,7 +421,7 @@ func TestARefusedEnrollmentNamesTheStepAndReasonTheProgramReports(t *testing.T) 
 				ctx, release := BeginInvocation(t.Context())
 				defer release()
 				probe := lifecycle.Probe{Context: execution.Context, ApplyOperation: execution.ApplyOperation, Block: execution.Block, Material: execution.Material}
-				stops := diagnostics.Of(capability.CheckApplyStart(ctx, probe))
+				stops := diagnostics.Of(capability.CheckStart(ctx, probe))
 				if len(stops) != 1 || stops[0].Code != "machine.enrollment" || !strings.Contains(stops[0].Message, c.message) ||
 					!strings.Contains(stops[0].Remediation, c.remedy) {
 					t.Fatalf("unexpected diagnostic: %v", stops)
@@ -563,7 +583,7 @@ func TestEnrollmentProvesTerminalSudoBeforeChangingTheAccount(t *testing.T) {
 			var err error
 			if effect == "apply" {
 				probe := lifecycle.Probe{Context: execution.Context, ApplyOperation: execution.ApplyOperation, Block: execution.Block, Material: execution.Material}
-				if err := capability.CheckApplyStart(ctx, probe); err != nil {
+				if err := capability.CheckStart(ctx, probe); err != nil {
 					t.Fatal(err)
 				}
 				result, err = capability.Apply(ctx, execution)
@@ -629,7 +649,7 @@ func TestEnrollmentUsesTheSamePromptsForTwoMachineChecksAndEffects(t *testing.T)
 
 	for _, execution := range []lifecycle.Execution{first, second} {
 		probe := lifecycle.Probe{Context: execution.Context, ApplyOperation: execution.ApplyOperation, Block: execution.Block, Material: execution.Material}
-		if err := capability.CheckApplyStart(ctx, probe); err != nil {
+		if err := capability.CheckStart(ctx, probe); err != nil {
 			t.Fatal(err)
 		}
 	}

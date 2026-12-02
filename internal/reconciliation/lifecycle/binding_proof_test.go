@@ -86,7 +86,7 @@ type applyCheckingCapability struct {
 	check func(context.Context, Probe) error
 }
 
-func (c *applyCheckingCapability) CheckApplyStart(ctx context.Context, p Probe) error {
+func (c *applyCheckingCapability) CheckStart(ctx context.Context, p Probe) error {
 	return c.check(ctx, p)
 }
 

@@ -3,8 +3,11 @@ package lifecycle
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -95,5 +98,135 @@ func TestAResumedDestroyAsksNoPasswordForAStepAlreadyDone(t *testing.T) {
 	}
 	if len(prompted) != 1 || prompted[0] == done[0] {
 		t.Fatalf("the resumed destroy prompted %v after %v was done", prompted, done)
+	}
+}
+
+type destroyCheckingCapability struct {
+	*abandoningTestCapability
+	checked []string
+	refuse  func(Probe) error
+}
+
+func (c *destroyCheckingCapability) CheckStart(_ context.Context, p Probe) error {
+	c.checked = append(c.checked, p.Block.ID)
+	return c.refuse(p)
+}
+
+func (*destroyCheckingCapability) StartAccount(_ context.Context, block reconciliation.Block) string {
+	if block.ID != "enrollment" {
+		return ""
+	}
+	return "the invoking operator's account (operator)"
+}
+
+func onNode(definition reconciliation.BlockDefinition) reconciliation.BlockDefinition {
+	definition.Object = "node"
+	return definition
+}
+
+// accessHarness applies a provider, the enrollment that depends on it and an
+// independent service on the same Machine, then checks start access on each.
+func accessHarness(t *testing.T) (*harness, *destroyCheckingCapability) {
+	t.Helper()
+	h := scheduled(t, 1, definition("provider"), onNode(dependent("enrollment", "provider")), onNode(definition("service")))
+	completeApply(t, h)
+	checking := &destroyCheckingCapability{
+		abandoningTestCapability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"enrollment": true}},
+		refuse: func(p Probe) error {
+			if p.Block.ID == "enrollment" {
+				return machine.EnrollmentRefused("Machine/node could not prove remote sudo", "use an administrator")
+			}
+			return nil
+		},
+	}
+	h.service.capabilities = testResolver{capability: checking}
+	return h, checking
+}
+
+func TestADestroyStartRefusalStartsNoRemoval(t *testing.T) {
+	t.Parallel()
+	h, checking := accessHarness(t)
+	source := currentOperation(t, h)
+	progress := &testProgress{}
+	h.service.options.Progress = progress
+	result, err := destroy(h)
+	reported := diagnostics.Of(err)
+	refused := slices.IndexFunc(reported, func(d diagnostics.Diagnostic) bool { return d.Code == "destroy.access-unproved" })
+	if result != nil || refused < 0 || len(h.capability.destroys) != 0 || progress.location != "" || currentOperation(t, h) != source {
+		t.Fatalf("refused destroy = %+v (%v), destroys %v, log %q", result, reported, h.capability.destroys, progress.location)
+	}
+	if !slices.Contains(checking.checked, "enrollment") {
+		t.Fatalf("checked %v", checking.checked)
+	}
+	if got, want := reported[refused].Message, "Machine/node could not prove first access as the invoking operator's account (operator), so this destroy started no removal"; got != want {
+		t.Fatalf("message = %q, want %q", got, want)
+	}
+	if got, want := reported[refused].Remediation, "run bootwright destroy --context lab as an operator who administers Machine/node; or, to leave what they left in place unmanaged, "+
+		"review bootwright destroy --dry-run --context lab --authorize abandon=node and run bootwright destroy --context lab --authorize abandon=node"; got != want {
+		t.Fatalf("remediation = %q\nwant         %q", got, want)
+	}
+	checking.checked = nil
+	gone, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("node")})
+	if err != nil || gone == nil || gone.Receipt.State != "done" || slices.Contains(checking.checked, "enrollment") {
+		t.Fatalf("the abandon exit = %+v (%v), checked %v", gone, diagnostics.Of(err), checking.checked)
+	}
+}
+
+func TestADestroyAsAnAdministratorPassesItsStartCheck(t *testing.T) {
+	t.Parallel()
+	h, checking := accessHarness(t)
+	if _, err := destroy(h); firstCode(err) == "" {
+		t.Fatal("the refused start check admitted the destroy")
+	}
+	checking.refuse = func(Probe) error { return nil }
+	result, err := destroy(h)
+	if err != nil || result == nil || result.Receipt.State != "done" || len(h.capability.destroys) != 3 {
+		t.Fatalf("administrator destroy = %+v (%v), destroys %v", result, diagnostics.Of(err), h.capability.destroys)
+	}
+}
+
+func TestKeepGoingDefersOnlyTheRefusedStartAndWhatRemovalOrdersAfterIt(t *testing.T) {
+	t.Parallel()
+	h, checking := accessHarness(t)
+	request := DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true}
+	partial, err := h.service.Destroy(t.Context(), request)
+	if partial == nil || !slices.ContainsFunc(diagnostics.Of(err), func(d diagnostics.Diagnostic) bool { return d.Code == "destroy.access-unproved" }) ||
+		!slices.Equal(h.capability.destroys, []string{"service"}) {
+		t.Fatalf("keep-going destroy = %+v (%v), destroys %v", partial, diagnostics.Of(err), h.capability.destroys)
+	}
+	states := map[string]string{}
+	for _, block := range partial.Blocks {
+		states[block.ID] = block.State
+	}
+	if states["service"] != "done" || states["enrollment"] != "pending" || states["provider"] != "pending" {
+		t.Fatalf("blocks = %+v", partial.Blocks)
+	}
+	record, _ := durableOperation(t, h)
+	if record.Verb != reconciliation.Destroy || len(record.DeferredSourceProofs) != 0 {
+		t.Fatalf("the destroy recorded %+v", record)
+	}
+	checking.refuse = func(Probe) error { return nil }
+	finished, err := h.service.Destroy(t.Context(), request)
+	if err != nil || finished == nil || finished.Receipt.State != "done" || finished.Receipt.Operation != partial.Receipt.Operation ||
+		!slices.Equal(h.capability.destroys, []string{"service", "enrollment", "provider"}) {
+		t.Fatalf("resumed destroy = %+v (%v), destroys %v", finished, diagnostics.Of(err), h.capability.destroys)
+	}
+}
+
+func TestTheDestroyPreviewNamesTheRunTimeAccount(t *testing.T) {
+	t.Parallel()
+	h, _ := accessHarness(t)
+	preview, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var named []string
+	for _, step := range preview.Steps {
+		if strings.Contains(step.Description, "connecting as") {
+			named = append(named, step.ID+": "+step.Description)
+		}
+	}
+	if len(named) != 1 || !strings.HasPrefix(named[0], "enrollment: ") || !strings.HasSuffix(named[0], ", connecting as the invoking operator's account (operator)") {
+		t.Fatalf("preview names %v", named)
 	}
 }
