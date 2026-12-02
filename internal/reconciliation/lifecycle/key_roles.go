@@ -9,10 +9,10 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
-func (s Service) distinctKeys(blocks []reconciliation.Block) ([]secrets.DistinctKeys, error) {
+func (s Service) distinctKeys(blocks []reconciliation.Block, bound []string) ([]secrets.DistinctKeys, error) {
 	roles := map[string][]api.KeyRole{}
 	add := func(name string, role api.KeyRole) {
-		if name != "" && !slices.Contains(roles[name], role) {
+		if name != "" && slices.Contains(bound, name) && !slices.Contains(roles[name], role) {
 			roles[name] = append(roles[name], role)
 		}
 	}
@@ -64,4 +64,40 @@ func differingRoles(first string, firstRoles []api.KeyRole, second string, secon
 		}
 	}
 	return secrets.DistinctKeys{}, false
+}
+
+func (s Service) boundReferences(blocks []reconciliation.Block) ([]string, error) {
+	var named []string
+	for _, block := range blocks {
+		capability, found := s.capabilities.Resolve(block.Kind, block.Implementation)
+		referencer, names := capability.(SecretReferencer)
+		if !found || !names {
+			continue
+		}
+		references, err := referencer.SecretReferences(block)
+		if err != nil {
+			return nil, err
+		}
+		named = joinBindings(named, references...)
+	}
+	return named, nil
+}
+
+func (s Service) bindDistinct(decided operationPlan) ([]secrets.DistinctKeys, []string, error) {
+	blocks, bound := slices.Clone(decided.plan.Blocks), slices.Clone(decided.binding.secrets)
+	var kept []string
+	if decided.restoring() {
+		steps := decided.keptSteps()
+		references, err := s.boundReferences(steps)
+		if err != nil {
+			return nil, nil, err
+		}
+		blocks, bound = append(blocks, steps...), joinBindings(bound, references...)
+		for _, step := range steps {
+			kept = joinBindings(kept, decided.presents.of(step.ID))
+		}
+		slices.Sort(kept)
+	}
+	distinct, err := s.distinctKeys(blocks, bound)
+	return distinct, kept, err
 }

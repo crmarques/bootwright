@@ -155,7 +155,7 @@ func (PhysicalRetirementCapability) SecretClasses(block reconciliation.Block) (s
 func (s ClusterScope) keyRoles() []secrets.KeyReference {
 	roles := []secrets.KeyReference{{Name: s.ClusterKeyRef, Role: api.ClusterSSHKeyRole}}
 	for _, host := range s.Hosts {
-		roles = append(roles, secrets.KeyReference{Name: host.SSHKeyRef, Role: api.MachineAccessKeyRole}, secrets.KeyReference{Name: host.HostKeyRef, Role: api.HostKeyRole})
+		roles = append(roles, secrets.KeyReference{Name: host.SSHKeyRef, Role: api.FleetKeyRole}, secrets.KeyReference{Name: host.HostKeyRef, Role: api.HostKeyRole})
 	}
 	return roles
 }

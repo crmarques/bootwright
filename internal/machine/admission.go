@@ -646,7 +646,7 @@ func validateHostKey(o api.Object, c api.Catalog) []api.Issue {
 			"this Machine's installation does not deliver an SSH host key", "remove spec.os.install.hostKeyRef or select an installation method that delivers the key")}
 	}
 	for _, other := range c.OfKind(api.Machine) {
-		if other.Identity() != o.Identity() && other.Spec().Get("os", "install", "hostKeyRef").Equal(reference) {
+		if api.KeyRolesDiffer(api.HostKeyRole, api.HostKeyRole) && other.Identity() != o.Identity() && other.Spec().Get("os", "install", "hostKeyRef").Equal(reference) {
 			return []api.Issue{invariant("$.spec.os.install.hostKeyRef",
 				"an SSH host key identifies one Machine and cannot be shared", "name a dedicated sshKeyPair Secret in spec.os.install.hostKeyRef, one no other Machine names")}
 		}

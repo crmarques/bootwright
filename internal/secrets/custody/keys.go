@@ -2,6 +2,7 @@ package custody
 
 import (
 	"crypto/sha256"
+	"slices"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -16,40 +17,65 @@ type heldKey struct {
 
 func refuseSharedKeys(keys Materializer, contextName string, distinct []secrets.DistinctKeys, held map[string]heldKey, changed func(string) bool) error {
 	digests := map[string][sha256.Size]byte{}
-	digestOf := func(name string) ([sha256.Size]byte, bool) {
-		if digest, found := digests[name]; found {
+	var refused []diagnostics.Diagnostic
+	refuse := func(err error) {
+		for _, found := range diagnostics.Of(err) {
+			if !slices.ContainsFunc(refused, func(prior diagnostics.Diagnostic) bool { return prior.Message == found.Message }) {
+				refused = append(refused, found)
+			}
+		}
+	}
+	digestOf := func(member, other secrets.KeyReference) ([sha256.Size]byte, bool) {
+		if digest, found := digests[member.Name]; found {
 			return digest, true
 		}
-		key, found := held[name]
-		if !found || key.kind != "sshKeyPair" {
+		key, found := held[member.Name]
+		if !found {
+			refuse(absentKey(contextName, member, other))
+			return [sha256.Size]byte{}, false
+		}
+		if key.kind != "sshKeyPair" {
 			return [sha256.Size]byte{}, false
 		}
 		digest, ok := keys.PublicKeyDigest(key.material)
-		if ok {
-			digests[name] = digest
+		if !ok {
+			refuse(unreadableKey(contextName, member, other, key.declaration))
+			return digest, false
 		}
-		return digest, ok
+		digests[member.Name] = digest
+		return digest, true
 	}
-	var refused []diagnostics.Diagnostic
 	for _, pair := range distinct {
 		if pair.First.Name == pair.Second.Name || changed != nil && !changed(pair.First.Name) && !changed(pair.Second.Name) {
 			continue
 		}
-		first, ok := digestOf(pair.First.Name)
-		if !ok {
-			continue
+		first, firstRead := digestOf(pair.First, pair.Second)
+		second, secondRead := digestOf(pair.Second, pair.First)
+		if firstRead && secondRead && first == second {
+			refuse(sharedKey(contextName, pair, held))
 		}
-		second, ok := digestOf(pair.Second.Name)
-		if !ok || first != second {
-			continue
-		}
-		refused = append(refused, diagnostics.Of(sharedKey(contextName, pair, held))...)
 	}
 	if len(refused) == 0 {
 		return nil
 	}
 	diagnostics.Sort(refused)
 	return &diagnostics.Failure{Diagnostics: refused}
+}
+
+func absentKey(contextName string, member, other secrets.KeyReference) error {
+	return secrets.Refusal("input",
+		"Secret "+member.Name+" ("+string(member.Role)+" key) must hold a key distinct from Secret "+other.Name+", and this command holds no version of it to compare",
+		contextName, member.Name, "run "+secrets.Command(contextName, "check")+" to see which Secrets are usable, then repeat the command")
+}
+
+func unreadableKey(contextName string, member, other secrets.KeyReference, declaration *secrets.Declaration) error {
+	remedy := secrets.Command(contextName, "check")
+	if declaration != nil {
+		remedy = secrets.Remedy(contextName, *declaration, true)
+	}
+	return secrets.Refusal("input",
+		"Secret "+member.Name+" ("+string(member.Role)+" key) holds no readable SSH public key, so it cannot be compared with Secret "+other.Name,
+		contextName, member.Name, "replace Secret "+member.Name+" with a valid sshKeyPair, with "+remedy+", then repeat the command")
 }
 
 func sharedKey(contextName string, pair secrets.DistinctKeys, held map[string]heldKey) error {

@@ -64,9 +64,7 @@ func fleetKeyIssues(fleetKey api.Value, catalog api.Catalog) []api.Issue {
 				names = append(names, machine.Name())
 			}
 		}
-		access := machine.Spec().Get("access")
-		if fleetKey.Present() && !installs && len(issues) < api.MaxIssues &&
-			(access.Get("ssh", "auth", "privateKeyRef").Equal(fleetKey) || access.Get("lifecycle", "privateKeyRef").Equal(fleetKey)) {
+		if fleetKey.Present() && !installs && len(issues) < api.MaxIssues && sharesRoleKey(api.FleetKeyRole, fleetKey, machineAccessKeys(machine)) {
 			issues = append(issues, api.Issue{Code: "api.invariant", Field: field,
 				Message: subject + " uses the fleet install key as its access key; the fleet key must differ from authored Machine access keys",
 				Remediation: "give " + subject + " its own sshKeyPair Secret or an operator identity, or choose another fleet key; if Bootwright dials it with the fleet key, " +
@@ -88,6 +86,22 @@ func fleetKeyIssues(fleetKey api.Value, catalog api.Catalog) []api.Issue {
 		message += " (and " + strconv.Itoa(others) + " other Machines)"
 	}
 	return append(issues, api.Issue{Code: "api.required", Field: field, Message: message, Remediation: "set spec.remoteMachinesAccessKey.keyRef to an sshKeyPair Secret"})
+}
+
+func machineAccessKeys(machine api.Object) map[api.KeyRole][]api.Value {
+	access := machine.Spec().Get("access")
+	return map[api.KeyRole][]api.Value{api.MachineAccessKeyRole: {access.Get("ssh", "auth", "privateKeyRef"), access.Get("lifecycle", "privateKeyRef")}}
+}
+
+func sharesRoleKey(role api.KeyRole, key api.Value, others map[api.KeyRole][]api.Value) bool {
+	for other, references := range others {
+		for _, reference := range references {
+			if api.KeyRolesDiffer(role, other) && reference.Equal(key) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func validateController(environment api.Object, catalog api.Catalog, members func(api.Object) (Membership, bool)) []api.Issue {

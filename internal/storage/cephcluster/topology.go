@@ -119,19 +119,19 @@ func (a *admission) clusterAccess(ceph api.Value) {
 	key := textOf(ssh, "keyRef")
 	if key != "" {
 		for _, environment := range a.catalog.OfKind(api.Environment) {
-			if textOf(environment.Spec(), "remoteMachinesAccessKey", "keyRef") == key {
+			if api.KeyRolesDiffer(api.ClusterSSHKeyRole, api.FleetKeyRole) && textOf(environment.Spec(), "remoteMachinesAccessKey", "keyRef") == key {
 				a.invalid("$.spec.cephadm.clusterSSH.keyRef", "cluster SSH key must differ from the fleet install key", "set spec.cephadm.clusterSSH.keyRef to a dedicated Secret distinct from the fleet install key")
 			}
 		}
 		for _, machine := range a.catalog.OfKind(api.Machine) {
-			if textOf(machine.Spec(), "access", "ssh", "auth", "privateKeyRef") == key ||
-				textOf(machine.Spec(), "access", "lifecycle", "privateKeyRef") == key {
+			if api.KeyRolesDiffer(api.ClusterSSHKeyRole, api.MachineAccessKeyRole) && (textOf(machine.Spec(), "access", "ssh", "auth", "privateKeyRef") == key ||
+				textOf(machine.Spec(), "access", "lifecycle", "privateKeyRef") == key) {
 				a.invalid("$.spec.cephadm.clusterSSH.keyRef", "cluster SSH key must differ from Machine access keys", "set spec.cephadm.clusterSSH.keyRef to a dedicated Secret distinct from every Machine access key")
 				break
 			}
 		}
 		for _, machine := range a.catalog.OfKind(api.Machine) {
-			if textOf(machine.Spec(), "os", "install", "hostKeyRef") == key {
+			if api.KeyRolesDiffer(api.ClusterSSHKeyRole, api.HostKeyRole) && textOf(machine.Spec(), "os", "install", "hostKeyRef") == key {
 				a.invalid("$.spec.cephadm.clusterSSH.keyRef", "cluster SSH key must differ from Machine host keys", "set spec.cephadm.clusterSSH.keyRef to a dedicated Secret distinct from every Machine host key")
 				break
 			}

@@ -474,8 +474,17 @@ Secret with the versions its binding keeps. One key in two such roles refuses
 with `secret.key-shared` before anything is bound, naming the two Secrets and
 their roles, never the key or its fingerprint, and remedies one of them with
 the command that gives it its own key (`TestBindRefusesTwoSecretsThatHoldOneKey`,
-`TestRebindRefusesARotationOntoAKeyTheBindingKeeps`). A continuation reopens
-its binding and compares nothing again.
+`TestRebindRefusesARotationOntoAKeyTheBindingKeeps`). The roles come from
+each block's key references; a Secret a block classes as an access
+credential, Machine lifecycle keys included, is a Machine access key. Only
+Secrets the operation binds or keeps are paired. A restoring apply also
+compares the keys its kept steps' bindings hold, and a rebind compares with
+the bindings of every block it presents and with the current version of every
+Secret the operation rotates. A paired `sshKeyPair` whose public key cannot be
+read, or a paired Secret of which the session holds no version, refuses with
+`secret.input` naming it rather than passing unchecked
+(`TestBindRefusesAKeyItCannotCompare`). A continuation reopens its binding and
+compares nothing again.
 Binding and release occur outside the lifecycle
 operation's own store transaction, because acquisition holds the same store
 lock.

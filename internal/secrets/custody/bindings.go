@@ -23,8 +23,16 @@ func (s Service) Bind(ctx context.Context, request BindRequest) (secretstore.Bin
 			return err
 		}
 		defer clearCurrent(selection)
-		if err := refuseSharedKeys(s.material, selected.Name, request.Distinct, heldCurrent(selection), nil); err != nil {
-			return err
+		if len(request.Distinct) != 0 {
+			held := heldCurrent(selection)
+			release, err := s.holdPartners(ctx, session, selected.Name, held, nil, request.Kept)
+			defer release()
+			if err != nil {
+				return err
+			}
+			if err := refuseSharedKeys(s.material, selected.Name, request.Distinct, held, nil); err != nil {
+				return err
+			}
 		}
 		inputs := make([]secretstore.BoundInput, 0, len(selection))
 		for _, item := range selection {
@@ -92,14 +100,16 @@ func (s Service) rebindSelected(ctx context.Context, session secretstore.StoreSe
 	}
 	defer clearCurrent(selection)
 	if len(request.Distinct) != 0 {
-		kept, err := session.Reopen(ctx, binding)
-		defer clearBound(kept)
+		held := heldCurrent(selection)
+		rotating := slices.DeleteFunc(slices.Clone(request.Rotating), func(secret string) bool { return slices.Contains(request.Names, secret) })
+		release, err := s.holdPartners(ctx, session, name, held, rotating, append([]string{binding}, request.Kept...))
+		defer release()
 		if err != nil {
 			return secretstore.Binding{}, err
 		}
-		held := heldCurrent(selection)
-		heldBound(kept, held)
-		replaced := func(secret string) bool { return slices.Contains(request.Names, secret) }
+		replaced := func(secret string) bool {
+			return slices.Contains(request.Names, secret) || slices.Contains(request.Rotating, secret)
+		}
 		if err := refuseSharedKeys(s.material, name, request.Distinct, held, replaced); err != nil {
 			return secretstore.Binding{}, err
 		}
@@ -109,6 +119,46 @@ func (s Service) rebindSelected(ctx context.Context, session secretstore.StoreSe
 		inputs = append(inputs, secretstore.BoundInput{Declaration: item.declaration, Version: item.version.ID, Material: item.material})
 	}
 	return rebinder.Rebind(ctx, binding, inputs)
+}
+
+func (s Service) holdPartners(ctx context.Context, session secretstore.StoreSession, contextName string, held map[string]heldKey, names, bindings []string) (func(), error) {
+	var read []current
+	var reopened [][]secretstore.BoundMaterial
+	release := func() {
+		clearCurrent(read)
+		for _, bound := range reopened {
+			clearBound(bound)
+		}
+	}
+	if len(names) != 0 {
+		_, declarations, err := s.resolve(ctx, contextName)
+		if err != nil {
+			return release, err
+		}
+		requested := make([]secrets.Declaration, 0, len(names))
+		for _, name := range slices.Sorted(slices.Values(names)) {
+			d, err := findDeclaration(contextName, declarations, name)
+			if err != nil {
+				return release, err
+			}
+			requested = append(requested, d)
+		}
+		if read, err = s.readCurrent(ctx, session, contextName, requested); err != nil {
+			return release, err
+		}
+		for name, key := range heldCurrent(read) {
+			held[name] = key
+		}
+	}
+	for _, binding := range slices.Compact(slices.Sorted(slices.Values(bindings))) {
+		bound, err := session.Reopen(ctx, binding)
+		reopened = append(reopened, bound)
+		if err != nil {
+			return release, err
+		}
+		heldBound(bound, held)
+	}
+	return release, nil
 }
 
 // requested resolves what one bind or bounded read names: a ready context and

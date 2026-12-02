@@ -146,3 +146,33 @@ func (m *serviceMaterial) PublicKeyDigest(material secrets.Material) ([sha256.Si
 	}
 	return sha256.Sum256(signer.PublicKey().Marshal()), true
 }
+
+// An sshKeyPair whose public key cannot be read, and a partner this command
+// holds no version of, refuse rather than pass unchecked; a partner a kept
+// binding holds is compared like one read current.
+func TestBindRefusesAKeyItCannotCompare(t *testing.T) {
+	service, access := sharedKeyFixture(t)
+	session := access.session
+	fleet := sshKeyMaterial(t, true)
+	putKeys(t, service, session, map[string]secrets.Material{
+		"fleet": copied(fleet),
+		"host":  secrets.NewMaterial(map[secrets.Part][]byte{secrets.PrivateKeyPart: []byte("not a key")}),
+	})
+	_, err := service.Bind(context.Background(), BindRequest{Names: []string{"fleet", "host"}, Distinct: fleetAndHost})
+	if found := diagnostics.Of(err); len(found) != 1 || found[0].Code != "secret.input" || found[0].Object.Name != "host" || len(session.bound) != 0 {
+		t.Fatalf("an unreadable host key = %+v with %d bound inputs", found, len(session.bound))
+	}
+
+	putKeys(t, service, session, map[string]secrets.Material{"host": copied(fleet)})
+	_, err = service.Bind(context.Background(), BindRequest{Names: []string{"host"}, Distinct: fleetAndHost})
+	if found := diagnostics.Of(err); len(found) != 1 || found[0].Code != "secret.input" || found[0].Object.Name != "fleet" || len(session.bound) != 0 {
+		t.Fatalf("a partner held nowhere = %+v with %d bound inputs", found, len(session.bound))
+	}
+
+	session.snapshot.Bindings = append(session.snapshot.Bindings, secretstore.Binding{ID: "binding-kept"})
+	session.reopened = []secretstore.BoundMaterial{{Version: secretstore.Version{Declaration: secrets.VersionDeclaration{Name: "fleet", Type: "sshKeyPair"}}, Material: copied(fleet)}}
+	_, err = service.Bind(context.Background(), BindRequest{Names: []string{"host"}, Distinct: fleetAndHost, Kept: []string{"binding-kept"}})
+	if found := diagnostics.Of(err); len(found) != 1 || found[0].Code != "secret.key-shared" || len(session.bound) != 0 {
+		t.Fatalf("a host key the kept fleet key shares = %+v with %d bound inputs", found, len(session.bound))
+	}
+}

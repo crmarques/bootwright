@@ -114,11 +114,11 @@ type bound struct {
 func (s Service) bind(ctx context.Context, name string, decided operationPlan) (bound, error) {
 	held := bound{material: stepMaterial{bound: map[string]map[string]secrets.Material{}}}
 	if decided.fresh && decided.verb == reconciliation.Apply && decided.reopen == "" && len(decided.binding.secrets) != 0 {
-		distinct, err := s.distinctKeys(decided.plan.Blocks)
+		distinct, kept, err := s.bindDistinct(decided)
 		if err != nil {
 			return held, err
 		}
-		result, err := s.binder.Bind(ctx, custody.BindRequest{ContextName: name, Names: decided.binding.secrets, Distinct: distinct})
+		result, err := s.binder.Bind(ctx, custody.BindRequest{ContextName: name, Names: decided.binding.secrets, Distinct: distinct, Kept: kept})
 		if err != nil {
 			return held, err
 		}

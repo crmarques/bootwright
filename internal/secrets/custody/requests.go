@@ -42,6 +42,7 @@ type BindRequest struct {
 	ContextName string
 	Names       []string
 	Distinct    []secrets.DistinctKeys
+	Kept        []string
 }
 
 type BindingRequest struct {
@@ -54,6 +55,8 @@ type RebindRequest struct {
 	BindingID   string
 	Names       []string
 	Distinct    []secrets.DistinctKeys
+	Kept        []string
+	Rotating    []string
 }
 
 type BindingsRequest struct{ ContextName string }

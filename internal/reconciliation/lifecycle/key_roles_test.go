@@ -41,7 +41,10 @@ func TestDistinctKeysFollowTheRoleTable(t *testing.T) {
 		return reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: id, Kind: "Machine", Implementation: implementation}}
 	}
 	blocks := []reconciliation.Block{block("install", "install"), block("provided", "provided"), block("unknown", "absent")}
-	distinct, err := service.distinctKeys(blocks)
+	distinct, err := service.distinctKeys(blocks, []string{"fleet", "host", "hypervisor", "operator"})
+	if unbound, _ := service.distinctKeys(blocks, []string{"fleet", "operator"}); len(unbound) != 1 {
+		t.Fatalf("a Secret this operation binds nowhere was paired: %+v", unbound)
+	}
 	key := func(name string, role api.KeyRole) secrets.KeyReference {
 		return secrets.KeyReference{Name: name, Role: role}
 	}
@@ -63,6 +66,8 @@ func TestDistinctKeysFollowTheRoleTable(t *testing.T) {
 func TestBindAndRebindCarryTheDistinctKeyPairs(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "a")
+	h.capability.secrets = []string{"artifact-server-tls", "fleet-key", "host-key"}
+	h.binder.material["fleet-key"], h.binder.material["host-key"] = secrets.NewMaterial(nil), secrets.NewMaterial(nil)
 	h.capability.keyRoles = map[string][]secrets.KeyReference{"a": {{Name: "fleet-key", Role: api.FleetKeyRole}, {Name: "host-key", Role: api.HostKeyRole}}}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatalf("the apply: %+v", diagnostics.Of(err))
@@ -73,10 +78,12 @@ func TestBindAndRebindCarryTheDistinctKeyPairs(t *testing.T) {
 	}
 
 	rebound := reboundAdminHarness(t)
-	rebound.capability.keyRoles = map[string][]secrets.KeyReference{"cluster": {{Name: "fleet-key", Role: api.FleetKeyRole}}}
+	rebound.capability.keyRoles = map[string][]secrets.KeyReference{"cluster": {{Name: "unbound-key", Role: api.FleetKeyRole}}}
 	reboundAndRestored(t, rebound)
-	want := []secrets.DistinctKeys{{First: secrets.KeyReference{Name: "bmc", Role: api.MachineAccessKeyRole}, Second: secrets.KeyReference{Name: "fleet-key", Role: api.FleetKeyRole}}}
-	if len(rebound.binder.rebinds) == 0 || !reflect.DeepEqual(rebound.binder.rebinds[0].Distinct, want) {
+	if len(rebound.binder.rebinds) == 0 || len(rebound.binder.rebinds[0].Distinct) != 0 || !reflect.DeepEqual(rebound.binder.rebinds[0].Rotating, []string{"bmc"}) {
 		t.Fatalf("the rebind received %+v", rebound.binder.rebinds)
+	}
+	if restored := rebound.binder.binds[len(rebound.binder.binds)-1]; len(rebound.binder.binds) < 2 || len(restored.Kept) == 0 {
+		t.Fatalf("the restoring apply's bind named no kept binding to compare with: %+v", rebound.binder.binds)
 	}
 }
