@@ -3,9 +3,11 @@
 The first read proves the domain shut off before any effect, and the removal
 then stops the emulated controller. Someone outside Bootwright can still start
 the domain afterwards, so the removal reads it again by UUID right before it
-undefines the domain and right before it deletes the disk directory, and
-refuses with nothing more deleted when the domain runs or the hypervisor does
-not answer.
+removes the controller and undefines the domain, and right before it deletes
+the disk directory, and refuses with nothing more deleted when the domain
+runs, a domain of another name took its UUID, or the hypervisor does not
+answer. A refusal while the controller is only stopped starts it again, so the
+machine stop the refusal names can run.
 """
 
 from __future__ import annotations
@@ -28,14 +30,15 @@ INSPECT = "bootwright.core.libvirt_domain_inspect"
 READ = "Read the machine again by UUID before "
 
 
-def observation(state, answered=True):
+def observation(state, answered=True, holder=""):
     defined = state != "absent"
     return {"answered": answered, "domain": REQUEST["domain"] if defined else "", "owned": defined,
-            "state": state if defined else "", "unit": "active", "uuid": REQUEST["uuid"] if defined else ""}
+            "state": state if defined else "", "unit": "active", "uuid": REQUEST["uuid"] if defined else "",
+            "uuidHolder": holder}
 
 
 def removal(states):
-    """Run destroy.yml with the domain answering `states` to successive reads; every effect it reached."""
+    """Run destroy.yml with the domain answering `states` to successive reads; every effect it reached, the refusal and its message."""
     reads, effects = list(states), []
 
     def execute(task, templar):
@@ -48,6 +51,9 @@ def removal(states):
         if "ansible.builtin.file" in task:
             effects.append("delete " + templar.template(task["ansible.builtin.file"]["path"]))
             return {"changed": True}
+        if "bootwright.core.hosted_area" in task and task["bootwright.core.hosted_area"]["state"] == "absent":
+            effects.append("delete hosted area")
+            return {"changed": True}
         if any(key.startswith("bootwright.") for key in task):
             return {"changed": False}
         return None
@@ -58,40 +64,59 @@ def removal(states):
     try:
         interpreter.run("destroy.yml")
     except role_tasks.TaskFailed as failure:
-        return effects, failure.task["name"]
-    return effects, None
+        return effects, failure.task["name"], failure.result.get("msg", "")
+    return effects, None, ""
+
+
+def controller_kept(effects):
+    return not any(effect.startswith("delete ") and effect != "delete " + DIRECTORY for effect in effects) \
+        and "/usr/bin/podman rm" not in effects
 
 
 def test_a_removal_of_a_machine_that_stays_shut_off_deletes_everything():
-    effects, refused = removal([observation("shut off")] * 3 + [observation("absent")])
+    effects, refused, _message = removal([observation("shut off")] * 3 + [observation("absent")])
     assert refused is None
     assert "/usr/bin/virsh undefine --nvram" in effects and "delete " + DIRECTORY in effects
+    assert not controller_kept(effects)
 
 
-@pytest.mark.parametrize("started", [observation("running"), observation("paused"), observation("absent", answered=False)])
-def test_a_machine_started_before_its_undefine_refuses_with_nothing_more_deleted(started):
-    effects, refused = removal([observation("shut off"), started])
-    assert refused == "Refuse to undefine a machine that is no longer shut off or gone"
-    assert not any(effect.startswith("/usr/bin/virsh") for effect in effects)
-    assert "delete " + DIRECTORY not in effects
-    assert effects[0] == "/usr/bin/systemctl stop", effects
+@pytest.mark.parametrize("started", [observation("running"), observation("paused"), observation("absent", answered=False),
+                                     observation("absent", holder="renamed-by-hand")])
+def test_a_machine_changed_before_its_undefine_refuses_with_its_controller_running_again(started):
+    effects, refused, message = removal([observation("shut off"), started])
+    assert refused == "Refuse to remove a machine that changed during its removal"
+    assert effects == ["/usr/bin/systemctl stop", "/usr/bin/systemctl start"], effects
+    remedy = "bootwright machine stop --context lab --name node-1"
+    if started["uuidHolder"]:
+        remedy = "destroy renamed-by-hand, rename it back with virsh domrename renamed-by-hand"
+    assert remedy in " ".join(message.split()), message
 
 
-def test_a_machine_started_after_its_undefine_keeps_its_disks():
-    effects, refused = removal([observation("shut off"), observation("shut off"), observation("running")])
-    assert refused == "Refuse to delete the disks of a machine that is no longer shut off or gone"
+@pytest.mark.parametrize("appeared", [observation("running"), observation("absent", holder="renamed-by-hand")])
+def test_a_machine_that_appears_after_its_undefine_keeps_its_disks_and_names_the_hypervisor_remedy(appeared):
+    effects, refused, message = removal([observation("shut off"), observation("shut off"), appeared])
+    assert refused.startswith("Refuse to delete the disks of a machine")
     assert "/usr/bin/virsh undefine --nvram" in effects and "delete " + DIRECTORY not in effects
+    domain = appeared["uuidHolder"] or REQUEST["domain"]
+    assert "virsh --connect qemu:///system destroy " + domain in " ".join(message.split()), message
+    assert "bootwright machine stop" not in message
 
 
-def test_a_read_by_uuid_precedes_the_undefine_and_each_recursive_disk_delete():
+def test_each_read_by_uuid_names_a_uuid_holder_and_precedes_what_it_guards():
     tasks = role_tasks.flatten(yaml.safe_load((ROLE / "tasks" / "destroy.yml").read_text()))
-    guarded = [index for index, task in enumerate(tasks)
-               if "undefine" in (task.get("ansible.builtin.command") or {}).get("argv", [])
-               or (task.get("ansible.builtin.file") or {}).get("path") == "{{ bootwright_substrate_machine_request.directory }}"]
-    assert len(guarded) == 2
+    reads = [index for index, task in enumerate(tasks) if task.get("name", "").startswith(READ)]
+    assert len(reads) == 2
+    for index in reads:
+        assert tasks[index][INSPECT]["power_only"] is True and tasks[index][INSPECT]["uuid_holder"] is True, tasks[index]
+    removals = [index for index, task in enumerate(tasks)
+                if "undefine" in (task.get("ansible.builtin.command") or {}).get("argv", [])
+                or "rm" in (task.get("ansible.builtin.command") or {}).get("argv", [])
+                or (task.get("ansible.builtin.file") or {}).get("state") == "absent"
+                or (task.get("bootwright.core.hosted_area") or {}).get("state") == "absent"]
+    disks = next(index for index in removals
+                 if (tasks[index].get("ansible.builtin.file") or {}).get("path") == "{{ bootwright_substrate_machine_request.directory }}")
     stop = next(index for index, task in enumerate(tasks) if "stop" in (task.get("ansible.builtin.command") or {}).get("argv", []))
-    for index in guarded:
-        effects = [task for task in tasks[stop:index] if not any(key.endswith("_protocol") for key in task)]
-        read, refusal = effects[-2:]
-        assert read["name"].startswith(READ) and read[INSPECT]["power_only"] is True, read
-        assert refusal["ansible.builtin.assert"]["that"][0] == read["register"] + ".observation.answered", refusal
+    assert stop < reads[0] < min(removals) and reads[1] < disks
+    between = tasks[reads[1] + 1:disks]
+    assert all("ansible.builtin.assert" in task for task in between), between
+    assert all(removal < reads[1] or removal >= disks for removal in removals)

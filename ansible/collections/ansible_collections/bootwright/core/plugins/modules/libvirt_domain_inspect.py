@@ -84,11 +84,11 @@ def main():
             observation = observe_machine_power(command_runner(), module.params["request"], bootstrap=module.params["bootstrap"])
         else:
             observation = observe_machine(command_runner(), module.params["request"])
-            if module.params["uuid_holder"]:
-                request = module.params["request"]
-                holder = uuid_holder(command_runner(), request["uri"], request["uuid"], request["domain"])
-                observation["uuidHolder"] = holder or ""
-                observation["answered"] = observation["answered"] and holder is not None
+        if module.params["uuid_holder"]:
+            request = module.params["request"]
+            holder = uuid_holder(command_runner(), request["uri"], request["uuid"], request["domain"])
+            observation["uuidHolder"] = holder or ""
+            observation["answered"] = observation["answered"] and holder is not None
     except (OSError, ValueError, KeyError) as failure:
         module.fail_json(msg="the machine could not be observed: %s" % type(failure).__name__)
         return

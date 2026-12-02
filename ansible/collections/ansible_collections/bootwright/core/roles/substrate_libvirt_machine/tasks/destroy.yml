@@ -100,6 +100,64 @@
   when: substrate_libvirt_machine_before.observation.unit | length > 0
   changed_when: substrate_libvirt_machine_before.observation.unit | length > 0
 
+# The read before the first effect is old by now, and the controller only
+# stopped. A domain started, or renamed while it kept the frozen UUID, in
+# between is refused here while the controller can still be started again, so
+# the remedy each refusal names works: the rescue starts the controller again
+# before the removal fails, and nothing of it is deleted.
+- name: Prove the machine unchanged before removing its controller
+  block:
+    - name: Read the machine again by UUID before undefining it
+      bootwright.core.libvirt_domain_inspect:
+        request: '{{ bootwright_substrate_machine_request }}'
+        power_only: true
+        uuid_holder: true
+      register: substrate_libvirt_machine_before_undefine
+
+    - name: Refuse to undefine a machine that is no longer shut off or gone
+      ansible.builtin.assert:
+        that:
+          - substrate_libvirt_machine_before_undefine.observation.answered
+          - substrate_libvirt_machine_before_undefine.observation.domain | length == 0
+            or (substrate_libvirt_machine_before_undefine.observation.owned
+                and substrate_libvirt_machine_before_undefine.observation.state == 'shut off')
+        fail_msg: >-
+          the machine was started, or its hypervisor stopped answering, during its
+          removal, so nothing more is deleted and its controller runs again; stop it
+          with bootwright machine stop --context
+          {{ bootwright_substrate_machine_request.identity.context }} --name
+          {{ bootwright_substrate_machine_request.identity.object }} and repeat the removal
+        quiet: true
+
+    - name: Refuse to undefine a machine whose UUID a domain of another name took
+      ansible.builtin.assert:
+        that:
+          - substrate_libvirt_machine_before_undefine.observation.uuidHolder | length == 0
+        fail_msg: >-
+          the libvirt domain {{ substrate_libvirt_machine_before_undefine.observation.uuidHolder }}
+          took Machine {{ bootwright_substrate_machine_request.identity.object }}'s UUID
+          {{ bootwright_substrate_machine_request.uuid }} during its removal, so nothing
+          more is deleted and its controller runs again; stop it with virsh --connect
+          {{ bootwright_substrate_machine_request.uri }} destroy
+          {{ substrate_libvirt_machine_before_undefine.observation.uuidHolder }}, rename
+          it back with virsh domrename
+          {{ substrate_libvirt_machine_before_undefine.observation.uuidHolder }}
+          {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
+        quiet: true
+  rescue:
+    - name: Start the machine's management controller again
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/systemctl
+          - start
+          - '{{ substrate_libvirt_machine_service }}'
+      when: substrate_libvirt_machine_before.observation.unit | length > 0
+      changed_when: true
+
+    - name: Refuse to remove a machine that changed during its removal
+      ansible.builtin.fail:
+        msg: '{{ ansible_failed_result.msg }}'
+
 - name: Remove the controller unit definition
   ansible.builtin.file:
     path: '{{ substrate_libvirt_machine_unit_path }}'
@@ -153,29 +211,6 @@
     status: running
   no_log: true
 
-# The read before the first effect is old by now. The controller is stopped,
-# so only someone outside Bootwright can start the domain; this read by UUID
-# refuses if anyone did, before undefining it.
-- name: Read the machine again by UUID before undefining it
-  bootwright.core.libvirt_domain_inspect:
-    request: '{{ bootwright_substrate_machine_request }}'
-    power_only: true
-  register: substrate_libvirt_machine_before_undefine
-
-- name: Refuse to undefine a machine that is no longer shut off or gone
-  ansible.builtin.assert:
-    that:
-      - substrate_libvirt_machine_before_undefine.observation.answered
-      - substrate_libvirt_machine_before_undefine.observation.domain | length == 0
-        or (substrate_libvirt_machine_before_undefine.observation.owned
-            and substrate_libvirt_machine_before_undefine.observation.state == 'shut off')
-    fail_msg: >-
-      the machine was started, or its hypervisor stopped answering, during its
-      removal, so nothing more is deleted; stop it with bootwright machine stop
-      --context {{ bootwright_substrate_machine_request.identity.context }} --name
-      {{ bootwright_substrate_machine_request.identity.object }} and repeat the removal
-    quiet: true
-
 - name: Undefine the machine and its firmware state
   ansible.builtin.command:
     argv:
@@ -206,13 +241,14 @@
     status: running
   no_log: true
 
-# The read before the first effect is old by now. The controller is stopped,
-# so only someone outside Bootwright can start the domain; this read by UUID
-# refuses if anyone did, before deleting its disks.
+# The controller is gone by now, so only someone outside Bootwright can start
+# or rename a domain; this read by UUID refuses if anyone did, before deleting
+# its disks, and names the hypervisor's own remedy.
 - name: Read the machine again by UUID before deleting its disks
   bootwright.core.libvirt_domain_inspect:
     request: '{{ bootwright_substrate_machine_request }}'
     power_only: true
+    uuid_holder: true
   register: substrate_libvirt_machine_before_disks
 
 - name: Refuse to delete the disks of a machine that is no longer shut off or gone
@@ -223,10 +259,26 @@
         or (substrate_libvirt_machine_before_disks.observation.owned
             and substrate_libvirt_machine_before_disks.observation.state == 'shut off')
     fail_msg: >-
-      the machine was started, or its hypervisor stopped answering, during its
-      removal, so nothing more is deleted; stop it with bootwright machine stop
-      --context {{ bootwright_substrate_machine_request.identity.context }} --name
-      {{ bootwright_substrate_machine_request.identity.object }} and repeat the removal
+      the machine was started, or its hypervisor stopped answering, after its
+      controller was removed, so its disks are kept; stop it with virsh --connect
+      {{ bootwright_substrate_machine_request.uri }} destroy
+      {{ bootwright_substrate_machine_request.domain }} and repeat the removal
+    quiet: true
+
+- name: Refuse to delete the disks of a machine whose UUID a domain of another name took
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before_disks.observation.uuidHolder | length == 0
+    fail_msg: >-
+      the libvirt domain {{ substrate_libvirt_machine_before_disks.observation.uuidHolder }}
+      took Machine {{ bootwright_substrate_machine_request.identity.object }}'s UUID
+      {{ bootwright_substrate_machine_request.uuid }} after its controller was
+      removed, so its disks are kept; stop it with virsh --connect
+      {{ bootwright_substrate_machine_request.uri }} destroy
+      {{ substrate_libvirt_machine_before_disks.observation.uuidHolder }}, rename it
+      back with virsh domrename
+      {{ substrate_libvirt_machine_before_disks.observation.uuidHolder }}
+      {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
     quiet: true
 
 - name: Delete every owned disk
