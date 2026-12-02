@@ -49,6 +49,11 @@ type ObjectRef struct {
 	Kind   string
 	Object string
 	Family string
+	Field  string
+}
+
+func (r ObjectRef) Names(other ObjectRef) bool {
+	return r.Kind == other.Kind && r.Object == other.Object && r.Family == other.Family
 }
 
 // BlockDefinition is what a capability contributes. Reconciliation resolves its
@@ -329,6 +334,10 @@ func RequestDigest(definition BlockDefinition) (string, error) {
 // block dependencies. A block never depends on itself, and a requirement no
 // block in this plan realizes refuses before the plan exists.
 func ResolveRequirements(definitions []BlockDefinition) ([]BlockDefinition, error) {
+	return ResolveRequirementsBeside(definitions, nil)
+}
+
+func ResolveRequirementsBeside(definitions []BlockDefinition, external func(ObjectRef) bool) ([]BlockDefinition, error) {
 	realized := map[ObjectRef][]string{}
 	for _, definition := range definitions {
 		reference := ObjectRef{Kind: definition.Kind, Object: definition.Object}
@@ -342,13 +351,20 @@ func ResolveRequirements(definitions []BlockDefinition) ([]BlockDefinition, erro
 	for _, definition := range definitions {
 		dependencies := slices.Clone(definition.Dependencies)
 		for _, requirement := range definition.Requires {
-			blocks, found := realized[requirement]
+			target := ObjectRef{Kind: requirement.Kind, Object: requirement.Object, Family: requirement.Family}
+			blocks, found := realized[target]
+			if !found && external != nil && external(ObjectRef{Kind: target.Kind, Object: target.Object}) {
+				continue
+			}
 			if !found {
 				subject := requirement.Kind + "/" + requirement.Object
 				if requirement.Family != "" {
 					subject += " from its " + requirement.Family + " family"
 				}
-				return nil, planError("lifecycle block requires " + subject + ", which no block in this plan realizes")
+				if requirement.Field != "" {
+					subject += " through " + requirement.Field
+				}
+				return nil, planError("lifecycle block " + definition.ID + " of " + definition.Kind + "/" + definition.Object + " requires " + subject + ", which no block in this plan realizes")
 			}
 			for _, id := range blocks {
 				if id != definition.ID && !slices.Contains(dependencies, id) {

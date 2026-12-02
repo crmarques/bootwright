@@ -200,7 +200,7 @@ func TestEveryRequirementMatchesTheEdgeCatalog(t *testing.T) {
 
 func edgeSatisfied(family []familyBlock, row edgeRow, target string, realizers []string) bool {
 	for _, block := range family {
-		if slices.Contains(block.definition.Requires, reconciliation.ObjectRef{Kind: row.target, Object: target, Family: row.targetFamily}) {
+		if slices.ContainsFunc(block.definition.Requires, reconciliation.ObjectRef{Kind: row.target, Object: target, Family: row.targetFamily}.Names) {
 			return true
 		}
 		for _, id := range realizers {

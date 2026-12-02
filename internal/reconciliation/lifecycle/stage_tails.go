@@ -24,11 +24,11 @@ func (s Service) dependOnStageTails(definitions []reconciliation.BlockDefinition
 		if !last {
 			continue
 		}
-		if reference.Kind == "" || reference.Object == "" || !slices.Contains(definition.Requires, reference) {
+		if reference.Kind == "" || reference.Object == "" || !slices.ContainsFunc(definition.Requires, reference.Names) {
 			return nil, engineRequestDefect.Fail("block "+definition.ID+" has an invalid stage tail reference", "make the tail depend on the object whose consumers it follows")
 		}
 		for _, other := range definitions {
-			if other.ID != definition.ID && other.Stage == definition.Stage && slices.Contains(other.Requires, reference) {
+			if other.ID != definition.ID && other.Stage == definition.Stage && slices.ContainsFunc(other.Requires, reference.Names) {
 				result[i].Dependencies = append(slices.Clone(result[i].Dependencies), other.ID)
 			}
 		}

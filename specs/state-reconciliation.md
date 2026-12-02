@@ -1399,6 +1399,13 @@ one a row's field path names on its object while a block realizes the target.
 | `storage-smb` `CephSMBResource` | `CephSMBResource` | `spec.smbClusterRef`, `spec.resourceRefs[]` |
 | `storage-smb` `CephSMBResource` | `CephSubvolume` | `spec.subvolumeRef` |
 
+#### Unrealized targets
+
+The engine decides a requirement no block of the plan realizes once: a target
+whose `spec.management` is `external` gives no edge; any other refuses
+`records.plan-invalid` before registration, naming the requiring block, the
+field that names the target where the capability states it, and the target.
+
 ### Stages and the pause boundary
 
 Every block carries one stage, frozen with the plan and covered by its digest,
@@ -1541,81 +1548,6 @@ effect, naming the stage of the first. That refusal is decided once, before the
 invocation works any block; once one is worked, admission follows only these
 rules, so what starts never depends on which running block completes first. A selection that admits no startable block also refuses
 `apply.stage-empty` before registration, naming a stage that would unblock work.
-
-### Plan-time refusals
-
-Each leaf below states one refusal of a fresh plan before registration.
-
-#### Unrealizable objects
-
-A fresh `apply` and its `--dry-run` preview refuse, whatever stages are selected and
-before registration, every selected object this executable cannot realize: an
-effect-bearing object no implementation
-[claims](architecture.md#implementation-selection), such as a managed
-`LoadBalancer` or an enabled `CustomPlaybook`, and every shape a capability reports
-unsupported. Each refused object is its own `plan.object-unsupported`
-diagnostic, with the reason its capability gives, or that nothing claims it,
-and the remedy; one refused for two reasons is two diagnostics. An object two implementations of one family both
-plan blocks for is refused the same way after planning, naming both, because
-binding order never decides which one realizes it. A frozen plan
-requires a resolved implementation for every block; a removal planned from a
-frozen plan is never refused this way.
-
-Which add-on kinds select an effect is owned by
-[add-ons](add-ons.md#built-in-packages-and-selection): the add-on capability
-claims a `ClusterAddonBinding` and reports what it cannot realize as
-[add-on refusals](add-ons.md#refusal-table).
-
-The engine's own refusals, of objects nothing claims or refuses, are the rows
-below, and `TestUnclaimedObjectTableMatchesTheEngine` holds
-`Unrealizable` to them. An external service and a Machine whose operating
-system is provided are inputs, never refused. Whether an
-object bears an effect is its domain's predicate, which composition hands the
-engine, so it names no domain kind or field. Each
-reason and remedy is the diagnostic's message and remediation, in which
-`<kind>` is the refused object's kind and `<object>` its identity;
-`examples/machines/lab-rhel` is the supported shape the remedy names.
-
-<!-- unclaimed objects -->
-| Refusal | Path | Reason | Remedy |
-| --- | --- | --- | --- |
-| An unclaimed effect-bearing kind | an InfraProvider, OpenShiftCluster, storage or add-on object of a kind no capability claims | `no capability of this executable realizes the <kind> kind` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
-| An unclaimed managed service | a `management: managed` Proxy, DNSServer, NTPServer, Registry or ArtifactServer of a kind no capability claims | `no capability of this executable manages the <kind> kind` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
-| An unclaimed managed LoadBalancer | a `management: managed` LoadBalancer, which no capability claims | `no capability of this executable manages the <kind> kind` | `declare spec.management: external on <object> to use a <kind> the operator runs, or remove it from the selected Environment` |
-| A Machine to install with no capability | a Machine with `spec.os.install` or `spec.os.clusterInstalled`, its kind unbound | `no capability of this executable realizes a Machine whose operating system is not provided` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
-| An enabled CustomPlaybook | a CustomPlaybook with `spec.enabled: true`, its kind unbound | `no capability of this executable runs an enabled CustomPlaybook` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
-| An unclaimed object of a claimed kind | an effect-bearing object of a bound kind none claims | `no implementation of this executable claims <object>` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
-
-#### Unusable bound material
-
-A fresh `apply` also refuses, once it has bound the Secrets
-its plan names and before registration, any bound material a capability proves
-unusable, naming the Secret, and it releases the binding it created
-(`TestAFreshApplyRefusesMaterialItsCapabilityRefusesBeforeRegistration`).
-
-#### Template syntax in requests
-
-A fresh `apply` and its preview refuse, before registration, every
-block whose request holds a template delimiter, `{{`, `{%` or `{#`, in a string
-or a mapping key, or a mapping key named exactly `__ansible_unsafe`,
-`__ansible_vault` or `__ansible_type`, whatever the block's stage, the
-controller prerequisites block included. No Bootwright request carries template
-syntax or such a key of its own, so one there came from an authored or remote
-value: a delimiter a runner hands Ansible as [data](security.md#process-boundary),
-and a key no runner can hand it as data, so a request holding one would refuse
-at every run of its block, its removal included. Each such block is one
-`api.value` diagnostic whose object is the block's, naming the first field
-holding a delimiter or such a key, how many more of its fields hold one, and
-the remedy: remove the delimiters and keys from the values the object is
-planned from, import them with `bootwright context update`, then run
-`bootwright apply --dry-run --context` with the context. A removal or a continuation
-planned from a frozen plan is never refused this way. A bounded run, which a
-`machine start`, `stop` or `restart` and the power reading of
-`machine list --power-status` each carry and which is never planned, refuses
-the same way before its confirmation and before any runtime is lent or Secret
-bound. It names the Machine whose value holds the delimiter or key and the
-field, read from that Machine's request, and its remedy ends with that same
-command, with `--context`.
 
 ### Previewing a decision
 
@@ -1779,6 +1711,81 @@ runtime or refuses as the
 setup has not completed, or whose runtime for the running build is not
 prepared, refuses every verb that runs a block or registers, naming
 `run bootwright install`, and `status` offers it in their place.
+
+## Plan-time refusals
+
+Each leaf below states one refusal of a fresh plan before registration.
+
+### Unrealizable objects
+
+A fresh `apply` and its `--dry-run` preview refuse, whatever stages are selected and
+before registration, every selected object this executable cannot realize: an
+effect-bearing object no implementation
+[claims](architecture.md#implementation-selection), such as a managed
+`LoadBalancer` or an enabled `CustomPlaybook`, and every shape a capability reports
+unsupported. Each refused object is its own `plan.object-unsupported`
+diagnostic, with the reason its capability gives, or that nothing claims it,
+and the remedy; one refused for two reasons is two diagnostics. An object two implementations of one family both
+plan blocks for is refused the same way after planning, naming both, because
+binding order never decides which one realizes it. A frozen plan
+requires a resolved implementation for every block; a removal planned from a
+frozen plan is never refused this way.
+
+Which add-on kinds select an effect is owned by
+[add-ons](add-ons.md#built-in-packages-and-selection): the add-on capability
+claims a `ClusterAddonBinding` and reports what it cannot realize as
+[add-on refusals](add-ons.md#refusal-table).
+
+The engine's own refusals, of objects nothing claims or refuses, are the rows
+below, and `TestUnclaimedObjectTableMatchesTheEngine` holds
+`Unrealizable` to them. An external service and a Machine whose operating
+system is provided are inputs, never refused. Whether an
+object bears an effect is its domain's predicate, which composition hands the
+engine, so it names no domain kind or field. Each
+reason and remedy is the diagnostic's message and remediation, in which
+`<kind>` is the refused object's kind and `<object>` its identity;
+`examples/machines/lab-rhel` is the supported shape the remedy names.
+
+<!-- unclaimed objects -->
+| Refusal | Path | Reason | Remedy |
+| --- | --- | --- | --- |
+| An unclaimed effect-bearing kind | an InfraProvider, OpenShiftCluster, storage or add-on object of a kind no capability claims | `no capability of this executable realizes the <kind> kind` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
+| An unclaimed managed service | a `management: managed` Proxy, DNSServer, NTPServer, Registry or ArtifactServer of a kind no capability claims | `no capability of this executable manages the <kind> kind` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
+| An unclaimed managed LoadBalancer | a `management: managed` LoadBalancer, which no capability claims | `no capability of this executable manages the <kind> kind` | `declare spec.management: external on <object> to use a <kind> the operator runs, or remove it from the selected Environment` |
+| A Machine to install with no capability | a Machine with `spec.os.install` or `spec.os.clusterInstalled`, its kind unbound | `no capability of this executable realizes a Machine whose operating system is not provided` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
+| An enabled CustomPlaybook | a CustomPlaybook with `spec.enabled: true`, its kind unbound | `no capability of this executable runs an enabled CustomPlaybook` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
+| An unclaimed object of a claimed kind | an effect-bearing object of a bound kind none claims | `no implementation of this executable claims <object>` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
+
+### Unusable bound material
+
+A fresh `apply` also refuses, once it has bound the Secrets
+its plan names and before registration, any bound material a capability proves
+unusable, naming the Secret, and it releases the binding it created
+(`TestAFreshApplyRefusesMaterialItsCapabilityRefusesBeforeRegistration`).
+
+### Template syntax in requests
+
+A fresh `apply` and its preview refuse, before registration, every
+block whose request holds a template delimiter, `{{`, `{%` or `{#`, in a string
+or a mapping key, or a mapping key named exactly `__ansible_unsafe`,
+`__ansible_vault` or `__ansible_type`, whatever the block's stage, the
+controller prerequisites block included. No Bootwright request carries template
+syntax or such a key of its own, so one there came from an authored or remote
+value: a delimiter a runner hands Ansible as [data](security.md#process-boundary),
+and a key no runner can hand it as data, so a request holding one would refuse
+at every run of its block, its removal included. Each such block is one
+`api.value` diagnostic whose object is the block's, naming the first field
+holding a delimiter or such a key, how many more of its fields hold one, and
+the remedy: remove the delimiters and keys from the values the object is
+planned from, import them with `bootwright context update`, then run
+`bootwright apply --dry-run --context` with the context. A removal or a continuation
+planned from a frozen plan is never refused this way. A bounded run, which a
+`machine start`, `stop` or `restart` and the power reading of
+`machine list --power-status` each carry and which is never planned, refuses
+the same way before its confirmation and before any runtime is lent or Secret
+bound. It names the Machine whose value holds the delimiter or key and the
+field, read from that Machine's request, and its remedy ends with that same
+command, with `--context`.
 
 ## Attempts and unknown outcomes
 

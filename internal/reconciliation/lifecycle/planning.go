@@ -270,11 +270,18 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 	if _, err := canonicalReservations(binding.reservations); err != nil {
 		return reconciliation.Plan{}, capabilityBinding{}, err
 	}
-	plan, err := s.freezeApplyGraph(definitions, scope)
+	plan, err := s.freezeApplyGraph(definitions, scope, ExternalTargets(state.Effective()))
 	return plan, binding, err
 }
 
-func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope) (reconciliation.Plan, error) {
+func ExternalTargets(catalog api.Catalog) func(reconciliation.ObjectRef) bool {
+	return func(target reconciliation.ObjectRef) bool {
+		object, found := catalog.Find(api.Kind(target.Kind), target.Object)
+		return found && object.Spec().Get("management").Text() == "external"
+	}
+}
+
+func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool) (reconciliation.Plan, error) {
 	definitions = dependOnProvidedUpdates(dependOnEnrollment(definitions))
 	definitions, err := s.dependOnStageTails(definitions)
 	if err != nil {
@@ -284,7 +291,7 @@ func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, 
 	if err != nil {
 		return reconciliation.Plan{}, err
 	}
-	if definitions, err = reconciliation.ResolveRequirements(definitions); err != nil {
+	if definitions, err = reconciliation.ResolveRequirementsBeside(definitions, external); err != nil {
 		return reconciliation.Plan{}, err
 	}
 	if definitions, err = s.dependOnController(definitions); err != nil {

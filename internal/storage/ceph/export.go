@@ -190,9 +190,9 @@ func (c ConsumerCapability) Plan(ctx context.Context, input lifecycle.PlanInput)
 			if err != nil {
 				return plan, err
 			}
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephObjectGateway), Object: name})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephObjectGateway), Object: name, Field: "spec.dataFoundation.objectGatewayRef"})
 			for _, dns := range catalog.OfKind(api.DNSServer) {
-				requires = append(requires, reconciliation.ObjectRef{Kind: string(api.DNSServer), Object: dns.Name()})
+				requires = append(requires, reconciliation.ObjectRef{Kind: string(api.DNSServer), Object: dns.Name(), Field: "spec.dataFoundation.objectGatewayRef"})
 			}
 			if r.Gateway.CertificateRef != "" {
 				plan.Secrets = append(plan.Secrets, r.Gateway.CertificateRef)
