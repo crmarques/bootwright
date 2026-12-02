@@ -3129,11 +3129,21 @@ credential issue, recovery write or cleanup. It leaves existing records,
 logs, staged files and subscriptions intact. Repeating the command checks
 again. Authorization and `--unregistered` leave this condition in force. It covers
 every managed target Machine, those a destroy lists under `Stop after online
-cleanup` included, whose later stop proof [quiescence before
-removal](#quiescence-before-removal) states.
+cleanup` included: they too must read off at entry, and only the removal's own
+later stop proof of them, which [quiescence before
+removal](#quiescence-before-removal) states, is deferred.
 An
 entry reading creates nothing on a provider host, no Secret and no token
 (`TestStartPowerRequiresClusterAndVMIdentityAndNeverLendsHostedAccess`).
+
+Not yet met: a KubeVirt Machine whose provider names `hostClusterRef` is read
+only through access its host would have to create, so its entry reading
+answers unproved and every new apply or destroy of its context refuses
+`lifecycle.start-power`; and the host cluster's own Machines, which a destroy
+lists under `Stop after online cleanup`, must read off at entry while the
+hosted Machine's stop proof reads through that host before registration;
+tracked as [B1622](milestones/backlog.md#b1622).
+
 Each reading reports one row under `Checks` while it runs and settles with
 its outcome, so the wait for a management controller is visible; an apply
 first collects the bootstrap passwords
@@ -3215,18 +3225,28 @@ their stop proof, and its inverse and removal observation record retirement
 without contacting the hosts; that observation reads its frozen request, and the controller-local destroy
 runs of the image and host blocks are not host-contacting calls.
 
-Bootwright removes and replaces only what is out of use. Machine capabilities
-prove their targets stopped from native state; a silent or unreadable target
-is unproved and refuses. Every removal proves every affected Machine stopped
-before registration, except a Machine the plan lists under `Stop after online
-cleanup` and a Machine whose proof follows a pre-stop block, both below; no
-other removal defers the proof. It reports `destroy.in-use` with the stop commands (or the
+Bootwright removes and replaces only what is out of use. A Machine capability
+that probes quiescence (libvirt, KubeVirt and vSphere) proves its targets
+stopped from native state; a silent or unreadable target is unproved and
+refuses. A bare-metal Machine's capability answers quiescent without a probe,
+because its removal releases only a claim, and its stop is proved by the power
+reading at entry and, in a destroy over a destroy, by its stop group. Beyond
+the entry reading, a fresh removal proves every affected Machine that probes
+quiescence stopped before registration, except a Machine the plan lists under
+`Stop after online cleanup` and a Machine whose proof follows a pre-stop
+block, both below; a destroy over a destroy proves every managed target
+stopped in its stop groups before the first effect that needs it. It reports `destroy.in-use` with the stop commands (or the
 remedy a capability names when no stop settles its block), and makes no effect
 when any target is live. Each Machine inverse revalidates its target
 just before removing it.
 
-Not yet met: a retained physical Machine always reads quiescent; tracked as
-[B571](milestones/backlog.md#b571).
+Not yet met: a managed service, the artifact server or an installation
+derives its quiescence from its consumers' stop proofs, and a retained
+bare-metal Machine, whose capability always answers quiescent, proves no stop
+when the removal keeps it running, so a destroy removes a service such a host
+still uses; tracked as [B571](milestones/backlog.md#b571).
+
+#### Online and pre-stop removal order
 
 An `OnlineRemoval` capability requires its effects removed while their Machines
 remain reachable. Only Machine blocks whose inverse dependency closure contains
@@ -3253,10 +3273,11 @@ effect: its VirtualMachine is reached only
 through the API of a host cluster the same removal takes down, so it is
 removed while that host still answers, and the host's own Machines, whose
 inverse dependency closure contains it, are listed under `Stop after online
-cleanup`. Its own stop proof is not deferred: the removal proves its
-VirtualMachineInstance absent or final through the host's API before
-registration, or after the pre-stop inverses when a pre-stop block precedes
-it, and its inverse revalidates the instance immediately before deleting the
+cleanup`. In a fresh destroy its own stop proof is not deferred: the removal
+proves its VirtualMachineInstance absent or final through the host's API
+before registration, or after the pre-stop inverses when a pre-stop block
+precedes it; a destroy over a destroy proves it in its stop group, as every
+managed target. Its inverse revalidates the instance immediately before deleting the
 VirtualMachine, reading an instance already absent as absent. Its provider
 proof's removal reads nothing and lends no access, so it mints no token and
 needs no running host. A host on Machines that probe no quiescence, such as
