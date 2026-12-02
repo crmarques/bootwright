@@ -112,6 +112,10 @@ var (
 	cephBoundaryUnproved = diagnostics.Stop{Code: "ceph.boundary-unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "an adapter could not prove one of its boundaries, so what it did is unproved", Remedy: "inspect the retained operation evidence, then repeat the operation"}
+	cephPartialCluster = diagnostics.Stop{Code: "ceph.partial-cluster", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryWait,
+		Meaning: "the cluster is not ready and its hosts or its bootstrap hold daemons or records that no completed stage explains, so the apply neither continues nor starts the cluster again",
+		Remedy:  partialClusterRemedy}
 	cephEnrollmentBudget = diagnostics.Stop{Code: "ceph.enrollment-budget", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseBound, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the enrollment worker had too little of its budget left to admit a host", Remedy: "apply again to continue the prepared cluster enrollment"}
@@ -136,11 +140,13 @@ var (
 		Remedy:  "declare it on a cluster that apply installed with a mgmt-gateway service and spec.images.oauth2_proxy, or take the apply back and apply again"}
 )
 
+const partialClusterRemedy = "if cephadm was still converging the cluster's services, wait until it has finished, then apply again, which passes once it observes the cluster ready; otherwise take back the cluster with its hosts with bootwright destroy --context <context>, then apply; a staged destroy that keeps the hosts refuses while the cluster step is unknown"
+
 var stops = []diagnostics.Stop{
 	cephRequestInvalid, cephUnconfigured, cephRecordsMissing, cephEvidenceMismatch, cephProofMismatch, cephOtherBuild, cephHostKeyInvalid, cephDisksShared, cephFipsUnproved,
 	cephUnsupportedRelease, cephLicenseUnaccepted, cephImageInvalid, cephUnsupportedProfile, cephUnsupportedTopology, cephUnsupportedService, cephUnsupportedDisk, cephUnsupportedPool,
 	cephPackageSourceUnsupported, cephBudgetExceeded, cephRetirementUnavailable, cephRetirementRefused, cephHostsSurvive, cephSecretInvalid, cephStretchIntent, cephSSHPolicyExcluded, cephSSHPolicyUnreadable,
-	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephNotReady, cephOSDUnproved, cephPackageUnproved, cephBoundaryUnproved, cephEnrollmentBudget,
+	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephNotReady, cephOSDUnproved, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
 	cephConsumerIncomplete, cephUnproved, cephResultInvalid, cephEvidenceUnproved, cephTiebreakerUnproved, cephSignOnUnaddable,
 }
 

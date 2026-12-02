@@ -3127,7 +3127,12 @@ Provided infrastructure and the controller stay available. A failed or
 ambiguous reading refuses the complete flow with `lifecycle.start-power` before any registration,
 credential issue, recovery write or cleanup. It leaves existing records,
 logs, staged files and subscriptions intact. Repeating the command checks
-again. Authorization and `--unregistered` leave this condition in force. It covers
+again: the refusal names it with its floor, selection and the tokens its plan
+requires, names the stop command of a target read running, and never asks to
+stop a target that could not be read; for that one it names the
+orphan-acknowledged context deletion as the exit left if it never answers,
+and what that deletion abandons
+(`TestTheStartPowerRemedyRepeatsTheRefusedCommandAndNamesTheDeletionExit`). Authorization and `--unregistered` leave this condition in force. It covers
 every managed target Machine, those a destroy lists under `Stop after online
 cleanup` included: they too must read off at entry, and only the removal's own
 later stop proof of them, which [quiescence before
@@ -3235,9 +3240,14 @@ the entry reading, a fresh removal proves every affected Machine that probes
 quiescence stopped before registration, except a Machine the plan lists under
 `Stop after online cleanup` and a Machine whose proof follows a pre-stop
 block, both below; a destroy over a destroy proves every managed target
-stopped in its stop groups before the first effect that needs it. It reports `destroy.in-use` with the stop commands (or the
-remedy a capability names when no stop settles its block), and makes no effect
-when any target is live. Each Machine inverse revalidates its target
+stopped in its stop groups before the first effect that needs it. It reports
+`destroy.in-use` with the stop commands of the targets read
+running (or the remedy a capability names when no stop settles its block),
+and makes no effect when any target is live or unproved; a target it could
+not read gets no stop command but the access to restore and the
+orphan-acknowledged deletion left if it never answers, in the gate and in a
+stop group alike (`TestTheRemovalGateNeverAsksToStopAnUnprovedMachine`,
+`TestAStopGroupNeverAsksToStopAnUnprovedMachine`). Each Machine inverse revalidates its target
 just before removing it.
 
 Not yet met: a managed service, the artifact server or an installation

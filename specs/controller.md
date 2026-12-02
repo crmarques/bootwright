@@ -1160,7 +1160,11 @@ rebuild with the same lock continue a live operation; a new lock or another
 ABI refuses its continuation, naming the build that registered it, whose `install`
 restores its runtime from the wheels that build carries, because [retention](#publication-and-interrupted-setup)
 keeps only the current and previous runtimes and a setup-format discard keeps
-none, or the destroy that takes back what it owns.
+none, or the destroy that takes back what it owns. That `install` restores the
+frozen ABI only while setup selects its interpreter: setup keeps the
+interpreter its receipt names while it qualifies, so once setup moved to
+another ABI, a continuation the destroy cannot replace names the
+orphan-acknowledged context deletion as its remaining exit.
 
 No service port or container name is reserved by setup.
 [Infrastructure services](infrastructure-services.md#host-reservations) defines

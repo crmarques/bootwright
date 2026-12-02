@@ -323,7 +323,7 @@ func (s Service) reportResolution(ctx context.Context, event ProgressEvent) {
 // prove it is idle is never assumed to be.
 func (s Service) proveQuiescent(ctx context.Context, store OperationStore, contextName string, floor stagedFloor, stage *operationstore.Stage, approved approved, plan reconciliation.Plan, phases removalPhases, material stepMaterial, held lineage, skip map[string]bool) error {
 	var live, stops, remedies []string
-	generic := false
+	generic, unproved := false, false
 	blocks := slices.DeleteFunc(slices.Clone(plan.Blocks), func(block reconciliation.Block) bool { return skip[block.ID] })
 	if err := survivorRefusal(blocks, phases.survivors); err != nil {
 		s.reportCheck(ctx, ProgressEvent{Status: "failed"})
@@ -359,6 +359,10 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 				}
 				continue
 			}
+			if state.State != Live {
+				unproved = true
+				continue
+			}
 			generic = true
 			if state.Stop != "" && !slices.Contains(stops, state.Stop) {
 				stops = append(stops, state.Stop)
@@ -381,13 +385,17 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 	if len(stops) != 0 {
 		remediation = "stop it with " + strings.Join(stops, ", then ") + ", " + repeat
 	}
+	var named []string
 	if len(remedies) != 0 {
-		named := strings.Join(remedies, ", ")
-		if generic {
-			named += "; " + remediation
-		}
-		remediation = named
+		named = append(named, strings.Join(remedies, ", "))
 	}
+	if generic || len(remedies) == 0 && !unproved {
+		named = append(named, remediation)
+	}
+	if unproved {
+		named = append(named, "restore native access to what could not be read, "+repeat, unprovedPowerExit(contextName))
+	}
+	remediation = strings.Join(named, "; ")
 	return destroyInUse.Fail("this removal would take back state that is still in use: "+strings.Join(live, ", "), remediation)
 }
 

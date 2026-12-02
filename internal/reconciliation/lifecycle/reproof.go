@@ -216,9 +216,11 @@ func (s Service) closureRefusal(ctx context.Context, view View, operation operat
 	if current != *operation.Closure {
 		frozen := *operation.Closure
 		remediation := "run the install of " + registeredWith(operation.Executable) + ", which restores its runtime (Python " + frozen.Python + ", ansible-core " + frozen.Ansible +
-			") from the wheels it carries, then continue it with that build"
+			") from the wheels it carries while this host's setup selects /usr/bin/python" + frozen.Python + ", then continue it with that build"
 		if supersedable(operation) {
 			remediation += ", or take back what it owns with " + contextCommand(view.Identity().Name, string(reconciliation.Destroy))
+		} else {
+			remediation += "; once setup keeps another Python, which install never replaces while it qualifies, only " + lostBindingExit(view.Identity().Name) + " remains, which abandons what it owns"
 		}
 		return engineOtherBuild.Fail("this build's controller runtime carries another Python and Ansible closure (Python "+
 			current.Python+", ansible-core "+current.Ansible+") than the one this operation registered with", remediation)

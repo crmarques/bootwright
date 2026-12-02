@@ -111,7 +111,7 @@ func (s Service) machineStopped(run invocation, execution Execution) func(contex
 			}
 			_, state, err := s.recordedMachinePower(ctx, run, execution, dependency.Block)
 			if err == nil && !state.Settled() && state.State != Live {
-				err = destroyInUse.Fail("cannot prove the identity and power of Machine/"+name+" ("+state.Reason+")", "restore native power access and repeat the destroy")
+				err = run.unprovedStop("cannot prove the identity and power of Machine/"+name+" ("+state.Reason+")", name)
 			}
 			return state.Settled(), err
 		}

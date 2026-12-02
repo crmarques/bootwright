@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
 func TestUseConflictsReportEachHeldKeyOnceAgainstAUse(t *testing.T) {
@@ -111,5 +112,31 @@ func TestUnqualifiedSubjectAndHasClassReadOneClassPrefix(t *testing.T) {
 	}
 	if !HasClass("bridge:virbr-lab", BridgeClass) || HasClass("bridge-use:virbr-lab", BridgeClass) || HasClass("", BridgeClass) {
 		t.Error("HasClass reads more or less than the class and its colon")
+	}
+}
+
+// Two contexts that each use a bridge the other holds refuse each other's
+// destroy; the refusal names that cycle and the deletion that breaks it, never
+// the other context's destroy, which refuses the same way.
+func TestReleaseFailureNamesTheDeletionThatBreaksAUseCycle(t *testing.T) {
+	held := []HostReservation{
+		{Context: "lab", Kind: "substrate-host", Service: "lab-libvirt", Keys: []string{"bridge:virbr-lab"}},
+		{Context: "lab", Kind: "substrate-host-use", Service: "lab-uses", Keys: []string{"bridge-use:virbr-alpha"}, Shared: true},
+		{Context: "alpha", Kind: "substrate-host", Service: "alpha-libvirt", Keys: []string{"bridge:virbr-alpha"}},
+		{Context: "alpha", Kind: "substrate-host-use", Service: "alpha-uses", Keys: []string{"bridge-use:virbr-lab"}, Shared: true},
+	}
+	for _, name := range []string{"lab", "alpha"} {
+		reported := diagnostics.Of(ReleaseFailure(held, name, "", ""))
+		if len(reported) != 1 || !strings.Contains(reported[0].Remediation, "bootwright context delete --name <context> --purge --allow-orphans") ||
+			strings.Contains(reported[0].Remediation, "bootwright destroy") {
+			t.Fatalf("%s: the release over a use cycle reported %+v", name, reported)
+		}
+	}
+	acyclic := held[:3]
+	if reported := diagnostics.Of(ReleaseFailure(acyclic, "lab", "", "")); len(reported) != 0 {
+		t.Fatalf("lab's release with no use of its bridge reported %+v", reported)
+	}
+	if reported := diagnostics.Of(ReleaseFailure(acyclic, "alpha", "", "")); len(reported) != 1 || reported[0].Remediation != "run bootwright destroy --context lab first" {
+		t.Fatalf("alpha's release under lab's one-way use reported %+v", reported)
 	}
 }

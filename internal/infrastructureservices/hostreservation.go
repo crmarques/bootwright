@@ -456,12 +456,21 @@ func ReleaseFailure(held []HostReservation, contextName, kind, object string) er
 		if !releasedBy(conflict.Wanted, kind, object) {
 			continue
 		}
-		found = append(found, ReleaseDiagnostic(conflict))
+		diagnostic := ReleaseDiagnostic(conflict)
+		if usesBack(held, conflict.Held.Context, contextName) {
+			diagnostic.Remediation = "context " + conflict.Held.Context + " also uses what this context holds, so neither destroy can go first; " +
+				"delete one of the two contexts with bootwright context delete --name <context> --purge --allow-orphans, which abandons everything that context owns and releases what it holds, then destroy the other"
+		}
+		found = append(found, diagnostic)
 	}
 	if len(found) == 0 {
 		return nil
 	}
 	return &diagnostics.Failure{Diagnostics: found}
+}
+
+func usesBack(held []HostReservation, other, contextName string) bool {
+	return slices.ContainsFunc(ReleaseConflicts(held, other), func(conflict Conflict) bool { return conflict.Held.Context == contextName })
 }
 
 func ReleaseDiagnostic(c Conflict) diagnostics.Diagnostic {

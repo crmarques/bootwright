@@ -169,8 +169,11 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 		if state.Settled() {
 			continue
 		}
-		if state.State != Live || proof.State != reconciliation.BlockDone || len(proof.Evidence) == 0 || s.options.DriveMachine == nil {
-			return destroyInUse.Fail("cannot prove a safe stop for Machine/"+block.Object+" ("+state.Reason+")", "restore its original identity and native power access and repeat the destroy")
+		if state.State != Live {
+			return run.unprovedStop("cannot prove a safe stop for Machine/"+block.Object+" ("+state.Reason+")", block.Object)
+		}
+		if proof.State != reconciliation.BlockDone || len(proof.Evidence) == 0 || s.options.DriveMachine == nil {
+			return destroyInUse.Fail("cannot prove a safe stop for Machine/"+block.Object+" ("+state.Reason+")", "restore its original identity and native power access, then repeat "+run.destroyRepeat())
 		}
 		live = append(live, proof)
 	}
@@ -188,7 +191,7 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 			return err
 		}
 		if !state.Settled() {
-			return destroyInUse.Fail("Machine/"+block.Object+" could not be proved stopped ("+state.Reason+")", "restore native power access and repeat the destroy")
+			return run.unprovedStop("Machine/"+block.Object+" could not be proved stopped ("+state.Reason+")", block.Object)
 		}
 	}
 	return nil
@@ -373,4 +376,15 @@ func (s Service) readKeptPower(ctx context.Context, store recordReader, name, ow
 		return Quiescence{}, err
 	}
 	return reader.StartPower(ctx, Probe{ApplyOperation: owner, Context: name, Block: original, ApplyProved: deps, PreviousEvidence: previous, Launch: launch, Material: lent})
+}
+
+func (run invocation) destroyRepeat() string {
+	if run.repeat != "" {
+		return run.repeat
+	}
+	return contextCommand(run.tx.Identity().Name, string(reconciliation.Destroy))
+}
+
+func (run invocation) unprovedStop(message, machine string) error {
+	return destroyInUse.Fail(message, "restore native power access to Machine/"+machine+", then repeat "+run.destroyRepeat()+"; "+unprovedPowerExit(run.tx.Identity().Name))
 }

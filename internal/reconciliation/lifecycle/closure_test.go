@@ -191,7 +191,7 @@ func TestAPythonZStreamUpdateContinues(t *testing.T) {
 // lock the operation registered under continues it.
 func TestALockChangeRefusesContinuationNamingTheKeptRuntime(t *testing.T) {
 	t.Parallel()
-	const kept = "run the install of bootwright devel (abcdef1), which restores its runtime (Python 3.14, ansible-core 2.21.5) from the wheels it carries, then continue it with that build"
+	const kept = "run the install of bootwright devel (abcdef1), which restores its runtime (Python 3.14, ansible-core 2.21.5) from the wheels it carries while this host's setup selects /usr/bin/python3.14, then continue it with that build"
 	for _, change := range []struct {
 		name    string
 		move    func(*harness)
@@ -209,7 +209,7 @@ func TestALockChangeRefusesContinuationNamingTheKeptRuntime(t *testing.T) {
 			continued   func(*harness) []string
 		}{
 			{reconciliation.Apply, failedApply, kept + ", or take back what it owns with bootwright destroy --context lab", func(h *harness) []string { return h.capability.applies }},
-			{reconciliation.Destroy, unknownRemoval, kept, func(h *harness) []string { return h.capability.observes }},
+			{reconciliation.Destroy, unknownRemoval, kept + "; once setup keeps another Python, which install never replaces while it qualifies, only bootwright context delete --name lab --purge --allow-orphans remains, which abandons what it owns", func(h *harness) []string { return h.capability.observes }},
 		} {
 			t.Run(change.name+"/"+string(test.verb), func(t *testing.T) {
 				h := newHarness(t, "artifact-server-lab")

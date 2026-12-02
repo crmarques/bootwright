@@ -1173,9 +1173,9 @@ cluster, every host's stage is complete, and the apply passes.
 | after a non-bootstrap host is past `prepared`, with the cluster observed ready | passes, every host's stage complete |
 | after a non-bootstrap host is past `prepared`, with the cluster observed not ready | refuses `partial-cluster` |
 
-The next apply raises `partial-cluster` from the host stages and bootstrap
-records it reads again and the cluster it observes again, never from a stored
-stop. Its observation proves nothing either, so the cluster step stays
+The next apply raises `partial-cluster`, the stop `ceph.partial-cluster`, from
+the host stages and bootstrap records it reads again and the cluster it
+observes again, never from a stored stop. Its observation proves nothing either, so the cluster step stays
 `unknown`, and its exits are these:
 
 - Wait: when cephadm was still converging the services, apply again once it

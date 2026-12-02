@@ -160,6 +160,7 @@ func (s Service) proveStartPower(ctx context.Context, name string, decided opera
 		return err
 	}
 	var blocked, remedies []string
+	unproved := false
 	for i, reading := range readings[:next] {
 		if reading.err != nil {
 			return reading.err
@@ -169,18 +170,34 @@ func (s Service) proveStartPower(ctx context.Context, name string, decided opera
 			continue
 		}
 		blocked = append(blocked, "Machine/"+targets[i].probe.Block.Object+" ("+q.Reason+")")
-		if q.Stop != "" {
+		if q.State == Live && q.Stop != "" {
 			remedies = append(remedies, q.Stop)
 		}
+		unproved = unproved || q.State != Live
 		if q.Remedy != "" && !slices.Contains(remedies, q.Remedy) {
 			remedies = append(remedies, q.Remedy)
 		}
 	}
 	if len(blocked) != 0 {
-		remedies = append(remedies, "prove the named machines powered off or absent and repeat "+contextCommand(name, string(decided.verb), invocationFlags(decided.floor(), reconciliation.Selection{}, nil)...))
+		remedies = append(remedies, "prove the named machines powered off or absent and repeat "+startPowerRepeat(name, decided))
+		if unproved {
+			remedies = append(remedies, unprovedPowerExit(name))
+		}
 		return startPowerRefused.Fail("cannot start "+string(decided.verb)+": "+strings.Join(blocked, ", "), strings.Join(remedies, "; "))
 	}
 	return nil
+}
+
+func startPowerRepeat(name string, decided operationPlan) string {
+	tokens := authorizing(decided.authorizationPlan())
+	for _, secret := range decided.rebinds {
+		tokens = append(tokens, "--authorize", RebindAuthorization+secret)
+	}
+	return contextCommand(name, string(decided.verb), invocationFlags(decided.floor(), decided.selection, tokens)...)
+}
+
+func unprovedPowerExit(name string) string {
+	return "a Machine that can never answer again leaves only " + lostBindingExit(name) + ", which abandons every effect this context owns"
 }
 
 func (s Service) powerTargets(decided operationPlan) ([]reconciliation.Block, error) {
