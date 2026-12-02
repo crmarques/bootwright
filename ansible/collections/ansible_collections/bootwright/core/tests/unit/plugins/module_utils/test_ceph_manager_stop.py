@@ -20,6 +20,27 @@ UNIT = "ceph-" + FSID + "@mgr.node-1.abcdef.service"
 WANTS = stretch.UNIT_ROOT + "/ceph-" + FSID + ".target.wants"
 
 
+class Clock:
+    """The settle wait's clock: each sleep advances it, so no test waits in real time."""
+
+    def __init__(self):
+        self.now, self.sleeps = 0.0, []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    fake = Clock()
+    monkeypatch.setattr(stretch, "time", fake)
+    return fake
+
+
 def test_only_the_manager_stop_waits_for_the_guest_boot(monkeypatch):
     request = physical_request()
     transport = ceph_transport.Transport(request, {})
@@ -63,6 +84,7 @@ class Host:
         self.commands = []
         self.restarts = False
         self.listed = None
+        self.lingers = 0
 
     def command(self, argv, timeout=60, json_result=True):
         self.commands.append(list(argv))
@@ -73,7 +95,10 @@ class Host:
             return (UNIT + " loaded " + self.state + " running Ceph mgr\n").encode() if self.state else b""
         if argv[:2] == ["/usr/bin/podman", "ps"]:
             assert "--all" not in argv and argv[-1] == "name=^ceph-" + FSID + "-mgr-"
-            return [{"Names": ["ceph-" + FSID + "-mgr-node-1-abcdef"]}] if self.container else []
+            if self.lingers:
+                self.lingers -= 1
+                return [{"Names": ["ceph-" + FSID + "-mgr-node-1-abcdef"], "State": "stopping"}]
+            return [{"Names": ["ceph-" + FSID + "-mgr-node-1-abcdef"], "State": "running"}] if self.container else []
         assert argv[:3] == ["/usr/bin/systemctl", "disable", "--now"] and timeout == stretch.MANAGER_STOP_TIMEOUT and not json_result
         if not self.restarts:
             self.state, self.enabled, self.container = "inactive", False, False
@@ -138,6 +163,26 @@ def test_a_manager_that_still_runs_after_the_stop_refuses(wants):
     with pytest.raises(ceph_native.Refusal, match="^managers-running$"):
         stretch.ManagerStop(container_only).stop()
     assert not disables(container_only)
+
+
+def test_a_stopped_managers_container_that_leaves_podmans_listing_within_the_settle_wait_completes_the_stop(wants, clock):
+    host = manager_host(wants)
+    host.lingers = 3
+    assert stretch.ManagerStop(host).stop() == {"changed": True}
+    assert clock.sleeps == [stretch.MANAGER_SETTLE_INTERVAL] * 3
+    assert disables(host) == [["/usr/bin/systemctl", "disable", "--now", UNIT]]
+
+
+def test_a_manager_still_present_past_the_settle_wait_refuses_naming_its_machine_and_what_remains(wants, clock):
+    host = manager_host(wants)
+    host.restarts = True
+    with pytest.raises(ceph_native.NativeFailure, match="^managers-running$") as refused:
+        stretch.ManagerStop(host).stop()
+    assert clock.now >= stretch.MANAGER_SETTLE_TIMEOUT
+    detail = refused.value.native_error
+    assert detail["coordinate"] == "manager stop on Machine/" + host.host["machine"]
+    assert "running " + UNIT in detail["cause"] and "enabled " + UNIT in detail["cause"]
+    assert "container ceph-" + FSID + "-mgr-node-1-abcdef (running)" in detail["cause"]
 
 
 @pytest.mark.parametrize("listed", [b"ceph-" + FSID.encode() + b"@mgr.x.service; loaded active running\n",

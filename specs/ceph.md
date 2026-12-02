@@ -3050,8 +3050,11 @@ the FSID's layout back onto one just cleaned
   `ceph-<fsid>@mgr.<id>.service` that systemd lists in a running state, or
   that `ceph-<fsid>.target.wants` names, is disabled and stopped by its
   validated name with `systemctl disable --now`, as `rm-cluster` later does
-  to it. A disabled manager stays stopped when a retained-root host's cleanup
-  powers that host on. Nothing else of the FSID changes.
+  to it. It then waits up to `MANAGER_SETTLE_TIMEOUT` for no such unit to run
+  or stay enabled and no manager container to remain listed; past it the
+  host refuses `managers-running`, naming its Machine and each unit or
+  container left, by name and Podman state only. A disabled manager stays
+  stopped when a retained-root host's cleanup powers that host on. Nothing else of the FSID changes.
 - **Absence.** A second round, after every host's stop, reads on each
   physical host that no such unit runs or is enabled and that Podman runs no
   `ceph-<fsid>-mgr-` container. The controller publishes the closed manager

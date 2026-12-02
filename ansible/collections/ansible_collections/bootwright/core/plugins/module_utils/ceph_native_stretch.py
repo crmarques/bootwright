@@ -28,6 +28,7 @@ import os
 import pwd
 import re
 import stat
+import time
 import uuid
 
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
@@ -1009,6 +1010,8 @@ class PhysicalHostRemoval(TiebreakerRemoval):
 # The systemd states in which a unit's process may still run; any other state, failed included, runs none.
 MANAGER_RUNNING = frozenset(("active", "activating", "deactivating", "reloading", "refreshing"))
 MANAGER_STOP_TIMEOUT = 180
+# How long a stopped manager's unit and container may take to leave systemd's and podman's listings.
+MANAGER_SETTLE_TIMEOUT, MANAGER_SETTLE_INTERVAL = 60, 2
 
 
 class ManagerStop:
@@ -1057,8 +1060,18 @@ class ManagerStop:
         require(isinstance(found, list), "native-output")
         return found
 
+    def remaining(self):
+        """Each manager unit still running or enabled and each manager container still listed, by name and podman state only."""
+        left = ["running " + unit for unit in self.running()] + ["enabled " + unit for unit in self.enabled()]
+        for container in self.containers():
+            names = container.get("Names") if isinstance(container, dict) else None
+            name = names[0] if isinstance(names, list) and names and isinstance(names[0], str) else "unnamed"
+            state = container.get("State") if isinstance(container, dict) and isinstance(container.get("State"), str) else "unknown"
+            left.append("container " + name[:300] + " (" + state[:40] + ")")
+        return left
+
     def stopped(self):
-        return not self.running() and not self.enabled() and not self.containers()
+        return not self.remaining()
 
     def observe(self):
         return {"stopped": self.stopped()}
@@ -1069,5 +1082,12 @@ class ManagerStop:
         for unit in units:
             require(self.unit.fullmatch(unit) is not None, "native-output")
             self.worker.command(["/usr/bin/systemctl", "disable", "--now", unit], timeout=MANAGER_STOP_TIMEOUT, json_result=False)
-        require(self.stopped(), "managers-running")
+        deadline = time.monotonic() + MANAGER_SETTLE_TIMEOUT
+        left = self.remaining()
+        while left and time.monotonic() < deadline:
+            time.sleep(MANAGER_SETTLE_INTERVAL)
+            left = self.remaining()
+        if left:
+            raise NativeFailure("managers-running", "manager stop on Machine/" + self.worker.host["machine"],
+                                ("still present after the stop: " + "; ".join(left)).encode("ascii", "replace"))
         return {"changed": bool(units)}
