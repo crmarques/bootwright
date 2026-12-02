@@ -1980,19 +1980,19 @@ is retried at most twice, each retry waiting the answer's `Retry-After` up to
 and one whose bound ends on it reports that failure, never an earlier reading.
 A request that timed out is never retried, and nothing that writes is.
 
-**Removal.** Removal requires the VirtualMachineInstance absent or final, which is its
+**Removal.** Removal requires the VirtualMachineInstance absent or final, its
 quiescence under the [removal gate](state-reconciliation.md#quiescence-before-removal);
-deletes the upload DataVolume and then the VirtualMachine, each with
-`preconditions.uid`; and proves the VirtualMachine, every DataVolume and every
+deletes by `preconditions.uid` the upload DataVolume, then the VirtualMachine
+or, once it is gone, each owned DataVolume only it controlled; and proves the VirtualMachine, every DataVolume and every
 claim it owned, its persistent TPM state claim included, absent by a positive
 `NotFound` or a complete listing that answered without them. The claim
-listing is read to its last page, at most `MAX_CLAIM_PAGES` pages of 500; a
-listing that fails or is cut short with a `continue` token left proves no
+listing is read to its last page, at most `MAX_CLAIM_PAGES` pages of 500; one
+that fails or keeps a `continue` token proves no
 absence and leaves the block unknown (`claims`,
 `test_removal_reads_every_claim_page_and_counts_a_truncated_listing_unanswered`). The upload claim a live
-eject left, whose DataVolume is already gone, is read by its name `<vm>-media`
-and counted present while it exists. It consumes `data-loss`,
-because it deletes the disks. The namespace and every network object are the
+eject left after its DataVolume went is read by its name `<vm>-media`
+and counted present while it exists. It consumes `data-loss`:
+it deletes the disks. The namespace and every network object are the
 operator's, or the host's `kubevirt` instance's and its cluster network
 block's, and the arm never writes them. A host that cannot be read, refuses the
 request or answers what is not the expected object is unknown, never absent.

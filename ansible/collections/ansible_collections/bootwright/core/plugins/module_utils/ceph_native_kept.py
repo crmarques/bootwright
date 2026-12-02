@@ -121,10 +121,14 @@ class KeptUsage:
                 and all(isinstance(entry, dict) and isinstance(entry.get("entity"), str) for entry in auth["auth_dump"]), "native-output")
         return auth["auth_dump"]
 
-    def pools(self):
+    def pools(self, recorded):
+        """The cluster's pools with their usage, read on every attempt a manager answers; once this cluster's pass record exists a
+        manager that does not answer is one the teardown stopped, and None stands for its unread usage."""
         try:
             usage = self.worker.ceph("df")
         except NativeFailure as error:
+            if recorded:
+                return None
             raise self.unread(error) from None
         pools = usage.get("pools") if isinstance(usage, dict) else None
         require(isinstance(pools, list) and len(pools) <= MAX_POOLS and all(
@@ -135,8 +139,8 @@ class KeptUsage:
 
     def check(self):
         """Pass for a host the claim never reached or one that never held a monitor. Otherwise refuse `kept-foreign-client` for any key
-        outside the closed set, read on every attempt a monitor answers, and `kept-user-data` for any data in a pool but `.mgr`; this
-        cluster's pass record stands in only for `ceph df`, which stopped managers cannot answer."""
+        outside the closed set, read on every attempt a monitor answers, and `kept-user-data` for any data in a pool but `.mgr`, read on
+        every attempt a manager answers; this cluster's pass record stands in only for a read that stopped daemons cannot answer."""
         markers = self.worker.markers
         if not markers.owned() or not any(name.startswith("mon.") for name in listing(DATA_ROOT + "/" + self.request["fsid"])):
             return {"unused": True}
@@ -144,12 +148,11 @@ class KeptUsage:
         require(recorded in (None, self.record), "ownership")
         entities = self.entities(recorded is not None)
         require(entities is None or all(self.entity_allowed(entry["entity"]) for entry in entities), "kept-foreign-client")
-        if recorded is not None:
-            return {"unused": True}
-        pools = self.pools()
-        require(all(pool["name"] == MANAGER_POOL or pool["stats"]["objects"] == 0 and pool["stats"]["stored"] == 0 for pool in pools),
-                "kept-user-data")
-        markers.write(UNUSED, self.record)
+        pools = self.pools(recorded is not None)
+        require(pools is None or all(pool["name"] == MANAGER_POOL or pool["stats"]["objects"] == 0 and pool["stats"]["stored"] == 0
+                                     for pool in pools), "kept-user-data")
+        if recorded is None:
+            markers.write(UNUSED, self.record)
         return {"unused": True}
 
 

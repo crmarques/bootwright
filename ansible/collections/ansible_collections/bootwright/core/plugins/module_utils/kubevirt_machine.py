@@ -784,7 +784,8 @@ def apply(host, request, context):
 
 
 def destroy(host, request, context):
-    """Delete the stopped VirtualMachine and its upload media by UID, then prove all it owned absent; (changed, evidence)."""
+    """Delete the stopped VirtualMachine and its upload media by UID, or each owned DataVolume an absent one left behind, then prove all
+    it owned absent; (changed, evidence)."""
     receipts = [dict(r) for r in context["pinned"]["receipts"]]
     vm, changed = request["name"], False
     pinned(host, context)
@@ -805,9 +806,24 @@ def destroy(host, request, context):
         keep(receipts, "VirtualMachine", vm, live, "mark-recovered")
         changed = delete(host, host.vm(vm), uid(live)) or changed
     scoped = dict(context, pinned=dict(context["pinned"], receipts=receipts))
+    if state == "absent":
+        changed = delete_orphans(host, request, scoped, receipts) or changed
     evidence = host.wait(lambda: settled(read_machine(host, request, scoped, receipts), request),
                          lambda observed: observed["absent"], max(1, host.remaining() - 30))
     return changed, evidence
+
+
+def delete_orphans(host, request, context, receipts):
+    """Delete each owned DataVolume its VirtualMachine left behind, which garbage collection no longer removes: one this
+    context owns whose every controller is a VirtualMachine of the receipts, now absent; True when one was deleted."""
+    machines = {r["uid"] for r in receipts if r["kind"] == "VirtualMachine" and r["uid"]}
+    changed = False
+    for volume in (request["rootVolume"], request["mediaVolume"]):
+        held = host.client.get(host.dv(volume))
+        controllers = [ref.get("uid") for ref in ((held or {}).get("metadata") or {}).get("ownerReferences") or [] if ref.get("controller")]
+        if ownership("DataVolume", held, receipts, context) == "own" and all(owner in machines for owner in controllers):
+            changed = delete(host, host.dv(volume), uid(held)) or changed
+    return changed
 
 
 def delete(host, resource, object_uid, propagation="Foreground"):

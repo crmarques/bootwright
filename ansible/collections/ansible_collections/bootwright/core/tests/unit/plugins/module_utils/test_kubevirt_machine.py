@@ -338,6 +338,30 @@ def test_removal_proves_every_owned_object_and_claim_absent():
     assert not evidence["absent"] and [v["name"] for v in evidence["volumes"] if v["present"]] == [VM + "-root", VM + "-root"]
 
 
+def test_removal_deletes_the_owned_root_data_volume_its_machine_left_behind():
+    api = FakeAPI()
+    ignored_changed, applied = arm.apply(host(api), request(), context())
+    root = "/apis/cdi.kubevirt.io/v1beta1/namespaces/guests/datavolumes/" + VM + "-root"
+    root_uid = api.objects[root]["metadata"]["uid"]
+    del api.objects[VM_PATH]
+    changed, evidence = arm.destroy(host(api), request(), context(applied["receipts"]))
+    assert changed and evidence["absent"] and not [v for v in evidence["volumes"] if v["present"]]
+    assert root not in api.objects and CLAIMS + VM + "-root" not in api.objects
+    assert [p for m, p in api.requests if m == "DELETE"] == [root]
+    assert {"basis": "owner-referenced", "kind": "DataVolume", "name": VM + "-root", "uid": root_uid} in evidence["receipts"]
+
+
+def test_removal_keeps_a_left_data_volume_another_controller_holds():
+    api = FakeAPI()
+    ignored_changed, applied = arm.apply(host(api), request(), context())
+    root = "/apis/cdi.kubevirt.io/v1beta1/namespaces/guests/datavolumes/" + VM + "-root"
+    del api.objects[VM_PATH]
+    api.objects[root]["metadata"]["ownerReferences"].append({"controller": True, "uid": "other-controller"})
+    ignored_changed, evidence = arm.destroy(host(api), request(), context(applied["receipts"]))
+    assert not evidence["absent"] and root in api.objects
+    assert not [p for m, p in api.requests if m == "DELETE"]
+
+
 def test_removal_reads_every_claim_page_and_counts_a_truncated_listing_unanswered():
     api = FakeAPI()
     ignored_changed, applied = arm.apply(host(api), request(), context())

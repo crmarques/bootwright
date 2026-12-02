@@ -594,16 +594,26 @@ def test_a_cluster_only_bootwright_used_passes_and_records_the_pass_so_a_later_a
     assert usage.reads == [("auth", "ls"), ("df",)]
     assert usage.markers.read(kept.UNUSED) == kept.removal_record(usage.request, usage.host)
     usage.unread = True
-    assert check(usage) == {"unused": True} and usage.reads[2:] == [("auth", "ls")]
+    assert check(usage) == {"unused": True} and usage.reads[2:] == [("auth", "ls"), ("df",)]
 
 
 def test_a_client_created_between_attempts_refuses_while_a_monitor_answers(usage):  # pylint: disable=redefined-outer-name
     assert check(usage) == {"unused": True}
-    assert check(usage) == {"unused": True} and usage.reads[2:] == [("auth", "ls")]
+    assert check(usage) == {"unused": True} and usage.reads[2:] == [("auth", "ls"), ("df",)]
     usage.entities.append("client.app")
     with pytest.raises(ceph_native.Refusal, match="^kept-foreign-client$"):
         check(usage)
-    assert usage.reads[3:] == [("auth", "ls")]
+    assert usage.reads[4:] == [("auth", "ls")]
+
+
+@pytest.mark.parametrize("stats", [{"objects": 1, "stored": 0}, {"objects": 0, "stored": 1}])
+def test_data_written_after_the_pass_refuses_on_a_later_attempt_while_a_manager_answers(usage, stats):  # pylint: disable=redefined-outer-name
+    assert check(usage) == {"unused": True}
+    usage.pools[1]["stats"] = stats
+    with pytest.raises(ceph_native.Refusal, match="^kept-user-data$"):
+        check(usage)
+    assert usage.reads[2:] == [("auth", "ls"), ("df",)]
+    assert usage.markers.read(kept.UNUSED) == kept.removal_record(usage.request, usage.host)
 
 
 @pytest.mark.parametrize("entity", ["client.app", "client.rgw.gateway.node-1.abc", "client.nfs.share", "mds.fs.node-1.abc", "client.bootstrap-x",
