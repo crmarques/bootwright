@@ -1036,6 +1036,8 @@ type testCapability struct {
 	// reference is effect material.
 	anchors      map[string][]string
 	unclassified map[string][]string
+	// keyRoles names, per block, the role of each SSH key Secret it references.
+	keyRoles map[string][]secrets.KeyReference
 	// identity names the identity a produced output presents; nil names none.
 	identity func(string, secrets.Material) string
 }
@@ -1049,6 +1051,13 @@ func (c *testCapability) ProducedIdentity(_ reconciliation.Block, name string, m
 		return "", nil
 	}
 	return identity(name, material), nil
+}
+
+// KeyRoles answers from the fixture.
+func (c *testCapability) KeyRoles(block reconciliation.Block) ([]secrets.KeyReference, error) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return slices.Clone(c.keyRoles[block.ID]), nil
 }
 
 // SecretClasses answers from the fixture.
@@ -1410,6 +1419,8 @@ type testBinder struct {
 	pins            map[string]map[string]string
 	versionMaterial map[string]secrets.Material
 	rebinds         []custody.RebindRequest
+	// binds lists every bind request in order.
+	binds []custody.BindRequest
 }
 
 // pinCurrent pins binding to the versions of names current now.
@@ -1637,6 +1648,7 @@ func (b *testBinder) Bind(_ context.Context, request custody.BindRequest) (secre
 		return secretstore.Binding{}, b.bindErr
 	}
 	b.bound = append(b.bound, request.Names...)
+	b.binds = append(b.binds, request)
 	b.issued++
 	b.pinCurrent(fmt.Sprintf("bind-%d", b.issued), request.Names)
 	return secretstore.Binding{ID: fmt.Sprintf("bind-%d", b.issued)}, nil

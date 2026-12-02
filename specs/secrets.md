@@ -461,6 +461,21 @@ that material as lent files in its job directory, which the
 [process boundary](security.md#process-boundary) removes or keeps
 (`TestReadCurrentReadsInOneSessionAndPublishesNothing`,
 `TestBoundedConsumersOfTwoContextsReadTogetherAndLeaveTheKeyringAsTheyFoundIt`).
+A bind compares the SSH keys the role table requires to differ
+([remote-machine access](api/environment.md#remote-machine-access-and-install-defaults)):
+the lifecycle derives, in memory, the pairs of distinct `sshKeyPair` Secrets
+its blocks reference in roles that must hold different keys, at a fresh apply
+from its plan and at a rebind from the frozen blocks it presents, and passes
+them only in the bind or rebind request; no plan, operation or binding record
+holds them. Inside the store session that already holds the material, the bind
+compares the SHA-256 of each pair's public key blob, taken from its public
+part or derived from its private part, and a rebind compares each replaced
+Secret with the versions its binding keeps. One key in two such roles refuses
+with `secret.key-shared` before anything is bound, naming the two Secrets and
+their roles, never the key or its fingerprint, and remedies one of them with
+the command that gives it its own key (`TestBindRefusesTwoSecretsThatHoldOneKey`,
+`TestRebindRefusesARotationOntoAKeyTheBindingKeeps`). A continuation reopens
+its binding and compares nothing again.
 Binding and release occur outside the lifecycle
 operation's own store transaction, because acquisition holds the same store
 lock.

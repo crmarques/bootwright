@@ -55,7 +55,7 @@ func (s Service) PrepareCredentialVersion(ctx context.Context, request RebindReq
 				case !rebind:
 					return nil
 				}
-				result, err = s.rebindSelected(ctx, session, selected.Name, request.BindingID, requested)
+				result, err = s.rebindSelected(ctx, session, selected.Name, request, requested)
 				return err
 			})
 			return result, err

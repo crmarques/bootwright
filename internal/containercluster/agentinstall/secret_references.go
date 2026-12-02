@@ -3,6 +3,7 @@ package agentinstall
 import (
 	"context"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -22,6 +23,14 @@ func (MediaCapability) SecretReferences(block reconciliation.Block) ([]string, e
 		return nil, err
 	}
 	return request.SecretReferences(), nil
+}
+
+func (MediaCapability) KeyRoles(block reconciliation.Block) ([]secrets.KeyReference, error) {
+	request, err := DecodeMediaRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	return []secrets.KeyReference{{Name: request.SSHKeyRef, Role: api.NodeLoginKeyRole}}, nil
 }
 
 func (MediaCapability) SecretClasses(block reconciliation.Block) (secrets.Classes, error) {

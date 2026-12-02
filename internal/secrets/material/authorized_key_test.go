@@ -2,6 +2,7 @@ package material
 
 import (
 	"crypto/ed25519"
+	"encoding/pem"
 	"strings"
 	"testing"
 
@@ -56,5 +57,38 @@ func TestAuthorizedKeyAcceptsPublicPartAndOpaqueLine(t *testing.T) {
 	got, err = AuthorizedKey(opaque, "admin-key")
 	if err != nil || got != base+" admin@example.test" {
 		t.Fatalf("opaque key = %q, %v", got, err)
+	}
+}
+
+// One key reads as one digest from its public part and from its private part
+// alone, and another key reads as another.
+func TestPublicKeyDigestReadsOneKeyFromEitherPart(t *testing.T) {
+	material := func() (secrets.Material, secrets.Material) {
+		public, private, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := ssh.NewPublicKey(public)
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, err := ssh.MarshalPrivateKey(private, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return secrets.NewMaterial(map[secrets.Part][]byte{secrets.PublicKeyPart: ssh.MarshalAuthorizedKey(key)}),
+			secrets.NewMaterial(map[secrets.Part][]byte{secrets.PrivateKeyPart: pem.EncodeToMemory(block)})
+	}
+	service := &Service{}
+	publicOnly, privateOnly := material()
+	fromPublic, publicRead := service.PublicKeyDigest(publicOnly)
+	fromPrivate, privateRead := service.PublicKeyDigest(privateOnly)
+	other, _ := material()
+	otherDigest, _ := service.PublicKeyDigest(other)
+	if !publicRead || !privateRead || fromPublic != fromPrivate || otherDigest == fromPublic {
+		t.Fatalf("digests read %v %v, equal %v, distinct from another key %v", publicRead, privateRead, fromPublic == fromPrivate, otherDigest != fromPublic)
+	}
+	if _, read := service.PublicKeyDigest(secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("x")})); read {
+		t.Fatal("a value Secret read as a key")
 	}
 }

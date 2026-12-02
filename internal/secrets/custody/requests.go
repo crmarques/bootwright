@@ -41,6 +41,7 @@ type DeleteRequest struct {
 type BindRequest struct {
 	ContextName string
 	Names       []string
+	Distinct    []secrets.DistinctKeys
 }
 
 type BindingRequest struct {
@@ -52,6 +53,7 @@ type RebindRequest struct {
 	ContextName string
 	BindingID   string
 	Names       []string
+	Distinct    []secrets.DistinctKeys
 }
 
 type BindingsRequest struct{ ContextName string }

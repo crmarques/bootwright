@@ -3,6 +3,7 @@ package installation
 import (
 	"context"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -23,6 +24,14 @@ func (Capability) SecretReferences(block reconciliation.Block) ([]string, error)
 		return nil, err
 	}
 	return referencedSecrets(request), nil
+}
+
+func (Capability) KeyRoles(block reconciliation.Block) ([]secrets.KeyReference, error) {
+	request, err := DecodeRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	return []secrets.KeyReference{{Name: request.FleetKeyRef, Role: api.FleetKeyRole}, {Name: request.Target.HostKeyRef, Role: api.HostKeyRole}}, nil
 }
 
 func referencedSecrets(request Request) []string {

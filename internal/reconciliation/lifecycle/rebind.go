@@ -269,9 +269,13 @@ func (s Service) rebind(ctx context.Context, name string, decided operationPlan)
 			}
 		}
 	}
+	distinct, err := s.distinctKeys(targets)
+	if err != nil {
+		return operationPlan{}, err
+	}
 	replaced := map[string]string{}
 	for _, binding := range slices.Sorted(maps.Keys(named)) {
-		request := custody.RebindRequest{ContextName: name, BindingID: binding, Names: slices.Sorted(slices.Values(named[binding]))}
+		request := custody.RebindRequest{ContextName: name, BindingID: binding, Names: slices.Sorted(slices.Values(named[binding])), Distinct: distinct}
 		var issued secretstore.Binding
 		var err error
 		if s.startCheck != nil {

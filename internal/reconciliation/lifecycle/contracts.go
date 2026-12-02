@@ -953,3 +953,7 @@ type CredentialVersionBinder interface {
 	ReleaseInArea(ctx context.Context, selected secretstore.Context, area secretstore.Area, binding string) (bool, error)
 	DiscardProduced(ctx context.Context, selected secretstore.Context, area secretstore.Area, block, name string) (bool, error)
 }
+
+type KeyRoleReferencer interface {
+	KeyRoles(reconciliation.Block) ([]secrets.KeyReference, error)
+}

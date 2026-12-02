@@ -1,6 +1,7 @@
 package ceph
 
 import (
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -149,4 +150,28 @@ func (ReplicationCapability) SecretClasses(block reconciliation.Block) (secrets.
 func (PhysicalRetirementCapability) SecretClasses(block reconciliation.Block) (secrets.Classes, error) {
 	_, err := DecodePhysicalRetirementRequest(block.Request)
 	return secrets.Classes{}, err
+}
+
+func (s ClusterScope) keyRoles() []secrets.KeyReference {
+	roles := []secrets.KeyReference{{Name: s.ClusterKeyRef, Role: api.ClusterSSHKeyRole}}
+	for _, host := range s.Hosts {
+		roles = append(roles, secrets.KeyReference{Name: host.SSHKeyRef, Role: api.MachineAccessKeyRole}, secrets.KeyReference{Name: host.HostKeyRef, Role: api.HostKeyRole})
+	}
+	return roles
+}
+
+func (Capability) KeyRoles(block reconciliation.Block) ([]secrets.KeyReference, error) {
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	return scopeOf(r).keyRoles(), nil
+}
+
+func (HostCapability) KeyRoles(block reconciliation.Block) ([]secrets.KeyReference, error) {
+	r, err := DecodeHostRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	return r.Cluster.keyRoles(), nil
 }

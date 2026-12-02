@@ -251,9 +251,14 @@ fleet key while its Machine names only its own operator access
 ([stretch topology](../ceph.md#stretch-topology)), and the refusal of a
 provided Machine that names the fleet key says so.
 
-Not yet met: binding compares the public keys of the fleet, Machine access,
-cluster SSH and host keys and refuses two references that hold one key; tracked as
-[B1777](../milestones/m1.md#b1777).
+Binding compares keys as well as references: one Go table of key roles
+(fleet, Machine access, host, cluster SSH and node login key) states which
+roles must hold different keys, and every bind and rebind compares the
+SHA-256 of the public key of each such pair it pins, as
+[immutable binding](../secrets.md#immutable-binding-and-contexts) states. Two
+distinct Secrets imported from one key file, for example as the fleet key and
+as a Machine's install host key, therefore refuse with `secret.key-shared` before anything
+is bound; Machine access keys may still share one key.
 
 ## Kind defaults
 

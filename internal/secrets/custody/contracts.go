@@ -23,6 +23,7 @@ type Materializer interface {
 	Generate(context.Context, secrets.Declaration) (secrets.Material, error)
 	GenerateSigned(context.Context, secrets.Declaration, secrets.Declaration, secrets.Material) (secrets.Material, error)
 	Validate(context.Context, secrets.Declaration, secrets.Material) error
+	PublicKeyDigest(secrets.Material) ([32]byte, bool)
 }
 
 // Confirmer is the confirmation capability the composition supplies. Custody

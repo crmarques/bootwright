@@ -3,6 +3,7 @@ package material
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -27,4 +28,23 @@ func AuthorizedKey(material secrets.Material, reference string) (string, error) 
 func (s *Service) ReadHostPublicKey(ctx context.Context, path string) ([]byte, error) {
 	parts, err := s.readFileParts(ctx, []fileRequest{{Part: secrets.PublicKeyPart, Path: path}})
 	return parts[secrets.PublicKeyPart], err
+}
+
+// PublicKeyDigest reads the public part, or derives it from the private part.
+func (s *Service) PublicKeyDigest(material secrets.Material) ([sha256.Size]byte, bool) {
+	if public, ok := material.Part(secrets.PublicKeyPart); ok && len(public) != 0 {
+		if key, _, _, _, err := ssh.ParseAuthorizedKey(public); err == nil {
+			return sha256.Sum256(key.Marshal()), true
+		}
+	}
+	private, ok := material.Part(secrets.PrivateKeyPart)
+	if !ok {
+		return [sha256.Size]byte{}, false
+	}
+	defer clear(private)
+	signer, err := ssh.ParsePrivateKey(private)
+	if err != nil {
+		return [sha256.Size]byte{}, false
+	}
+	return sha256.Sum256(signer.PublicKey().Marshal()), true
 }

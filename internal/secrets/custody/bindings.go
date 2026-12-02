@@ -23,6 +23,9 @@ func (s Service) Bind(ctx context.Context, request BindRequest) (secretstore.Bin
 			return err
 		}
 		defer clearCurrent(selection)
+		if err := refuseSharedKeys(s.material, selected.Name, request.Distinct, heldCurrent(selection), nil); err != nil {
+			return err
+		}
 		inputs := make([]secretstore.BoundInput, 0, len(selection))
 		for _, item := range selection {
 			inputs = append(inputs, secretstore.BoundInput{Declaration: item.declaration, Version: item.version.ID, Material: item.material})
@@ -43,7 +46,7 @@ func (s Service) Rebind(ctx context.Context, request RebindRequest) (secretstore
 	}
 	var result secretstore.Binding
 	err = s.access.Mutate(ctx, selected, func(session secretstore.StoreSession, _ secretstore.Selection) error {
-		result, err = s.rebindSelected(ctx, session, selected.Name, request.BindingID, requested)
+		result, err = s.rebindSelected(ctx, session, selected.Name, request, requested)
 		return err
 	})
 	if err != nil {
@@ -67,7 +70,7 @@ func (s Service) PrepareRebind(ctx context.Context, request RebindRequest) (Scop
 		var result secretstore.Binding
 		err := s.access.MutateArea(ctx, selected, area, func(session secretstore.StoreSession, _ secretstore.Selection) error {
 			var err error
-			result, err = s.rebindSelected(ctx, session, selected.Name, request.BindingID, requested)
+			result, err = s.rebindSelected(ctx, session, selected.Name, request, requested)
 			return err
 		})
 		if err != nil {
@@ -77,16 +80,30 @@ func (s Service) PrepareRebind(ctx context.Context, request RebindRequest) (Scop
 	}, nil
 }
 
-func (s Service) rebindSelected(ctx context.Context, session secretstore.StoreSession, name, binding string, requested []secrets.Declaration) (secretstore.Binding, error) {
+func (s Service) rebindSelected(ctx context.Context, session secretstore.StoreSession, name string, request RebindRequest, requested []secrets.Declaration) (secretstore.Binding, error) {
 	rebinder, ok := session.(secretstore.Rebinder)
 	if !ok {
 		return secretstore.Binding{}, secretstore.Failure("store.implementation", "the secret store cannot rebind a binding")
 	}
+	binding := request.BindingID
 	selection, err := s.readCurrent(ctx, session, name, requested)
 	if err != nil {
 		return secretstore.Binding{}, err
 	}
 	defer clearCurrent(selection)
+	if len(request.Distinct) != 0 {
+		kept, err := session.Reopen(ctx, binding)
+		defer clearBound(kept)
+		if err != nil {
+			return secretstore.Binding{}, err
+		}
+		held := heldCurrent(selection)
+		heldBound(kept, held)
+		replaced := func(secret string) bool { return slices.Contains(request.Names, secret) }
+		if err := refuseSharedKeys(s.material, name, request.Distinct, held, replaced); err != nil {
+			return secretstore.Binding{}, err
+		}
+	}
 	inputs := make([]secretstore.BoundInput, 0, len(selection))
 	for _, item := range selection {
 		inputs = append(inputs, secretstore.BoundInput{Declaration: item.declaration, Version: item.version.ID, Material: item.material})
