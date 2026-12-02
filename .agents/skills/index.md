@@ -37,7 +37,8 @@ reads `<repo>/.codex/rules/` only once the project's `.codex/` layer is trusted;
 a session that does not trust it copies the file to `~/.codex/rules/`. A bypass
 permission mode skips both. A Codex prefix rule matches only the leading words:
 a global flag between the binary and the command, an absolute binary path and
-`git -C <dir>` do not match, and a flag-gated command (`cluster info`,
+`git -C <dir>` do not match, so an agent writes an asked command with the
+binary first and the command next, and a flag-gated command (`cluster info`,
 `render effective`) prompts on every run; `.claude/settings.json` matches
 those forms. Both runtimes run the same advisory
 [end-of-turn check](code-implementation/references/verification.md#end-of-turn-hook):
