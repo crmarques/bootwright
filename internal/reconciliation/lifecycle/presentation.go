@@ -29,7 +29,7 @@ func (s Service) present(ctx context.Context, name string, decided operationPlan
 // before they confirm, and what plan previews of the same transition.
 func (s Service) presentation(decided operationPlan) (PlanResult, error) {
 	result := planPreview(decided.plan, decided.states, decided.selection, s.Throttle())
-	result.Verb, result.Warnings = string(decided.verb), s.removalWarnings(decided.removed())
+	result.Verb, result.Warnings = string(decided.verb), append(slices.Clone(decided.binding.warnings), s.removalWarnings(decided.removed())...)
 	result.KeepGoing = s.keepGoing && decided.verb == reconciliation.Destroy
 	if result.KeepGoing && decided.basis.record.Verb == reconciliation.Apply {
 		markSourceProofs(result.Steps, decided.basis.blocks, abandonedBlocks(decided.plan))

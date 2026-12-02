@@ -975,6 +975,7 @@ type testCapability struct {
 	reservations []infrastructureservices.HostReservation
 	sshClaims    []SSHReservation
 	secrets      []string
+	warnings     []diagnostics.Diagnostic
 	unsupported  []Refusal
 	applies      []string
 	destroys     []string
@@ -1199,7 +1200,7 @@ func (c *testCapability) Plan(_ context.Context, input PlanInput) (CapabilityPla
 	if c.planErr != nil {
 		return CapabilityPlan{}, c.planErr
 	}
-	return CapabilityPlan{Definitions: c.definitions, Reservations: c.reservations, SSHReservations: c.sshClaims, Secrets: c.secrets}, nil
+	return CapabilityPlan{Definitions: c.definitions, Reservations: c.reservations, SSHReservations: c.sshClaims, Secrets: c.secrets, Warnings: c.warnings}, nil
 }
 
 func (c *testCapability) Unsupported(*compilation.State) []Refusal { return c.unsupported }

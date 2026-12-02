@@ -138,6 +138,10 @@ var (
 	cephTiebreakerUnproved = diagnostics.Stop{Code: "ceph.tiebreaker-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "a provided stretch tiebreaker Machine did not prove its Ceph footprint, its transport boundary or its removal", Remedy: "repeat the operation, which observes the tiebreaker before anything else starts"}
+	cephSignOnBypassOpen = diagnostics.Stop{Code: "ceph.sign-on-bypass-open", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,
+		Meaning: "a warning: while sign-on is on, a Ceph Machine serves the dashboard and the monitoring services to every client in its firewall zone without sign-on, and Bootwright restricts none of their ports yet",
+		Remedy:  "close the bypass on an applied cluster with bootwright cluster sign-on suspend --context <context> --name <cluster>, at the cost of single sign-on"}
 	cephSignOnUnaddable = diagnostics.Stop{Code: "ceph.sign-on-unaddable", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a CephSignOn added to a completed apply names a cluster that apply did not install with a management gateway and an oauth2-proxy image, or one whose lineage already holds a sign-on, so nothing was added",
@@ -151,7 +155,7 @@ var stops = []diagnostics.Stop{
 	cephUnsupportedRelease, cephLicenseUnaccepted, cephImageInvalid, cephUnsupportedProfile, cephUnsupportedTopology, cephUnsupportedService, cephUnsupportedDisk, cephUnsupportedPool,
 	cephPackageSourceUnsupported, cephBudgetExceeded, cephRetirementUnavailable, cephRetirementRefused, cephHostsSurvive, cephSecretInvalid, cephStretchIntent, cephSSHPolicyExcluded, cephSSHPolicyUnreadable,
 	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
-	cephConsumerIncomplete, cephUnproved, cephResultInvalid, cephEvidenceUnproved, cephTiebreakerUnproved, cephSignOnUnaddable,
+	cephConsumerIncomplete, cephUnproved, cephResultInvalid, cephEvidenceUnproved, cephTiebreakerUnproved, cephSignOnUnaddable, cephSignOnBypassOpen,
 }
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

@@ -2719,10 +2719,20 @@ compared with comments dropped and whitespace collapsed; a location that nests
 a block, names `include` or `satisfy`, or holds a `#` inside quotes is never
 proved.
 
+While the bypass below stands, an apply plan of a CephSignOn shows, for each
+Machine serving the dashboard (8443), the prometheus manager module (9283),
+Prometheus, Alertmanager or Grafana, a `ceph.sign-on-bypass-open` warning that
+names each such port, open to every client in its firewall zone, and
+`bootwright cluster sign-on suspend` as the exit that closes the bypass on an
+applied cluster at the cost of single sign-on; the warning is never stored
+(`TestASignOnPlanPrintsEveryBypassablePortOfEachServingMachineAndStoresNone`).
+
 Not yet met: while sign-on is on, any client that reaches port 8443 of a
 manager host acts as the dashboard admin without signing in (an upstream
 defect), since the gateway's corrections cannot reach a request that bypasses
-the gateway; keep that port reachable only from the management gateway hosts;
+the gateway, and the prometheus manager module (9283), Prometheus, Alertmanager
+and Grafana answer it with their local logins off; Bootwright restricts none
+of these ports, so keep them reachable only from the management gateway hosts;
 tracked as [B1829](milestones/m2.md#b1829).
 
 ## Monitoring scrape templates

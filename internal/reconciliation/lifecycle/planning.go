@@ -30,6 +30,8 @@ type capabilityBinding struct {
 	secrets      []string
 	// controller is the Machine this Environment selects: on a first apply, the host it runs on.
 	controller string
+	// warnings are the capabilities' preview rows, shown and never stored.
+	warnings []diagnostics.Diagnostic
 }
 
 // compile reads the frozen input once, so no decision compiles one revision twice.
@@ -229,6 +231,7 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 			definitions = append(definitions, definition)
 		}
 		binding.reservations = append(binding.reservations, contribution.Reservations...)
+		binding.warnings = append(binding.warnings, contribution.Warnings...)
 		placed = append(placed, contribution.SSHReservations...)
 		for _, reference := range contribution.Secrets {
 			if !slices.Contains(binding.secrets, reference) {

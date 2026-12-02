@@ -736,11 +736,13 @@ type PlanInput struct {
 // their execution needs bound. Reservations are its blocks' claims on the
 // controller, which the operation publishes; SSHReservations are its blocks'
 // claims on SSH hosts, which planning compares within this context alone.
+// Warnings are preview rows a fresh plan shows and never stores.
 type CapabilityPlan struct {
 	Definitions     []reconciliation.BlockDefinition
 	Reservations    []infrastructureservices.HostReservation
 	SSHReservations []SSHReservation
 	Secrets         []string
+	Warnings        []diagnostics.Diagnostic
 }
 
 // SSHReservation is one block's claim on the SSH host its placement names,

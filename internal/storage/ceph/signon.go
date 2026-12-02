@@ -365,6 +365,13 @@ func (c SignOnCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (
 		if _, err := DecodeSignOnRequest(canonical); err != nil {
 			return plan, err
 		}
+		if input.Verb == reconciliation.Apply {
+			warnings, err := signOnExposure(cluster, object.Name(), input.Context.Name)
+			if err != nil {
+				return plan, err
+			}
+			plan.Warnings = append(plan.Warnings, warnings...)
+		}
 		removal := signOnRemoval(input.Verb, r)
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: SignOnBlockID(r.Cluster), Description: removal.Description, Stage: reconciliation.StageClusters,
 			Requires: []reconciliation.ObjectRef{}, Dependencies: signOnDependencies(r, base, cluster), Exclusive: exclusiveFor("signon", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster),
