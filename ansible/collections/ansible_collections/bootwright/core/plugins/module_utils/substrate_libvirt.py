@@ -563,15 +563,25 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
     return result
 
 
+def uuid_listed(runner, uri, uuid):
+    """Report whether the hypervisor's complete domain listing names the UUID, or None when it is silent."""
+    code, output = virsh(runner, uri, "list", "--all", "--uuid")
+    if code != 0 or len(output) >= MAX_OUTPUT:
+        return None
+    return uuid in [line.strip() for line in output.splitlines()]
+
+
 def uuid_holder(runner, uri, uuid, name):
     """Name the domain that holds the frozen UUID under a name other than the frozen one.
 
     It is empty when no domain holds the UUID, or the frozen name does, and None
-    when the hypervisor did not answer, which proves nothing.
+    when the hypervisor did not answer, which proves nothing. A refused lookup
+    proves only that the connection opened, so no domain holds the UUID only
+    while a listing the hypervisor completed does not name it either.
     """
     code, output, err = virsh_reason(runner, uri, "domname", uuid)
     if code != 0:
-        return "" if LOOKUP_REFUSED in err else None
+        return "" if LOOKUP_REFUSED in err and uuid_listed(runner, uri, uuid) is False else None
     held = output.strip()
     return "" if held == name else held
 

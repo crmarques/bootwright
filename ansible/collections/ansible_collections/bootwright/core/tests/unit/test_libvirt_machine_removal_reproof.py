@@ -120,3 +120,15 @@ def test_each_read_by_uuid_names_a_uuid_holder_and_precedes_what_it_guards():
     between = tasks[reads[1] + 1:disks]
     assert all("ansible.builtin.assert" in task for task in between), between
     assert all(removal < reads[1] or removal >= disks for removal in removals)
+
+
+def test_a_removal_refused_for_a_renamed_domain_is_admitted_once_it_is_stopped_and_renamed_back():
+    effects, refused, message = removal([observation("absent", holder="renamed-by-hand")])
+    assert refused == "Refuse to remove a machine whose UUID a domain of another name holds" and effects == []
+    remedy = " ".join(message.split())
+    stop = "virsh --connect qemu:///system destroy renamed-by-hand"
+    rename = "virsh domrename renamed-by-hand " + REQUEST["domain"]
+    assert stop in remedy and rename in remedy and remedy.index(stop) < remedy.index(rename), remedy
+
+    effects, refused, _message = removal([observation("shut off")] * 3 + [observation("absent")])
+    assert refused is None and "/usr/bin/virsh undefine --nvram" in effects and "delete " + DIRECTORY in effects

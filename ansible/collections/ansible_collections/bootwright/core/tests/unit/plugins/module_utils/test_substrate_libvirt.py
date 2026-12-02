@@ -1256,7 +1256,17 @@ def test_a_domain_holding_the_frozen_uuid_under_another_name_is_named():
     assert uuid_holder(renamed, "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") == "renamed-by-hand"
     same = runner_for({"domname " + DOMAIN_UUID: (0, "bootwright-lab-rhel-01\n", "")})
     assert uuid_holder(same, "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") == ""
-    none = runner_for({"domname " + DOMAIN_UUID: (1, "", "error: failed to get domain '%s'" % DOMAIN_UUID)})
+    refused = {"domname " + DOMAIN_UUID: (1, "", "error: failed to get domain '%s'" % DOMAIN_UUID)}
+    none = runner_for({**refused, "list --all --uuid": (0, "6f1c0a43-0000-4000-8000-000000000001\n\n", "")})
     assert uuid_holder(none, "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") == ""
     silent = runner_for({"domname " + DOMAIN_UUID: (1, "", "error: failed to connect to the hypervisor")})
     assert uuid_holder(silent, "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") is None
+
+
+@pytest.mark.parametrize("listing", [(0, DOMAIN_UUID + "\n", ""), (1, "", "error: failed to connect to the hypervisor"), None])
+def test_a_refused_uuid_lookup_proves_no_holder_only_beside_a_listing_without_the_uuid(listing):
+    """A denied or broken lookup after connecting also says "failed to get domain", so it alone proves nothing."""
+    answers = {"domname " + DOMAIN_UUID: (1, "", "error: failed to get domain '%s'" % DOMAIN_UUID)}
+    if listing is not None:
+        answers["list --all --uuid"] = listing
+    assert uuid_holder(runner_for(answers), "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") is None

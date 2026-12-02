@@ -71,8 +71,11 @@
       the libvirt domain {{ substrate_libvirt_machine_before.observation.uuidHolder }}
       holds Machine {{ bootwright_substrate_machine_request.identity.object }}'s
       UUID {{ bootwright_substrate_machine_request.uuid }} under another name than
-      {{ bootwright_substrate_machine_request.domain }}; rename it back with
-      virsh domrename {{ substrate_libvirt_machine_before.observation.uuidHolder }}
+      {{ bootwright_substrate_machine_request.domain }}; stop it with virsh --connect
+      {{ bootwright_substrate_machine_request.uri }} destroy
+      {{ substrate_libvirt_machine_before.observation.uuidHolder }}, since virsh
+      renames only a domain that is not running, rename it back with virsh domrename
+      {{ substrate_libvirt_machine_before.observation.uuidHolder }}
       {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
     quiet: true
 
