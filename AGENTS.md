@@ -9,7 +9,7 @@ Route to each fact's owner; do not bulk-read.
   the item's row and its `### B<n>` section, and what they link. Search
   `specs/milestones/` for history and decisions.
 - [.agents/knowledge/index.md](.agents/knowledge/index.md): search it by symptom,
-  symbol or error text before investigating, open only matching pages.
+  symbol or error text before investigating, then open only matching pages.
 
 Keep versions fixed and add no backward compatibility until the owner changes
 the [development policy](specs/project.md#design-priorities-and-non-goals).
