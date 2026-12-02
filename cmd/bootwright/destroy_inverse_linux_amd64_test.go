@@ -6,18 +6,12 @@ import (
 	"context"
 	"maps"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
-
-// preparedExample freezes its apply plan only within the scope its disk
-// discovery preparation names: planned whole, its installation groups name no
-// Machine yet.
-const preparedExample = "lab-anysize"
 
 // removalArms are the relaxations a removal may be planned under, each the
 // machines whose blocks the composed capabilities relax or abandon.
@@ -71,12 +65,6 @@ func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 			t.Fatalf("%s: %v", planned.name, diagnostics.Of(err))
 		}
 		applied, err := reconciliation.NewPlan(reconciliation.Apply, ordered)
-		if planned.name == preparedExample {
-			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "records.plan-invalid" || !strings.Contains(reported[0].Message, "bounded unique ordered Machine set") {
-				t.Fatalf("%s planned whole refuses %v, not its unprepared installation groups", planned.name, reported)
-			}
-			continue
-		}
 		if err != nil {
 			t.Fatalf("%s: %v", planned.name, diagnostics.Of(err))
 		}

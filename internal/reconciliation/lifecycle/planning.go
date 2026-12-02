@@ -142,6 +142,7 @@ func controllerOrder(definitions []reconciliation.BlockDefinition) []string {
 			pending = append(pending, definition.ID)
 		}
 	}
+	slices.Sort(pending)
 	for len(pending) != 0 {
 		next := slices.IndexFunc(pending, func(identity string) bool {
 			ancestors := ancestorsOf(definitions, identity)

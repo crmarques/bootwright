@@ -42,9 +42,6 @@ func TestEveryExampleRestoresWhatEachFloorTakesBack(t *testing.T) {
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	restored := 0
 	for _, planned := range plannedExamples(t) {
-		if planned.name == preparedExample {
-			continue
-		}
 		definitions := make([]reconciliation.BlockDefinition, 0, len(planned.blocks))
 		for _, block := range planned.blocks {
 			definitions = append(definitions, block.definition)

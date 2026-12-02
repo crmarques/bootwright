@@ -116,7 +116,7 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 		return Plan{}, planError("lifecycle plan verb is not recognized")
 	}
 	if len(definitions) > MaxBlocks {
-		return Plan{}, recordsPlanTooLarge.Fail("lifecycle plan exceeds its block limit", "")
+		return Plan{}, recordsPlanTooLarge.Fail(fmt.Sprintf("lifecycle plan has %d blocks, over its limit of %d; its largest families are %s", len(definitions), MaxBlocks, largestFamilies(definitions)), "")
 	}
 	requestBytes := 0
 	for _, definition := range definitions {
@@ -151,6 +151,28 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 		blocks = append(blocks, Block{BlockDefinition: deliberate(clone(definition)), RequestDigest: digest})
 	}
 	return Plan{Verb: verb, Blocks: blocks}, nil
+}
+
+func largestFamilies(definitions []BlockDefinition) string {
+	counts := map[string]int{}
+	for _, definition := range definitions {
+		family := definition.Family
+		if family == "" {
+			family = definition.Kind
+		}
+		counts[family]++
+	}
+	families := slices.SortedFunc(maps.Keys(counts), func(a, b string) int {
+		if counts[a] != counts[b] {
+			return counts[b] - counts[a]
+		}
+		return strings.Compare(a, b)
+	})
+	named := make([]string, 0, 3)
+	for _, family := range families[:min(3, len(families))] {
+		named = append(named, fmt.Sprintf("%s %d", family, counts[family]))
+	}
+	return strings.Join(named, ", ")
 }
 
 // deliberate gives every list a block always carries one encoding when it is
@@ -222,6 +244,38 @@ func (p Plan) Retain(ids []string) (Plan, error) {
 		return Plan{}, err
 	}
 	return result.WithPreparation(p.Preparation)
+}
+
+func (p Plan) RetainClosed(ids []string) (Plan, error) {
+	dependencies := map[string][]string{}
+	for _, block := range p.Blocks {
+		dependencies[block.ID] = block.Dependencies
+	}
+	for _, block := range p.Blocks {
+		if !slices.Contains(ids, block.ID) {
+			continue
+		}
+		for _, dropped := range block.Dependencies {
+			if slices.Contains(ids, dropped) {
+				continue
+			}
+			seen, frontier := map[string]bool{dropped: true}, []string{dropped}
+			for len(frontier) != 0 {
+				next := frontier[0]
+				frontier = frontier[1:]
+				for _, dependency := range dependencies[next] {
+					if slices.Contains(ids, dependency) {
+						return Plan{}, planError("lifecycle narrowing keeps block " + block.ID + " and block " + dependency + " but drops block " + dropped + ", which orders them")
+					}
+					if !seen[dependency] {
+						seen[dependency] = true
+						frontier = append(frontier, dependency)
+					}
+				}
+			}
+		}
+	}
+	return p.Retain(ids)
 }
 
 func (p Plan) Block(id string) (Block, bool) {

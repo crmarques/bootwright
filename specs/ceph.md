@@ -399,6 +399,18 @@ requires each host’s resolved enrollment address, including the bootstrap
 address, to equal its fleet SSH address; separate native enrollment addresses
 have no qualified implementation.
 
+One managed Ceph cluster plans in one context, because its cluster block
+requires every node Machine in the same plan, and that plan holds at most the
+blocks the [bounds table](contexts.md#storage-locking-and-publication) allows.
+That bound is the supported cluster size: each managed physical Ceph host
+costs six blocks (its Machine, disk discovery, physical erase, OS
+installation, firewall and Ceph host), a provided host up to nine, the cluster
+seven plus one per pool, filesystem, consumer and sign-on, and each object
+gateway eight. Beside the other objects of the environment-ha template, about
+34 managed physical hosts fit. A larger plan refuses `records.plan-too-large`
+before registration, naming its block count, the limit and its largest
+families.
+
 The graph includes the following dependencies where the desired graph needs
 them; the [reference edges](state-reconciliation.md#reference-edges) catalog
 lists the requirements each storage family emits:

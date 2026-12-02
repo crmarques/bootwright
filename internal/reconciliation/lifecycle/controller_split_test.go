@@ -16,6 +16,7 @@ import (
 func splitDefinitions() []reconciliation.BlockDefinition {
 	definitions := mirrorDefinitions()
 	definitions[0].ID = "controller-mirrored-clients"
+	definitions[0].Dependencies = []string{"controller-prerequisites"}
 	return append([]reconciliation.BlockDefinition{stagedDefinition("controller-prerequisites", reconciliation.StageController)}, definitions...)
 }
 
@@ -187,5 +188,39 @@ func TestAPrecursorOfALaterControllerBlockMustWaitForAnEarlierOne(t *testing.T) 
 	if len(reported) != 1 || reported[0].Code != "plan.controller-order" || reported[0].Message !=
 		"block controller-mirrored-clients waits for block artifact-server-mirror, which runs only after the controller stage it waits for" {
 		t.Fatalf("refusal = %+v", reported)
+	}
+}
+
+func TestControllerBlocksChainInTheSameOrderUnderAnyBindingOrder(t *testing.T) {
+	t.Parallel()
+	digests := map[string]bool{}
+	for _, reverse := range []bool{false, true} {
+		definitions := []reconciliation.BlockDefinition{
+			stagedDefinition("controller-second", reconciliation.StageController),
+			stagedDefinition("controller-first", reconciliation.StageController),
+			stagedDefinition("machine-guest", reconciliation.StageMachines),
+		}
+		if reverse {
+			slices.Reverse(definitions)
+		}
+		ordered, err := DependOnController(sharedResolver{}, definitions)
+		if err != nil {
+			t.Fatal(diagnostics.Of(err))
+		}
+		plan, err := reconciliation.NewPlan(reconciliation.Apply, ordered)
+		if err != nil {
+			t.Fatal(diagnostics.Of(err))
+		}
+		if waits := dependencies(t, plan)["controller-second"]; !slices.Equal(waits, []string{"controller-first"}) {
+			t.Fatalf("reverse=%v: controller-second waits for %v", reverse, waits)
+		}
+		digest, err := plan.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		digests[digest] = true
+	}
+	if len(digests) != 1 {
+		t.Fatalf("the binding order moved the plan: %v", digests)
 	}
 }

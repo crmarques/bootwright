@@ -30,7 +30,7 @@ var (
 		Meaning: "an additive apply would freeze a block of the applied lineage differently, so nothing ran", Remedy: "take the apply back with bootwright destroy --context <context>, then apply the changed input"}
 	recordsPlanTooLarge = diagnostics.Stop{Code: "records.plan-too-large", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBound, Recovery: diagnostics.RecoveryChangeInput,
-		Meaning: "a lifecycle plan exceeds its block count or its aggregate request size, so nothing ran", Remedy: "declare fewer objects in the context, or split them across contexts"}
+		Meaning: "a lifecycle plan exceeds its block count or its aggregate request size, so nothing ran", Remedy: "declare fewer objects in the context, or split them across contexts; one Ceph cluster cannot be split, so keep it within the supported cluster size"}
 	recordsBlockIdentityClash = diagnostics.Stop{Code: "records.block-identity-clash", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "two objects of different kinds name one block, so the plan cannot tell them apart and nothing ran", Remedy: "rename one of the two objects so their block identities differ"}

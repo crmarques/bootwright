@@ -68,7 +68,7 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 		return settledDestroy(ctx, store, operationPlan{noop: true, keeps: true, verb: reconciliation.Destroy, operation: operation, plan: frozen, states: states}), true, nil
 	}
 	scope := live.scope
-	if scope.owned, err = scope.owned.Retain(ids); err != nil {
+	if scope.owned, err = scope.owned.RetainClosed(ids); err != nil {
 		return operationPlan{}, true, err
 	}
 	scope.started, scope.keptHosts, scope.blanks = len(scope.owned.Blocks), answered.hosts, answered.blanks

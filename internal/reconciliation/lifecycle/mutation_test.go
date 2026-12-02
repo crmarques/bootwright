@@ -219,6 +219,27 @@ func TestStepGroupsNameEveryStepOnTheSameMachines(t *testing.T) {
 	}
 }
 
+func TestStepGroupsNameMachinesSortedOnce(t *testing.T) {
+	machines := []string{"anysize-10", "anysize-02", "anysize-01", "anysize-02"}
+	groups := StepGroups([][2]string{{"a", "first"}, {"b", "second"}}, machines)
+	for _, group := range groups {
+		if !slices.Equal(group.Machines, []string{"anysize-01", "anysize-02", "anysize-10"}) {
+			t.Fatalf("group %s names %v", group.ID, group.Machines)
+		}
+	}
+	if !slices.Equal(machines, []string{"anysize-10", "anysize-02", "anysize-01", "anysize-02"}) {
+		t.Fatalf("the boot order was rewritten: %v", machines)
+	}
+	groups[0].Machines[0] = "changed"
+	if groups[1].Machines[0] != "anysize-01" {
+		t.Fatal("groups share one Machine list")
+	}
+	definition := reconciliation.BlockDefinition{ID: "install", Stage: reconciliation.StageClusters, Description: "install", Kind: "Synthetic", Object: "install", Implementation: "synthetic", ContentDigest: strings.Repeat("c", 64), Request: []byte(`{}`), Groups: StepGroups([][2]string{{"boot", "boot each node"}}, machines)}
+	if _, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{definition}); err != nil {
+		t.Fatalf("a plan refuses the sorted groups: %v", diagnostics.Of(err))
+	}
+}
+
 func describedRefusal(err error) string {
 	if err == nil {
 		return ""

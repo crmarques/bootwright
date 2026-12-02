@@ -2,6 +2,7 @@ package reconciliation
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -296,6 +297,59 @@ func TestPlanRefusesUnknownVerbAndOversizedGraph(t *testing.T) {
 	}
 	if _, err := NewPlan(Apply, definitions); err == nil {
 		t.Fatal("an oversized graph produced a plan")
+	}
+}
+
+func TestPlanTooLargeNamesItsCountLimitAndLargestFamilies(t *testing.T) {
+	definitions := make([]BlockDefinition, 0, MaxBlocks+1)
+	for index := range MaxBlocks + 1 {
+		d := definition("block-" + ordinal(index))
+		switch {
+		case index < 150:
+			d.Family = "ceph-host"
+		case index < 230:
+			d.Family = "substrate-machine"
+		case index < 250:
+			d.Family = "physical-erase"
+		default:
+			d.Family = ""
+		}
+		definitions = append(definitions, d)
+	}
+	_, err := NewPlan(Apply, definitions)
+	issues := diagnostics.Of(err)
+	if len(issues) != 1 || issues[0].Code != "records.plan-too-large" ||
+		issues[0].Message != "lifecycle plan has 257 blocks, over its limit of 256; its largest families are ceph-host 150, substrate-machine 80, physical-erase 20" ||
+		!strings.Contains(issues[0].Remediation, "one Ceph cluster cannot be split") {
+		t.Fatalf("refusal = %+v", issues)
+	}
+	if _, err := NewPlan(Apply, definitions[:MaxBlocks]); err != nil {
+		t.Fatalf("a plan at its limit refuses: %v", diagnostics.Of(err))
+	}
+}
+
+func TestRetainClosedRefusesAnOrderGap(t *testing.T) {
+	plan, err := NewPlan(Apply, []BlockDefinition{definition("a", "b"), definition("b", "c"), definition("c"), definition("d")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = plan.RetainClosed([]string{"a", "c"})
+	issues := diagnostics.Of(err)
+	if len(issues) != 1 || issues[0].Code != "records.plan-invalid" || issues[0].Message != "lifecycle narrowing keeps block a and block c but drops block b, which orders them" {
+		t.Fatalf("refusal = %+v", issues)
+	}
+	for _, kept := range [][]string{{"a", "b"}, {"a", "b", "c"}, {"a", "d"}, {"c", "d"}} {
+		narrowed, err := plan.RetainClosed(kept)
+		if err != nil {
+			t.Fatalf("%v refuses: %v", kept, diagnostics.Of(err))
+		}
+		retained, err := plan.Retain(kept)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(narrowed, retained) {
+			t.Fatalf("%v narrows to %+v, not %+v", kept, narrowed, retained)
+		}
 	}
 }
 

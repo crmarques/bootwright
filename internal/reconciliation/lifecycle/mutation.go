@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"slices"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -101,9 +102,10 @@ func ObserveBlock[R any](ctx context.Context, m Mutation[R], execution Execution
 }
 
 func StepGroups(steps [][2]string, machines []string) []reconciliation.Group {
+	machines = slices.Compact(slices.Sorted(slices.Values(machines)))
 	out := make([]reconciliation.Group, 0, len(steps))
 	for _, step := range steps {
-		out = append(out, reconciliation.Group{ID: step[0], Description: step[1], Machines: machines})
+		out = append(out, reconciliation.Group{ID: step[0], Description: step[1], Machines: slices.Clone(machines)})
 	}
 	return out
 }
