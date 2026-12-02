@@ -7,6 +7,8 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/contextguard"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 const purgeExit = "bootwright context delete --name lab --purge --allow-orphans, which abandons every effect this context owns"
@@ -110,9 +112,13 @@ func TestTheRemovalGateNeverAsksToStopAnUnprovedMachine(t *testing.T) {
 	if len(reported) != 1 || reported[0].Code != "destroy.in-use" || reported[0].Remediation != want {
 		t.Fatalf("the removal over an unread machine reported %+v, want the remedy %q", reported, want)
 	}
+	if message := reported[0].Message; !strings.Contains(message, "could not be proved idle: ") || !strings.Contains(message, "rhel-01 (its hypervisor did not answer)") || strings.Contains(message, "still in use") {
+		t.Fatalf("the removal over an unread machine calls it %q", message)
+	}
 	if len(h.capability.destroys) != 0 {
 		t.Fatalf("the refused removal destroyed %v", h.capability.destroys)
 	}
+	requirePurgeAdmitted(t, h.workspace.evidence)
 }
 
 // A destroy over a destroy proves its Machines stopped in a stop group; one
@@ -149,5 +155,70 @@ func TestAStopGroupNeverAsksToStopAnUnprovedMachine(t *testing.T) {
 	}
 	if refused != 1 {
 		t.Fatalf("the stop group over an unread Machine reported %+v", reported)
+	}
+	requirePurgeAdmitted(t, h.workspace.evidence)
+}
+
+type purgeRepository struct {
+	contexts.Repository
+	tx *purgeTransaction
+}
+
+func (r purgeRepository) TransactDeletion(_ context.Context, _ string, fn func(contexts.Transaction) error) error {
+	return fn(r.tx)
+}
+
+type purgeTransaction struct {
+	contexts.Transaction
+	registry contexts.Registry
+	evidence []byte
+	deleted  bool
+}
+
+func (tx *purgeTransaction) Registry() contexts.Registry { return tx.registry }
+func (tx *purgeTransaction) MutationState(context.Context, string) ([]byte, error) {
+	return tx.evidence, nil
+}
+func (tx *purgeTransaction) OperationIndex(context.Context, string) ([]byte, error) { return nil, nil }
+func (tx *purgeTransaction) HostReservations(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+func (tx *purgeTransaction) ExclusiveHostReservations(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+func (tx *purgeTransaction) InstallerWorkAreas(context.Context, string) ([]contexts.WorkArea, error) {
+	return nil, nil
+}
+func (tx *purgeTransaction) Delete(context.Context, contexts.Record) error {
+	tx.deleted = true
+	return nil
+}
+
+type noSelection struct{}
+
+func (noSelection) Read(context.Context) (contexts.Selection, error) {
+	return contexts.Selection{}, nil
+}
+func (noSelection) Write(context.Context, contexts.Selection) error { return nil }
+func (noSelection) Clear(context.Context, contexts.Selection) error { return nil }
+
+// requirePurgeAdmitted runs the context deletion the refusal names over the
+// evidence the refused destroy left: without the orphan acknowledgement it
+// refuses, and with it the deletion completes and abandons what it owns.
+func requirePurgeAdmitted(t *testing.T, evidence []byte) {
+	t.Helper()
+	ctx := context.Background()
+	run := func(allowOrphans bool) (*contexts.DeleteResult, *purgeTransaction, error) {
+		tx := &purgeTransaction{registry: contexts.Registry{Contexts: []contexts.Record{{Name: "lab", Mode: contexts.Ready}}}, evidence: evidence}
+		service := contexts.New(nil, nil, purgeRepository{tx: tx}, contextguard.Guard{}, nil, contexts.Options{Selection: noSelection{}})
+		result, err := service.Delete(ctx, contexts.DeleteRequest{Name: "lab", Purge: true, AllowOrphans: allowOrphans, SkipConfirmation: true})
+		return result, tx, err
+	}
+	if _, tx, err := run(false); err == nil || tx.deleted {
+		t.Fatalf("the purge without the orphan acknowledgement was admitted over the refused destroy (%v)", err)
+	}
+	result, tx, err := run(true)
+	if err != nil || result == nil || !result.OrphansAbandoned || !tx.deleted {
+		t.Fatalf("the orphan-acknowledged purge over the refused destroy = %+v (%+v)", result, diagnostics.Of(err))
 	}
 }

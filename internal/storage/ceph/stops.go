@@ -140,7 +140,7 @@ var (
 		Remedy:  "declare it on a cluster that apply installed with a mgmt-gateway service and spec.images.oauth2_proxy, or take the apply back and apply again"}
 )
 
-const partialClusterRemedy = "if cephadm was still converging the cluster's services, wait until it has finished, then apply again, which passes once it observes the cluster ready; otherwise take back the cluster with its hosts with bootwright destroy --context <context>, then apply; a staged destroy that keeps the hosts refuses while the cluster step is unknown"
+const partialClusterRemedy = "if cephadm was still converging the cluster's services, wait until it has finished, then apply again, which passes once it observes the cluster ready with every host stage complete; if that apply refuses partial-cluster again, waiting cannot clear it, so take back the cluster with its hosts with bootwright destroy --context <context>, then apply; a staged destroy that keeps the hosts refuses while the cluster step is unknown"
 
 var stops = []diagnostics.Stop{
 	cephRequestInvalid, cephUnconfigured, cephRecordsMissing, cephEvidenceMismatch, cephProofMismatch, cephOtherBuild, cephHostKeyInvalid, cephDisksShared, cephFipsUnproved,

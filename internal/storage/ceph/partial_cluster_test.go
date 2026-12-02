@@ -22,7 +22,7 @@ func TestPartialClusterIsItsOwnUnprovedStopWhoseExitsAreWaitThenTheWholeDestroy(
 	}
 	remedy := reported[0].Remediation
 	wait, destroy := strings.Index(remedy, "wait until"), strings.Index(remedy, "bootwright destroy --context <context>, then apply")
-	if wait < 0 || destroy < wait || strings.Contains(remedy, "--stage") {
+	if wait < 0 || destroy < wait || strings.Contains(remedy, "--stage") || !strings.Contains(remedy, "if that apply refuses partial-cluster again, waiting cannot clear it") {
 		t.Fatalf("partial-cluster remedy %q does not name waiting, then the whole destroy", remedy)
 	}
 	if refusal := keptAccessRefusal("the dashboard login", lifecycle.RemovalRecords{State: reconciliation.BlockUnknown}); refusal == "" {

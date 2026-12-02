@@ -117,7 +117,9 @@ func TestUnqualifiedSubjectAndHasClassReadOneClassPrefix(t *testing.T) {
 
 // Two contexts that each use a bridge the other holds refuse each other's
 // destroy; the refusal names that cycle and the deletion that breaks it, never
-// the other context's destroy, which refuses the same way.
+// the other context's destroy, which refuses the same way. Purging one
+// context releases its keys (TestADeletedContextsReservationsAreReleasedForAnotherContext),
+// and the other's release is then admitted.
 func TestReleaseFailureNamesTheDeletionThatBreaksAUseCycle(t *testing.T) {
 	held := []HostReservation{
 		{Context: "lab", Kind: "substrate-host", Service: "lab-libvirt", Keys: []string{"bridge:virbr-lab"}},
@@ -125,11 +127,20 @@ func TestReleaseFailureNamesTheDeletionThatBreaksAUseCycle(t *testing.T) {
 		{Context: "alpha", Kind: "substrate-host", Service: "alpha-libvirt", Keys: []string{"bridge:virbr-alpha"}},
 		{Context: "alpha", Kind: "substrate-host-use", Service: "alpha-uses", Keys: []string{"bridge-use:virbr-lab"}, Shared: true},
 	}
-	for _, name := range []string{"lab", "alpha"} {
+	for name, other := range map[string]string{"lab": "alpha", "alpha": "lab"} {
 		reported := diagnostics.Of(ReleaseFailure(held, name, "", ""))
-		if len(reported) != 1 || !strings.Contains(reported[0].Remediation, "bootwright context delete --name <context> --purge --allow-orphans") ||
-			strings.Contains(reported[0].Remediation, "bootwright destroy") {
+		if len(reported) != 1 || !strings.Contains(reported[0].Remediation, "bootwright context delete --name "+other+" --purge --allow-orphans or bootwright context delete --name "+name+" --purge --allow-orphans,") ||
+			strings.Contains(reported[0].Remediation, "<context>") || strings.Contains(reported[0].Remediation, "bootwright destroy") {
 			t.Fatalf("%s: the release over a use cycle reported %+v", name, reported)
+		}
+		var survivors []HostReservation
+		for _, reservation := range held {
+			if reservation.Context != other {
+				survivors = append(survivors, reservation)
+			}
+		}
+		if err := ReleaseFailure(survivors, name, "", ""); err != nil {
+			t.Fatalf("%s: once the purge of %s released its reservations, the release still refused: %v", name, other, err)
 		}
 	}
 	acyclic := held[:3]

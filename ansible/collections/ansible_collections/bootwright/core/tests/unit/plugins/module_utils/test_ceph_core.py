@@ -2973,3 +2973,27 @@ def test_single_host_option_refuses_non_true_or_non_boolean(core_request, invali
     single_host_request(core_request)["singleHostDefaults"] = invalid
     with pytest.raises(ceph_native.Refusal, match="^request$"):
         ceph_native.validate(core_request)
+
+
+def test_a_ready_cluster_whose_hosts_are_complete_passes_the_partial_cluster_gate_and_a_lagging_host_refuses_it(core_request, monkeypatch):
+    """Waiting clears partial-cluster only when the cluster comes up ready over hosts whose stages are all complete; a host stage
+    that never completes refuses again on every apply, which waiting cannot clear."""
+    bootstrap = core_request["hosts"][0]
+    lagging = {}
+
+    def stage(request, name, value, evidence=False):
+        del request, value
+        return "complete" if evidence or name not in lagging else lagging[name]
+
+    monkeypatch.setattr(ceph_tunnel_staging, "prove_recovery_record", stage)
+    monkeypatch.setattr(ceph_evidence, "evidence", lambda *a, **k: None)
+    state = {"evidence": {"owned": True, "exists": True, "ready": True, "partial": False}}
+
+    def preparations():
+        return [{"name": host["name"], "owned": True, "exists": host["name"] not in lagging, "recovery": None} for host in core_request["hosts"]]
+
+    stage_name, before = ceph_core.tunnel_before(core_request, "a" * 64, bootstrap, state, preparations())
+    assert stage_name == "complete" and before["ready"]
+    lagging[core_request["hosts"][-1]["name"]] = "prepared"
+    with pytest.raises(ceph_native.Refusal, match="^partial-cluster$"):
+        ceph_core.tunnel_before(core_request, "a" * 64, bootstrap, state, preparations())

@@ -1179,7 +1179,10 @@ observes again, never from a stored stop. Its observation proves nothing either,
 `unknown`, and its exits are these:
 
 - Wait: when cephadm was still converging the services, apply again once it
-  has finished; an apply that then observes the cluster ready passes.
+  has finished; an apply that then observes the cluster ready with every host
+  stage complete passes. A bootstrap attempt record, a partial seed or a host
+  stage that never completes refuses again on every apply, so waiting clears
+  only the convergence case.
 - The whole destroy, which retires the cluster with its hosts
   ([removal](#removal-and-concurrency)), then a fresh apply. On
   Bootwright-owned virtual hosts `machine stop` precedes it. On physical

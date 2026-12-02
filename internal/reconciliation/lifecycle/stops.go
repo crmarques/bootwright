@@ -46,11 +46,11 @@ var (
 		Meaning: "the destroy ended with blocks not proved gone; the diagnostics before it say why", Remedy: "repeat the destroy once each cause is fixed"}
 	startPowerRefused = diagnostics.Stop{Code: "lifecycle.start-power", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a new apply or destroy could not prove every managed machine powered off or absent", Remedy: "stop the named machines or restore access to their power state and repeat the command"}
+		Meaning: "a new apply or destroy could not prove every managed machine powered off or absent", Remedy: "stop the named machines or restore access to their power state and repeat the command; for a machine that can never answer again, the orphan-acknowledged context deletion"}
 	destroyInUse = diagnostics.Stop{Code: "destroy.in-use", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a removal would take back state that is still in use, so it takes back nothing at that boundary",
-		Remedy:  "stop what the message names, then repeat the destroy"}
+		Meaning: "a removal would take back state that is still in use or that it could not prove idle, so it takes back nothing at that boundary",
+		Remedy:  "stop what the message names as in use, or restore access to what it could not read, then repeat the destroy; for a target that can never answer again, the orphan-acknowledged context deletion"}
 	destroyConsumerSurvives = diagnostics.Stop{Code: "destroy.consumer-survives", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a removal would retire what a consumer that outlives it still uses",

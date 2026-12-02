@@ -459,7 +459,8 @@ func ReleaseFailure(held []HostReservation, contextName, kind, object string) er
 		diagnostic := ReleaseDiagnostic(conflict)
 		if usesBack(held, conflict.Held.Context, contextName) {
 			diagnostic.Remediation = "context " + conflict.Held.Context + " also uses what this context holds, so neither destroy can go first; " +
-				"delete one of the two contexts with bootwright context delete --name <context> --purge --allow-orphans, which abandons everything that context owns and releases what it holds, then destroy the other"
+				"delete one of the two with bootwright context delete --name " + conflict.Held.Context + " --purge --allow-orphans or bootwright context delete --name " + contextName +
+				" --purge --allow-orphans, which abandons everything that context owns and releases what it holds, then destroy the other"
 		}
 		found = append(found, diagnostic)
 	}

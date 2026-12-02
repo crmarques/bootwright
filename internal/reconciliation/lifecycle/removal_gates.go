@@ -319,10 +319,10 @@ func (s Service) reportResolution(ctx context.Context, event ProgressEvent) {
 // refuses while any is still in use. Every block is probed rather than the first
 // live one alone, so an operator is told everything to stop instead of
 // discovering the next obstacle each time they repeat the command. A probe
-// that cannot read its target reports live, because an environment that cannot
-// prove it is idle is never assumed to be.
+// that cannot read its target refuses as not proved idle, because an
+// environment that cannot prove it is idle is never assumed to be.
 func (s Service) proveQuiescent(ctx context.Context, store OperationStore, contextName string, floor stagedFloor, stage *operationstore.Stage, approved approved, plan reconciliation.Plan, phases removalPhases, material stepMaterial, held lineage, skip map[string]bool) error {
-	var live, stops, remedies []string
+	var live, unread, stops, remedies []string
 	generic, unproved := false, false
 	blocks := slices.DeleteFunc(slices.Clone(plan.Blocks), func(block reconciliation.Block) bool { return skip[block.ID] })
 	if err := survivorRefusal(blocks, phases.survivors); err != nil {
@@ -352,7 +352,12 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 			if state.Settled() {
 				continue
 			}
-			live = append(live, block.Kind+"/"+block.Object+" ("+state.Reason+")")
+			named := block.Kind + "/" + block.Object + " (" + state.Reason + ")"
+			if state.State == Live {
+				live = append(live, named)
+			} else {
+				unread = append(unread, named)
+			}
 			if state.Remedy != "" {
 				if !slices.Contains(remedies, state.Remedy) {
 					remedies = append(remedies, state.Remedy)
@@ -375,7 +380,7 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 		s.reportCheck(ctx, ProgressEvent{Status: "unknown"})
 		return err
 	}
-	if len(live) == 0 {
+	if len(live) == 0 && len(unread) == 0 {
 		s.reportCheck(ctx, ProgressEvent{Status: "ok"})
 		return nil
 	}
@@ -396,7 +401,14 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 		named = append(named, "restore native access to what could not be read, "+repeat, unprovedPowerExit(contextName))
 	}
 	remediation = strings.Join(named, "; ")
-	return destroyInUse.Fail("this removal would take back state that is still in use: "+strings.Join(live, ", "), remediation)
+	var found []string
+	if len(live) != 0 {
+		found = append(found, "still in use: "+strings.Join(live, ", "))
+	}
+	if len(unread) != 0 {
+		found = append(found, "could not be proved idle: "+strings.Join(unread, ", "))
+	}
+	return destroyInUse.Fail("this removal would take back state that is "+strings.Join(found, "; "), remediation)
 }
 
 func (s Service) probeQuiescent(ctx context.Context, store OperationStore, contextName string, plan reconciliation.Plan, stage *operationstore.Stage, phases removalPhases, material stepMaterial, held lineage, launch prerequisites.PythonLaunch, block reconciliation.Block) (Quiescence, error) {
