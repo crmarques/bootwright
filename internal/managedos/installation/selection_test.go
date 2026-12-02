@@ -655,26 +655,27 @@ func TestAFrozenRequestOfAnyOtherVersionRefuses(t *testing.T) {
 func TestAProxyWithCredentialsRefusesWhileRepositoriesUseIt(t *testing.T) {
 	remediation := "select direct: {} or an external Proxy without spec.connection.auth and spec.connection.trustBundleRef in spec.proxy of Machine/rhel-01 or of MachineInstallProfile/rhel-9-8"
 	credentialed := "the installed system's repositories would reach Proxy/corporate through a credential or private trust anchor, which an installation cannot carry"
+	noURL := "select direct: {} or an external Proxy that declares spec.connection.httpProxy or spec.connection.httpsProxy, without spec.connection.auth and spec.connection.trustBundleRef, in spec.proxy of Machine/rhel-01 or of MachineInstallProfile/rhel-9-8"
 	for name, test := range map[string]struct {
-		proxy  api.Object
-		reason string
+		proxy          api.Object
+		reason, remedy string
 	}{
 		"auth": {externalProxy("corporate", text("httpsProxy", "http://proxy.example.test:3128"),
-			field("auth", api.MapValue(text("proxyAuthRef", "proxy-credentials")))), credentialed},
+			field("auth", api.MapValue(text("proxyAuthRef", "proxy-credentials")))), credentialed, remediation},
 		"trust bundle": {externalProxy("corporate", text("httpsProxy", "http://proxy.example.test:3128"),
-			text("trustBundleRef", "corporate-ca")), credentialed},
+			text("trustBundleRef", "corporate-ca")), credentialed, remediation},
 		"no URL": {externalProxy("corporate"),
-			"the installed system's repositories would be reached through Proxy/corporate, which declares no proxy URL"},
+			"the installed system's repositories would be reached through Proxy/corporate, which declares no proxy URL, as a managed Proxy never does, so it cannot serve an installed system's repositories", noURL},
 	} {
 		t.Run(name, func(t *testing.T) {
 			catalog := labCatalog(test.proxy, proxiedGuest(), repositoryProfile("https://mirror.example.test/a"))
-			want := []lifecycle.Refusal{{Kind: "Machine", Name: "rhel-01", Reason: test.reason, Remediation: remediation}}
+			want := []lifecycle.Refusal{{Kind: "Machine", Name: "rhel-01", Reason: test.reason, Remediation: test.remedy}}
 			if refused := Refusals(catalog); !slices.Equal(refused, want) {
 				t.Fatalf("refusals = %+v, want %+v", refused, want)
 			}
 			_, _, err := Requests(catalog, "controller", testContext)
 			reported := diagnostics.Of(err)
-			if len(reported) != 1 || reported[0].Message != test.reason || reported[0].Remediation != remediation {
+			if len(reported) != 1 || reported[0].Message != test.reason || reported[0].Remediation != test.remedy {
 				t.Fatalf("the request builder refused %#v", reported)
 			}
 		})

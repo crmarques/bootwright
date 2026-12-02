@@ -45,7 +45,12 @@ The warning is also in `validate`'s `advisories`
 ([JSON output](cli/output.md#json-output)). The rows are data in
 `api/v1alpha1` (`UnrealizedDeclarations`), and
 `TestUnrealizedTableMatchesUnsupported` holds this table to that data and
-proves each row warned and refused at planning.
+proves each row warned and refused at planning. The warning's remedy removes
+the declaration, except where removal leaves it declared or invalid: it
+declares `spec.enabled: false` on a CustomPlaybook, whose omitted `enabled`
+reads `true`, and `spec.management: external` on a LoadBalancer, whose
+`management` is required
+(`TestAnUnrealizedWarningNamesADeclarationThatClearsIt`).
 
 | Kind | Declaration | Tracked by |
 | --- | --- | --- |

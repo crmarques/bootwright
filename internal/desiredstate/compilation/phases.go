@@ -306,6 +306,9 @@ func (r *run) validateEffective(catalog api.Catalog) bool {
 func unrealizedIssue(declaration api.Unrealized, object api.Object) api.Issue {
 	message := object.Identity() + " declares " + declaration.Declaration() + ", which this build admits but does not realize, so plan refuses it with plan.object-unsupported"
 	remediation := "remove " + strings.TrimPrefix(declaration.Path, "$.") + " from " + object.Identity() + " to plan with this build"
+	if declaration.Declare != "" {
+		remediation = "declare " + declaration.Declare + " in " + object.Identity() + " to plan with this build"
+	}
 	if declaration.Item != "" {
 		message += "; tracked as " + declaration.Item
 	}

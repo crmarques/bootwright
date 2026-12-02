@@ -201,6 +201,27 @@ func (r *scriptedRunner) Run(_ context.Context, request lifecycle.RunRequest) (l
 // capability gave that refusal, so a file whose SHA-256 differs is reported as
 // such and never published; evidence that does not prove every file verified
 // leaves the attempt unknown.
+// The refusal that stands for every failure of the file acquisition but a
+// digest mismatch, which the playbook cannot tell apart, names the publisher
+// and the machine's own storage as the causes, and a remedy for each.
+func TestTheFileFillRefusalNamesBothCausesOfAFileItCouldNotPublish(t *testing.T) {
+	request, _ := filesRequest(t)
+	reported := diagnostics.Of(filesRefusals("lab", request)["file-unreachable"])
+	if len(reported) != 1 || reported[0].Code != "mirror.origin-unreachable" {
+		t.Fatalf("refusal = %+v", reported)
+	}
+	for _, want := range []string{"fetch a client file", "publisher", "write it on its own storage"} {
+		if !strings.Contains(reported[0].Message, want) {
+			t.Fatalf("message %q lacks %q", reported[0].Message, want)
+		}
+	}
+	for _, want := range []string{"reaches the publishers", "has room", "bootwright apply --context lab"} {
+		if !strings.Contains(reported[0].Remediation, want) {
+			t.Fatalf("remedy %q lacks %q", reported[0].Remediation, want)
+		}
+	}
+}
+
 func TestAFillRefusesAFileItCouldNotVerify(t *testing.T) {
 	request, block := filesRequest(t)
 	runner := &scriptedRunner{}

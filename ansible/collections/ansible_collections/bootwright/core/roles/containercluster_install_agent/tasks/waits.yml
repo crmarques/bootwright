@@ -76,7 +76,11 @@
       {{ containercluster_install_agent_state.missing | sort | join(', ') or 'none' }}.
       {{ ('Rendezvous host ' ~ containercluster_install_agent_rendezvous ~
           ' still runs the bootstrap control plane from the live image; '
-          ~ 'assisted recovery after a host error never pivots it. Destroy this context and perform a fresh apply.')
+          ~ 'assisted recovery after a host error never pivots it. Take the cluster '
+          ~ 'back and perform a fresh apply: destroy this context, or, where its '
+          ~ 'nodes are virtual, preview the narrower destroy of this cluster alone '
+          ~ 'with bootwright destroy --dry-run --stage clusters --clusters '
+          ~ bootwright_cluster_install_request.identity.cluster ~ '.')
          if containercluster_install_agent_rendezvous in containercluster_install_agent_state.missing
          else 'Keep the installation media attached and inspect the cluster before repeating the apply.' }}
       No installation media was released.

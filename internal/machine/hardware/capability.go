@@ -64,7 +64,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 
 func description(verb reconciliation.Verb, request Request) string {
 	if verb == reconciliation.Destroy {
-		return "release the claim on the server behind " + request.Identity.Object + " and retain it"
+		return "retain the server behind " + request.Identity.Object + ", which changes nothing: its claim leaves when the destroy completes"
 	}
 	return "claim the server behind " + request.Identity.Object + " by the permanent hardware addresses it reports"
 }

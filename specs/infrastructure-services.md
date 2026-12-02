@@ -1014,9 +1014,11 @@ before it is renamed into place, owned by root, mode `0644` and labeled like
 the served root. A file already present at its pinned size and SHA-256 is not
 read again, so a replay copies nothing and reports unchanged. A file whose
 SHA-256 differs publishes nothing and fails the attempt with
-`mirror.digest-mismatch` on the server; a publisher the host cannot read fails
-it with `mirror.origin-unreachable`
-(`TestAFillRefusesAFileItCouldNotVerify`). The evidence
+`mirror.digest-mismatch` on the server; a publisher the host cannot read, or a
+file it cannot write on its own storage, fails it with
+`mirror.origin-unreachable`, whose message and remedy name both causes
+(`TestAFillRefusesAFileItCouldNotVerify`,
+`TestTheFileFillRefusalNamesBothCausesOfAFileItCouldNotPublish`). The evidence
 names, in request order, each file the mirror holds and whether its size and
 SHA-256 match the pin; a held file the request does not name in that place is
 unknown (`TestTheFillReadsItsEffectFromTheFilesTheMirrorHolds`). The fill's

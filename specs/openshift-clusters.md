@@ -955,11 +955,11 @@ the budget spent, with a message of its own that no give-up of the installer's
 shares. It is resumable: the cluster keeps converging after its wait is
 stopped, so repeating the apply watches it again under a fresh budget. A
 give-up that proves the cluster stopped installing — a declared host the
-assisted service moved into error — is never re-invoked, because the next
+assisted service moved into error — is never re-invoked: the next
 window would watch a state that cannot change; it fails the block naming the
-host, what that state means and that recovery is a destroy and a fresh apply,
-which is the only recovery Bootwright performs, even when the budget stopped
-that attempt (the service's recovery was observed by v1 never to move the
+host, what that state means and that recovery is a destroy (staged where
+admitted) and a fresh apply, the only recovery Bootwright performs, even when
+the budget stopped it (the service's recovery was observed by v1 never to move the
 rendezvous host out of the bootstrap control plane; re-verify, in
 [knowledge](../.agents/knowledge/openshift-agent-install-waits.md)). A
 give-up that proves a declared node never registered fails the block naming

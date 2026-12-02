@@ -172,6 +172,43 @@ func TestUnrealizedTableMatchesUnsupported(t *testing.T) {
 	}
 }
 
+// A warning's remedy clears the warning: where removing the declaration
+// leaves it declared, as an omitted enabled normalizes to true, or invalid, as
+// a managed LoadBalancer's required management, the remedy declares the value
+// that plan admits.
+func TestAnUnrealizedWarningNamesADeclarationThatClearsIt(t *testing.T) {
+	t.Parallel()
+	advisory := func(sources desiredstate.Sources, kind api.Kind, path string) []diagnostics.Diagnostic {
+		_, report := compileAcceptance(t, sources)
+		return slices.DeleteFunc(slices.Clone(report.Advisories), func(d diagnostics.Diagnostic) bool {
+			return d.Code != "api.unrealized" || d.Field != path || d.Object == nil || d.Object.Kind != string(kind)
+		})
+	}
+	fixtures := unrealizedFixtures(t)
+	for _, row := range []struct {
+		fixture string
+		kind    api.Kind
+		path    string
+		want    string
+	}{
+		{"an enabled playbook", api.CustomPlaybook, "$.spec.enabled", "declare spec.enabled: false in CustomPlaybook/"},
+		{"the admissible projection", api.LoadBalancer, "$.spec.management", "declare spec.management: external in LoadBalancer/"},
+	} {
+		warned := advisory(fixtures[row.fixture], row.kind, row.path)
+		if len(warned) == 0 || !strings.HasPrefix(warned[0].Remediation, row.want) || !strings.HasSuffix(warned[0].Remediation, " to plan with this build") {
+			t.Errorf("%s: the %s warning reads %+v, want the remedy %q", row.fixture, row.kind, warned, row.want)
+		}
+	}
+	cleared := patchedSources(t, admissibleExampleSources(t, true), "extras.yaml", "      - ceph-multidc-01\n\n  enabled: false\n", "      - ceph-multidc-01\n\n  enabled: false\n", nil)
+	if warned := advisory(cleared, api.CustomPlaybook, "$.spec.enabled"); len(warned) != 0 {
+		t.Errorf("a playbook declaring enabled: false is still warned: %+v", warned)
+	}
+	omitted := patchedSources(t, admissibleExampleSources(t, true), "extras.yaml", "      - ceph-multidc-01\n\n  enabled: false\n", "      - ceph-multidc-01\n", nil)
+	if warned := advisory(omitted, api.CustomPlaybook, "$.spec.enabled"); len(warned) == 0 {
+		t.Error("a playbook that omits enabled, which normalizes to true, is not warned: removing the field is not the remedy")
+	}
+}
+
 // milestonePage is the milestone page whose item table names item.
 func milestonePage(t *testing.T, item string) string {
 	t.Helper()

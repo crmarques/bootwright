@@ -1455,8 +1455,9 @@ its BMC address or of a declared MAC
 (`TestAnSSHReachedServerAndItsBMCDriverConflictInEitherOrder`). A guest
 reached over SSH claims the addresses of its virtual NICs too, so it meets a
 context that drives the same guest through an emulated BMC as a physical
-Machine. Its release runs on the controller without SSH material and retains
-the server (`TestTheRemovalReleasesTheClaimAndProvesItsAbsence`).
+Machine. Its removal step runs on the controller without SSH material, reads
+and changes nothing, and retains the server; the claim leaves when the destroy
+completes (`TestTheRemovalReleasesTheClaimAndProvesItsAbsence`).
 
 **Reservations.** `bmc:<host>:<port>/<system>` and, once proved,
 `bmc-system:<UUID>` when its proof records one, and each `bmc-mac:<mac>`. A physical block owns no path, unit, socket or hypervisor

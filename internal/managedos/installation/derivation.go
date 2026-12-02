@@ -362,7 +362,9 @@ func refusedProxy(catalog api.Catalog, machine, profile api.Object) (reason, rem
 	}
 	if connection.Get("httpProxy").Text() == "" && connection.Get("httpsProxy").Text() == "" {
 		return "the installed system's repositories would be reached through " + proxy.Identity() +
-			", which declares no proxy URL", remediation
+				", which declares no proxy URL, as a managed Proxy never does, so it cannot serve an installed system's repositories",
+			"select direct: {} or an external Proxy that declares spec.connection.httpProxy or spec.connection.httpsProxy, without spec.connection.auth and spec.connection.trustBundleRef, in spec.proxy of " +
+				machine.Identity() + " or of " + profile.Identity()
 	}
 	return "", ""
 }

@@ -27,7 +27,9 @@ forbidden host groups. `extraVars` is the kind's one open value map and rejects
 connection, inventory, interpreter, SSH, privilege and Bootwright-reserved
 names; inline secret bytes are never accepted.
 
-Normalization materializes `enabled: true` when omitted. Enablement affects
+Normalization materializes `enabled: true` when omitted, which
+[plan refuses as unrealized](../api.md#admitted-but-unrealized) until
+`enabled: false` is declared. Enablement affects
 only declaration ordering at the compiler boundary: enabled declarations at one
 anchor form a valid `order` and `provides`/`requires` graph, and disabled
 declarations enter none. It grants no execution.

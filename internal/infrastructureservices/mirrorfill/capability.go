@@ -252,8 +252,8 @@ func filesRefusals(contextName string, request FilesRequest) map[string]error {
 	return map[string]error{
 		"file-digest-mismatch": refused(mirrorDigestMismatch, "a publisher served a client file for the artifact mirror on "+request.Placement.Machine+" whose SHA-256 is not the one this build pins, so it was not published",
 			"verify the publisher and the route from "+request.Placement.Machine+" to it, then run bootwright apply --context "+contextName),
-		"file-unreachable": refused(mirrorOriginUnreachable, "Machine/"+request.Placement.Machine+" could not read a client file for the artifact mirror from its publisher, so it was not published",
-			"give "+request.Placement.Machine+" a route to the publishers bootwright render acquisitions --context "+contextName+" names, then run bootwright apply --context "+contextName),
+		"file-unreachable": refused(mirrorOriginUnreachable, "Machine/"+request.Placement.Machine+" could not fetch a client file for the artifact mirror from its publisher or write it on its own storage, so it was not published",
+			"check that "+request.Placement.Machine+" reaches the publishers bootwright render acquisitions --context "+contextName+" names and that the storage under the mirror's served root has room, then run bootwright apply --context "+contextName),
 	}
 }
 

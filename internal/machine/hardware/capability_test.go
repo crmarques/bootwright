@@ -116,7 +116,7 @@ func TestAnOSReadyMachineReachedOverSSHIsClaimedByItsHardware(t *testing.T) {
 		t.Fatalf("request = %+v (%v)", request, err)
 	}
 	removal := planned(t, catalog, reconciliation.Destroy).Definitions[0]
-	if len(removal.Impacts) != 0 || !strings.HasPrefix(removal.Description, "release the claim") {
+	if len(removal.Impacts) != 0 || !strings.HasPrefix(removal.Description, "retain the server behind services, which changes nothing") {
 		t.Fatalf("removal = %+v", removal)
 	}
 }
@@ -498,7 +498,7 @@ func TestTheRemovalReleasesTheClaimAndProvesItsAbsence(t *testing.T) {
 	block := servicesBlock(t)
 	capability := New(nil)
 	removal, err := capability.Removal(context.Background(), block)
-	if err != nil || !strings.HasPrefix(removal.Description, "release the claim on the server behind services") || len(removal.Impacts) != 0 ||
+	if err != nil || removal.Description != "retain the server behind services, which changes nothing: its claim leaves when the destroy completes" || len(removal.Impacts) != 0 ||
 		len(removal.Groups) != 1 || removal.Groups[0].ID != "release-claim" || !slices.Equal(removal.Groups[0].Machines, []string{"services"}) || len(removal.Consumes) != 0 {
 		t.Fatalf("removal = %+v (%v)", removal, err)
 	}

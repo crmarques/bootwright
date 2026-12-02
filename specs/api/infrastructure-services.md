@@ -395,9 +395,11 @@ endpoint rules as other hosts. Controller selection does not imply placement,
 create a service, or install its runtime.
 
 Reference resolution is not a readiness edge. An installation that selects a
-managed DNSServer, NTPServer or Proxy waits for it, as a container
-installation does for its Proxy
-([installation](../openshift-clusters.md#installation)); one that selects an
+managed DNSServer or NTPServer waits for it, and a container installation
+waits for a managed Proxy too
+([installation](../openshift-clusters.md#installation)), while an OS
+installation's repositories use only an external Proxy that declares a URL
+([managed OS](../managed-os.md#supported-shape)); one that selects an
 external service uses its declared `address` or connection and gains no
 readiness edge, because no block of this product realizes it. The runtime edges between a
 service, its host and its consumers belong to

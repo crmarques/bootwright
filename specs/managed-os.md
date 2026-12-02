@@ -626,8 +626,9 @@ seconds apart), which bounds each of the restart's two waits: 8,880 seconds of
 pauses in all, the restart's budget counted twice. A read the BMC does not answer spends one
 retry of the installer wait rather than ending it. An installer that has not
 powered the Machine off when its budget ends fails the block's role task, which
-the runner reports as `runner.task-failed`, with a message naming the Machine,
-its budget and the power state its management controller last answered
+the runner reports `runner.task-failed`; its task's message, read with
+`bootwright logs --raw`, names the Machine, its budget and the power state its
+management controller last answered
 (`test_an_installer_that_never_finishes_names_what_its_satellite_decides`). Every run of the block is
 bounded by a [deadline](architecture.md#the-adapter-result-protocol) derived
 from the budgets it froze: their pauses back to back, the network checkpoint's
@@ -2282,7 +2283,7 @@ with the message and remedy Go owns, `<release>` being the frozen release and
 
 | Refusal | Message | Remedy |
 | --- | --- | --- |
-| `update-release-unavailable`, never under `toLatest`, which lists no release | `the subscription service offers no release <release> to Machine/<machine>` | `set spec.os.version on <profile> to a release the subscription service offers, or set spec.updates.policy to none, then run bootwright destroy --context <context> and apply again` |
+| `update-release-unavailable`, never under `toLatest`, which lists no release; the subscription service's offer, where a [provided update](#provided-os-updates) reports it as `update-pin-unavailable` | `the subscription service offers no release <release> to Machine/<machine>` | `set spec.os.version on <profile> to a release the subscription service offers, or set spec.updates.policy to none, then run bootwright destroy --context <context> and apply again` |
 | `update-release-mismatch` | `Machine/<machine> reports VERSION_ID <found>, and its installation declares release <release>`, `the newest release of <major>` under `toLatest` | `run bootwright destroy --context <context>, make the update sources of <profile> offer release <release> alone, and apply again`, `releases of <major>` under `toLatest` |
 | `update-release-drift` | `the update of Machine/<machine> would move redhat-release to <found> from repository <repository>, outside release <release>`; under `toLatest` `..., which is not the newest release of <major> its update sources offer` | `pin repository <repository> of <profile> to release <release> or disable it, then run bootwright destroy --context <context> and apply again`; under `toLatest` `disable repository <repository> of <profile> or make it serve the releases of <major> its other update sources serve, then run bootwright destroy --context <context> and apply again` |
 | `update-release-unoffered`, never under `toLatest` | `the update sources of Machine/<machine> offer no redhat-release <release> to update from <found>` | `make the update sources of <profile> serve release <release>, or import <release> media and set spec.updates.policy to withinRelease, then run bootwright destroy --context <context> and apply again` |
@@ -2732,7 +2733,7 @@ Under `toLatest` every reason's message names `the newest release of RHEL
 | --- | --- | --- |
 | `machine.placement-no-access`, `machine.placement-key-missing`, `machine.placement-host-key-missing` or another `machine.placement-*` stop, raised by `machine.PlacementFor` at plan | Missing pinned lifecycle SSH | Maintain the controller separately or supply pinned lifecycle SSH on a remote Machine. |
 | `update-release-mismatch` | A different operating system, another major, a later minor, or under `withinRelease` an earlier minor; under `toLatest` another major, or after the update a minor below its target | Supply a host on the declared RHEL release, or set `toRelease` to move a host from an earlier minor of the same major; under `toLatest` supply a host on a minor of the declared major. |
-| `update-release-unavailable` | `toRelease`, never `toLatest`, from an earlier minor whose repositories offer no `redhat-release` of the declared minor | Make the host's repositories serve the declared minor, for example by setting or clearing its sticky `subscription-manager release` or by selecting a content view that holds it, and repeat apply. |
+| `update-release-unavailable` | `toRelease`, never `toLatest`, from an earlier minor whose repositories offer no `redhat-release` of the declared minor, which an installation's update reports as `update-release-unoffered` | Make the host's repositories serve the declared minor, for example by setting or clearing its sticky `subscription-manager release` or by selecting a content view that holds it, and repeat apply. |
 | `update-no-repository` | No enabled update source | Enable reachable repositories serving the declared minor and repeat apply. |
 | `update-repository-missing` | A selected repository is not configured on the host, with its ID as detail | Configure the selected repository on the host so it serves the declared minor, and repeat apply. |
 | `update-repository-drift` | A resolved package is not from a selected repository, with its ID or `unknown` as detail | Check DNF configuration and plugins, and repeat apply. |

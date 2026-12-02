@@ -7,22 +7,23 @@ import (
 )
 
 type Unrealized struct {
-	Kind   Kind
-	Path   string
-	Value  string
-	Item   string
-	Except string
+	Kind    Kind
+	Path    string
+	Value   string
+	Item    string
+	Except  string
+	Declare string
 }
 
 var unrealized = []Unrealized{
-	{Kind: LoadBalancer, Path: "$.spec.management", Value: "managed", Item: "B100"},
+	{Kind: LoadBalancer, Path: "$.spec.management", Value: "managed", Item: "B100", Declare: "spec.management: external"},
 	{Kind: OpenShiftCluster, Path: "$.spec.distribution.type", Value: "okd", Item: "B748"},
 	{Kind: OpenShiftCluster, Path: "$.spec.install.mode", Value: "disconnected", Item: "B69"},
 	{Kind: OpenShiftCluster, Path: "$.spec.install.servingCertificates", Item: "B723"},
 	{Kind: ClusterAddon, Path: "$.spec.manifestSet", Item: "B90"},
 	{Kind: ClusterAddon, Path: "$.spec.olm.namespace.management", Value: "external", Item: "B90"},
 	{Kind: ClusterAddon, Path: "$.spec.steps", Item: "B1349"},
-	{Kind: CustomPlaybook, Path: "$.spec.enabled", Value: "true", Item: "B102"},
+	{Kind: CustomPlaybook, Path: "$.spec.enabled", Value: "true", Item: "B102", Declare: "spec.enabled: false"},
 	{Kind: Environment, Path: "$.spec.dependencyVersions.libvirt", Except: "latest", Item: "B676"},
 }
 
