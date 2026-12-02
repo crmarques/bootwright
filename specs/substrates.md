@@ -2102,8 +2102,12 @@ the configuration revision it read them from, then removes the VM as above.
 While vCenter lists a queued or running clone from the frozen template, or a
 create into the frozen folder, a removal that finds no VM, or a creating one,
 refuses and is repeated once the task ends, because that task can still
-register the VM; a vCenter that does not answer refuses the same way. A
-refusal during a destroy names the destroy, never an apply.
+register the VM. It reads the task history of that template or folder itself,
+filtered only by state, so a task a killed session or another account started
+counts; the vCenter account needs the System.Read privilege on that template
+or folder to read it, and a vCenter that does not answer, or refuses the read,
+refuses the removal the same way. A refusal during a destroy names the
+destroy, never an apply.
 
 ## Identity and power operations
 

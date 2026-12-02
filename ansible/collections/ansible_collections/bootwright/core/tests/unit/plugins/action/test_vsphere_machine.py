@@ -686,7 +686,24 @@ def test_empty_disk_creation_seals_original_receipt_and_replay_refuses_a_substit
 
 
 def clone_task(state, entity, description="VirtualMachine.clone"):
-    return NS(info=NS(state=state, descriptionId=description, entity=entity))
+    return NS(state=state, descriptionId=description, entity=entity)
+
+
+def history(session, *tasks, fails=False):
+    """vCenter's task history: what a filter on one entity and on queued or running state lists, a page at a time."""
+    filters = []
+
+    def collector(spec):
+        filters.append(spec)
+        if fails:
+            raise vim.fault.NoPermission()
+        listed = [task for task in tasks if task.entity == spec.entity.entity and task.state in spec.state]
+        pages = [listed[:1], listed[1:], []] if listed else [[]]
+        return Mock(ReadNextTasks=Mock(side_effect=pages))
+
+    session.content.taskManager.recentTask = []
+    session.content.taskManager.CreateCollectorForTasks.side_effect = collector
+    return filters
 
 
 def test_an_apply_killed_during_its_clone_waits_for_the_task_then_its_destroy_takes_the_vm_back(monkeypatch):
@@ -699,15 +716,21 @@ def test_an_apply_killed_during_its_clone_waits_for_the_task_then_its_destroy_ta
     session = Mock(vim=vim)
     session.vim, session.uuid = vim, "vc-uuid"
     session.lookup.return_value = template
-    session.content.taskManager.recentTask = [clone_task("running", template), clone_task("running", vim.VirtualMachine("vm-11"))]
+    filters = history(session, clone_task("running", template), clone_task("running", vim.VirtualMachine("vm-11")))
     monkeypatch.setattr(machine, "creation_candidate", lambda *_: None)
     absent = Mock(return_value={"absent": True})
     monkeypatch.setattr(machine, "prove_absent", absent)
     for operation in ("observe", "destroy"):
-        with pytest.raises(api.Refused, match="still be creating"):
+        with pytest.raises(api.Refused, match="cloning this Machine's template or creating into its folder"):
             machine.block(session, operation, req, op)
     absent.assert_not_called()
-    session.content.taskManager.recentTask = [clone_task("success", template), clone_task("running", vim.VirtualMachine("vm-11"))]
+    assert [(f.entity.entity, f.entity.recursion, list(f.state), f.userName) for f in filters[:1]] == [
+        (template, "self", ["queued", "running"], None)]
+    history(session, clone_task("running", template), fails=True)
+    with pytest.raises(api.Refused, match="did not list the tasks"):
+        machine.block(session, "destroy", req, op)
+    absent.assert_not_called()
+    history(session, clone_task("success", template), clone_task("running", vim.VirtualMachine("vm-11")))
     assert machine.block(session, "observe", req, op) == (False, {"absent": True})
 
     # The clone finished: its VM carries the creation marks and no disk receipt.
@@ -736,13 +759,13 @@ def test_an_apply_killed_during_its_clone_waits_for_the_task_then_its_destroy_ta
     monkeypatch.setattr(api, "config_change", reconfigure)
     vm.UnregisterVM = Mock(side_effect=lambda: setattr(session.pinned_vm, "return_value", None))
 
-    session.content.taskManager.recentTask = [clone_task("running", template)]
-    with pytest.raises(api.Refused, match="still be creating"):
+    history(session, clone_task("queued", template))
+    with pytest.raises(api.Refused, match="still queued or running"):
         machine.block(session, "destroy", req, dict(op, pinned=json.dumps(pin)))
     assert not sealed and not changes
     vm.UnregisterVM.assert_not_called()
 
-    session.content.taskManager.recentTask = []
+    history(session)
     changed, obs = machine.block(session, "destroy", req, dict(op, pinned=json.dumps(pin)))
     assert changed and obs == {"absent": True}
     assert proved == [("2026-01-01T00:00:00Z", False)] and sealed == [canonical([root]).decode()]
@@ -754,7 +777,8 @@ def test_a_creating_vm_whose_disks_differ_from_its_recorded_keys_is_not_sealed(m
     vm = guest()
     set_options(vm, {api.OWNER: "owner:op"})
     session = make_session(vm)
-    session.content.taskManager.recentTask = []
+    session.lookup.return_value = vim.VirtualMachine("vm-10")
+    history(session)
     monkeypatch.setattr(machine, "recovery", lambda *_args, **_kwargs: None)
     sealed = Mock()
     monkeypatch.setattr(api, "config_change", sealed)

@@ -15,6 +15,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.canonical_json imp
 
 DISKS = "bootwright.disks"
 CREATION_TASKS = ("VirtualMachine.clone", "Folder.createVm")
+CREATION_PAGES = 10
 
 
 def evidence():
@@ -72,14 +73,40 @@ def recovery(session, vm, registered, customized=False):
                 "the original creation and uninterrupted disk ownership cannot be recovered")
 
 
+def creation_tasks(session, source):
+    # The session's recent tasks hold only its own user's recent ones, so a
+    # task a killed earlier session or another account started is read from
+    # the task history of the template or folder itself, by its state alone.
+    vim = session.vim
+    spec = vim.TaskFilterSpec(entity=vim.TaskFilterSpec.ByEntity(entity=source, recursion="self"), state=["queued", "running"])
+    collector = session.content.taskManager.CreateCollectorForTasks(spec)
+    try:
+        collector.RewindCollector()
+        listed = []
+        for _page in range(CREATION_PAGES):
+            page = collector.ReadNextTasks(maxCount=100)
+            if not page:
+                return [info for info in listed if info.descriptionId in CREATION_TASKS and info.state in ("queued", "running")]
+            listed.extend(page)
+        return None
+    finally:
+        collector.DestroyCollector()
+
+
 def no_creation_running(session, req):
     # A killed apply leaves its clone or create task running in vCenter, which
     # registers the VM only when it finishes. Until vCenter lists no such task
-    # from this Machine's template or into its folder, the VM may still appear.
+    # on this Machine's template or folder, the VM may still appear; a list
+    # vCenter does not give proves nothing, so the removal waits on it too.
     source = session.lookup(req["template"], session.vim.VirtualMachine) if req.get("template") else api.placement(session, req)[3]
-    running = [task for task in session.content.taskManager.recentTask or []
-               if task.info.state in ("queued", "running") and task.info.descriptionId in CREATION_TASKS and task.info.entity == source]
-    api.require(not running, "a vCenter task may still be creating this Machine's VM; wait for it to finish, then repeat")
+    try:
+        running = creation_tasks(session, source)
+    except Exception:  # pylint: disable=broad-exception-caught
+        running = None
+    api.require(running is not None, "vCenter did not list the tasks on this Machine's template or folder; "
+                "restore the read of its task history, then repeat")
+    api.require(not running, "a vCenter task cloning this Machine's template or creating into its folder is still queued "
+                "or running; wait for it to finish, then repeat")
 
 
 def seal_creating(session, req, pin, vm, registered):
