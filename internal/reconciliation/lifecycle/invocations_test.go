@@ -93,6 +93,71 @@ func TestApplyInvocationLimitsLeaveDestroyAvailable(t *testing.T) {
 	}
 }
 
+// A failed apply stays continuable however many calls the ledger retains: each
+// continuation takes its own receipt past the 256 that bound new work, and a
+// fresh apply over the full ledger still refuses before it takes one.
+func TestAContinuationIsNeverRefusedByTheApplyLedger(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t, "artifact-server-lab")
+	const continued = 3
+	for range continued + 1 {
+		h.capability.outcomes = append(h.capability.outcomes, Result{Outcome: reconciliation.OutcomeFailed})
+	}
+	if result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil || result.Receipt.Next != "continue-apply" {
+		t.Fatalf("failed apply = %+v (%v)", result, err)
+	}
+	h.workspace.area.mutex.Lock()
+	var history struct {
+		Version  int                              `json:"version"`
+		Receipts []operationstore.ApplyInvocation `json:"receipts"`
+	}
+	if err := json.Unmarshal(h.workspace.area.files[operationstore.ApplyInvocationRecordPath], &history); err != nil {
+		h.workspace.area.mutex.Unlock()
+		t.Fatal(err)
+	}
+	for sequence := 2; sequence <= operationstore.MaxApplyInvocations; sequence++ {
+		receipt := history.Receipts[0]
+		receipt.Sequence, receipt.EntryPoint, receipt.Preparation = sequence, "apply", nil
+		history.Receipts = append(history.Receipts, receipt)
+	}
+	full, err := json.Marshal(history)
+	h.workspace.area.files[operationstore.ApplyInvocationRecordPath] = append(full, '\n')
+	h.workspace.area.mutex.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for attempt := range continued + 1 {
+		result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+		if result == nil || attempt < continued && result.Receipt.Next != "continue-apply" || attempt == continued && (err != nil || result.Receipt.State != "done") {
+			t.Fatalf("continuation %d past the ledger limit = %+v (%v)", attempt+1, result, err)
+		}
+	}
+	h.workspace.area.mutex.Lock()
+	err = json.Unmarshal(h.workspace.area.files[operationstore.ApplyInvocationRecordPath], &history)
+	h.workspace.area.mutex.Unlock()
+	if err != nil || len(history.Receipts) != operationstore.MaxApplyInvocations+continued+1 {
+		t.Fatalf("the ledger holds %d receipts (%v)", len(history.Receipts), err)
+	}
+	if status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName, History: true}); err != nil || len(status.History.Invocations) == 0 {
+		t.Fatalf("history past the ledger limit = %+v (%v)", status, err)
+	}
+	if err := destroyWith(h); err != nil {
+		t.Fatal(err)
+	}
+	h.workspace.area.mutex.Lock()
+	before := slices.Clone(h.workspace.area.files[operationstore.ApplyInvocationRecordPath])
+	h.workspace.area.mutex.Unlock()
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); firstCode(err) != "operations.retention-full" {
+		t.Fatalf("a fresh apply past the ledger limit = %v", err)
+	}
+	h.workspace.area.mutex.Lock()
+	defer h.workspace.area.mutex.Unlock()
+	if !slices.Equal(before, h.workspace.area.files[operationstore.ApplyInvocationRecordPath]) {
+		t.Fatal("the refused fresh apply took a receipt")
+	}
+}
+
 func TestHistoryRejectsAnOperationWithMissingInvocationAttribution(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

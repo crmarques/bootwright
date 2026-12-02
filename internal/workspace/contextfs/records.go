@@ -201,15 +201,15 @@ func contextName(name string) bool {
 }
 
 func validateRegistry(r contexts.Registry) error {
-	if err := validateRegistryCandidate(r); err != nil {
-		return err
+	return validateRegistryCandidate(r)
+}
+
+func selectedBeforeHistory(record contexts.Record) error {
+	if record.Revision == "" || record.SelectionSequence != 0 {
+		return nil
 	}
-	for _, record := range r.Contexts {
-		if record.Revision != "" && record.SelectionSequence == 0 {
-			return state("the selected input revision has no selection history pointer")
-		}
-	}
-	return nil
+	return contexts.StateErrorWithRemediation("context "+record.Name+" selected its input before selection history, so this build cannot read or change it",
+		"finish or remove it with the build that selected its input, or run bootwright context delete --name "+record.Name+" --purge --allow-orphans")
 }
 
 func validateRegistryCandidate(r contexts.Registry) error {

@@ -793,8 +793,12 @@ checks and refusals publish no selection receipt. A failure writing the separate
 user selection after initialization leaves the committed desired selection.
 
 A context registry entry with a selected revision requires its latest selection
-sequence and receipt digest. The context keeps its receipts in
-`desired-state/selection-history/`.
+sequence and receipt digest. An entry that selected its input before selection
+history refuses each command that names it, naming it and two exits: finish
+or remove it with the build that selected its input, or `context delete --name
+<name> --purge --allow-orphans`; the registry, every other context and
+that deletion stay available (`TestSelectedRevisionRequiresASelectionReceiptPointer`).
+The context keeps its receipts in `desired-state/selection-history/`.
 
 A receipt records the context directory incarnation, sequence, previous and new
 revision identities, previous receipt digest and UTC recording time. Sequence

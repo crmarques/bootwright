@@ -106,8 +106,76 @@ func TestInvocationAdmissionPreservesRemovalCapacityAndRejectsLostHistory(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); invocationCode(err) != "operations.retention-full" {
-		t.Fatalf("receipt over the ledger limit = %v", err)
+	full.Receipts[0].Outcome = InvocationFailed
+	area.files[ApplyInvocationRecordPath], err = encode(full, MaxInvocationHistoryBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sequence, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); err != nil || sequence != MaxApplyInvocations+1 {
+		t.Fatalf("a continuation at the ledger limit = %d (%v)", sequence, err)
+	}
+	if receipts, err := store.ApplyInvocations(ctx); err != nil || len(receipts) != MaxApplyInvocations+1 {
+		t.Fatalf("the ledger past the limit reads %d receipts (%v)", len(receipts), err)
+	}
+	full = invocationHistory{Version: 1}
+	for sequence := 1; sequence <= MaxInvocationReceipts; sequence++ {
+		receipt := receipts[0]
+		receipt.Sequence, receipt.Outcome = sequence, InvocationFailed
+		full.Receipts = append(full.Receipts, receipt)
+	}
+	area.files[ApplyInvocationRecordPath], err = encode(full, MaxInvocationHistoryBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = slices.Clone(area.files[ApplyInvocationRecordPath])
+	for _, fresh := range []bool{true, false} {
+		if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, fresh); invocationCode(err) != "operations.retention-full" ||
+			!bytes.Equal(data, area.files[ApplyInvocationRecordPath]) {
+			t.Fatalf("a receipt over the hard ceiling (fresh %t) = %v", fresh, err)
+		}
+	}
+	full.Receipts = append(full.Receipts, full.Receipts[0])
+	full.Receipts[len(full.Receipts)-1].Sequence = MaxInvocationReceipts + 1
+	if area.files[ApplyInvocationRecordPath], err = encode(full, 2*MaxInvocationHistoryBytes); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ApplyInvocations(ctx); invocationCode(err) != "operations.record-invalid" {
+		t.Fatalf("a ledger past the hard ceiling = %v", err)
+	}
+}
+
+// The count of 256 refuses each call that would register new work, but never
+// the continuation of the registered operation, which may go on to the hard
+// ceiling.
+func TestTheLedgerLimitRefusesNewWorkButNotAContinuation(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	plan := testPlan(t, "alpha")
+	operation := testOperation(t, plan)
+	request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}
+	first, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FinishApplyInvocation(ctx, first, InvocationFailed); err != nil {
+		t.Fatal(err)
+	}
+	for sequence := 2; sequence <= MaxApplyInvocations+3; sequence++ {
+		admitted, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false)
+		if err != nil || admitted != sequence {
+			t.Fatalf("continuation %d = %d (%v)", sequence, admitted, err)
+		}
+		if err := store.FinishApplyInvocation(ctx, admitted, InvocationFailed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data := slices.Clone(area.files[ApplyInvocationRecordPath])
+	if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true); invocationCode(err) != "operations.retention-full" ||
+		!bytes.Equal(data, area.files[ApplyInvocationRecordPath]) {
+		t.Fatalf("new work past the ledger limit = %v", err)
 	}
 }
 

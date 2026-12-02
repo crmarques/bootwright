@@ -10,6 +10,8 @@ import (
 
 const MaxApplyInvocations = 256
 
+const MaxInvocationReceipts = MaxInvocationHistoryBytes / 512
+
 const (
 	ApplyInvocationRecordPath = "apply-invocations.json"
 	MaxInvocationHistoryBytes = 2 << 20
@@ -78,7 +80,7 @@ func (s *Store) readInvocations(ctx context.Context) (invocationHistory, []byte,
 	if err := decodeUnder(data, MaxInvocationHistoryBytes, &history, s.running); err != nil {
 		return invocationHistory{}, nil, err
 	}
-	if history.Version != 1 || len(history.Receipts) == 0 || len(history.Receipts) > MaxApplyInvocations {
+	if history.Version != 1 || len(history.Receipts) == 0 || len(history.Receipts) > MaxInvocationReceipts {
 		return invocationHistory{}, nil, recordError("apply invocation history has an invalid header")
 	}
 	for i, receipt := range history.Receipts {
@@ -151,7 +153,7 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 	}
 	sequence := receipt.Sequence
 	if sequence == 0 {
-		if len(history.Receipts) == MaxApplyInvocations {
+		if limit := ledgerLimit(fresh); len(history.Receipts) >= limit {
 			return 0, invocationLimit("the context has retained the maximum number of apply invocations")
 		}
 		started, err := s.now()
@@ -219,6 +221,13 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 		}
 	}
 	return sequence, nil
+}
+
+func ledgerLimit(fresh bool) int {
+	if fresh {
+		return MaxApplyInvocations
+	}
+	return MaxInvocationReceipts
 }
 
 func (s *Store) ApplyInvocationRoom(ctx context.Context) (bool, error) {

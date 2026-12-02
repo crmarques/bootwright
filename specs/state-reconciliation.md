@@ -685,8 +685,10 @@ admission. A continuation that rebinds custody admits before issuing new
 material. The receipt names the selected revision, entry point and normalized
 scope. An apply that automatically prepares and installs carries one sequence
 across its phases. A retry takes its own sequence. An explicit preparation
-records its purpose and scope. Previews, admission refusals and settled calls
-without apply work leave no receipt. If an admitted phase completes and a
+records its purpose and scope. Admission is the transaction that writes the
+receipt: previews, refusals before it and settled calls without apply work
+leave no receipt, and a refusal after it, a binding proof included, closes the
+admitted receipt `failed`. If an admitted phase completes and a
 later phase refuses, the invocation records its outcome and retains the
 published work.
 
@@ -709,11 +711,14 @@ ledger in full on each page. `operationstore.MaxApplyInvocations` and
 in addition to the current operation and removal reserves. Closing an
 admitted receipt takes no additional record bytes. At the ledger limit, a
 fresh, additive, restoring or preparation apply refuses
-`operations.retention-full` before it registers anything, and a continuation
-of the registered operation is not counted against the limit. Nothing prunes
-the ledger and a destroy frees none of it, so only deleting the context frees
-it. The refusal names taking back what the context owns with destroy, then
-deleting the context and creating it again, and `bootwright status` offers
+`operations.retention-full` before it registers anything or takes a receipt.
+A continuation of the registered operation is not new work: it may pass that
+limit up to the hard ceiling `operationstore.MaxInvocationReceipts`, the count
+at which receipts of 512 bytes fill the ledger's bytes, and the operation
+area's budget (`TestAContinuationIsNeverRefusedByTheApplyLedger`). Nothing
+prunes the ledger and a destroy frees none of it, so only deleting the context
+frees it. The refusal names taking back what the context owns with destroy,
+then deleting the context and creating it again, and `bootwright status` offers
 that removal and deletion in place of the apply it would refuse. Destroy keeps
 its existing reserve and can still resolve unknown effects. Purging the context removes the
 ledger along with its other records. History excludes raw arguments,

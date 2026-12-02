@@ -165,7 +165,7 @@ func readyLifecycleRecord(registry contexts.Registry, name string) (contexts.Rec
 		if record.Mode != contexts.Ready {
 			return contexts.Record{}, contexts.NotReady(record)
 		}
-		return record, nil
+		return record, selectedBeforeHistory(record)
 	}
 	return contexts.Record{}, contexts.AbsentContext(name)
 }

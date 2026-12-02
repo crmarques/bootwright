@@ -59,12 +59,25 @@ func TestSelectionHistorySurvivesRevisionCollection(t *testing.T) {
 	}
 }
 
+// A context whose selected revision predates the selection receipts refuses
+// only the commands that name it, naming it and its exit; every other
+// context, the registry and that context's deletion stay available.
 func TestSelectedRevisionRequiresASelectionReceiptPointer(t *testing.T) {
 	t.Parallel()
+	ctx := context.Background()
 	store, sources := fixture(t)
+	other := publish(t, store, "other", sources)
 	record := publish(t, store, "example", sources)
-	record.SelectionSequence, record.SelectionDigest = 0, ""
-	data, err := encodeRecord(contexts.Registry{Version: contexts.RegistryVersion, Contexts: []contexts.Record{record}}, maxRegistry)
+	registry, err := store.View(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range registry.Contexts {
+		if registry.Contexts[i].Name == record.Name {
+			registry.Contexts[i].SelectionSequence, registry.Contexts[i].SelectionDigest = 0, ""
+		}
+	}
+	data, err := encodeRecord(registry, maxRegistry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +85,40 @@ func TestSelectedRevisionRequiresASelectionReceiptPointer(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = selectionPage(store, record.Name, "")
-	expectRefusal(t, err, "the selected input revision has no selection history pointer")
+	expectRefusal(t, err, "context example selected its input before selection history, so this build cannot read or change it")
+	if reported := diagnostics.Of(err); !strings.Contains(reported[0].Remediation, "bootwright context delete --name example --purge") {
+		t.Fatalf("the refusal names no exit: %#v", reported)
+	}
+	if err := store.ReadLifecycle(ctx, record.Name, func(lifecycle.View) error { return nil }); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "context.state" {
+		t.Fatalf("a lifecycle read of the legacy context = %v", err)
+	}
+	if _, err := store.View(ctx); err != nil {
+		t.Fatalf("the registry with a legacy context refuses: %v", err)
+	}
+	if page, err := selectionPage(store, other.Name, ""); err != nil || page.Used != 1 {
+		t.Fatalf("another context's history: %+v (%v)", page, err)
+	}
+	publish(t, store, "third", sources)
+	if _, err := tryPublish(store, record.Name, changedSources(sources, "changed")); len(diagnostics.Of(err)) != 1 || !strings.HasPrefix(diagnostics.Of(err)[0].Message, "context example selected") {
+		t.Fatalf("a new selection over the legacy context = %v", err)
+	}
+	err = store.TransactDeletion(ctx, record.Name, func(tx contexts.Transaction) error {
+		for _, entry := range tx.Registry().Contexts {
+			if entry.Name == record.Name {
+				if _, err := tx.MutationState(ctx, entry.Name); err != nil {
+					return err
+				}
+				return tx.Delete(ctx, entry)
+			}
+		}
+		return errors.New("the legacy context is not listed")
+	})
+	if err != nil {
+		t.Fatalf("deleting the legacy context: %v", diagnostics.Of(err))
+	}
+	if registry, err := store.View(ctx); err != nil || len(registry.Contexts) != 2 {
+		t.Fatalf("after the deletion the registry reads %+v (%v)", registry, err)
+	}
 }
 
 func changedSources(sources desiredstate.Sources, value string) desiredstate.Sources {

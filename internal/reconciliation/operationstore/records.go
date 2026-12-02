@@ -565,7 +565,7 @@ func validateAttempt(record Attempt) error {
 	if _, err := reconciliation.FormatNumber(record.Number); err != nil {
 		return err
 	}
-	if record.ApplyInvocation < 0 || record.ApplyInvocation > MaxApplyInvocations || (record.Removal && record.ApplyInvocation != 0) {
+	if record.ApplyInvocation < 0 || record.ApplyInvocation > MaxInvocationReceipts || (record.Removal && record.ApplyInvocation != 0) {
 		return recordError("the apply invocation of the attempt or resolution is invalid")
 	}
 	if record.Resolution != 0 {

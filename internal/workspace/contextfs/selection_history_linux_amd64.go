@@ -70,7 +70,7 @@ func (t *transaction) checkSelectionCapacity(ctx context.Context, dir *directory
 			"inspect bootwright status --context "+prior.Name+" --history. Continue or destroy the current operation when needed")
 	}
 	if prior.SelectionSequence == 0 {
-		return nil
+		return selectedBeforeHistory(prior)
 	}
 	return proveSelectionHead(ctx, dir, prior)
 }
