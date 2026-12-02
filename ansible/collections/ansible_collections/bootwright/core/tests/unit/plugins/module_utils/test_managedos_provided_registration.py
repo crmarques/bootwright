@@ -488,7 +488,7 @@ def test_an_unreadable_record_refuses_with_no_change(tmp_path, content):
     with pytest.raises(Refused) as error:
         manager.apply()
     assert error.value.reason == "registration-unavailable" and manager.runs == [] and manager.captures == []
-    assert manager.snapshot() == before and manager.observe()["state"] == "diverged"
+    assert manager.snapshot() == before and manager.observe()["state"] == "unknown"
 
 
 def test_a_record_others_can_read_refuses(tmp_path):
@@ -526,3 +526,33 @@ def test_a_prior_ca_with_another_mode_is_recorded_raw_and_restored_byte_for_byte
     with pytest.raises(Refused):
         manager.apply()
     assert manager.read(manager.ca) == OTHER_BUNDLE and not os.path.exists(manager.record)
+
+
+def unreadable_record(manager):
+    os.makedirs(manager.directory, exist_ok=True)
+    manager.write(manager.record, "{")
+    os.chmod(manager.record, 0o600)
+    return manager.record
+
+
+def unreadable(name):
+    def fault(manager):
+        path = getattr(manager, name)
+        os.chmod(path, 0)
+        return path
+    return fault
+
+
+# Each read the observation makes fails in turn; none of them may stand for a
+# setting, bundle or repository the block left behind, so each is `unknown`,
+# which the engine reads as an unknown effect, never as a partial one.
+@pytest.mark.parametrize("fault", [unreadable_record, unreadable("conf"), unreadable("repo")],
+                         ids=["record", "rhsm.conf", "redhat.repo"])
+def test_each_read_the_host_does_not_answer_is_unknown(tmp_path, fault):
+    manager = Manager(tmp_path, repo=good_repo())
+    manager.register()
+    manager.apply()
+    assert manager.observe()["state"] == "converged"
+    path = fault(manager)
+    assert path == manager.record or not os.access(path, os.R_OK)
+    assert manager.observe() == {"changed": False, "consumer": "", "state": "unknown", "postcondition": False}

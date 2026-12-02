@@ -28,8 +28,10 @@ def shows(module, value):
 def test_a_removed_unit_still_listed_failed_is_observed(module, tmp_path):
     unit_path = str(tmp_path / "unit.container")
     assert module.unit_state(shows(module, "failed"), unit_path, SERVICE) == "failed"
-    for shown in ("inactive", "active", ""):
+    for shown in ("inactive", "active"):
         assert module.unit_state(shows(module, shown), unit_path, SERVICE) == "", shown
+    with pytest.raises(module.Unanswered):
+        module.unit_state(shows(module, ""), unit_path, SERVICE)
     (tmp_path / "unit.container").write_text("[Container]\n")
     for shown in module.UNIT_STATES:
         assert module.unit_state(shows(module, shown), unit_path, SERVICE) == shown

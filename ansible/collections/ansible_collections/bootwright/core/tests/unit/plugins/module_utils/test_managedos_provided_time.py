@@ -337,15 +337,62 @@ def test_observation_never_writes_and_reads_each_state(tmp_path):
     assert machine.writes() == [] and not machine.directory.exists() and machine.conf.read_bytes() == DESIRED
 
 
-def test_an_outstanding_or_unreadable_record_is_a_partial_effect_whatever_the_file_holds(tmp_path):
+def test_an_outstanding_record_is_a_partial_effect_whatever_the_file_holds(tmp_path):
+    record = {"request": DIGEST, "file": None, "mode": 420, "uid": os.getuid(), "gid": 0, "label": None, "enabled": False, "active": False}
     for conf in (PRIOR, DESIRED):
         machine = Machine(tmp_path, conf=conf, enabled=True, active=True)
         machine.synchronized = True
         machine.directory.mkdir(exist_ok=True)
-        machine.record.write_text("{")
+        machine.record.write_text(json.dumps(record))
         os.chmod(machine.record, 0o600)
         assert worker.execute("observe", DIGEST, SERVERS, machine.host())["state"] == "partial"
-        assert machine.record.read_text() == "{" and machine.writes() == []
+        assert machine.writes() == []
+
+
+def unreadable_record(machine):
+    machine.directory.mkdir(exist_ok=True)
+    machine.record.write_text("{")
+    os.chmod(machine.record, 0o600)
+    return machine.record
+
+
+def unreadable_configuration(machine):
+    os.chmod(machine.conf, 0)
+    return machine.conf
+
+
+def silent(command):
+    def fault(machine):
+        original = machine.run
+
+        def run(argv, timeout):
+            if " ".join(argv[1:]) == command:
+                machine.fired = True
+                return None
+            return original(argv, timeout)
+        machine.run = run
+        return command
+    return fault
+
+
+# Each read the observation makes fails in turn; none of them may stand for a
+# file or unit the block never wrote, so each is `unknown`, which the engine
+# reads as an unknown effect, never as no effect or a partial one.
+@pytest.mark.parametrize("fault", [
+    unreadable_record, unreadable_configuration, silent("is-enabled chronyd"), silent("is-active chronyd"),
+    silent("show --property=NTPSynchronized --value"),
+], ids=["record", "configuration", "enablement", "activity", "synchronization"])
+def test_each_read_the_host_does_not_answer_is_unknown(tmp_path, fault):
+    machine = Machine(tmp_path, conf=DESIRED, enabled=True, active=True)
+    machine.synchronized = True
+    assert worker.execute("observe", DIGEST, SERVERS, machine.host())["state"] == "complete"
+    machine.fired = False
+    target = fault(machine)
+    if os.path.isabs(str(target)):
+        machine.fired = not os.access(target, os.R_OK) or target == machine.record
+    assert worker.execute("observe", DIGEST, SERVERS, machine.host()) == {
+        "changed": False, "state": "unknown", "postcondition": False, "servers": SERVERS}
+    assert machine.fired and machine.writes() == []
 
 
 def test_an_observed_link_or_missing_file_reads_no_effect(tmp_path):

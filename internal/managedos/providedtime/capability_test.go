@@ -68,6 +68,7 @@ func TestTimeObservationNamesItsEffect(t *testing.T) {
 		{"complete without its proof", Evidence{Servers: servers, State: "complete", Version: EvidenceVersion}, reconciliation.EffectPartial},
 		{"partial claiming its proof", Evidence{Servers: servers, State: "partial", Postcondition: true, Version: EvidenceVersion}, reconciliation.EffectUnknown},
 		{"unknown state", Evidence{Servers: servers, State: "surprise", Version: EvidenceVersion}, reconciliation.EffectUnknown},
+		{"a read the host did not answer", Evidence{Servers: servers, State: "unknown", Version: EvidenceVersion}, reconciliation.EffectUnknown},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			observation, err := answering(t, test.evidence, reconciliation.OutcomeUnchanged).Observe(t.Context(), execution)

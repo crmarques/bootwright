@@ -529,3 +529,16 @@ func TestABridgeMTUTheHostDidNotReadRefusesAsUnanswered(t *testing.T) {
 		}
 	}
 }
+
+// A postcondition rests on reads the host answered; evidence claiming one
+// without an answer is refused whatever else it carries.
+func TestMachineEvidenceClaimingAPostconditionWithoutAnAnswerIsRefused(t *testing.T) {
+	answered, err := decodeMachineEvidence([]byte(`{"answered":true,"postcondition":true,"request":"digest","disks":[]}`), "digest")
+	if err != nil || !answered.Postcondition {
+		t.Fatalf("answered evidence: %v", diagnostics.Of(err))
+	}
+	_, err = decodeMachineEvidence([]byte(`{"answered":false,"postcondition":true,"request":"digest","disks":[]}`), "digest")
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != libvirtHostSilent.Code {
+		t.Fatalf("contradictory evidence was not refused as silent: %v", reported)
+	}
+}

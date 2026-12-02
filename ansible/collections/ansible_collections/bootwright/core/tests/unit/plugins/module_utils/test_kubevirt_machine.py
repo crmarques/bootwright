@@ -318,6 +318,29 @@ def test_an_unreachable_host_is_unknown_never_absent():
     assert nothing["answered"] and nothing["absent"]
 
 
+DATA_VOLUMES = "/apis/cdi.kubevirt.io/v1beta1/namespaces/guests/datavolumes/"
+
+
+# Each read the observation makes goes unanswered in turn: the VirtualMachine,
+# its instance, each DataVolume and the claim listing. A read made after the
+# root DataVolume proved the postcondition must still leave it unproved, so the
+# evidence never claims a postcondition it did not finish reading.
+@pytest.mark.parametrize("path", [
+    VM_PATH, VM_PATH.replace("virtualmachines", "virtualmachineinstances"), DATA_VOLUMES + VM + "-root",
+    DATA_VOLUMES + VM + "-media", CLAIMS.rstrip("/"),
+], ids=["virtual machine", "instance", "root volume", "media volume", "claims"])
+def test_each_unanswered_read_leaves_the_postcondition_unproved(path):
+    api = FakeAPI()
+    ignored_changed, applied = arm.apply(host(api), request(), context())
+    evidence = arm.observe(host(api), request(), context(applied["receipts"]))
+    assert evidence["answered"] and evidence["postcondition"]
+    api.unanswered.add(path)
+    del api.requests[:]
+    evidence = arm.observe(host(api), request(), context(applied["receipts"]))
+    assert ("GET", path) in api.requests
+    assert not evidence["answered"] and not evidence["postcondition"] and not evidence["absent"]
+
+
 def test_removal_proves_every_owned_object_and_claim_absent():
     api = FakeAPI()
     ignored_changed, applied = arm.apply(host(api), request(), context())

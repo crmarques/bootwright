@@ -98,7 +98,7 @@ def presence(observation, power, system, request_digest):
         "unit": str(observation.get("unit", "")),
     }
     complete = (
-        bool(evidence["domain"]) and evidence["owned"] and evidence["unit"] == "active"
+        evidence["answered"] and bool(evidence["domain"]) and evidence["owned"] and evidence["unit"] == "active"
         and bool(evidence["controller"]) and bool(evidence["system"]) and bool(evidence["power"])
         and all(entry["present"] for entry in evidence["disks"]) and bool(evidence["disks"])
     )
@@ -127,6 +127,8 @@ def remaining(observation):
 def unproved(evidence):
     """What a presence proof still lacks, named for the same reason."""
     names = []
+    if not evidence["answered"]:
+        names.append("answered")
     if not evidence["domain"]:
         names.append("domain")
     if not evidence["owned"]:

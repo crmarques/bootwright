@@ -123,15 +123,23 @@ def packages_present(runner, names):
     return bool(names)
 
 
+class Unanswered(OSError):
+    """A read the host did not answer, which proves neither presence nor absence."""
+
+
 def unit_state(runner, service):
     """Report the unit's state, or the empty string when it is not defined.
 
     systemd answers `inactive` for a unit it has never heard of, so the load
     state is what separates a unit that is stopped from one that is gone. A
     removal proves absence through this, and `inactive` would never prove it.
+    A failed call, or one that names no load state, is a systemd that did not
+    answer, which proves neither.
     """
-    _code, shown = invoke(runner, [SYSTEMCTL, "show", "--property=LoadState", "--property=ActiveState", service], 256)
+    code, shown = invoke(runner, [SYSTEMCTL, "show", "--property=LoadState", "--property=ActiveState", service], 256)
     properties = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+    if code not in (0, 4) or not properties.get("LoadState", "").strip():
+        raise Unanswered("systemctl show")
     if properties.get("LoadState", "").strip() == "not-found":
         return ""
     active = properties.get("ActiveState", "").strip()
@@ -145,8 +153,8 @@ def unit_enabled(runner, service):
     the networks and pools it owns down with it, so what the host does at boot
     is the question, not whether the daemon happens to be running now.
     """
-    _code, shown = invoke(runner, [SYSTEMCTL, "is-enabled", service], 256)
-    return shown.strip() == "enabled"
+    code, shown = invoke(runner, [SYSTEMCTL, "is-enabled", service], 256)
+    return code == 0 and shown.strip() == "enabled"
 
 
 def uri_answers(runner, uri):
@@ -699,10 +707,30 @@ def disk_size_gib(runner, path):
 
 
 def container_image(runner, name):
+    """The image a present container was created from, or the empty string for none.
+
+    podman inspect exits 125 both for no such container and for its own
+    failures, so presence is read first: podman container exists answers 0 or
+    1, and any other code, or a present container whose image cannot be read,
+    is no answer.
+    """
+    code, _output = invoke(runner, [PODMAN, "container", "exists", name])
+    if code == 1:
+        return ""
+    if code != 0:
+        raise Unanswered("podman container exists")
     code, output = invoke(runner, [PODMAN, "inspect", "--type", "container", "--format", "{{.ImageName}}", name], 4096)
     if code != 0 or not output.strip():
-        return ""
+        raise Unanswered("podman inspect")
     return output.strip().splitlines()[0].strip()
+
+
+def controller_reads(runner, controller):
+    """The controller's unit state and container image, or None when the host did not answer one of those reads."""
+    try:
+        return unit_state(runner, controller["unit"] + ".service"), container_image(runner, controller["unit"])
+    except Unanswered:
+        return None
 
 
 def socket_table_lines(path):
@@ -1015,6 +1043,8 @@ def observe_machine(runner, request, read=None):
 
     An empty `domain` means no such domain only while `answered` is true; with
     a silent hypervisor it means nothing, and no reader may take it for absence.
+    `answered` is false too when systemd or podman did not answer for the
+    controller, whose unit and image then read empty and prove nothing.
     A disk is present while anything exists at its path, whatever its image
     reports, and `listener` is whether anything listens on the controller's
     socket; `read` reads the kernel's socket tables, as `listening` does.
@@ -1033,15 +1063,17 @@ def observe_machine(runner, request, read=None):
         if disk.get("media") in ("ssd", "hdd") and disk["name"] in metadata.get("diskMedia", {}):
             entry.update(metadata["diskMedia"][disk["name"]])
         disks.append(entry)
+    reads = controller_reads(runner, controller)
+    unit, image = reads or ("", "")
     observation = {
-        "answered": metadata["answered"],
-        "controller": container_image(runner, controller["unit"]),
+        "answered": metadata["answered"] and reads is not None,
+        "controller": image,
         "disks": disks,
         "domain": request["domain"] if metadata["present"] else "",
         "listener": listening(controller["address"], controller["port"], read),
         "owned": metadata["owned"],
         "state": domain_state(runner, request["uri"], request["domain"]) if metadata["present"] else "",
-        "unit": unit_state(runner, controller["unit"] + ".service"),
+        "unit": unit,
         "uuid": metadata["uuid"],
     }
     attached = [

@@ -209,6 +209,7 @@ def machine_observation(**overrides):
 def test_a_machine_postcondition_needs_every_proof():
     assert substrate_libvirt_machine_protocol.presence(machine_observation(), "Off", "uuid", DIGEST)["postcondition"]
     for observation, power, system in (
+        (machine_observation(answered=False), "Off", "uuid"),
         (machine_observation(domain=""), "Off", "uuid"),
         (machine_observation(owned=False), "Off", "uuid"),
         (machine_observation(unit="failed"), "Off", "uuid"),
@@ -273,10 +274,10 @@ def test_an_unmet_machine_realization_names_what_is_unproved():
     complete = substrate_libvirt_machine_protocol.presence(machine_observation(), "Off", "uuid", DIGEST)
     assert substrate_libvirt_machine_protocol.unproved(complete) == []
     bare = substrate_libvirt_machine_protocol.presence(
-        machine_observation(domain="", owned=False, unit="failed", controller="", disks=[]), "Off", "uuid", DIGEST,
+        machine_observation(answered=False, domain="", owned=False, unit="failed", controller="", disks=[]), "Off", "uuid", DIGEST,
     )
     assert substrate_libvirt_machine_protocol.unproved(bare) == [
-        "domain", "ownership", "unit", "controller", "disks",
+        "answered", "domain", "ownership", "unit", "controller", "disks",
     ]
 
 

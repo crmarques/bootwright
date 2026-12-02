@@ -249,6 +249,8 @@ class Engine:
         creator_ownership = model.ownership(expected["creator"], creator, self.request) if creator is not False else "unknown"
         while True:
             live = self.probe(obj, ["spec", "status.conditions", "status.installedCSV", "status.currentCSV", "status.installPlanRef"], wait=not observe)
+            if live is False and observe:
+                return None
             if not live:
                 if observe:
                     self.state["dependents"].append({"namespace": obj["namespace"], "subscription": obj["name"], "uid": ""})
@@ -282,7 +284,7 @@ class Engine:
             selected = ["spec", "status.conditions", "status.installedCSV", "status.currentCSV", "status.installPlanRef"]
             live = self.dependent(step, observe) if dependent else self.probe(obj, selected, wait=not observe)
             if not live:
-                if observe and not dependent:
+                if observe and not dependent and live is not False:
                     self.state["olm"].append({"namespace": obj["namespace"], "subscription": obj["name"], "installedCSV": ""})
                 return
             if not dependent and (model.ownership(obj, live, self.request) != "own" or model.compare(obj, live)):

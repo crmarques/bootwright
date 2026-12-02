@@ -82,24 +82,44 @@ def podman(runner, arguments):
     return code, out[:MAX_OUTPUT].strip()
 
 
+class Unanswered(OSError):
+    """A read the host did not answer, which proves neither presence nor absence."""
+
+
 def unit_state(runner, unit_path, service):
-    """Report the unit's state; a unit with no definition is reported only while systemd still lists it failed, which a removal must take back."""
-    _code, shown = invoke(runner, [SYSTEMCTL, "show", "--property=ActiveState", "--value", service])
+    """Report the unit's state; a unit with no definition is reported only while systemd still lists it failed, which a removal must take back.
+
+    systemd answers `inactive` for a unit it has never heard of, so a failed
+    call or an empty answer is a systemd that did not answer, never no unit.
+    """
+    code, shown = invoke(runner, [SYSTEMCTL, "show", "--property=ActiveState", "--value", service])
+    if code != 0 or not shown:
+        raise Unanswered("systemctl show")
     if not os.path.exists(unit_path):
         return "failed" if shown == "failed" else ""
     return shown if shown in UNIT_STATES else ""
 
 
 def container_image(runner, name):
-    """Report the exact image a running container was created from."""
+    """Report the exact image a present container was created from, or the empty string for none.
+
+    podman inspect exits 125 both for no such container and for its own
+    failures, so presence is read first and a present container whose image
+    cannot be read is unanswered.
+    """
+    if not container_present(runner, name):
+        return ""
     code, output = podman(runner, ["inspect", "--type", "container", "--format", "{{.ImageName}}", name])
     if code != 0 or not output:
-        return ""
+        raise Unanswered("podman inspect")
     return output.splitlines()[0].strip()
 
 
 def container_present(runner, name):
+    """Whether the container exists: podman container exists exits 0 or 1, and any other code is no answer."""
     code, _output = podman(runner, ["container", "exists", name])
+    if code not in (0, 1, 127):
+        raise Unanswered("podman container exists")
     return code == 0
 
 

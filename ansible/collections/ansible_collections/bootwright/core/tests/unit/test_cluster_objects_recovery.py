@@ -55,6 +55,36 @@ def test_healthy_exact_pin_ignores_pending_upgrade(object_request, observe, reso
     assert not writes and upgrade["spec"]["approved"] is False
 
 
+# A Subscription the cluster did not answer for is neither absent nor
+# installed: the observation is unknown and records no OLM fact, so no
+# dependent Subscription is ever written with an empty uid and no fact reads as
+# no CSV installed.
+@pytest.mark.parametrize("dependent", [False, True])
+def test_an_unanswered_subscription_records_no_fact_and_reads_unknown(object_request, dependent):
+    creator = object_request["program"]["steps"][0]["create"]
+    obj = {"apiVersion": "operators.coreos.com/v1alpha1", "kind": "Subscription", "namespace": "operators",
+           "name": "sample", "namespaced": True, "desiredDigest": "d" * 64, "exact": ["spec"],
+           "body": {"spec": {"source": "catalog", "sourceNamespace": "marketplace"}, "metadata": {"name": "sample"}}}
+    object_request["program"]["steps"] = [{"kind": "subscribe", "subscribe": {"object": obj, "csv": "sample.v1", "approval": "exact"}}]
+    if dependent:
+        wanted = {"namespace": "operators", "subscription": "sample", "package": "sample", "channel": "stable",
+                  "source": "catalog", "sourceNamespace": "marketplace", "csv": "sample.v1", "creator": model.ref(creator)}
+        object_request["program"]["steps"] = [{"kind": "approveDependent", "approveDependent": wanted}]
+    fired = []
+
+    def read(ref, selected):
+        if ref["kind"] == "Subscription":
+            fired.append(ref["name"])
+            return {"answered": False}
+        if ref["kind"] == "Namespace":
+            return {"answered": True, "object": owned(object_request, creator)}
+        return {"answered": True, "object": None}
+
+    state = Engine(object_request, read, clock=lambda: 0).execute(observe=True)["state"]
+    assert fired and state["unknown"] is True and state["postcondition"] is False
+    assert state["olm"] == [] and state["dependents"] == []
+
+
 @pytest.mark.parametrize("reason,retry", [("InternalError", True), ("ServiceUnavailable", True), ("Forbidden", False), ("Invalid", False)])
 def test_create_retries_printed_status_reason(tmp_path, object_request, reason, retry):
     oc = ScriptedOC(tmp_path, [{"code": 1, "stderr": "Error from server (%s): webhook unavailable\n" % reason}])

@@ -107,7 +107,7 @@ def state_host(unit, present):
     def run_command(_module, argv, check_rc=False, environ_update=None, handle_exceptions=True):
         assert check_rc is False and environ_update == infra_service.ENVIRONMENT
         if argv[:2] == [infra_service.SYSTEMCTL, "show"]:
-            return 0, unit + "\n", ""
+            return 0, (unit or "inactive") + "\n", ""
         if argv[:3] == [infra_service.PODMAN, "container", "exists"]:
             return (0 if present else 1), "", ""
         if argv[:2] == [infra_service.PODMAN, "inspect"]:

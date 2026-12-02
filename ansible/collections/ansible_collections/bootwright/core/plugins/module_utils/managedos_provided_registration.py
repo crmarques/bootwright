@@ -23,7 +23,7 @@ MAX_FILE = 1 << 22
 MAX_OUTPUT = 1 << 20
 MAX_RECORD = 1 << 23
 OPERATIONS = ("apply", "observe")
-STATES = ("converged", "unchanged", "diverged", "absent")
+STATES = ("converged", "unchanged", "diverged", "absent", "unknown")
 REFUSALS = ("registration-absent", "registration-foreign", "registration-trust", "registration-unavailable", "registration-content-root")
 SETTINGS = ("server.hostname", "server.port", "server.prefix", "server.insecure", "rhsm.baseurl", "rhsm.repo_ca_cert")
 TRUST_TOKENS = tuple(token.lower() for token in rhsm.TRUST_TEXT + tuple(rhsm.TRUST_ERRORS)) + ("unable to verify server's identity",)
@@ -298,11 +298,13 @@ class Host:
                 and content_root_holds(self.repo, satellite["contentBaseURL"]))
 
     def observe(self, satellite):
+        """What the host holds of the registration block; a read the host did not answer is `unknown`, never a partial effect."""
         present, consumer = self.guest.certificate()
+        unknown = {"changed": False, "consumer": "", "state": "unknown", "postcondition": False}
         try:
             outstanding = self.read_record() is not None
         except rhsm.Refused:
-            outstanding = True
+            return unknown
         if outstanding:
             return {"changed": False, "consumer": consumer or "", "state": "diverged", "postcondition": False}
         if not present:
@@ -310,7 +312,7 @@ class Host:
         try:
             converged = consumer is not None and self.converged(satellite)
         except rhsm.Refused:
-            converged = False
+            return unknown
         return {"changed": False, "consumer": consumer or "", "state": "converged" if converged else "diverged", "postcondition": converged}
 
     def apply(self, satellite, digest):

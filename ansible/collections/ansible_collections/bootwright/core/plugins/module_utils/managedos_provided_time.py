@@ -36,7 +36,7 @@ DIGEST = re.compile(r"[0-9a-f]{64}")
 SERVER = re.compile(r"[A-Za-z0-9:][A-Za-z0-9.:-]{0,252}")
 SOURCE = re.compile(r"[\^=#][*+\-?x~] +(\S+) +\d+ +\d+ +([0-7]+) ")
 OPERATIONS = ("apply", "observe")
-STATES = ("absent", "partial", "complete")
+STATES = ("absent", "partial", "complete", "unknown")
 REFUSALS = ("time-service-conflict", "time-package", "time-config", "time-unproved", "time-unavailable")
 CONFLICTS = ("systemd-timesyncd.service", "ntpd.service", "ntpsec.service", "openntpd.service", "timemaster.service")
 SOURCE_DIRECTIVES = (b"server", b"pool", b"peer")
@@ -313,21 +313,25 @@ class Host:
         self.remove_record()
 
     def observe(self, servers):
+        """What the host holds of the time block; a read the host did not answer is `unknown`, never no effect.
+
+        A link, a file that is not regular or one too large is no file this
+        block wrote, so it reads as the file the block never rewrote."""
+        unknown = {"changed": False, "state": "unknown", "postcondition": False}
         try:
             outstanding = self.read_record() is not None
-        except Refused:
-            outstanding = True
-        try:
             current = self.read_conf()
-        except Refused:
-            return {"changed": False, "state": "partial" if outstanding else "absent", "postcondition": False}
-        if current["data"] != rewritten(current["data"] or b"", servers):
+        except Refused as refused:
+            if refused.reason != "time-config":
+                return unknown
+            current = None
+        if current is None or current["data"] != rewritten(current["data"] or b"", servers):
             return {"changed": False, "state": "partial" if outstanding else "absent", "postcondition": False}
         try:
             enabled, active = self.chronyd()
             holds = enabled and active and self.synchronized()
         except Refused:
-            holds = False
+            return unknown
         holds = holds and not outstanding
         return {"changed": False, "state": "complete" if holds else "partial", "postcondition": holds}
 

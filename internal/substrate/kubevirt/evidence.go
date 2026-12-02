@@ -341,5 +341,8 @@ func decodeMachineEvidence(data []byte, digest string) (MachineEvidence, error) 
 	if evidence.Request != digest {
 		return MachineEvidence{}, kubevirtEvidenceMismatch.Fail("the KubeVirt machine evidence names another request", "")
 	}
+	if evidence.Postcondition && !evidence.Answered {
+		return MachineEvidence{}, kubevirtHostSilent.Fail("the KubeVirt machine evidence claims its postcondition from reads the host cluster did not answer", "")
+	}
 	return evidence, nil
 }

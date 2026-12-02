@@ -251,7 +251,7 @@ func TestMachineProjectionOmitsARootDiskTheHostDoesNotShow(t *testing.T) {
 func TestMachineProjectionRefusesEvidenceItDoesNotOwn(t *testing.T) {
 	for name, damage := range map[string]func(*MachineEvidence){
 		"not owned":      func(e *MachineEvidence) { e.Owned = false },
-		"not answered":   func(e *MachineEvidence) { e.Answered = false },
+		"not answered":   func(e *MachineEvidence) { e.Answered, e.Postcondition = false, false },
 		"another domain": func(e *MachineEvidence) { e.Domain = "bootwright-lab-rhel-02" },
 	} {
 		t.Run(name, func(t *testing.T) {

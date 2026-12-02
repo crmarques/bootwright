@@ -426,3 +426,52 @@ def test_a_refused_credential_is_definite_and_never_retried(monkeypatch):
     registry(monkeypatch, Secured(b"HTTP/1.1 401 Unauthorized\r\n" + API + b"\r\n"))
     with pytest.raises(infra_service.Refused):
         infra_service.probe_registry("192.0.2.5", 5000, "bWlycm9yOnNlY3JldA==", BOUND)
+
+
+class Silent(Host):
+    """The running host, except that one read fails with a code its command never answers with."""
+
+    def __init__(self, fault):
+        super().__init__()
+        self.fault, self.fired = fault, False
+
+    def __call__(self, argv, check_rc=False, environ_update=None, handle_exceptions=True):
+        if argv[:len(self.fault[0])] == self.fault[0]:
+            self.fired = True
+            return self.fault[1]
+        return super().__call__(argv, check_rc, environ_update, handle_exceptions)
+
+
+# systemctl exits non-zero only when systemd did not answer (systemctl(1), "Exit
+# status"), and a unit it never heard of is shown `inactive` with exit 0; podman
+# container exists answers 0 or 1 and exits 125 on its own errors
+# (podman-container-exists(1)).
+@pytest.mark.parametrize("fault", [
+    ([SYSTEMCTL, "show"], (1, "", "")),
+    ([SYSTEMCTL, "show"], (0, "", "")),
+    ([PODMAN, "container", "exists"], (125, "", "")),
+    ([PODMAN, "inspect", "--type", "container", "--format", "{{.ImageName}}"], (125, "", "")),
+], ids=["a failed systemctl show", "an empty systemctl show", "a failed container listing", "a failed image read"])
+def test_each_unanswered_read_is_never_an_observation(service, fault):
+    request, files = service
+    host = Silent(fault)
+    with pytest.raises(infra_service.Unanswered):
+        observe(host, request, [str(files["configuration"])])
+    assert host.fired
+
+
+def test_a_container_podman_says_is_gone_is_absent_without_an_image_read(service):
+    request, _files = service
+
+    def gone(argv, check_rc=False, environ_update=None, handle_exceptions=True):
+        if argv[:3] == [PODMAN, "container", "exists"]:
+            return 1, "", ""
+        if argv[:2] == [SYSTEMCTL, "show"]:
+            return 0, "inactive\n", ""
+        if argv[:2] == [PODMAN, "inspect"] and "{{.State.StartedAt.UnixNano}}" in argv:
+            return 125, "", ""
+        raise AssertionError("unexpected command %r" % (argv,))
+
+    request = dict(request, unit=UNIT + "-gone")
+    observation = observe(gone, request)
+    assert (observation["unit"], observation["container"], observation["containerPresent"]) == ("", "", False)

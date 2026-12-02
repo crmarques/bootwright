@@ -77,6 +77,7 @@ func TestRegistrationObservationClassifiesTheHost(t *testing.T) {
 		{"diverged", "", false, reconciliation.EffectUnknown},
 		{"absent", consumer, false, reconciliation.EffectUnknown},
 		{"surprise", consumer, true, reconciliation.EffectUnknown},
+		{"unknown", "", false, reconciliation.EffectUnknown},
 	} {
 		t.Run(test.state+" "+test.consumer, func(t *testing.T) {
 			observation, err := answering(test.state, test.consumer, test.postcondition, reconciliation.OutcomeUnchanged).Observe(t.Context(), execution)

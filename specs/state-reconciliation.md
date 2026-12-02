@@ -874,7 +874,12 @@ an unproved block moves. An operator starts one only by repeating the
 operation's verb: a continuation observes every unproved block before it starts
 anything else, and a fresh `destroy` over an incomplete apply observes them
 before it registers. No command edits a block state. An observation that fails
-or reports an effect outside this set is recorded as `unknown`.
+or reports an effect outside this set is recorded as `unknown`. A read its
+target did not answer, such as a command that failed or printed nothing, is
+never the empty value an absent target reads as: the adapter fails the
+observation or publishes evidence that says the read went unanswered, and
+evidence that claims a postcondition from an unanswered read is refused, so no
+absence or completion proof rests on a failed read.
 
 A block is observed for the verb its operation froze, so each row below proves
 that verb's effect. A destroy block's completion is its removal's own

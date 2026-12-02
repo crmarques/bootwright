@@ -41,7 +41,7 @@ func originalDiskProof(t *testing.T, host Host) lifecycle.BlockEvidence {
 		diskEvidence.RotationRate = 7200
 	}
 	evidence, err := json.Marshal(libvirt.MachineEvidence{
-		Request: digest, Domain: request.Domain, Owned: true, Postcondition: true,
+		Answered: true, Request: digest, Domain: request.Domain, Owned: true, Postcondition: true,
 		Controller: request.Controller.Image, System: request.UUID, Unit: "active", Power: "On",
 		Disks: []libvirt.DiskEvidence{{Name: "root", Present: true, SizeGiB: 60}, diskEvidence},
 	})

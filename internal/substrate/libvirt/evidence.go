@@ -111,7 +111,8 @@ type NetworkEvidence struct {
 type MachineEvidence struct {
 	Absent bool `json:"absent"`
 	// Answered is whether the hypervisor answered for the domain: it returned
-	// the definition, or said it defines no such domain. A silent hypervisor
+	// the definition, or said it defines no such domain, and systemd and
+	// podman answered for its controller. A silent hypervisor
 	// reports an empty Domain and State too, and neither then proves anything,
 	// so an empty Domain means absent only while Answered is true. Evidence
 	// without the field decodes as silent.
@@ -757,6 +758,9 @@ func decodeMachineEvidence(data []byte, digest string) (MachineEvidence, error) 
 	}
 	if evidence.Request != digest {
 		return MachineEvidence{}, libvirtEvidenceMismatch.Fail("the machine evidence names another request", "")
+	}
+	if evidence.Postcondition && !evidence.Answered {
+		return MachineEvidence{}, libvirtHostSilent.Fail("the machine evidence claims its postcondition from reads the host did not answer", "")
 	}
 	if slices.ContainsFunc(evidence.Attached, func(disk DiskEvidence) bool { return !attachedTarget.MatchString(disk.Target) }) {
 		return MachineEvidence{}, libvirtEvidenceMismatch.Fail("the machine evidence lists an attached disk under a target no host observation reports", "")

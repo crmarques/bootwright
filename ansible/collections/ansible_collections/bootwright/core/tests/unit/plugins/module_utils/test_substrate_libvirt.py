@@ -231,6 +231,7 @@ def test_an_observed_network_carries_the_identity_libvirt_assigned_it(tmp_path):
         "net-dumpxml bootwright-lab-guests": (0, OWNED_NETWORK, ""),
         "net-info bootwright-lab-guests": (0, "Active:         yes\n", ""),
         "--query qemu-kvm": (0, "", ""),
+        "ActiveState virtnetworkd.service": loaded("active"),
     })
     request = {
         "networks": [{"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True}],
@@ -578,7 +579,7 @@ def test_a_host_whose_connection_is_silent_reports_nothing_it_cannot_read(tmp_pa
         "services": ["virtnetworkd.service"],
         "uri": "qemu:///system",
     }
-    observation = observe_host(runner_for({}), request)
+    observation = observe_host(runner_for({"ActiveState virtnetworkd.service": loaded("active")}), request)
     assert observation["uri"] is False
     assert (observation["pool"], observation["poolAnswered"]) == ("", False)
     assert observation["networks"][0]["answered"] is False
@@ -664,18 +665,63 @@ def machine_request(disks=None):
 # Both a domain that is not defined and a hypervisor that did not answer report
 # no domain; only `answered` says which, and only the first proves absence.
 def test_a_machine_observation_reports_whether_the_hypervisor_answered():
-    undefined = runner_for({"dumpxml bootwright-lab-rhel-01": LOOKUP_REFUSED, "list --all --name": OTHER_DOMAINS})
+    undefined = runner_for({"dumpxml bootwright-lab-rhel-01": LOOKUP_REFUSED, "list --all --name": OTHER_DOMAINS, **NO_CONTROLLER})
     observation = observe_machine(undefined, machine_request(), reader())
     assert (observation["answered"], observation["domain"], observation["state"]) == (True, "", "")
-    silent = runner_for({"dumpxml bootwright-lab-rhel-01": CONNECTION_REFUSED})
+    silent = runner_for({"dumpxml bootwright-lab-rhel-01": CONNECTION_REFUSED, **NO_CONTROLLER})
     observation = observe_machine(silent, machine_request(), reader())
     assert (observation["answered"], observation["domain"], observation["state"]) == (False, "", "")
     defined = runner_for({
         "dumpxml bootwright-lab-rhel-01": (0, OWNED_DOMAIN, ""),
         "domstate bootwright-lab-rhel-01": (0, "running\n", ""),
+        **NO_CONTROLLER,
     })
     observation = observe_machine(defined, machine_request(), reader())
     assert (observation["answered"], observation["domain"], observation["state"]) == (True, "bootwright-lab-rhel-01", "running")
+
+
+# systemctl show exits non-zero, or names no load state, only when systemd did
+# not answer, and podman container exists answers 0 or 1 and exits 125 on its
+# own errors (podman-container-exists(1)), so each of those is no answer for
+# the controller: the observation is then unanswered and proves no absence.
+UNIT_READ = "show --property=LoadState --property=ActiveState bootwright-lab-bmc-rhel-01.service"
+NO_CONTROLLER = {
+    UNIT_READ: (0, "LoadState=not-found\nActiveState=inactive\n", ""),
+    "container exists bootwright-lab-bmc-rhel-01": (1, "", ""),
+}
+RUNNING_CONTROLLER = {
+    UNIT_READ: loaded("active"),
+    "container exists bootwright-lab-bmc-rhel-01": (0, "", ""),
+    "--format {{.ImageName}} bootwright-lab-bmc-rhel-01": (0, "registry.example/bmc@sha256:" + "0" * 64 + "\n", ""),
+}
+
+
+@pytest.mark.parametrize("controller, read, fault", [
+    (NO_CONTROLLER, UNIT_READ, (1, "", "Failed to connect to bus\n")),
+    (NO_CONTROLLER, UNIT_READ, (0, "", "")),
+    (NO_CONTROLLER, "container exists bootwright-lab-bmc-rhel-01", (125, "", "Error: database is locked\n")),
+    (RUNNING_CONTROLLER, "--format {{.ImageName}} bootwright-lab-bmc-rhel-01", (125, "", "Error: storage\n")),
+], ids=["a failed unit read", "an empty unit read", "a failed container listing", "a failed image read"])
+def test_each_unanswered_controller_read_leaves_the_machine_unanswered(controller, read, fault):
+    answers = {"dumpxml bootwright-lab-rhel-01": LOOKUP_REFUSED, "list --all --name": OTHER_DOMAINS, **controller}
+    observation = observe_machine(runner_for(answers), machine_request(), reader())
+    assert observation["answered"] is True
+    fired = []
+    base = runner_for(dict(answers, **{read: fault}))
+
+    def run(argv, check_rc=False, environ_update=None):
+        answer = base(argv, check_rc, environ_update)
+        fired.append(answer is fault)
+        return answer
+
+    observation = observe_machine(run, machine_request(), reader())
+    assert any(fired)
+    assert (observation["answered"], observation["unit"], observation["controller"]) == (False, "", "")
+
+
+def test_a_silent_systemd_never_reads_as_an_idle_hypervisor():
+    with pytest.raises(OSError):
+        observe_machine_power(runner_for({}), machine_request())
 
 
 def test_admission_reads_only_the_named_domain_and_the_proved_uuid():

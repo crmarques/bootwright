@@ -3000,7 +3000,8 @@ changes the release or the enabled repositories. An observation reads the
 record, the certificate, the CA file, `rhsm.conf` and `redhat.repo` without
 changing them: an outstanding record reads `diverged`, a
 partial effect when the certificate names a consumer and an unknown one
-otherwise; an unreadable record stays unknown
+otherwise; an unreadable record, or a `rhsm.conf` or `redhat.repo` it cannot
+read, reads `unknown`, an unknown effect
 ([resolution outcomes](state-reconciliation.md#resolution-outcomes)), and the
 `registration-unavailable` remedy restores it by hand; a converged host proves
 completion, a registered one that is not converged a
@@ -3008,10 +3009,6 @@ partial effect the next apply converges, and one without a consumer
 certificate no effect. Destroy
 retains the registration and its configuration, which name the declared
 Satellite; the block's removal has no host effect.
-
-Not yet met: an unreadable rollback record reads `diverged`, a partial effect,
-when the certificate names a consumer, where an unreadable observation stays
-unknown; tracked as [B1787](milestones/m1.md#b1787).
 
 ### Registration refusals
 
@@ -3091,10 +3088,14 @@ The worker runs as root on the pinned host:
 It reports `converged` when it changed the file or the service or settled an
 outstanding record, and `unchanged` otherwise. An observation reads the
 record, the file, `chronyd`'s state and `NTPSynchronized` without changing
-them: an outstanding or unreadable record reads a partial effect, the
-desired file with `chronyd` enabled, active and synchronized proves
-completion, the desired file otherwise a partial effect the next apply
-converges, and any other file no effect. Destroy retains the configuration,
+them: an outstanding record reads a partial effect, the desired file with
+`chronyd` enabled, active and synchronized proves completion, the desired
+file otherwise a partial effect the next apply converges, and any other file,
+a link or a file that is not regular included, no effect. A read the host does
+not answer, of the record, the file, `chronyd`'s state or `NTPSynchronized`,
+reads `unknown`, an unknown effect
+([resolution outcomes](state-reconciliation.md#resolution-outcomes)), and the
+`time-unavailable` remedy restores it by hand. Destroy retains the configuration,
 which names the declared servers; the block's removal has no host effect.
 
 The storage preflight reports its `host.time` probe on such a Machine as

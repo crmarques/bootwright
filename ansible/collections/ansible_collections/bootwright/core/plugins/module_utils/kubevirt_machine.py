@@ -593,7 +593,7 @@ def read_machine(host, request, context, receipts, *, prove_shape=False):
         evidence["volumes"].extend(held_claims)
         evidence["answered"] = True
     except Unanswered:
-        evidence["answered"] = False
+        evidence["answered"], evidence["postcondition"] = False, False
     evidence["receipts"] = sorted(receipts, key=lambda r: (r["kind"], r["name"]))
     return evidence
 
