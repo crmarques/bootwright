@@ -265,6 +265,7 @@ Recovery cells are shown by `explain` alone.
 | Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `plan.consumer-outlives-destroy` | operation | none | target | - | change-input | a warning that a consumer runs where a destroy of this context will neither delete nor release it, so that destroy will refuse before registration | run the consumer on Machines this context deletes or releases, or keep this context while the consumer runs |
+| `destroy.retained-root-residue` | operation | none | target | - | none | a warning that a destroy keeps a physical Machine's root disk and records as removed what host-bound steps left on it | erase the root disk, or remove what the message names by hand, before the host is used again |
 | `storage.health` | block | none | target | - | none | a warning: a read-only Ceph observation reported a health check naming a pool or filesystem | resolve the health check through the Ceph cluster |
 | `storage.not-ready` | block | none | target | - | none | a warning: a read-only Ceph observation completed with checks that kept the block from ready | resolve the checks the message names through the Ceph cluster |
 | `substrate.shadowed-route` | block | none | target | - | none | a warning: a libvirt host apply admitted a main-table route broader than a managed network's | narrow the route the message names on the libvirt host |

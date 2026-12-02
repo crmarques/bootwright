@@ -268,6 +268,7 @@ func (s Service) run(ctx context.Context, tx Transaction, decided operationPlan,
 			s.options.Progress.ReportLogLocation(ctx, LogLocation{Path: result.LogLocation, Context: result.Context.Name, Operation: operation.ID})
 		}
 		boundary, result.Warnings, cause = s.converge(work, run, decided.phases, states, decided.selection)
+		result.Warnings = append(s.retainedRootWarnings(decided.plan, decided.phases), result.Warnings...)
 	} else {
 		for _, state := range states {
 			if state == reconciliation.BlockRunning {

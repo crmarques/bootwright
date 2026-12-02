@@ -61,6 +61,7 @@ func (s Service) presentation(ctx context.Context, decided operationPlan) (PlanR
 	if decided.verb == reconciliation.Destroy {
 		result.StopsAfterOnline = stopsAfterOnline(decided.plan, decided.phases, decided.states)
 		s.nameStartAccounts(ctx, decided, result.Steps)
+		result.Warnings = append(result.Warnings, s.retainedRootWarnings(decided.plan, decided.phases)...)
 	}
 	if result.Continuation && !result.Finalizes && decided.operation.ID != "" && s.otherBuild(decided.operation) && decided.executionProof.proved {
 		result.AnotherBuild = anotherBuildOf(decided.operation, result.Steps)

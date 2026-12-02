@@ -366,6 +366,44 @@ func (s Service) removalWarnings(plan reconciliation.Plan) []diagnostics.Diagnos
 	return warnings
 }
 
+func (s Service) retainedRootWarnings(plan reconciliation.Plan, phases removalPhases) []diagnostics.Diagnostic {
+	var machines []string
+	left := map[string][]string{}
+	for _, block := range plan.Blocks {
+		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
+		residue, leaves := capability.(RetainedRootResidue)
+		if !ok || !leaves || len(phases.leavesWith[block.ID]) == 0 {
+			continue
+		}
+		for _, id := range phases.leavesWith[block.ID] {
+			witness, found := plan.Block(id)
+			if !found {
+				continue
+			}
+			kept, _ := s.capabilities.Resolve(witness.Kind, witness.Implementation)
+			retention, retains := kept.(RootRetention)
+			if !retains || !retention.RetainsRoot(witness) {
+				continue
+			}
+			named := residue.RetainedRootResidue(block)
+			if _, seen := left[witness.Object]; !seen {
+				machines = append(machines, witness.Object)
+			}
+			if !slices.Contains(left[witness.Object], named) {
+				left[witness.Object] = append(left[witness.Object], named)
+			}
+		}
+	}
+	slices.Sort(machines)
+	var warnings []diagnostics.Diagnostic
+	for _, machine := range machines {
+		warnings = append(warnings, warned(destroyRetainedRoot,
+			"Machine/"+machine+" keeps its root disk, so "+strings.Join(left[machine], " and ")+" stay on it, although this destroy records them removed",
+			"erase the root disk of Machine/"+machine+", or remove them from it by hand, before the host is used again"))
+	}
+	return warnings
+}
+
 func compareSurvivors(a, b SurvivingConsumer) int {
 	return cmp.Or(strings.Compare(a.Consumer.Kind, b.Consumer.Kind), strings.Compare(a.Consumer.Object, b.Consumer.Object), strings.Compare(a.Provider.Kind, b.Provider.Kind), strings.Compare(a.Provider.Object, b.Provider.Object))
 }

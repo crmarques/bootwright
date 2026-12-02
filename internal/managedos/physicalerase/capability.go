@@ -340,6 +340,23 @@ func (Capability) RemovesHost(block reconciliation.Block) bool {
 	return err == nil && request.Install.Identity.Object == block.Object && request.Install.Target.Physical && len(request.Targets) > 0
 }
 
+func (c Capability) RetainsRoot(block reconciliation.Block) bool {
+	if !c.RemovesHost(block) {
+		return false
+	}
+	request, err := DecodeEraseRequest(block.Request)
+	if err != nil || block.Relaxation == lifecycle.EraseRetain {
+		return true
+	}
+	hardware := request.Install.Target.Hardware
+	if hardware == nil {
+		return true
+	}
+	return !slices.ContainsFunc(request.Targets, func(target EraseTarget) bool {
+		return eraseRootTarget(target, hardware.RootDevice, hardware, "")
+	})
+}
+
 func (c Capability) identity(execution lifecycle.Execution, request EraseRequest) (map[string]string, error) {
 	if c.identities == nil {
 		return nil, stopUnconfigured.Fail("physical erase has no original machine identity reader", "")

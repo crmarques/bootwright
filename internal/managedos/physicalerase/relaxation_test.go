@@ -316,3 +316,23 @@ func TestAWaivedRetentionIsNeverAnUnstartedInstallation(t *testing.T) {
 		}
 	}
 }
+
+func TestAnEraseThatKeepsTheRootSaysSoBesideRemovingTheHost(t *testing.T) {
+	_, erased, _ := relaxableErase(t, relaxableMachine(EraseLogicalOverwrite, EraseMetadataClear))
+	_, dataOnly, _ := relaxableErase(t, relaxableMachine("", EraseMetadataClear))
+	waived := erased
+	waived.Relaxation = lifecycle.EraseRetain
+	cleared := erased
+	cleared.Relaxation = lifecycle.EraseMetadataClear
+	for name, want := range map[string]struct {
+		block  reconciliation.Block
+		retain bool
+	}{
+		"a root erase": {erased, false}, "a root metadata clear": {cleared, false},
+		"a data-only erase": {dataOnly, true}, "a waived erase": {waived, true},
+	} {
+		if !(Capability{}).RemovesHost(want.block) || (Capability{}).RetainsRoot(want.block) != want.retain {
+			t.Errorf("%s: removes the host %t, retains the root %t, want %t", name, (Capability{}).RemovesHost(want.block), (Capability{}).RetainsRoot(want.block), want.retain)
+		}
+	}
+}

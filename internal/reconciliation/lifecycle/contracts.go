@@ -354,6 +354,14 @@ type HostRemoval interface {
 	RemovesHost(reconciliation.Block) bool
 }
 
+type RootRetention interface {
+	RetainsRoot(reconciliation.Block) bool
+}
+
+type RetainedRootResidue interface {
+	RetainedRootResidue(reconciliation.Block) string
+}
+
 // HostRetirement proves a plan contains a terminal release for an installed
 // host whose substrate and disks remain. The terminal block still must verify
 // its own receipts before releasing any claims.

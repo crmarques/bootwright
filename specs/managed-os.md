@@ -3304,6 +3304,14 @@ files, and runs before the installation or Machine is removed. A provided host i
 never powered, and an unreachable one keeps removal incomplete. A host deleted or erased by the same
 removal takes its services with its disks and needs no contact.
 
+A physical erase that keeps the root disk, because it erases data disks
+alone or is waived with `erase=<machine>:retain`, still counts as erasing the
+host, so the firewall retires without contact and its services and openings
+stay on the root while the record reads them removed (audit 010 finding
+C07-F01). Until that is fixed, the destroy preview, before confirmation, and
+the run's output carry one `destroy.retained-root-residue` warning per such
+Machine, computed from the plan in hand and never recorded.
+
 An installed Machine's removal waits for the same pinned fleet SSH session
 to run a fixed no-op before it sends the firewall worker. It retries only
 the unreachable or timed-out no-op within half the frozen session budget,
