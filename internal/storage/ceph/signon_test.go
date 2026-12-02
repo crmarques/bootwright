@@ -48,7 +48,17 @@ func signOnCatalog(t *testing.T, bundle bool, objects ...api.Object) api.Catalog
 	if len(objects) == 0 {
 		objects = []api.Object{signOnObject()}
 	}
-	return withAuthoredImages(delegatedCatalog(signOnServices(), nil, append([]api.Object{signOnProvider(bundle)}, objects...)...), "keepalived", "nginx", "oauth2_proxy")
+	return withFirewalls(withAuthoredImages(delegatedCatalog(signOnServices(), nil, append([]api.Object{signOnProvider(bundle)}, objects...)...), "keepalived", "nginx", "oauth2_proxy"), "managed")
+}
+
+func withFirewalls(catalog api.Catalog, management string) api.Catalog {
+	objects := catalog.Objects()
+	for i, object := range objects {
+		if object.Kind() == api.Machine {
+			objects[i] = object.WithSpec(object.Spec().WithPath(api.StringValue(management), "firewall", "management"))
+		}
+	}
+	return api.NewCatalog(objects)
 }
 
 func signOnInput(catalog api.Catalog) lifecycle.PlanInput {

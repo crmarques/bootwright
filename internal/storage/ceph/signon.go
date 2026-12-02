@@ -366,7 +366,7 @@ func (c SignOnCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (
 			return plan, err
 		}
 		if input.Verb == reconciliation.Apply {
-			warnings, err := signOnExposure(cluster, object.Name(), input.Context.Name)
+			warnings, err := signOnExposure(catalog, cluster, object.Name(), input.Context.Name)
 			if err != nil {
 				return plan, err
 			}

@@ -620,6 +620,8 @@ libvirt-4-nodes-ceph-observability:
   machine-rhel-03
   machine-rhel-04
   ntp-lab-ntp
+  os-firewall-rhel-01
+  os-firewall-rhel-02
   os-install-rhel-01
   os-install-rhel-02
   os-install-rhel-03

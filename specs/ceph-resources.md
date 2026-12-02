@@ -1464,7 +1464,7 @@ dashboard admin without signing in (an upstream defect); keep it reachable only
 from the management gateway hosts" ([B1829](milestones/m2.md#b1829)); without the TLS pair
 "cephadm signs oauth2-proxy's TLS certificate"; and without a trust bundle
 "oauth2-proxy verifies the issuer of OIDCProvider <name> with its image's
-system trust store". The plan's bypass warnings are the
+system trust store". The plan's bypass refusal and warnings are the
 [gateway sign-on headers](ceph.md#gateway-sign-on-headers) rule's.
 
 The frozen request is `ceph.SignOnRequest`: the cluster, object and

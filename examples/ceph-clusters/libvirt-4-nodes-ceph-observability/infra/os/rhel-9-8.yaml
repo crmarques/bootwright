@@ -50,16 +50,20 @@ spec:
         - podman
         - lvm2
         - python3
+        - firewalld
 
     services:
       enabled:
         - chronyd
         - qemu-guest-agent
         - sshd
+        - firewalld
 
     security:
       selinux:
         mode: enforcing
+      firewall:
+        enabled: true
 
     repositories:
       configure:

@@ -12,10 +12,10 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-func bypassCatalog(objects ...api.Object) api.Catalog {
+func bypassCatalog(management string, objects ...api.Object) api.Catalog {
 	services := append(signOnServices(), auxiliaryService("prometheus", "", api.Value{}), auxiliaryService("grafana", "", requestMap("port", 3100)))
 	catalog := delegatedCatalog(services, nil, append([]api.Object{signOnProvider(true)}, objects...)...)
-	return withAuthoredImages(catalog, "keepalived", "nginx", "oauth2_proxy", "prometheus", "grafana")
+	return withFirewalls(withAuthoredImages(catalog, "keepalived", "nginx", "oauth2_proxy", "prometheus", "grafana"), management)
 }
 
 func bypassPlan(catalog api.Catalog, verb reconciliation.Verb) (lifecycle.CapabilityPlan, error) {
@@ -28,7 +28,7 @@ func bypassPlan(catalog api.Catalog, verb reconciliation.Verb) (lifecycle.Capabi
 // plan prints each serving Machine's open ports as a row it never stores and
 // names the suspension that closes them.
 func TestASignOnPlanPrintsEveryBypassablePortOfEachServingMachineAndStoresNone(t *testing.T) {
-	plan, err := bypassPlan(bypassCatalog(signOnObject()), reconciliation.Apply)
+	plan, err := bypassPlan(bypassCatalog("managed", signOnObject()), reconciliation.Apply)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
@@ -66,12 +66,44 @@ func TestASignOnPlanPrintsEveryBypassablePortOfEachServingMachineAndStoresNone(t
 }
 
 func TestOnlyAnApplyPlanOfASignOnShowsTheBypassRows(t *testing.T) {
-	plan, err := bypassPlan(bypassCatalog(signOnObject()), reconciliation.Destroy)
+	plan, err := bypassPlan(bypassCatalog("managed", signOnObject()), reconciliation.Destroy)
 	if err != nil || len(plan.Warnings) != 0 {
 		t.Fatalf("a removal plan shows %+v: %v", plan.Warnings, diagnostics.Of(err))
 	}
-	plan, err = bypassPlan(bypassCatalog(), reconciliation.Apply)
+	plan, err = bypassPlan(bypassCatalog("external"), reconciliation.Apply)
 	if err != nil || len(plan.Warnings) != 0 {
 		t.Fatalf("a cluster without a sign-on shows %+v: %v", plan.Warnings, diagnostics.Of(err))
+	}
+}
+
+func TestASignOnOnAnOperatorOwnedFirewallRefusesAndBothExitsAreAdmitted(t *testing.T) {
+	for _, management := range []string{"external", ""} {
+		objects := bypassCatalog("managed", signOnObject()).Objects()
+		for i, object := range objects {
+			if object.Kind() == api.Machine && object.Name() == "node-2" {
+				spec := object.Spec().Without("firewall")
+				if management != "" {
+					spec = spec.WithPath(api.StringValue(management), "firewall", "management")
+				}
+				objects[i] = object.WithSpec(spec)
+			}
+		}
+		refused := api.NewCatalog(objects)
+		_, err := bypassPlan(refused, reconciliation.Apply)
+		reported := diagnostics.Of(err)
+		if len(reported) != 1 || reported[0].Code != "ceph.sign-on-firewall-unmanaged" || !strings.Contains(reported[0].Message, "reaches Machine/node-2 use") ||
+			reported[0].Remediation != "let Bootwright manage the firewall of Machine/node-2 (spec.firewall.management: managed), or remove CephSignOn ceph-sso" {
+			t.Fatalf("firewall %q: the sign-on was not refused naming its exits: %+v", management, reported)
+		}
+		if _, err := bypassPlan(refused, reconciliation.Destroy); err != nil {
+			t.Fatalf("firewall %q: a removal was refused: %v", management, diagnostics.Of(err))
+		}
+	}
+	if _, err := bypassPlan(bypassCatalog("managed", signOnObject()), reconciliation.Apply); err != nil {
+		t.Fatalf("a sign-on on Machines whose firewall Bootwright manages was refused: %v", diagnostics.Of(err))
+	}
+	plan, err := bypassPlan(bypassCatalog("external"), reconciliation.Apply)
+	if err != nil || len(plan.Definitions) != 0 || len(plan.Warnings) != 0 {
+		t.Fatalf("a cluster without its sign-on was not admitted: %v %+v", diagnostics.Of(err), plan)
 	}
 }

@@ -249,6 +249,7 @@ spec:
         - podman
         - lvm2
         - python3
+        - firewalld
       excludeDocs: true
       installWeakDeps: false
     repositories:
@@ -264,9 +265,12 @@ spec:
         - chronyd
         - qemu-guest-agent
         - sshd
+        - firewalld
     security:
       selinux:
         mode: enforcing
+      firewall:
+        enabled: true
   proxy:
     direct: {}
   ntp:

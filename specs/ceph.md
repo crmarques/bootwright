@@ -2719,8 +2719,13 @@ compared with comments dropped and whitespace collapsed; a location that nests
 a block, names `include` or `satisfy`, or holds a `#` inside quotes is never
 proved.
 
-While the bypass below stands, an apply plan of a CephSignOn shows, for each
-Machine serving the dashboard (8443), the prometheus manager module (9283),
+While the bypass below stands, an apply plan of a CephSignOn refuses
+`ceph.sign-on-firewall-unmanaged` before registration while a Machine serving
+one of the listeners below has a firewall Bootwright does not manage, naming
+the Machines and the exits: let Bootwright manage their firewall, or remove
+the CephSignOn
+(`TestASignOnOnAnOperatorOwnedFirewallRefusesAndBothExitsAreAdmitted`).
+Otherwise it shows, for each Machine serving the dashboard (8443), the prometheus manager module (9283),
 Prometheus, Alertmanager or Grafana, a `ceph.sign-on-bypass-open` warning that
 names each such port, open to every client in its firewall zone, and
 `bootwright cluster sign-on suspend` as the exit that closes the bypass on an

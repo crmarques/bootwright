@@ -8,6 +8,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/storage/cephcluster"
 )
 
@@ -52,12 +53,23 @@ func signOnBypass(cluster api.Object) (map[string][]string, error) {
 	return served, nil
 }
 
-func signOnExposure(cluster api.Object, object, contextName string) ([]diagnostics.Diagnostic, error) {
+func signOnExposure(catalog api.Catalog, cluster api.Object, object, contextName string) ([]diagnostics.Diagnostic, error) {
 	served, err := signOnBypass(cluster)
 	if err != nil {
 		return nil, err
 	}
 	machines := slices.Sorted(maps.Keys(served))
+	unmanaged := []string{}
+	for _, name := range machines {
+		if !machine.ManagesFirewall(catalog, name) {
+			unmanaged = append(unmanaged, "Machine/"+name)
+		}
+	}
+	if len(unmanaged) != 0 {
+		return nil, cephSignOnFirewallUnmanaged.Fail("CephSignOn "+object+" of CephCluster "+cluster.Name()+" would let any client that reaches "+strings.Join(unmanaged, ", ")+
+			" use the dashboard as its admin or the monitoring services without signing in (an upstream defect), and the operator manages the firewall of each, so Bootwright cannot later restrict who reaches them",
+			"let Bootwright manage the firewall of "+strings.Join(unmanaged, ", ")+" (spec.firewall.management: managed), or remove CephSignOn "+object)
+	}
 	warnings := make([]diagnostics.Diagnostic, 0, len(machines))
 	for _, name := range machines {
 		warnings = append(warnings, diagnostics.Diagnostic{Severity: "warning", Code: cephSignOnBypassOpen.Code,

@@ -27,7 +27,9 @@ No live execution or operator acceptance is claimed.
   record pointing at the VIP.
 - While sign-on is on, any client that reaches port 8443 of a manager host
   acts as the dashboard admin without signing in (an upstream defect): keep
-  that port reachable only from the management gateway hosts. Grafana's login
+  that port reachable only from the management gateway hosts. The install
+  profile enables firewalld so that Bootwright manages each guest's firewall,
+  which a CephSignOn requires while that bypass stands. Grafana's login
   form and Prometheus and Alertmanager basic authentication are off while
   sign-on is on, and every user the identity provider signs in for the client
   reaches Prometheus and Alertmanager: restrict the client to Ceph operators.
