@@ -216,14 +216,21 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 }
 
 func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, before map[string]map[string]bool) (map[string][]string, map[string][]SurvivingConsumer) {
+	bindings := s.capabilities.Bindings()
 	removed := func(machine string) bool {
 		return slices.ContainsFunc(plan.Blocks, func(candidate reconciliation.Block) bool {
 			if candidate.Kind != string(api.Machine) || candidate.Object != machine {
 				return false
 			}
 			capability, ok := s.capabilities.Resolve(candidate.Kind, candidate.Implementation)
-			deletion, deletes := capability.(MachineDeletion)
-			return ok && deletes && deletion.DeletesMachine(candidate)
+			if !ok {
+				return false
+			}
+			if deletion, deletes := capability.(MachineDeletion); deletes && deletion.DeletesMachine(candidate) {
+				return true
+			}
+			release, releases := capability.(MachineRelease)
+			return releases && release.ReleasesMachine(candidate) && managedPowerTarget(bindings, candidate)
 		})
 	}
 	hosts, survivors := map[string][]string{}, map[string][]SurvivingConsumer{}
@@ -295,7 +302,7 @@ func (s Service) home(plan reconciliation.Plan, consumer reconciliation.Block, c
 	return home, slices.Compact(machines)
 }
 
-const survivingConsumerRemedy = "keep this context while the consumer runs; a destroy takes back what a consumer uses only when the consumer leaves with owned virtual node Machines the same destroy deletes"
+const survivingConsumerRemedy = "keep this context while the consumer runs; a destroy takes back what a consumer uses only when the consumer leaves with owned virtual node Machines the same destroy deletes, or bare-metal Machines it releases after proving them powered off"
 
 func survivorRefusal(blocks []reconciliation.Block, survivors map[string][]SurvivingConsumer) error {
 	var consumers []string
@@ -354,7 +361,7 @@ func (s Service) removalWarnings(plan reconciliation.Plan) []diagnostics.Diagnos
 	for _, survivor := range slices.Compact(found) {
 		warnings = append(warnings, warned(planConsumerOutlivesDestroy,
 			"a destroy of this context refuses before registration while "+consumption([]SurvivingConsumer{survivor})+" and outlives that destroy",
-			"run the consumer on owned virtual node Machines this context deletes, or keep this context while the consumer runs"))
+			"run the consumer on owned virtual node Machines this context deletes or bare-metal Machines it releases, or keep this context while the consumer runs"))
 	}
 	return warnings
 }

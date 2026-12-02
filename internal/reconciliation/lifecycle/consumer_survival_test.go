@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -222,5 +223,163 @@ func TestAConsumerThatNeverCompletedStillRefusesRetirement(t *testing.T) {
 	_, err := destroy(h)
 	if firstCode(err) != "destroy.consumer-survives" || !strings.Contains(diagnostics.Of(err)[0].Message, "ArtifactServer/cluster consumes ArtifactServer/storage and survives this destroy") || len(h.capability.destroys) != 0 {
 		t.Fatalf("a failed surviving consumer admitted retirement: %v (%v)", h.capability.destroys, diagnostics.Of(err))
+	}
+}
+
+type releasingMachine struct {
+	deletingMachine
+	releases map[string]bool
+	on       map[string]bool
+	mutex    *sync.Mutex
+	read     *[]Probe
+}
+
+func (m releasingMachine) ReleasesMachine(block reconciliation.Block) bool {
+	return m.releases[block.ID]
+}
+func (releasingMachine) StartPowerSecrets(reconciliation.Block) ([]string, error) {
+	return nil, nil
+}
+
+func (m releasingMachine) StartPower(_ context.Context, probe Probe) (Quiescence, error) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	*m.read = append(*m.read, probe)
+	if m.on[probe.Block.ID] {
+		return Quiescence{State: Live, Reason: "powered on"}, nil
+	}
+	return Quiescence{State: Quiescent}, nil
+}
+
+// releasedConsumerHarness puts the consumer's node on a bare-metal Machine the
+// destroy releases, not deletes; managed binds it in the managed-machine family
+// whose every member a fresh destroy proves powered off before registration.
+func releasedConsumerHarness(t *testing.T, managed bool) (*harness, *consumingTestCapability, releasingMachine) {
+	t.Helper()
+	h, c, deleting := consumerHarness(t)
+	deleting.deletes["node"] = false
+	machines := releasingMachine{deletingMachine: deleting, releases: map[string]bool{"node": true}, on: map[string]bool{}, mutex: &sync.Mutex{}, read: &[]Probe{}}
+	binding := CapabilityBinding{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}
+	if managed {
+		binding.Family = reconciliation.ManagedMachineFamily
+	}
+	h.service.capabilities = keptResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c, binding: machines}
+	return h, c, machines
+}
+
+// D293: a fresh destroy proves every managed Machine powered off before
+// registration, so a consumer whose nodes it releases on bare metal leaves
+// with them like one on virtual nodes it deletes, alone or mixed with them.
+func TestAConsumerLeavesWithTheBareMetalNodesTheDestroyProvesOffAndReleases(t *testing.T) {
+	t.Parallel()
+	for name, mixed := range map[string]bool{"released nodes": false, "released and deleted nodes": true} {
+		t.Run(name, func(t *testing.T) {
+			h, capability, machines := releasedConsumerHarness(t, true)
+			arrange := func(c *consumingTestCapability, _ deletingMachine) {
+				if mixed {
+					c.nodes["cluster"] = []string{"ocp-01", "rhel-01"}
+				}
+			}
+			if warnings, err := arrangedPreview(t, h, capability, arrange, machines.deletingMachine); err != nil || len(warnings) != 0 {
+				t.Fatalf("a consumer leaving on released bare-metal nodes warned: %+v (%v)", warnings, err)
+			}
+			*machines.read = nil
+			result, err := destroy(h)
+			if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
+				t.Fatalf("bare-metal consumer removal = %+v (%v)", result, err)
+			}
+			if !slices.ContainsFunc(*machines.read, func(probe Probe) bool { return probe.Admission && probe.Block.ID == "node" }) {
+				t.Fatalf("the released node was not proved off at admission: %+v", *machines.read)
+			}
+			if flagged := retiredProbes(capability.retiringTestCapability); !flagged["storage"] || !flagged["core"] {
+				t.Fatalf("retirement flag = %v, want storage and core retired", flagged)
+			}
+		})
+	}
+}
+
+// A released Machine outside the managed family, which no admission proves
+// off, leaves the consumer surviving, so the destroy still refuses before
+// registration; a staged destroy that keeps the released node refuses before
+// registration too, at the physical Machine it keeps.
+func TestAConsumerSurvivesAReleaseWithoutAnAdmissionPowerProof(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		managed bool
+		floor   reconciliation.Stage
+		code    string
+	}{
+		"a released Machine outside the managed family": {false, "", "destroy.consumer-survives"},
+		"a staged destroy that keeps the released node": {true, reconciliation.StageClusters, "destroy.stage-keeps-host"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, capability, machines := releasedConsumerHarness(t, tc.managed)
+			warnings, err := arrangedPreview(t, h, capability, func(*consumingTestCapability, deletingMachine) {}, machines.deletingMachine)
+			const pair = "ArtifactServer/cluster consumes ArtifactServer/storage"
+			if survives := slices.ContainsFunc(warnings, func(d diagnostics.Diagnostic) bool {
+				return d.Code == "plan.consumer-outlives-destroy" && strings.Contains(d.Message, pair+" and outlives")
+			}); err != nil || survives == tc.managed {
+				t.Fatalf("apply plan warnings = %+v (%v)", warnings, err)
+			}
+			before, _ := durableOperation(t, h)
+			capability.admitted = true
+			_, err = h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(tc.floor), SkipConfirmation: true})
+			after, _ := durableOperation(t, h)
+			if firstCode(err) != tc.code || tc.managed != !strings.Contains(diagnostics.Of(err)[0].Message, pair+" and survives this destroy") || len(h.capability.destroys) != 0 || after.ID != before.ID {
+				t.Fatalf("a consumer on unproved released nodes admitted retirement: %v (%v)", h.capability.destroys, diagnostics.Of(err))
+			}
+		})
+	}
+}
+
+// The survivor decision a staged removal takes over its own blocks: without
+// the released node's Machine block the consumer survives, with it it leaves.
+func TestARemovalKeepingTheReleasedNodeLeavesTheConsumerSurviving(t *testing.T) {
+	t.Parallel()
+	h, capability, _ := releasedConsumerHarness(t, true)
+	consumed(capability)
+	for _, keepsNode := range []bool{false, true} {
+		var definitions []reconciliation.BlockDefinition
+		for _, definition := range consumerDefinitions() {
+			if keepsNode && definition.ID == "node" {
+				continue
+			}
+			if keepsNode && definition.ID == "cluster" {
+				definition.Dependencies = nil
+			}
+			definitions = append(definitions, definition)
+		}
+		applied, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
+		if err != nil {
+			t.Fatal(err)
+		}
+		removal, err := applied.Inverse()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if survives := len(h.service.computePhases(removal).survivors["storage"]) != 0; survives != keepsNode {
+			t.Fatalf("a removal that keeps the node = %v: the consumer survives = %v", keepsNode, survives)
+		}
+	}
+}
+
+// D293: the admission proof is what lets the consumer leave, so a released
+// node that reads powered on refuses the fresh destroy before registration
+// and before any retirement.
+func TestAFreshDestroyRefusesWhileAReleasedConsumerNodeRuns(t *testing.T) {
+	t.Parallel()
+	h, capability, machines := releasedConsumerHarness(t, true)
+	if _, err := arrangedPreview(t, h, capability, func(*consumingTestCapability, deletingMachine) {}, machines.deletingMachine); err != nil {
+		t.Fatal(err)
+	}
+	machines.on["node"] = true
+	before, _ := durableOperation(t, h)
+	_, err := destroy(h)
+	after, _ := durableOperation(t, h)
+	if firstCode(err) != "lifecycle.start-power" || !strings.Contains(diagnostics.Of(err)[0].Message, "Machine/ocp-01") || len(h.capability.destroys) != 0 || after.ID != before.ID {
+		t.Fatalf("a running released node admitted the destroy: %v (%v)", h.capability.destroys, diagnostics.Of(err))
+	}
+	if flagged := retiredProbes(capability.retiringTestCapability); len(flagged) != 0 {
+		t.Fatalf("a refused destroy probed retirement: %v", flagged)
 	}
 }

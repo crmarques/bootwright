@@ -432,27 +432,73 @@ func TestExportTLSRequestGolden(t *testing.T) {
 		t.Fatal("missing gateway certificate accepted")
 	}
 	e := lifecycle.Execution{Block: reconciliation.Block{BlockDefinition: block}, ApplyOperation: "apply-test", RetiredWithHosts: true}
-	if _, err := NewConsumer(nil).Destroy(context.Background(), e); err == nil {
-		t.Fatal("physical export retirement accepted")
+	if _, err := NewConsumer(nil).Destroy(context.Background(), e); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != cephRetirementRefused.Code {
+		t.Fatal("a consumer of physical hosts retired without its cluster's pending erasure:", err)
 	}
 }
 
-func TestConsumerRemovalWarningNamesThePhysicalCluster(t *testing.T) {
-	block := reconciliation.Block{BlockDefinition: managedExportPlan(t, false)}
-	request, err := DecodeConsumerRequest(block.Request)
+// D293: a consumer of physical Ceph retires with the hosts it leaves with, delegating its retirement to the cluster's erase-backed policy.
+func TestAPhysicalConsumerRetiresOnlyWithTheErasePolicyAndItsLeavingHosts(t *testing.T) {
+	capability, execution, cluster, _ := physicalRetirementFixture(t)
+	prepared, err := capability.Apply(context.Background(), execution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	capability := ConsumerCapability{}
-	if warnings := capability.RemovalWarnings(block); len(warnings) != 0 {
-		t.Fatalf("a virtual consumer should retire with its hosts: %+v", warnings)
+	policy := retirementRecord(execution.Block, reconciliation.Apply, prepared.Evidence)
+	canonical, _ := cluster.Canonical()
+	core := retirementRecord(retirementBlock(t, ClusterBlockID(cluster.Cluster), string(api.CephCluster), cluster.Cluster, Implementation, canonical), reconciliation.Apply, []byte(`{}`))
+	request, err := DecodeConsumerRequest(managedExportPlan(t, false).Request)
+	if err != nil {
+		t.Fatal(err)
 	}
-	request.PhysicalHosts = true
-	block.Request = mustCanonical(t, request)
-	warnings := capability.RemovalWarnings(block)
-	if len(warnings) != 1 || warnings[0].Code != cephRetirementUnavailable.Code ||
-		!strings.Contains(warnings[0].Message, "CephConsumer/"+request.Name) ||
-		!strings.Contains(warnings[0].Message, "CephCluster/"+request.Cluster) {
-		t.Fatalf("warning should identify the consumer and physical cluster: %+v", warnings)
+	request.Cluster, request.Machines, request.Provided, request.PhysicalHosts = cluster.Cluster, requestMachines(cluster), nil, true
+	consumer := retirementBlock(t, ConsumerBlockID(request.Name), string(api.CephConsumer), request.Name, ConsumerImplementation, mustCanonical(t, request))
+	execution.ApplyProved = append(execution.ApplyProved, policy, core)
+	execution.Block, execution.RetiredWithHosts = consumer, true
+	consumerCapability := NewConsumer(nil)
+	result, err := consumerCapability.Destroy(context.Background(), execution)
+	var pending Retirement
+	if err != nil || json.Unmarshal(result.Evidence, &pending) != nil || !pending.PendingErase || pending.Action != "export" {
+		t.Fatal("a physical consumer did not retire pending its cluster's erasure", err, pending)
+	}
+	observed, err := consumerCapability.ObserveRemoval(context.Background(), execution)
+	if err != nil || observed.Effect != reconciliation.EffectCompleted {
+		t.Fatal("read-only resolution refused a physical consumer that leaves with its hosts", err)
+	}
+	probe := lifecycle.Probe{ApplyOperation: execution.ApplyOperation, ApplyProved: execution.ApplyProved, Block: consumer, RetiredWithHosts: true}
+	if quiet, err := consumerCapability.Quiescent(context.Background(), probe); err != nil || quiet.State != lifecycle.Quiescent || quiet.Reason != pendingPhysicalReason {
+		t.Fatal("a physical consumer was not quiescent pending its cluster's erasure", quiet, err)
+	}
+	unproved := execution
+	unproved.ApplyProved = slices.DeleteFunc(slices.Clone(execution.ApplyProved), func(record lifecycle.BlockEvidence) bool {
+		return record.Implementation == PhysicalRetirementImplementation
+	})
+	if _, err := consumerCapability.Destroy(context.Background(), unproved); err == nil {
+		t.Fatal("a physical consumer retired without the erase-backed retirement policy")
+	}
+	probe.ApplyProved = unproved.ApplyProved
+	if quiet, err := consumerCapability.Quiescent(context.Background(), probe); err == nil || quiet.State == lifecycle.Quiescent {
+		t.Fatal("a physical consumer was quiescent without the erase-backed retirement policy", quiet)
+	}
+	unbound := execution
+	unbound.ApplyProved = slices.DeleteFunc(slices.Clone(execution.ApplyProved), func(record lifecycle.BlockEvidence) bool {
+		return record.Implementation == PhysicalRetirementImplementation || record.Implementation == Implementation
+	})
+	if _, err := consumerCapability.Destroy(context.Background(), unbound); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != cephRetirementRefused.Code {
+		t.Fatal("a physical consumer retired with no pending erasure of its cluster", err)
+	}
+	unboundProbe := probe
+	unboundProbe.ApplyProved = unbound.ApplyProved
+	if quiet, err := consumerCapability.Quiescent(context.Background(), unboundProbe); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != cephRetirementRefused.Code || quiet.State == lifecycle.Quiescent {
+		t.Fatal("a physical consumer was quiescent with no pending erasure of its cluster", quiet, err)
+	}
+	survives := execution
+	survives.RetiredWithHosts = false
+	if _, err := consumerCapability.Destroy(context.Background(), survives); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != cephHostsSurvive.Code {
+		t.Fatal("a physical consumer retired while its hosts survive", err)
+	}
+	probe.ApplyProved, probe.RetiredWithHosts = execution.ApplyProved, false
+	if quiet, err := consumerCapability.Quiescent(context.Background(), probe); err != nil || quiet.State != lifecycle.Unproved || quiet.Reason != survivingReason {
+		t.Fatal("a physical consumer was quiescent while its hosts survive", quiet, err)
 	}
 }

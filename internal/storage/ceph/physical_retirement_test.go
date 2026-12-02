@@ -914,6 +914,14 @@ func TestNoEraseRetirementAppliesOnlyToItsOwnStorage(t *testing.T) {
 	if !capability.RetiresHost(terminal, dependent, machine) {
 		t.Fatal("a retained MON with no erase targets needs a terminal cleanup proof")
 	}
+	consumer, err := DecodeConsumerRequest(managedExportPlan(t, false).Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	consumer.Cluster = cluster
+	if !capability.RetiresHost(terminal, retirementBlock(t, ConsumerBlockID(consumer.Name), string(api.CephConsumer), consumer.Name, ConsumerImplementation, mustCanonical(t, consumer)), machine) {
+		t.Fatal("a retained MON with no erase targets needs a terminal cleanup proof for the consumers that leave with it")
+	}
 	firewall := retirementBlock(t, "firewall-monitor", string(api.Machine), machine, "fixture-firewall", []byte(`{}`))
 	if capability.RetiresHost(terminal, firewall, machine) {
 		t.Fatal("a Ceph storage proof cannot cover installed firewall removal")

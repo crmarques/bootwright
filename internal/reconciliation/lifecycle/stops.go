@@ -306,7 +306,7 @@ var (
 		Meaning: "this executable cannot realize a selected object, for the reason the message names, so nothing was registered", Remedy: "remove the object this executable cannot realize, or use a build that supports it"}
 	planConsumerOutlivesDestroy = diagnostics.Stop{Code: "plan.consumer-outlives-destroy", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryChangeInput,
-		Meaning: "a warning that a consumer runs where a destroy of this context will not delete it, so that destroy will refuse before registration", Remedy: "run the consumer on Machines this context deletes, or keep this context while the consumer runs"}
+		Meaning: "a warning that a consumer runs where a destroy of this context will neither delete nor release it, so that destroy will refuse before registration", Remedy: "run the consumer on Machines this context deletes or releases, or keep this context while the consumer runs"}
 	storageHealth = diagnostics.Stop{Code: "storage.health", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a read-only Ceph observation reported a health check naming a pool or filesystem", Remedy: "resolve the health check through the Ceph cluster"}

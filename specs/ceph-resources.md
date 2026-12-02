@@ -1588,8 +1588,8 @@ nodes that run it.
 | Ambiguous public address on a selected MON or MGR host, or a shared MON short name | Planning requires one address in the Ceph public networks per selected host and unique MON short names. |
 | Direct RGW placement selects fewer daemons than eligible hosts | Planning requires an ingress VIP or a placement whose count covers its selected hosts. |
 | Disallowed key type, missing native prerequisite or mismatched owned identity | Realization refuses before creating credentials; correct the declared prerequisites or restore the original owned state. |
-| Removing a consumer while its hosts survive, or with physical hosts | Removal refuses; consumer retirement requires every installed host to be an owned virtual Machine removed by the same destroy, a [provided stretch tiebreaker](ceph.md#a-provided-tiebreakers-removal) left to its cluster block. |
-| Removing a consumer while a consuming container cluster survives the removal | Removal refuses before registration, naming the consuming cluster and the consumer; retirement also requires every container cluster whose `fdf` package names the consumer to be removed by the same destroy, its nodes owned virtual Machines that destroy stops and deletes. A consumer whose `fdf` block started but never completed still makes the destroy refuse. |
+| Removing a consumer while its hosts survive | Removal refuses; consumer retirement requires every installed host to be an owned virtual Machine removed by the same destroy, or a physical host whose [physical retirement](ceph.md#devices-and-destructive-ownership) the same destroy proves, a [provided stretch tiebreaker](ceph.md#a-provided-tiebreakers-removal) left to its cluster block. A consumer of physical hosts retires pending their erasure, under the cluster's original erase policy, and refuses without it (D293). |
+| Removing a consumer while a consuming container cluster survives the removal | Removal refuses before registration, naming the consuming cluster and the consumer; retirement also requires every container cluster whose `fdf` package names the consumer to be removed by the same destroy, its nodes Machines that destroy deletes or releases under the [survivor rule](state-reconciliation.md#quiescence-before-removal). A consumer whose `fdf` block started but never completed still makes the destroy refuse. |
 | An external-details check that fails after the credentials exist | The block offers nothing, clears the assembled material and ends with outcome unknown: apply stops `ceph.unproved` and observation stops `ceph.evidence-mismatch`; repeat the operation, which observes the Ceph state again ([Consumer key custody](#consumer-key-custody) lists the checks). |
 
 The consumer block depends on the cluster, the pool, the filesystem, the
@@ -1689,13 +1689,17 @@ each principal's key and capabilities privately and never writes.
 The consumer block retires with its cluster under the two removal rows of
 [Consumer refusals](#consumer-refusals); the hosts' stop proof then stands in
 for the consumer's quiescence.
-A consumer that survives the removal, such as a cluster on physical nodes,
-makes the removal refuse before registration, naming the consuming cluster and
-the consumer, and the cluster's own retirement refuses with it
-(`TestRetirementRefusesBeforeRegistrationWhileAConsumerSurvives`,
-`TestADestroyRefusesWhileAPhysicalCompactConsumerSurvives`). A context
-whose Ceph is virtual and whose consuming cluster is not therefore has no full
-destroy, and `apply --dry-run` says so before the first apply: the apply's
+A consumer that survives the removal, such as a cluster on nodes the removal
+keeps, makes the removal refuse before registration, naming the consuming
+cluster and the consumer, and the cluster's own retirement refuses with it
+(`TestRetirementRefusesBeforeRegistrationWhileAConsumerSurvives`). A cluster on
+bare-metal nodes leaves with them, since the destroy's
+[entry proof](state-reconciliation.md#power-before-a-new-apply-or-destroy)
+proves them powered off before it releases them (D293,
+`TestADestroyOfAPhysicalCompactConsumerReachesThePowerProof`); its retained
+installation keeps references to the removed storage until a new apply
+reinstalls it. A context whose consuming cluster outlives its destroy has no
+full destroy, and `apply --dry-run` says so before the first apply: the apply's
 plan carries a `plan.consumer-outlives-destroy` warning naming the consuming
 cluster and the consumer, which the removal engine derives from the same decision
 that refuses the destroy

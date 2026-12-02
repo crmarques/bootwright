@@ -97,11 +97,14 @@ func metalCompactInput(t *testing.T, input string) {
 	}
 }
 
-// The B804 exit: a lab-compact-df whose compact cluster keeps a bare-metal node
-// plans with the surviving-consumer warning, and its destroy, through this
-// build's capabilities, refuses before registration naming the cluster, the
-// export and the core cluster, and registers nothing.
-func TestADestroyRefusesWhileAPhysicalCompactConsumerSurvives(t *testing.T) {
+// The B804 journey under D293: a lab-compact-df whose compact cluster keeps a
+// bare-metal node plans no surviving-consumer warning, since the destroy
+// releases that node after its admission proves it powered off, and its full
+// destroy, through this build's capabilities, passes the survivor rule to that
+// power proof, which refuses here before registration because the fixture
+// records no BMC binding; a staged destroy that keeps the nodes still refuses
+// before registration and registers nothing.
+func TestADestroyOfAPhysicalCompactConsumerReachesThePowerProof(t *testing.T) {
 	t.Parallel()
 	parent := t.TempDir()
 	input, root := filepath.Join(parent, "input"), filepath.Join(parent, "state")
@@ -127,8 +130,7 @@ func TestADestroyRefusesWhileAPhysicalCompactConsumerSurvives(t *testing.T) {
 	}
 	services := assembleServices(deps)
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
-	const pair = "OpenShiftCluster/compact consumes CephConsumer/compact-storage"
-	if _, stderr := contextRun(t, services, 1, "apply", "--dry-run", "--context", "alpha"); !strings.Contains(stderr, "plan.consumer-outlives-destroy") || !strings.Contains(humanContent(stderr), humanContent(pair+" and outlives")) {
+	if _, stderr := contextRun(t, services, 1, "apply", "--dry-run", "--context", "alpha"); strings.Contains(stderr, "plan.consumer-outlives-destroy") || !strings.Contains(stderr, "engine.controller-unprepared") {
 		t.Fatalf("the apply plan warns %q", stderr)
 	}
 	appliedDone(t, repository, applied)
@@ -143,13 +145,15 @@ func TestADestroyRefusesWhileAPhysicalCompactConsumerSurvives(t *testing.T) {
 	}
 	before := stateFingerprint(t, root)
 	_, stderr := contextRun(t, services, 1, "destroy", "--context", "alpha", "--authorize", reviewedDataLoss(t, services, "alpha", 1), "--yes")
-	for _, want := range []string{"destroy.consumer-survives", pair + " and survives this destroy, which takes back CephConsumer/compact-storage,", "CephCluster/ceph-lab"} {
-		if !strings.Contains(humanContent(stderr), humanContent(want)) {
-			t.Fatalf("the destroy refusal does not name %q:\n%s", want, stderr)
-		}
+	if strings.Contains(stderr, "destroy.consumer-survives") || !strings.Contains(stderr, "lifecycle.start-power") || !strings.Contains(humanContent(stderr), humanContent("Machine/compact-01")) {
+		t.Fatalf("the destroy did not reach the bare-metal node's power proof:\n%s", stderr)
+	}
+	_, stderr = contextRun(t, services, 1, "destroy", "--context", "alpha", "--stage", "clusters", "--authorize", reviewedDataLoss(t, services, "alpha", 1), "--yes")
+	if !strings.Contains(stderr, "destroy.stage-keeps-host") {
+		t.Fatalf("the staged destroy that keeps the nodes did not refuse:\n%s", stderr)
 	}
 	if !sameFingerprints(before, stateFingerprint(t, root)) {
-		t.Fatal("the refused destroy registered an operation or wrote state")
+		t.Fatal("a refused destroy registered an operation or wrote state")
 	}
 }
 

@@ -3165,6 +3165,12 @@ at either power state. If interrupted bookkeeping must finish before a different
 new operation can start, the command checks the targets, finishes that bookkeeping
 and names the next command. That command makes its own entry proof. A settled verb needs no reading. Automatic preparation
 and its immediately following installation share the entry check.
+The same entry proof admits OpenShift and Ceph Machines alike (D293). A
+fresh destroy proves every managed target off at entry, and a destroy over a
+destroy stops every managed target before its first effect
+([quiescence before removal](#quiescence-before-removal)); nothing else
+re-reads a released bare-metal node's power, and a continuation resumes at
+the power state the failed run left.
 
 After admission a registered attempt may start an identified Machine to reach
 a guest or cluster that its work needs. Cleanup revalidates identity, records
@@ -3190,11 +3196,14 @@ proof: its removal then runs online on those Machines, proved `on`, as
 does.
 
 A storage effect whose every host Machine is a Bootwright-owned virtual
-Machine destroyed by the same removal is retired with them, provided no
+Machine destroyed by the same removal, or a physical host its
+[physical retirement](ceph.md#devices-and-destructive-ownership) covers, is
+retired with them, provided no
 consumer of its produced output, or of an effect removed before it, survives
-the removal: each consumer's cluster must leave with owned virtual node
-Machines the same removal deletes, not only erases, or the removal refuses
-before registration, before any quiescence probe and whatever a capability
+the removal: each consumer's cluster must leave with node Machines the same
+removal deletes (owned virtual, not only erased) or releases (bare-metal
+[managed power targets](#power-before-a-new-apply-or-destroy), D293); otherwise,
+as when the removal keeps a node, it refuses before registration, before any quiescence probe and whatever a capability
 would answer, naming the consumer and what it consumes. The apply's `--dry-run` preview
 warns of each such consumer with `plan.consumer-outlives-destroy`, from the
 decision taken over the apply's inverse. It is not an

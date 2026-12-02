@@ -290,6 +290,9 @@ func usesPhysicalRetirement(block reconciliation.Block, cluster string) bool {
 	case SMBImplementation:
 		r, err := DecodeSMBRequest(block.Request)
 		return err == nil && r.Cluster == cluster
+	case ConsumerImplementation:
+		r, err := DecodeConsumerRequest(block.Request)
+		return err == nil && r.Cluster == cluster
 	case ReplicationImplementation:
 		r, err := DecodeReplicationRequest(block.Request)
 		return err == nil && (r.Primary.Cluster == cluster || r.Secondary.Cluster == cluster)

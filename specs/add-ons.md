@@ -580,12 +580,13 @@ that holds an instance also removes that cluster from management, after the
 instance. The instance's removal runs
 nothing and contacts no cluster: its removal completes, and its removal check
 is answered, from its frozen request. A virtual cluster's objects leave with
-its nodes' disks; a physical cluster keeps running after its context is
-destroyed, with its add-on objects and placed Secrets, unmanaged, which the
-removal's description states and its impacts omit. A surviving cluster that
-consumes a `CephConsumer` is named by that consumer's removal, which refuses
-while the cluster survives
-([retirement condition](ceph-resources.md#cephconsumer)), not by this one. An
+its nodes' disks; a physical cluster's nodes are released powered off with
+their installed disks, which keep its add-on objects and placed Secrets,
+unmanaged, as the removal's description states and its impacts omit. A
+cluster that consumes a `CephConsumer` and survives the removal is named by
+that consumer's removal, which refuses while the cluster survives
+([retirement condition](ceph-resources.md#cephconsumer)), not by this one; a
+bare-metal cluster the same destroy releases leaves with its nodes (D293). An
 effect outside the cluster is never an add-on effect but a block of the domain
 that owns it, with its own inverse. Removing one instance from a running
 cluster is parked as [B769](milestones/backlog.md#b769).
