@@ -70,6 +70,22 @@ func TestAManagedArtifactMirrorSplitsTheStageAroundIt(t *testing.T) {
 	}
 }
 
+// A preparation never fills the artifact mirror, so it plans the host packages
+// alone and leaves the mirrored clients to the apply that fills it first.
+func TestAPreparationPlansNoClientFromAnUnfilledMirror(t *testing.T) {
+	first, _ := splitBlocks(t, unwired())
+	input := planInput(stateOf(controllerMirrorState()...), reconciliation.Apply)
+	input.Preparation = &reconciliation.PreparationScope{Command: "machine discover", Kind: "physical-disk-inventory", Targets: []string{"node"}, PreparePrerequisites: true}
+	contribution, err := unwired().Plan(context.Background(), input)
+	if err != nil || len(contribution.Definitions) != 1 {
+		t.Fatalf("the preparation planned %d blocks (%v)", len(contribution.Definitions), diagnostics.Of(err))
+	}
+	prepared := contribution.Definitions[0]
+	if prepared.ID != BlockID || !bytes.Equal(prepared.Request, first.Request) || len(prepared.Requires) != 0 {
+		t.Fatalf("the preparation planned %s requiring %v", prepared.ID, prepared.Requires)
+	}
+}
+
 // Without a managed artifact mirror the stage stays one block, which names no
 // part and requires nothing.
 func TestAStageWithoutAManagedMirrorStaysOneBlock(t *testing.T) {

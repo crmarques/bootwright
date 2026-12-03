@@ -19589,3 +19589,17 @@ and refused `machine.enrollment` after confirmation for an `askPassword`
 bootstrap. Every lifecycle operation command now takes that input, as apply,
 destroy and `machine enroll` already did. The delivering commit records the
 gate results. No live run was performed.
+
+## X886 — Plan no mirrored client in a disk discovery
+
+**Item:** B2027 (defect). **Owner:** Controller.
+**Date:** 2026-12-02. **Authority:** explicit owner request.
+
+`machine discover --stage controller` on a context with a managed artifact
+mirror planned `controller-mirrored-clients` without the mirror's fill, so the
+clients were read from an empty mirror and the controller install refused with
+`controller.install` ("answered the approved download with an unexpected
+response"), leaving the discovery's outcome unresolved. A preparation now plans
+the [host packages half](../controller.md#the-controller-stage) alone; the
+apply after it adds the mirrored clients beside the fill. The delivering commit
+records the gate results. No live run was performed.

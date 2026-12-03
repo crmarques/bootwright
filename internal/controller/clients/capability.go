@@ -88,6 +88,9 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 	if err != nil {
 		return empty, err
 	}
+	if input.Preparation != nil {
+		return lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{first}, Secrets: packages.secretReferences()}, nil
+	}
 	second, err := stageBlock(input.Verb, selection.EnvironmentName(), MirroredClientsBlockID, clients,
 		[]reconciliation.ObjectRef{{Kind: string(api.ArtifactServer), Object: mirror.Server.Name()}})
 	if err != nil {

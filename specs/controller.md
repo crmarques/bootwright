@@ -707,7 +707,10 @@ mirror's server and fill run between them on their
 [mirror host](infrastructure-services.md#mirror-host), which may be the
 controller Machine: there both run locally, after the container runtime the
 first block installs. The packages half names no area and retires none, and
-`apply --stage controller` runs the mirror's blocks too. A client at the default
+`apply --stage controller` runs the mirror's blocks too. A
+[preparation](managed-os.md#automatic-root-disk-discovery) fills no mirror, so
+it plans the packages half alone
+(`TestAPreparationPlansNoClientFromAnUnfilledMirror`). A client at the default
 release its tool table names is acquired by the size
 and SHA-256 that table holds, frozen into the stage's request, and no publisher
 metadata is read for it, from its publisher or from a
