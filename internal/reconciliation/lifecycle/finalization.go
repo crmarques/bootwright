@@ -85,11 +85,11 @@ func finalState(frozen reconciliation.Plan, states map[string]reconciliation.Blo
 // bindings are released, so its pristine evidence proves those released too.
 func finalized(ctx context.Context, view View, store recordReader, operation operationstore.Operation) (bool, error) {
 	operation.State = reconciliation.OperationDone
-	projected, err := impliedEvidenceOf(operation)
+	implied, err := impliedEvidenceOf(operation)
 	if err != nil {
 		return false, err
 	}
-	if !bytes.Equal(view.Evidence(), projected) {
+	if !bytes.Equal(view.Evidence(), implied) {
 		return false, nil
 	}
 	if staged(operation) {

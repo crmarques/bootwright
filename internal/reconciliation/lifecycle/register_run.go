@@ -19,8 +19,8 @@ import (
 // immediately before it registers, because the registration moves the index
 // and no other invocation can restore that. A fresh apply raised its evidence
 // and claimed its directory in a transaction of its own, so it re-proves both
-// here and registers into that directory. Nothing is projected after the
-// registration: the evidence already protects the operation it names.
+// here and registers into that directory. No evidence is published after
+// the registration: the evidence already protects the operation it names.
 func (s Service) register(ctx context.Context, tx Transaction, store OperationStore, decided operationPlan, opened bound, record *registering, located approved) (operationstore.Operation, reconciliation.Plan, *operationstore.Log, error) {
 	fail := func(err error) (operationstore.Operation, reconciliation.Plan, *operationstore.Log, error) {
 		return operationstore.Operation{}, reconciliation.Plan{}, nil, err
