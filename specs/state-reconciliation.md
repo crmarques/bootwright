@@ -1663,7 +1663,7 @@ rule, and the engine step that reads it.
 | --- | --- | --- | --- |
 | Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). | planning, before the graph freezes |
 | Host relations | `HostBound`, `NodeBound`, `HostedConsumer`, `HostRetirement`, `OfflineRetirement` | A block names the Machines it runs on or is a node of, the object hosting it, and whether it retires with its hosts. | removal phases and staged destroy |
-| Machine power | `MachineStartPower`, `QuiescenceProber`, `MachineDeletion`, `MachineRelease`, `HostRemoval`, `RootRetention`, `RetainedRootResidue`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy); it states whether its removal deletes, releases or removes its host, and what root it keeps or resets. | power admission, quiescence, staged destroy |
+| Machine power | `MachineStartPower`, `PowerContainment`, `QuiescenceProber`, `MachineDeletion`, `MachineRelease`, `HostRemoval`, `RootRetention`, `RetainedRootResidue`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes, releases or removes its host, and what root it keeps or resets. | power admission, quiescence, staged destroy |
 | Removal phase | `OnlineRemoval`, `OnlineRetirement`, `PreStopRemoval`, `RemovalPrerequisites` | A removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostRemoval`, `OnlineKeptHosts`, `KeptHostsContract`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalPreparationCarrier`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
@@ -3307,21 +3307,26 @@ stop a target that could not be read; for that one it names the
 orphan-acknowledged context deletion as the exit left if it never answers,
 and what that deletion abandons
 (`TestTheStartPowerRemedyRepeatsTheRefusedCommandAndNamesTheDeletionExit`). Authorization and `--unregistered` leave this condition in force. It covers
-every managed target Machine, those a destroy lists under `Stop after online
-cleanup` included: they too must read off at entry, and only the removal's own
-later stop proof of them, which [quiescence before
+every managed target Machine, those a destroy lists under `Bootwright starts
+and stops again` included: they too must read off at entry, and only the
+removal's own later stop proof of them, which [quiescence before
 removal](#quiescence-before-removal) states, is deferred.
 An
 entry reading creates nothing on a provider host, no Secret and no token
 (`TestStartPowerRequiresClusterAndVMIdentityAndNeverLendsHostedAccess`).
 
-Not yet met: a KubeVirt Machine whose provider names `hostClusterRef` is read
-only through access its host would have to create, so its entry reading
-answers unproved and every new apply or destroy of its context refuses
-`lifecycle.start-power`; and the host cluster's own Machines, which a destroy
-lists under `Stop after online cleanup`, must read off at entry while the
-hosted Machine's stop proof reads through that host before registration;
-tracked as [B1622](milestones/backlog.md#b1622).
+A Machine whose power its host cluster's node Machines contain is read by
+containment, never natively, at entry. A KubeVirt Machine whose provider names
+`hostClusterRef` declares that cluster (`PowerContainment`); the engine takes
+its node Machines from the cluster's installation and reads them first. The
+hosted Machine counts as off only when every one of them reads off or absent
+in the same check; one that reads on, or that the check does not read, leaves
+it unproved, naming that node Machine, and nothing reaches the host
+(`TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff`, B1622). Because
+containment is a derived proof, the registered removal reads the hosted
+Machine directly before its inverse, as
+[quiescence before removal](#quiescence-before-removal) states. Two levels of
+nesting stay unsupported ([B1181](milestones/backlog.md#b1181)).
 
 Each reading reports one row under `Checks` while it runs and settles with
 its outcome, so the wait for a management controller is visible; an apply
@@ -3432,8 +3437,8 @@ because its removal releases only a claim, and its stop is proved by the power
 reading at entry and, in a destroy over a destroy, by its stop group. Beyond
 the entry reading, a fresh removal proves every affected Machine that probes
 quiescence stopped before registration, except a Machine the plan lists under
-`Stop after online cleanup` and a Machine whose proof follows a pre-stop
-block, both below; a destroy over a destroy proves every managed target
+`Bootwright starts and stops again`, a Machine whose proof follows a pre-stop
+block, and a contained hosted Machine, all below; a destroy over a destroy proves every managed target
 stopped in its stop groups before the first effect that needs it. It reports
 `destroy.in-use` with the stop commands of the targets read
 running (or the remedy a capability names when no stop settles its block),
@@ -3459,7 +3464,7 @@ still uses; tracked as [B571](milestones/backlog.md#b571).
 An `OnlineRemoval` capability requires its effects removed while their Machines
 remain reachable. Only Machine blocks whose inverse dependency closure contains
 such an effect defer the initial stop proof. The plan lists them under
-`Stop after online cleanup`; like every managed Machine, they are also
+`Bootwright starts and stops again`; like every managed Machine, they are also
 `Stop before running`, because entry proves them off first. The
 engine durably completes every required online effect before probing all
 remaining deferred Machines. A deferred Machine still running is stopped
@@ -3480,13 +3485,27 @@ ordering.
 A KubeVirt Machine whose provider names `hostClusterRef` is such an online
 effect: its VirtualMachine is reached only
 through the API of a host cluster the same removal takes down, so it is
-removed while that host still answers, and the host's own Machines, whose
-inverse dependency closure contains it, are listed under `Stop after online
-cleanup`. In a fresh destroy its own stop proof is not deferred: the removal
-proves its VirtualMachineInstance absent or final through the host's API
-before registration, or after the pre-stop inverses when a pre-stop block
-precedes it; a destroy over a destroy proves it in its stop group, as every
-managed target. Its inverse revalidates the instance immediately before deleting the
+removed while that host answers, and the host's own Machines, whose
+inverse dependency closure contains it, are listed under `Bootwright starts
+and stops again`. Entry proves those host Machines off and settles the hosted
+Machine off by [containment](#power-before-a-new-apply-or-destroy); no
+removal reads it before registration and no stop group holds it. Once
+registered, before the inverse of the hosted Machine or of any block that
+follows one, the engine starts the host's node Machines once per invocation
+through the registered power path, never the KubeVirt capability
+(`TestTheKubeVirtCapabilityDrivesNoMachinePower`); before the hosted
+Machine's own inverse it reads its VirtualMachineInstance through the lent
+host access, whatever its recorded evidence says. A running or unread instance,
+such as one on a node no input declares, refuses `destroy.in-use` before any
+inverse of it, naming the start of the host Machines, the stop of the
+VirtualMachine and the repeat
+(`TestANestedVirtualMachineRunningOnAnUndeclaredNodeRefusesBeforeItsRemoval`).
+After the online effects, the stop group stops the host Machines and proves
+them off before their own inverses, so a whole destroy with the host Machines
+off at entry completes with no manual power step
+(`TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst`).
+A failed removal names the host Machines it started and left running. Its
+inverse revalidates the instance immediately before deleting the
 VirtualMachine, reading an instance already absent as absent. Its provider
 proof's removal reads nothing and lends no access, so it mints no token and
 needs no running host. A host on Machines that probe no quiescence, such as
@@ -3499,7 +3518,7 @@ and its own published content and that no other block's inverse or retirement
 reads, such as an installation's unregistration from its subscription service.
 Machine blocks whose inverse dependency closure contains such a block, and
 that no online effect already defers, skip the initial stop proof and are
-listed under `Stop after online cleanup`. Once the removal registers and every
+listed under `Bootwright starts and stops again`. Once the removal registers and every
 unproved effect is resolved, the engine runs every pre-stop inverse first,
 ahead of dependency order, and starts nothing else until each has durably
 completed. It then proves those Machines stopped before any other inverse: a

@@ -62,6 +62,13 @@ func (nestedHostBlocks) Plan(context.Context, lifecycle.PlanInput) (lifecycle.Ca
 
 func (nestedHostBlocks) Claimed(api.Catalog) []string { return nil }
 
+func (nestedHostBlocks) NodeMachines(block reconciliation.Block) ([]string, error) {
+	if block.Implementation != nestedHostInstall {
+		return nil, nil
+	}
+	return slices.Clone(nestedHostMachines), nil
+}
+
 func (nestedHostBlocks) Removal(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	return lifecycle.Removal{Description: "retire " + block.Object, Retains: []string{"the host cluster " + block.Object}}, nil
 }
@@ -235,7 +242,14 @@ func (h *hostDomains) physical(run lifecycle.RunRequest) (lifecycle.RunResult, e
 		data, err := json.Marshal(baremetal.Evidence{Absent: true, Addresses: []string{}, Postcondition: true, Request: run.Digest})
 		return lifecycle.RunResult{Outcome: "changed", Evidence: data}, err
 	}
-	data, err := json.Marshal(baremetal.Evidence{Addresses: request.Addresses(), Postcondition: true, Power: "On", Request: run.Digest,
+	if run.Operation == "apply" {
+		h.running[request.Identity.Object] = true
+	}
+	power := "Off"
+	if h.running[request.Identity.Object] {
+		power = "On"
+	}
+	data, err := json.Marshal(baremetal.Evidence{Addresses: request.Addresses(), Postcondition: true, Power: power, Request: run.Digest,
 		UUID: "4c4c4544-0000-4000-8000-00000000" + strings.ReplaceAll(request.Hardware[0].MACAddress[12:], ":", "")})
 	return lifecycle.RunResult{Outcome: "unchanged", Evidence: data}, err
 }
@@ -320,15 +334,15 @@ func nestedClusterJourney(t *testing.T, physical bool) (*lifecycle.CapabilityJou
 	domains := &hostDomains{host: host, running: map[string]bool{}, defined: map[string]bool{}}
 	bound := []lifecycle.BoundCapability{
 		{Binding: lifecycle.CapabilityBinding{Kind: kubevirt.HostKind, Implementation: kubevirt.HostImplementation}, Capability: kubevirt.NewHost(host, nestedHostRequirements)},
-		{Binding: lifecycle.CapabilityBinding{Kind: kubevirt.MachineKind, Implementation: kubevirt.MachineImplementation}, Capability: kubevirt.NewMachine(host)},
+		{Binding: lifecycle.CapabilityBinding{Kind: kubevirt.MachineKind, Implementation: kubevirt.MachineImplementation, Family: reconciliation.ManagedMachineFamily}, Capability: kubevirt.NewMachine(host)},
 		{Binding: lifecycle.CapabilityBinding{Kind: agentinstall.Kind, Implementation: agentinstall.MediaImplementation}, Capability: locatedMedia{agentinstall.NewMedia(host, material.AuthorizedKey)}},
 		{Binding: lifecycle.CapabilityBinding{Kind: agentinstall.Kind, Implementation: agentinstall.InstallImplementation},
 			Capability: locatedInstaller{agentinstall.NewInstall(host).WithIdentities(recordedPins{}).WithHostAccess(kubevirt.NewLender(host))}},
 		{Binding: lifecycle.CapabilityBinding{Kind: "OpenShiftCluster", Implementation: nestedHostInstall}, Capability: stub},
 		{Binding: lifecycle.CapabilityBinding{Kind: "ClusterAddonBinding", Implementation: nestedHostAddon}, Capability: stub},
 		{Binding: lifecycle.CapabilityBinding{Kind: "OpenShiftClusterNetwork", Implementation: nestedHostNetwork}, Capability: stub},
-		{Binding: lifecycle.CapabilityBinding{Kind: libvirt.MachineKind, Implementation: libvirt.MachineImplementation}, Capability: libvirt.NewMachine(domains)},
-		{Binding: lifecycle.CapabilityBinding{Kind: baremetal.Kind, Implementation: baremetal.Implementation}, Capability: baremetal.NewMachine(domains)},
+		{Binding: lifecycle.CapabilityBinding{Kind: libvirt.MachineKind, Implementation: libvirt.MachineImplementation, Family: reconciliation.ManagedMachineFamily}, Capability: libvirt.NewMachine(domains)},
+		{Binding: lifecycle.CapabilityBinding{Kind: baremetal.Kind, Implementation: baremetal.Implementation, Family: reconciliation.ManagedMachineFamily}, Capability: baremetal.NewMachine(domains)},
 	}
 	var hostNodes []reconciliation.ObjectRef
 	plan := lifecycle.CapabilityPlan{}
@@ -381,10 +395,38 @@ func nestedClusterJourney(t *testing.T, physical bool) (*lifecycle.CapabilityJou
 	}
 	slices.Sort(plan.Secrets)
 	plan.Secrets = slices.Compact(plan.Secrets)
-	return lifecycle.NewBoundJourney(t, bound, plan), host, domains
+	journey := lifecycle.NewBoundJourney(t, bound, plan)
+	journey.WithMachineDriver(func(_ context.Context, _ lifecycle.Execution, proof lifecycle.BlockEvidence, on bool) error {
+		return domains.power(proof.Object, on)
+	})
+	return journey, host, domains
+}
+
+// power is the registered machine power path: a started host Machine runs
+// its domain, and the host's API answers while any of them runs.
+func (h *hostDomains) power(name string, on bool) error {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if !slices.Contains(nestedHostMachines, name) {
+		return errors.New("the registered power path was asked to drive Machine/" + name)
+	}
+	verb := "stop"
+	if on {
+		verb = "start"
+	}
+	h.calls = append(h.calls, name+" "+verb)
+	h.running[name] = on
+	h.host.mutex.Lock()
+	h.host.calls = append(h.host.calls, "power "+verb)
+	h.host.unreachable = !slices.ContainsFunc(nestedHostMachines, func(machine string) bool { return h.running[machine] })
+	h.host.mutex.Unlock()
+	return nil
 }
 
 func holdNestedSecrets(journey *lifecycle.CapabilityJourney) {
+	for _, name := range []string{"lab-bmc-credentials", "host-key", "hypervisor-key"} {
+		journey.Holding(name, secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(name)}))
+	}
 	journey.Holding("openshift-pull-secret", secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(`{"auths":{}}`)}))
 	journey.Holding("kubevirt-cluster-admin-ssh-key", secrets.NewMaterial(map[secrets.Part][]byte{
 		secrets.PrivateKeyPart: []byte("cluster-private"), secrets.PublicKeyPart: append(fleetHostKey(), []byte(" cluster")...)}))
@@ -399,15 +441,16 @@ func positionOf(t *testing.T, calls []string, call string) int {
 	return position
 }
 
-// The nested journey: the child's provider waits for the host's installation,
-// its kubevirt instance and its network block; every run on the host is lent
-// a token minted for it from the host's custodied kubeconfig, never that
-// kubeconfig, and a continuation and the removal mint again; no record and no
-// custody entry holds either. The removal of a host this context builds on
-// libvirt removes the stopped child while the host still answers, the hosted
-// VirtualMachines being online effects, releases the proof without reaching
-// the host, then pauses for the host's Machines, which stop after online
-// cleanup; once the operator stops them, the same removal completes.
+// The nested journey (lab-kubevirt-nested on virtual hosts), with every
+// Machine bound to the managed-machine family: the child's provider waits for
+// the host's installation, its kubevirt instance and its network block; every
+// run on the host is lent a token minted for it from the host's custodied
+// kubeconfig, never that kubeconfig, and no record or custody entry holds
+// either. A destroy proves every host Machine off at entry and settles the
+// hosted VirtualMachines by containment, minting nothing; once registered,
+// the engine starts the host Machines, reads each VirtualMachine through the
+// lend before its removal, and the stop group stops the host Machines again
+// before their own removal, so the destroy completes with no manual power step.
 func TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst(t *testing.T) {
 	t.Parallel()
 	journey, host, domains := nestedClusterJourney(t, false)
@@ -459,29 +502,43 @@ func TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst(t *tes
 	}
 	destroy := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
 	holdNestedSecrets(journey)
+	running := host.minted
 	_, err = journey.Service.Destroy(context.Background(), destroy)
-	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "destroy.in-use" || !strings.Contains(reported[0].Message, "Machine/"+kubevirtNodes[0]) ||
-		strings.Contains(reported[0].Message, "Machine/host-01") || slices.ContainsFunc(host.calls, func(call string) bool { return strings.HasSuffix(call, " destroy") }) {
-		t.Fatalf("a removal registered while the child runs: %+v (calls %v)", reported, host.calls)
+	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "lifecycle.start-power" || !strings.Contains(reported[0].Message, "Machine/host-01 (") ||
+		!strings.Contains(reported[0].Message, "Machine/"+kubevirtNodes[0]+" (its host cluster's node Machine/host-01") || host.minted != running ||
+		slices.ContainsFunc(host.calls, func(call string) bool { return strings.HasSuffix(call, " destroy") }) {
+		t.Fatalf("a destroy over running hosts was not refused at entry, or reached the host: %+v (minted %d then %d, calls %v)", reported, running, host.minted, host.calls)
 	}
+	domains.stop()
 	for _, name := range kubevirtNodes {
 		host.mutex.Lock()
 		host.running[name], host.claims[name] = false, false
 		host.mutex.Unlock()
 	}
-	beforeRemoval := host.minted
+	entry := len(host.calls)
 	holdNestedSecrets(journey)
-	_, err = journey.Service.Destroy(context.Background(), destroy)
-	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "destroy.in-use" || !strings.Contains(reported[0].Message, "Machine/host-01") {
-		t.Fatalf("the removal did not pause for the running host: %+v (calls %v)", reported, host.calls)
+	if _, err := journey.Service.Destroy(context.Background(), destroy); err != nil {
+		t.Fatalf("destroy with the host Machines off: %v (calls %v)", diagnostics.Of(err), host.calls)
 	}
-	if host.minted <= beforeRemoval || len(host.lendRefused) != 0 || len(host.machines) != 0 || len(host.bound) != 0 {
-		t.Fatalf("the removal minted nothing, left the child's Machines or a lent token: minted %d, refused %v, machines %v, bound %v", host.minted, host.lendRefused, host.machines, host.bound)
+	if left := domains.left(); len(left) != 0 || len(host.machines) != 0 || len(host.bound) != 0 || len(host.lendRefused) != 0 {
+		t.Fatalf("the removal left domains %v, VirtualMachines %v, lent Secrets %v, or was lent other access %v", left, host.machines, host.bound, host.lendRefused)
 	}
-	if left := domains.left(); !slices.Equal(left, nestedHostMachines) {
-		t.Fatalf("a running host Machine was removed: %v left", left)
+	removal := slices.DeleteFunc(slices.Clone(host.calls[entry:]), func(call string) bool { return call == libvirt.MachineImplementation+" observe" })
+	if removal[0] != "power start" {
+		t.Fatalf("the destroy reached the host before the engine started its Machines: %v", removal)
 	}
-	removal := host.calls[slices.Index(host.calls, agentinstall.InstallImplementation+" destroy"):]
+	for _, verb := range []string{"start", "stop"} {
+		for _, machine := range nestedHostMachines {
+			if count := slices.Index(domains.calls, machine+" "+verb); count < 0 || slices.Index(domains.calls[count+1:], machine+" "+verb) >= 0 {
+				t.Fatalf("Machine/%s was not driven to %s exactly once: %v", machine, verb, domains.calls)
+			}
+		}
+	}
+	read, removed := positionOf(t, removal, kubevirt.MachineImplementation+" observe"), positionOf(t, removal, kubevirt.MachineImplementation+" destroy")
+	stopped := slices.Index(removal, "power stop")
+	if read > removed || stopped < removed || stopped > positionOf(t, removal, libvirt.MachineImplementation+" destroy") {
+		t.Fatalf("the VirtualMachines were not read before their removal, or the host stopped out of order: %v", removal)
+	}
 	if released := positionOf(t, removal, kubevirt.HostImplementation+" destroy"); removal[released-1] == kubevirt.HostImplementation+" lend" {
 		t.Fatalf("the proof's removal minted a token: %v", removal)
 	}
@@ -492,17 +549,51 @@ func TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst(t *tes
 			}
 		}
 	}
+}
+
+// A hosted VirtualMachine still running on a node no input declares passes
+// the entry check by containment, but the removal reads it once the engine
+// starts the declared host Machines and refuses before any inverse, naming
+// the start, the stop and the repeat, and the host Machines it left running;
+// that exit is admitted.
+func TestANestedVirtualMachineRunningOnAnUndeclaredNodeRefusesBeforeItsRemoval(t *testing.T) {
+	t.Parallel()
+	journey, host, domains := nestedClusterJourney(t, false)
+	holdNestedSecrets(journey)
+	if _, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
+		t.Fatalf("apply: %v (calls %v)", diagnostics.Of(err), host.calls)
+	}
 	domains.stop()
-	paused, refused := host.minted, len(host.lendRefused)
+	for _, name := range kubevirtNodes {
+		host.mutex.Lock()
+		host.running[name], host.claims[name] = name == kubevirtNodes[0], false
+		host.mutex.Unlock()
+	}
+	destroy := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
+	holdNestedSecrets(journey)
+	_, err := journey.Service.Destroy(context.Background(), destroy)
+	reported := diagnostics.Of(err)
+	if len(reported) == 0 || reported[0].Code != "destroy.in-use" || !strings.Contains(reported[0].Message, "Machine/"+kubevirtNodes[0]) {
+		t.Fatalf("a running hosted VirtualMachine was not refused: %+v (calls %v)", reported, host.calls)
+	}
+	for _, exit := range []string{"bootwright machine start --context lab --name host-01", "bootwright machine stop --context lab --name " + kubevirtNodes[0],
+		"then repeat bootwright destroy --context lab", "started Machine/host-01, Machine/host-02, Machine/host-03 and left them running"} {
+		if !strings.Contains(reported[0].Remediation, exit) {
+			t.Fatalf("the refusal does not name %q: %s", exit, reported[0].Remediation)
+		}
+	}
+	if _, held := host.machines[kubevirtNodes[0]]; !held || len(domains.left()) != len(nestedHostMachines) {
+		t.Fatalf("an inverse ran on the running VirtualMachine or a host Machine: VirtualMachines %v, domains %v", host.machines, domains.left())
+	}
+	host.mutex.Lock()
+	host.running[kubevirtNodes[0]] = false
+	host.mutex.Unlock()
 	holdNestedSecrets(journey)
 	if _, err := journey.Service.Destroy(context.Background(), destroy); err != nil {
-		t.Fatalf("destroy after the host stopped: %v (calls %v)", diagnostics.Of(err), host.calls)
+		t.Fatalf("the named exit: %v (calls %v)", diagnostics.Of(err), host.calls)
 	}
-	if left := domains.left(); len(left) != 0 || host.minted != paused || len(host.lendRefused) != refused {
-		t.Fatalf("the continuation left %v, or reached the stopped host: minted %d then %d", left, paused, host.minted)
-	}
-	if positionOf(t, host.calls, libvirt.MachineImplementation+" destroy") < positionOf(t, host.calls, nestedHostInstall+" destroy") {
-		t.Fatalf("a host Machine left before the host's installation: %v", host.calls)
+	if left := domains.left(); len(left) != 0 || len(host.machines) != 0 || len(host.bound) != 0 {
+		t.Fatalf("the repeated removal left domains %v, VirtualMachines %v, lent Secrets %v", left, host.machines, host.bound)
 	}
 }
 
@@ -525,10 +616,10 @@ func TestAnUnreachableHostLeavesTheNestedProviderUnknown(t *testing.T) {
 	}
 }
 
-// A bare-metal host is the operator's and never stops for a removal: its
-// Machines probe no quiescence, so none waits for online cleanup, and the
-// removal of the stopped child, the proof and the host's claims completes in
-// one invocation while the host keeps answering.
+// A bare-metal host's Machines are proved off at entry like any managed
+// Machine; the engine starts them for the hosted removals, and the removal of
+// the stopped child, the proof and the host's claims completes in one
+// invocation.
 func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 	t.Parallel()
 	journey, host, domains := nestedClusterJourney(t, true)
@@ -536,6 +627,7 @@ func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 	if _, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
 		t.Fatalf("apply: %v (calls %v)", diagnostics.Of(err), host.calls)
 	}
+	domains.stop()
 	for _, name := range kubevirtNodes {
 		host.mutex.Lock()
 		host.running[name], host.claims[name] = false, false
@@ -546,8 +638,8 @@ func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 		Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}); err != nil {
 		t.Fatalf("destroy: %v (calls %v)", diagnostics.Of(err), host.calls)
 	}
-	if len(host.machines) != 0 || len(host.lendRefused) != 0 || host.unreachable {
-		t.Fatalf("the removal left %v, or was refused access %v", host.machines, host.lendRefused)
+	if len(host.machines) != 0 || len(host.lendRefused) != 0 || len(host.bound) != 0 {
+		t.Fatalf("the removal left %v, a lent Secret %v, or was refused access %v", host.machines, host.bound, host.lendRefused)
 	}
 	for _, machine := range nestedHostMachines {
 		if !slices.Contains(domains.calls, machine+" destroy") {

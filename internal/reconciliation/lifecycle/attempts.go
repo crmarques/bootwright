@@ -605,7 +605,15 @@ func (s Service) callBlock(ctx context.Context, run invocation, execution Execut
 			}
 		}
 	}
-	return call(ctx, execution)
+	if run.operation.Verb != reconciliation.Destroy || ReadOnlyRun(execution) {
+		return call(ctx, execution)
+	}
+	hosts, err := s.containedRemoval(ctx, run, execution)
+	if err != nil {
+		return Result{Outcome: reconciliation.OutcomeFailed}, leftOn(err, hosts)
+	}
+	result, err := call(ctx, execution)
+	return result, leftOn(err, hosts)
 }
 
 type invokeRecords struct {

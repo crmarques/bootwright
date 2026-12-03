@@ -454,12 +454,15 @@ block substrate-host-lab-kubevirt-nested
 block machine-child-01
   runs-on child-01 host-01 host-02 host-03
   is power-target deletes-machine removes-host online-removal
+  contained-by host-01 host-02 host-03
 block machine-child-02
   runs-on child-02 host-01 host-02 host-03
   is power-target deletes-machine removes-host online-removal
+  contained-by host-01 host-02 host-03
 block machine-child-03
   runs-on child-03 host-01 host-02 host-03
   is power-target deletes-machine removes-host online-removal
+  contained-by host-01 host-02 host-03
 block cluster-install-child
   names child-01 child-02 child-03 child-01 child-02 child-03
   runs-on child-01 child-02 child-03 host-01 host-02 host-03

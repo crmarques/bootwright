@@ -62,6 +62,7 @@ binding Machine machine-kubevirt-v1 substrate-machine
   MachineDeletion
   MachineStartPower
   OnlineRemoval
+  PowerContainment
   ProducedInputConsumer
   ProvingClaimer
   QuiescenceProber

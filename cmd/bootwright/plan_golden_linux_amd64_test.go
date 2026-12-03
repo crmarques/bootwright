@@ -153,7 +153,7 @@ func factsGolden(facts []lifecycle.BlockFacts, kept []lifecycle.StagedKept) stri
 				flags = append(flags, flag.label)
 			}
 		}
-		if len(fact.Names)+len(fact.RunsOn)+len(fact.Produced)+len(flags)+len(fact.OnlineRetirement)+len(fact.OnlineKeptHosts)+len(fact.HostedOn) == 0 {
+		if len(fact.Names)+len(fact.RunsOn)+len(fact.Produced)+len(flags)+len(fact.OnlineRetirement)+len(fact.OnlineKeptHosts)+len(fact.ContainedBy)+len(fact.HostedOn) == 0 {
 			continue
 		}
 		fmt.Fprintf(&out, "block %s\n", fact.Block)
@@ -163,6 +163,7 @@ func factsGolden(facts []lifecycle.BlockFacts, kept []lifecycle.StagedKept) stri
 		planGoldenList(&out, "is", flags)
 		planGoldenList(&out, "online-retirement", fact.OnlineRetirement)
 		planGoldenList(&out, "online-kept-hosts", fact.OnlineKeptHosts)
+		planGoldenList(&out, "contained-by", fact.ContainedBy)
 		if fact.HostedOn != "" {
 			fmt.Fprintf(&out, "  hosted-on %s\n", fact.HostedOn)
 		}

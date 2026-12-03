@@ -271,6 +271,11 @@ type MachineStartPower interface {
 	StartPower(context.Context, Probe) (Quiescence, error)
 }
 
+// PowerContainment names the cluster whose node Machines contain a Machine's power, or none.
+type PowerContainment interface {
+	PowerContainer(reconciliation.Block) (reconciliation.ObjectRef, error)
+}
+
 // OnlineRemoval defers quiescence only for Machines following its effects in
 // the removal graph. Every online effect must be proved removed before their
 // inverses; the operator, never destroy, stops Machines that remain live.

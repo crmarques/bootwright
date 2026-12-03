@@ -203,3 +203,66 @@ func TestAnAutomaticPreparationPreviewStopsTheFleetItsAdmissionReads(t *testing.
 		t.Fatalf("admission read %v, its preview stops %v", read, preview.Stops)
 	}
 }
+
+type containingResolver struct {
+	claimResolver
+	cluster Capability
+}
+
+func (r containingResolver) Bindings() []CapabilityBinding {
+	return append(r.claimResolver.Bindings(), CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"})
+}
+
+func (r containingResolver) Resolve(kind, implementation string) (Capability, bool) {
+	if kind == "ArtifactServer" {
+		return r.cluster, true
+	}
+	return r.claimResolver.Resolve(kind, implementation)
+}
+
+type nodeCluster struct {
+	*testCapability
+	nodes []string
+}
+
+func (c nodeCluster) NodeMachines(reconciliation.Block) ([]string, error) { return c.nodes, nil }
+
+type hostedPower struct{ *fleetPower }
+
+func (hostedPower) PowerContainer(reconciliation.Block) (reconciliation.ObjectRef, error) {
+	return reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "host-cluster"}, nil
+}
+
+// B1622: a contained Machine is settled off at entry, with no reading of its
+// own, only when every node Machine of its host cluster reads off in the same
+// round; one that reads on, or one this round does not read, refuses it.
+func TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t)
+	bindings := claimResolver{}.Bindings()
+	hosts := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-h1", "node-h2"), live: map[string]bool{}}
+	hosted := hostedPower{&fleetPower{testCapability: claimingCapability("machine-second-v1", "node-v"), live: map[string]bool{"node-v": true}}}
+	cluster := nodeCluster{testCapability: &testCapability{definitions: []reconciliation.BlockDefinition{definition("host-cluster")}}, nodes: []string{"node-h1", "node-h2", "node-x"}}
+	h.service.capabilities = containingResolver{claimResolver{bindings[0]: hosts, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
+	apply := ApplyRequest{ContextName: testContextName, SkipConfirmation: true}
+	refused := func(want string) {
+		t.Helper()
+		_, err := h.service.Apply(ctx, apply)
+		if ds := diagnostics.Of(err); len(ds) != 1 || ds[0].Code != "lifecycle.start-power" || !strings.Contains(ds[0].Message, want) {
+			t.Fatalf("the contained Machine gave %v, want %q", ds, want)
+		}
+	}
+	refused("Machine/node-v (its host cluster's node Machine/node-x was not proved off in this check)")
+	cluster.nodes = cluster.nodes[:2]
+	h.service.capabilities = containingResolver{claimResolver{bindings[0]: hosts, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
+	hosts.live["node-h2"] = true
+	refused("Machine/node-v (its host cluster's node Machine/node-h2 was not proved off in this check)")
+	hosts.live["node-h2"] = false
+	if _, err := h.service.Apply(ctx, apply); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if len(hosted.readings) != 0 {
+		t.Fatalf("entry read the contained Machine itself: %v", hosted.readings)
+	}
+}

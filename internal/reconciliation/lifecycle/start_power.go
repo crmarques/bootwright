@@ -12,8 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 )
 
-// A failed removal gets a replacement record, but continues the same removal.
-// A destroy of an unfinished apply starts a different flow.
+// A failed removal's replacement continues it; a destroy of an unfinished apply starts a new flow.
 func (s Service) startsFlow(decided operationPlan) bool {
 	if !decided.fresh || decided.verb == reconciliation.Destroy && decided.basis.record.Verb == reconciliation.Destroy {
 		return false
@@ -42,10 +41,37 @@ type startTarget struct {
 	reader     MachineStartPower
 	binding    string
 	references []string
+	contained  bool
+	containers []string
 }
 
-// prepareStart freezes the fleet and recorded identities. Native readings
-// share one observer scope under the exclusive context lease.
+func (s Service) containers(blocks []reconciliation.Block, block reconciliation.Block) ([]string, bool, error) {
+	contained, ok := s.capabilityOf(block).(PowerContainment)
+	if !ok {
+		return nil, false, nil
+	}
+	host, err := contained.PowerContainer(block)
+	if err != nil || host.Object == "" {
+		return nil, false, err
+	}
+	var machines []string
+	for _, candidate := range blocks {
+		if candidate.Kind != host.Kind || candidate.Object != host.Object {
+			continue
+		}
+		if bound, binds := s.capabilityOf(candidate).(NodeBound); binds {
+			nodes, err := bound.NodeMachines(candidate)
+			if err != nil {
+				return nil, true, err
+			}
+			machines = append(machines, nodes...)
+		}
+	}
+	slices.Sort(machines)
+	return slices.Compact(machines), true, nil
+}
+
+// prepareStart freezes the fleet and identities; native readings share one observer scope under the lease.
 func (s Service) prepareStart(ctx context.Context, view View, decided operationPlan, before basis) (func(View) error, error) {
 	if !s.startsFlow(decided) {
 		return nil, nil
@@ -69,6 +95,7 @@ func (s Service) prepareStart(ctx context.Context, view View, decided operationP
 		presents = decided.presents
 	}
 	targets := make([]startTarget, 0, len(blocks))
+	known := append(slices.Clone(decided.plan.Blocks), decided.lineagePlan.Blocks...)
 	for _, block := range blocks {
 		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 		reader, ok := capability.(MachineStartPower)
@@ -76,6 +103,13 @@ func (s Service) prepareStart(ctx context.Context, view View, decided operationP
 			return nil, startPowerRefused.Fail("no power reader is available for Machine/"+block.Object, "use a build that can prove this machine's native power state")
 		}
 		target := startTarget{reader: reader, probe: Probe{Admission: true, Context: view.Identity().Name, Block: block}}
+		if target.containers, target.contained, err = s.containers(known, block); err != nil || target.contained {
+			targets = append(targets, target)
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if target.references, err = reader.StartPowerSecrets(block); err != nil {
 			return nil, err
 		}
@@ -123,13 +157,19 @@ func (s Service) proveStartPower(ctx context.Context, name string, decided opera
 		defer release()
 	}
 
-	finished := make(chan startReading, min(s.Concurrency(), len(targets)))
+	var native []int
+	for index, target := range targets {
+		if !target.contained {
+			native = append(native, index)
+		}
+	}
+	finished := make(chan startReading, max(1, min(s.Concurrency(), len(native))))
 	readings := make([]startReading, len(targets))
 	next, running, failed := 0, 0, false
 	for {
-		for running < cap(finished) && next < len(targets) && !failed && ctx.Err() == nil {
-			target := targets[next]
-			event := ProgressEvent{Phase: CheckPhase, Block: "start-power-" + target.probe.Block.ID, Position: next + 1, Total: len(targets),
+		for running < cap(finished) && next < len(native) && !failed && ctx.Err() == nil {
+			target := targets[native[next]]
+			event := ProgressEvent{Phase: CheckPhase, Block: "start-power-" + target.probe.Block.ID, Position: native[next] + 1, Total: len(targets),
 				Description: "prove Machine/" + target.probe.Block.Object + " is powered off, changing nothing", Status: "running"}
 			s.report(ctx, event)
 			go func() {
@@ -156,12 +196,26 @@ func (s Service) proveStartPower(ctx context.Context, name string, decided opera
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	var blocked, remedies []string
-	unproved := false
-	for i, reading := range readings[:next] {
+	for _, reading := range readings {
 		if reading.err != nil {
 			return reading.err
 		}
+	}
+	for index, target := range targets {
+		if !target.contained {
+			continue
+		}
+		event := ProgressEvent{Phase: CheckPhase, Block: "start-power-" + target.probe.Block.ID, Position: index + 1, Total: len(targets),
+			Description: "prove Machine/" + target.probe.Block.Object + " is powered off by its host cluster's node Machines, changing nothing", Status: "ok"}
+		readings[index] = startReading{event: event, power: containedPower(target, targets, readings)}
+		if !readings[index].power.Settled() {
+			event.Status = "failed"
+		}
+		s.report(ctx, event)
+	}
+	var blocked, remedies []string
+	unproved := false
+	for i, reading := range readings {
 		q := reading.power
 		if q.Settled() {
 			continue
@@ -183,6 +237,20 @@ func (s Service) proveStartPower(ctx context.Context, name string, decided opera
 		return startPowerRefused.Fail("cannot start "+string(decided.verb)+": "+strings.Join(blocked, ", "), strings.Join(remedies, "; "))
 	}
 	return nil
+}
+
+// containedPower is off only when every host node Machine read off in this round.
+func containedPower(target startTarget, targets []startTarget, readings []startReading) Quiescence {
+	if len(target.containers) == 0 {
+		return Quiescence{State: Unproved, Reason: "no node Machine of its host cluster is known to prove it off"}
+	}
+	for _, machine := range target.containers {
+		index := slices.IndexFunc(targets, func(node startTarget) bool { return !node.contained && node.probe.Block.Object == machine })
+		if index < 0 || !readings[index].power.Settled() {
+			return Quiescence{State: Unproved, Reason: "its host cluster's node Machine/" + machine + " was not proved off in this check"}
+		}
+	}
+	return Quiescence{State: Quiescent, Reason: "every node Machine of its host cluster is proved off"}
 }
 
 func (s Service) startPowerRepeat(name string, decided operationPlan) string {

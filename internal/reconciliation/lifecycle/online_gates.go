@@ -24,8 +24,7 @@ func (b removalPhases) preStopDone(states map[string]reconciliation.BlockState) 
 	return true
 }
 
-// proveOnlineBoundary runs only once all online effects have durable absence proof and no adapter is
-// in flight. Failure records no Machine attempt: its pending block and the completed online blocks resume.
+// proveOnlineBoundary runs once every online effect is proved absent and no adapter runs; a failure records no Machine attempt.
 func (c *scheduler) proveOnlineBoundary(ctx context.Context, block reconciliation.Block) bool {
 	if c.operation.Verb != reconciliation.Destroy || !c.phases.machines[block.ID] || unproved(c.states[block.ID]) || c.onlineProved {
 		return true

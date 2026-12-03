@@ -661,6 +661,14 @@ func (MachineCapability) RequiresOnlineRemoval(block reconciliation.Block) bool 
 	return err == nil && request.HostCluster != ""
 }
 
+func (MachineCapability) PowerContainer(block reconciliation.Block) (reconciliation.ObjectRef, error) {
+	request, err := DecodeMachineRequest(block.Request)
+	if err != nil || request.HostCluster == "" {
+		return reconciliation.ObjectRef{}, err
+	}
+	return reconciliation.ObjectRef{Kind: clusterKind, Object: request.HostCluster}, nil
+}
+
 func (MachineCapability) RemovesHost(reconciliation.Block) bool { return true }
 
 func (MachineCapability) DeletesMachine(reconciliation.Block) bool { return true }

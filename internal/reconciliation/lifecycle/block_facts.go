@@ -24,6 +24,7 @@ type BlockFacts struct {
 	HostedOn                   string
 	KeepsHosts, RetiresOffline bool
 	OnlineKeptHosts            []string
+	ContainedBy                []string
 	RelaxesMachine             bool
 	AbandonsMachine            bool
 }
@@ -50,6 +51,9 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 			return nil, nil, err
 		}
 		if fact.RunsOn, err = s.runsOn(applied, block); err != nil {
+			return nil, nil, err
+		}
+		if fact.ContainedBy, _, err = s.containers(applied.Blocks, block); err != nil {
 			return nil, nil, err
 		}
 		capability := s.capabilityOf(block)

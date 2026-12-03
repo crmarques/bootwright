@@ -432,7 +432,7 @@ only completes its finalization; `addsTo` names the apply an
 restores, `widens` the `operation` and `from` floor of the unfinished staged destroy a
 `destroy` [widens](../state-reconciliation.md#staged-destroy), and `takesBack` lists, oldest first, the applies a `destroy` takes back when that
 apply has predecessors, each omitted otherwise; `stops` and `stopsAfterOnline` name the
-Machines of `Stop before running` and `Stop after online cleanup`; `anotherBuild` carries
+Machines of `Stop before running` and `Bootwright starts and stops again`; `anotherBuild` carries
 `registeredBy` and the `steps` places this build runs; `authorizations`, present
 when the plan consumes one, lists each required token bound to the digest of
 its steps, as `data-loss=<digest>`; `settled` says the result
@@ -1084,9 +1084,11 @@ token and names the block description and its outcome; its
 [presentation groups](#multi-machine-presentation) are never result rows. A
 preview and a refusal have no progress, result rows or log reference.
 
-A removal with online cleanup also names `Stop after online cleanup`: those
-Machines need a further stop proof after online cleanup. Registered guest cleanup starts and then stops the Machines it needs. Destroy proves the required boundary before deleting disks. The field is absent when
-no such boundary exists.
+A removal with online cleanup also names `Bootwright starts and stops again`:
+Machines that, like every other, must read off at entry, and that the
+registered removal starts for its online cleanup and stops, with a further stop
+proof, before it deletes their disks. The field is absent when no such
+boundary exists.
 
 `status` is the machine-readable view of the same durable state and performs no
 probe. Its result orders these fields:

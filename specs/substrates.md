@@ -1738,16 +1738,11 @@ names the server, the per-lend Secret and the granted lifetime. A host the
 lend cannot reach leaves
 the block unknown, never absent, as every unanswered host does. A hosted
 Machine's entry [power check](state-reconciliation.md#power-before-a-new-apply-or-destroy)
-would mint a token on the host, so a new apply or destroy of a context with a
-hosted KubeVirt Machine refuses `lifecycle.start-power` before registration.
-
-Not yet met: a hosted KubeVirt Machine cannot be proved off or absent without
-creating access on its host; tracked as [B1622](milestones/backlog.md#b1622).
-
-Not yet met: the [initial power check](state-reconciliation.md#power-before-a-new-apply-or-destroy)
-cannot prove a hosted Machine off or absent without minting a lend, so a
-context with a hosted KubeVirt Machine refuses every new apply and destroy;
-tracked as [B1622](milestones/backlog.md#b1622).
+mints nothing: its own reading answers unproved, and the engine settles it
+off by containment from the host cluster's node Machines, which it reads
+first. A registered removal starts those node Machines and reads the hosted
+Machine through the lend before its inverse
+([online removal order](state-reconciliation.md#online-and-pre-stop-removal-order)).
 
 A [power command or the power reading](#identity-and-power-operations) on
 such a Machine runs outside any operation, so it takes its access the same

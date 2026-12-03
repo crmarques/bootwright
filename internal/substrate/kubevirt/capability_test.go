@@ -438,11 +438,18 @@ func TestStartPowerRequiresClusterAndVMIdentityAndNeverLendsHostedAccess(t *test
 	test(lifecycle.Unproved)
 	observed.Instance, observed.Foreign, observed.KubeSystemUID = "", false, "cluster-2"
 	test(lifecycle.Unproved)
+	if container, err := capability.PowerContainer(probe.Block); err != nil || container != (reconciliation.ObjectRef{}) {
+		t.Fatalf("an external Machine is contained by %+v, %v", container, err)
+	}
 	request.HostCluster, request.KubeconfigRef = "managed", ""
 	probe.Block.Request, _ = request.Canonical()
 	state, err := capability.StartPower(context.Background(), probe)
 	if err != nil || state.State != lifecycle.Unproved || len(run.requests) != 0 {
 		t.Fatalf("hosted access was lent before registration: %+v, %v", state, err)
+	}
+	container, err := capability.PowerContainer(probe.Block)
+	if err != nil || container != (reconciliation.ObjectRef{Kind: "OpenShiftCluster", Object: "managed"}) {
+		t.Fatalf("a hosted Machine is contained by %+v, %v", container, err)
 	}
 }
 

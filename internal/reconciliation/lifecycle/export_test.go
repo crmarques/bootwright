@@ -149,7 +149,13 @@ func (r sharedResolver) Resolve(kind, implementation string) (Capability, bool) 
 	}
 	reader, reads := p.Capability.(MachineStartPower)
 	recorded, records := p.Capability.(RecordedRemoval)
+	nodes, binds := p.Capability.(NodeBound)
 	switch {
+	case binds && !reads && !records:
+		return struct {
+			plannedCapability
+			NodeBound
+		}{p, nodes}, true
 	case reads && records:
 		return struct {
 			plannedCapability
@@ -206,7 +212,7 @@ func (p plannedCapability) Plan(context.Context, PlanInput) (CapabilityPlan, err
 func (p plannedCapability) SecretReferences(block reconciliation.Block) ([]string, error) {
 	capability := p.Capability
 	for _, peer := range p.peers {
-		if peer.Binding == (CapabilityBinding{Kind: block.Kind, Implementation: block.Implementation}) {
+		if peer.Binding.Kind == block.Kind && peer.Binding.Implementation == block.Implementation {
 			capability = peer.Capability
 		}
 	}
@@ -252,6 +258,13 @@ func (p plannedCapability) RemovesHost(block reconciliation.Block) bool {
 func (p plannedCapability) RequiresOnlineRemoval(block reconciliation.Block) bool {
 	online, ok := p.Capability.(OnlineRemoval)
 	return ok && online.RequiresOnlineRemoval(block)
+}
+
+func (p plannedCapability) PowerContainer(block reconciliation.Block) (reconciliation.ObjectRef, error) {
+	if contained, ok := p.Capability.(PowerContainment); ok {
+		return contained.PowerContainer(block)
+	}
+	return reconciliation.ObjectRef{}, nil
 }
 
 func (p plannedCapability) OnlineRetirementHosts(block reconciliation.Block) ([]string, error) {
