@@ -207,6 +207,7 @@ holding context releases them, by one of these paths:
 | Release path | Proof |
 | --- | --- |
 | A completed destroy | Its finalization, after every block's absence evidence, releases the context's keys with its Secret bindings. |
+| A done [staged destroy](state-reconciliation.md#staged-destroy) | Its completion releases no key whole: a shared claim loses the keys only taken-back steps plan, and the claim of an object only taken-back steps name holds the `releasing` mark until a [restoring apply](state-reconciliation.md#restoring-apply) reserves it again or a whole destroy releases it. |
 | A destroy settling an interrupted registration | It finds the keys held by no operation, because the registration that published them was [interrupted](state-reconciliation.md#lifecycle-unit). |
 | The context's own next apply | It replaces the context's keys, or finishes the removal they sit beside. |
 | The [permanent deletion](contexts.md#permanent-deletion) that abandons the context's objects, under the orphan acknowledgement | The acknowledgement waives the disposal verdict. The deletion drops every key the context still holds while the objects those keys protected stay on the host, so another context may then claim the same keys. |

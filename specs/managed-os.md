@@ -125,7 +125,8 @@ shows the record of the image it would replace or delete.
 An entry is frozen while any context holds the shared reservation
 `media:<filename.iso>`, which a lifecycle operation claims at registration for
 every image its plan names and releases only when a completed destroy releases
-that context's reservations. The claim is shared: any number of contexts may
+that context's reservations; a done [staged destroy](state-reconciliation.md#staged-destroy)
+drops the keys only the images it took back name. The claim is shared: any number of contexts may
 hold it, and it blocks nothing but deletion and replacement of what it names.
 A completed apply keeps it, so the refusal of a frozen entry's deletion or
 replacement names each context that reserves it and that context's

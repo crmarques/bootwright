@@ -1099,10 +1099,10 @@ retried by an `apply` but never observed by a `destroy`, whose inverses could
 then delete the only copy.
 A removal's attempt, and its resolution of its own block, capture nothing
 proved. A completed removal
-withdraws every entry inside the transaction that records or finalizes its
-completion, before it releases its reservations, and a removal that stops part
-way keeps them, so access custody already holds is never the first thing a
-partly removed context loses. A destroy that resolved an installation by its
+withdraws every entry (a staged one its taken-back producers' alone) in the
+transaction that records or finalizes its completion, before it releases its
+reservations, and a removal that stops part way keeps them, so a partly removed
+context never first loses the access it holds. A destroy that resolved an installation by its
 removal check, its completion unproved, captures nothing then, yet the
 installer's own copy of the access is never deleted while custody holds none
 for that cluster (D124). Before an inverse that deletes the copy a block's work

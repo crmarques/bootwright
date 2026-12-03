@@ -1051,7 +1051,7 @@ before it records the block done; a copy of equal bytes publishes nothing but
 the clearing of an unproved mark. This block's removal offers nothing. Before the media block's removal deletes
 a work area whose completion was never proved, it captures any kept kubeconfig
 under the same entry, marked unproved. The custodied copy
-is withdrawn when the context's removal completes, not with this block's
+is withdrawn when the removal taking this block back completes, not its
 inverse, so a destroy that stops part way keeps the only access, and `cluster
 kubeconfig` reveals it until then, with a warning when it is unproved
 ([administrator access export](cli.md#administrator-access-export)). The
