@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -17,7 +18,7 @@ type PreparationDefinition struct {
 	Kind      string
 	Command   string
 	Bindings  []CapabilityBinding
-	Awaits    func(error) bool
+	Awaits    func(reconciliation.PreparationScope, api.Catalog, error) bool
 	Bearing   EffectBearing
 	Validate  func(context.Context, PlanInput, reconciliation.PreparationScope) error
 	Advance   func(context.Context, PreparationAdvance) error

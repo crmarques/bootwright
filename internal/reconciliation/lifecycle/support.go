@@ -18,6 +18,7 @@ type Refusal struct {
 	Field       string
 	Reason      string
 	Remediation string
+	Pending     string
 }
 
 // RefusalOf states one object's refusal.

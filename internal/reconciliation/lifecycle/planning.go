@@ -274,7 +274,7 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 			planned.Preparation = nil
 		}
 		contribution, err := capability.Plan(ctx, planned)
-		if err != nil && closure && !targeted && s.awaitsPreparation(scope, err) {
+		if err != nil && closure && !targeted && s.awaitsPreparation(scope, state, err) {
 			unplanned = append(unplanned, unplannedBinding{bound: bound, err: err})
 			continue
 		}
@@ -881,7 +881,11 @@ func unsupportedFailure(refused []Refusal) error {
 func (s Service) unsupportedRefusals(state *compilation.State, scope *reconciliation.PreparationScope) []Refusal {
 	if scope != nil {
 		definition, _ := s.preparationDefinition(scope.Kind)
-		return Unsupported(preparationResolver{CapabilityResolver: s.capabilities, bindings: s.planningBindings(scope)}, state, definition.Bearing)
+		refused := Unsupported(preparationResolver{CapabilityResolver: s.capabilities, bindings: s.planningBindings(scope)}, state, definition.Bearing)
+		if scope.PreparePrerequisites {
+			refused = slices.DeleteFunc(refused, func(refusal Refusal) bool { return s.awaitsPreparation(scope, state, pendingFailure(refusal)) })
+		}
+		return refused
 	}
 	return Unsupported(s.capabilities, state, s.options.EffectBearing)
 }

@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -83,9 +86,17 @@ func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition
 	return slices.DeleteFunc(slices.Clone(definitions), func(definition reconciliation.BlockDefinition) bool { return !kept[definition.ID] }), nil
 }
 
-func (s Service) awaitsPreparation(scope *reconciliation.PreparationScope, err error) bool {
+func (s Service) awaitsPreparation(scope *reconciliation.PreparationScope, state *compilation.State, err error) bool {
 	definition, _ := s.preparationDefinition(scope.Kind)
-	return definition.Awaits != nil && definition.Awaits(err)
+	return definition.Awaits != nil && definition.Awaits(*scope, state.Effective(), err)
+}
+
+func pendingFailure(refusal Refusal) error {
+	failure := unsupportedFailure([]Refusal{refusal}).(*diagnostics.Failure)
+	if refusal.Pending != "" {
+		failure.Diagnostics[0].Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Machine), Name: refusal.Pending}
+	}
+	return failure
 }
 
 func unplannedFor(unplanned []unplannedBinding, requirement reconciliation.ObjectRef) *unplannedBinding {

@@ -44,11 +44,21 @@ func Refusals(catalog api.Catalog) []lifecycle.Refusal {
 	for _, cluster := range catalog.OfKind(api.OpenShiftCluster) {
 		if field, reason, remediation := refusedCluster(catalog, cluster); reason != "" {
 			refused := lifecycle.RefusalOf(cluster, reason, remediation)
-			refused.Field = field
+			refused.Field, refused.Pending = field, pendingNode(catalog, cluster, reason)
 			found = append(found, refused)
 		}
 	}
 	return lifecycle.SortRefusals(found)
+}
+
+func pendingNode(catalog api.Catalog, cluster api.Object, reason string) string {
+	for _, node := range cluster.Spec().Get("nodes").Items() {
+		bound, found := catalog.Find(api.Machine, node.Get("machineRef").Text())
+		if refused, _ := machine.AgentRootDeviceRefusal(catalog, bound); found && machine.LinuxPreflightPending(bound) && refused == reason {
+			return bound.Name()
+		}
+	}
+	return ""
 }
 
 // refusedCluster says why one cluster is not installable and what an operator
@@ -247,7 +257,8 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine, cont
 		return empty(stopAt(openshiftInputUnprojectable, "$.metadata.name", "the cluster name is not a safe host identifier", "rename "+cluster.Identity()))
 	}
 	if field, reason, remediation := refusedCluster(catalog, cluster); reason != "" {
-		return empty(stopAt(openshiftSelectionUnsupported, field, reason, remediation))
+		media, install, needs, err := empty(stopAt(openshiftSelectionUnsupported, field, reason, remediation))
+		return media, install, needs, pendingRefusal(pendingNode(catalog, cluster, reason), err)
 	}
 	needs := Requirements{}
 	nodes, err := nodeProjections(catalog, cluster, contextName, controllerMachine, &needs)
@@ -756,4 +767,11 @@ func featureRefusal(err error) (string, string) {
 func stateReadSeconds(arm substrate.Arm) int {
 	bounds, _ := substrate.MachineBoundsFor(arm)
 	return int(bounds.StateRead.Seconds())
+}
+
+func pendingRefusal(pending string, err error) error {
+	if failure, ok := err.(*diagnostics.Failure); ok && pending != "" {
+		failure.Diagnostics[0].Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Machine), Name: pending}
+	}
+	return err
 }

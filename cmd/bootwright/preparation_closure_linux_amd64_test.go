@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/mirrorfill"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -93,6 +94,45 @@ func TestAPreparationHoldsTheProvidedHostStepsItsServiceWaitsFor(t *testing.T) {
 	}
 	if service, _ := prepared.Plan.Block("ntp-lab-ntp"); !slices.Contains(service.Dependencies, "os-update-witness") {
 		t.Errorf("the service waits for %v, not its host's update", service.Dependencies)
+	}
+}
+
+// The Agent-node inventory journey: an Agent node whose Linux root preflight
+// still awaits its identity prepares its discovery with --stage controller,
+// and the cluster's refusal of the pending node is the inventory the
+// preparation supplies, so it is set aside there while the full apply still
+// refuses it.
+func TestAPendingAgentNodePreparesItsInventory(t *testing.T) {
+	t.Parallel()
+	overlay, err := filepath.Abs(filepath.Join("testdata", "preparation-overlays", "agent-node-pending"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	example := exampleCopyWithout(t, "lab-physical", filepath.Join("infra", "machines", "physical-01.yaml"))
+	sources, err := (inputfs.Reader{}).Read(context.Background(), []string{example, overlay})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	state, _ := compileAcceptance(t, sources)
+	resolver := inventoriedCapabilities(t)
+	options := offlineOptions()
+	options.Preparations = discoveryPreparations(resolver)
+	identity := lifecycle.ContextIdentity{Name: "agent-node-pending", Incarnation: "example-incarnation"}
+	_, err = lifecycle.PlanOffline(context.Background(), resolver, options, identity, state, nil)
+	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "plan.object-unsupported" || !strings.Contains(reported[0].Message, "Machine/physical-01 declares a Linux root preflight without its root identity") {
+		t.Fatalf("the full apply of a pending Agent node refuses %+v", reported)
+	}
+	scope := reconciliation.PreparationScope{Kind: options.Preparations[0].Kind, Command: "machine discover", Targets: []string{"physical-01"}, PreparePrerequisites: true}
+	prepared, err := lifecycle.PlanPreparationOffline(context.Background(), resolver, options, identity, state, nil, scope)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	var ids []string
+	for _, block := range prepared.Plan.Blocks {
+		ids = append(ids, block.ID)
+	}
+	if !slices.Equal(ids, []string{"controller-prerequisites", "artifact-server-lab-artifacts", "dns-lab-dns", "machine-physical-01", "os-disk-inventory-physical-01"}) {
+		t.Errorf("the pending Agent node prepares %v", ids)
 	}
 }
 
