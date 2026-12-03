@@ -471,7 +471,7 @@ class Guest:
             raise unopened("directory", self.ca_directory) from None
         status = os.fstat(descriptor)
         found = ("not-directory" if not stat.S_ISDIR(status.st_mode) else "owner:" + str(status.st_uid) if status.st_uid != self.owner
-                 else "mode:" + format(stat.S_IMODE(status.st_mode), "o") if status.st_mode & 0o022 else "")
+                 else "mode:" + format(stat.S_IMODE(status.st_mode), "03o") if status.st_mode & 0o022 else "")
         if found:
             os.close(descriptor)
             raise unsafe("directory", found)

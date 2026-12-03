@@ -741,10 +741,10 @@ def test_the_worker_accepts_every_bundle_and_content_root_go_admits(tmp_path):
 
 
 @pytest.mark.parametrize("parent, found", [
-    ("symlink", "link"), ("group-writable", "mode:775"), ("world-writable", "mode:757"), ("missing", "missing"),
+    ("symlink", "link"), ("group-writable", "mode:775"), ("world-writable", "mode:757"), ("low-mode", "mode:022"), ("missing", "missing"),
     ("file", "not-directory"), ("foreign-owner", "owner:%d" % os.getuid()),
 ])
-def test_a_ca_directory_that_is_not_root_s_own_refuses_trust_path_and_writes_nothing(tmp_path, parent, found):
+def test_a_ca_directory_that_is_not_root_s_own_refuses_trust_path_and_writes_nothing(tmp_path, monkeypatch, parent, found):
     setup = Setup(tmp_path)
     real = str(tmp_path / "real-ca")
     os.mkdir(real)
@@ -754,6 +754,17 @@ def test_a_ca_directory_that_is_not_root_s_own_refuses_trust_path_and_writes_not
     elif parent in ("group-writable", "world-writable"):
         os.mkdir(setup.ca_directory)
         os.chmod(setup.ca_directory, 0o775 if parent == "group-writable" else 0o757)
+    elif parent == "low-mode":
+        os.mkdir(setup.ca_directory, 0o755)
+        real_fstat = os.fstat
+
+        def low(descriptor):
+            status = real_fstat(descriptor)
+            if not stat.S_ISDIR(status.st_mode):
+                return status
+            return os.stat_result((stat.S_IFDIR | 0o022,) + tuple(status)[1:])
+
+        monkeypatch.setattr(worker.os, "fstat", low)
     elif parent == "file":
         with open(setup.ca_directory, "w", encoding="ascii"):
             pass

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/managedos"
 )
 
 // KickstartSubscription is what the registration %pre writes. Release is the
@@ -20,7 +21,7 @@ const (
 	subscriptionSourceField = "spec.installer.anaconda.packageSource.subscription"
 	subscriptionInclude     = "/tmp/bootwright-rhsm.ks"
 	subscriptionSource      = "%include " + subscriptionInclude
-	satelliteCAPath         = "/etc/rhsm/ca/bootwright-satellite.pem"
+	satelliteCAPath         = managedos.SatelliteCAPath
 	satellitePrefix         = "/rhsm"
 	satellitePort           = "443"
 	registrationRecordPath  = "/etc/bootwright/registration.json"

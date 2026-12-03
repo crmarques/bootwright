@@ -502,7 +502,8 @@ def test_a_record_others_can_read_refuses(tmp_path):
     assert error.value.reason == "registration-unavailable" and len(manager.runs) == runs
 
 
-@pytest.mark.parametrize("kind, found", [("link", "file:link"), ("directory", "file:not-regular"), ("oversized", "file:too-large")])
+@pytest.mark.parametrize("kind, found", [("link", "file:link"), ("directory", "file:not-regular"), ("oversized", "file:too-large"),
+                                         ("directory-group-writable", "directory:mode:775")])
 def test_a_prior_ca_that_cannot_be_recorded_refuses_before_any_change(tmp_path, kind, found):
     manager = Manager(tmp_path)
     manager.register()
@@ -511,6 +512,8 @@ def test_a_prior_ca_that_cannot_be_recorded_refuses_before_any_change(tmp_path, 
         os.symlink(str(tmp_path / "elsewhere.pem"), manager.ca)
     elif kind == "directory":
         os.mkdir(manager.ca)
+    elif kind == "directory-group-writable":
+        os.chmod(os.path.dirname(manager.ca), 0o775)
     else:
         manager.write(manager.ca, "x" * (worker.MAX_BUNDLE + 1))
     with pytest.raises(Refused) as error:
