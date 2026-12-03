@@ -1,0 +1,167 @@
+# content digests
+content addon-instance-v1 993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
+content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
+content cluster-network-v1 afe1ceb61b97e6e1db46f9f8cdbd258e943fc721257cb7753b63aab63457e366
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-kubevirt-v1 3c67617052aa9ff2c5562085975074197e9c4681288ef7a7127321618375ff65
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content substrate-host-kubevirt-v1 955661297223c45dd890e46953f5bc4cf4a872150e2f65e839b0cdfc4f5c4ee9
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-kubevirt-nested controller-prerequisites stage controller request 65bf71e564db2b07
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ff9051f081889e03
+  depends controller-prerequisites
+block cluster-media-child
+  cluster-media OpenShiftCluster/child cluster-media-agent-v1 stage clusters request d22a6432a60ee02e
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 6035ae595de2bc60
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 7d2c3a3e5071dbf1
+  depends controller-prerequisites
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 112bd9ebbf5f6668
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 52a1b8629aac65d5
+  depends controller-prerequisites
+block cluster-media-host
+  cluster-media OpenShiftCluster/host cluster-media-agent-v1 stage clusters request c46f6acfff6113e8
+  depends artifact-server-lab-artifacts controller-prerequisites
+block machine-host-01
+  substrate-machine Machine/host-01 machine-libvirt-v1 stage machines request 6f397e1db8717471
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner host
+block machine-host-02
+  substrate-machine Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner host
+block machine-host-03
+  substrate-machine Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner host
+block cluster-install-host
+  cluster-install OpenShiftCluster/host cluster-install-agent-v1 stage clusters request 97cc0c4013bae38b
+  exclusive container-cluster-install
+  depends cluster-media-host controller-prerequisites dns-lab-dns machine-host-01 machine-host-02 machine-host-03 ntp-lab-ntp
+block addon-kubevirt-host
+  addon-instance ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 055bea15685c5172
+  depends cluster-install-host cluster-media-host controller-prerequisites
+  cluster-owner host
+block addon-nmstate-host
+  addon-instance ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request eb122b6c2783b06b
+  depends cluster-install-host cluster-media-host controller-prerequisites
+  cluster-owner host
+block cluster-network-host
+  cluster-network OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 4d35d7915507090f
+  depends addon-nmstate-host cluster-install-host cluster-media-host controller-prerequisites
+  cluster-owner host
+block substrate-host-lab-kubevirt-nested
+  substrate-host InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
+  depends addon-kubevirt-host addon-nmstate-host cluster-install-host cluster-media-host cluster-network-host controller-prerequisites
+block machine-child-01
+  substrate-machine Machine/child-01 machine-kubevirt-v1 stage machines request 5f9b4ef252ce131f
+  depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
+  cluster-owner child
+block machine-child-02
+  substrate-machine Machine/child-02 machine-kubevirt-v1 stage machines request dada60386ca1bc5a
+  depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
+  cluster-owner child
+block machine-child-03
+  substrate-machine Machine/child-03 machine-kubevirt-v1 stage machines request c935078fcd62d8c3
+  depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
+  cluster-owner child
+block cluster-install-child
+  cluster-install OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619
+  exclusive container-cluster-install
+  depends cluster-install-host cluster-media-child controller-prerequisites dns-lab-dns machine-child-01 machine-child-02 machine-child-03 ntp-lab-ntp
+# removal
+block cluster-install-child
+  OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619
+  exclusive container-cluster-install
+  retains the installed cluster child on its nodes' disks, which leaves with node Machines this removal deletes
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 112bd9ebbf5f6668
+block cluster-media-child
+  OpenShiftCluster/child cluster-media-agent-v1 stage clusters request d22a6432a60ee02e
+  depends cluster-install-child
+block machine-child-01
+  Machine/child-01 machine-kubevirt-v1 stage machines request 5f9b4ef252ce131f
+  consumes data-loss
+  depends cluster-install-child
+block machine-child-02
+  Machine/child-02 machine-kubevirt-v1 stage machines request dada60386ca1bc5a
+  consumes data-loss
+  depends cluster-install-child
+block machine-child-03
+  Machine/child-03 machine-kubevirt-v1 stage machines request c935078fcd62d8c3
+  consumes data-loss
+  depends cluster-install-child
+block substrate-host-lab-kubevirt-nested
+  InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
+  depends machine-child-01 machine-child-02 machine-child-03
+  nothing its apply only proved the host cluster of lab-kubevirt-nested and changed nothing there
+block addon-kubevirt-host
+  ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 055bea15685c5172
+  depends substrate-host-lab-kubevirt-nested
+  retains the objects of add-on kubevirt on host, which leave with the cluster disks or stay on a cluster that keeps running
+block cluster-network-host
+  OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 4d35d7915507090f
+  depends substrate-host-lab-kubevirt-nested
+  retains the secondary-network objects of host, which leave with the cluster disks or stay on a running cluster
+block addon-nmstate-host
+  ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request eb122b6c2783b06b
+  depends cluster-network-host substrate-host-lab-kubevirt-nested
+  retains the objects of add-on nmstate on host, which leave with the cluster disks or stay on a cluster that keeps running
+block cluster-install-host
+  OpenShiftCluster/host cluster-install-agent-v1 stage clusters request 97cc0c4013bae38b
+  exclusive container-cluster-install
+  depends addon-kubevirt-host addon-nmstate-host cluster-install-child cluster-network-host machine-child-01 machine-child-02 machine-child-03 substrate-host-lab-kubevirt-nested
+  retains the installed cluster host on its nodes' disks, which leaves with node Machines this removal deletes
+block cluster-media-host
+  OpenShiftCluster/host cluster-media-agent-v1 stage clusters request c46f6acfff6113e8
+  depends addon-kubevirt-host addon-nmstate-host cluster-install-host cluster-network-host substrate-host-lab-kubevirt-nested
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 6035ae595de2bc60
+  depends cluster-install-child cluster-install-host
+block machine-host-01
+  Machine/host-01 machine-libvirt-v1 stage machines request 6f397e1db8717471
+  consumes data-loss
+  depends cluster-install-host
+block machine-host-02
+  Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
+  consumes data-loss
+  depends cluster-install-host
+block machine-host-03
+  Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
+  consumes data-loss
+  depends cluster-install-host
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 7d2c3a3e5071dbf1
+  depends cluster-install-child cluster-install-host
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ff9051f081889e03
+  depends cluster-media-host
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 52a1b8629aac65d5
+  depends machine-host-01 machine-host-02 machine-host-03
+block controller-prerequisites
+  Environment/lab-kubevirt-nested controller-prerequisites stage controller request 65bf71e564db2b07
+  depends addon-kubevirt-host addon-nmstate-host artifact-server-lab-artifacts cluster-install-child cluster-install-host cluster-media-child cluster-media-host cluster-network-host dns-lab-dns machine-child-01 machine-child-02 machine-child-03 machine-host-01 machine-host-02 machine-host-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-kubevirt-nested substrate-host-lab-libvirt
+  retains the shared clients of lab-kubevirt-nested on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 3 machine-child-01 machine-child-02 machine-child-03
+machines 3 machine-host-01 machine-host-02 machine-host-03
+retired 0
+stops-first 3 child-01 child-02 child-03
+survivor-refusal none

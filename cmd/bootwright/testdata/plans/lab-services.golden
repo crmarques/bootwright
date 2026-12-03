@@ -1,0 +1,42 @@
+# content digests
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-services controller-prerequisites stage controller request 793749e0d4cfca87
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request baf27afdd688e20d
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ddfb72f969f38371
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 6f2a11a50bbfcd31
+  depends controller-prerequisites
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fc72b142eb490333
+  depends controller-prerequisites
+# removal
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request baf27afdd688e20d
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ddfb72f969f38371
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 6f2a11a50bbfcd31
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fc72b142eb490333
+block controller-prerequisites
+  Environment/lab-services controller-prerequisites stage controller request 793749e0d4cfca87
+  depends artifact-server-lab-artifacts dns-lab-dns ntp-lab-ntp proxy-lab-proxy
+  retains the shared clients of lab-services on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 0
+survivor-refusal none

@@ -1,0 +1,261 @@
+//go:build linux && amd64
+
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+)
+
+// planRequestDigest hashes a block's request with its kind, object and
+// implementation, and without its content digest, so an automation change
+// moves only its implementation's header line.
+func planRequestDigest(block reconciliation.Block) string {
+	digest := sha256.New()
+	for _, part := range []string{block.Kind, block.Object, block.Implementation, string(block.Request)} {
+		fmt.Fprintf(digest, "%d:%s", len(part), part)
+	}
+	return hex.EncodeToString(digest.Sum(nil))[:16]
+}
+
+func planGoldenList(out *strings.Builder, label string, values []string) {
+	if len(values) != 0 {
+		fmt.Fprintf(out, "  %s %s\n", label, strings.Join(values, " "))
+	}
+}
+
+// planGolden renders one corpus input's frozen apply plan and its plain
+// removal preview: a header with each implementation's content digest once,
+// then each apply block with its family, stage, keys, request digest and
+// edges by origin, then each removal block with its edges, consumption and
+// inverse, and the removal's phases, stops-first set and survivor refusal.
+func planGolden(families map[string]string, applied reconciliation.Plan, removal lifecycle.PreviewedRemoval) string {
+	var out strings.Builder
+	contents := map[string]string{}
+	for _, block := range append(slices.Clone(applied.Blocks), removal.Plan.Blocks...) {
+		contents[block.Implementation] = block.ContentDigest
+	}
+	out.WriteString("# content digests\n")
+	for _, implementation := range slices.Sorted(func(yield func(string) bool) {
+		for key := range contents {
+			if !yield(key) {
+				return
+			}
+		}
+	}) {
+		fmt.Fprintf(&out, "content %s %s\n", implementation, contents[implementation])
+	}
+	out.WriteString("# apply\n")
+	for _, block := range applied.Blocks {
+		fmt.Fprintf(&out, "block %s\n", block.ID)
+		fmt.Fprintf(&out, "  %s %s/%s %s stage %s request %s\n", families[block.ID], block.Kind, block.Object, block.Implementation, block.Stage, planRequestDigest(block))
+		planGoldenList(&out, "exclusive", block.Exclusive)
+		if block.Throttle != "" {
+			fmt.Fprintf(&out, "  throttle %s\n", block.Throttle)
+		}
+		planGoldenList(&out, "consumes", block.Consumes)
+		planGoldenList(&out, "depends", block.Dependencies)
+		planGoldenList(&out, "prerequisite", block.Prerequisites)
+		planGoldenList(&out, "cluster-owner", block.ClusterOwners)
+	}
+	out.WriteString("# removal\n")
+	for _, block := range removal.Plan.Blocks {
+		fmt.Fprintf(&out, "block %s\n", block.ID)
+		fmt.Fprintf(&out, "  %s/%s %s stage %s request %s\n", block.Kind, block.Object, block.Implementation, block.Stage, planRequestDigest(block))
+		planGoldenList(&out, "exclusive", block.Exclusive)
+		planGoldenList(&out, "consumes", block.Consumes)
+		planGoldenList(&out, "depends", block.Dependencies)
+		planGoldenList(&out, "prerequisite", block.Prerequisites)
+		if inverse := block.Inverse; inverse != nil {
+			planGoldenList(&out, "retains", inverse.Retains)
+			planGoldenList(&out, "leaves-with", inverse.LeavesWith)
+			planGoldenList(&out, "kept-hosts", inverse.KeptHosts)
+			planGoldenList(&out, "blanks", inverse.Blanks)
+			if inverse.Nothing != "" {
+				fmt.Fprintf(&out, "  nothing %s\n", inverse.Nothing)
+			}
+		}
+	}
+	out.WriteString("# removal phases\n")
+	for _, phase := range []struct {
+		label  string
+		blocks []string
+	}{
+		{"pre-stop", removal.PreStop}, {"pre-stop-machines", removal.PreStopMachines}, {"effects", removal.Effects},
+		{"machines", removal.Machines}, {"retired", removal.Retired}, {"stops-first", removal.StopsFirst},
+	} {
+		fmt.Fprintf(&out, "%s %s\n", phase.label, strings.Join(append([]string{fmt.Sprint(len(phase.blocks))}, phase.blocks...), " "))
+	}
+	refusal := "none"
+	if removal.SurvivorRefusal != nil {
+		refusal = strings.Join(refusalCodes(removal.SurvivorRefusal), " ")
+	}
+	fmt.Fprintf(&out, "survivor-refusal %s\n", refusal)
+	return out.String()
+}
+
+func corpusFamilies(planned plannedExample) map[string]string {
+	families := map[string]string{}
+	for _, block := range planned.blocks {
+		families[block.definition.ID] = block.family
+	}
+	return families
+}
+
+// TestEveryCorpusPlanMatchesItsGolden pins, for every planning corpus input
+// that plans, its frozen apply plan and its plain removal preview in
+// testdata/plans/<input>.golden; a golden whose input no longer plans fails.
+func TestEveryCorpusPlanMatchesItsGolden(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	planned := map[string]bool{}
+	for _, input := range plannedCorpus(t) {
+		planned[input.name] = true
+		removal, err := lifecycle.RemovalPreview(context.Background(), resolver, input.plan.Plan, nil)
+		if err != nil {
+			t.Errorf("%s: the removal refuses: %v", input.name, diagnostics.Of(err))
+			continue
+		}
+		matchesTextGolden(t, filepath.Join("plans", input.name), []byte(planGolden(corpusFamilies(input), input.plan.Plan, removal)))
+	}
+	goldens, err := filepath.Glob(filepath.Join("testdata", "plans", "*.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range goldens {
+		if name := strings.TrimSuffix(filepath.Base(path), ".golden"); !planned[name] {
+			t.Errorf("%s pins %s, which no planning corpus input plans; delete it", path, name)
+		}
+	}
+}
+
+// The golden moves on a removed edge, a changed phase and a changed request,
+// and a changed content digest moves only its implementation's header line.
+func TestTheCorpusPlanGoldenShowsEachPlantedChange(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	corpus := plannedCorpus(t)
+	index := slices.IndexFunc(corpus, func(p plannedExample) bool { return p.name == "env-ha-shape" })
+	if index < 0 {
+		t.Fatal("env-ha-shape does not plan")
+	}
+	input := corpus[index]
+	removal, err := lifecycle.RemovalPreview(context.Background(), resolver, input.plan.Plan, nil)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	families := corpusFamilies(input)
+	base := strings.Split(planGolden(families, input.plan.Plan, removal), "\n")
+	changed := func(applied reconciliation.Plan, preview lifecycle.PreviewedRemoval) []string {
+		var lines []string
+		for i, line := range strings.Split(planGolden(families, applied, preview), "\n") {
+			if i >= len(base) || base[i] != line {
+				lines = append(lines, line)
+			}
+		}
+		return lines
+	}
+	clone := func() reconciliation.Plan {
+		plan := input.plan.Plan
+		plan.Blocks = slices.Clone(plan.Blocks)
+		return plan
+	}
+	edged := slices.IndexFunc(input.plan.Plan.Blocks, func(block reconciliation.Block) bool { return len(block.Dependencies) != 0 })
+	if edged < 0 || len(removal.Retired) == 0 {
+		t.Fatal("env-ha-shape freezes no edge or no retirement")
+	}
+	plan := clone()
+	plan.Blocks[edged].Dependencies = plan.Blocks[edged].Dependencies[1:]
+	if lines := changed(plan, removal); len(lines) == 0 {
+		t.Error("a removed edge leaves the golden unchanged")
+	}
+	phased := removal
+	phased.Retired = phased.Retired[1:]
+	if lines := changed(input.plan.Plan, phased); len(lines) != 1 || !strings.HasPrefix(lines[0], "retired ") {
+		t.Errorf("a changed phase moves %q", lines)
+	}
+	plan = clone()
+	plan.Blocks[0].Request = append(slices.Clone(plan.Blocks[0].Request[:len(plan.Blocks[0].Request)-1]), []byte(`,"planted":true}`)...)
+	if lines := changed(plan, removal); len(lines) != 1 || !strings.Contains(lines[0], " request ") {
+		t.Errorf("a changed request moves %q", lines)
+	}
+	plan = clone()
+	implementation := plan.Blocks[0].Implementation
+	for i := range plan.Blocks {
+		if plan.Blocks[i].Implementation == implementation {
+			plan.Blocks[i].ContentDigest = "planted"
+		}
+	}
+	planted := removal
+	planted.Plan.Blocks = slices.Clone(removal.Plan.Blocks)
+	for i := range planted.Plan.Blocks {
+		if planted.Plan.Blocks[i].Implementation == implementation {
+			planted.Plan.Blocks[i].ContentDigest = "planted"
+		}
+	}
+	if lines := changed(plan, planted); !slices.Equal(lines, []string{"content " + implementation + " planted"}) {
+		t.Errorf("a changed content digest moves %q", lines)
+	}
+}
+
+// labServicesRemovalLeaks names each lab-services apply block that consumes an
+// authorization and each removal step that consumes data-loss or plans an
+// impact other than a removal or a close.
+func labServicesRemovalLeaks(applied, removal reconciliation.Plan) []string {
+	var leaks []string
+	for _, block := range applied.Blocks {
+		if len(block.Consumes) != 0 {
+			leaks = append(leaks, "apply "+block.ID+" consumes "+strings.Join(block.Consumes, " "))
+		}
+	}
+	for _, block := range removal.Blocks {
+		if slices.Contains(block.Consumes, "data-loss") {
+			leaks = append(leaks, "removal "+block.ID+" consumes data-loss")
+		}
+		for _, impact := range block.Impacts {
+			if !strings.HasPrefix(impact, "remove-") && !strings.HasPrefix(impact, "close-") {
+				leaks = append(leaks, "removal "+block.ID+" plans "+impact)
+			}
+		}
+	}
+	return leaks
+}
+
+// The lab-services apply consumes no authorization, and its removal consumes
+// no data-loss and only removes and closes (B671); a planted data-loss
+// consumption fails.
+func TestLabServicesRemovalOnlyRemovesAndCloses(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	state, _ := compileAcceptance(t, exampleDirectory(t, "lab-services"))
+	planned, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{Name: "lab-services"}, state, nil)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	removal, err := lifecycle.RemovalPreview(context.Background(), resolver, planned.Plan, nil)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if len(removal.Plan.Blocks) == 0 {
+		t.Fatal("the lab-services removal plans nothing")
+	}
+	if leaks := labServicesRemovalLeaks(planned.Plan, removal.Plan); len(leaks) != 0 {
+		t.Fatalf("lab-services: %v", leaks)
+	}
+	planted := removal.Plan
+	planted.Blocks = slices.Clone(planted.Blocks)
+	planted.Blocks[0].Consumes = append(slices.Clone(planted.Blocks[0].Consumes), "data-loss")
+	if leaks := labServicesRemovalLeaks(planned.Plan, planted); len(leaks) != 1 {
+		t.Fatalf("a planted data-loss consumption leaks %v", leaks)
+	}
+}

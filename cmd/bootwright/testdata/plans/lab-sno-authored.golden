@@ -1,0 +1,86 @@
+# content digests
+content addon-instance-v1 993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
+content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-sno-authored controller-prerequisites stage controller request 26e345da2f4b7d0b
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request f2b663515eda334c
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a59ec3f028f60311
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request a4a16f69e718308f
+  depends controller-prerequisites
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request a515146f3a50dddf
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 72616b48a1c3a487
+  depends controller-prerequisites
+block cluster-media-sno
+  cluster-media OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request 362962ad7c9b7e5d
+  depends artifact-server-lab-artifacts controller-prerequisites
+block machine-sno-01
+  substrate-machine Machine/sno-01 machine-libvirt-v1 stage machines request d30adab71631a553
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner sno
+block cluster-install-sno
+  cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 5eaec3d0bdd52e55
+  exclusive container-cluster-install
+  depends cluster-media-sno controller-prerequisites dns-lab-dns machine-sno-01 ntp-lab-ntp
+block addon-widgets-sno
+  addon-instance ClusterAddonBinding/sno.widgets addon-instance-v1 stage add-ons request 3b020af61956c7fc
+  depends cluster-install-sno cluster-media-sno controller-prerequisites
+  cluster-owner sno
+# removal
+block addon-widgets-sno
+  ClusterAddonBinding/sno.widgets addon-instance-v1 stage add-ons request 3b020af61956c7fc
+  retains the objects of add-on widgets on sno, which leave with the cluster disks or stay on a cluster that keeps running
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request a515146f3a50dddf
+block cluster-install-sno
+  OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 5eaec3d0bdd52e55
+  exclusive container-cluster-install
+  depends addon-widgets-sno
+  retains the installed cluster sno on its nodes' disks, which leaves with node Machines this removal deletes
+block cluster-media-sno
+  OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request 362962ad7c9b7e5d
+  depends addon-widgets-sno cluster-install-sno
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a59ec3f028f60311
+  depends cluster-install-sno
+block machine-sno-01
+  Machine/sno-01 machine-libvirt-v1 stage machines request d30adab71631a553
+  consumes data-loss
+  depends cluster-install-sno
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request a4a16f69e718308f
+  depends cluster-install-sno
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request f2b663515eda334c
+  depends cluster-media-sno
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 72616b48a1c3a487
+  depends machine-sno-01
+block controller-prerequisites
+  Environment/lab-sno-authored controller-prerequisites stage controller request 26e345da2f4b7d0b
+  depends addon-widgets-sno artifact-server-lab-artifacts cluster-install-sno cluster-media-sno dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
+  retains the shared clients of lab-sno-authored on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 1 sno-01
+survivor-refusal none

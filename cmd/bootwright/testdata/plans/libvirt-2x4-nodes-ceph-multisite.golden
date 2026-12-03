@@ -1,0 +1,632 @@
+# content digests
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
+content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content storage-ceph-core-v1 d114ec21a893590884d8ca65b2feb3cc2b0e6f6a431e08d7ec72307ab0b85883
+content storage-ceph-host-v1 69938e53f4f41a3b75a1a92e0adb03e573291644aade560892d894ef0e7bb57d
+content storage-ceph-image-v1 f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8
+content storage-ceph-replication-v1 fb3e6c45363e2c3ec7cef4c6902dbd34fb8290867c59def6d988204165833296
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/libvirt-2x4-nodes-ceph-multisite controller-prerequisites stage controller request 8dacc259c0580298
+block ceph-image-primary
+  storage-image CephCluster/primary storage-ceph-image-v1 stage clusters request 010fe13d6bd9acb7
+  depends controller-prerequisites
+block ceph-image-secondary
+  storage-image CephCluster/secondary storage-ceph-image-v1 stage clusters request 95dadf132435b7e5
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 03ff7cb705b84472
+  depends controller-prerequisites
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 892c90c5eaf1aa21
+  depends controller-prerequisites substrate-host-lab-libvirt
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c46a413fa172864e
+  depends controller-prerequisites substrate-host-lab-libvirt
+block machine-client
+  substrate-machine Machine/client machine-libvirt-v1 stage machines request b5feafaf6df2155f
+  depends controller-prerequisites substrate-host-lab-libvirt
+block machine-primary-01
+  substrate-machine Machine/primary-01 machine-libvirt-v1 stage machines request a94bc86a765cfe0d
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner primary
+block machine-primary-02
+  substrate-machine Machine/primary-02 machine-libvirt-v1 stage machines request fcc974d5d0e3ffcc
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner primary
+block machine-primary-03
+  substrate-machine Machine/primary-03 machine-libvirt-v1 stage machines request 764767a50908e77e
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner primary
+block machine-primary-04
+  substrate-machine Machine/primary-04 machine-libvirt-v1 stage machines request f594b18b235c490b
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner primary
+block machine-secondary-01
+  substrate-machine Machine/secondary-01 machine-libvirt-v1 stage machines request c0f88b789aacc773
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner secondary
+block machine-secondary-02
+  substrate-machine Machine/secondary-02 machine-libvirt-v1 stage machines request a4f2efb0409e12d2
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner secondary
+block machine-secondary-03
+  substrate-machine Machine/secondary-03 machine-libvirt-v1 stage machines request 40c4081a2aad9538
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner secondary
+block machine-secondary-04
+  substrate-machine Machine/secondary-04 machine-libvirt-v1 stage machines request 17477b62d8cb64a0
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner secondary
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request d3790d2797609a60
+  depends controller-prerequisites substrate-host-lab-libvirt
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0625209f1ff52f34
+  depends controller-prerequisites substrate-host-lab-libvirt
+block os-package-tree-rhel-9-8
+  os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 6fe17433c52446a2
+  exclusive path:/var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends artifact-server-lab-artifacts controller-prerequisites
+block os-install-client
+  os-install Machine/client os-install-anaconda-v1 stage machines request dabca111f39f8ca3
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-client ntp-lab-ntp os-package-tree-rhel-9-8
+block os-install-primary-01
+  os-install Machine/primary-01 os-install-anaconda-v1 stage machines request 806307b9c0950170
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-01 ntp-lab-ntp os-package-tree-rhel-9-8
+  cluster-owner primary
+block os-install-primary-02
+  os-install Machine/primary-02 os-install-anaconda-v1 stage machines request 664e1eea74047fdc
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-02 ntp-lab-ntp os-package-tree-rhel-9-8
+  cluster-owner primary
+block os-install-primary-03
+  os-install Machine/primary-03 os-install-anaconda-v1 stage machines request 0d72aba30284ccfb
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-03 ntp-lab-ntp os-package-tree-rhel-9-8
+  cluster-owner primary
+block os-install-primary-04
+  os-install Machine/primary-04 os-install-anaconda-v1 stage machines request 0999930d9dbe1551
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-04 ntp-lab-ntp os-package-tree-rhel-9-8
+  cluster-owner primary
+block os-install-secondary-01
+  os-install Machine/secondary-01 os-install-anaconda-v1 stage machines request 2fb31a7c9e7ef5ba
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-01 ntp-lab-ntp os-package-tree-rhel-9-8
+  cluster-owner secondary
+block os-install-secondary-02
+  os-install Machine/secondary-02 os-install-anaconda-v1 stage machines request f1efa7d003696930
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-02 ntp-lab-ntp os-package-tree-rhel-9-8
+  cluster-owner secondary
+block os-install-secondary-03
+  os-install Machine/secondary-03 os-install-anaconda-v1 stage machines request e04902a37731be83
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-03 ntp-lab-ntp os-package-tree-rhel-9-8
+  cluster-owner secondary
+block os-install-secondary-04
+  os-install Machine/secondary-04 os-install-anaconda-v1 stage machines request c1a5fe14473db681
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-04 ntp-lab-ntp os-package-tree-rhel-9-8
+  cluster-owner secondary
+block ceph-host-primary-primary-01
+  storage-host CephCluster/primary storage-ceph-host-v1 stage clusters request 4108a09c46e61728
+  exclusive ceph-host/primary-01
+  depends ceph-image-primary controller-prerequisites machine-primary-01 os-install-primary-01 os-package-tree-rhel-9-8
+block ceph-host-primary-primary-02
+  storage-host CephCluster/primary storage-ceph-host-v1 stage clusters request 2f0c80fe149f343d
+  exclusive ceph-host/primary-02
+  depends ceph-image-primary controller-prerequisites machine-primary-02 os-install-primary-02 os-package-tree-rhel-9-8
+block ceph-host-primary-primary-03
+  storage-host CephCluster/primary storage-ceph-host-v1 stage clusters request b98af17bf0be6c03
+  exclusive ceph-host/primary-03
+  depends ceph-image-primary controller-prerequisites machine-primary-03 os-install-primary-03 os-package-tree-rhel-9-8
+block ceph-host-primary-primary-04
+  storage-host CephCluster/primary storage-ceph-host-v1 stage clusters request 8500d184390af592
+  exclusive ceph-host/primary-04
+  depends ceph-image-primary controller-prerequisites machine-primary-04 os-install-primary-04 os-package-tree-rhel-9-8
+block ceph-host-secondary-secondary-01
+  storage-host CephCluster/secondary storage-ceph-host-v1 stage clusters request efab99aab2927131
+  exclusive ceph-host/secondary-01
+  depends ceph-image-secondary controller-prerequisites machine-secondary-01 os-install-secondary-01 os-package-tree-rhel-9-8
+block ceph-host-secondary-secondary-02
+  storage-host CephCluster/secondary storage-ceph-host-v1 stage clusters request 6d4df9c7952029c1
+  exclusive ceph-host/secondary-02
+  depends ceph-image-secondary controller-prerequisites machine-secondary-02 os-install-secondary-02 os-package-tree-rhel-9-8
+block ceph-host-secondary-secondary-03
+  storage-host CephCluster/secondary storage-ceph-host-v1 stage clusters request e8beeaa5115fcf7c
+  exclusive ceph-host/secondary-03
+  depends ceph-image-secondary controller-prerequisites machine-secondary-03 os-install-secondary-03 os-package-tree-rhel-9-8
+block ceph-host-secondary-secondary-04
+  storage-host CephCluster/secondary storage-ceph-host-v1 stage clusters request f9f903064767bfa8
+  exclusive ceph-host/secondary-04
+  depends ceph-image-secondary controller-prerequisites machine-secondary-04 os-install-secondary-04 os-package-tree-rhel-9-8
+block ceph-cluster-primary
+  storage-core CephCluster/primary storage-ceph-core-v1 stage clusters request 18b2b9597f1ace00
+  exclusive ceph-mgr/primary ceph/primary
+  throttle ceph/primary
+  depends ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-image-primary controller-prerequisites machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04
+block ceph-cluster-secondary
+  storage-core CephCluster/secondary storage-ceph-core-v1 stage clusters request 8a88d0d5aedca303
+  exclusive ceph-mgr/secondary ceph/secondary
+  throttle ceph/secondary
+  depends ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-image-secondary controller-prerequisites machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04
+block ceph-gateway-primary-objects-pool-buckets-data
+  storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 630238fb3fb381cb
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-gateway-primary-objects-pool-buckets-index
+  storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request ce3419141f2f8092
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-gateway-primary-objects-pool-buckets-non-ec
+  storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 7252119ce251b098
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-gateway-primary-objects-pool-control
+  storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 2173cdf0ee67bc6c
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-gateway-primary-objects-pool-dedup
+  storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request edc08a94e67fa82b
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-gateway-primary-objects-pool-log
+  storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 597137dbbb6028de
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-gateway-primary-objects-pool-meta
+  storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request e14b4f8fb1fedf14
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-gateway-primary-objects-pool-otp
+  storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 215462172409a146
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-gateway-secondary-objects-pool-buckets-data
+  storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 6f34ec2f587858e2
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-gateway-secondary-objects-pool-buckets-index
+  storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request bbcb7d7f96955878
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-gateway-secondary-objects-pool-buckets-non-ec
+  storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request b180f58407bec623
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-gateway-secondary-objects-pool-control
+  storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 176e037007199b14
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-gateway-secondary-objects-pool-dedup
+  storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request ad3c24d553bf1a7a
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-gateway-secondary-objects-pool-log
+  storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 0da5e25da341fe44
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-gateway-secondary-objects-pool-meta
+  storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 360f5e108e53e30e
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-gateway-secondary-objects-pool-otp
+  storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 04f1b7942f2a735e
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-pool-primary-data
+  storage-core CephPool/primary-data storage-ceph-core-v1 stage clusters request 486ec2e2a16f19b6
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-pool-primary-metadata
+  storage-core CephPool/primary-metadata storage-ceph-core-v1 stage clusters request 9575c69781a3b3d9
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-pool-primary-volumes
+  storage-core CephPool/primary-volumes storage-ceph-core-v1 stage clusters request 95212c702cb2bffe
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-pool-secondary-data
+  storage-core CephPool/secondary-data storage-ceph-core-v1 stage clusters request e231b7198b6500eb
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-pool-secondary-metadata
+  storage-core CephPool/secondary-metadata storage-ceph-core-v1 stage clusters request d802b2c52a6f491c
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-pool-secondary-volumes
+  storage-core CephPool/secondary-volumes storage-ceph-core-v1 stage clusters request 565a0bb63e21963d
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-service-primary-crash
+  storage-core CephCluster/primary storage-ceph-core-v1 stage clusters request a60ca3e1469d6019
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+block ceph-service-primary-rbd-mirror
+  storage-core CephCluster/primary storage-ceph-core-v1 stage clusters request 729e0be8b0faf725
+  exclusive ceph-mgr/primary ceph/primary
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary controller-prerequisites
+block ceph-service-secondary-crash
+  storage-core CephCluster/secondary storage-ceph-core-v1 stage clusters request 7480cdcca212c844
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+block ceph-service-secondary-rbd-mirror
+  storage-core CephCluster/secondary storage-ceph-core-v1 stage clusters request 6ea2e49a671e9f78
+  exclusive ceph-mgr/secondary ceph/secondary
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
+block ceph-filesystem-primary-files
+  storage-core CephFilesystem/primary-files storage-ceph-core-v1 stage clusters request 60f11491087e0ce6
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary ceph-pool-primary-data ceph-pool-primary-metadata controller-prerequisites
+  cluster-owner primary
+block ceph-filesystem-secondary-files
+  storage-core CephFilesystem/secondary-files storage-ceph-core-v1 stage clusters request 100058487a1e7ee7
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-image-secondary ceph-pool-secondary-data ceph-pool-secondary-metadata controller-prerequisites
+  cluster-owner secondary
+block ceph-gateway-primary-objects
+  storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request c9adbfc03032ca3b
+  exclusive ceph-rgw/primary
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-image-primary controller-prerequisites
+  cluster-owner primary
+block ceph-gateway-secondary-objects
+  storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 4ccf3e28390aba7f
+  exclusive ceph-rgw/secondary
+  throttle ceph/secondary
+  depends ceph-cluster-secondary ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-image-secondary controller-prerequisites
+  cluster-owner secondary
+block ceph-rbd-replicated-disk
+  storage-core CephRBDImage/replicated-disk storage-ceph-core-v1 stage clusters request 341096ad48e09957
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-image-primary ceph-pool-primary-volumes controller-prerequisites
+  cluster-owner primary
+block ceph-replication-volumes-to-secondary
+  storage-replication CephReplication/volumes-to-secondary storage-ceph-replication-v1 stage clusters request e5446a9a063df4c6
+  exclusive ceph-mgr/primary ceph-mgr/secondary ceph/primary ceph/secondary
+  throttle ceph/primary
+  depends ceph-cluster-primary ceph-cluster-secondary ceph-image-primary ceph-image-secondary ceph-pool-primary-volumes ceph-pool-secondary-volumes ceph-rbd-replicated-disk ceph-service-secondary-rbd-mirror controller-prerequisites
+  cluster-owner primary secondary
+# removal
+block ceph-filesystem-primary-files
+  CephFilesystem/primary-files storage-ceph-core-v1 stage clusters request 60f11491087e0ce6
+  consumes data-loss
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-filesystem-secondary-files
+  CephFilesystem/secondary-files storage-ceph-core-v1 stage clusters request 100058487a1e7ee7
+  consumes data-loss
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-gateway-primary-objects
+  CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request c9adbfc03032ca3b
+  exclusive ceph-rgw/primary
+  consumes data-loss
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-gateway-secondary-objects
+  CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 4ccf3e28390aba7f
+  exclusive ceph-rgw/secondary
+  consumes data-loss
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-replication-volumes-to-secondary
+  CephReplication/volumes-to-secondary storage-ceph-replication-v1 stage clusters request e5446a9a063df4c6
+  exclusive ceph-mgr/primary ceph-mgr/secondary ceph/primary ceph/secondary
+  consumes data-loss
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-service-primary-crash
+  CephCluster/primary storage-ceph-core-v1 stage clusters request a60ca3e1469d6019
+  consumes data-loss
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-service-primary-rbd-mirror
+  CephCluster/primary storage-ceph-core-v1 stage clusters request 729e0be8b0faf725
+  exclusive ceph-mgr/primary ceph/primary
+  consumes data-loss
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-service-secondary-crash
+  CephCluster/secondary storage-ceph-core-v1 stage clusters request 7480cdcca212c844
+  consumes data-loss
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block os-install-client
+  Machine/client os-install-anaconda-v1 stage machines request dabca111f39f8ca3
+  retains the installed operating system of client, which leaves only with its Machine's own removal or erase
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0625209f1ff52f34
+block ceph-gateway-primary-objects-pool-buckets-data
+  CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 630238fb3fb381cb
+  consumes data-loss
+  depends ceph-gateway-primary-objects
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-gateway-primary-objects-pool-buckets-index
+  CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request ce3419141f2f8092
+  consumes data-loss
+  depends ceph-gateway-primary-objects
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-gateway-primary-objects-pool-buckets-non-ec
+  CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 7252119ce251b098
+  consumes data-loss
+  depends ceph-gateway-primary-objects
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-gateway-primary-objects-pool-control
+  CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 2173cdf0ee67bc6c
+  consumes data-loss
+  depends ceph-gateway-primary-objects
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-gateway-primary-objects-pool-dedup
+  CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request edc08a94e67fa82b
+  consumes data-loss
+  depends ceph-gateway-primary-objects
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-gateway-primary-objects-pool-log
+  CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 597137dbbb6028de
+  consumes data-loss
+  depends ceph-gateway-primary-objects
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-gateway-primary-objects-pool-meta
+  CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request e14b4f8fb1fedf14
+  consumes data-loss
+  depends ceph-gateway-primary-objects
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-gateway-primary-objects-pool-otp
+  CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 215462172409a146
+  consumes data-loss
+  depends ceph-gateway-primary-objects
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-gateway-secondary-objects-pool-buckets-data
+  CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 6f34ec2f587858e2
+  consumes data-loss
+  depends ceph-gateway-secondary-objects
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-gateway-secondary-objects-pool-buckets-index
+  CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request bbcb7d7f96955878
+  consumes data-loss
+  depends ceph-gateway-secondary-objects
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-gateway-secondary-objects-pool-buckets-non-ec
+  CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request b180f58407bec623
+  consumes data-loss
+  depends ceph-gateway-secondary-objects
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-gateway-secondary-objects-pool-control
+  CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 176e037007199b14
+  consumes data-loss
+  depends ceph-gateway-secondary-objects
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-gateway-secondary-objects-pool-dedup
+  CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request ad3c24d553bf1a7a
+  consumes data-loss
+  depends ceph-gateway-secondary-objects
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-gateway-secondary-objects-pool-log
+  CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 0da5e25da341fe44
+  consumes data-loss
+  depends ceph-gateway-secondary-objects
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-gateway-secondary-objects-pool-meta
+  CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 360f5e108e53e30e
+  consumes data-loss
+  depends ceph-gateway-secondary-objects
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-gateway-secondary-objects-pool-otp
+  CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 04f1b7942f2a735e
+  consumes data-loss
+  depends ceph-gateway-secondary-objects
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-pool-primary-data
+  CephPool/primary-data storage-ceph-core-v1 stage clusters request 486ec2e2a16f19b6
+  consumes data-loss
+  depends ceph-filesystem-primary-files
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-pool-primary-metadata
+  CephPool/primary-metadata storage-ceph-core-v1 stage clusters request 9575c69781a3b3d9
+  consumes data-loss
+  depends ceph-filesystem-primary-files
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-pool-secondary-data
+  CephPool/secondary-data storage-ceph-core-v1 stage clusters request e231b7198b6500eb
+  consumes data-loss
+  depends ceph-filesystem-secondary-files
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-pool-secondary-metadata
+  CephPool/secondary-metadata storage-ceph-core-v1 stage clusters request d802b2c52a6f491c
+  consumes data-loss
+  depends ceph-filesystem-secondary-files
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-pool-secondary-volumes
+  CephPool/secondary-volumes storage-ceph-core-v1 stage clusters request 565a0bb63e21963d
+  consumes data-loss
+  depends ceph-replication-volumes-to-secondary
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-rbd-replicated-disk
+  CephRBDImage/replicated-disk storage-ceph-core-v1 stage clusters request 341096ad48e09957
+  consumes data-loss
+  depends ceph-replication-volumes-to-secondary
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-service-secondary-rbd-mirror
+  CephCluster/secondary storage-ceph-core-v1 stage clusters request 6ea2e49a671e9f78
+  exclusive ceph-mgr/secondary ceph/secondary
+  consumes data-loss
+  depends ceph-replication-volumes-to-secondary
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block machine-client
+  Machine/client machine-libvirt-v1 stage machines request b5feafaf6df2155f
+  consumes data-loss
+  depends os-install-client
+block ceph-cluster-secondary
+  CephCluster/secondary storage-ceph-core-v1 stage clusters request 8a88d0d5aedca303
+  exclusive ceph-mgr/secondary ceph/secondary
+  consumes data-loss
+  depends ceph-filesystem-secondary-files ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-replication-volumes-to-secondary ceph-service-secondary-crash ceph-service-secondary-rbd-mirror
+  leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+block ceph-pool-primary-volumes
+  CephPool/primary-volumes storage-ceph-core-v1 stage clusters request 95212c702cb2bffe
+  consumes data-loss
+  depends ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-cluster-primary
+  CephCluster/primary storage-ceph-core-v1 stage clusters request 18b2b9597f1ace00
+  exclusive ceph-mgr/primary ceph/primary
+  consumes data-loss
+  depends ceph-filesystem-primary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror
+  leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+block ceph-host-secondary-secondary-01
+  CephCluster/secondary storage-ceph-host-v1 stage clusters request efab99aab2927131
+  exclusive ceph-host/secondary-01
+  depends ceph-cluster-secondary
+  retains the Ceph packages, image, host runtime and package records on secondary-01.lab.example.test, which leave only with its Machine's own removal or erase
+block ceph-host-secondary-secondary-02
+  CephCluster/secondary storage-ceph-host-v1 stage clusters request 6d4df9c7952029c1
+  exclusive ceph-host/secondary-02
+  depends ceph-cluster-secondary
+  retains the Ceph packages, image, host runtime and package records on secondary-02.lab.example.test, which leave only with its Machine's own removal or erase
+block ceph-host-secondary-secondary-03
+  CephCluster/secondary storage-ceph-host-v1 stage clusters request e8beeaa5115fcf7c
+  exclusive ceph-host/secondary-03
+  depends ceph-cluster-secondary
+  retains the Ceph packages, image, host runtime and package records on secondary-03.lab.example.test, which leave only with its Machine's own removal or erase
+block ceph-host-secondary-secondary-04
+  CephCluster/secondary storage-ceph-host-v1 stage clusters request f9f903064767bfa8
+  exclusive ceph-host/secondary-04
+  depends ceph-cluster-secondary
+  retains the Ceph packages, image, host runtime and package records on secondary-04.lab.example.test, which leave only with its Machine's own removal or erase
+block ceph-host-primary-primary-01
+  CephCluster/primary storage-ceph-host-v1 stage clusters request 4108a09c46e61728
+  exclusive ceph-host/primary-01
+  depends ceph-cluster-primary
+  retains the Ceph packages, image, host runtime and package records on primary-01.lab.example.test, which leave only with its Machine's own removal or erase
+block ceph-host-primary-primary-02
+  CephCluster/primary storage-ceph-host-v1 stage clusters request 2f0c80fe149f343d
+  exclusive ceph-host/primary-02
+  depends ceph-cluster-primary
+  retains the Ceph packages, image, host runtime and package records on primary-02.lab.example.test, which leave only with its Machine's own removal or erase
+block ceph-host-primary-primary-03
+  CephCluster/primary storage-ceph-host-v1 stage clusters request b98af17bf0be6c03
+  exclusive ceph-host/primary-03
+  depends ceph-cluster-primary
+  retains the Ceph packages, image, host runtime and package records on primary-03.lab.example.test, which leave only with its Machine's own removal or erase
+block ceph-host-primary-primary-04
+  CephCluster/primary storage-ceph-host-v1 stage clusters request 8500d184390af592
+  exclusive ceph-host/primary-04
+  depends ceph-cluster-primary
+  retains the Ceph packages, image, host runtime and package records on primary-04.lab.example.test, which leave only with its Machine's own removal or erase
+block ceph-image-secondary
+  CephCluster/secondary storage-ceph-image-v1 stage clusters request 95dadf132435b7e5
+  depends ceph-cluster-secondary ceph-filesystem-secondary-files ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-replication-volumes-to-secondary ceph-service-secondary-crash ceph-service-secondary-rbd-mirror
+block os-install-secondary-01
+  Machine/secondary-01 os-install-anaconda-v1 stage machines request 2fb31a7c9e7ef5ba
+  depends ceph-cluster-secondary ceph-host-secondary-secondary-01
+  retains the installed operating system of secondary-01, which leaves only with its Machine's own removal or erase
+block os-install-secondary-02
+  Machine/secondary-02 os-install-anaconda-v1 stage machines request f1efa7d003696930
+  depends ceph-cluster-secondary ceph-host-secondary-secondary-02
+  retains the installed operating system of secondary-02, which leaves only with its Machine's own removal or erase
+block os-install-secondary-03
+  Machine/secondary-03 os-install-anaconda-v1 stage machines request e04902a37731be83
+  depends ceph-cluster-secondary ceph-host-secondary-secondary-03
+  retains the installed operating system of secondary-03, which leaves only with its Machine's own removal or erase
+block os-install-secondary-04
+  Machine/secondary-04 os-install-anaconda-v1 stage machines request c1a5fe14473db681
+  depends ceph-cluster-secondary ceph-host-secondary-secondary-04
+  retains the installed operating system of secondary-04, which leaves only with its Machine's own removal or erase
+block ceph-image-primary
+  CephCluster/primary storage-ceph-image-v1 stage clusters request 010fe13d6bd9acb7
+  depends ceph-cluster-primary ceph-filesystem-primary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror
+block machine-secondary-01
+  Machine/secondary-01 machine-libvirt-v1 stage machines request c0f88b789aacc773
+  consumes data-loss
+  depends ceph-cluster-secondary ceph-host-secondary-secondary-01 os-install-secondary-01
+block machine-secondary-02
+  Machine/secondary-02 machine-libvirt-v1 stage machines request a4f2efb0409e12d2
+  consumes data-loss
+  depends ceph-cluster-secondary ceph-host-secondary-secondary-02 os-install-secondary-02
+block machine-secondary-03
+  Machine/secondary-03 machine-libvirt-v1 stage machines request 40c4081a2aad9538
+  consumes data-loss
+  depends ceph-cluster-secondary ceph-host-secondary-secondary-03 os-install-secondary-03
+block machine-secondary-04
+  Machine/secondary-04 machine-libvirt-v1 stage machines request 17477b62d8cb64a0
+  consumes data-loss
+  depends ceph-cluster-secondary ceph-host-secondary-secondary-04 os-install-secondary-04
+block os-install-primary-01
+  Machine/primary-01 os-install-anaconda-v1 stage machines request 806307b9c0950170
+  depends ceph-cluster-primary ceph-host-primary-primary-01
+  retains the installed operating system of primary-01, which leaves only with its Machine's own removal or erase
+block os-install-primary-02
+  Machine/primary-02 os-install-anaconda-v1 stage machines request 664e1eea74047fdc
+  depends ceph-cluster-primary ceph-host-primary-primary-02
+  retains the installed operating system of primary-02, which leaves only with its Machine's own removal or erase
+block os-install-primary-03
+  Machine/primary-03 os-install-anaconda-v1 stage machines request 0d72aba30284ccfb
+  depends ceph-cluster-primary ceph-host-primary-primary-03
+  retains the installed operating system of primary-03, which leaves only with its Machine's own removal or erase
+block os-install-primary-04
+  Machine/primary-04 os-install-anaconda-v1 stage machines request 0999930d9dbe1551
+  depends ceph-cluster-primary ceph-host-primary-primary-04
+  retains the installed operating system of primary-04, which leaves only with its Machine's own removal or erase
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c46a413fa172864e
+  depends os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04
+block machine-primary-01
+  Machine/primary-01 machine-libvirt-v1 stage machines request a94bc86a765cfe0d
+  consumes data-loss
+  depends ceph-cluster-primary ceph-host-primary-primary-01 os-install-primary-01
+block machine-primary-02
+  Machine/primary-02 machine-libvirt-v1 stage machines request fcc974d5d0e3ffcc
+  consumes data-loss
+  depends ceph-cluster-primary ceph-host-primary-primary-02 os-install-primary-02
+block machine-primary-03
+  Machine/primary-03 machine-libvirt-v1 stage machines request 764767a50908e77e
+  consumes data-loss
+  depends ceph-cluster-primary ceph-host-primary-primary-03 os-install-primary-03
+block machine-primary-04
+  Machine/primary-04 machine-libvirt-v1 stage machines request f594b18b235c490b
+  consumes data-loss
+  depends ceph-cluster-primary ceph-host-primary-primary-04 os-install-primary-04
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request d3790d2797609a60
+  depends os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04
+block os-package-tree-rhel-9-8
+  MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 6fe17433c52446a2
+  exclusive path:/var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 892c90c5eaf1aa21
+  depends os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04 os-package-tree-rhel-9-8
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 03ff7cb705b84472
+  depends artifact-server-lab-artifacts dns-lab-dns machine-client machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 ntp-lab-ntp proxy-lab-proxy
+block controller-prerequisites
+  Environment/libvirt-2x4-nodes-ceph-multisite controller-prerequisites stage controller request 8dacc259c0580298
+  depends artifact-server-lab-artifacts ceph-cluster-primary ceph-cluster-secondary ceph-filesystem-primary-files ceph-filesystem-secondary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-image-primary ceph-image-secondary ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror ceph-service-secondary-crash ceph-service-secondary-rbd-mirror dns-lab-dns machine-client machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 ntp-lab-ntp os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
+  retains the shared clients of libvirt-2x4-nodes-ceph-multisite on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 34 ceph-filesystem-primary-files ceph-filesystem-secondary-files ceph-gateway-primary-objects ceph-gateway-secondary-objects ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror ceph-service-secondary-crash ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-rbd-replicated-disk ceph-service-secondary-rbd-mirror ceph-cluster-secondary ceph-pool-primary-volumes ceph-cluster-primary
+stops-first 9 client secondary-01 secondary-02 secondary-03 secondary-04 primary-01 primary-02 primary-03 primary-04
+survivor-refusal none

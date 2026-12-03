@@ -1,0 +1,103 @@
+# content digests
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
+content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+content os-provided-hostname-v1 030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175
+content os-provided-time-v1 4819cd4506a2a6d5428fc494fce756c4e69e3e7b20851101de6e2d6e5fe1b5e8
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 238ff71246762c70
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ae3c705a5df20dee
+  depends controller-prerequisites
+block machine-hardware-witness
+  machine-hardware Machine/witness machine-hardware-v1 stage infrastructure-services request 9311d1c8d0463ee7
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ca7fa00733c892f9
+  depends controller-prerequisites
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0701fba561ded0e9
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 1004c71895c587e4
+  depends controller-prerequisites
+block machine-rhel-01
+  substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request 92bcaee5518c90fc
+  depends controller-prerequisites substrate-host-lab-libvirt
+block os-hostname-witness
+  os-provided-hostname Machine/witness os-provided-hostname-v1 stage machines request 35f3d293d9f7bf0f
+  exclusive provided-os/witness
+  depends controller-prerequisites machine-hardware-witness
+block os-package-tree-rhel-9-8
+  os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 5696a00f4b8db1ac
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-provided-time/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends artifact-server-lab-artifacts controller-prerequisites
+block os-install-rhel-01
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 817ffa22dad959c7
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
+block os-time-witness
+  os-provided-time Machine/witness os-provided-time-v1 stage machines request 460aca6c298b71dd
+  exclusive provided-os/witness
+  depends controller-prerequisites machine-hardware-witness ntp-lab-ntp os-hostname-witness
+# removal
+block os-install-rhel-01
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 817ffa22dad959c7
+  retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
+block os-time-witness
+  Machine/witness os-provided-time-v1 stage machines request 460aca6c298b71dd
+  exclusive provided-os/witness
+  retains the time synchronization of witness
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0701fba561ded0e9
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ae3c705a5df20dee
+  depends os-install-rhel-01
+block machine-rhel-01
+  Machine/rhel-01 machine-libvirt-v1 stage machines request 92bcaee5518c90fc
+  consumes data-loss
+  depends os-install-rhel-01
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ca7fa00733c892f9
+  depends os-install-rhel-01 os-time-witness
+block os-hostname-witness
+  Machine/witness os-provided-hostname-v1 stage machines request 35f3d293d9f7bf0f
+  exclusive provided-os/witness
+  depends os-time-witness
+  retains the hostname of witness
+block os-package-tree-rhel-9-8
+  MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 5696a00f4b8db1ac
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-provided-time/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends os-install-rhel-01
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 238ff71246762c70
+  depends os-install-rhel-01 os-package-tree-rhel-9-8
+block machine-hardware-witness
+  Machine/witness machine-hardware-v1 stage infrastructure-services request 9311d1c8d0463ee7
+  depends os-hostname-witness os-time-witness
+  retains the server behind witness, left as it is
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 1004c71895c587e4
+  depends machine-rhel-01
+block controller-prerequisites
+  Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
+  depends artifact-server-lab-artifacts dns-lab-dns machine-hardware-witness machine-rhel-01 ntp-lab-ntp os-hostname-witness os-install-rhel-01 os-package-tree-rhel-9-8 os-time-witness proxy-lab-proxy substrate-host-lab-libvirt
+  retains the shared clients of lab-rhel on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 1 rhel-01
+survivor-refusal none

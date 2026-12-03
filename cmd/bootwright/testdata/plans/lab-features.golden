@@ -1,0 +1,94 @@
+# content digests
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
+content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-features controller-prerequisites stage controller request 540d778979b37663
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 9d6e913b6d482980
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 9ef508b86d0c58fc
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 4c80a2c012fce372
+  depends controller-prerequisites
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 260362c247215e88
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 5512ebc4667ef9cf
+  depends controller-prerequisites
+block cluster-media-features
+  cluster-media OpenShiftCluster/features cluster-media-agent-v1 stage clusters request 6408ce2daaf058ff
+  depends artifact-server-lab-artifacts controller-prerequisites proxy-lab-proxy
+block machine-features-01
+  substrate-machine Machine/features-01 machine-libvirt-v1 stage machines request ff819c33a2084e0f
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner features
+block machine-features-02
+  substrate-machine Machine/features-02 machine-libvirt-v1 stage machines request 36319d67b705d089
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner features
+block machine-features-03
+  substrate-machine Machine/features-03 machine-libvirt-v1 stage machines request 6e929b49a9802ffd
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner features
+block cluster-install-features
+  cluster-install OpenShiftCluster/features cluster-install-agent-v1 stage clusters request 4f22aa1b73a45558
+  exclusive container-cluster-install
+  depends cluster-media-features controller-prerequisites dns-lab-dns machine-features-01 machine-features-02 machine-features-03 ntp-lab-ntp proxy-lab-proxy
+# removal
+block cluster-install-features
+  OpenShiftCluster/features cluster-install-agent-v1 stage clusters request 4f22aa1b73a45558
+  exclusive container-cluster-install
+  retains the installed cluster features on its nodes' disks, which leaves with node Machines this removal deletes
+block cluster-media-features
+  OpenShiftCluster/features cluster-media-agent-v1 stage clusters request 6408ce2daaf058ff
+  depends cluster-install-features
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 9ef508b86d0c58fc
+  depends cluster-install-features
+block machine-features-01
+  Machine/features-01 machine-libvirt-v1 stage machines request ff819c33a2084e0f
+  consumes data-loss
+  depends cluster-install-features
+block machine-features-02
+  Machine/features-02 machine-libvirt-v1 stage machines request 36319d67b705d089
+  consumes data-loss
+  depends cluster-install-features
+block machine-features-03
+  Machine/features-03 machine-libvirt-v1 stage machines request 6e929b49a9802ffd
+  consumes data-loss
+  depends cluster-install-features
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 4c80a2c012fce372
+  depends cluster-install-features
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 9d6e913b6d482980
+  depends cluster-media-features
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 260362c247215e88
+  depends cluster-install-features cluster-media-features
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 5512ebc4667ef9cf
+  depends machine-features-01 machine-features-02 machine-features-03
+block controller-prerequisites
+  Environment/lab-features controller-prerequisites stage controller request 540d778979b37663
+  depends artifact-server-lab-artifacts cluster-install-features cluster-media-features dns-lab-dns machine-features-01 machine-features-02 machine-features-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
+  retains the shared clients of lab-features on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 3 features-01 features-02 features-03
+survivor-refusal none

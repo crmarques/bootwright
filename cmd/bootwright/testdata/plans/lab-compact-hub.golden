@@ -1,0 +1,110 @@
+# content digests
+content addon-instance-v1 993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
+content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-compact-hub controller-prerequisites stage controller request 0d3dedeb9f36bf64
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 70b0afb0c20c54c4
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 54c68ecd3ec54156
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 90d069f37cdfd1a8
+  depends controller-prerequisites
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 6f2ee780bf470dc8
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4e66b740e3c47dd0
+  depends controller-prerequisites
+block cluster-media-compact
+  cluster-media OpenShiftCluster/compact cluster-media-agent-v1 stage clusters request 0f9d67bbdf0c3e92
+  depends artifact-server-lab-artifacts controller-prerequisites
+block machine-compact-01
+  substrate-machine Machine/compact-01 machine-libvirt-v1 stage machines request acedaf31c2c5bdbc
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner compact
+block machine-compact-02
+  substrate-machine Machine/compact-02 machine-libvirt-v1 stage machines request 2da413a75cefa0d4
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner compact
+block machine-compact-03
+  substrate-machine Machine/compact-03 machine-libvirt-v1 stage machines request 56f3f9ea4af65504
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner compact
+block cluster-install-compact
+  cluster-install OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 205c44980874045d
+  exclusive container-cluster-install
+  depends cluster-media-compact controller-prerequisites dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp
+block addon-acm-compact
+  addon-instance ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request 946002ff0f3c2294
+  depends cluster-install-compact cluster-media-compact controller-prerequisites
+  cluster-owner compact
+block addon-gitops-compact
+  addon-instance ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 140fd262bb2b8ae7
+  depends addon-acm-compact cluster-install-compact cluster-media-compact controller-prerequisites
+  cluster-owner compact
+# removal
+block addon-gitops-compact
+  ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 140fd262bb2b8ae7
+  retains the objects of add-on gitops on compact, which leave with the cluster disks or stay on a cluster that keeps running
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 6f2ee780bf470dc8
+block addon-acm-compact
+  ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request 946002ff0f3c2294
+  depends addon-gitops-compact
+  retains the objects of add-on acm on compact, which leave with the cluster disks or stay on a cluster that keeps running
+block cluster-install-compact
+  OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 205c44980874045d
+  exclusive container-cluster-install
+  depends addon-acm-compact addon-gitops-compact
+  retains the installed cluster compact on its nodes' disks, which leaves with node Machines this removal deletes
+block cluster-media-compact
+  OpenShiftCluster/compact cluster-media-agent-v1 stage clusters request 0f9d67bbdf0c3e92
+  depends addon-acm-compact addon-gitops-compact cluster-install-compact
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 54c68ecd3ec54156
+  depends cluster-install-compact
+block machine-compact-01
+  Machine/compact-01 machine-libvirt-v1 stage machines request acedaf31c2c5bdbc
+  consumes data-loss
+  depends cluster-install-compact
+block machine-compact-02
+  Machine/compact-02 machine-libvirt-v1 stage machines request 2da413a75cefa0d4
+  consumes data-loss
+  depends cluster-install-compact
+block machine-compact-03
+  Machine/compact-03 machine-libvirt-v1 stage machines request 56f3f9ea4af65504
+  consumes data-loss
+  depends cluster-install-compact
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 90d069f37cdfd1a8
+  depends cluster-install-compact
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 70b0afb0c20c54c4
+  depends cluster-media-compact
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4e66b740e3c47dd0
+  depends machine-compact-01 machine-compact-02 machine-compact-03
+block controller-prerequisites
+  Environment/lab-compact-hub controller-prerequisites stage controller request 0d3dedeb9f36bf64
+  depends addon-acm-compact addon-gitops-compact artifact-server-lab-artifacts cluster-install-compact cluster-media-compact dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
+  retains the shared clients of lab-compact-hub on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 3 compact-01 compact-02 compact-03
+survivor-refusal none

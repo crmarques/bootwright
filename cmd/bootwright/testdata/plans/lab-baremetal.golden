@@ -1,0 +1,66 @@
+# content digests
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-baremetal-v1 6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
+content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-baremetal controller-prerequisites stage controller request a7df891856e60f12
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 08191bd3faf83bb8
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 37bcd47361580257
+  depends controller-prerequisites
+block machine-metal-01
+  substrate-machine Machine/metal-01 machine-baremetal-v1 stage machines request 177d02a556b6e1e3
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request bb934c0141de90f0
+  depends controller-prerequisites
+block os-package-tree-rhel-9-8
+  os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request a8c85d95fb1001f0
+  exclusive path:/var/lib/bootwright-hosted/lab-baremetal/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends artifact-server-lab-artifacts controller-prerequisites
+block os-install-metal-01
+  os-install Machine/metal-01 os-install-anaconda-v1 stage machines request b92127e6b9723004
+  exclusive bmc-media:bmc-01.metal.example.test:443
+  consumes data-loss
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-01 ntp-lab-ntp os-package-tree-rhel-9-8
+# removal
+block os-install-metal-01
+  Machine/metal-01 os-install-anaconda-v1 stage machines request b92127e6b9723004
+  exclusive bmc-media:bmc-01.metal.example.test:443
+  retains the installed operating system of metal-01, which leaves only with its Machine's own removal or erase
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 37bcd47361580257
+  depends os-install-metal-01
+block machine-metal-01
+  Machine/metal-01 machine-baremetal-v1 stage machines request 177d02a556b6e1e3
+  depends os-install-metal-01
+  retains the physical machine metal-01, left as it is
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request bb934c0141de90f0
+  depends os-install-metal-01
+block os-package-tree-rhel-9-8
+  MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request a8c85d95fb1001f0
+  exclusive path:/var/lib/bootwright-hosted/lab-baremetal/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends os-install-metal-01
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 08191bd3faf83bb8
+  depends os-install-metal-01 os-package-tree-rhel-9-8
+block controller-prerequisites
+  Environment/lab-baremetal controller-prerequisites stage controller request a7df891856e60f12
+  depends artifact-server-lab-artifacts dns-lab-dns machine-metal-01 ntp-lab-ntp os-install-metal-01 os-package-tree-rhel-9-8
+  retains the shared clients of lab-baremetal on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 0
+survivor-refusal none

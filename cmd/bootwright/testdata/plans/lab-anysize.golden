@@ -1,0 +1,149 @@
+# content digests
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
+content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-anysize controller-prerequisites stage controller request ed54feda70ad8c0f
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 0f9624dfa3c2c077
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a4c8fa34fafee4c8
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request f7c9820d8f0a2609
+  depends controller-prerequisites
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9e09fae9e47e2bdb
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4f20a9db13e4e90b
+  depends controller-prerequisites
+block cluster-media-anysize
+  cluster-media OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request d20834c694cd0031
+  depends artifact-server-lab-artifacts controller-prerequisites
+block machine-anysize-01
+  substrate-machine Machine/anysize-01 machine-libvirt-v1 stage machines request 444b0950388b8712
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block machine-anysize-02
+  substrate-machine Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block machine-anysize-03
+  substrate-machine Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block machine-anysize-04
+  substrate-machine Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block machine-anysize-05
+  substrate-machine Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block machine-anysize-06
+  substrate-machine Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block machine-anysize-07
+  substrate-machine Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block machine-anysize-08
+  substrate-machine Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block machine-anysize-09
+  substrate-machine Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block machine-anysize-10
+  substrate-machine Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
+  depends controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner anysize
+block cluster-install-anysize
+  cluster-install OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request 433075ca78a56d59
+  exclusive container-cluster-install
+  depends cluster-media-anysize controller-prerequisites dns-lab-dns machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10 ntp-lab-ntp
+# removal
+block cluster-install-anysize
+  OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request 433075ca78a56d59
+  exclusive container-cluster-install
+  retains the installed cluster anysize on its nodes' disks, which leaves with node Machines this removal deletes
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9e09fae9e47e2bdb
+block cluster-media-anysize
+  OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request d20834c694cd0031
+  depends cluster-install-anysize
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a4c8fa34fafee4c8
+  depends cluster-install-anysize
+block machine-anysize-01
+  Machine/anysize-01 machine-libvirt-v1 stage machines request 444b0950388b8712
+  consumes data-loss
+  depends cluster-install-anysize
+block machine-anysize-02
+  Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
+  consumes data-loss
+  depends cluster-install-anysize
+block machine-anysize-03
+  Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
+  consumes data-loss
+  depends cluster-install-anysize
+block machine-anysize-04
+  Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
+  consumes data-loss
+  depends cluster-install-anysize
+block machine-anysize-05
+  Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
+  consumes data-loss
+  depends cluster-install-anysize
+block machine-anysize-06
+  Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
+  consumes data-loss
+  depends cluster-install-anysize
+block machine-anysize-07
+  Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
+  consumes data-loss
+  depends cluster-install-anysize
+block machine-anysize-08
+  Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
+  consumes data-loss
+  depends cluster-install-anysize
+block machine-anysize-09
+  Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
+  consumes data-loss
+  depends cluster-install-anysize
+block machine-anysize-10
+  Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
+  consumes data-loss
+  depends cluster-install-anysize
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request f7c9820d8f0a2609
+  depends cluster-install-anysize
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 0f9624dfa3c2c077
+  depends cluster-media-anysize
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4f20a9db13e4e90b
+  depends machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
+block controller-prerequisites
+  Environment/lab-anysize controller-prerequisites stage controller request ed54feda70ad8c0f
+  depends artifact-server-lab-artifacts cluster-install-anysize cluster-media-anysize dns-lab-dns machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
+  retains the shared clients of lab-anysize on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 10 anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+survivor-refusal none

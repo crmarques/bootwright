@@ -1,0 +1,97 @@
+# content digests
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
+content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 4f179ea9d4b1e9ac
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 7da3755919b83a1b
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request cd6f46c92d7b5a1c
+  depends controller-prerequisites
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fd463ae9f8a4ec01
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6567185837416eac
+  depends controller-prerequisites
+block machine-rhel-01
+  substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request 0b0523a5b3d7237d
+  depends controller-prerequisites substrate-host-lab-libvirt
+block machine-rhel-fw
+  substrate-machine Machine/rhel-fw machine-libvirt-v1 stage machines request e232562d0746afc4
+  depends controller-prerequisites substrate-host-lab-libvirt
+block os-package-tree-rhel-9-8
+  os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 84ddc8abe8d9b233
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends artifact-server-lab-artifacts controller-prerequisites
+block os-package-tree-rhel-9-8-firewall
+  os-package-tree MachineInstallProfile/rhel-9-8-firewall os-package-tree-v1 stage machines request da21e9bec9b7634a
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
+  depends artifact-server-lab-artifacts controller-prerequisites
+block os-install-rhel-01
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 4967e5621fff02af
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
+block os-install-rhel-fw
+  os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request 115e56c2b01b39f9
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-fw ntp-lab-ntp os-package-tree-rhel-9-8-firewall
+# removal
+block os-install-rhel-01
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 4967e5621fff02af
+  retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
+block os-install-rhel-fw
+  Machine/rhel-fw os-install-anaconda-v1 stage machines request 115e56c2b01b39f9
+  retains the installed operating system of rhel-fw, which leaves only with its Machine's own removal or erase
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fd463ae9f8a4ec01
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 7da3755919b83a1b
+  depends os-install-rhel-01 os-install-rhel-fw
+block machine-rhel-01
+  Machine/rhel-01 machine-libvirt-v1 stage machines request 0b0523a5b3d7237d
+  consumes data-loss
+  depends os-install-rhel-01
+block machine-rhel-fw
+  Machine/rhel-fw machine-libvirt-v1 stage machines request e232562d0746afc4
+  consumes data-loss
+  depends os-install-rhel-fw
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request cd6f46c92d7b5a1c
+  depends os-install-rhel-01 os-install-rhel-fw
+block os-package-tree-rhel-9-8
+  MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 84ddc8abe8d9b233
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends os-install-rhel-01
+block os-package-tree-rhel-9-8-firewall
+  MachineInstallProfile/rhel-9-8-firewall os-package-tree-v1 stage machines request da21e9bec9b7634a
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
+  depends os-install-rhel-fw
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 4f179ea9d4b1e9ac
+  depends os-install-rhel-01 os-install-rhel-fw os-package-tree-rhel-9-8 os-package-tree-rhel-9-8-firewall
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6567185837416eac
+  depends machine-rhel-01 machine-rhel-fw
+block controller-prerequisites
+  Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
+  depends artifact-server-lab-artifacts dns-lab-dns machine-rhel-01 machine-rhel-fw ntp-lab-ntp os-install-rhel-01 os-install-rhel-fw os-package-tree-rhel-9-8 os-package-tree-rhel-9-8-firewall proxy-lab-proxy substrate-host-lab-libvirt
+  retains the shared clients of lab-rhel on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 2 rhel-01 rhel-fw
+survivor-refusal none

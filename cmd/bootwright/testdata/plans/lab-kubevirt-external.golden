@@ -1,0 +1,81 @@
+# content digests
+content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
+content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-kubevirt-v1 3c67617052aa9ff2c5562085975074197e9c4681288ef7a7127321618375ff65
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content substrate-host-kubevirt-v1 955661297223c45dd890e46953f5bc4cf4a872150e2f65e839b0cdfc4f5c4ee9
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-kubevirt-external controller-prerequisites stage controller request 588dbd5d05b88a10
+block cluster-media-kubevirt
+  cluster-media OpenShiftCluster/kubevirt cluster-media-agent-v1 stage clusters request 5a4fc7dbfa1b771d
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 27aa68f0525bfa3d
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 92b9404c612edfd1
+  depends controller-prerequisites
+block substrate-host-lab-kubevirt
+  substrate-host InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 401a73fdfd9a5351
+  depends controller-prerequisites
+block machine-kubevirt-01
+  substrate-machine Machine/kubevirt-01 machine-kubevirt-v1 stage machines request def59a475c6fde49
+  depends controller-prerequisites substrate-host-lab-kubevirt
+  cluster-owner kubevirt
+block machine-kubevirt-02
+  substrate-machine Machine/kubevirt-02 machine-kubevirt-v1 stage machines request dd744310de6f7933
+  depends controller-prerequisites substrate-host-lab-kubevirt
+  cluster-owner kubevirt
+block machine-kubevirt-03
+  substrate-machine Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 322b4aa4a58122e2
+  depends controller-prerequisites substrate-host-lab-kubevirt
+  cluster-owner kubevirt
+block cluster-install-kubevirt
+  cluster-install OpenShiftCluster/kubevirt cluster-install-agent-v1 stage clusters request b37076e7ce636a37
+  exclusive container-cluster-install
+  depends cluster-media-kubevirt controller-prerequisites dns-lab-dns machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 ntp-lab-ntp
+# removal
+block cluster-install-kubevirt
+  OpenShiftCluster/kubevirt cluster-install-agent-v1 stage clusters request b37076e7ce636a37
+  exclusive container-cluster-install
+  retains the installed cluster kubevirt on its nodes' disks, which leaves with node Machines this removal deletes
+block cluster-media-kubevirt
+  OpenShiftCluster/kubevirt cluster-media-agent-v1 stage clusters request 5a4fc7dbfa1b771d
+  depends cluster-install-kubevirt
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 27aa68f0525bfa3d
+  depends cluster-install-kubevirt
+block machine-kubevirt-01
+  Machine/kubevirt-01 machine-kubevirt-v1 stage machines request def59a475c6fde49
+  consumes data-loss
+  depends cluster-install-kubevirt
+block machine-kubevirt-02
+  Machine/kubevirt-02 machine-kubevirt-v1 stage machines request dd744310de6f7933
+  consumes data-loss
+  depends cluster-install-kubevirt
+block machine-kubevirt-03
+  Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 322b4aa4a58122e2
+  consumes data-loss
+  depends cluster-install-kubevirt
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 92b9404c612edfd1
+  depends cluster-install-kubevirt
+block substrate-host-lab-kubevirt
+  InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 401a73fdfd9a5351
+  depends machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03
+  nothing its apply only proved the host cluster of lab-kubevirt and changed nothing there
+block controller-prerequisites
+  Environment/lab-kubevirt-external controller-prerequisites stage controller request 588dbd5d05b88a10
+  depends cluster-install-kubevirt cluster-media-kubevirt dns-lab-dns machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 ntp-lab-ntp substrate-host-lab-kubevirt
+  retains the shared clients of lab-kubevirt-external on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 3 kubevirt-01 kubevirt-02 kubevirt-03
+survivor-refusal none

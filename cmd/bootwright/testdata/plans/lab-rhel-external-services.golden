@@ -1,0 +1,56 @@
+# content digests
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
+content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-rhel-external-services controller-prerequisites stage controller request a9dd11ea1155ad28
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request dad73fadb344787b
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 82237c70ed874882
+  depends controller-prerequisites
+block machine-rhel-01
+  substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request 4f64d8db4fb15696
+  depends controller-prerequisites substrate-host-lab-libvirt
+block os-package-tree-rhel-9-8
+  os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 2308a36474052cd3
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends artifact-server-lab-artifacts controller-prerequisites
+block os-install-rhel-01
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request c6bd929dc8138f19
+  depends artifact-server-lab-artifacts controller-prerequisites machine-rhel-01 os-package-tree-rhel-9-8
+# removal
+block os-install-rhel-01
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request c6bd929dc8138f19
+  retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
+block machine-rhel-01
+  Machine/rhel-01 machine-libvirt-v1 stage machines request 4f64d8db4fb15696
+  consumes data-loss
+  depends os-install-rhel-01
+block os-package-tree-rhel-9-8
+  MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 2308a36474052cd3
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  depends os-install-rhel-01
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request dad73fadb344787b
+  depends os-install-rhel-01 os-package-tree-rhel-9-8
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 82237c70ed874882
+  depends machine-rhel-01
+block controller-prerequisites
+  Environment/lab-rhel-external-services controller-prerequisites stage controller request a9dd11ea1155ad28
+  depends artifact-server-lab-artifacts machine-rhel-01 os-install-rhel-01 os-package-tree-rhel-9-8 substrate-host-lab-libvirt
+  retains the shared clients of lab-rhel-external-services on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 1 rhel-01
+survivor-refusal none

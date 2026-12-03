@@ -1,0 +1,123 @@
+# content digests
+content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
+content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
+content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content machine-libvirt-v1 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content mirror-files-v1 3dac3ac33068752fddf0d022458fa7ec0a0c3eb1e62f5f288985d68d8538efe4
+content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
+content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 5f9f233ef4af0871
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 30b220518a0782cd
+  depends controller-prerequisites
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request eaf2eb7825d2de14
+  depends controller-prerequisites
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ac239cc038f8e94c
+  depends controller-prerequisites
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request eda9877d3f780688
+  depends controller-prerequisites
+block machine-mirror
+  substrate-machine Machine/mirror machine-libvirt-v1 stage machines request 98d342c35216a385
+  depends controller-prerequisites substrate-host-lab-libvirt
+block os-package-tree-rhel-9-8-mirror
+  os-package-tree MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 4aa30c0a47d07a80
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8-mirror/tree
+  depends artifact-server-lab-artifacts controller-prerequisites
+block os-install-mirror
+  os-install Machine/mirror os-install-anaconda-v1 stage machines request 17a88a574915d56f
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-mirror ntp-lab-ntp os-package-tree-rhel-9-8-mirror
+block artifact-server-mirror-artifacts
+  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 92ed460584270b5e
+  depends controller-prerequisites os-install-mirror
+block mirror-files-lab-sno-installed-mirror-host
+  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request da1e878de9626100
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host
+  depends artifact-server-mirror-artifacts controller-prerequisites os-install-mirror
+block controller-mirrored-clients
+  controller-prerequisites Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 6baba043885906f5
+  depends artifact-server-mirror-artifacts controller-prerequisites mirror-files-lab-sno-installed-mirror-host
+block cluster-media-sno
+  cluster-media OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request bb585c32e9d9b3fc
+  depends artifact-server-lab-artifacts controller-mirrored-clients controller-prerequisites
+block machine-sno-01
+  substrate-machine Machine/sno-01 machine-libvirt-v1 stage machines request 83fb7214caced734
+  depends controller-mirrored-clients controller-prerequisites substrate-host-lab-libvirt
+  cluster-owner sno
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 20d6f026555d90e0
+  depends controller-mirrored-clients controller-prerequisites
+block cluster-install-sno
+  cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 891f7b3f97242963
+  exclusive container-cluster-install
+  depends cluster-media-sno controller-mirrored-clients controller-prerequisites dns-lab-dns machine-sno-01 ntp-lab-ntp
+# removal
+block cluster-install-sno
+  OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 891f7b3f97242963
+  exclusive container-cluster-install
+  retains the installed cluster sno on its nodes' disks, which leaves with node Machines this removal deletes
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 20d6f026555d90e0
+block cluster-media-sno
+  OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request bb585c32e9d9b3fc
+  depends cluster-install-sno
+block machine-sno-01
+  Machine/sno-01 machine-libvirt-v1 stage machines request 83fb7214caced734
+  consumes data-loss
+  depends cluster-install-sno
+block controller-mirrored-clients
+  Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 6baba043885906f5
+  depends cluster-install-sno cluster-media-sno machine-sno-01 proxy-lab-proxy
+  retains the shared clients of lab-sno-installed-mirror-host on controller, which outlive the context that selected them
+block mirror-files-lab-sno-installed-mirror-host
+  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request da1e878de9626100
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host
+  depends controller-mirrored-clients
+block artifact-server-mirror-artifacts
+  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 92ed460584270b5e
+  depends controller-mirrored-clients mirror-files-lab-sno-installed-mirror-host
+block os-install-mirror
+  Machine/mirror os-install-anaconda-v1 stage machines request 17a88a574915d56f
+  depends artifact-server-mirror-artifacts mirror-files-lab-sno-installed-mirror-host
+  retains the installed operating system of mirror, which leaves only with its Machine's own removal or erase
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request eaf2eb7825d2de14
+  depends cluster-install-sno os-install-mirror
+block machine-mirror
+  Machine/mirror machine-libvirt-v1 stage machines request 98d342c35216a385
+  consumes data-loss
+  depends os-install-mirror
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ac239cc038f8e94c
+  depends cluster-install-sno os-install-mirror
+block os-package-tree-rhel-9-8-mirror
+  MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 4aa30c0a47d07a80
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8-mirror/tree
+  depends os-install-mirror
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 30b220518a0782cd
+  depends cluster-media-sno os-install-mirror os-package-tree-rhel-9-8-mirror
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request eda9877d3f780688
+  depends machine-mirror machine-sno-01
+block controller-prerequisites
+  Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 5f9f233ef4af0871
+  depends artifact-server-lab-artifacts artifact-server-mirror-artifacts cluster-install-sno cluster-media-sno controller-mirrored-clients dns-lab-dns machine-mirror machine-sno-01 mirror-files-lab-sno-installed-mirror-host ntp-lab-ntp os-install-mirror os-package-tree-rhel-9-8-mirror proxy-lab-proxy substrate-host-lab-libvirt
+  retains the shared clients of lab-sno-installed-mirror-host on controller, which outlive the context that selected them
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 2 sno-01 mirror
+survivor-refusal none

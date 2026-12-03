@@ -1669,6 +1669,9 @@ It fails on a requirement no row names, when a capability omits one a row's
 field path names on its object while a block realizes the target, and on a row
 no corpus input plans. A focused input witnesses a row no example needs, so a
 row states every class the code emits.
+`TestEveryCorpusPlanMatchesItsGolden` pins the frozen apply plan and plain
+removal preview of every corpus input that plans, so a change to either is a
+reviewed golden difference.
 
 ### Machine and service edges
 
