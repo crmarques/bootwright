@@ -17,6 +17,8 @@ Alias cell.
 
 | ID | Alias | Kind | Owner | Outcome | Why parked |
 | --- | --- | --- | --- | --- | --- |
+| [B2221](#b2221) | new, 2026-12-03 (D300) | product | Reconciliation | One deliberately paused partial apply: one declared rule for a never-attempted block beyond an intentional pause (audit 006 follow-up 001 step 5) | The [scenarios page](../deferred/reconciliation-scenarios.md) says a successor over a paused apply needs its own admission decision and exit evidence |
+| [B2220](#b2220) | new, 2026-12-03 (D300) | product | Reconciliation | One native replacement after success: one explicitly set scalar replaced in place on one proved owner (audit 006 follow-up 001 step 4) | The [scenarios page](../deferred/reconciliation-scenarios.md) says an update of a native field in place needs its own admission decision and exit evidence |
 | [B2051](#b2051) | new, 2026-12-03 (X904) | defect | Managed OS | The host firewall capability names its own reason for a block its observation proved neither present nor absent | Found by the contract suite of X904; the engine's general reason applies meanwhile |
 | [B2050](#b2050) | new, 2026-12-03 (X904) | defect | Managed OS | The disk discovery capability names its own reason for a block its observation proved neither present nor absent | Found by the contract suite of X904; the engine's general reason applies meanwhile |
 | [B2049](#b2049) | new, 2026-12-03 (X904) | defect | Managed OS | The disk discovery capability reports an unknown or failed outcome when its runner fails | Found by the contract suite of X904; its apply and destroy return an empty result with the runner's error |
@@ -144,7 +146,7 @@ Alias cell.
 | [B561](#b561) | new, 2026-10-14 (D152) | product | Controller setup | A standalone CPython for a host whose repositories offer no locked Python ABI | D152's clause 3: every supported host offers a locked ABI |
 | [B562](#b562) | new, 2026-10-14 (D152) | enabling | Controller setup | CI proposes a lock refresh when a newer ansible-core 2.21 patch or dependency appears | D152's clause 4: `outdated` is advisory and the owner regenerates the lock |
 | [B563](#b563) | new, 2026-10-14 (D152) | product | Controller setup, with State reconciliation | apply rebuilds the runtime for another Python ABI after an OS upgrade without setup | D152's clause 8: a new ABI may need dnf, which only setup and the controller stage run |
-| [B568](#b568) | new, 2026-10-14 (X91 audit) | safety | Workspace, Reconciliation, Substrate, Infrastructure services and Managed OS | A context incarnation identity enters every ownership marker, so a same-name context never adopts an abandoned object | X806 proposes the [ownership and cutover definition](../deferred/context-ownership.md) for Q130. The native ownership implementation remains pending. |
+| [B568](#b568) | new, 2026-10-14 (X91 audit) | safety | Workspace, Reconciliation, Substrate, Infrastructure services and Managed OS | A random ownership id enters every ownership proof, so a same-name context never adopts an abandoned object | X806 proposes the [ownership definition](../deferred/context-ownership.md) for Q130, which [D298](#d298) (9) answers: old stores and marks are refused with a named way out, with no migration. The native ownership implementation remains pending. |
 | [B569](#b569) | new, 2026-10-14 (X91 audit) | safety | State reconciliation | The operation store refuses a transition the block table does not admit | Found by the X91 audit; no path reaches it today: the scheduler is the only caller |
 | [B570](#b570) | new, 2026-10-14 (X91 audit) | defect | State reconciliation | A fresh destroy records a host-free removal answer on the apply's block only after quiescence is proved | Found by the X91 audit; no milestone depends on it: it changes the D119 table and rides with the check-naming item B460 |
 | [B571](#b571) | new, 2026-10-14 (X91 audit) | safety | Infrastructure services and Substrate | A retained, running physical system blocks the removal of the services it uses | Found by the X91 audit; no milestone depends on it: the operator's destroy is explicit and the contract states the quiescence rule (B70) |
@@ -330,6 +332,43 @@ Alias cell.
 | [B1839](#b1839) | new, 2026-11-25 (X739) | product | Storage | A completed object gateway rotates its LDAP bind password, its directory's CA bundle or its STS key in place | The leaves are effect material the gateway block placed; revive when an owner asks for in-place rotation |
 | [B1869](#b1869) | new, 2026-11-25 (X759 review) | product | Reconciliation | A trimmed context whose input drops what its staged destroy took back settles on the new input | It is the first reconciliation of changed desired state, which the owner asked to prepare for but not build now; the restore refuses `apply.restore-empty` and names the whole destroy |
 | [B1927](#b1927) | X797 fix-pack audit | enabling | Release engineering and Reconciliation | Establish the first production state baseline and qualify forward patch continuation | Requires the owner's production-readiness decision |
+
+### B2221
+
+**Owner:** Reconciliation. **Kind:** product. **Requires:** owner decision: admit a paused partial apply.
+**Definition:** Needs definition. Step 5 of
+[audit 006 follow-up 001](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md): at an
+intentional pause of a consistent ordinary apply, one declared rule changes a block that was never
+attempted and whose whole transitive impact stays on the unstarted side, published as one
+immutable candidate and successor with one commit point under the established lock order; an
+affected started block, a failed or unknown attempt, an ambiguous pending record, a changed binding
+or an active removal refuses. Recorded under [D300](#d300) because audit 009 follow-up 001
+(its section 4.3, package G2.3) asked for one item per remaining step; the audit's own wording
+defers it until exact replay, history and successor publication are qualified. The
+[reconciliation scenarios](../deferred/reconciliation-scenarios.md#direction-for-scenarios-that-change-a-realized-object)
+page owns the direction and says such a change needs a separate admission decision and exit
+evidence. **Exit evidence:** kill on both sides of each publication and dispatch, a race of
+candidate selection with plain continuation and destroy, one runnable head, no replay of a realized
+effect and exactly one inverse per holding. Parked because no decision admits it.
+
+### B2220
+
+**Owner:** Reconciliation. **Kind:** product. **Requires:** owner decision: admit a native update in place.
+**Definition:** Needs definition. Step 4 of
+[audit 006 follow-up 001](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md): one
+explicitly set scalar of an applied object is replaced in place on one proved owner, with no
+recreation, reboot, consumer outage, credential change or data loss, through a field-specific read
+and a conditional write against the expected old value or a proved equivalent fence, and an
+immutable successor that keeps the original creator and one inverse per holding; the audit rejects
+`CephObjectUser.spec.displayName` as the pilot today. Recorded under [D300](#d300) because audit 009
+follow-up 001 (its section 4.3, package G2.3) asked for one item per remaining step; the
+[reconciliation scenarios](../deferred/reconciliation-scenarios.md#direction-for-scenarios-that-change-a-realized-object)
+page owns the direction and says an update of a native field in place needs a separate admission
+decision and exit evidence. [D298](#d298) (19) keeps taking back and applying again as the supported
+way to change an object that exists meanwhile. **Exit evidence:** two competing writers, a
+same-name replacement, a stale preview, a lost reply, a late completion, a denied precondition and
+destroy after each interruption, qualified by independent review and operator acceptance on an
+isolated target. Parked because no decision admits it.
 
 ### B2051
 
@@ -1306,8 +1345,8 @@ which a missing interpreter still refuses with "run bootwright setup".
 ### B568
 
 [D155](#d155) accepts persistent random incarnation identity as the
-design direction. Exact formats and migration belong to its named slice;
-implementation is not authorized by this decision. B567 and the interim orphan
+design direction; [D298](#d298) (9) names it the random ownership id. Exact formats belong to its
+named slice; implementation is not authorized by this decision. B567 and the interim orphan
 warning come first, before further shared-host destroy; full identity precedes
 later delta scenarios. Libvirt object identity is a pure function of the
 context name and the Machine name: `DomainName`, `DiskDirectory`,
@@ -1346,16 +1385,14 @@ controller runs; neither the plan nor the confirmation names any pre-existing
 object. **Smallest fix:** first, a spec-only interim wording at
 `specs/contexts.md:590-596` and in the orphan confirmation text: remove the
 abandoned objects by hand before initializing the name again. Then a random
-context incarnation id minted at `context init` and kept in the registry,
+ownership id minted at `context init` and kept in the registry,
 written into the libvirt ownership metadata, into the derivation inputs of the
 UUID, MAC and serial, into `MarkerFor` and into the ownership markers of service
 and artifact-server units, so a leftover object reads as foreign and the
 existing "remove or rename it" refusals fire. It moves content digests across
-five capabilities; exact formats and migration remain for the named slice.
-Merge it with
-the Ceph lineage id of B79, because both are the identity seam any scenario
-beyond the three needs. **Exit evidence:** exact format and migration
-definition under D155; a test per capability that an object carrying another
+five capabilities; exact formats remain for the named slice, and an older store or mark is
+refused with a named way out, never converted ([D298](#d298) (5) and (9)). B79's Ceph lineage id
+stays apart from the ownership id, which binds only the context's own proofs. **Exit evidence:** the exact format under D155; a test per capability that an object carrying another
 incarnation reads as foreign and its apply and destroy refuse; the contract
 guard goldens and `cmd/bootwright/contract_versions_test.go` classifying every
 new literal; the interim wording in the contexts spec. Its rule is stated in [Permanent deletion](../contexts.md#permanent-deletion).
@@ -4165,6 +4202,7 @@ overturns each line's clauses, and a decision reviewed in full leaves the list.
 - [D241](#d241): Do you accept the removal of backward compatibility and the version reset as clauses (1) to (5) word them (D267 already replaces the increment-on-change rule)?
 - [D276](#d276): Do you accept the lifecycle audit 006 recommendations: stop codes, the adapter channel, `bootwright explain`, the tables that decide and the order of the plan (clauses (1) to (13))?
 - [D297](#d297): Do you accept audit 009 follow-up G1 as built: the replacement exit of a frozen erase over an unbooted install, the unproved root reset kept out of keep-going, the deletion exit on every unanswered removal gate, one waived-erase text and no store-breaking trailer?
+- [D300](#d300): Do you accept audit 009 follow-up G2 as built: the record member tables kept to their Go types, "Suspension.Version" left a string and the link encodings left to window B, one stop `operations.record-unsupported` for a record this build cannot read with its remedy by writer, "implied evidence" for the lifecycle sense of projection, "incarnation" retired on normative pages, and a test-only seam for the lifecycle Service?
 - [D143](#d143): Do you accept Ceph's realization through the ordinary staged apply (clauses (1) to (11); D157 replaces the release admission of (1) and (2))?
 - [D199](#d199): Do you accept that node placement is applied once the installation completes (clauses (1) to (9))?
 
@@ -9915,6 +9953,8 @@ same number above:
 
 Revised by [D298](#d298): (19) makes taking back with `destroy --stage`, editing the input and applying again the supported way to change an object that exists, and the restoring apply refuses an edit no step carries out; (14) lets a staged destroy of one OpenShift cluster release its own bare-metal nodes, where delegated clause (8) refuses physical OpenShift nodes after a boot unless a declared physical erase, the step that blanks their disks, is in the scope.
 
+Superseded in part: session clause (8) of the list above, which left physical OpenShift nodes after a boot open for the owner, by delegated clause (8) and [D298](#d298) (14); recorded by [D300](#d300).
+
 ### D289
 
 **owner** (2026-11-27, VM template provisioning): “proceed with plan
@@ -10202,6 +10242,8 @@ before the fast-forward. No real-host operation, release or push is authorized.
 
 Superseded in part: (3) by [D299](#d299).
 
+Revised by [D300](#d300): slices X800 to X806 are ratified as authorized first steps of the change direction (8), (9) and (19) record.
+
 ### D299
 
 **owner** (2026-12-03): shown that on prd ocp-prd-02's discovery and installation wait for
@@ -10223,3 +10265,72 @@ rule is [installations run side by side](../openshift-clusters.md#installation).
 Rejected: one installation per context (OD65's recommendation); one per site; keeping the managed-mirror
 exception of D298 (3). WP8.39's claim catalog no longer carries an install class. No real-host
 operation, release or push is authorized.
+
+### D300
+
+**owner** (2026-12-03; the clauses marked as the session's are pending the owner's review): shown phase
+G2 of the [audit 009 follow-up](../../audits/009-lifecycle-soundness/follow-up/001/report-opus.md) (its
+sections 4.3 and 4.7) while audit 010's phase 4 was in its final gate checks on branch
+`a010-p4-int-prefilter`, the owner said "phase 4 is in final gate checks on branch a010-p4-int-prefilter.
+start your work over it as it will be merged to main soon. so when it does, you can merge to main too".
+This authorizes, out of sequence, phase G2 (packages G2.1 to G2.5, split by the session into G2.1a to
+G2.1d, G2.2, G2.3a and G2.3b, G2.4a and G2.4b and G2.5a to G2.5c) as slices X957 to X968, one per
+package in that order, landing on main together after one full gate and `make race`: the record and
+spec contracts of audit 009 that audit 010 dropped or carried only in part. The slices carry B2204 to
+B2215 ([X957](delivered.md#x957--the-operation-store-records-have-member-tables-held-by-a-reflection-test),
+[X958](delivered.md#x958--the-context-records-lock-classes-and-deletion-modes-are-tables),
+[X959](delivered.md#x959--the-evidence-roles-and-states-and-the-registration-writes-are-tables),
+[X960](delivered.md#x960--status-history-has-a-closed-results-contract),
+[X961](delivered.md#x961--the-removal-model-and-the-destroy-modifiers-are-tables-and-a-pinned-matrix),
+[X962](delivered.md#x962--incarnation-is-retired-on-the-normative-pages),
+[X963](delivered.md#x963--the-field-update-slices-are-ratified-and-the-remaining-steps-are-recorded),
+[X964](delivered.md#x964--one-stop-for-a-record-this-build-cannot-read-and-no-dead-selector-step),
+[X965](delivered.md#x965--the-lifecycle-sense-of-projection-is-implied-evidence),
+[X966](delivered.md#x966--the-lifecycle-tests-build-a-service-through-one-seam),
+[X967](delivered.md#x967--the-lifecycle-tests-write-no-private-service-field) and
+[X968](delivered.md#x968--the-lifecycle-planner-is-split-by-what-each-part-plans-and-the-compile-key-keeps-its-error)).
+No record format moves in G2: the three additions that do are parked for audit 010's window B in
+[B2219](m1.md#b2219). The follow-up's later phases are not authorized.
+
+Owner answer to question Q-G of the follow-up (its section 4.7), shown the options in plain words:
+"Yes, I wanted them". Slices [X800](delivered.md#x800--read-only-reconciliation-policy-and-history) to
+[X806](delivered.md#x806--define-context-ownership-and-cutover) (the read-only policy inspector and
+history reader, the desired selection and invocation receipts, the Network description source proof and
+the ownership proposal) are ratified as authorized first steps of the change direction
+[D298](#d298) records; nothing in their code changes. Question Q-H needs no answer: D298 already
+answers it, through delegated clause (8) of [D288](#d288) with D298 (14) for the physical OpenShift nodes
+of a staged destroy, and through D298 (9) for Q130, which is answered with a named way out and no
+migration ([B568](#b568) now says so). Steps 4 and 5 of audit 006 follow-up 001, which no item held,
+are parked as [B2220](#b2220) and [B2221](#b2221); each needs its own admission decision.
+
+The session took, pending the owner's review:
+
+1. `operationstore.Suspension.Version` stays the string `sign-on-suspension-v1`: making it an integer
+   changes the JSON type of a stored member, so it is a window B addition ([B2219](m1.md#b2219));
+   every other record version became a named constant of the value it had (X957).
+2. One absence encoding for an operation's links and a required non-pointer `closure` change the
+   stored bytes, so they are window B too, and `plan.json` gets no version member in G2 (X957,
+   [B2219](m1.md#b2219)).
+3. The member tables of the records live in new level-2 sections, "Record schemas" of
+   state-reconciliation.md and contexts.md and "History results" of cli/output.md, because the
+   sections that held the prose were at their byte ceilings (X957, X958, X960).
+4. One stop `operations.record-unsupported` replaces `operations.record-unreadable` and
+   `operations.record-other-build` and takes every version mismatch; `operations.record-invalid` keeps
+   trailing data, an over-bound record and semantic failures, and `operations.plan-other-build` stays its
+   own stop. Its remedy names the writing build, or the record version found when no build is named; for
+   a record refused only for members this build does not know it offers a later build first; and it
+   offers a report and the context's deletion, with `--allow-orphans` only as the fallback, for damage
+   at this build's own version. An attempt of another version is now refused by the preparation and the
+   completion reads too, which accepted it before (X964).
+5. The lifecycle sense of "projection" is "implied evidence"; the diff sense keeps "projection", the
+   word of the `Projector` port (X965).
+6. "Incarnation" is retired on the normative and deferred pages in favour of the recorded directory
+   identity, the creating apply and the ownership id; the JSON members spelled `incarnation` and
+   Ceph's monitor-map incarnation keep their spelling (X962).
+7. The lifecycle test seam is test-only: it lives in a `_test.go` file and adds nothing to the
+   package's API (X966).
+
+Rejected by the session: an integer suspension version, a stored-encoding change or a plan version in a
+phase that moves no format; folding `operations.plan-other-build` into the one stop, which needs a
+remedy decision; a production constructor for tests. Each slice lands on its focused checks, with one full
+gate and `make race` before the fast-forward. No real-host operation, release or push is authorized.

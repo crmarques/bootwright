@@ -19079,7 +19079,7 @@ requires an owner decision.
 
 **Items:** B1932, B1933 (product). **Owners:** Reconciliation, Workspace and CLI.
 **Date:** 2026-11-29. **Authority:** explicit request to proceed with the
-[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md).
+[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md). Ratified by [D300](backlog.md#d300) (2026-12-03).
 
 The [policy inspector](../state-reconciliation.md#inspecting-the-field-update-policy)
 classifies authored and effective changes, identifies the first preview rule,
@@ -19092,7 +19092,7 @@ selection and invocation receipts remain a separate publication slice.
 ## X801 — Cover read-only reconciliation refusals
 
 **Item:** B1934 (defect). **Owners:** Reconciliation, Workspace and CLI.
-**Date:** 2026-11-29. **Authority:** explicit request to repair the push checks.
+**Date:** 2026-11-29. **Authority:** explicit request to repair the push checks. Ratified by [D300](backlog.md#d300) (2026-12-03).
 
 Qualify the [history reader](../state-reconciliation.md#reading-operation-history)
 against missing and corrupt records. Cover incompatible inspection flags,
@@ -19106,7 +19106,7 @@ commit records the coverage gate.
 **Item:** B1935 (safety). **Owners:** Workspace, Reconciliation and CLI.
 **Date:** 2026-11-29. **Authority:** explicit request to implement the
 desired-selection receipt slice of the
-[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md).
+[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md). Ratified by [D300](backlog.md#d300) (2026-12-03).
 
 Workspace publishes [selection receipts](../contexts.md#desired-revision-selection-history)
 at the registry commit point. The [history read](../state-reconciliation.md#reading-operation-history)
@@ -19119,7 +19119,7 @@ the next slice.
 **Item:** B1936 (safety). **Owners:** Reconciliation and CLI.
 **Date:** 2026-11-29. **Authority:** explicit request to implement the
 apply-invocation receipt slice of the
-[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md).
+[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md). Ratified by [D300](backlog.md#d300) (2026-12-03).
 
 [Lifecycle history](../state-reconciliation.md#reading-operation-history)
 shows admitted apply calls, their outcomes and their operation and attempt
@@ -19131,7 +19131,7 @@ older-build boundary.
 **Item:** B1937 (product). **Owners:** Desired State, Reconciliation and CLI.
 **Date:** 2026-11-29. **Authority:** explicit request to implement the
 read-only source proof from the
-[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md).
+[conservative rollout](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md). Ratified by [D300](backlog.md#d300) (2026-12-03).
 
 The [policy inspector](../state-reconciliation.md#inspecting-the-field-update-policy)
 proves a single inline plain description replacement against a completed
@@ -19142,7 +19142,7 @@ apply's frozen YAML. The delivering commit records the verification gates.
 **Item:** B1938 (product). **Owners:** Desired State, Reconciliation and CLI.
 **Date:** 2026-11-29. **Authority:** explicit request to implement the first
 low-risk batch, with interactive acceptance gated by
-[B568](backlog.md#b568).
+[B568](backlog.md#b568). Ratified by [D300](backlog.md#d300) (2026-12-03).
 
 The [policy inspector](../state-reconciliation.md#inspecting-the-field-update-policy)
 identifies which description rule proved the source edit. Interactive
@@ -19153,7 +19153,7 @@ gates.
 
 **Item:** B1939 (enabling). **Owners:** Workspace, Reconciliation, Substrate,
 Infrastructure services and Managed OS. **Date:** 2026-11-29. **Authority:**
-request to proceed with the next low-risk rollout slice.
+request to proceed with the next low-risk rollout slice. Ratified by [D300](backlog.md#d300) (2026-12-03).
 
 The [ownership definition](../deferred/context-ownership.md) records the
 proposed answer to Q130 and the implementation checkpoints for
@@ -21330,3 +21330,255 @@ passed before the fast-forward. **Exit evidence:** `TestInstallationsHoldNoConte
 `TestTwoClusterPlanHoldsNoInstallationKeyGolden`, `TestInstallationsSharingABMCSerializeWhileMediaBuildsOverlap`
 and the corpus plan goldens; contract unchanged. **Open:** the owner's environment-ha apply on real
 bare metal ([B2057](m3.md#b2057)).
+
+## X957 — The operation-store records have member tables held by a reflection test
+
+**Item:** B2204 (enabling). **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.1a (findings P2-06, S1-07 in part and the layout part of P7-03).
+
+The [record schemas](../state-reconciliation.md#record-schemas) hold the operation area's tree, with
+`apply-invocations.json`, and one member table for each record: the index, the operation, the plan, the
+block record, the attempt and resolution, the invocation ledger and the sign-on suspension, each member
+with its presence and meaning. Each leaf names the Go constant of its version; `IndexVersion`,
+`BlockRecordVersion`, `AttemptVersion` and `InvocationLedgerVersion` keep the literal 1 every writer and
+validator compared, and the plan states that it has no version member and is rebuilt and checked by
+digest on read. No record byte, golden or fixture moves. **Commits:** `docs(reconciliation): tabulate each
+operation record's members`; `test(operationstore): reflect record members as encoding/json names them`.
+**Gates:** each commit passed its package tests and `make docs-check`; the focused checks are in the commit
+bodies. **Exit evidence:** `TestEveryRecordMemberHasASchemaRow` fails on a missing and on an extra row (two
+planted cases), and `keyPaths` reads the members as `encoding/json` names them (`TestKeyPathsNamesAnUntaggedFieldByItsGoName`,
+`TestKeyPathsFlattensAnEmbeddedPointer`). **Limitations:** `Suspension.Version` stays a string and the plan
+takes no version, and the links' absence encoding and a non-pointer `closure` stay as they are: each moves a
+stored encoding and waits for window B ([B2219](m1.md#b2219)). **Open:** none.
+
+## X958 — The context records, lock classes and deletion modes are tables
+
+**Item:** B2205 (enabling). **Owner:** Workspace and State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.1b (findings P7-03 and P7-09).
+
+The contexts page has a [Record schemas](../contexts.md#record-schemas) section with a member table for the
+registry, the context record with its selection pointer, the reservation, the input manifest and its files, the
+user selection, the selection receipt and the media record, each naming its version constant;
+`contextfs.SelectionReceiptVersion` is the exported name of the receipt's version, value 1. The store layout
+gains the selection receipts and the apply-invocation ledger, the receipt bounds join the one bounds table, and
+the input-update commit order is stated once. The lock rules are a class table and a membership table that
+keeps every command: a lease, a bundle lease and a media stage's lock are acquired only under the root lock and
+never wait, a lease holder waits for the root lock in short transactions, and `uninstall` alone takes the setup
+lock under it. One table lists each deletion mode with its precondition, effect, refusal code and exit. No
+record byte moves. **Commits:** `docs(contexts): table the context records, lock classes and deletion
+modes`; `docs(contexts): state the lock holds true to the code and check each record row's presence`.
+**Gates:** each commit passed `make docs-check` and `make focus`. **Exit evidence:**
+`TestEveryContextRecordMemberHasASchemaRow` reads each table, its Presence cells included, against the Go types
+both ways and fails when a table has no Go type in its list; planted rows were watched failing.
+**Limitations:** the lock membership table has no `uninstall` row and `--allow-orphans` over a deleting or
+initializing context is accepted and ignored ([B2222](m1.md#b2222)); the Storage, locking and publication
+section is 17 bytes under its budget. **Open:** none.
+
+## X959 — The evidence roles and states and the registration writes are tables
+
+**Item:** B2206 (enabling). **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.1c (findings S6-03 and E2-04).
+
+[Context mutation evidence](../state-reconciliation.md#evidence-states) names the record's three roles: the guard's
+disposition input, the mark of a finalization the next verb owes, and a fresh apply's protection before it
+registers; the new Evidence states table has the ten operation and ownership pairs, who writes each, the guard's
+verdicts for an update and a disposal and what the next verb does. The new
+[Registration writes](../state-reconciliation.md#registration-writes) section names the commit point (the index
+write), the ordering invariants and one table for each transition (fresh apply, additive and restoring apply,
+fresh removal, continuation) with each write, its store, what a crash after it leaves, what the next verb does and
+the kill point that judges it. The staged destroy done (trimmed) row of the state table now says what the
+guard does there: it grants an update and refuses a disposal. The glossary gains a Mutation evidence entry.
+No record byte moves. **Commits:** `docs(reconciliation): table evidence states and registration writes`;
+`docs(reconciliation): correct the registration write tables`. **Gates:** each commit passed `make docs-check`;
+the focused checks are in the commit bodies. **Exit evidence:** `TestTheEvidenceStatesTableMatchesTheGuard`
+compares each row with `Guard.Check` on the pair's record, and `TestEveryRegistrationWriteRowNamesAKillPoint`
+requires each named kill point to be one its journey reaches and the write before it to be one its row names;
+a planted wrong cell and a planted made-up kill point fail them. **Limitations:** a rebind's Secret binding that
+a removal may issue first has no kill journey; two crash leftovers the tables state, a directory no index names
+and an open receipt no operation names, are defects found by the review ([B2217](m1.md#b2217),
+[B2218](m1.md#b2218)). **Open:** none.
+
+## X960 — Status history has a closed results contract
+
+**Item:** B2207 (enabling). **Owner:** CLI and State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.1d (finding P10-05).
+
+The [History results](../cli/output.md#history-results) section gives a member table for each row of
+`status --history`: the history object, the desired selection page and its rows, the apply invocations and their
+preparation, the linked operations, the blocks and the attempts, each with when the member is present. It lists
+the coverage values, the attempt phases including `start-uncommitted`, the paging of the selection receipts and the
+invocation outcome words with their meaning, and links the paging and order rules that
+[state-reconciliation](../state-reconciliation.md#reading-operation-history) and the command catalog own. No
+result byte moves. **Commits:** `docs(cli): give the status history results a closed contract`; `docs(cli): link
+the history paging rules the results section restated`. **Gates:** each commit passed `make docs-check` and
+`make focus`. **Exit evidence:** `TestTheHistoryResultTablesMatchTheirShapes` reads each table, its Present cells
+included, against the JSON tags of the Go row types and `TestTheInvocationOutcomeWordsAreListed` holds every
+outcome word to a row; each fails with a deleted row, which was watched. **Limitations:** the status result list
+of the same page still lists the history fields flat ([B2222](m1.md#b2222)). **Open:** none.
+
+## X961 — The removal model and the destroy modifiers are tables and a pinned matrix
+
+**Items:** B2208 (enabling), B2216 (defect). **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.2 (findings P4-07, P4-03 and C6-08).
+
+The [Removal model](../state-reconciliation.md#removal-model) states, as tables, what a removal covers, its order,
+the gates it passes in the order the code runs them with each gate's stop linked to its catalog row, the
+kept-host admission of a staged destroy by capability answer and Machine kind, the commands each end of a removal
+admits, and a matrix of the destroy modifiers by entry state, including `--authorize abandon=` beside `--stage`.
+Ceph's Removal and concurrency section opens with a decision table of each step family's removal by how the
+destroy treats its hosts, from the capability code; the two B491 target statements, ordered native settling of
+dependents and the two-phase online removal, move to a [deferred page](../deferred/ceph-online-removal.md)
+a Not yet met line links, and the live constraints stay. **B2216, found by the review of this slice:** the
+command catalog says a `--unregistered` name whose installation the destroy plan does not unregister refuses
+`authorize.unneeded` before confirmation and registration, but a destroy that removes nothing (over no operation,
+a completed destroy, or only releasing what an interrupted registration left) ignored the name while `erase=` and
+`abandon=` refused there; the acknowledgement check now runs for every destroy that removes nothing, through the
+preview alike. **Commits:** `fix(lifecycle): refuse an unregistered name a no-op destroy never frees`;
+`docs(lifecycle): state the removal model and pin the destroy modifiers`. **Gates:** the B2216 test failed before
+the fix (six missing refusals) and passed after it; each commit passed its package tests, `make docs-check` and
+`make focus`. **Exit evidence:** `TestTheDestroyModifiersMatrixMatchesTheCode` sends each modifier through the
+preview and the destroy over every entry state and fails a planted wrong cell,
+`TestAModifierBesideAStageDecidesAsTheStage` holds the combinations the rows leave out, and
+`TestAnUnregisteredNameTheDestroyDoesNotUnregisterRefusesOverNothingToRemove` holds B2216. **Open:** none.
+
+## X962 — Incarnation is retired on the normative pages
+
+**Item:** B2209 (enabling). **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.3a (findings P12-01 and P12-05, their spec parts).
+
+"Incarnation" named a context's recorded directory identity, the creating apply of a fold step and Ceph's
+monitor-map value. The [glossary](../glossary.md) entry "Context incarnation" is now "Recorded directory
+identity", with the entries "Creating apply" and "Monitor-map incarnation (Ceph)", and the contexts,
+infrastructure-services, openshift-clusters, managed-os, ceph, ceph-resources and state-reconciliation pages say
+which each use is; the `incarnation` JSON members of the selection receipt, the disk-selection binding and
+`storage-ceph-core-v1` evidence keep their spelling and none is renamed. The staged-destroy deferred page loses its
+row for physical OpenShift nodes after a boot, which is delivered behaviour
+([D298](backlog.md#d298) (14)) that [staged destroy](../state-reconciliation.md#staged-destroy) states, and the
+context-ownership page drops its task-branch work order and says an older store or mark is refused with a named
+way out and no converter or older reader is written ([D298](backlog.md#d298) (5) and (9)). **Commits:** `docs(glossary):
+retire incarnation on the normative and deferred pages`; `docs(glossary): name every holder of the recorded
+directory identity`. **Gates:** each commit passed `make docs-check` and `make focus`
+(`TestTheStagedDestroyMachineArmsMatchTheirGolden` reads the deferred table). **Limitations:** two knowledge
+pages still use the retired sense ([B2222](m1.md#b2222)). **Open:** none.
+
+## X963 — The field-update slices are ratified and the remaining steps are recorded
+
+**Item:** B2210 (enabling); [B568](backlog.md#b568) is reworded, and [B2217](m1.md#b2217), [B2218](m1.md#b2218),
+[B2219](m1.md#b2219), [B2220](backlog.md#b2220), [B2221](backlog.md#b2221) and [B2222](m1.md#b2222) open.
+**Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.3b (findings P12-02 and P12-09, and the milestone parts of P12-01 and P12-05).
+
+The owner's "Yes, I wanted them" ratifies slices [X800](#x800--read-only-reconciliation-policy-and-history) to
+[X806](#x806--define-context-ownership-and-cutover) as authorized first steps of the change direction
+[D298](backlog.md#d298) records, and each of their records and D298 carry a pointer to [D300](backlog.md#d300).
+D300 lists the session's seven clauses of phase G2 pending the owner's review and joins the open session clauses;
+it records that D298 already answers Q-H. [B568](backlog.md#b568) no longer asks for a migration or a merge with
+the Ceph lineage id of [B79](m2.md#b79): an older store or mark is refused with a named way out and B79's lineage id
+stays apart from the ownership id. [D288](backlog.md#d288)'s session clause (8) carries a pointer to the delegated
+clause and D298 (14) that replace it. The two steps of audit 006 follow-up 001 that no item held are parked as
+B2220 (one native replacement) and B2221 (one paused partial apply), each needing its own admission decision. The
+review of the phase found four open defects and wordings and one window B item: B2217 (an operation directory no
+index names), B2218 (an open invocation receipt), B2219 (the stored-record additions G2 left to window B) and
+B2222 (wording). **Commits:** `docs(milestones): record audit 009 follow-up phase G2`. **Gates:** `make docs-check`
+and `make acceptance-report`; `scripts/check-commits` over the branch. **Limitations:** the batched review of the
+open session clauses is the owner's work and authorizes nothing here. **Open:** none.
+
+## X964 — One stop for a record this build cannot read and no dead selector step
+
+**Item:** B2211 (defect). **Owner:** State reconciliation and CLI.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.4a (findings P2-08 and U1-04).
+
+A record that fails closed decoding, is not canonical or carries another version refuses
+`operations.record-unsupported` whatever its kind, where the same failure reached the operator as
+`operations.record-unreadable`, `operations.record-other-build` or `operations.record-invalid` by accident of kind;
+`operations.record-invalid` keeps trailing data, an over-bound record and semantic validation, and
+`operations.plan-other-build` stays its own stop. The stop names the version found and the build that writes it (an
+operation's executable, an attempt's or resolution's build, or the registering operation's executable for the
+other records); a record refused only for members this build does not know offers the later build first; damage at
+this build's own version offers a report and the context's deletion with `--purge` and `--allow-orphans` only
+unless the evidence is pristine. A sign-on suspension's refusal reaches the operator as
+`engine.sign-on-suspension-damaged`. Precedence step 6 of the CLI, `classifyRules.unavailable` and
+`unavailableSelection`, which no command set, is deleted, and the root and short help say what `apply` and `destroy`
+do. **Accepted input change:** `RecordPreparation` and the attempt completion decode an attempt without validating
+it and accepted one of another version, rewriting it with that version kept; they now refuse it as
+`operations.record-unsupported`. The stop catalog, `stops.go` and two help goldens move; no record byte, stored
+fixture or contract golden does, and the literals `operations.record-other-build` and
+`operations.record-unreadable` moved into `operations.record-unsupported`. **Commits:** `fix(operationstore):
+refuse every unreadable record as unsupported`; `fix(operationstore): name the writing build of a version-moved
+record`; `fix(operationstore): offer a later build for an unknown member`. **Gates:** the new tests failed on the
+base with the old codes or the deletion remedy; each commit passed its package tests, `make docs-check` and
+`make focus`. **Exit evidence:** `TestEveryUnreadableRecordRefusesRecordUnsupported`,
+`TestAVersionMovedRecordNamesTheBuildThatWritesIt`,
+`TestADamagedRecordAtThisVersionOffersDeletionWithOrphansAsTheFallback`,
+`TestAnUnknownMemberAtThisVersionOffersALaterBuildBeforeDeletion`,
+`TestAnAttemptOfAnotherVersionIsNeitherPreparedNorCompleted` and `TestTrailingDataStaysRecordInvalid`.
+**Limitations:** `operations.plan-other-build` stays a fourth stop of this kind, whose remedy (destroy with the
+registering build) folding it would have to decide. **Open:** none.
+
+## X965 — The lifecycle sense of projection is implied evidence
+
+**Item:** B2212 (enabling). **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.4b (finding E5-07).
+
+"Projection" named the mutation evidence an operation's verb and state imply and, separately, a capability's
+typed spec fragment observed through the `Projector` port. The lifecycle sense is now "implied evidence", in the
+state-reconciliation page, the glossary (which gains Implied evidence and Field projection entries) and package
+`lifecycle`: `impliedEvidence` and `impliedEvidenceOf`, `Service.publishImpliedEvidence` and
+`Service.publishRecordedEvidence`, `field_projection.go` and `field_projection_test.go`, and the test comments and
+names that used the lifecycle sense. The diff sense (`Projector`, `projectReadings`, `ProjectedPaths`) is
+unchanged. **Commits:** `refactor(lifecycle): name the evidence a state implies implied evidence`;
+`refactor(lifecycle): drop the last projection wording in production`; `refactor(lifecycle): drop the lifecycle
+sense of projection from the tests`. **Gates:** each commit passed its package tests, `make docs-check` and
+`make focus`. **Exit evidence:** `TestImpliedEvidenceThatAlreadyHoldsIsSkipped`, `TestTransitionTablesMatchSpec`.
+**Open:** none.
+
+## X966 — The lifecycle tests build a Service through one seam
+
+**Item:** B2213 (enabling). **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.5a (finding X6-05, the seam and the rule).
+
+The lifecycle tests wrote private fields of `Service` 418 times in 104 files. `seam_test.go`, a test-only file
+that adds nothing to the package's API (D300 clause 7), holds `TestConfig`, the eight parameters of `New`, with
+`NewForTest` to build a Service from it, a `reconfigured` edit that rebuilds one from its changed config and a
+`reconfigure` method on the harness; `newTestService` is the one builder of a test harness. `reconfigured` panics
+naming any per-invocation field set (`keepGoing`, `floor`, `relaxing`, the preparation fields) instead of
+dropping it. `test/architecture/lifecycle_test_seam_test.go` counts, per file, the statements and composite
+literals that set a private field of `Service` and ratchets each file against `lifecycleSeamExceptions`: a file
+above its entry fails, one more than a tenth below it fails until lowered, a file at zero loses its entry and an
+unlisted file must hold none. **Commits:** `test(lifecycle): build every test Service through one seam`;
+`test(lifecycle): guard the seam against dropped state and missed writes`. **Gates:** each commit passed the
+lifecycle and architecture tests and `make focus`. **Exit evidence:** `TestAPlantedPrivateServiceWriteFails`
+plants one write of each route the rule sees, and `TestReconfiguredRefusesAServiceHoldingPerInvocationState`.
+**Limitations:** the rule does not see a Service reached through a range over a variable; its doc comment says so.
+**Open:** none.
+
+## X967 — The lifecycle tests write no private Service field
+
+**Item:** B2214 (enabling). **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.5b (finding X6-05, the migration).
+
+Every test that wrote a private field of `Service` rebuilds the Service through `reconfigure` or `reconfigured`
+in three batches, by a syntax-tree rewrite that changes only the statement, so each test reads the same ports
+and options as before; the last batch followed the integration of the parallel G2 lanes, whose tests it also
+moved. What `lifecycleSeamExceptions` still lists are the Service literals keyed by a private field, in nine
+files. No plan, contract or stored-record golden changes. **Commits:** `test(lifecycle): reconfigure the harness
+Service through the seam`; `test(lifecycle): reconfigure every remaining test Service through the seam`;
+`test(lifecycle): reconfigure the last test Services through the seam`. **Gates:** each commit passed the
+lifecycle and architecture tests; the goldens are byte-identical. **Exit evidence:** the ratchet of
+[X966](#x966--the-lifecycle-tests-build-a-service-through-one-seam) at the lowered counts. **Open:** none.
+
+## X968 — The lifecycle planner is split by what each part plans and the compile key keeps its error
+
+**Item:** B2215 (enabling). **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D300](backlog.md#d300): audit 009 follow-up 001 phase G2, package G2.5c (finding E3-09).
+
+`planning.go` held 1043 lines of four concerns. The compile cache moves to `compile_cache.go`, the SSH and
+host-key reservation qualification to `reservations_plan.go`, the template-delimiter refusals to
+`refusals_template.go` and the dependency passes that shape the frozen graph to `graph.go`; plan assembly stays in
+`planning.go`, and the four files are classed `planner` in `lifecycleFileClasses`. The move is verbatim: a sorted
+comparison of the old file's lines with the five new files differs only in package and import lines, and every plan
+golden is unchanged. `compiledKey` returns its key and whether it could be encoded instead of discarding
+`json.Marshal`'s error, and the cache compiles uncached when it could not. **Commits:** `refactor(lifecycle):
+split planning.go by what each part plans`. **Gates:** the commit passed the architecture tests, the plan and
+corpus goldens and `make focus`. **Limitations:** no test reaches the unencodable branch, because the key is
+encoded from a digest, an integer and slices of strings, which `json.Marshal` always encodes. **Open:** none.
