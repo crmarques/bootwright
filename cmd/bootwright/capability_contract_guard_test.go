@@ -1,0 +1,242 @@
+//go:build linux && amd64
+
+package main
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
+	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
+	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/storage/ceph"
+)
+
+// contractDestructiveBindings are the bindings that destroy or take back a
+// host's state: physical erase, disk discovery, host firewall, physical
+// retirement and the Ceph host.
+func contractDestructiveBindings() []string {
+	return []string{physicalerase.EraseImplementation, diskdiscovery.DiscoveryImplementation, hostfirewall.FirewallImplementation,
+		ceph.PhysicalRetirementImplementation, ceph.HostImplementation}
+}
+
+func contractNamesASpec(reason string) bool { return strings.Contains(reason, ".md, ") }
+
+func contractDestructiveRows(t *testing.T) []contractRow {
+	t.Helper()
+	var found []contractRow
+	for _, implementation := range contractDestructiveBindings() {
+		index := slices.IndexFunc(contractRows(), func(row contractRow) bool { return row.implementation == implementation })
+		if index < 0 {
+			t.Fatalf("%s has no row in the capability contract suite", implementation)
+		}
+		found = append(found, contractRows()[index])
+	}
+	return found
+}
+
+// TestEveryDestructiveBindingRunsItsEffectProperties keeps the destructive
+// bindings out of the dependent-effects exemption: each runs every effect
+// property its operations reach, and an operation it answers without the runner
+// names the spec section that says so.
+func TestEveryDestructiveBindingRunsItsEffectProperties(t *testing.T) {
+	t.Parallel()
+	for _, row := range contractDestructiveRows(t) {
+		if row.completedFrom != "" {
+			t.Errorf("%s runs only the dependent-effects subset: it destroys state, so it runs every applicable effect property", row.implementation)
+		}
+		for operation, why := range row.runnerFree {
+			if !contractNamesASpec(why) {
+				t.Errorf("%s answers %s without the runner and names no spec for it", row.implementation, operation)
+			}
+		}
+		for _, operation := range []string{"apply", "observe", "destroy", "observe-removal"} {
+			if contractRuns(row, operation) && !contractApplies(row, operation+"-request") {
+				t.Errorf("%s drives the runner for %s but its %s-request property does not apply", row.implementation, operation, operation)
+			}
+		}
+		if !contractRunsAny(row) && len(row.runnerFree) != 4 {
+			t.Errorf("%s reaches no runner but does not itemize all four operations", row.implementation)
+		}
+	}
+}
+
+// contractConsumedDependencies names, per destructive binding, the blocks of
+// its apply's dependency chain whose evidence it reads: the id prefixes of the
+// direct ones and of the distant ones. A binding reads no more than it needs, so
+// the rest of the chain does not stop it.
+var contractConsumedDependencies = map[string]struct{ direct, distant []string }{
+	diskdiscovery.DiscoveryImplementation: {direct: []string{"machine-"}},
+	hostfirewall.FirewallImplementation:   {direct: []string{"os-install-"}},
+	physicalerase.EraseImplementation:     {direct: []string{"machine-"}},
+	ceph.PhysicalRetirementImplementation: {direct: []string{"machine-"}},
+	ceph.HostImplementation:               {direct: []string{"ceph-image-", "machine-", "os-install-"}, distant: []string{"os-package-tree-"}},
+}
+
+// TestADestructiveBindingRefusesWhenADependencysEvidenceIsMissing drops each
+// direct and distant block whose evidence a destructive binding reads, in turn,
+// from the evidence the engine composes, and holds its apply to a refusal that
+// proved nothing before any effect reaches the runner. A control with every
+// block present is not refused. A prerequisite is composed by the engine, which
+// no destructive example binds: the lifecycle package drops one.
+func TestADestructiveBindingRefusesWhenADependencysEvidenceIsMissing(t *testing.T) {
+	t.Parallel()
+	runner := &contractRunner{}
+	resolver := withContractHostPorts(buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{}), runner)
+	for _, row := range contractDestructiveRows(t) {
+		consumed, listed := contractConsumedDependencies[row.implementation]
+		if !listed || len(consumed.direct) == 0 {
+			t.Fatalf("%s names no direct dependency whose evidence it reads", row.implementation)
+		}
+		example := contractExampleOf(t, resolver, runner, row.example)
+		capability, ok := resolver.Resolve(row.kind, row.implementation)
+		if !ok {
+			t.Fatalf("%s does not resolve", row.implementation)
+		}
+		attempt := func(block reconciliation.Block, seed contractSeed) (lifecycle.Result, error, int) {
+			execution := contractExecutionOf(t, row, example, block, seed)
+			runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: []byte(`{}`)}, nil)
+			result, _, err := contractCall(capability, "apply", execution)
+			return result, err, len(runner.sent())
+		}
+		distantSeen := false
+		for _, block := range example.frozen(row.binding()) {
+			if _, err, sent := attempt(block, newContractSeed(example)); sent == 0 && len(diagnostics.Of(err)) != 0 {
+				t.Errorf("%s: %s refused with every dependency's evidence present: %v", row.implementation, block.ID, err)
+			}
+			direct, distant, chain := contractDependencyChain(example.plan, block)
+			for _, dropped := range chain {
+				prefixes := consumed.distant
+				if slices.Contains(direct, dropped) {
+					prefixes = consumed.direct
+				}
+				if !slices.ContainsFunc(prefixes, func(prefix string) bool { return strings.HasPrefix(dropped, prefix) }) {
+					continue
+				}
+				distantSeen = distantSeen || slices.Contains(distant, dropped)
+				result, err, sent := attempt(block, newContractSeed(example).without(dropped))
+				switch {
+				case len(diagnostics.Of(err)) == 0 || result.Outcome == reconciliation.OutcomeChanged || result.Outcome == reconciliation.OutcomeUnchanged:
+					t.Errorf("%s: %s applied without the evidence of %s (outcome %q, %v)", row.implementation, block.ID, dropped, result.Outcome, err)
+				case sent != 0:
+					t.Errorf("%s: %s reached the runner without the evidence of %s", row.implementation, block.ID, dropped)
+				}
+			}
+		}
+		if (len(consumed.distant) != 0) != distantSeen {
+			t.Errorf("%s: its distant dependencies %v and the distant blocks its plan drops disagree", row.implementation, consumed.distant)
+		}
+	}
+}
+
+// contractDependencyChain splits the blocks a block's apply relied on into the
+// direct ones, the distant ones and the whole chain, prerequisites included.
+func contractDependencyChain(plan reconciliation.Plan, block reconciliation.Block) (direct, distant, chain []string) {
+	seen := map[string]bool{}
+	var walk func(reconciliation.Block, bool)
+	walk = func(current reconciliation.Block, isDirect bool) {
+		for _, id := range append(slices.Clone(current.Dependencies), current.Prerequisites...) {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			chain = append(chain, id)
+			if isDirect {
+				direct = append(direct, id)
+			} else {
+				distant = append(distant, id)
+			}
+			if next, found := plan.Block(id); found {
+				walk(next, false)
+			}
+		}
+	}
+	walk(block, true)
+	slices.Sort(chain)
+	return direct, distant, chain
+}
+
+// contractReplayBreaker plants a defect in a binding: its destroy answers only
+// its first call from the frozen request and refuses every replay.
+type contractReplayBreaker struct {
+	lifecycle.Capability
+	calls int
+}
+
+func (b *contractReplayBreaker) SecretReferences(block reconciliation.Block) ([]string, error) {
+	return b.Capability.(interface {
+		SecretReferences(reconciliation.Block) ([]string, error)
+	}).SecretReferences(block)
+}
+
+func (b *contractReplayBreaker) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	b.calls++
+	if b.calls > 1 {
+		execution.Block.RequestDigest = strings.Repeat("0", 64)
+	}
+	return b.Capability.Destroy(ctx, execution)
+}
+
+// TestTheReplayPropertyCatchesAPlantedErasureDefect holds the physical erase
+// row's replay property to a capability whose destroy changes on a replay: the
+// property names the replay, and the unplanted capability passes it.
+func TestTheReplayPropertyCatchesAPlantedErasureDefect(t *testing.T) {
+	t.Parallel()
+	runner := &contractRunner{}
+	resolver := withContractHostPorts(buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{}), runner)
+	index := slices.IndexFunc(contractRows(), func(row contractRow) bool { return row.implementation == physicalerase.EraseImplementation })
+	row := contractRows()[index]
+	example := contractExampleOf(t, resolver, runner, row.example)
+	capability, _ := resolver.Resolve(row.kind, row.implementation)
+	block := example.frozen(row.binding())[0]
+	execution := contractExecutionOf(t, row, example, block, newContractSeed(example))
+	clean := &contractFindings{failures: map[string][]string{}}
+	contractReplay(row, block, capability, execution, runner, clean)
+	if len(clean.failures) != 0 {
+		t.Fatalf("the unplanted erase binding already deviates: %v", clean.failures)
+	}
+	found := &contractFindings{failures: map[string][]string{}}
+	contractReplay(row, block, &contractReplayBreaker{Capability: capability}, execution, runner, found)
+	if _, caught := found.failures[physicalerase.EraseImplementation+"/destroy-replay-identical"]; !caught {
+		t.Fatalf("the replay property missed a destroy that changes on a replay; it found %v", found.failures)
+	}
+}
+
+// TestKnownDeviationsAreHeldExactly keeps the deviation list exact: a failure
+// no entry itemizes, an entry whose property now holds, an entry for a property
+// its binding does not run, and an entry naming no backlog item are each a
+// complaint, and an itemized, still failing, applicable one is none.
+func TestKnownDeviationsAreHeldExactly(t *testing.T) {
+	t.Parallel()
+	firewall := hostfirewall.FirewallImplementation
+	erase := physicalerase.EraseImplementation
+	applicable := firewall + "/observe-unknown-explained"
+	for _, row := range []struct {
+		name     string
+		failures map[string][]string
+		known    map[string]string
+		want     string
+	}{
+		{"an itemized deviation that still fails", map[string][]string{applicable: {"x"}}, map[string]string{applicable: "B589"}, ""},
+		{"a failure nothing itemizes", map[string][]string{applicable: {"x"}}, map[string]string{}, applicable + ": x"},
+		{"a stale entry", map[string][]string{}, map[string]string{applicable: "B589"}, applicable + " now holds"},
+		{"a property its binding does not run", map[string][]string{erase + "/apply-request": {"x"}}, map[string]string{erase + "/apply-request": "B589"}, "does not apply to its binding"},
+		{"a property the suite does not have", map[string][]string{firewall + "/nonsense": {"x"}}, map[string]string{firewall + "/nonsense": "B589"}, "names no binding or property"},
+		{"a reason that is no item", map[string][]string{applicable: {"x"}}, map[string]string{applicable: "later"}, "not a backlog item"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			complaints := strings.Join(contractComplaints(row.failures, row.known), "\n")
+			switch {
+			case row.want == "" && complaints != "":
+				t.Fatalf("complained: %s", complaints)
+			case row.want != "" && !strings.Contains(complaints, row.want):
+				t.Fatalf("complaints %q lack %q", complaints, row.want)
+			}
+		})
+	}
+}

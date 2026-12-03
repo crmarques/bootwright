@@ -152,10 +152,15 @@ func appliedOwners(ctx context.Context, store recordReader, current lineageMembe
 	return sourceLineage(ctx, store, current.operation.Source)
 }
 
-// provedDependencies reads direct dependencies in frozen plan order for apply.
-// Removal dependencies prove absence, not prerequisites for an effect.
-func provedDependencies(ctx context.Context, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, block reconciliation.Block) ([]BlockEvidence, error) {
-	if operation.Verb != reconciliation.Apply {
+// EvidenceLookup reads the stored evidence of a plan block and of a lineage prerequisite.
+type EvidenceLookup struct {
+	Dependency   func(reconciliation.Block) (BlockEvidence, error)
+	Prerequisite func(id string) (BlockEvidence, error)
+}
+
+// ProvedEvidence is Execution.Proved of an apply: direct dependencies in plan order, then prerequisites.
+func ProvedEvidence(verb reconciliation.Verb, plan reconciliation.Plan, block reconciliation.Block, lookup EvidenceLookup) ([]BlockEvidence, error) {
+	if verb != reconciliation.Apply {
 		return nil, nil
 	}
 	var proved []BlockEvidence
@@ -163,26 +168,73 @@ func provedDependencies(ctx context.Context, store OperationStore, operation ope
 		if !slices.Contains(block.Dependencies, dependency.ID) {
 			continue
 		}
-		evidence, err := blockEvidence(ctx, store, operation.ID, dependency, operation.Verb)
+		evidence, err := lookup.Dependency(dependency)
 		if err != nil {
 			return nil, err
 		}
 		proved = append(proved, evidence)
 	}
-	if len(block.Prerequisites) == 0 {
-		return proved, nil
-	}
-	held, err := lineageOf(ctx, store, lineageMember{operation: operation, plan: plan})
-	if err != nil {
-		return nil, err
-	}
-	owned := held.owners()
 	for _, id := range block.Prerequisites {
-		owner, prerequisite, found := owned.of(id)
-		if !found {
-			return nil, applyPrerequisiteLost.Fail("no apply of the lineage of "+operation.ID+" holds the prerequisite "+id, "restore the context store")
+		evidence, err := lookup.Prerequisite(id)
+		if err != nil {
+			return nil, err
 		}
-		evidence, err := blockEvidence(ctx, store, owner.operation.ID, prerequisite, operation.Verb)
+		proved = append(proved, evidence)
+	}
+	return proved, nil
+}
+
+func provedDependencies(ctx context.Context, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, block reconciliation.Block) ([]BlockEvidence, error) {
+	var owned owners
+	var held bool
+	return ProvedEvidence(operation.Verb, plan, block, EvidenceLookup{
+		Dependency: func(dependency reconciliation.Block) (BlockEvidence, error) {
+			return blockEvidence(ctx, store, operation.ID, dependency, operation.Verb)
+		},
+		Prerequisite: func(id string) (BlockEvidence, error) {
+			if !held {
+				chain, err := lineageOf(ctx, store, lineageMember{operation: operation, plan: plan})
+				if err != nil {
+					return BlockEvidence{}, err
+				}
+				owned, held = chain.owners(), true
+			}
+			owner, prerequisite, found := owned.of(id)
+			if !found {
+				return BlockEvidence{}, applyPrerequisiteLost.Fail("no apply of the lineage of "+operation.ID+" holds the prerequisite "+id, "restore the context store")
+			}
+			return blockEvidence(ctx, store, owner.operation.ID, prerequisite, operation.Verb)
+		},
+	})
+}
+
+// ApplyEvidence is Execution.ApplyProved: the whole dependency chain in the original plan's order.
+func ApplyEvidence(plan reconciliation.Plan, blockID string, lookup func(reconciliation.Block) (BlockEvidence, error)) ([]BlockEvidence, error) {
+	index := slices.IndexFunc(plan.Blocks, func(block reconciliation.Block) bool { return block.ID == blockID })
+	if index < 0 {
+		return nil, engineRecordsDamaged.Fail("the original apply has no dependency identity for this block", "")
+	}
+	dependencies := map[string]bool{}
+	pending := slices.Clone(plan.Blocks[index].Dependencies)
+	for len(pending) != 0 {
+		id := pending[0]
+		pending = pending[1:]
+		if dependencies[id] {
+			continue
+		}
+		dependencies[id] = true
+		dependency := slices.IndexFunc(plan.Blocks, func(block reconciliation.Block) bool { return block.ID == id })
+		if dependency < 0 {
+			return nil, engineRecordsDamaged.Fail("the original apply names a missing dependency", "")
+		}
+		pending = append(pending, plan.Blocks[dependency].Dependencies...)
+	}
+	var proved []BlockEvidence
+	for _, dependency := range plan.Blocks {
+		if !dependencies[dependency.ID] {
+			continue
+		}
+		evidence, err := lookup(dependency)
 		if err != nil {
 			return nil, err
 		}
@@ -214,44 +266,20 @@ func (s Service) applyDependencies(ctx context.Context, store recordReader, appl
 			return nil, err
 		}
 	}
-	index := slices.IndexFunc(plan.Blocks, func(block reconciliation.Block) bool { return block.ID == blockID })
-	if index < 0 {
-		return nil, engineRecordsDamaged.Fail("the original apply has no dependency identity for this block", "")
-	}
-	dependencies := map[string]bool{}
-	pending := slices.Clone(plan.Blocks[index].Dependencies)
-	for len(pending) != 0 {
-		id := pending[0]
-		pending = pending[1:]
-		if dependencies[id] {
-			continue
-		}
-		dependencies[id] = true
-		dependency := slices.IndexFunc(plan.Blocks, func(block reconciliation.Block) bool { return block.ID == id })
-		if dependency < 0 {
-			return nil, engineRecordsDamaged.Fail("the original apply names a missing dependency", "")
-		}
-		pending = append(pending, plan.Blocks[dependency].Dependencies...)
-	}
-	var proved []BlockEvidence
 	owned := held.owners()
-	for _, dependency := range plan.Blocks {
-		if !dependencies[dependency.ID] {
-			continue
-		}
+	return ApplyEvidence(plan, blockID, func(dependency reconciliation.Block) (BlockEvidence, error) {
 		owner, frozen, _ := owned.of(dependency.ID)
 		if err := s.proveContracts(reconciliation.Plan{Blocks: []reconciliation.Block{dependency}}, owner.operation.Contracts); err != nil {
-			return nil, err
+			return BlockEvidence{}, err
 		}
 		evidence, err := blockEvidence(ctx, store, owner.operation.ID, dependency, reconciliation.Apply)
 		if err != nil {
-			return nil, err
+			return BlockEvidence{}, err
 		}
 		evidence.Block = frozen
 		evidence.Evidence = slices.Clone(evidence.Evidence)
-		proved = append(proved, evidence)
-	}
-	return proved, nil
+		return evidence, nil
+	})
 }
 
 func (s Service) applyRecords(ctx context.Context, store recordReader, applyOperation, blockID string) ([]BlockEvidence, []json.RawMessage, error) {

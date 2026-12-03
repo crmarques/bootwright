@@ -525,7 +525,14 @@ installation method touches only this list:
    implements: for `Capability`, its row in
    `TestEveryCapabilityHonoursTheCapabilityContract`, which holds every
    binding and one synthetic double to planning, removal, failure, unknown
-   outcome, cancellation, replay and evidence.
+   outcome, cancellation, replay and evidence. The suite hands each binding
+   the evidence of its dependencies that the engine composes
+   (`lifecycle.ProvedEvidence` and `lifecycle.ApplyEvidence`), and runs every
+   effect property its operations reach on the destructive bindings: physical
+   erase, disk discovery, host firewall, physical retirement and the Ceph
+   host. A property a binding does not run, because it answers that
+   operation from its frozen block without the runner, is named by the row
+   with the spec that says so, and each deviation is itemized.
 7. For a substrate arm, its arm in the `api/v1alpha1` schema and
    [Machine API](api/machines.md) tables; its `Arms`, `Realized`, `armFacts`
    and machine-bound rows in the general substrate package, its entries in

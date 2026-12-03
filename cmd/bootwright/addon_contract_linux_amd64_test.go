@@ -20,10 +20,33 @@ import (
 )
 
 func contractMutationOperations(row contractRow) []string {
-	if row.retirementOnly {
-		return []string{"apply"}
+	var operations []string
+	for _, operation := range []string{"apply", "destroy"} {
+		if contractRuns(row, operation) && (operation != "destroy" || !row.retirementOnly) {
+			operations = append(operations, operation)
+		}
 	}
-	return []string{"apply", "destroy"}
+	return operations
+}
+
+// contractRuns reports whether the binding sends this operation to the runner,
+// the operations its row names as answered from the frozen block never do.
+func contractRuns(row contractRow, operation string) bool {
+	_, free := row.runnerFree[operation]
+	return !free
+}
+
+// contractObservationOperations are the read-only operations a binding's
+// resolutions send to the runner.
+func contractObservationOperations(row contractRow) []string {
+	var operations []string
+	if contractRuns(row, "observe") {
+		operations = append(operations, "observe")
+	}
+	if row.removalObservesNothing == "" && contractRuns(row, "observe-removal") {
+		operations = append(operations, "observe-removal")
+	}
+	return operations
 }
 func contractSourceName(name string) string {
 	if name == "addon-fixture" {
