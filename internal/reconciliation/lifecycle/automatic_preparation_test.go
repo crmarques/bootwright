@@ -366,9 +366,9 @@ func TestExplicitDiscoveryRecoveryNamesItsOwnCommand(t *testing.T) {
 			record, _ := durableOperation(t, h)
 			request := requestPreparation()
 			request.PreparePrerequisites = true
-			wantCommand, wantCode := repeat, "engine.binding-lost"
+			wantCommand, wantCode := "bootwright context delete --name lab --purge --allow-orphans", "engine.binding-lost"
 			if phase == "moved basis" {
-				wantCode = "engine.plan-moved"
+				wantCommand, wantCode = repeat, "engine.plan-moved"
 				h.workspace.beforeMutation = func() {
 					h.workspace.beforeMutation = nil
 					rewriteState(t, h, path.Join(record.ID, "operation.json"), string(reconciliation.OperationFailed))
@@ -381,7 +381,6 @@ func TestExplicitDiscoveryRecoveryNamesItsOwnCommand(t *testing.T) {
 			}
 			var err error
 			if phase == "lost binding preview" {
-				wantCommand += " --dry-run"
 				_, err = h.service.PlanPreparation(ctx, request)
 			} else {
 				_, err = h.service.Prepare(ctx, request)

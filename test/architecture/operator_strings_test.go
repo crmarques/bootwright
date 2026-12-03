@@ -19,6 +19,7 @@ import (
 
 var (
 	decisionTokenPattern = regexp.MustCompile(`\bO?D[0-9]+\b|\bM[0-9]+[a-e]?\b|\bX[0-9]+\b|\bB[0-9]+(?:\.[0-9]+|\s+clause\b)`)
+	backupRestorePattern = regexp.MustCompile(`(?i)\brestor\w*\b[^.;]*\bbackup\b|\bbackup\b[^.;]*\brestor\w*\b`)
 	vendorReleasePattern = regexp.MustCompile(`(?i)\bIBM(?: Storage Ceph)?\s+v?[0-9]+(?:\.[0-9]+)+|\btech(?:nology)?\s+preview\b|\bpinned release\b|\bv?[0-9]+\.[0-9]+\.[0-9]+-[0-9]+(?:\.el[0-9]+(?:cp)?)?\b`)
 )
 
@@ -228,6 +229,32 @@ func TestOperatorStringGuardsTellReplayedWordingFromItemNames(t *testing.T) {
 			if violations := operatorStringViolations(literals, pattern, "rule"); len(violations) != 0 {
 				t.Errorf("%q is refused: %v", text, violations)
 			}
+		}
+	}
+}
+
+// Bootwright supports no restore of its store, a context's records, a keyring
+// or its catalog, so no product string offers one as an exit
+// (specs/contexts.md#format-and-restore-boundary).
+func TestNoOperatorStringOffersABackupRestore(t *testing.T) {
+	literals := operatorStrings(t)
+	requireOperatorStringScanned(t, literals, "internal/workspace/contextfs/repository_linux_amd64.go")
+	for _, literal := range literals {
+		if match := backupRestorePattern.FindString(literal.text); match != "" {
+			t.Errorf("%s:%d: product string %q offers a backup restore %q, which no command performs; name a supported exit", literal.path, literal.line, literal.text, match)
+		}
+	}
+	for text, refused := range map[string]bool{
+		"restore the whole store from a matching backup":                         true,
+		"preserve the entry and restore a matching complete store backup":        true,
+		"a store this build created is restored whole from a matching backup":    true,
+		"restore the context's keyring from a complete backup, or run status":    true,
+		"the captured root backup has no claim identity":                         false,
+		"set link-aggregation.mode to active-backup":                             false,
+		"delete the context with context delete --purge; a backup is never read": false,
+	} {
+		if got := backupRestorePattern.MatchString(text); got != refused {
+			t.Errorf("%q refused %t, want %t", text, got, refused)
 		}
 	}
 }

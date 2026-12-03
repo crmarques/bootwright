@@ -76,7 +76,7 @@ func decodeSuspensionEvidence(data []byte, digest, state string) (SignOnSuspensi
 func decodePreparation(data json.RawMessage) ([]SuspensionDaemon, error) {
 	var prepared suspensionPreparation
 	if len(data) == 0 || len(data) > maxSuspensionEvidence || canonicaljson.DecodeClosed(data, &prepared) != nil || !validBaseline(prepared.Baseline) {
-		return nil, cephRecordsMissing.Fail("the context's sign-on suspension record holds no before-state this build recorded", "restore the context's records from a matching backup")
+		return nil, cephRecordsMissing.Fail("the context's sign-on suspension record holds no before-state this build recorded", "take back the apply that holds the record with destroy, which leaves the record with its operation, then apply again")
 	}
 	return prepared.Baseline, nil
 }

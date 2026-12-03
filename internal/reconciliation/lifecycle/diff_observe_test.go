@@ -438,7 +438,7 @@ func TestAnObservedDiffRefusesAnUnreopenableBinding(t *testing.T) {
 	}
 	refusedWith(t, err, "engine.binding-lost",
 		"the Secret binding bind-1 the lineage of apply "+operation+" froze cannot be reopened, so diff cannot observe its effects: the keyring cannot decrypt the binding",
-		"restore the context's keyring from a complete backup, or run bootwright diff --context lab without --observe")
+		"run bootwright diff --context lab without --observe, or bootwright context delete --name lab --purge --allow-orphans to abandon what the context owns")
 }
 
 func TestAnObservedDiffRefusesAnotherHostOrAnUnboundContext(t *testing.T) {

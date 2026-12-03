@@ -243,7 +243,7 @@ func idlePurgeMedia(area *mediaArea, plan catalogpurge.Plan) error {
 }
 
 func purgeRemovalFailure(kind catalogpurge.Kind, name string, cause error) error {
-	remedy := "inspect the catalog and restore the entry from a trusted backup if it is needed"
+	remedy := "inspect the catalog and add the entry again if it is needed"
 	if kind == catalogpurge.Media {
 		remedy += ", or finish removing the incomplete entry by name with bootwright catalog media delete when unreserved"
 	}

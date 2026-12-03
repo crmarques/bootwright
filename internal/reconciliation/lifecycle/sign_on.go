@@ -344,14 +344,14 @@ func readSuspension(ctx context.Context, store recordReader, owner string, block
 			return nil, err
 		}
 		return nil, engineSignOnSuspensionDamaged.Fail("the sign-on suspension record of block "+block.ID+" in operation "+owner+" is unreadable: "+firstMessage(err),
-			"restore the context's records from a matching backup")
+			"take back the apply that holds the record with destroy, which leaves the record with its operation, then apply again")
 	}
 	if !found {
 		return nil, nil
 	}
 	if record.Request != block.RequestDigest {
 		return nil, engineSignOnSuspensionDamaged.Fail("the sign-on suspension record of block "+block.ID+" in operation "+owner+" names another request than the block froze",
-			"restore the context's records from a matching backup")
+			"take back the apply that holds the record with destroy, which leaves the record with its operation, then apply again")
 	}
 	return &record, nil
 }

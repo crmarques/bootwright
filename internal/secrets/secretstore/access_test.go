@@ -272,7 +272,7 @@ func TestAnUninitializedStoreRefusalNamesItsInitInTheContext(t *testing.T) {
 	}
 	w.area.files["orphan"] = []byte("not a fresh store")
 	_, _, err = ReadSelector(context.Background(), w.area, w.selected.Name)
-	exits := "restore the context's keyring from a complete backup, or run bootwright status --context fixture, which lists the objects the context owns, then bootwright context delete --name fixture --purge --allow-orphans, which abandons them to be removed by hand, and create the context again"
+	exits := "run bootwright status --context fixture, which lists the objects the context owns, then bootwright context delete --name fixture --purge --allow-orphans, which abandons them where they are, and create the context again"
 	if found := diagnostics.Of(err); len(found) != 1 || found[0].Code != "secret.store.corrupt" || found[0].Remediation != exits {
 		t.Fatalf("refusal of an orphaned store = %+v", found)
 	}

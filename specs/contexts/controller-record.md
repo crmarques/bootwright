@@ -152,7 +152,9 @@ with `controller.conflict`, naming that bound, with the remedy to delete a
 context this host no longer needs with
 `bootwright context delete --name <name> --purge`, which retires the tool area
 only it names, or to run this context's controller stage on another controller
-host (`TestAClientAreaAtTheBoundNamesItsRemedy`,
+host. It also says that an area still being published names no context and
+that nothing retires it before a controller stage of its exact client closure
+seals it, because a deletion frees no such area (`TestAClientAreaAtTheBoundNamesItsRemedy`,
 `TestAClientAreaAtTheBoundRetiresUnnamedAreasFirst`). One whose tool sources
 would pass 4096 refuses with `controller.conflict`, saying that no command of
 this build frees a retained tool source, and names the two exits: run this

@@ -281,7 +281,7 @@ func (c Capability) run(ctx context.Context, e lifecycle.Execution, mode string,
 		return "", err
 	}
 	if !reconciliation.ValidOperationID(e.ApplyOperation) {
-		return "", refused(r.Placement, "the enrollment owner", "recover the recorded apply operation")
+		return "", refused(r.Placement, "the enrollment owner", "report the refusal as a defect: the lifecycle engine passed no recorded apply operation")
 	}
 	mark := fmt.Sprintf("bootwright-%x", sha256.Sum256([]byte(e.ApplyOperation+"\x00"+e.Block.RequestDigest)))
 	state, err := c.Remote.manage(ctx, e.Context, r, mark, mode, e.Material)

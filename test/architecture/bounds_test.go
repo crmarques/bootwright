@@ -81,6 +81,7 @@ func documentedBounds() []documentedBound {
 		{contexts, "| Revisions per context | %s |", store, "maxRevisions", nil, false},
 		{contexts, "| Retained [controller bundle namespaces](contexts/controller-record.md#bounds), the tool areas | %s |", bundles, "maxControllerBundles", nil, false},
 		{contexts, "| Host [reservation](contexts/controller-record.md#record) entries the controller record holds | %s |", bundles, "maxControllerReservations", nil, false},
+		{contexts, "| Identities one context's keyring ever issues | %s |", "internal/secrets/localkeyring/format.go", "maxReservations", nil, false},
 		{"specs/contexts/controller-record.md", "There are at most %s tool areas", bundles, "maxControllerBundles", nil, false},
 		{contexts, "| [Setup outputs](#log-root) the log root keeps | %s |", setupRuns, "maxSetupRuns", nil, false},
 		{logRootSpec, "The output is bounded at %s (`maxSetupRunOutput`", setupRuns, "maxSetupRunOutput", nil, true},
@@ -150,6 +151,37 @@ func documentedBounds() []documentedBound {
 	}
 }
 
+// countedEntries names each bound of specs/contexts.md that counts durable
+// entries something keeps: its table row names who owns each entry and what frees one, so no
+// bound fills with entries nothing can retire unnoticed.
+var countedEntries = map[string]bool{
+	"maxContexts": true, "maxRevisions": true, "MaxSelectionReceipts": true, "maxControllerReservations": true,
+	"maxControllerBundles": true, "maxReservations": true, "MaxOperations": true, "MaxApplyInvocations": true,
+	"MaxEntries": true, "MaxBytes": true, "MaxOperationLogs": true, "MaxMediaEntries": true, "maxStagedMedia": true,
+	"maxSetupRuns": true, "maxBoundedRuns": true,
+}
+
+// unownedRow reports how the table row a counting bound's phrase starts
+// fails to name the owner of its entries and what frees one, or nothing.
+func unownedRow(spec, phrase string) string {
+	for _, line := range strings.Split(spec, "\n") {
+		if !strings.HasPrefix(line, phrase) {
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "|"), "|")
+		if len(cells) != 5 {
+			return fmt.Sprintf("the row %q has %d cells, want the bound, value, constant, owner and what frees one", line, len(cells))
+		}
+		for index, name := range map[int]string{3: "owner", 4: "what frees one"} {
+			if cell := strings.TrimSpace(cells[index]); cell == "" || cell == "-" {
+				return fmt.Sprintf("the row %q names no %s", line, name)
+			}
+		}
+		return ""
+	}
+	return fmt.Sprintf("no table row starts with %q", phrase)
+}
+
 func TestDocumentedBoundsMatchCode(t *testing.T) {
 	root := filepath.Join("..", "..")
 	for _, bound := range documentedBounds() {
@@ -170,6 +202,11 @@ func TestDocumentedBoundsMatchCode(t *testing.T) {
 			phrase := strings.ReplaceAll(strings.ReplaceAll(bound.phrase, "%,s", groupedBound(t, value)), "%s", renderBound(t, value, duration, bound.size))
 			if count := strings.Count(string(spec), phrase); count != 1 {
 				t.Errorf("%s states %q %d times, want once: %s in %s changed, or the spec did", bound.spec, phrase, count, bound.constant, bound.source)
+			}
+			if countedEntries[bound.constant] && bound.spec == "specs/contexts.md" && strings.HasPrefix(phrase, "| ") {
+				if problem := unownedRow(string(spec), phrase); problem != "" {
+					t.Errorf("%s: %s", bound.spec, problem)
+				}
 			}
 			if duration != (bound.applied != nil) {
 				t.Fatalf("%s: a duration names the function that applies it, and a count names none", bound.constant)
@@ -232,6 +269,27 @@ func appliedDeadline(t *testing.T, root string, bound documentedBound, declared 
 		return fmt.Sprintf("%s in %s never clamps the deadline %s passes to context.WithTimeout to %s with min", function.Name, source, runner, name)
 	}
 	return fmt.Sprintf("%s in %s never returns %s for the deadline %s passes to context.WithTimeout", function.Name, source, name, runner)
+}
+
+// TestACountingRowNamesItsOwnerAndWhatFreesOne proves unownedRow on planted
+// rows: a row naming both passes, and an empty or dashed owner or freeing
+// cell, or a row of the old three columns, is refused.
+func TestACountingRowNamesItsOwnerAndWhatFreesOne(t *testing.T) {
+	const phrase = "| Things one context keeps | 16 |"
+	for _, row := range []struct{ line, want string }{
+		{phrase + " `maxThings` | the context | `bootwright context delete` |", ""},
+		{phrase + " `maxThings` | - | `bootwright context delete` |", "names no owner"},
+		{phrase + " `maxThings` | the context |  |", "names no what frees one"},
+		{phrase + " `maxThings` |", "has 3 cells"},
+	} {
+		got := unownedRow("intro\n"+row.line+"\n", phrase)
+		if row.want == "" && got != "" || row.want != "" && !strings.Contains(got, row.want) {
+			t.Errorf("unownedRow(%q) = %q, want %q", row.line, got, row.want)
+		}
+	}
+	if got := unownedRow("intro\n", phrase); !strings.Contains(got, "no table row") {
+		t.Errorf("a missing row = %q", got)
+	}
 }
 
 // deadlineFixture declares a deadline bound and runners that apply it, or

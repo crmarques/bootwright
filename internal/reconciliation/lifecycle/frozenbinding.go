@@ -116,14 +116,9 @@ func (s Service) lostBinding(ctx context.Context, name string, decided operation
 		return err
 	}
 	objects := objectsOf(presentedBy(decided, binding))
-	repeat := contextCommand(name, string(decided.verb), invocationFlags(decided.floor(), reconciliation.Selection{}, nil)...)
-	if decided.verb == reconciliation.Apply {
-		repeat = s.preparationRetry(name, repeat)
-	}
 	return engineBindingLost.Fail(
 		lostBindingMessage(decided.basis.record, binding, why, objects),
-		"restore the context's keyring from a complete backup and repeat "+repeat+
-			", or run "+lostBindingExit(name)+" and then remove the objects named here by hand")
+		"run "+lostBindingExit(name)+", which abandons the objects named here where they are: Bootwright supports no restore of a keyring")
 }
 
 func presentedBy(decided operationPlan, binding string) reconciliation.Plan {

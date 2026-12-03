@@ -20,7 +20,7 @@
     "plan": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (done) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     },
     "apply": {
       "settled": true,
@@ -31,7 +31,7 @@
     "destroy": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (done) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     }
   },
   "a failed apply whose binding is deleted": {
@@ -55,17 +55,17 @@
     "plan": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (failed) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright apply --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     },
     "apply": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (failed) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright apply --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     },
     "destroy": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (failed) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     }
   },
   "a failed apply whose blocks are all done whose binding is deleted": {
@@ -110,7 +110,7 @@
     "destroy": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (failed) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     }
   },
   "a failed apply whose bound version lost a part": {
@@ -145,12 +145,12 @@
     "apply": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (failed) froze the Secret binding bind-1, whose material the context's keyring cannot read: referenced secret artifact is missing; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright apply --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     },
     "destroy": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (failed) froze the Secret binding bind-1, whose material the context's keyring cannot read: referenced secret artifact is missing; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     }
   },
   "a failed apply whose keyring listing fails": {
@@ -186,12 +186,12 @@
     "apply": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (failed) froze the Secret binding bind-1, whose material the context's keyring cannot read: referenced secret artifact is missing; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright apply --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     },
     "destroy": {
       "code": "engine.binding-lost",
       "message": "the apply operation-1 (failed) froze the Secret binding bind-1, whose material the context's keyring cannot read: referenced secret artifact is missing; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     }
   },
   "a failed destroy whose binding is deleted": {
@@ -215,7 +215,7 @@
     "plan": {
       "code": "engine.binding-lost",
       "message": "the destroy operation-2 (failed) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     },
     "apply": {
       "code": "engine.other-verb-incomplete",
@@ -225,7 +225,7 @@
     "destroy": {
       "code": "engine.binding-lost",
       "message": "the destroy operation-2 (failed) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     }
   },
   "a failed destroy whose blocks are all done whose binding is deleted": {
@@ -325,7 +325,7 @@
     "plan": {
       "code": "engine.binding-lost",
       "message": "the destroy operation-2 (unknown) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     },
     "apply": {
       "code": "engine.other-verb-incomplete",
@@ -335,7 +335,7 @@
     "destroy": {
       "code": "engine.binding-lost",
       "message": "the destroy operation-2 (unknown) froze the Secret binding bind-1, which the context's keyring no longer lists; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
-      "remediation": "restore the context's keyring from a complete backup and repeat bootwright destroy --context lab, or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand"
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     }
   },
   "an unknown destroy whose blocks are all done whose binding is deleted": {

@@ -106,9 +106,9 @@ Initialization allocates the owner in a fresh reservation. The closed
 registry reader rejects a context without that owner. Native proof treats a
 same-name occupant with a missing ownership proof as foreign.
 
-A whole-store recovery preserves existing IDs together with their operation
-and credential evidence. The existing matching-backup boundary governs which
-image can be reopened. Ordinary directory copies cannot rebind the store, and
+A whole-store recovery, which the restore boundary does not support today,
+would preserve existing IDs together with their operation and credential
+evidence and would decide which image can be reopened. Ordinary directory copies cannot rebind the store, and
 a recovered copy must never run alongside the original or beside native state
 that moved after the backup. Random context IDs distinguish fresh
 initialization. Clone detection and rollback safety retain their existing

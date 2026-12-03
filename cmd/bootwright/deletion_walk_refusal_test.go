@@ -81,8 +81,7 @@ func TestTheDeletionWalkNamesItsContextEntryAndExit(t *testing.T) {
 			}
 			want := "  error  context.state\n    context alpha cannot be verified: " + entry + ": " + test.reason + "\n    Next: remove " + entry +
 				" beneath the state root, which this deletion never removes because it cannot verify it as the context's own, then repeat " +
-				"bootwright context delete --name alpha --purge, adding --allow-orphans when the deletion abandons what the context owns; " +
-				"or restore the whole store from a matching backup\n"
+				"bootwright context delete --name alpha --purge, adding --allow-orphans when the deletion abandons what the context owns\n"
 			for _, args := range [][]string{
 				{"context", "delete", "--name", "alpha", "--purge", "--yes"},
 				{"context", "delete", "--name", "alpha", "--purge", "--allow-orphans", "--yes"},

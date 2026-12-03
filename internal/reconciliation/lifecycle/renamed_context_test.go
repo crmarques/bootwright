@@ -270,7 +270,7 @@ func TestAContinuationOfAnUnboundContextNamesAnExitThatWorks(t *testing.T) {
 		}
 		h.capability.outcomeFor = nil
 		h.workspace.controller.State.Bindings = nil
-		want := "take back what this operation owns with bootwright destroy --context lab-b, after which bootwright apply --context lab-b binds the context again, or restore the controller state that recorded this context's binding from a matching backup"
+		want := "take back what this operation owns with bootwright destroy --context lab-b, after which bootwright apply --context lab-b binds the context again"
 		unbound(t, h, reconciliation.Apply, "lab-b", want)
 		if result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: "lab-b", SkipConfirmation: true}); err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
 			t.Fatalf("the destroy the remedy names = %+v (%v)", result, err)
@@ -285,7 +285,7 @@ func TestAContinuationOfAnUnboundContextNamesAnExitThatWorks(t *testing.T) {
 		registered, _ := durableOperation(t, h)
 		bindings := slices.Clone(h.workspace.controller.State.Bindings)
 		h.workspace.controller.State.Bindings = nil
-		want := "restore the controller state that recorded this context's binding from a matching backup, or delete the context with bootwright context delete --name lab --purge --allow-orphans, which abandons what it may still own"
+		want := "delete the context with bootwright context delete --name lab --purge --allow-orphans, which abandons what it may still own"
 		unbound(t, h, reconciliation.Destroy, testContextName, want)
 		h.workspace.controller.State.Bindings = bindings
 		h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}

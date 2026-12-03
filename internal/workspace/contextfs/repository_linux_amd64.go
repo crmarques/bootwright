@@ -586,9 +586,9 @@ func proveMappings(ctx context.Context, root *directory, registry contexts.Regis
 	return sizes, root.Verify()
 }
 
-// restoreStoreRemediation is the exit of damage a context's deletion cannot
-// run over.
-const restoreStoreRemediation = "restore the whole store from a matching backup"
+// restoreStoreRemediation names damage a context's deletion cannot run over:
+// no supported command recovers it, because the store has no restore.
+const restoreStoreRemediation = "no supported command recovers it, because Bootwright supports no restore of its store: keep the state root as it is and report the refusal"
 
 const replacedContextRemediation = restoreStoreRemediation + ": context delete refuses a replaced context directory"
 
@@ -597,7 +597,7 @@ const reservationRemediation = restoreStoreRemediation + ": context delete needs
 const unsafeEntryRemediation = restoreStoreRemediation + ": context delete refuses an entry it cannot open safely"
 
 func purgeRemediation(name string) string {
-	return "delete it with bootwright context delete --name " + name + " --purge, or " + restoreStoreRemediation
+	return "delete it with bootwright context delete --name " + name + " --purge"
 }
 
 // entryRemediation is the exit of a configuration or revision entry the store
@@ -612,7 +612,7 @@ func entryRemediation(name string, err error) string {
 }
 
 func abandonRemediation(name string) string {
-	return "abandon it with bootwright context delete --name " + name + " --purge --allow-orphans: its directory is gone, so what it owned cannot be listed; or " + restoreStoreRemediation
+	return "abandon it with bootwright context delete --name " + name + " --purge --allow-orphans: its directory is gone, so what it owned cannot be listed"
 }
 
 // evidenceRemediation is the exit of mutation evidence the store refuses to
@@ -620,7 +620,7 @@ func abandonRemediation(name string) string {
 // the entry is removed by hand and the context is then abandoned as one whose
 // evidence is missing.
 func evidenceRemediation(name string) string {
-	return "remove contexts/" + name + "/state/mutation.json beneath the state root, which leaves nothing to prove what the context owns, then abandon whatever it owns with bootwright context delete --name " + name + " --purge --allow-orphans; or " + restoreStoreRemediation
+	return "remove contexts/" + name + "/state/mutation.json beneath the state root, which leaves nothing to prove what the context owns, then abandon whatever it owns with bootwright context delete --name " + name + " --purge --allow-orphans"
 }
 
 // contextDamage names a ready context whose mapping failed verification: the

@@ -111,3 +111,29 @@ func TestEveryCatalogedRemedyNamingAContextBackedCommandCarriesTheContext(t *tes
 		t.Fatal("no stop remedy names a context-backed command, so the check proves nothing")
 	}
 }
+
+// A stop's remedy names a supported exit: never a backup restore, which no
+// command performs, nor a removal by hand; a stop whose records cannot
+// continue names the context deletion that remains.
+func TestEveryCatalogedRemedyNamesASupportedExit(t *testing.T) {
+	restore := regexp.MustCompile(`(?i)\bbackup\b`)
+	byHand := regexp.MustCompile(`(?i)\bremov\w*\b[^.;]*\bby hand\b|\bby hand\b[^.;]*\bremov\w*\b`)
+	abandoning := 0
+	for _, stop := range stopCatalog() {
+		if match := restore.FindString(stop.Remedy); match != "" {
+			t.Errorf("stop %s: the remedy %q names a backup restore, which no command performs", stop.Code, stop.Remedy)
+		}
+		if match := byHand.FindString(stop.Remedy); match != "" {
+			t.Errorf("stop %s: the remedy %q names a removal by hand %q", stop.Code, stop.Remedy, match)
+		}
+		if stop.Recovery == diagnostics.RecoveryAbandonContext {
+			abandoning++
+			if !strings.Contains(stop.Remedy, "context delete") {
+				t.Errorf("stop %s abandons the context, but its remedy %q names no context delete", stop.Code, stop.Remedy)
+			}
+		}
+	}
+	if abandoning == 0 {
+		t.Fatal("no stop abandons its context, so the check proves nothing")
+	}
+}

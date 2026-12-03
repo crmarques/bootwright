@@ -20,7 +20,7 @@ func TestUnsafeEvidenceIsRefusedNamingItsContextEntryAndExit(t *testing.T) {
 	t.Parallel()
 	prefix := "  error  context.state\n    context alpha cannot be verified: contexts/alpha/state/mutation.json: "
 	suffix := "\n    Next: remove contexts/alpha/state/mutation.json beneath the state root, which leaves nothing to prove what the context owns, " +
-		"then abandon whatever it owns with bootwright context delete --name alpha --purge --allow-orphans; or restore the whole store from a matching backup\n"
+		"then abandon whatever it owns with bootwright context delete --name alpha --purge --allow-orphans\n"
 	for name, damage := range map[string]func(evidence, outside string) error{
 		"permissions": func(evidence, _ string) error { return os.Chmod(evidence, 0644) },
 		"symlink": func(evidence, outside string) error {

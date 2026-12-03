@@ -79,7 +79,7 @@ func refuseMountedEntry(t *testing.T, base string) {
 	err = (&Store{}).walkContextTree(context.Background(), &directory{File: file, Path: base, Identity: identity}, "", inspectContextTree, &remaining)
 	got := diagnostics.Of(deletionDamage(context.Background(), "alpha", err))
 	want := "unmount mounted beneath the state root, which is on another filesystem whose contents are not the context's and must never be removed, " +
-		"then repeat bootwright context delete --name alpha --purge, adding --allow-orphans when the deletion abandons what the context owns; or " + restoreStoreRemediation
+		"then repeat bootwright context delete --name alpha --purge, adding --allow-orphans when the deletion abandons what the context owns"
 	if len(got) != 1 || got[0].Message != "context alpha cannot be verified: mounted: "+syscall.EXDEV.Error() || got[0].Remediation != want {
 		t.Fatalf("the walk refused the mounted entry with %+v (%v), want the remediation %q", got, err, want)
 	}

@@ -210,7 +210,7 @@ func TestALostFrozenBindingLeavesOnlyTheOrphanAcknowledgedDelete(t *testing.T) {
 					}
 				}
 				for _, want := range []string{"engine.binding-lost", "the apply " + applied + " (failed) froze the Secret binding " + bound.ID + ", " + loss.why + ";",
-					"ArtifactServer/alpha", "restore the context's keyring from a complete backup", "bootwright context delete --name alpha --purge --allow-orphans"} {
+					"ArtifactServer/alpha", "which abandons the objects named here where they are", "bootwright context delete --name alpha --purge --allow-orphans"} {
 					if !strings.Contains(humanContent(first), humanContent(want)) {
 						t.Fatalf("the %s refusal does not name %q:\n%s", verb, want, first)
 					}

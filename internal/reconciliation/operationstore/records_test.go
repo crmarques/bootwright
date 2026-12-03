@@ -38,8 +38,8 @@ func TestUnreadableOperationNamesItsRegisteringBuildWithoutAdoptingTheRecord(t *
 				t.Fatalf("unreadable record sends the operator back to status: %q", remedy)
 			}
 			if running == operation.Executable {
-				if !strings.Contains(remedy, "backup") {
-					t.Fatalf("the registering build refuses without a backup remedy: %q", remedy)
+				if strings.Contains(remedy, "backup") || !strings.Contains(remedy, "context delete --purge --allow-orphans") {
+					t.Fatalf("the registering build refuses without the context's deletion as its exit: %q", remedy)
 				}
 			} else if !strings.Contains(remedy, `build "devel" at commit "abcdef1"`) {
 				t.Fatalf("remedy does not name the registering build: %q", remedy)

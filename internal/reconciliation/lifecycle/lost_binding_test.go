@@ -281,8 +281,7 @@ func TestALostFrozenBindingRefusesEveryContinuationAndRemovalBeforeAnyEffect(t *
 					if first.Code != "engine.binding-lost" ||
 						!strings.HasPrefix(first.Message, "the "+string(operation.Verb)+" "+operation.ID+" ("+string(operation.State)+") froze the Secret binding bind-1, "+loss.why+"; ") ||
 						!strings.Contains(first.Message, "ArtifactServer/alpha") ||
-						first.Remediation != "restore the context's keyring from a complete backup and repeat bootwright "+string(verb)+" --context lab"+
-							", or run bootwright context delete --name lab --purge --allow-orphans and then remove the objects named here by hand" {
+						first.Remediation != "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring" {
 						t.Fatalf("the refusal = %+v", first)
 					}
 					h.binder.lost, h.binder.unreadable = nil, nil

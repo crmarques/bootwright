@@ -59,17 +59,16 @@ func registeredWith(executable operationstore.Executable) string {
 // incomplete operation continues it or refuses, so no apply can bind here. The
 // host is already proved the controller state's own: the removal that
 // supersedes the operation takes back what it owns where one may, and the
-// apply after it binds again. Otherwise only the binding's restoration or the
-// context's deletion remains.
+// apply after it binds again. Otherwise only the context's deletion remains,
+// because the controller state has no supported restore.
 func (s Service) unboundExit(view View, operation operationstore.Operation) string {
-	const restore = "restore the controller state that recorded this context's binding from a matching backup"
 	if supersedable(operation) {
 		name := view.Identity().Name
 		takeBack := "take back what this operation owns with " + contextCommand(name, string(reconciliation.Destroy))
 		if s.explicitPreparation != nil {
-			return takeBack + " and then repeat " + s.preparationRetry(name, "") + ", or " + restore
+			return takeBack + " and then repeat " + s.preparationRetry(name, "")
 		}
-		return takeBack + ", after which " + contextCommand(name, string(reconciliation.Apply)) + " binds the context again, or " + restore
+		return takeBack + ", after which " + contextCommand(name, string(reconciliation.Apply)) + " binds the context again"
 	}
-	return restore + ", or " + deletionExit(view)
+	return deletionExit(view)
 }

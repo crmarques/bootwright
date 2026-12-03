@@ -30,7 +30,7 @@ var (
 		Meaning: "a change after preparation reaches beyond the disk-selection fields that may follow it", Remedy: "keep prepared ownership unchanged and update only the disk-selection fields"}
 	discoveryRecordsMissing = diagnostics.Stop{Code: "discovery.records-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "the records a disk discovery builds on hold no inventory, proof or identity the block names", Remedy: "restore the context store from a backup"}
+		Meaning: "the records a disk discovery builds on hold no inventory, proof or identity the block names", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
 	discoveryRecordsMismatch = diagnostics.Stop{Code: "discovery.records-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a recorded disk inventory or attempt names another Machine, request or execution than the block froze", Remedy: "retain the original inventory and resolve its ownership before preparing another"}

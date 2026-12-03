@@ -630,6 +630,16 @@ Each `machines` entry of `machine list` orders its fields as follows:
 {"name":"rhel-01","contact":"rhel-01.lab.example.test","addresses":["198.51.100.11"],"os":"installed","provider":"lab-libvirt","clusters":[],"lifecycle":"applied","power":"on"}
 ```
 
+The `lifecycle` [position](../cli.md#resource-inspection-and-explicit-access)
+reads only the blocks whose object is the Machine itself, of kind `Machine`,
+such as its realization and installation, and keeps the least settled state
+among those the context's current lineage holds. A block of another object
+that runs on or changes the Machine, such as a controller service, a Ceph host
+step or a cluster installation, does not move it, so a provided Machine that
+carries only such steps reads `not-applied` although the context changed it;
+a typed fact naming the hosts a block reaches is
+[B522](../milestones/backlog.md#b522).
+
 `name`, `os` and `lifecycle` are strings and always present. `addresses` and
 `clusters` are arrays, always present and empty when there are none:
 `addresses` keeps the order the Machine declares, and `clusters` is sorted.

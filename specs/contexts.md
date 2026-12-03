@@ -447,10 +447,10 @@ configuration or revision entry in a present directory is purged with
 `bootwright context delete --name <name> --purge`; and a replaced directory, a
 damaged reservation, a missing `contexts` container or an entry the store
 refuses to open, for its type, owner, permissions or link count or a kernel
-error, is resolved only by restoring the whole store from a
-[matching backup](#format-and-restore-boundary), because the purge refuses
-each of them too; no command performs that restore, so these refusals offer no
-supported exit. The purge of a context
+error, has no supported exit: the purge refuses each of them too, and
+Bootwright supports no [restore](#format-and-restore-boundary) of its store, so
+the refusal says that no supported command recovers it and asks the operator to
+keep the state root as it is and report the refusal. The purge of a context
 verifies every other ready context and admits exactly that one: its
 transaction serves only the registry, that context's mutation state and host
 reservations, and the deletion of its record, so another damaged context still
@@ -590,7 +590,7 @@ only its selected revision. `bootwright diff` and the changed-input refusal
 read the revision the owning apply froze, which non-pristine evidence keeps. A
 collected revision reads as unknown there, never as a refusal of the command.
 
-### Traversal and bounds
+## Traversal and bounds
 
 All traversal uses held no-follow handles. Inside the root reject mount
 crossings, links, hardlinks, special files, wrong ownership/modes and path
@@ -617,40 +617,41 @@ Bounds apply before allocation/traversal: registry 8 MiB; manifest 4 MiB and
 entries; media records 4 KiB; and the operator-visible bounds below. Input and
 Secrets limits additionally bound their trees.
 
-| Operator-visible bound | Value | Go constant |
-| --- | --- | --- |
-| Blocks in one lifecycle plan | 256 | `MaxBlocks` in `internal/reconciliation/plan.go` |
-| Groups in one lifecycle block | 32 | `MaxGroups` in `internal/reconciliation/plan.go` |
-| Machines in one lifecycle group | 512 | `MaxMachines` in `internal/reconciliation/plan.go` |
-| Impacts in one lifecycle block | 256 | `MaxImpacts` in `internal/reconciliation/plan.go` |
-| Exclusive resources in one lifecycle block | 64 | `MaxExclusive` in `internal/reconciliation/plan.go` |
-| Characters in a lifecycle identifier | 63 | `maxIdentifier` in `internal/reconciliation/plan.go` |
-| Bytes in one canonical lifecycle request | 256 KiB | `MaxRequestBytes` in `internal/reconciliation/plan.go` |
-| Canonical request bytes in one lifecycle plan | 4 MiB | `MaxPlanRequestBytes` in `internal/reconciliation/plan.go` |
-| Encoded bytes in one stored lifecycle plan, including metadata | 6 MiB | `MaxPlanBytes` in `internal/reconciliation/operationstore/records.go` |
-| Active or reserved context names | 4096 | `maxContexts` in `internal/workspace/contextfs/store.go` |
-| Revisions per context | 4096 | `maxRevisions` in `internal/workspace/contextfs/store.go` |
-| Host [reservation](contexts/controller-record.md#record) entries the controller record holds | 256 | `maxControllerReservations` in `internal/workspace/contextfs/controller_records.go` |
-| Retained [controller bundle namespaces](contexts/controller-record.md#bounds), the tool areas | 16 | `maxControllerBundles` in `internal/workspace/contextfs/controller_records.go` |
-| Lifecycle operations one context retains | 1024 | `MaxOperations` in `internal/reconciliation/operationstore/records.go` |
-| Apply invocations, continuation ceiling, ledger bytes | 256, 4096 and 2 MiB | `MaxApplyInvocations`, `MaxInvocationReceipts` and `MaxInvocationHistoryBytes` in `internal/reconciliation/operationstore/invocations.go` |
-| Entries in one context's lifecycle operation area, and in its SSH-trust area | 8192 | `MaxEntries` in `internal/reconciliation/operationstore/records.go` |
-| Bytes in one context's lifecycle operation area, and in its SSH-trust area | 64 MiB | `MaxBytes` in `internal/reconciliation/operationstore/records.go` |
-| Bytes in one lifecycle attempt log | 128 KiB | `AttemptLogBytes` in `internal/reconciliation/operationstore/logs.go` |
-| Operation log directories the [log area](#log-root) keeps | fewer than 64 | `MaxOperationLogs` in `internal/reconciliation/operationstore/logs.go` |
-| Bytes one context's operation log area holds before an attempt's retained output is cut short | 256 MiB | `MaxContextLogBytes` in `internal/reconciliation/operationstore/logs.go` |
-| One lifecycle adapter invocation whose request states no deadline | 2 hours | `invocationTimeout` in `internal/reconciliation/ansiblerunner/process_linux_amd64.go` |
-| The longest deadline an add-on, networking or Ceph request derives, refusing more; a mirror fill caps at it; the runner clamps none | 6 hours | `MaxDeadline` in `internal/reconciliation/lifecycle/invocation.go` |
-| One controller Ansible run: the base of a controller-stage tool publication | 10 minutes | `runTimeout` in `internal/controller/ansiblelocal/runner_linux_amd64.go` |
-| The longest deadline a controller-stage client installation may run under | 2 hours | `clientStageCeiling` in `internal/controller/ansiblelocal/runner_linux_amd64.go` |
-| Bytes one client source declares | 1 GiB | `maxToolSourceBytes` in `internal/controller/bundlelocal/tools.go` |
-| Bytes in one installer media image | 32 GiB | `MaxMediaBytes` in `internal/managedos/media.go` |
-| Installer media images one host holds | 64 | `MaxMediaEntries` in `internal/managedos/media.go` |
-| Bytes in an installer media name | 250 | `MaxMediaName` in `internal/managedos/media.go` |
-| Installer media stages at once, live, retained or abandoned | 16 | `maxStagedMedia` in `internal/workspace/contextfs/media_linux_amd64.go` |
-| [Setup outputs](#log-root) the log root keeps | 8 | `maxSetupRuns` in `internal/workspace/contextfs/setup_runs_linux_amd64.go` |
-| [Bounded runs](cli/output.md#bounded-run-output) one context's runs area keeps | 16 | `maxBoundedRuns` in `internal/workspace/contextfs/runs_linux_amd64.go` |
-| Root lock wait of a mutator | 1 minute | `rootLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` |
+| Operator-visible bound | Value | Go constant | Owner of each entry | What frees one |
+| --- | --- | --- | --- | --- |
+| Blocks in one lifecycle plan | 256 | `MaxBlocks` in `internal/reconciliation/plan.go` | - | - |
+| Groups in one lifecycle block | 32 | `MaxGroups` in `internal/reconciliation/plan.go` | - | - |
+| Machines in one lifecycle group | 512 | `MaxMachines` in `internal/reconciliation/plan.go` | - | - |
+| Impacts in one lifecycle block | 256 | `MaxImpacts` in `internal/reconciliation/plan.go` | - | - |
+| Exclusive resources in one lifecycle block | 64 | `MaxExclusive` in `internal/reconciliation/plan.go` | - | - |
+| Characters in a lifecycle identifier | 63 | `maxIdentifier` in `internal/reconciliation/plan.go` | - | - |
+| Bytes in one canonical lifecycle request | 256 KiB | `MaxRequestBytes` in `internal/reconciliation/plan.go` | - | - |
+| Canonical request bytes in one lifecycle plan | 4 MiB | `MaxPlanRequestBytes` in `internal/reconciliation/plan.go` | - | - |
+| Encoded bytes in one stored lifecycle plan, including metadata | 6 MiB | `MaxPlanBytes` in `internal/reconciliation/operationstore/records.go` | - | - |
+| Active or reserved context names | 4096 | `maxContexts` in `internal/workspace/contextfs/store.go` | the context | `bootwright context delete --name <name> --purge` |
+| Revisions per context | 4096 | `maxRevisions` in `internal/workspace/contextfs/store.go` | the context | the next input update collects every revision no operation needs; one that owns objects keeps them until `bootwright destroy` takes those back |
+| Host [reservation](contexts/controller-record.md#record) entries the controller record holds | 256 | `maxControllerReservations` in `internal/workspace/contextfs/controller_records.go` | the claiming context | the completed removal that releases the claim, or `bootwright context delete` |
+| Retained [controller bundle namespaces](contexts/controller-record.md#bounds), the tool areas | 16 | `maxControllerBundles` in `internal/workspace/contextfs/controller_records.go` | a sealed area: each binding that names it; an unsealed one: none recorded | a successful controller stage or `bootwright context delete` retires a sealed area no binding names; nothing retires an unsealed one before a stage of its exact closure seals it |
+| Identities one context's keyring ever issues | 32768 | `maxReservations` in `internal/secrets/localkeyring/format.go` | the context's keyring | only `bootwright context delete`; rekeying frees none |
+| Lifecycle operations one context retains | 1024 | `MaxOperations` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete`; a destroy takes back what they own and frees none |
+| Apply invocations, continuation ceiling, ledger bytes | 256, 4096 and 2 MiB | `MaxApplyInvocations`, `MaxInvocationReceipts` and `MaxInvocationHistoryBytes` in `internal/reconciliation/operationstore/invocations.go` | the context | only `bootwright context delete`; a destroy frees no invocation |
+| Entries in one context's lifecycle operation area, and in its SSH-trust area | 8192 | `MaxEntries` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete` |
+| Bytes in one context's lifecycle operation area, and in its SSH-trust area | 64 MiB | `MaxBytes` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete` |
+| Bytes in one lifecycle attempt log | 128 KiB | `AttemptLogBytes` in `internal/reconciliation/operationstore/logs.go` | - | - |
+| Operation log directories the [log area](#log-root) keeps | fewer than 64 | `MaxOperationLogs` in `internal/reconciliation/operationstore/logs.go` | the context | each registration removes the oldest past the bound |
+| Bytes one context's operation log area holds before an attempt's retained output is cut short | 256 MiB | `MaxContextLogBytes` in `internal/reconciliation/operationstore/logs.go` | - | - |
+| One lifecycle adapter invocation whose request states no deadline | 2 hours | `invocationTimeout` in `internal/reconciliation/ansiblerunner/process_linux_amd64.go` | - | - |
+| The longest deadline an add-on, networking or Ceph request derives, refusing more; a mirror fill caps at it; the runner clamps none | 6 hours | `MaxDeadline` in `internal/reconciliation/lifecycle/invocation.go` | - | - |
+| One controller Ansible run: the base of a controller-stage tool publication | 10 minutes | `runTimeout` in `internal/controller/ansiblelocal/runner_linux_amd64.go` | - | - |
+| The longest deadline a controller-stage client installation may run under | 2 hours | `clientStageCeiling` in `internal/controller/ansiblelocal/runner_linux_amd64.go` | - | - |
+| Bytes one client source declares | 1 GiB | `maxToolSourceBytes` in `internal/controller/bundlelocal/tools.go` | - | - |
+| Bytes in one installer media image | 32 GiB | `MaxMediaBytes` in `internal/managedos/media.go` | - | - |
+| Installer media images one host holds | 64 | `MaxMediaEntries` in `internal/managedos/media.go` | the host's media store | `bootwright catalog media delete` once no operation freezes the image |
+| Bytes in an installer media name | 250 | `MaxMediaName` in `internal/managedos/media.go` | - | - |
+| Installer media stages at once, live, retained or abandoned | 16 | `maxStagedMedia` in `internal/workspace/contextfs/media_linux_amd64.go` | the `catalog media add` that holds its lock | its own end; the next `catalog media add` or `catalog media delete` removes an abandoned stage, and `catalog media delete` a retained one |
+| [Setup outputs](#log-root) the log root keeps | 8 | `maxSetupRuns` in `internal/workspace/contextfs/setup_runs_linux_amd64.go` | the host | each setup run removes the oldest before it writes |
+| [Bounded runs](cli/output.md#bounded-run-output) one context's runs area keeps | 16 | `maxBoundedRuns` in `internal/workspace/contextfs/runs_linux_amd64.go` | the context | each bounded run removes the oldest before it writes |
+| Root lock wait of a mutator | 1 minute | `rootLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
 
 `TestDocumentedBoundsMatchCode` compares each value with its code, and each
 deadline with the one its runner passes to `context.WithTimeout`: the lifecycle
@@ -769,8 +770,8 @@ the other-build guidance [above](#storage-locking-and-publication): another
 Bootwright build may manage live environments from that root, so this build
 runs on another controller host or that build's environments are retired
 before its root is archived, and the root is never moved aside while that
-build's services run; a store this build created is restored whole from a
-[matching backup](#format-and-restore-boundary).
+build's services run; a store this build created has the same exit, because
+Bootwright supports no [restore](#format-and-restore-boundary) of its store.
 
 The root admits only the store's own published objects: `registry.json`, the
 `contexts` container, the `media` container once a `catalog media add` has created
@@ -828,10 +829,10 @@ Code: [selection history store](../internal/workspace/contextfs/selection_histor
 Held by: `TestSelectionHistorySurvivesRevisionCollection`,
 `TestSelectionHistoryFollowsOnlyRegistryPublication`.
 
-| Operator-visible bound | Value | Go constant |
-| --- | --- | --- |
-| Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` |
-| Bytes per desired selection receipt | 1 KiB | `maxSelectionReceipt` in `internal/workspace/contextfs/selection_history_linux_amd64.go` |
+| Operator-visible bound | Value | Go constant | Owner of each entry | What frees one |
+| --- | --- | --- | --- | --- |
+| Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` | the context | only `bootwright context delete`, which starts a new history |
+| Bytes per desired selection receipt | 1 KiB | `maxSelectionReceipt` in `internal/workspace/contextfs/selection_history_linux_amd64.go` | - | - |
 
 ## Media acquisition
 
@@ -1011,6 +1012,39 @@ logs` and `status` read it as the
 [log root contract](contexts/log-root.md#writers-readers-and-bounds) states.
 Its layout, modes, writers, bounds, retention and lifetime are that contract.
 
+## Durable records
+
+Every durable record Bootwright keeps is one of the kinds below. Each names who
+owns its entries, the bound that counts them, what retires them, the exit its
+bound's refusal names and the exit when it is damaged; the
+[bounds table](#traversal-and-bounds) holds each bound's value and constant,
+and no remedy names a backup ([restore boundary](#format-and-restore-boundary)).
+Records Bootwright keeps on a managed host are the
+[host-side records](managed-os.md#host-side-records)
+(`TestTheRecordCatalogNamesEveryDurableRecordKind`).
+
+| Record | Owner | Bound | Retired by | Exit at its bound | Exit when damaged |
+| --- | --- | --- | --- | --- | --- |
+| Registry, `registry.json` | the state root | 8 MiB; 4096 context names | a context's deletion drops its record | `bootwright context delete` of a context no longer needed | none: no supported command recovers it |
+| Context record and directory identity | the context | 4096 contexts | `bootwright context delete --purge` | as the registry | a gone directory: `context delete --purge --allow-orphans`; a replaced directory or damaged reservation: none, and the refusal says so |
+| Mutation evidence, `state/mutation.json` | the context | 64 KiB | each lifecycle publication replaces it; the context's deletion removes it | - | the [unsafe-evidence](#permanent-deletion) exit, then `context delete --purge --allow-orphans` |
+| Desired revisions | the context | 4096 revisions, 4 MiB a manifest | an input update collects every revision no operation needs | `bootwright destroy`, then the update again, or `context delete --purge` | a missing entry: `context delete --purge` |
+| Desired selection receipts | the context | 4096 receipts, 1 KiB each | only the context's deletion | `context delete`, which starts a new history | the refusal's exits ([selection history](#desired-revision-selection-history)) |
+| Operation records: index, operation, plan, block, attempt, resolution and sign-on suspension records | the context | 1024 operations, 8192 entries and 64 MiB in its operation area | only the context's deletion; a destroy takes back what they own and frees none | `operations.retention-full` and `operations.area-reserved` name `destroy`, then the context's deletion | the `abandon-context` stops: `context delete --purge`, adding `--allow-orphans` unless the evidence is pristine |
+| Apply invocation ledger | the context | 256 invocations, 4096 continuations, 2 MiB | only the context's deletion | as the operation records | as the operation records |
+| Controller descriptor | the context's host binding | one per context | the context's deletion | - | as the context record |
+| [Controller record](contexts/controller-record.md): host, bindings, tool sources and host reservations | the host; each binding and reservation its context | 4 MiB; 4096 bindings and tool sources; 256 reservations | a binding and its reservations: the completed removal that releases them or the context's deletion; a tool source: nothing but a fresh store | `controller.conflict`, naming the [record's exits](contexts/controller-record.md#bounds) | another version: the fresh-install exit there |
+| [Tool areas](contexts/controller-record.md#tool-areas) | a sealed area: the bindings that name it; an unsealed one: none recorded | 16 areas, 8 GiB each | a successful controller stage or a context's deletion retires a sealed area no binding names; nothing retires an unsealed one before a stage of its exact closure seals it | `controller.conflict`: `context delete` of a context no longer needed, or another controller host | a refused area: the [record's exits](contexts/controller-record.md#tool-areas) |
+| [Keyring](secrets.md#local-keyring), `secrets/store.json` and its parts | the context | 32768 identities ever issued | only the context's deletion; rekeying frees none | `secret.store.limit`: `destroy`, `context delete --purge`, then `context init` | `secret.store.corrupt` or a lost binding: `context delete --purge --allow-orphans`, then `context init` |
+| [Installer media](#media-acquisition) records and images | the host's media store | 64 images, 32 GiB each; 16 stages | `bootwright catalog media delete` once no operation freezes the image | `catalog media delete` of an image no longer needed | the refusal names the entry; Bootwright restores none |
+| [Artifact catalog](#artifact-catalog-storage) records | the host's artifact catalog | its own bounds | `bootwright catalog artifact delete` or `purge` | - | the refusal names the entry; Bootwright restores none |
+| [Log root](#log-root): operation logs, setup outputs and bounded runs | the context, or the host for setup outputs | fewer than 64 log directories, 8 setup outputs, 16 runs a context | each registration or run removes the oldest past its bound | none: retention runs before each write | the refusal names the entry and its removal |
+
+A record that a bound counts names its owner in that row, and a row whose
+entries nothing retires says so: the tool sources, a keyring's identities, a
+context's operations and its invocation ledger are freed only by the deletion
+of the context or the store that holds them.
+
 ## Format and restore boundary
 
 Under the [pre-1.0 format policy](project.md#design-priorities-and-non-goals),
@@ -1020,29 +1054,29 @@ any other format is refused, not upgraded, and unsupported past and future
 formats refuse before effects. A format change states the refusal its
 predecessor now meets.
 
-Inode bindings deliberately reject ordinary directory-copy restoration.
-Read-only commands never rebind them. There is no general copy-restore or
-rollback command. A future restore must validate one coherent complete store,
-preserve live context names, explicitly rebind verified filesystem
-objects, and establish a fresh encryption key before new
-writes when restoring older seal counters. An old snapshot cannot
-silently become current writable state. See the bounded restore outcome in
-[milestones](milestones.md).
+Before 1.0 Bootwright supports no restore of its store, of a context's
+records, of a keyring or of a catalog entry, and does not detect one. Inode
+bindings deliberately reject ordinary directory-copy restoration, and
+read-only commands never rebind them, but a store rolled back in place to an
+older copy of itself, such as a snapshot restored within one boot, is read as
+current: its contexts' records then claim what an older state held. There is
+no backup, copy-restore or rollback command, and no remedy names a backup or a
+restore as an exit (`TestNoOperatorStringOffersABackupRestore`,
+`TestEveryCatalogedRemedyNamesASupportedExit`): damage a context's deletion
+can run over is left with that deletion, which abandons what the context owns
+when its records cannot list it, and damage it cannot run over has no
+supported exit and says so. A restore command, if a milestone asks for one,
+must validate one coherent complete store and its lineage, preserve live
+context names, explicitly rebind verified filesystem objects, establish a
+fresh encryption key before any new seal, and observe every block finished
+after the copy was taken before it is trusted. Rollback detection is
+[B1346](milestones/backlog.md#b1346) and the restore command
+[B103](milestones/backlog.md#b103).
 
-A **matching backup**, which every remedy that names a restore of the whole
-store or of a keyring means, is an image of the whole state root, taken while
-no command holds its root lock or any context lease, whose restoration keeps
-the inode of every object the registry and records bind, each on the
-filesystem of the directory that holds it.
-No command takes or restores one: a restore is the operator's own act outside
-every supported command, so a remedy that names a matching backup is not a
-supported exit. No new seal may be
-written to a keyring whose seal counters a restore rolled back.
-
-Not yet met: nothing establishes the fresh encryption key the rule above
-requires or detects rolled-back seal counters, so a keyring restored with older
-seal counters keeps sealing under its old key with its usage counted from the
-older value; tracked as [B103](milestones/backlog.md#b103).
+Not yet met: a keyring rolled back to older seal counters keeps sealing under
+its old key with its usage counted from the older value, so its usage cap can
+be passed unnoticed; the counters bound usage, not nonce uniqueness; tracked as
+[B103](milestones/backlog.md#b103).
 
 ## Permanent deletion
 
@@ -1080,8 +1114,7 @@ without `--allow-orphans`, `status` and every lifecycle command with
 `contexts/<name>/state/mutation.json` and the store's answer, and gives the
 exit: remove that entry beneath the state root, which leaves the evidence
 missing, then `bootwright context delete --name <name> --purge
---allow-orphans`, or restore the whole store from a
-[matching backup](#format-and-restore-boundary). The deletion never removes an
+--allow-orphans`. The deletion never removes an
 entry it cannot verify as its own
 (`TestUnsafeEvidenceIsRefusedNamingItsContextEntryAndExit`). Any other entry
 the deletion's walk cannot verify as its context's own, beneath `secrets/` or
@@ -1091,8 +1124,7 @@ to the state root and why: its type, another filesystem, a regular file's link
 count, its owner and mode, a name outside the context's layout, or the
 kernel's answer. Its exit is to remove that entry beneath the state root, then
 repeat `bootwright context delete --name <name> --purge`, adding
-`--allow-orphans` when the deletion abandons what the context owns, or to
-restore the whole store from a [matching backup](#format-and-restore-boundary)
+`--allow-orphans` when the deletion abandons what the context owns
 (`TestTheDeletionWalkNamesItsContextEntryAndExit`). A mount point the walk
 never crosses has the same exit except that it is unmounted, never removed,
 because its contents are not the context's

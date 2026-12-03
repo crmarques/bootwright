@@ -15,7 +15,7 @@ var (
 		Meaning: "a Ceph capability runs without an adapter, a proof reader or a bound Secret it needs", Remedy: "report the message as a defect"}
 	cephRecordsMissing = diagnostics.Stop{Code: "ceph.records-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "a Ceph block holds no original apply, identity or proof that its operation needs, or holds an ambiguous one", Remedy: "restore the context store from a backup"}
+		Meaning: "a Ceph block holds no original apply, identity or proof that its operation needs, or holds an ambiguous one", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
 	cephEvidenceMismatch = diagnostics.Stop{Code: "ceph.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the evidence a Ceph block holds names another request or does not prove what the block froze", Remedy: "repeat the operation, which observes the Ceph state again"}

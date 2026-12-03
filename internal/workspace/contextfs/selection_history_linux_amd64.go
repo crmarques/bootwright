@@ -260,7 +260,7 @@ func validSelectionReceipt(receipt selectionReceipt, born string, sequence int, 
 
 func damagedSelectionHistory(name string, sequence int) error {
 	return contexts.StateErrorWithRemediation(fmt.Sprintf("context %s cannot verify desired selection receipt %d", name, sequence),
-		"restore the whole store from a matching backup to recover selection history")
+		restoreStoreRemediation)
 }
 
 func selectionCursor(record contexts.Record, born string, position int) string {

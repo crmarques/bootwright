@@ -24,7 +24,7 @@ var (
 		Meaning: "the declared installation names a shape this build cannot install", Remedy: "change the declaration the message names"}
 	installRecordsMissing = diagnostics.Stop{Code: "install.records-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "the apply records no longer prove the installation, publication or discovery a later step depends on", Remedy: "restore the original apply records"}
+		Meaning: "the apply records no longer prove the installation, publication or discovery a later step depends on", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
 	installEvidenceInvalid = diagnostics.Stop{Code: "install.evidence-invalid", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the installation evidence is malformed or names another request, address, marker or state than the block froze", Remedy: "repeat the operation, which observes the installation again"}

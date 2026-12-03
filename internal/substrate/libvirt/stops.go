@@ -21,7 +21,7 @@ var (
 		Meaning: "a libvirt capability runs without its adapter", Remedy: "report the message as a defect"}
 	libvirtRecordsMissing = diagnostics.Stop{Code: "libvirt.records-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "the applied revision places no libvirt profile under a machine whose evidence it holds", Remedy: "restore the context store from a backup"}
+		Meaning: "the applied revision places no libvirt profile under a machine whose evidence it holds", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
 	libvirtOutcomeUnusable = diagnostics.Stop{Code: "libvirt.outcome-unusable", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "a libvirt adapter ended without a usable outcome", Remedy: "repeat the operation, which observes the host before anything else starts"}

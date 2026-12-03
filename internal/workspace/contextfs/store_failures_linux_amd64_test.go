@@ -434,7 +434,7 @@ func requireOtherBuildRemedy(t *testing.T, operation string, err error) {
 	if len(reported) != 1 || reported[0].Code != "context.state" || reported[0].Message != missingRegistryMessage || reported[0].Remediation != storeRecoveryRemediation {
 		t.Fatalf("%s refused with %v %#v", operation, err, reported)
 	}
-	for _, fragment := range []string{"another Bootwright build may have created this root and may manage live environments there", "run this build on another controller host", "never move it aside while its services run", "bootwright uninstall --discard-unreadable removes it", "restored whole from a matching backup"} {
+	for _, fragment := range []string{"another Bootwright build may have created this root and may manage live environments there", "run this build on another controller host", "never move it aside while its services run", "bootwright uninstall --discard-unreadable removes it"} {
 		if !strings.Contains(reported[0].Remediation, fragment) {
 			t.Fatalf("%s refused without %q: %#v", operation, fragment, reported)
 		}

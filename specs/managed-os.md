@@ -3474,6 +3474,21 @@ true` as the alternative. SMB and CTDB public addresses are not virtual
 addresses of an ingress and publish no requirement.
 
 
+## Host-side records
+
+A managed host holds the records below, each written root-only 0600 by the
+step it names. Each follows one scope rule, which decides what a later apply
+does with a record it finds; the [record catalog](contexts.md#durable-records)
+lists the controller-side records.
+
+| Record | Written by | Scope | Why | A record a later apply or another context finds |
+| --- | --- | --- | --- | --- |
+| `/etc/bootwright/update.json` | an installed Machine's [update within release](#update-within-release) | one request digest | it is the continuation cursor of one update, and the request digest is all a later apply of that Machine could resume | another digest refuses `update-foreign` and changes nothing |
+| Receipts under `/etc/bootwright/provided-updates` | a [provided OS update](#provided-os-updates) | one original apply | each apply proves its own transaction and boot, so a receipt destroy retained stays its earlier apply's | a later apply neither reads nor replaces it; one it cannot attribute refuses `update-foreign` |
+| `/etc/bootwright/provided-registration.json` | [provided registration](#provided-registration) | the host | it holds the host's settings before the first change, which only that change saw, so it stays the rollback target until a run that converges or rolls back removes it | any later apply, of any context, adopts an outstanding record as its rollback target; the request digest it names is for the operator alone and no code compares it |
+| `/etc/bootwright/provided-time.json` | [provided time synchronization](#provided-time-synchronization) | the host | as the registration record, for the time configuration and `chronyd` | as the registration record |
+| The install marker | the installation's `%post` | one frozen request | it proves the installed system is this request's, byte for byte | a different marker is foreign and refuses |
+
 ## Refusal table
 
 Each row is one refusal of the installation capability, and

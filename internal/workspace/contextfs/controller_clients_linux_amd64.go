@@ -102,7 +102,7 @@ func clientBoundFailure(held string) error {
 		clientBoundRemedy)
 }
 
-const clientBoundRemedy = "delete a context this host no longer needs with bootwright context delete --name <name> --purge, which retires the tool area only it names, or run this context's controller stage on another controller host"
+const clientBoundRemedy = "delete a context this host no longer needs with bootwright context delete --name <name> --purge, which retires the tool area only it names, or run this context's controller stage on another controller host; an area still being published names no context, and nothing retires it before a controller stage of its exact client closure seals it"
 
 // attributeClientArea publishes the reservation, then creates the directory,
 // then records its physical identity. The record is durable before the

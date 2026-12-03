@@ -58,7 +58,7 @@ func readArtifactRecord(ctx context.Context, dir *directory, name string) (artif
 		return entry, err
 	}
 	if canonicaljson.Decode(data, &entry, canonicaljson.Bare) != nil || !entry.Valid() || entry.Name != name {
-		return artifactcatalog.Entry{}, artifactcatalog.Failure("catalog artifact "+name+" has an invalid record", "restore the catalog entry from a trusted backup")
+		return artifactcatalog.Entry{}, artifactcatalog.Failure("catalog artifact "+name+" has an invalid record", "report the refusal with the entry it names: Bootwright supports no restore of its catalog")
 	}
 	return entry, nil
 }
@@ -88,7 +88,7 @@ func readArtifact(ctx context.Context, dir *directory, name string, payload bool
 	defer file.Close()
 	info, err := kernel.StatHandle(file)
 	if err != nil || !kernel.ReadableFile(info, true, child) || info.Size != entry.Size {
-		return entry, "", artifactcatalog.Failure("catalog artifact "+name+" has an unsafe or incomplete local payload", "restore the catalog entry from a trusted backup")
+		return entry, "", artifactcatalog.Failure("catalog artifact "+name+" has an unsafe or incomplete local payload", "report the refusal with the entry it names: Bootwright supports no restore of its catalog")
 	}
 	return entry, file.Name(), nil
 }

@@ -15,7 +15,7 @@ var (
 		Meaning: "the host firewall capability runs without its adapter", Remedy: "report the message as a defect"}
 	firewallRecordsMissing = diagnostics.Stop{Code: "firewall.records-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "the host firewall block names no apply its evidence came from", Remedy: "restore the context store from a backup"}
+		Meaning: "the host firewall block names no apply its evidence came from", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
 	firewallEvidenceMismatch = diagnostics.Stop{Code: "firewall.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the host firewall evidence names another request or version than the block froze", Remedy: "repeat the operation, which observes the firewall again"}

@@ -785,9 +785,11 @@ names its registering executable when its
 That identity is a recovery hint only; it admits no other format or evidence.
 The remedy names that build for inspection and removal, followed by context
 deletion before using the current build. If it names the running executable,
-the remedy is a matching whole-store backup and retaining the unreadable
-record for a defect report. An unavailable or ambiguous identity names the
-registering build and backup recovery generically. None of these refusals
+the remedy is a defect report with the unreadable record, then the context's
+deletion with `--allow-orphans`, since Bootwright supports no
+[restore](contexts.md#format-and-restore-boundary) of its records. An
+unavailable or ambiguous identity names the registering build and that
+deletion generically. None of these refusals
 sends the operator back to `status`, which needs the same unreadable record.
 
 ## State machine
@@ -820,10 +822,9 @@ only by its own verb. A continuation refuses records that
 contradict what its operation started before it restores, raises or marks
 anything ([continuation and removal](#continuation-and-removal)). Beside any
 row, a continuation or removal that reopens a Secret binding the context's
-keyring no longer lists, or can no longer read, refuses until the keyring is
-restored from a [complete backup](contexts.md#format-and-restore-boundary),
-and otherwise the context's only exit is an
-orphan-acknowledged deletion
+keyring no longer lists, or can no longer read, refuses, and the context's
+only exit is an orphan-acknowledged deletion, because Bootwright supports no
+[restore](contexts.md#format-and-restore-boundary) of a keyring
 ([continuation and removal](#continuation-and-removal)).
 
 Changed desired state never turns continuation into reconciliation. A
@@ -835,8 +836,8 @@ command read them), that this executable supports the saved blocks'
 host binding with completed setup. Only a fresh
 apply binds, so a continuation whose context the controller state records no
 binding for names the `destroy` that supersedes its operation where one may,
-and otherwise the binding's restoration or the context's deletion, never an
-`apply`. Each block then runs the capability this executable offers under the
+and otherwise the context's deletion, never an `apply` or a restoration of
+the binding. Each block then runs the capability this executable offers under the
 implementation identity the block froze. A block whose implementation this
 executable does not offer refuses before its attempt or resolution starts. A
 block's content digest travels with the block: a removal keeps the one its apply
@@ -893,6 +894,15 @@ attempt never records `no-effect` or `partial`; only a resolution and an
 abandonment do. A canceled attempt
 stays `unknown` even when its adapter proves it performed no effect, because
 the next verb's resolution reads it read-only.
+
+The evidence an attempt records is its receipt. The engine records it as its
+capability returned it and never interprets it, and only the capability that
+wrote it decodes it again; no engine check holds a capability to evidence
+naming the target or to an outcome the step proved. The enrollment account
+capability records `changed` on every apply and destroy, whether its worker
+created or removed the account or found it so, with evidence of the request
+digest and `ready` or `absent` alone, so its receipt proves no fact about the
+account beyond the postcondition its worker read.
 
 ### Resolution outcomes
 
@@ -2316,10 +2326,10 @@ corrupt or undecryptable (`secret.store.corrupt`, `secret.store.crypto`) or a
 listing that answers no longer names the binding, and any other failure is
 reported as it failed. The one diagnostic names the operation and the state it
 records, the binding, why the binding cannot be reopened and every object that
-operation owns, and its remedy names the only two exits: restore the keyring
-from a [complete backup](contexts.md#format-and-restore-boundary) and repeat
-the verb, or run `bootwright context delete
---name <name> --purge --allow-orphans` and then remove those objects by hand.
+operation owns, and its remedy names the only exit, because Bootwright
+supports no [restore](contexts.md#format-and-restore-boundary) of a keyring:
+run `bootwright context delete --name <name> --purge --allow-orphans`, which
+abandons those objects where they are.
 Only a listing that answers proves a binding gone; to a verb one that fails
 proves nothing, and the reopen decides. A finalization and a verb that settles
 reopen no binding, so neither refuses on its account: a removal whose blocks
@@ -3048,9 +3058,8 @@ read-only before the lock is taken, binding nothing, and cleared when the
 comparison returns. A binding that cannot be reopened refuses
 `engine.binding-lost`
 `the Secret binding <binding> the lineage of apply <op> froze cannot be reopened, so diff cannot observe its effects: <message>`,
-with the remedy of restoring the context's keyring from a
-[complete backup](contexts.md#format-and-restore-boundary) or running
-`bootwright diff` without `--observe`.
+with the remedy of running `bootwright diff` without `--observe`, or
+`bootwright context delete --name <name> --purge --allow-orphans`.
 
 **Host proof and re-proof.** It then holds the context's shared lease as a
 bounded run does. It re-reads the operation records and refuses

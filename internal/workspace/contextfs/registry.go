@@ -40,7 +40,7 @@ func isUnattributedEntry(err error) bool {
 
 const (
 	missingRegistryMessage   = "the state root holds state but no registry.json this build can read"
-	storeRecoveryRemediation = otherBuildGuidance + "; a store this build created is restored whole from a matching backup"
+	storeRecoveryRemediation = otherBuildGuidance
 )
 
 type registryRecord struct {

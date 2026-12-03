@@ -53,7 +53,7 @@ func (s Service) observeDiff(ctx context.Context, name string, read *diffRead) e
 	if failed, err := s.reopenEach(ctx, name, presents.bindings(), material); err != nil {
 		return engineBindingLost.Fail(
 			"the Secret binding "+failed+" the lineage of apply "+read.owning.ID+" froze cannot be reopened, so diff cannot observe its effects: "+firstMessage(err),
-			"restore the context's keyring from a complete backup, or "+unobservedDiff(name))
+			unobservedDiff(name)+", or "+lostBindingExit(name)+" to abandon what the context owns")
 	}
 	return s.workspace.RunLifecycle(ctx, name, func(view RunView) error {
 		var store recordReader = s.store(view)

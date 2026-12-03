@@ -232,7 +232,7 @@ var ErrLostContext = errors.New("the context's directory is gone")
 func LostContext(name, entry, cause string) error {
 	return UnsafeDeleteWithRemediation(
 		"context "+name+" has lost its directory ("+entry+": "+cause+"), so what it owned cannot be listed",
-		"abandon whatever it owned with bootwright context delete --name "+name+" --purge --allow-orphans, or restore the whole store from a matching backup")
+		"abandon whatever it owned with bootwright context delete --name "+name+" --purge --allow-orphans")
 }
 
 // Configuration is controller configuration, separate from Environment input.

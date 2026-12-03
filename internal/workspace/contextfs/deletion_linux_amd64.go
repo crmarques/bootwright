@@ -672,10 +672,10 @@ const foreignFilesystemReason = "it is on another filesystem than its context"
 
 // deletionEntryRemediation names the exit of an entry the walk cannot verify:
 // unmount a mount, never removing its contents, remove anything else by hand,
-// then repeat the deletion; or restore the whole store.
+// then repeat the deletion.
 func deletionEntryRemediation(name, entry string, mount, otherDevice bool) string {
 	repeat := ", then repeat bootwright context delete --name " + name +
-		" --purge, adding --allow-orphans when the deletion abandons what the context owns; or " + restoreStoreRemediation
+		" --purge, adding --allow-orphans when the deletion abandons what the context owns"
 	if mount {
 		return "unmount " + entry + " beneath the state root, which is on another filesystem whose contents are not the context's and must never be removed" + repeat
 	}

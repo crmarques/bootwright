@@ -233,9 +233,9 @@ func ReadSelector(ctx context.Context, area Area, contextName string) (Selector,
 }
 
 func CorruptStoreExits(contextName string) string {
-	return "restore the context's keyring from a complete backup, or run bootwright status --context " + contextName +
+	return "run bootwright status --context " + contextName +
 		", which lists the objects the context owns, then bootwright context delete --name " + contextName +
-		" --purge --allow-orphans, which abandons them to be removed by hand, and create the context again"
+		" --purge --allow-orphans, which abandons them where they are, and create the context again"
 }
 
 func readSelectorRecord(ctx context.Context, area Area, contextName string) (Selector, bool, error) {

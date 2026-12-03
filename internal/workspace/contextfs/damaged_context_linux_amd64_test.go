@@ -73,8 +73,8 @@ func revisionEntry(beta contexts.Record, name ...string) string {
 // damage has: the purge only for an entry it can remove.
 func TestADamagedContextIsNamedEverywhere(t *testing.T) {
 	t.Parallel()
-	const purge = "bootwright context delete --name beta --purge, or restore the whole store"
-	const unsafe = "restore the whole store from a matching backup: context delete refuses an entry it cannot open safely"
+	const purge = "bootwright context delete --name beta --purge"
+	const unsafe = unsafeEntryRemediation
 	for _, row := range []struct {
 		name, exit, cause string
 		entry             func(contexts.Record) string
@@ -84,7 +84,7 @@ func TestADamagedContextIsNamedEverywhere(t *testing.T) {
 			func(contexts.Record) string { return "contexts/beta" }, damage},
 		{"configuration removed", purge, "no such file or directory",
 			func(contexts.Record) string { return "contexts/beta/context.yaml" }, damage},
-		{"reservation removed", "restore the whole store from a matching backup", "no such file or directory",
+		{"reservation removed", restoreStoreRemediation, "no such file or directory",
 			func(contexts.Record) string { return "contexts/beta/state/reservation.json" }, damage},
 		{"revision removed", purge, "no such file or directory",
 			func(beta contexts.Record) string { return revisionEntry(beta) }, damage},
@@ -386,7 +386,7 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 		reported := diagnostics.Of(err)
 		if state == nil || len(reported) != 1 || reported[0].Code != "context.state" ||
 			reported[0].Message != "context beta cannot be verified: contexts/beta/state/reservation.json: no such file or directory" ||
-			!strings.HasPrefix(reported[0].Remediation, "restore the whole store from a matching backup") {
+			!strings.HasPrefix(reported[0].Remediation, restoreStoreRemediation) {
 			t.Fatalf("the purge over a missing reservation = %v %#v", err, reported)
 		}
 	})
@@ -398,7 +398,7 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 		reported := diagnostics.Of(err)
 		if errors.Is(state, contexts.ErrLostContext) || len(reported) != 1 || reported[0].Code != "context.state" ||
 			reported[0].Message != "context beta cannot be verified: contexts: no such file or directory" ||
-			reported[0].Remediation != "restore the whole store from a matching backup" {
+			reported[0].Remediation != restoreStoreRemediation {
 			t.Fatalf("the purge without a contexts container = %v %#v", err, reported)
 		}
 	})

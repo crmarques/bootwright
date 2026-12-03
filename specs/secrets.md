@@ -843,7 +843,8 @@ generate, renew), one per produced output whose material changes, and one
 binding per fresh operation registration or rebind, so an apply issues about
 one binding plus the versions of the declarations it newly materializes and of
 the produced outputs it captures, and a registration retried after an
-interruption issues another. The reservations publish with
+interruption issues another. Only the context's deletion frees them
+([record catalog](contexts.md#durable-records)). The reservations publish with
 `store.json` under the exclusive lock (staged, synced, renamed, then the
 directory synced); a publication killed between stage and rename leaves the
 earlier record and its reservations in force, and the stage is collected
@@ -902,11 +903,11 @@ build can authenticate, and holds anything besides attributable initialization e
 temporaries refuses with `secret.store.corrupt` before any session is acquired.
 A lifecycle verb that meets it while reopening a binding reports a
 [lost binding](state-reconciliation.md#continuation-and-removal) instead; any
-other command's refusal names the same two exits: restore the keyring from a
-[complete backup](contexts.md#format-and-restore-boundary), or run
+other command's refusal names the one exit, because Bootwright supports no
+[restore](contexts.md#format-and-restore-boundary) of a keyring: run
 `bootwright status --context <name>`, which lists the objects the context
 owns, then `bootwright context delete --name <name> --purge --allow-orphans`,
-which abandons them to be removed by hand, and create the context again.
+which abandons them where they are, and create the context again.
 
 A `store.json` that names a backend this
 build's catalog lacks refuses every access,
@@ -923,9 +924,8 @@ boundary with ciphertext, so local encryption defends one case: a copy of
 attached diagnostic. Its authentication also detects corruption and
 substitution and binds the store to its context. Every other local account is
 kept out by the store's root-only modes alone, and a backup that holds `keys/`
-needs the protection of plaintext. Lost keys need a
-[complete backup](contexts.md#format-and-restore-boundary); ordinary copy
-restoration follows that restore boundary.
+needs the protection of plaintext. Lost keys cannot be recovered: Bootwright
+supports no [restore](contexts.md#format-and-restore-boundary) of a keyring.
 There are no recovery slots, secure erase, automatic expiry, remote KMS,
 import/export or FIPS claims.
 

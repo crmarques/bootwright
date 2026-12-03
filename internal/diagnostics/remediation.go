@@ -57,7 +57,7 @@ var defaultRemediations = map[string]string{
 	"secret.store.implementation":  "configure the Secret store implementation the message names",
 	"secret.store.key-unavailable": "make the Secret store key or unlock session available and repeat the command",
 	"secret.store.conflict":        "repeat the command once the concurrent change has finished",
-	"secret.store.corrupt":         "if a newer Bootwright build used this store, run that build, because the store is then intact; otherwise restore the Secret store state the message names from a backup",
+	"secret.store.corrupt":         "if a newer Bootwright build used this store, run that build, because the store is then intact; otherwise abandon what the context owns with bootwright context delete --name <context> --purge --allow-orphans and create the context again, because Bootwright supports no restore of a keyring",
 	"secret.store.crypto":          "repeat the command; if it fails again the host's randomness or key material is unusable",
 	"secret.store.limit":           "reduce the Secret material, input or metadata to within the bound the message names",
 
