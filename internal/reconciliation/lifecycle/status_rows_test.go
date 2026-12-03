@@ -114,12 +114,15 @@ func newRowsHarness(t *testing.T, definitions []reconciliation.BlockDefinition) 
 // refuse.
 func (r *rowsHarness) rows(t *testing.T, refused ...Refusal) map[string]RealizationStatus {
 	t.Helper()
-	r.service.compiler = r.declared
+	r.reconfigure(func(c *TestConfig) { c.Compiler = r.declared })
 	r.capability.unsupported = append([]Refusal{
 		{Kind: string(api.OpenShiftCluster), Name: "edge", Reason: "its nodes select an install profile"},
 		{Kind: string(api.ArtifactServer), Name: "mirror", Reason: "its listener selects a client certificate"},
 	}, refused...)
-	defer func() { r.service.compiler, r.capability.unsupported = r.applied, nil }()
+	defer func() {
+		r.reconfigure(func(c *TestConfig) { c.Compiler = r.applied })
+		r.capability.unsupported = nil
+	}()
 	status, err := r.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
 	if err != nil {
 		t.Fatal(err)
@@ -537,7 +540,7 @@ func TestStatusCountsBindings(t *testing.T) {
 				api.NewObject(api.Secret, "registry-pull", api.Value{}, api.MapValue()),
 				api.NewObject(api.Secret, "bmc-password", api.Value{}, api.MapValue()),
 			})
-			h.service.compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+			h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 			row.arrange(t, h)
 			status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
 			if err != nil || status.Secrets != (SecretSummary{Declared: 3, Bindings: row.bindings}) {

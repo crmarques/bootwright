@@ -54,7 +54,9 @@ func TestFreshPlanAndApplyShareOneDecision(t *testing.T) {
 		},
 		{
 			name: "an unclaimed kind", definitions: nestedDefinitions(), refusal: "plan.object-unsupported",
-			prepare: func(h *harness) { h.service.compiler = testCompiler{state: withEnabledPlaybook()} },
+			prepare: func(h *harness) {
+				h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: withEnabledPlaybook()} })
+			},
 		},
 		{name: "a zero-block plan", refusal: "engine.request-defect"},
 		{name: "a stage boundary", definitions: controlled, stages: []string{"infrastructure-services"}, refusal: "apply.stage-empty"},
@@ -103,7 +105,7 @@ func TestFreshPlanAndApplyShareOneDecision(t *testing.T) {
 		{
 			name: "a controller socket claimed again through the controller's own address", definitions: nestedDefinitions(), refusal: "plan.socket-conflict",
 			prepare: func(h *harness) {
-				h.service.compiler = testCompiler{state: withControllerAddress()}
+				h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: withControllerAddress()} })
 				h.capability.reservations = reservationOf("alpha")
 				h.capability.sshClaims = []SSHReservation{sshClaim("declared", reservationOf("beta")[0])}
 			},
@@ -275,7 +277,7 @@ func TestAMachineReachingTheControllerConflictsThere(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newPlannedHarness(t, nestedDefinitions())
-			h.service.compiler = testCompiler{state: withControllerAddress()}
+			h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: withControllerAddress()} })
 			h.capability.reservations, h.capability.sshClaims = tc.reservations, tc.claims
 			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
 			reported := diagnostics.Of(err)
@@ -312,7 +314,7 @@ func TestAPlanWhoseOwnSocketsConflictOnAnSSHHostNamesTheHost(t *testing.T) {
 func TestAnApplyPublishesItsSSHClaimsQualifiedByTheirHost(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, nestedDefinitions())
-	h.service.compiler = testCompiler{state: withControllerAddress()}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: withControllerAddress()} })
 	h.capability.reservations = reservationOf("alpha")
 	h.capability.sshClaims = append(sshSockets("services", "storage"),
 		sshClaim("declared", infrastructureservices.HostReservation{Context: testContextName, Kind: "ntp", Service: "epsilon", Keys: []string{"path:/srv/ntp", "socket:192.0.2.1:123"}}),
@@ -431,8 +433,10 @@ func TestTheControllerReachedByAnUndeclaredAddressRefusesBeforeReservation(t *te
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newPlannedHarness(t, nestedDefinitions())
-			h.service.compiler = testCompiler{state: withControllerAddress()}
-			h.service.options.HostKeys = tc.keys
+			h.reconfigure(func(c *TestConfig) {
+				c.Compiler = testCompiler{state: withControllerAddress()}
+				c.Options.HostKeys = tc.keys
+			})
 			h.capability.sshClaims = []SSHReservation{sshClaim(tc.machine, claim)}
 			_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 			if tc.refused == "" {
@@ -771,7 +775,7 @@ func TestAStagePreviewMarksWhatTheNextApplyAdmits(t *testing.T) {
 			},
 			// Three at a time leaves delta pending behind the failures.
 			prepare: func(h *harness) {
-				h.service.options.Concurrency = 3
+				h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 3 })
 				h.capability.errorFor = map[string]error{
 					"alpha":   errors.New("alpha could not be served"),
 					"bravo":   errors.New("bravo could not be served"),
@@ -809,7 +813,8 @@ func TestAStagePreviewMarksWhatTheNextApplyAdmits(t *testing.T) {
 			if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 				t.Fatal("the first apply reported success")
 			}
-			h.capability.outcomeFor, h.capability.calls, h.service.options.Concurrency = nil, nil, 0
+			h.capability.outcomeFor, h.capability.calls = nil, nil
+			h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 0 })
 			preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Stages: []string{tc.stage}})
 			if err != nil {
 				t.Fatal(err)

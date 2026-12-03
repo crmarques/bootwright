@@ -35,7 +35,7 @@ func listener(name, protocol, port string) api.Value {
 func (f diffFixture) projecting(t *testing.T, paths []ProjectedPath, project func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error)) *projectingCapability {
 	t.Helper()
 	projecting := &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: paths, project: project}
-	f.service.capabilities = testResolver{capability: projecting}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: projecting} })
 	return projecting
 }
 
@@ -100,12 +100,14 @@ func profileMachine(name, profile string) api.Object {
 }
 
 func withClaimedMachines(f diffFixture) diffFixture {
-	f.service.options.EffectBearing = func(object api.Object) (Bearing, bool) {
-		if object.Kind() == api.Machine {
-			return Bearing{}, false
+	f.reconfigure(func(c *TestConfig) {
+		c.Options.EffectBearing = func(object api.Object) (Bearing, bool) {
+			if object.Kind() == api.Machine {
+				return Bearing{}, false
+			}
+			return domainEffects(object)
 		}
-		return domainEffects(object)
-	}
+	})
 	return f
 }
 
@@ -263,7 +265,9 @@ func TestADiscoveredObjectIsUnmanagedBesideARemovedOne(t *testing.T) {
 		alpha.Real.Reason != "its projection names an object the applied revision does not declare: ArtifactServer/zulu" {
 		t.Fatalf("an undiscovering capability's undeclared object read alpha %+v", alpha.Real)
 	}
-	f.service.capabilities = testResolver{capability: discoveringCapability{projectingCapability: projecting, kinds: []api.Kind{api.ArtifactServer}}}
+	f.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: discoveringCapability{projectingCapability: projecting, kinds: []api.Kind{api.ArtifactServer}}}
+	})
 	result := f.observe(t)
 	zulu, bravo := objectOf(t, result, api.ArtifactServer, "zulu"), objectOf(t, result, api.ArtifactServer, "bravo")
 	if zulu.Desired != nil || zulu.Real.State != "present" || zulu.Real.Source != "observed" || !zulu.Real.Discovered || zulu.Real.Path != "servers/artifactserver-zulu-2.yaml" ||

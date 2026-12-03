@@ -44,7 +44,7 @@ func killFlowJourneys() []killJourney {
 	unproved := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		rig.host.abandonable = map[string]bool{"c": true}
-		rig.harness.service.capabilities = killResolverOf(rig.host)
+		rig.harness.reconfigure(func(c *TestConfig) { c.Capabilities = killResolverOf(rig.host) })
 		rig.host.lost["c"], rig.host.silent["c"] = 1, true
 		if err := killInvoke(ctx, rig.harness.service, reconciliation.Apply); err == nil || !rig.host.partial["c"] {
 			t.Fatal("the apply an abandonment starts from did not lose c part way")
@@ -98,7 +98,9 @@ func TestTheKillHarnessFailsEachPlantedDefect(t *testing.T) {
 	rig := journey.begin(ctx, t)
 	refused := 0
 	service := rig.harness.service
-	service.workspace = historyRefused{testWorkspace: rig.harness.workspace, refused: &refused}
+	service = service.reconfigured(func(c *TestConfig) {
+		c.Workspace = historyRefused{testWorkspace: rig.harness.workspace, refused: &refused}
+	})
 	if failures := killReadable(ctx, service); refused != 1 || !slices.ContainsFunc(failures, func(f string) bool { return strings.HasPrefix(f, "the history page fails") }) {
 		t.Fatalf("an unreadable history reported %q after %d refused reads", failures, refused)
 	}

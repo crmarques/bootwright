@@ -113,7 +113,7 @@ func TestStatusPathsOnlyWhenAsked(t *testing.T) {
 		{Kind: "libvirt-images", Path: "/var/lib/libvirt/images/bootwright/lab"},
 	}}
 	source.warnings = []diagnostics.Diagnostic{{Severity: "warning", Code: "context.state", Message: "the host would not say whether /var/lib/bootwright-hosted/lab exists"}}
-	h.service.options.Paths = source
+	h.reconfigure(func(c *TestConfig) { c.Options.Paths = source })
 	plain, err := h.service.Status(ctx, StatusRequest{ContextName: "lab"})
 	if err != nil || plain.Paths != nil || len(source.asked) != 0 {
 		t.Fatalf("a plain status carried %+v and asked %q (%v)", plain.Paths, source.asked, err)
@@ -132,7 +132,7 @@ func TestStatusPathsOnlyWhenAsked(t *testing.T) {
 	if _, err := h.service.Status(ctx, StatusRequest{ContextName: "lab", Paths: true}); !errors.Is(err, source.err) {
 		t.Fatalf("a failing source reported %v", err)
 	}
-	h.service.options.Paths = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.Paths = nil })
 	_, err = h.service.Status(ctx, StatusRequest{ContextName: "lab", Paths: true})
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "engine.wiring-missing" {
 		t.Fatalf("a status with no paths source reported %+v (%v), want an internal failure", reported, err)
@@ -148,7 +148,7 @@ func TestProgressNamesTheOperationContextAndRun(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "alpha")
 	progress := &testProgress{rowsAtLocation: -1}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}

@@ -94,7 +94,7 @@ func observedFixture(t *testing.T, names ...string) (diffFixture, *projectingCap
 		testCapability: f.capability, answers: map[string]scriptedObservation{},
 		paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}},
 	}
-	f.service.capabilities = testResolver{capability: projecting}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: projecting} })
 	return f, projecting, operation
 }
 
@@ -136,7 +136,7 @@ func TestAnObservedDiffWritesNothingAndBindsNothing(t *testing.T) {
 			f, _, _ := observedFixture(t, "alpha", "bravo")
 			scenario.prepare(t, f)
 			host, binder := &countingHost{HostIdentity: f.service.host}, &countingBinder{SecretBinder: f.service.binder}
-			f.service.host, f.service.binder = host, binder
+			f.reconfigure(func(c *TestConfig) { c.Host, c.Binder = host, binder })
 			before := countWrites(f.harness)
 			f.observe(t)
 			want := before
@@ -198,7 +198,7 @@ func TestAControllerStageInspectionCannotAuthorizeAnEffect(t *testing.T) {
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{stage})
 	f := diffFixture{harness: h, compiler: sourcesCompiler{states: map[string]*compilation.State{}, errs: map[string]error{}}}
 	f.compiler.states[digestOf(h.workspace.inputs)] = diffState(servers("v1", "alpha")...)
-	h.service.compiler = f.compiler
+	h.reconfigure(func(c *TestConfig) { c.Compiler = f.compiler })
 	f.apply(t)
 	captured := len(h.capability.executions)
 	f.observe(t)
@@ -299,11 +299,11 @@ func TestMixedBlocksFoldUnknownBeforePartialBeforePresent(t *testing.T) {
 	config.Object = "alpha"
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{server, config})
 	f := diffFixture{harness: h, compiler: sourcesCompiler{states: map[string]*compilation.State{digestOf(h.workspace.inputs): diffState(servers("v1", "alpha")...)}}}
-	h.service.compiler = f.compiler
+	h.reconfigure(func(c *TestConfig) { c.Compiler = f.compiler })
 	f.apply(t)
 	projecting := &projectingCapability{testCapability: h.capability, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}},
 		answers: map[string]scriptedObservation{"alpha-config": {observation: Observation{Effect: reconciliation.EffectNoEffect}}}}
-	h.service.capabilities = testResolver{capability: projecting}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: projecting} })
 	alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
 	if alpha.Real.State != "partial" || alpha.Real.Source != "observed" || !slices.Contains(alpha.Real.Notes, "alpha-config: its observation proves none of this effect exists") {
 		t.Fatalf("a present block beside an absent one read alpha %+v", alpha.Real)
@@ -329,7 +329,7 @@ func TestAPartialEffectStillProjects(t *testing.T) {
 func TestAnObjectWithoutAProjectorFallsBackToTheAppliedSide(t *testing.T) {
 	t.Parallel()
 	f, projecting, operation := observedFixture(t, "alpha", "bravo")
-	f.service.capabilities = testResolver{capability: plainObserver{projecting}}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: plainObserver{projecting}} })
 	result := f.observe(t)
 	for _, name := range []string{"alpha", "bravo"} {
 		object := objectOf(t, result, api.ArtifactServer, name)
@@ -377,7 +377,7 @@ func (p plainObserver) ObserveRemoval(ctx context.Context, execution Execution) 
 func TestABlockThisBuildPlansDifferentlyIsNotObserved(t *testing.T) {
 	t.Parallel()
 	f, _, _ := observedFixture(t, "alpha", "bravo")
-	f.service.options.Executable = Executable{Version: "devel", Commit: "1234567"}
+	f.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "devel", Commit: "1234567"} })
 	changed := definition("bravo")
 	changed.Request = json.RawMessage(`{"name":"bravo","port":8443}`)
 	f.capability.definitions = []reconciliation.BlockDefinition{definition("alpha"), changed}
@@ -416,7 +416,9 @@ func TestAnObservedDiffRefusesWhenTheContextMovedWhileItRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, _, _ := observedFixture(t, "alpha")
-			f.service.workspace = movingWorkspace{testWorkspace: f.workspace, move: func() { move(t, f) }}
+			f.reconfigure(func(c *TestConfig) {
+				c.Workspace = movingWorkspace{testWorkspace: f.workspace, move: func() { move(t, f) }}
+			})
 			observes := len(f.capability.observes)
 			result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: "lab", Observe: true})
 			if result != nil || len(f.capability.observes) != observes {
@@ -452,7 +454,7 @@ func TestAnObservedDiffRefusesAnotherHostOrAnUnboundContext(t *testing.T) {
 		prepare              func(f diffFixture)
 		code, message, fixes string
 	}{
-		"another host": {func(f diffFixture) { f.service.host = testHost{identity: other} }, "engine.controller-other-host", "this host is not the host the context is bound to", ""},
+		"another host": {func(f diffFixture) { f.reconfigure(func(c *TestConfig) { c.Host = testHost{identity: other} }) }, "engine.controller-other-host", "this host is not the host the context is bound to", ""},
 		"an unbound context": {func(f diffFixture) { f.workspace.controller.State.Bindings = nil }, "engine.controller-unbound",
 			"this context is not bound to a controller host", "run bootwright diff --context lab without --observe"},
 		"no setup": {func(f diffFixture) { f.workspace.controller.Prepared = false }, "engine.controller-unprepared", "this host has no completed controller setup", "run bootwright install"},
@@ -552,7 +554,7 @@ func TestObservationsStayWithinTheConcurrencyBound(t *testing.T) {
 				names[index] = fmt.Sprintf("node-%02d", index+1)
 			}
 			f, _, _ := observedFixture(t, names...)
-			f.service.options.Concurrency = test.limit
+			f.reconfigure(func(c *TestConfig) { c.Options.Concurrency = test.limit })
 			watch := newOverlap(len(names))
 			t.Cleanup(watch.open)
 			f.capability.observeHold = func(id string) {
@@ -718,7 +720,7 @@ func TestAnUnobservedProfileIsKeptAsAppliedAndNotCompared(t *testing.T) {
 					return []Projection{{Kind: api.InfraProvider, Name: "libvirt", Observed: libvirtSpec(profile(block.Object, field("diskGiB", api.IntegerValue("80"))))}}, nil
 				},
 			}
-			f.service.capabilities = testResolver{capability: projecting}
+			f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: projecting} })
 			libvirt := objectOf(t, f.observe(t), api.InfraProvider, "libvirt")
 			if libvirt.Real.State != "present" || libvirt.Desired == nil || !libvirt.Desired.Spec().Equal(provider.Spec()) || !libvirt.Real.Object.Spec().Equal(tt.profiles) {
 				t.Fatalf("libvirt reads %+v against %+v", libvirt.Real, libvirt.Desired)
@@ -743,7 +745,9 @@ func TestAnObservedDiffReportsOneObservationCheckRow(t *testing.T) {
 			f, projecting, _ := observedFixture(t, "alpha", "bravo")
 			projecting.answers["bravo"] = tt.bravo
 			var events []ProgressEvent
-			f.service.options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) { events = append(events, event) })
+			f.reconfigure(func(c *TestConfig) {
+				c.Options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) { events = append(events, event) })
+			})
 			f.observe(t)
 			if len(events) != 3 {
 				t.Fatalf("events = %+v", events)
@@ -827,14 +831,14 @@ func recordedFixture(t *testing.T, plain bool, prepare func(*harness)) (diffFixt
 	image.Object, image.Implementation = "alpha", recordedImplementation
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("alpha"), image})
 	f := diffFixture{harness: h, compiler: sourcesCompiler{states: map[string]*compilation.State{digestOf(h.workspace.inputs): diffState(servers("v1", "alpha")...)}}}
-	h.service.compiler = f.compiler
+	h.reconfigure(func(c *TestConfig) { c.Compiler = f.compiler })
 	projecting := &projectingCapability{testCapability: h.capability, answers: map[string]scriptedObservation{}, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}
 	var observed Capability = projecting
 	if plain {
 		observed = plainObserver{projecting}
 	}
 	recorded := &recordOnly{testCapability: h.capability, proves: true}
-	h.service.capabilities = recordedResolver{observed: observed, recorded: recorded}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = recordedResolver{observed: observed, recorded: recorded} })
 	if prepare != nil {
 		prepare(h)
 	}
@@ -917,9 +921,11 @@ func TestObservationsHonorTheClusterThrottle(t *testing.T) {
 		f.capability.definitions[i].Throttle = "cluster/shared"
 	}
 	f.apply(t)
-	f.service.capabilities = testResolver{capability: &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}}
-	f.service.options.Concurrency = 8
-	f.service.options.Throttle = 2
+	f.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}}
+		c.Options.Concurrency = 8
+		c.Options.Throttle = 2
+	})
 	var lock sync.Mutex
 	inFlight, widest := 0, 0
 	f.capability.observeHold = func(string) {
@@ -959,9 +965,11 @@ func throttledDiffFixture(t *testing.T, throttled ...string) (diffFixture, *proj
 	}
 	f.apply(t)
 	projecting := &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}
-	f.service.capabilities = testResolver{capability: projecting}
-	f.service.options.Concurrency = 8
-	f.service.options.Throttle = 1
+	f.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: projecting}
+		c.Options.Concurrency = 8
+		c.Options.Throttle = 1
+	})
 	return f, projecting
 }
 
@@ -1097,9 +1105,11 @@ func TestOneThrottleSlotAndOneObservationAtATimeStillShareOneReading(t *testing.
 	}
 	f.apply(t)
 	sharing := &sharingCapability{projectingCapability: &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}}
-	f.service.capabilities = testResolver{capability: sharing}
-	f.service.options.Concurrency = 1
-	f.service.options.Throttle = 1
+	f.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: sharing}
+		c.Options.Concurrency = 1
+		c.Options.Throttle = 1
+	})
 	done := make(chan *DiffResult, 1)
 	go func() { done <- f.observe(t) }()
 	select {

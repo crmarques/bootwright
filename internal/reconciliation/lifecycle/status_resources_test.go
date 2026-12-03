@@ -101,8 +101,8 @@ func (r *storageRowsHarness) status(t *testing.T, operation bool) (*StatusResult
 	t.Helper()
 	listed := r.binder.reads
 	applied := r.service.compiler
-	r.service.compiler = r.declared
-	defer func() { r.service.compiler = applied }()
+	r.reconfigure(func(c *TestConfig) { c.Compiler = r.declared })
+	defer func() { r.reconfigure(func(c *TestConfig) { c.Compiler = applied }) }()
 	status, err := r.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
 	if err != nil {
 		t.Fatal(err)

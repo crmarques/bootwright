@@ -219,7 +219,7 @@ func TestADestroyResolvingAnUnprovedApplyOnlyStepOverALostBindingResolvesFailSaf
 			f.publish("rev-2", addonBinding("cluster", "nmstate"), secretObject(addonSecret, "file:one"))
 			_, head := addedHead(t, f)
 			gated := &materialGatedAddon{addonCapability: f.capability, lent: map[string][]bool{}}
-			f.service.capabilities = testResolver{capability: gated}
+			f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: gated} })
 			operation, _ := durableOperation(t, f.harness)
 			rewriteState(t, f.harness, path.Join(operation.ID, "blocks", "addon-nmstate", "state.json"), string(reconciliation.BlockUnknown))
 			if lost {

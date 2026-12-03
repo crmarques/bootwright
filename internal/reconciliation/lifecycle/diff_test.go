@@ -315,7 +315,7 @@ func TestDiffUnderAnotherBuildListsTheBlocksItPlansDifferently(t *testing.T) {
 	if result := f.diff(t); len(result.Plan.Rebuilt) != 0 {
 		t.Fatalf("the build that froze the plan rebuilt %v", result.Plan.Rebuilt)
 	}
-	f.service.options.Executable = Executable{Version: "devel", Commit: "1234567"}
+	f.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "devel", Commit: "1234567"} })
 	if result := f.diff(t); len(result.Plan.Rebuilt) != 0 {
 		t.Fatalf("another build that plans the same blocks rebuilt %v", result.Plan.Rebuilt)
 	}
@@ -349,7 +349,7 @@ func (leasedWorkspace) ReadLifecycle(context.Context, string, func(View) error) 
 func TestDiffSurfacesTheBusyRefusalOfTheContextRead(t *testing.T) {
 	t.Parallel()
 	f := newDiffHarness(t, "alpha")
-	f.service.workspace = leasedWorkspace{Workspace: f.workspace}
+	f.reconfigure(func(c *TestConfig) { c.Workspace = leasedWorkspace{Workspace: f.workspace} })
 	result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: "lab"})
 	if reported := diagnostics.Of(err); result != nil || len(reported) != 1 || reported[0].Code != "context.busy" {
 		t.Fatalf("diff = %+v (%v)", result, err)
@@ -402,7 +402,7 @@ func TestDiffWritesNothing(t *testing.T) {
 		},
 		"another build": func(t *testing.T, f diffFixture) {
 			f.apply(t)
-			f.service.options.Executable = Executable{Version: "devel", Commit: "1234567"}
+			f.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "devel", Commit: "1234567"} })
 		},
 		"an uncompilable selected revision": func(t *testing.T, f diffFixture) {
 			sources := diffSources("kind: Environment\nbroken: [\n")
@@ -415,7 +415,7 @@ func TestDiffWritesNothing(t *testing.T) {
 			f := newDiffHarness(t, "alpha", "bravo")
 			prepare(t, f)
 			host, binder := &countingHost{HostIdentity: f.service.host}, &countingBinder{SecretBinder: f.service.binder}
-			f.service.host, f.service.binder = host, binder
+			f.reconfigure(func(c *TestConfig) { c.Host, c.Binder = host, binder })
 			before := countWrites(f.harness)
 			_, _ = f.service.Diff(context.Background(), DiffRequest{ContextName: "lab"})
 			assertNothingWritten(t, f.harness, before)
@@ -564,9 +564,11 @@ func TestACarriedObjectReadsTheBlocksThatRealizeIt(t *testing.T) {
 
 func TestDiffOfAnAbandonedEffectReadsUnknown(t *testing.T) {
 	f := newDiffHarness(t, "alpha")
-	f.service.capabilities = testResolver{capability: &abandoningTestCapability{
-		testCapability: f.capability, abandonable: map[string]bool{"alpha": true},
-	}}
+	f.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &abandoningTestCapability{
+			testCapability: f.capability, abandonable: map[string]bool{"alpha": true},
+		}}
+	})
 	f.apply(t)
 	result, err := f.service.Destroy(t.Context(), DestroyRequest{
 		ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("alpha"),

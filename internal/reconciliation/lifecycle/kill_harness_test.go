@@ -564,11 +564,11 @@ func (r *killRig) capture(live *memoryArea, files map[string][]byte) *killSnapsh
 
 // over is the harness's own service acting on a snapshot instead.
 func (r *killRig) over(snapshot *killSnapshot) Service {
-	service := r.harness.service
-	service.workspace = snapshot.workspace
-	service.binder = snapshot.binder
-	service.capabilities = r.resolver(snapshot.host)
-	return service
+	return r.harness.service.reconfigured(func(c *TestConfig) {
+		c.Workspace = snapshot.workspace
+		c.Binder = snapshot.binder
+		c.Capabilities = r.resolver(snapshot.host)
+	})
 }
 
 func killCloneArea(area, live *memoryArea, files map[string][]byte) *memoryArea {
@@ -1241,12 +1241,14 @@ func killJourneys() []killJourney {
 	}
 	prepared := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
-		rig.harness.service.options.Preparations = []PreparationDefinition{{
-			Kind: "example-inventory", Command: "machine discover", Bindings: rig.harness.service.capabilities.Bindings(),
-			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-			Advance:  func(context.Context, PreparationAdvance) error { return nil },
-		}}
+		rig.harness.reconfigure(func(c *TestConfig) {
+			c.Options.Preparations = []PreparationDefinition{{
+				Kind: "example-inventory", Command: "machine discover", Bindings: rig.harness.service.capabilities.Bindings(),
+				Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+				Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+				Advance:  func(context.Context, PreparationAdvance) error { return nil },
+			}}
+		})
 		if _, err := rig.harness.service.Prepare(ctx, requestPreparation()); err != nil {
 			t.Fatal(err)
 		}
@@ -1255,24 +1257,26 @@ func killJourneys() []killJourney {
 	automatic := func(_ context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		rig.host.definitions = append(rig.host.definitions, definition("installation"))
-		rig.harness.service.options.Preparations = []PreparationDefinition{{
-			Kind: "example-inventory", Command: "machine discover", Bindings: rig.harness.service.capabilities.Bindings(),
-			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-			Advance:  func(context.Context, PreparationAdvance) error { return nil },
-			Automatic: func(ctx context.Context, input PlanInput, _ reconciliation.Selection) ([]string, error) {
-				for _, name := range []string{"a", "b", "c"} {
-					records, err := input.AppliedEvidence(ctx, "ArtifactServer", name)
-					if err != nil {
-						return nil, err
+		rig.harness.reconfigure(func(c *TestConfig) {
+			c.Options.Preparations = []PreparationDefinition{{
+				Kind: "example-inventory", Command: "machine discover", Bindings: rig.harness.service.capabilities.Bindings(),
+				Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+				Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+				Advance:  func(context.Context, PreparationAdvance) error { return nil },
+				Automatic: func(ctx context.Context, input PlanInput, _ reconciliation.Selection) ([]string, error) {
+					for _, name := range []string{"a", "b", "c"} {
+						records, err := input.AppliedEvidence(ctx, "ArtifactServer", name)
+						if err != nil {
+							return nil, err
+						}
+						if !slices.ContainsFunc(records, func(r BlockEvidence) bool { return r.State == reconciliation.BlockDone }) {
+							return []string{"example-node"}, nil
+						}
 					}
-					if !slices.ContainsFunc(records, func(r BlockEvidence) bool { return r.State == reconciliation.BlockDone }) {
-						return []string{"example-node"}, nil
-					}
-				}
-				return nil, nil
-			},
-		}}
+					return nil, nil
+				},
+			}}
+		})
 	}
 	stagedPlan := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
@@ -1317,7 +1321,7 @@ func killJourneys() []killJourney {
 		install := keptBlock("install", "OpenShiftCluster", "install-v1", reconciliation.StageClusters, "node")
 		node.Object, install.Object = "node", "edge"
 		rig.nodes, rig.host.definitions = true, []reconciliation.BlockDefinition{node, install}
-		rig.harness.service.capabilities = rig.resolver(rig.host)
+		rig.harness.reconfigure(func(c *TestConfig) { c.Capabilities = rig.resolver(rig.host) })
 		if err := killInvoke(ctx, rig.harness.service, reconciliation.Apply); err != nil {
 			t.Fatalf("the apply a root-disk reset starts from failed: %+v", diagnostics.Of(err))
 		}
@@ -1328,7 +1332,7 @@ func killJourneys() []killJourney {
 		node.Kind, node.Implementation = "Machine", killMachineImplementation
 		rig.host.definitions = []reconciliation.BlockDefinition{node, stagedDefinition("b", reconciliation.StageClusters, "node")}
 		rig.host.keptOnline = map[string][]string{"b": {"node"}}
-		rig.harness.service.capabilities = killResolverOf(rig.host)
+		rig.harness.reconfigure(func(c *TestConfig) { c.Capabilities = killResolverOf(rig.host) })
 		applied(ctx, t, rig)
 	}
 	restored := func(ctx context.Context, t *testing.T, rig *killRig) {

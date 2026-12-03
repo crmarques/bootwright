@@ -124,10 +124,10 @@ func killEngineJourneys() []killJourney {
 		d.Dependencies = []string{"a"}
 		rig.host.definitions = append(killDefinitions(), d)
 		rig.wrap = func(host *killHost) Capability { return killAdder{host} }
-		rig.harness.service.capabilities = rig.resolver(rig.host)
+		rig.harness.reconfigure(func(c *TestConfig) { c.Capabilities = rig.resolver(rig.host) })
 		compiler := sourcesCompiler{states: map[string]*compilation.State{}, errs: map[string]error{}}
 		compiler.states[digestOf(rig.harness.workspace.inputs)] = diffState()
-		rig.harness.service.compiler = compiler
+		rig.harness.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
 		if err := killInvoke(ctx, rig.harness.service, reconciliation.Apply); err != nil {
 			t.Fatalf("the apply an addition starts from failed: %+v", diagnostics.Of(err))
 		}
@@ -141,7 +141,7 @@ func killEngineJourneys() []killJourney {
 	erasing := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		rig.wrap = func(host *killHost) Capability { return killEraser{host} }
-		rig.harness.service.capabilities = rig.resolver(rig.host)
+		rig.harness.reconfigure(func(c *TestConfig) { c.Capabilities = rig.resolver(rig.host) })
 		if err := killInvoke(ctx, rig.harness.service, reconciliation.Apply); err != nil {
 			t.Fatalf("the apply an erase relaxation starts from failed: %+v", diagnostics.Of(err))
 		}
@@ -149,7 +149,7 @@ func killEngineJourneys() []killJourney {
 	rotated := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		rig.wrap = func(host *killHost) Capability { return killRotated{host} }
-		rig.harness.service.capabilities = rig.resolver(rig.host)
+		rig.harness.reconfigure(func(c *TestConfig) { c.Capabilities = rig.resolver(rig.host) })
 		binder := rig.harness.binder
 		binder.material[killCredential] = password("first")
 		binder.versions = map[string]string{killCredential: "ver-1"}

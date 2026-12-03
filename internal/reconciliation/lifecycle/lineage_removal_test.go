@@ -30,7 +30,9 @@ func (c applyOnlyCapability) ReadsMaterialOnlyInApply(block reconciliation.Block
 func completedLineage(t *testing.T) (*harness, *lineageFixture) {
 	t.Helper()
 	h := newHarness(t, "producer-a")
-	h.service.capabilities = testResolver{capability: applyOnlyCapability{testCapability: h.capability, blocks: []string{"consumer"}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: applyOnlyCapability{testCapability: h.capability, blocks: []string{"consumer"}}}
+	})
 	f := newLineageFixture(t, h, consumerDefinition())
 	f.finish(t, "consumer", `{"head":true}`)
 	f.complete(t)

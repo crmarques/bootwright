@@ -349,7 +349,7 @@ func TestAnAddedBlockWhoseCapabilityAdmitsNoAdditionRefuses(t *testing.T) {
 	t.Parallel()
 	f := newAdditiveFixture(t)
 	f.root(t)
-	f.service.capabilities = testResolver{capability: f.capability.planningCapability}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: f.capability.planningCapability} })
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
 	f.refusedWith(t, applyNotAnAddition, "addon-nmstate", "admits no addition")
 }
@@ -358,7 +358,9 @@ func TestAnAddedBlockThatMayReadMaterialOutsideItsApplyRefuses(t *testing.T) {
 	t.Parallel()
 	f := newAdditiveFixture(t)
 	f.root(t)
-	f.service.capabilities = testResolver{capability: admitsWithoutTheFact{f.capability.planningCapability}}
+	f.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: admitsWithoutTheFact{f.capability.planningCapability}}
+	})
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
 	f.refusedWith(t, applyNotAnAddition, "addon-nmstate", "outside its own apply attempts")
 }
@@ -440,7 +442,7 @@ func TestAnInterruptedAdditiveApplyIsContinuedByAnotherBuildThatFreezesTheSameBl
 	f.capability.errorFor = map[string]error{"addon-nmstate": errors.New("seeded failure")}
 	_, _ = apply(f.harness)
 	f.capability.errorFor = nil
-	f.service.options.Executable = Executable{Version: "v2", Commit: "fedcba9"}
+	f.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "v2", Commit: "fedcba9"} })
 	result, err := apply(f.harness)
 	if err != nil || result.Receipt.State != "done" {
 		t.Fatalf("continuation under another build = %+v (%v)", result, diagnostics.Of(err))
@@ -567,9 +569,11 @@ func TestADiffReportsAnUnreadableLineageRecordOfAnAdditionRatherThanNoAddition(t
 	f.publish("rev-3", addonBinding("cluster", "nmstate", "metallb"))
 	fault := &armedFault{}
 	base := f.service.options.Operations
-	f.service.options.Operations = func(area, logs operationstore.Area) OperationStore {
-		return unreadableOnceArmed{OperationStore: base(area, logs), id: root.ID, fault: fault}
-	}
+	f.reconfigure(func(c *TestConfig) {
+		c.Options.Operations = func(area, logs operationstore.Area) OperationStore {
+			return unreadableOnceArmed{OperationStore: base(area, logs), id: root.ID, fault: fault}
+		}
+	})
 	// diff plans the input once before it reads the addition, so the fault
 	// lands on the addition's own lineage read and on no other read of diff.
 	f.capability.planned = func() { fault.armed = !fault.fired }

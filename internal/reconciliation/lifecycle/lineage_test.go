@@ -104,7 +104,7 @@ func producerAndConsumer(t *testing.T) (*harness, *lendingCapability) {
 	c := &lendingCapability{testCapability: h.capability, references: map[string][]ProducedInput{
 		"consumer": {{Kind: "ArtifactServer", Object: "producer-a", Output: "access"}},
 	}}
-	h.service.capabilities = testResolver{capability: c}
+	h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = testResolver{capability: c} })
 	return h, c
 }
 

@@ -30,7 +30,7 @@ var (
 
 func readinessStatus(t *testing.T, h *harness, probe *readinessProbe) *StatusResult {
 	t.Helper()
-	h.service.options.Readiness = probe.read
+	h.reconfigure(func(c *TestConfig) { c.Options.Readiness = probe.read })
 	status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
 	if err != nil {
 		t.Fatal(err)

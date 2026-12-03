@@ -2140,7 +2140,7 @@ func TestProgressNamesBlocksAndGroupsFromTheFrozenPlan(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -2161,7 +2161,7 @@ func TestProgressCarriesAGroupsBytesWithoutChangingItsRows(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	h.capability.groupBytes = ByteProgress{Completed: 512, Total: 2048}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
@@ -2178,7 +2178,7 @@ func TestAGroupsNoteReplacesItsRowsDescriptionWhileItRuns(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	h.capability.groupBytes = ByteProgress{Note: "waiting for the image registry, no answer for 3 min (refused)"}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
@@ -2274,7 +2274,7 @@ func TestUnsupportedObjectsRefuseBeforeRegistration(t *testing.T) {
 func TestAnUnclaimedObjectRefusesNamingItsReasonAndRemedy(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
-	h.service.compiler = testCompiler{state: withEnabledPlaybook()}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: withEnabledPlaybook()} })
 	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
 	want := []diagnostics.Diagnostic{{
 		Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Message: "no capability of this executable runs an enabled CustomPlaybook",
@@ -2614,7 +2614,7 @@ func TestTheQuiescenceGateReportsOneCheckAheadOfEveryEffect(t *testing.T) {
 		t.Fatal(err)
 	}
 	progress := &testProgress{rowsAtLocation: -1}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -2664,7 +2664,7 @@ func TestTheQuiescenceGateClosesWithWhatItProved(t *testing.T) {
 				t.Fatal(err)
 			}
 			progress := &testProgress{}
-			h.service.options.Progress = progress
+			h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 			tc.arrange(h)
 			if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
 				t.Fatal("the gate admitted the removal")
@@ -2748,7 +2748,7 @@ func TestFreshDestroyProbesIndependentBlocksAtOnce(t *testing.T) {
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
-	h.service.options.Concurrency = 2
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 2 })
 	var arrived sync.WaitGroup
 	arrived.Add(2)
 	both := make(chan struct{})
@@ -2799,9 +2799,9 @@ func TestTheQuiescenceGateCountsEachProbeAsItSettles(t *testing.T) {
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
-	h.service.options.Concurrency = 3
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 3 })
 	recorded := &checkEvents{}
-	h.service.options.Progress = recorded
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = recorded })
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -2886,7 +2886,7 @@ func TestContinuationRefusesDriftedInputExecutableOrHost(t *testing.T) {
 	t.Parallel()
 	for name, corrupt := range map[string]func(*harness){
 		"changed automation and block": func(h *harness) {
-			h.service.automation = testAutomation{digest: strings.Repeat("9", 64)}
+			h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
 			h.capability.definitions[0].ContentDigest = strings.Repeat("8", 64)
 		},
 		"changed input": func(h *harness) {
@@ -2926,7 +2926,7 @@ func TestMissingImplementationRefusesTheBlock(t *testing.T) {
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
-	h.service.capabilities = testResolver{missing: true}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{missing: true} })
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err == nil {
 		t.Fatal("a missing capability still ran")
@@ -3148,12 +3148,14 @@ func TestALogFaultTheLatchCouldNotRecordIsRecordedAsTheOperationSettles(t *testi
 	}
 	// The block's settled row comes after the latch tried and before the
 	// operation settles.
-	h.service.options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) {
-		if event.Block != "" && event.Group == "" && event.Status != "running" {
-			h.workspace.area.mutex.Lock()
-			defer h.workspace.area.mutex.Unlock()
-			delete(h.workspace.area.fail, record)
-		}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) {
+			if event.Block != "" && event.Group == "" && event.Status != "running" {
+				h.workspace.area.mutex.Lock()
+				defer h.workspace.area.mutex.Unlock()
+				delete(h.workspace.area.fail, record)
+			}
+		})
 	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); firstCode(err) != "engine.log-unmaintained" {
 		t.Fatalf("apply = %v", err)
@@ -3420,16 +3422,20 @@ func TestALogRecordTheAttemptLogCannotKeepCancelsTheRun(t *testing.T) {
 	const block = "artifact-server-lab"
 	h := newHarness(t, block)
 	canceled := false
-	h.service.capabilities = testResolver{capability: &loggingCapability{testCapability: h.capability, log: func(ctx context.Context, execution Execution) {
-		err := execution.Log(ctx, operationstore.LogRecord{Event: "group", Group: "pull-image", Detail: "ok"})
-		canceled = err != nil && ctx.Err() != nil
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &loggingCapability{testCapability: h.capability, log: func(ctx context.Context, execution Execution) {
+			err := execution.Log(ctx, operationstore.LogRecord{Event: "group", Group: "pull-image", Detail: "ok"})
+			canceled = err != nil && ctx.Err() != nil
+		}}}
+	})
 	attemptLog := path.Join("op-"+strings.Repeat("01", 16), "blocks", block, "attempt-000001.jsonl")
 	// The block's running row follows the attempt log's opening record.
-	h.service.options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) {
-		if event.Block == block && event.Group == "" && event.Status == "running" {
-			failDuring(h, attemptLog)(block)
-		}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) {
+			if event.Block == block && event.Group == "" && event.Status == "running" {
+				failDuring(h, attemptLog)(block)
+			}
+		})
 	})
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if code := firstCode(err); code != "engine.log-unmaintained" || !canceled {
@@ -3448,19 +3454,23 @@ func TestALogThatCannotBeFinalizedIsALogFault(t *testing.T) {
 	const block = "artifact-server-lab"
 	h := newHarness(t, block)
 	detail := strings.Repeat("x", 512)
-	h.service.capabilities = testResolver{capability: &loggingCapability{testCapability: h.capability, log: func(ctx context.Context, execution Execution) {
-		// Every record exceeds a kilobyte, so this many outgrow the bound.
-		for range operationstore.MaxLogBytes/1024 + 1 {
-			_ = execution.Log(ctx, operationstore.LogRecord{Event: "group", Group: detail, Detail: detail})
-		}
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &loggingCapability{testCapability: h.capability, log: func(ctx context.Context, execution Execution) {
+			// Every record exceeds a kilobyte, so this many outgrow the bound.
+			for range operationstore.MaxLogBytes/1024 + 1 {
+				_ = execution.Log(ctx, operationstore.LogRecord{Event: "group", Group: detail, Detail: detail})
+			}
+		}}}
+	})
 	attemptLog := path.Join("op-"+strings.Repeat("01", 16), "blocks", block, "attempt-000001.jsonl")
 	// The block's settled row follows its outcome record and precedes the
 	// finalize, so only the truncation marker meets the failure.
-	h.service.options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) {
-		if event.Block == block && event.Group == "" && event.Status != "running" {
-			failDuring(h, attemptLog)(block)
-		}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) {
+			if event.Block == block && event.Group == "" && event.Status != "running" {
+				failDuring(h, attemptLog)(block)
+			}
+		})
 	})
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if code := firstCode(err); code != "engine.log-unmaintained" {
@@ -3546,7 +3556,7 @@ func TestAResolutionThatCannotStartLeavesTheOperationUnchanged(t *testing.T) {
 			h.workspace.logArea.fail["append "+path.Join(operation, "blocks", block, "attempt-000001-resolution-000001.jsonl")] = errors.New("no space")
 		}, logFault: true},
 		"its capability is missing": {arrange: func(_ *testing.T, h *harness, _ string) {
-			h.service.capabilities = testResolver{missing: true}
+			h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{missing: true} })
 		}},
 		"its block records no attempt": {arrange: func(t *testing.T, h *harness, operation string) {
 			target := path.Join(operation, "blocks", block, "state.json")
@@ -3826,7 +3836,7 @@ func TestStatusReportsEachBlocksAttempts(t *testing.T) {
 func TestEmptyCurrentSelectionRefuses(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
-	h.service.options.Selection = func(context.Context) (string, error) { return "", nil }
+	h.reconfigure(func(c *TestConfig) { c.Options.Selection = func(context.Context) (string, error) { return "", nil } })
 	if _, err := h.service.Plan(context.Background(), PlanRequest{}); firstCode(err) != "context.state" {
 		t.Fatalf("empty selection = %v", err)
 	}
@@ -3904,7 +3914,7 @@ func TestAnInterruptedBlockIsRecordedUnknown(t *testing.T) {
 func TestEveryInterruptedBlockIsRecordedUnknown(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("alpha"), definition("bravo")})
-	h.service.options.Concurrency = 2
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 2 })
 	ctx, cancel := context.WithCancel(context.Background())
 	var started sync.WaitGroup
 	started.Add(2)
@@ -4189,7 +4199,7 @@ func TestAPlannerDefaultChangeLeavesAFailedApplyContinuableAndDestroyable(t *tes
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
 		t.Fatal("a failed block reported success")
 	}
-	h.service.automation = testAutomation{digest: strings.Repeat("9", 64)}
+	h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
 	h.capability.definitions[0].Request = json.RawMessage(`{"name":"new-default"}`)
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err != nil {
@@ -4298,7 +4308,7 @@ func TestDestroyOverAnInterruptedApplyResolvesThenRemoves(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("alpha"), definition("bravo")})
-			h.service.options.Concurrency = 1
+			h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 			h.capability.outcomeFor = map[string]Result{
 				"alpha": {Outcome: reconciliation.OutcomeChanged},
 				"bravo": {Outcome: reconciliation.OutcomeUnknown},
@@ -4869,7 +4879,7 @@ func TestUnclaimedKindsRefuseBeforeRegistration(t *testing.T) {
 			api.FieldValue{Name: "os", Value: api.MapValue(api.FieldValue{Name: "provided", Value: api.MapValue()})},
 		)),
 	})
-	h.service.compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	// The external proxy is an input and a Machine whose operating system is
 	// provided needs no installation, so neither is refused. Each other object
@@ -5131,8 +5141,10 @@ func TestOnlyDeclaredGroupsAdvanceCompletion(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	var reported []ProgressEvent
-	h.service.options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) {
-		reported = append(reported, event)
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Progress = progressFunc(func(_ context.Context, event ProgressEvent) {
+			reported = append(reported, event)
+		})
 	})
 	h.capability.extraGroup = "never-declared"
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
@@ -5164,7 +5176,7 @@ func TestLogLocationIsNamedBeforeTheFirstEffect(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	progress := &testProgress{rowsAtLocation: -1}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err != nil {
 		t.Fatal(err)
@@ -5203,7 +5215,7 @@ func TestAnOperationLocatesItsRuntimeOnce(t *testing.T) {
 func TestARemovalLocatesItsRuntimeOnce(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("alpha"), definition("bravo")})
-	h.service.options.Concurrency = 2
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 2 })
 	h.capability.outcomeFor = map[string]Result{
 		"alpha": {Outcome: reconciliation.OutcomeUnknown},
 		"bravo": {Outcome: reconciliation.OutcomeUnknown},

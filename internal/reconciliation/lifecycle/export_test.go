@@ -72,7 +72,7 @@ type BoundCapability struct {
 func NewBoundJourney(t *testing.T, bound []BoundCapability, plan CapabilityPlan) *CapabilityJourney {
 	t.Helper()
 	h := newPlannedHarness(t, plan.Definitions)
-	h.service.capabilities = sharedResolver{bound: bound, plan: plan}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = sharedResolver{bound: bound, plan: plan} })
 	h.binder.versions = map[string]string{}
 	for _, name := range plan.Secrets {
 		h.binder.versions[name] = name + "-v1"
@@ -87,15 +87,17 @@ func NewBoundJourney(t *testing.T, bound []BoundCapability, plan CapabilityPlan)
 func NewPortedJourney(t *testing.T, bound []BoundCapability, plan CapabilityPlan, resets ...string) *CapabilityJourney {
 	t.Helper()
 	h := newPlannedHarness(t, plan.Definitions)
-	h.service.capabilities = portedResolver(bound)
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = portedResolver(bound) })
 	h.binder.versions = map[string]string{}
 	for _, name := range plan.Secrets {
 		h.binder.versions[name] = name + "-v1"
 	}
 	operations := h.service.options.Operations
-	h.service.options.Operations = func(records, logs operationstore.Area) OperationStore {
-		return operations(records, logs).(*operationstore.Store).KeptContracts(operationstore.BlanksRoots, resets...)
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Operations = func(records, logs operationstore.Area) OperationStore {
+			return operations(records, logs).(*operationstore.Store).KeptContracts(operationstore.BlanksRoots, resets...)
+		}
+	})
 	return &CapabilityJourney{Service: h.service, harness: h}
 }
 
@@ -128,7 +130,9 @@ func NewScriptedJourney(t *testing.T, definitions []reconciliation.BlockDefiniti
 			bound = append(bound, BoundCapability{Binding: binding, Capability: h.capability})
 		}
 	}
-	h.service.capabilities = sharedResolver{bound: bound, plan: CapabilityPlan{Definitions: definitions}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = sharedResolver{bound: bound, plan: CapabilityPlan{Definitions: definitions}}
+	})
 	return &CapabilityJourney{Service: h.service, harness: h}
 }
 
@@ -191,8 +195,10 @@ func (r sharedResolver) Resolve(kind, implementation string) (Capability, bool) 
 func (j *CapabilityJourney) Replan(plan CapabilityPlan) {
 	resolver := j.Service.capabilities.(sharedResolver)
 	resolver.plan = plan
-	j.Service.capabilities = resolver
-	j.Service.automation = testAutomation{digest: "9999999999999999999999999999999999999999999999999999999999999999"}
+	j.Service = j.Service.reconfigured(func(c *TestConfig) {
+		c.Capabilities = resolver
+		c.Automation = testAutomation{digest: "9999999999999999999999999999999999999999999999999999999999999999"}
+	})
 }
 
 // Holding gives the journey's bound Secrets one more declaration's material.
@@ -349,10 +355,14 @@ func (j *CapabilityJourney) CustodyJournal() []string { return slices.Clone(j.ha
 // Rebuild makes the journey's engine another build: one whose executable
 // embeds automation and stamps executable, over the same context.
 func (j *CapabilityJourney) Rebuild(automation string, executable Executable) {
-	j.harness.service.automation = testAutomation{digest: automation}
-	j.harness.service.options.Executable = executable
-	j.Service.automation = j.harness.service.automation
-	j.Service.options.Executable = executable
+	j.harness.reconfigure(func(c *TestConfig) {
+		c.Automation = testAutomation{digest: automation}
+		c.Options.Executable = executable
+	})
+	j.Service = j.Service.reconfigured(func(c *TestConfig) {
+		c.Automation = j.harness.service.automation
+		c.Options.Executable = executable
+	})
 }
 
 // Operation is the context's current operation record as the store holds it.
@@ -397,7 +407,7 @@ func (j *CapabilityJourney) Records(t *testing.T, block string) []operationstore
 }
 
 func (j *CapabilityJourney) Declaring(objects ...api.Object) {
-	j.Service.compiler = testCompiler{state: diffState(objects...)}
+	j.Service = j.Service.reconfigured(func(c *TestConfig) { c.Compiler = testCompiler{state: diffState(objects...)} })
 }
 
 func (p plannedCapability) ProducedInputs(block reconciliation.Block) ([]ProducedInput, error) {
@@ -422,7 +432,7 @@ func (p plannedCapability) StageTail(block reconciliation.BlockDefinition) (reco
 func (p plannedCapability) RetiresOffline() bool { return retiresOffline(p.Capability) }
 
 func (j *CapabilityJourney) WithMachineDriver(drive func(context.Context, Execution, BlockEvidence, bool) error) {
-	j.Service.options.DriveMachine = drive
+	j.Service = j.Service.reconfigured(func(c *TestConfig) { c.Options.DriveMachine = drive })
 }
 
 func (p plannedCapability) CarryRemovalPreparation() bool {
