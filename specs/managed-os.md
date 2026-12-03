@@ -1695,7 +1695,12 @@ automatically prepares missing inventory before it plans installation; the
 explicit `machine discover` command runs the same preparation independently.
 An operator collecting facts for another context uses the explicit command and
 adds `--stage controller` when discovery needs its controller and infrastructure
-setup. The command finishes at inventory and does not plan or start installation.
+setup. Either preparation plans only the setup steps its inventory steps depend
+on, directly or through others, beside every step the lineage already owns;
+a Machine no kept step touches is neither contacted nor asked a password for,
+and the apply after it adds the rest
+(`TestAPreparationPlansOnlyThePrerequisitesItsOwnStepsDependOn`). The command
+finishes at inventory and does not plan or start installation.
 Both entry points use the same request derivation, runner and native procedure.
 The discovery plan pins and qualifies only the image the inventory boot
 remasters, under the [media store](#media-store) rules. It neither pins nor

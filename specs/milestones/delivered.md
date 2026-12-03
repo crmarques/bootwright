@@ -19603,3 +19603,18 @@ response"), leaving the discovery's outcome unresolved. A preparation now plans
 the [host packages half](../controller.md#the-controller-stage) alone; the
 apply after it adds the mirrored clients beside the fill. The delivering commit
 records the gate results. No live run was performed.
+
+## X887 — Prepare only the setup a disk discovery depends on
+
+**Item:** B2028 (defect). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** explicit owner request.
+
+`machine discover --stage controller` planned every hardware claim, enrollment
+and host firewall step of the context as setup, so on prd it enrolled the Ceph
+stretch arbiter vrt3068 and asked its SSH and sudo passwords although no
+inventory step depends on it. A preparation now keeps only its own steps, every
+step the lineage already owns, and what they depend on
+([automatic root-disk discovery](../managed-os.md#automatic-root-disk-discovery));
+the Secrets, SSH host claims and controller reservations of the steps it drops
+are not bound or claimed. The apply after it adds the rest. The delivering commit records the gate results. No
+live run was performed.

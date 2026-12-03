@@ -152,15 +152,17 @@ func (s Service) preparationOwned(ctx context.Context, view View, scope reconcil
 	return chain.plan()
 }
 
-func (s Service) retainPreparedOwnership(ctx context.Context, view View, definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope) ([]reconciliation.BlockDefinition, error) {
+func (s Service) retainPreparedOwnership(ctx context.Context, view View, definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope) ([]reconciliation.BlockDefinition, []string, error) {
 	if scope == nil {
-		return definitions, nil
+		return definitions, nil, nil
 	}
 	owned, err := s.preparationOwned(ctx, view, *scope)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	ids := make([]string, 0, len(owned.Blocks))
 	for _, block := range owned.Blocks {
+		ids = append(ids, block.ID)
 		if !slices.ContainsFunc(definitions, func(d reconciliation.BlockDefinition) bool { return d.ID == block.ID }) {
 			definition := block.BlockDefinition
 			for _, binding := range s.capabilities.Bindings() {
@@ -172,7 +174,7 @@ func (s Service) retainPreparedOwnership(ctx context.Context, view View, definit
 			definitions = append(definitions, definition)
 		}
 	}
-	return definitions, nil
+	return definitions, ids, nil
 }
 
 func (s Service) validatePreparationScope(ctx context.Context, input PlanInput) error {

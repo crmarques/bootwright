@@ -202,7 +202,12 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 	}
 	var definitions []reconciliation.BlockDefinition
 	var placed []SSHReservation
+	var roots map[string]bool
+	if scope != nil {
+		roots = map[string]bool{}
+	}
 	binding := capabilityBinding{controller: controller}
+	var contributed []contributedClaims
 	var claimed claims
 	members := clusterMachineOwners(state.Effective())
 	for _, bound := range bindings {
@@ -231,8 +236,12 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 				definition.ClusterOwners = []string{owner}
 			}
 			definitions = append(definitions, definition)
+			if roots != nil && s.preparesWith(scope, bound) {
+				roots[definition.ID] = true
+			}
 		}
 		binding.reservations = append(binding.reservations, contribution.Reservations...)
+		contributed = append(contributed, contributedClaims{definitions: contribution.Definitions, reservations: contribution.Reservations})
 		binding.warnings = append(binding.warnings, contribution.Warnings...)
 		placed = append(placed, contribution.SSHReservations...)
 		for _, reference := range contribution.Secrets {
@@ -241,9 +250,12 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 			}
 		}
 	}
-	definitions, err = s.retainPreparedOwnership(ctx, view, definitions, scope)
+	definitions, owned, err := s.retainPreparedOwnership(ctx, view, definitions, scope)
 	if err != nil {
 		return reconciliation.Plan{}, capabilityBinding{}, err
+	}
+	for _, id := range owned {
+		roots[id] = true
 	}
 	slices.Sort(binding.secrets)
 	if err := claimed.failure(); err != nil {
@@ -252,12 +264,35 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 	if err := RefuseTemplateDelimiters(view.Identity().Name, definitions); err != nil {
 		return reconciliation.Plan{}, capabilityBinding{}, err
 	}
-	if err := refuseOwnSocketConflicts(state.Effective(), controller, binding.reservations, placed); err != nil {
+	plan, outside, err := s.freezeApplyGraph(definitions, scope, ExternalTargets(state.Effective()), roots)
+	for _, reference := range outside {
+		binding.external = append(binding.external, reference.Kind+"/"+reference.Object)
+	}
+	if err != nil {
+		return plan, binding, err
+	}
+	if binding, err = s.bindPlannedClaims(state.Effective(), plan, binding, placed, contributed, roots != nil); err != nil {
 		return reconciliation.Plan{}, capabilityBinding{}, err
 	}
-	published, keyed, err := publishedSSHClaims(state.Effective(), controller, placed)
+	return plan, binding, nil
+}
+
+func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan, binding capabilityBinding, placed []SSHReservation, contributed []contributedClaims, pruned bool) (capabilityBinding, error) {
+	if pruned {
+		touched := touchedMachines(plan)
+		placed = slices.DeleteFunc(placed, func(claim SSHReservation) bool { return !touched[claim.Machine] })
+		binding.reservations = keptReservations(plan, contributed)
+		var err error
+		if binding, err = s.addedSecrets(plan, binding); err != nil {
+			return capabilityBinding{}, err
+		}
+	}
+	if err := refuseOwnSocketConflicts(catalog, binding.controller, binding.reservations, placed); err != nil {
+		return capabilityBinding{}, err
+	}
+	published, keyed, err := publishedSSHClaims(catalog, binding.controller, placed)
 	if err != nil {
-		return reconciliation.Plan{}, capabilityBinding{}, err
+		return capabilityBinding{}, err
 	}
 	for _, claim := range keyed {
 		claim.reservation += len(binding.reservations)
@@ -269,13 +304,39 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 	}
 	binding.reservations = append(binding.reservations, published...)
 	if _, err := canonicalReservations(binding.reservations); err != nil {
-		return reconciliation.Plan{}, capabilityBinding{}, err
+		return capabilityBinding{}, err
 	}
-	plan, outside, err := s.freezeApplyGraph(definitions, scope, ExternalTargets(state.Effective()))
-	for _, reference := range outside {
-		binding.external = append(binding.external, reference.Kind+"/"+reference.Object)
+	return binding, nil
+}
+
+type contributedClaims struct {
+	definitions  []reconciliation.BlockDefinition
+	reservations []infrastructureservices.HostReservation
+}
+
+func keptReservations(plan reconciliation.Plan, contributed []contributedClaims) []infrastructureservices.HostReservation {
+	var kept []infrastructureservices.HostReservation
+	for _, contribution := range contributed {
+		if len(contribution.definitions) == 0 || slices.ContainsFunc(contribution.definitions, func(d reconciliation.BlockDefinition) bool { _, kept := plan.Block(d.ID); return kept }) {
+			kept = append(kept, contribution.reservations...)
+		}
 	}
-	return plan, binding, err
+	return kept
+}
+
+func touchedMachines(plan reconciliation.Plan) map[string]bool {
+	touched := map[string]bool{}
+	for _, block := range plan.Blocks {
+		if block.Kind == string(api.Machine) {
+			touched[block.Object] = true
+		}
+		for _, group := range block.Groups {
+			for _, machine := range group.Machines {
+				touched[machine] = true
+			}
+		}
+	}
+	return touched
 }
 
 func ExternalTargets(catalog api.Catalog) func(reconciliation.ObjectRef) bool {
@@ -285,7 +346,7 @@ func ExternalTargets(catalog api.Catalog) func(reconciliation.ObjectRef) bool {
 	}
 }
 
-func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool) (reconciliation.Plan, []reconciliation.ObjectRef, error) {
+func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool, roots map[string]bool) (reconciliation.Plan, []reconciliation.ObjectRef, error) {
 	definitions = dependOnProvidedUpdates(dependOnEnrollment(definitions))
 	definitions, err := s.dependOnStageTails(definitions)
 	if err != nil {
@@ -301,6 +362,9 @@ func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, 
 	}
 	if definitions, err = s.dependOnController(definitions); err != nil {
 		return reconciliation.Plan{}, nil, err
+	}
+	if roots != nil {
+		definitions = preparedClosure(definitions, roots)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
 	if err != nil {
@@ -852,4 +916,33 @@ func dependOnProvidedUpdates(definitions []reconciliation.BlockDefinition) []rec
 func machinesStageOrLater(stage reconciliation.Stage) bool {
 	stages := reconciliation.Stages()
 	return slices.Index(stages, stage) >= slices.Index(stages, reconciliation.StageMachines)
+}
+
+func (s Service) preparesWith(scope *reconciliation.PreparationScope, bound CapabilityBinding) bool {
+	definition, _ := s.preparationDefinition(scope.Kind)
+	return slices.ContainsFunc(definition.Bindings, func(own CapabilityBinding) bool {
+		return own.Kind == bound.Kind && own.Implementation == bound.Implementation
+	})
+}
+
+func preparedClosure(definitions []reconciliation.BlockDefinition, roots map[string]bool) []reconciliation.BlockDefinition {
+	byID := make(map[string]reconciliation.BlockDefinition, len(definitions))
+	for _, definition := range definitions {
+		byID[definition.ID] = definition
+	}
+	kept := map[string]bool{}
+	var pending []string
+	for id := range roots {
+		pending = append(pending, id)
+	}
+	for len(pending) != 0 {
+		id := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if kept[id] {
+			continue
+		}
+		kept[id] = true
+		pending = append(pending, byID[id].Dependencies...)
+	}
+	return slices.DeleteFunc(definitions, func(definition reconciliation.BlockDefinition) bool { return !kept[definition.ID] })
 }
