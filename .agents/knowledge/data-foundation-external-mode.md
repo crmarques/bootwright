@@ -222,6 +222,20 @@ untracked review notes of that branch.
   in the `ocs-operator` pod, not the node host network. The script's own
   checks start on the Ceph host, so the exporter passing there does not prove
   pod reachability (R3:C48, confirmed; O10).
+- Observed on the prd environment-ha run of 2026-12-03 (OpenShift 4.22, Fusion
+  Data Foundation 4.22.8): the nodes held an address on the Ceph public VLAN,
+  but the fabric did not route their machine network to it. Under OVN's
+  default gateway mode pod egress leaves through `br-ex` to the machine
+  network's gateway whatever the node's routes say. The StorageCluster
+  therefore sat in phase `Error`, with `ReconcileComplete=False
+  ReconcileFailed: dial tcp <mgr>:9283: i/o timeout`, and no CephCluster was
+  created. The rook, CSI and NooBaa operator CSVs were `Succeeded` at zero
+  replicas, waiting for a working StorageCluster. Declaring
+  `networking.ovnKubernetesConfig.gatewayConfig` with `routingViaHost: true`
+  and `ipForwarding: Global` sends pod egress through the node's routing
+  table, masqueraded to its Ceph address, and forwards the replies back
+  ([B2202](../../specs/milestones/m1.md#b2202)). It is install-time in
+  Bootwright ([B2203](../../specs/milestones/m1.md#b2203)).
 
 ## Removal
 
