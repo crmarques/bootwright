@@ -499,7 +499,7 @@ func (HostCapability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Qui
 // off, which only the host can show.
 func (MachineCapability) ProbesQuiescence() bool { return true }
 
-func (MachineCapability) RemovesHost(reconciliation.Block) bool { return true }
+func (MachineCapability) Coverage(reconciliation.Block) string { return reconciliation.CoverageDeleted }
 
 func (MachineCapability) DeletesMachine(reconciliation.Block) bool { return true }
 

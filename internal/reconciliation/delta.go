@@ -111,7 +111,7 @@ func effects(block Block) []byte {
 		if block.Inverse.Nothing != "" {
 			nothing = "stated"
 		}
-		block.Inverse = &Inverse{LeavesWith: block.Inverse.LeavesWith, Nothing: nothing, KeptHosts: block.Inverse.KeptHosts, Blanks: block.Inverse.Blanks}
+		block.Inverse = &Inverse{LeavesWith: block.Inverse.LeavesWith, Nothing: nothing, KeptHosts: block.Inverse.KeptHosts, Blanks: block.Inverse.Blanks, Covers: block.Inverse.Covers, Needs: block.Inverse.Needs}
 		if !block.Inverse.Stated() {
 			block.Inverse = nil
 		}

@@ -143,6 +143,7 @@ block physical-erase-metal-erase
   impact enable-bmc-media-verification metal-erase (BMC-wide; retained)
   impact logical-overwrite /dev/disk/by-id/wwn-0x60000000000000e1
   group erase-1 machines metal-erase
+  covers root-erased
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 797c27b669c8976e
   depends os-install-metal-01 os-install-metal-erase os-package-tree-rhel-9-8 physical-erase-metal-erase

@@ -85,6 +85,9 @@ func bindingFacets(facets map[string][]string, capability lifecycle.Capability) 
 	if retirement, retires := capability.(lifecycle.OfflineRetirement); retires {
 		held = append(held, fmt.Sprintf("retires-offline=%t", retirement.RetiresOffline()))
 	}
+	if need, declares := capability.(lifecycle.RetirementNeed); declares {
+		held = append(held, "retirement-need="+need.RetirementNeed())
+	}
 	if recorded, records := capability.(lifecycle.RecordedRemoval); records {
 		held = append(held, fmt.Sprintf("decided-at-run=%t", recorded.DecidedAtRun()))
 	}
@@ -204,6 +207,50 @@ func TestEveryBindingFacetIsAContractRow(t *testing.T) {
 			if !slices.Contains(named, facet) {
 				t.Errorf("%s/%s holds %s, which no row of the Capability contract names", binding.Kind, binding.Implementation, facet)
 			}
+		}
+	}
+}
+
+// undeclaredNeeds names every binding whose capability is HostBound and
+// declares no retirement need the engine knows, so its removal never
+// retires with its hosts by accident of a missing answer.
+func undeclaredNeeds(resolver lifecycle.CapabilityResolver) []string {
+	var undeclared []string
+	for _, binding := range resolver.Bindings() {
+		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
+		if _, binds := capability.(lifecycle.HostBound); !binds {
+			continue
+		}
+		need, declares := capability.(lifecycle.RetirementNeed)
+		if !declares || !reconciliation.KnownNeed(need.RetirementNeed()) {
+			undeclared = append(undeclared, binding.Kind+"/"+binding.Implementation)
+		}
+	}
+	return undeclared
+}
+
+type plantedHostBound struct{ lifecycle.Capability }
+
+func (plantedHostBound) HostMachines(reconciliation.Block) ([]string, error) { return nil, nil }
+
+type plantedUnknownNeed struct{ plantedHostBound }
+
+func (plantedUnknownNeed) RetirementNeed() string { return "host-gone" }
+
+// TestEveryHostBoundCapabilityDeclaresItsRetirementNeed holds every binding
+// that names its hosts to a known retirement need, and fails a planted one
+// that declares none or one outside the closed set.
+func TestEveryHostBoundCapabilityDeclaresItsRetirementNeed(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	if undeclared := undeclaredNeeds(resolver); len(undeclared) != 0 {
+		t.Fatalf("HostBound bindings declare no known retirement need: %v", undeclared)
+	}
+	for name, planted := range map[string]lifecycle.Capability{"no need": plantedHostBound{resolver[0].capability}, "an unknown need": plantedUnknownNeed{plantedHostBound{resolver[0].capability}}} {
+		with := slices.Clone(resolver)
+		with[0].capability = planted
+		if undeclared := undeclaredNeeds(with); !slices.Equal(undeclared, []string{resolver[0].kind + "/" + resolver[0].implementation}) {
+			t.Errorf("a planted HostBound capability with %s is reported as %v", name, undeclared)
 		}
 	}
 }

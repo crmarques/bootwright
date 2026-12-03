@@ -580,9 +580,10 @@ A block's dependencies, impacts, consumed authorizations and groups are always
 lists, `[]` when empty and never `null`. A block may carry `prerequisites`, an optional member: predecessor
 blocks it waits for, which scheduling never counts and the plan digest covers
 only when present; one beside a record naming no `predecessor` refuses
-`operations.record-invalid`. A removal block may carry `inverse`, an optional
-member: `retains`, `leavesWith` and `nothing`, each present only when it states
-something, which the plan digest covers and the request digest does not.
+`operations.record-invalid`. A removal block may carry an optional `inverse`:
+`retains`, `leavesWith`, `nothing`, `keptHosts`, `blanks`, `covers`
+and `needs`, each present only when nonempty, which the plan
+digest covers and the request digest does not.
 Block records carry the block state and the number of attempts started, one
 less than the next attempt's number; attempt and
 resolution records carry their block, attempt and resolution numbers, phase,
@@ -1662,8 +1663,8 @@ rule, and the engine step that reads it.
 | Facet | Ports | Rule | Read by |
 | --- | --- | --- | --- |
 | Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). | planning, before the graph freezes |
-| Host relations | `HostBound`, `NodeBound`, `HostedConsumer`, `HostRetirement`, `OfflineRetirement` | A block names the Machines it runs on or is a node of, the object hosting it, and whether it retires with its hosts. | removal phases and staged destroy |
-| Machine power | `MachineStartPower`, `PowerContainment`, `QuiescenceProber`, `MachineDeletion`, `MachineRelease`, `HostRemoval`, `RootRetention`, `RetainedRootResidue`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes, releases or removes its host, and what root it keeps or resets. | power admission, quiescence, staged destroy |
+| Host relations | `HostBound`, `RetirementNeed`, `NodeBound`, `HostedConsumer`, `HostRetirement`, `OfflineRetirement` | A block names the Machines it runs on or is a node of, the object hosting it, what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), and whether it retires with them. | removal phases and staged destroy |
+| Machine power | `MachineStartPower`, `PowerContainment`, `QuiescenceProber`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Removal phase | `OnlineRemoval`, `OnlineRetirement`, `PreStopRemoval`, `RemovalPrerequisites` | A removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostRemoval`, `OnlineKeptHosts`, `KeptHostsContract`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalPreparationCarrier`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
@@ -2623,10 +2624,13 @@ resolution prove each against the current executable, refusing
 
 The engine alone decides `leavesWith`, once, as it freezes the removal plan,
 by the retirement rule of [quiescence before removal](#quiescence-before-removal):
-a host-bound block leaves with the first block that removes or retires each of
-its hosts, ordered and unique, unless a surviving consumer or a deferral keeps
-it online. Every later invocation of that removal, its preview included,
-computes the rule only to prove it equal. A different answer refuses
+a host-bound block leaves with the first block whose coverage meets its
+[need](#retirement-need-and-host-coverage) on each of its hosts, ordered and
+unique, unless a surviving consumer or a deferral keeps it online, and it
+freezes each Machine step's `covers` and each host-bound step's `needs` with
+it. Every later invocation of that removal, its preview included,
+computes the rule only to prove it equal. A different `leavesWith`, `covers`
+or `needs` refuses
 `destroy.inverse-moved` before any effect, naming the block, the frozen and the
 computed answer, with the remedy to continue or replace the removal with the
 build that registered it. Replacing a failed removal also proves the failed
@@ -2768,6 +2772,14 @@ releases what the context held and publishes pristine evidence, so
 [uninstall](controller.md#the-uninstall-flow) may follow. What it abandoned
 stays on its host, and once the context is deleted no record names it.
 
+An abandonment of a Machine whose root this destroy keeps, by a data-only or
+waived erase or none, refuses `destroy.abandon-unsafe` before registration
+while a step that is not abandoned and whose
+[need](#retirement-need-and-host-coverage) is its host's release still takes
+back online what it placed on that root, such as a Ceph host's retained-root
+cleanup, naming those steps; the remedy is the destroy without the abandonment
+once the Machine can boot
+(`TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses`).
 A token naming a Machine that holds no step this destroy can abandon refuses
 `authorize.unneeded` before registration, and naming one Machine in both an
 `erase=` and an `abandon=` token is a usage error. An unattended `destroy`
@@ -3406,8 +3418,9 @@ proof: its removal then runs online on those Machines, proved `on`, as
 [a never-used Ceph cluster on kept hosts](ceph.md#a-never-used-cluster-on-kept-hosts)
 does.
 
-A storage effect whose every host Machine is a Bootwright-owned virtual
-Machine destroyed by the same removal, or a physical host its
+A storage effect whose every host meets its
+[retirement need](#retirement-need-and-host-coverage), a Bootwright-owned
+virtual Machine destroyed by the same removal or a physical host its
 [physical retirement](ceph.md#devices-and-destructive-ownership) covers, is
 retired with them, provided no
 consumer of its produced output, or of an effect removed before it, survives
@@ -3611,6 +3624,45 @@ operation, except a missing binding beneath a fresh removal, which proceeds on
 a proved host as above; continuation never silently substitutes the invoking host or moves
 context state. Migration and complete-store restore require their own defined
 recovery journey.
+
+## Retirement need and host coverage
+
+Whether a host-bound step retires with its hosts is matched between two
+declared facts, never read from one yes-or-no answer. Each Machine-level
+removal declares what it covers of its Machine (`lifecycle.HostCoverage`),
+read from its frozen request and relaxation: `deleted` (a libvirt, KubeVirt
+or vSphere Machine), `root-erased` or `root-cleared` (a physical erase that
+targets the root, overwritten or with its metadata cleared, "cleared, not
+sanitized"), `data-disks` (a physical erase of data disks alone, which keeps
+the root) or `waived` (an erase waived with `erase=<machine>:retain`). A
+deleted Machine and an erased or cleared root are gone; the other two keep
+the root. Each host-bound step declares its need (`lifecycle.RetirementNeed`):
+`root-gone`, met only by a coverage that leaves its host's root gone, for an
+effect that lives on the root (the managed host firewall, disk discovery); or
+`host-released`, met by any coverage of the host or by a terminal release the
+plan holds for it (`lifecycle.HostRetirement`), for an effect whose service
+answer releases the host (every Ceph host-bound step, sign-on included,
+whose [physical retirement](ceph.md#devices-and-destructive-ownership)
+accepts erased, cleared or waived OSD disks). A host-bound step with no known
+need never retires with its hosts, and a contract test fails a binding that
+declares none (`TestEveryHostBoundCapabilityDeclaresItsRetirementNeed`). A
+step whose need is not met takes back its own effect: the host firewall of a
+physical Machine whose root a data-only or waived erase keeps runs its
+[online removal](managed-os.md#firewall-requests-and-removal) after the Ceph host cleanup,
+and is never recorded removed without contact. The removal plan freezes each
+coverage as the Machine step's `covers` and each need as the host-bound step's
+`needs`, beside `leavesWith`.
+
+A `leavesWith` record is final only once every step it leaves with is done.
+A replacement of a removal takes over, besides every step not done, each done
+step that leaves with a step that is not, and plans it again under the
+replacement's coverage, so a waiver added after a failed root erase turns the
+firewall's record into its online removal instead of leaving it recorded
+removed (`TestAReplacementPlansAgainAStepWhoseCoveringEraseFailed`). Each
+step the replacement takes over stays ordered behind every step it followed
+through a done one, so under an unchanged coverage it leaves with its host
+again (`TestAnUnchangedReplacementRetiresTheReopenedStepWithItsHostAgain`). A
+continuation of the same removal runs nothing a done step already settled.
 
 ## Physical disk safety
 

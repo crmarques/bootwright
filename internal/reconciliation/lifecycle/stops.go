@@ -130,7 +130,7 @@ var (
 		Meaning: "this executable cannot prove it would continue or remove the operation as the build that registered it", Remedy: "repeat the command with the build that registered the operation"}
 	destroyInverseMoved = diagnostics.Stop{Code: "destroy.inverse-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
-		Meaning: "this executable computes another answer than the removal plan froze for which blocks a step's effect leaves with, or for whether the original apply's records leave the step nothing to take back, so it performed no effect", Remedy: "continue or replace the removal with the build that registered it"}
+		Meaning: "this executable computes another answer than the removal plan froze for which blocks a step's effect leaves with, what a Machine's removal covers or what a host-bound step needs, or for whether the original apply's records leave the step nothing to take back, so it performed no effect", Remedy: "continue or replace the removal with the build that registered it"}
 	destroyInverseUnstated = diagnostics.Stop{Code: "destroy.inverse-unstated", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, or nothing to take back beside steps it leaves with, so nothing was registered", Remedy: "report the message as a defect"}
@@ -326,9 +326,9 @@ var (
 	planConsumerOutlivesDestroy = diagnostics.Stop{Code: "plan.consumer-outlives-destroy", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a warning that a consumer runs where a destroy of this context will neither delete nor release it, so that destroy will refuse before registration", Remedy: "run the consumer on Machines this context deletes or releases, or keep this context while the consumer runs"}
-	destroyRetainedRoot = diagnostics.Stop{Code: "destroy.retained-root-residue", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
-		Meaning: "a warning that a destroy keeps a physical Machine's root disk and records as removed what host-bound steps left on it", Remedy: "erase the root disk, or remove what the message names by hand, before the host is used again"}
+	destroyAbandonUnsafe = diagnostics.Stop{Code: "destroy.abandon-unsafe", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "an abandonment names a Machine whose root disk this destroy keeps while steps that cannot be abandoned still take back what they placed on it, so nothing was registered", Remedy: "repeat the destroy without that abandonment once the Machine can boot"}
 	destroyMachinesLeftRunning = diagnostics.Stop{Code: "destroy.machines-left-running", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning that a destroy started Machines for a hosted removal and completed without stopping them again", Remedy: "stop the Machines the message names before a new apply or destroy"}
@@ -380,7 +380,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,
 	planControllerOrder, planRemovalUnavailable, planReservationKeyTooLong, planHostKeyUnreadable, planSocketConflict, planTemplateValue, planObjectUnsupported,
-	planConsumerOutlivesDestroy, destroyRetainedRoot, destroyMachinesLeftRunning, storageHealth, storageNotReady, substrateShadowedRoute, controllerOutdatedClient,
+	planConsumerOutlivesDestroy, destroyAbandonUnsafe, destroyMachinesLeftRunning, storageHealth, storageNotReady, substrateShadowedRoute, controllerOutdatedClient,
 	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved}
 
 var relayedWarnings = []string{storageHealth.Code, storageNotReady.Code, substrateShadowedRoute.Code, "substrate.lend-not-revoked"}

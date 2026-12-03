@@ -191,6 +191,7 @@ block machine-rhel-01
   group remove-domain machines rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
+  covers deleted
 block machine-rhel-fw
   Machine/rhel-fw machine-libvirt-v1 stage machines request e232562d0746afc4
   consumes data-loss
@@ -204,6 +205,7 @@ block machine-rhel-fw
   group remove-domain machines rhel-fw
   group remove-disks machines rhel-fw
   group verify-absence machines rhel-fw
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request cd6f46c92d7b5a1c
   depends os-install-rhel-01 os-install-rhel-fw

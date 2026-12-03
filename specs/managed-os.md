@@ -3361,18 +3361,15 @@ files, and runs before the installation or Machine is removed. A provided host i
 never powered, and an unreachable one keeps removal incomplete. A host deleted or erased by the same
 removal takes its services with its disks and needs no contact.
 
-A physical erase that keeps the root disk, because it erases data disks
-alone or is waived with `erase=<machine>:retain`, still counts as erasing the
-host, so the firewall retires without contact and its services and openings
-stay on the root while the record reads them removed (audit 010 finding
-C07-F01). Until that is fixed, the destroy preview, before confirmation, and
-the run's output carry one `destroy.retained-root-residue` warning per such
-Machine, computed from the plan in hand and never recorded.
-
-Not yet met: a physical erase that keeps the root disk still retires the
-firewall without contact, so its services and openings stay on the root while
-the record reads them removed (audit 010 finding C07-F01, final fix TD-W2);
-tracked as [B1640](milestones/m2.md#b1640).
+The firewall step's [retirement need](state-reconciliation.md#retirement-need-and-host-coverage)
+is its Machine's root gone: a deleted virtual Machine, or a physical erase
+that targets the root, overwritten or cleared ("cleared, not sanitized"),
+retires it with that step and records it removed without contact. A physical
+erase that keeps the root, because it erases data disks alone or is waived
+with `erase=<machine>:retain`, meets no need of the firewall, so its own
+online removal runs, after the Ceph host cleanup that precedes it in the
+removal order: the host is powered on, the services removed, a receipt
+recorded and the host powered off again, before the erase.
 
 An installed Machine's removal waits for the same pinned fleet SSH session
 to run a fixed no-op before it sends the firewall worker. It retries only
@@ -3431,8 +3428,10 @@ unchanged
 Removal also
 reloads while any zone still lists a service at runtime, so a removal that ended
 between its delete and its reload completes on retry. A Machine the same
-removal deletes or erases takes its services with its disks, so the block is
-retired with it without contacting the guest. On a retained Bootwright-installed Machine the removal
+removal deletes, or whose root disk it erases or clears, takes its services
+with that root, so the block is retired with it without contacting the guest.
+On a retained Bootwright-installed Machine, a physical one whose erase keeps
+the root included, the removal
 starts the stopped guest through its
 [identified power path](substrates.md#identity-and-power-operations), removes the
 services, records its receipt and stops the guest again, so a retry after the

@@ -123,6 +123,7 @@ block machine-kubevirt-01
   group remove-machine machines kubevirt-01
   group verify-absence machines kubevirt-01
   cluster-owner kubevirt
+  covers deleted
 block machine-kubevirt-02
   Machine/kubevirt-02 machine-kubevirt-v1 stage machines request dd744310de6f7933
   consumes data-loss
@@ -133,6 +134,7 @@ block machine-kubevirt-02
   group remove-machine machines kubevirt-02
   group verify-absence machines kubevirt-02
   cluster-owner kubevirt
+  covers deleted
 block machine-kubevirt-03
   Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 322b4aa4a58122e2
   consumes data-loss
@@ -143,6 +145,7 @@ block machine-kubevirt-03
   group remove-machine machines kubevirt-03
   group verify-absence machines kubevirt-03
   cluster-owner kubevirt
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 92b9404c612edfd1
   depends cluster-install-kubevirt

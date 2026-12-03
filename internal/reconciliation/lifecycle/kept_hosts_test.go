@@ -47,7 +47,7 @@ type keptNodeMachine struct {
 }
 
 func (m *keptNodeMachine) DeletesMachine(reconciliation.Block) bool { return !m.physical }
-func (m *keptNodeMachine) RemovesHost(reconciliation.Block) bool    { return !m.physical }
+func (m *keptNodeMachine) Coverage(reconciliation.Block) string     { return deletedIf(!m.physical) }
 func (m *keptNodeMachine) StartPowerSecrets(reconciliation.Block) ([]string, error) {
 	return slices.Clone(m.access), nil
 }

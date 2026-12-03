@@ -255,8 +255,8 @@ func (m *restorePowerMachine) DeletesMachine(block reconciliation.Block) bool {
 	return m.deletes[block.ID]
 }
 
-func (m *restorePowerMachine) RemovesHost(block reconciliation.Block) bool {
-	return m.deletes[block.ID]
+func (m *restorePowerMachine) Coverage(block reconciliation.Block) string {
+	return deletedIf(m.deletes[block.ID])
 }
 
 // Decision 3: a restore proves powered off only the Machines it realizes. A

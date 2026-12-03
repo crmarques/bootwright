@@ -198,9 +198,7 @@ func (Capability) RequiresOnlineRemoval(block reconciliation.Block) bool {
 	return err != nil || !request.Preparation
 }
 
-func (Capability) RetainedRootResidue(reconciliation.Block) string {
-	return "the firewall services and openings Bootwright added"
-}
+func (Capability) RetirementNeed() string { return reconciliation.NeedRootGone }
 
 func (Capability) HostMachines(block reconciliation.Block) ([]string, error) {
 	request, err := DecodeFirewallRequest(block.Request)

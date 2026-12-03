@@ -23,11 +23,11 @@ func TestAGuestIsAMachineADestroyStopsFirst(t *testing.T) {
 
 func TestAGuestRemovalDestroysItsHost(t *testing.T) {
 	var machine lifecycle.Capability = MachineCapability{}
-	if removal, ok := machine.(lifecycle.HostRemoval); !ok || !removal.RemovesHost(reconciliation.Block{}) {
+	if removal, ok := machine.(lifecycle.HostCoverage); !ok || removal.Coverage(reconciliation.Block{}) != reconciliation.CoverageDeleted {
 		t.Fatal("a guest's removal does not report that it destroys the host")
 	}
 	var host lifecycle.Capability = HostCapability{}
-	if _, ok := host.(lifecycle.HostRemoval); ok {
+	if _, ok := host.(lifecycle.HostCoverage); ok {
 		t.Fatal("a provider host's removal claims to destroy a guest")
 	}
 }

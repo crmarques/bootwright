@@ -601,10 +601,12 @@ func (l lineage) replacedReach() []map[string][]reconciliation.BlockState {
 
 func (l lineage) remaining(frozen reconciliation.Plan) reconciliation.Plan {
 	folded, last := l.ownership(), len(l)-1
-	return reconciliation.Plan{Verb: frozen.Verb, Blocks: slices.DeleteFunc(slices.Clone(frozen.Blocks), func(block reconciliation.Block) bool {
+	remaining := reconciliation.Ordered(frozen, func(block reconciliation.Block) bool {
 		holding, held := folded.Holding(block.ID)
-		return !held || holding.Holder != last || holding.State == reconciliation.BlockDone
-	})}
+		return held && holding.Holder == last && (holding.State != reconciliation.BlockDone || holding.Life == reconciliation.LifeLeaving)
+	})
+	remaining.Preparation = nil
+	return remaining
 }
 
 func (l lineage) current(holding reconciliation.Holding) bool {

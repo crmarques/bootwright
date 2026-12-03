@@ -311,13 +311,52 @@ func OwnedSubset(plan Plan, states map[string]BlockState) Plan {
 // RemainingSubset is the part of a removal plan that is not yet proved gone, so
 // a fresh removal covers exactly what an incomplete one left behind.
 func RemainingSubset(plan Plan, states map[string]BlockState) Plan {
-	return subset(plan, states, func(state BlockState) bool { return state != BlockDone })
+	return Ordered(plan, func(block Block) bool {
+		if blockState(states, block.ID) != BlockDone {
+			return true
+		}
+		return block.Inverse != nil && slices.ContainsFunc(block.Inverse.LeavesWith, func(id string) bool { return blockState(states, id) != BlockDone })
+	})
+}
+
+func Ordered(plan Plan, keep func(Block) bool) Plan {
+	remaining := subsetOf(plan, keep)
+	kept, dependencies := map[string]bool{}, map[string][]string{}
+	for _, block := range remaining.Blocks {
+		kept[block.ID] = true
+	}
+	for _, block := range plan.Blocks {
+		dependencies[block.ID] = block.Dependencies
+	}
+	for index, block := range remaining.Blocks {
+		through := []string{}
+		seen, frontier := map[string]bool{}, slices.Clone(block.Dependencies)
+		for len(frontier) != 0 {
+			next := frontier[0]
+			frontier = frontier[1:]
+			if seen[next] {
+				continue
+			}
+			seen[next] = true
+			if kept[next] {
+				through = append(through, next)
+				continue
+			}
+			frontier = append(frontier, dependencies[next]...)
+		}
+		remaining.Blocks[index].Dependencies = through
+	}
+	return remaining
 }
 
 func subset(plan Plan, states map[string]BlockState, keep func(BlockState) bool) Plan {
+	return subsetOf(plan, func(block Block) bool { return keep(blockState(states, block.ID)) })
+}
+
+func subsetOf(plan Plan, keep func(Block) bool) Plan {
 	blocks := make([]Block, 0, len(plan.Blocks))
 	for _, block := range plan.Blocks {
-		if keep(blockState(states, block.ID)) {
+		if keep(block) {
 			blocks = append(blocks, cloneBlock(block))
 		}
 	}

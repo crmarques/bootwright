@@ -102,7 +102,7 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		definition.Requires = nil
 		definition.Description, definition.Impacts = removal.Description, removal.Impacts
 		definition.Consumes, definition.Groups = removal.Consumes, removal.Groups
-		definition.Inverse = inverseOf(removal.Retains, removal.Nothing, nil, hosts, inputs.blanks[block.ID])
+		definition.Inverse = inverseOf(removal.Retains, removal.Nothing, nil, hosts, inputs.blanks[block.ID], "", "")
 		definitions = append(definitions, definition)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)

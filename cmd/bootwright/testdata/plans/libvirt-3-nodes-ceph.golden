@@ -285,6 +285,7 @@ block ceph-client-rbd-canary
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 58c69e552cb85e4c
   consumes data-loss
@@ -292,6 +293,7 @@ block ceph-policy-ssd-hosts
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request dcde2c9272b4c269
   consumes data-loss
@@ -299,12 +301,14 @@ block ceph-rbd-rbd-disk
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request bc571e0f903a714e
   consumes data-loss
   impact remove Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request de9c9e919e70bed7
   consumes data-loss
@@ -312,6 +316,7 @@ block ceph-subvolume-docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request bb621fcf9b05732a
   impact close-listener 192.0.2.1:3128
@@ -328,6 +333,7 @@ block ceph-filesystem-files
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request d0c06a6ff40768eb
   consumes data-loss
@@ -336,6 +342,7 @@ block ceph-pool-rbd-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request a8dea4171ab24f05
   consumes data-loss
@@ -344,6 +351,7 @@ block ceph-pool-cephfs-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 3ba31b6bdf060e55
   consumes data-loss
@@ -352,6 +360,7 @@ block ceph-pool-cephfs-metadata
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 0a33cb858fd92d1f
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -360,6 +369,7 @@ block ceph-cluster-ceph-lab
   impact remove Ceph cluster ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 18ebcc7399a6488b
   exclusive ceph-host/rhel-01
@@ -430,6 +440,7 @@ block machine-rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request c6bd5dc4b25e62cd
   consumes data-loss
@@ -445,6 +456,7 @@ block machine-rhel-02
   group remove-disks machines rhel-02
   group verify-absence machines rhel-02
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request dd610fd54fbc8498
   consumes data-loss
@@ -460,6 +472,7 @@ block machine-rhel-03
   group remove-disks machines rhel-03
   group verify-absence machines rhel-03
   cluster-owner ceph-lab
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 2d9b063cb5264147
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03

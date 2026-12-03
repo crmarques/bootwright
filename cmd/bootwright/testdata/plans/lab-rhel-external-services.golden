@@ -101,6 +101,7 @@ block machine-rhel-01
   group remove-domain machines rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
+  covers deleted
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 2308a36474052cd3
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree

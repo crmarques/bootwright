@@ -367,16 +367,12 @@ type HostBound interface {
 	HostMachines(reconciliation.Block) ([]string, error)
 }
 
-type HostRemoval interface {
-	RemovesHost(reconciliation.Block) bool
+type RetirementNeed interface {
+	RetirementNeed() string
 }
 
-type RootRetention interface {
-	RetainsRoot(reconciliation.Block) bool
-}
-
-type RetainedRootResidue interface {
-	RetainedRootResidue(reconciliation.Block) string
+type HostCoverage interface {
+	Coverage(reconciliation.Block) string
 }
 
 // HostRetirement proves a plan contains a terminal release for an installed

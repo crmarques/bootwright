@@ -281,6 +281,8 @@ func (c ReplicationCapability) Observe(ctx context.Context, e lifecycle.Executio
 	effect, err := EvaluateReplicationEvidence(result.Evidence, r, e.ApplyOperation, e.Block.RequestDigest)
 	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, err
 }
+func (ReplicationCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
+
 func (ReplicationCapability) HostMachines(b reconciliation.Block) ([]string, error) {
 	r, err := DecodeReplicationRequest(b.Request)
 	if err != nil {

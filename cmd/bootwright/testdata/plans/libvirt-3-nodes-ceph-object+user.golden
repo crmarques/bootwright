@@ -310,12 +310,14 @@ block ceph-object-user-app-writer
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request e2bdd3e48b01c5bd
   consumes data-loss
   impact remove Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 8ac615059524bbaf
   impact close-listener 192.0.2.1:3128
@@ -333,6 +335,7 @@ block ceph-gateway-objects
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-gateway-objects-pool-buckets-data
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 64b765cefef2e084
   consumes data-loss
@@ -341,6 +344,7 @@ block ceph-gateway-objects-pool-buckets-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-gateway-objects-pool-buckets-index
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request bb795c4b766972b1
   consumes data-loss
@@ -349,6 +353,7 @@ block ceph-gateway-objects-pool-buckets-index
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-gateway-objects-pool-buckets-non-ec
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 54fd38dbf485c3a5
   consumes data-loss
@@ -357,6 +362,7 @@ block ceph-gateway-objects-pool-buckets-non-ec
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-gateway-objects-pool-control
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 60e3d866a43bbd27
   consumes data-loss
@@ -365,6 +371,7 @@ block ceph-gateway-objects-pool-control
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-gateway-objects-pool-dedup
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 4607a6c4124e3020
   consumes data-loss
@@ -373,6 +380,7 @@ block ceph-gateway-objects-pool-dedup
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-gateway-objects-pool-log
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 8fed44cdbc09ab8a
   consumes data-loss
@@ -381,6 +389,7 @@ block ceph-gateway-objects-pool-log
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-gateway-objects-pool-meta
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 303d2490f310727b
   consumes data-loss
@@ -389,6 +398,7 @@ block ceph-gateway-objects-pool-meta
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-gateway-objects-pool-otp
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request c9d1c4e90f2145b4
   consumes data-loss
@@ -397,6 +407,7 @@ block ceph-gateway-objects-pool-otp
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 08967fcc5ecf189d
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -405,6 +416,7 @@ block ceph-cluster-ceph-lab
   impact remove Ceph cluster ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  needs host-released
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request c2ccc518117521a5
   exclusive ceph-host/rhel-01
@@ -475,6 +487,7 @@ block machine-rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request 51b711ed7fb51178
   consumes data-loss
@@ -490,6 +503,7 @@ block machine-rhel-02
   group remove-disks machines rhel-02
   group verify-absence machines rhel-02
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request 5cbbfaf03d7bee52
   consumes data-loss
@@ -505,6 +519,7 @@ block machine-rhel-03
   group remove-disks machines rhel-03
   group verify-absence machines rhel-03
   cluster-owner ceph-lab
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 1852f7e713cb680a
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03

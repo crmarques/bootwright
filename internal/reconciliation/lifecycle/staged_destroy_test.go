@@ -146,8 +146,8 @@ func (c *deletingTestCapability) DeletesMachine(block reconciliation.Block) bool
 	return c.deletes[block.ID]
 }
 
-func (c *deletingTestCapability) RemovesHost(block reconciliation.Block) bool {
-	return c.deletes[block.ID]
+func (c *deletingTestCapability) Coverage(block reconciliation.Block) string {
+	return deletedIf(c.deletes[block.ID])
 }
 
 type anyKindResolver struct{ testResolver }
@@ -232,6 +232,8 @@ type boundTestCapability struct {
 func (c boundTestCapability) HostMachines(block reconciliation.Block) ([]string, error) {
 	return c.hosts[block.ID], nil
 }
+
+func (boundTestCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
 
 func (c boundTestCapability) NodeMachines(block reconciliation.Block) ([]string, error) {
 	return c.nodes[block.ID], nil

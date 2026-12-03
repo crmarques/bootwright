@@ -180,6 +180,7 @@ block machine-sno-01
   group remove-disks machines sno-01
   group verify-absence machines sno-01
   cluster-owner sno
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 68f96d8330396037
   depends cluster-install-sno

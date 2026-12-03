@@ -184,7 +184,12 @@ type keepingMachines struct {
 	keep string
 }
 
-func (m keepingMachines) RemovesHost(block reconciliation.Block) bool { return block.Object != m.keep }
+func (m keepingMachines) Coverage(block reconciliation.Block) string {
+	if block.Object == m.keep {
+		return ""
+	}
+	return reconciliation.CoverageDeleted
+}
 
 // tiebreakerConsumerJourney applies a stretch cluster with a provided
 // tiebreaker and, as replication says, its CephConsumer or a CephReplication

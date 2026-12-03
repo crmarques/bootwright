@@ -264,6 +264,7 @@ block machine-networks-01
   group remove-disks machines networks-01
   group verify-absence machines networks-01
   cluster-owner networks
+  covers deleted
 block machine-networks-02
   Machine/networks-02 machine-libvirt-v1 stage machines request c98d9d5d44004a34
   consumes data-loss
@@ -278,6 +279,7 @@ block machine-networks-02
   group remove-disks machines networks-02
   group verify-absence machines networks-02
   cluster-owner networks
+  covers deleted
 block machine-networks-03
   Machine/networks-03 machine-libvirt-v1 stage machines request b5bbe5358ef4fc44
   consumes data-loss
@@ -292,6 +294,7 @@ block machine-networks-03
   group remove-disks machines networks-03
   group verify-absence machines networks-03
   cluster-owner networks
+  covers deleted
 block machine-networks-04
   Machine/networks-04 machine-libvirt-v1 stage machines request ce3e8e4390af730f
   consumes data-loss
@@ -306,6 +309,7 @@ block machine-networks-04
   group remove-disks machines networks-04
   group verify-absence machines networks-04
   cluster-owner networks
+  covers deleted
 block machine-networks-05
   Machine/networks-05 machine-libvirt-v1 stage machines request 2779f38ba912d453
   consumes data-loss
@@ -320,6 +324,7 @@ block machine-networks-05
   group remove-disks machines networks-05
   group verify-absence machines networks-05
   cluster-owner networks
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request c13cb2f392c20dd8
   depends cluster-install-networks

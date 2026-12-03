@@ -677,6 +677,7 @@ block ceph-filesystem-primary-files
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-filesystem-secondary-files
   CephFilesystem/secondary-files storage-ceph-core-v1 stage clusters request 100058487a1e7ee7
   consumes data-loss
@@ -684,6 +685,7 @@ block ceph-filesystem-secondary-files
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-gateway-primary-objects
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request c9adbfc03032ca3b
   exclusive ceph-rgw/primary
@@ -692,6 +694,7 @@ block ceph-gateway-primary-objects
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-gateway-secondary-objects
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 4ccf3e28390aba7f
   exclusive ceph-rgw/secondary
@@ -700,6 +703,7 @@ block ceph-gateway-secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-replication-volumes-to-secondary
   CephReplication/volumes-to-secondary storage-ceph-replication-v1 stage clusters request e5446a9a063df4c6
   exclusive ceph-mgr/primary ceph-mgr/secondary ceph/primary ceph/secondary
@@ -708,12 +712,14 @@ block ceph-replication-volumes-to-secondary
   throttle ceph/primary
   cluster-owner primary secondary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-service-primary-crash
   CephCluster/primary storage-ceph-core-v1 stage clusters request a60ca3e1469d6019
   consumes data-loss
   impact remove Ceph service crash of primary
   throttle ceph/primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-service-primary-rbd-mirror
   CephCluster/primary storage-ceph-core-v1 stage clusters request 729e0be8b0faf725
   exclusive ceph-mgr/primary ceph/primary
@@ -721,12 +727,14 @@ block ceph-service-primary-rbd-mirror
   impact remove Ceph service rbd-mirror of primary
   throttle ceph/primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-service-secondary-crash
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 7480cdcca212c844
   consumes data-loss
   impact remove Ceph service crash of secondary
   throttle ceph/secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block os-install-client
   Machine/client os-install-anaconda-v1 stage machines request dabca111f39f8ca3
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/client/install.iso
@@ -749,6 +757,7 @@ block ceph-gateway-primary-objects-pool-buckets-data
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-gateway-primary-objects-pool-buckets-index
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request ce3419141f2f8092
   consumes data-loss
@@ -757,6 +766,7 @@ block ceph-gateway-primary-objects-pool-buckets-index
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-gateway-primary-objects-pool-buckets-non-ec
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 7252119ce251b098
   consumes data-loss
@@ -765,6 +775,7 @@ block ceph-gateway-primary-objects-pool-buckets-non-ec
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-gateway-primary-objects-pool-control
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 2173cdf0ee67bc6c
   consumes data-loss
@@ -773,6 +784,7 @@ block ceph-gateway-primary-objects-pool-control
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-gateway-primary-objects-pool-dedup
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request edc08a94e67fa82b
   consumes data-loss
@@ -781,6 +793,7 @@ block ceph-gateway-primary-objects-pool-dedup
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-gateway-primary-objects-pool-log
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 597137dbbb6028de
   consumes data-loss
@@ -789,6 +802,7 @@ block ceph-gateway-primary-objects-pool-log
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-gateway-primary-objects-pool-meta
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request e14b4f8fb1fedf14
   consumes data-loss
@@ -797,6 +811,7 @@ block ceph-gateway-primary-objects-pool-meta
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-gateway-primary-objects-pool-otp
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 215462172409a146
   consumes data-loss
@@ -805,6 +820,7 @@ block ceph-gateway-primary-objects-pool-otp
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-gateway-secondary-objects-pool-buckets-data
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 6f34ec2f587858e2
   consumes data-loss
@@ -813,6 +829,7 @@ block ceph-gateway-secondary-objects-pool-buckets-data
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-gateway-secondary-objects-pool-buckets-index
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request bbcb7d7f96955878
   consumes data-loss
@@ -821,6 +838,7 @@ block ceph-gateway-secondary-objects-pool-buckets-index
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-gateway-secondary-objects-pool-buckets-non-ec
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request b180f58407bec623
   consumes data-loss
@@ -829,6 +847,7 @@ block ceph-gateway-secondary-objects-pool-buckets-non-ec
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-gateway-secondary-objects-pool-control
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 176e037007199b14
   consumes data-loss
@@ -837,6 +856,7 @@ block ceph-gateway-secondary-objects-pool-control
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-gateway-secondary-objects-pool-dedup
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request ad3c24d553bf1a7a
   consumes data-loss
@@ -845,6 +865,7 @@ block ceph-gateway-secondary-objects-pool-dedup
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-gateway-secondary-objects-pool-log
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 0da5e25da341fe44
   consumes data-loss
@@ -853,6 +874,7 @@ block ceph-gateway-secondary-objects-pool-log
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-gateway-secondary-objects-pool-meta
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 360f5e108e53e30e
   consumes data-loss
@@ -861,6 +883,7 @@ block ceph-gateway-secondary-objects-pool-meta
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-gateway-secondary-objects-pool-otp
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 04f1b7942f2a735e
   consumes data-loss
@@ -869,6 +892,7 @@ block ceph-gateway-secondary-objects-pool-otp
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-pool-primary-data
   CephPool/primary-data storage-ceph-core-v1 stage clusters request 486ec2e2a16f19b6
   consumes data-loss
@@ -877,6 +901,7 @@ block ceph-pool-primary-data
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-pool-primary-metadata
   CephPool/primary-metadata storage-ceph-core-v1 stage clusters request 9575c69781a3b3d9
   consumes data-loss
@@ -885,6 +910,7 @@ block ceph-pool-primary-metadata
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-pool-secondary-data
   CephPool/secondary-data storage-ceph-core-v1 stage clusters request e231b7198b6500eb
   consumes data-loss
@@ -893,6 +919,7 @@ block ceph-pool-secondary-data
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-pool-secondary-metadata
   CephPool/secondary-metadata storage-ceph-core-v1 stage clusters request d802b2c52a6f491c
   consumes data-loss
@@ -901,6 +928,7 @@ block ceph-pool-secondary-metadata
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-pool-secondary-volumes
   CephPool/secondary-volumes storage-ceph-core-v1 stage clusters request 565a0bb63e21963d
   consumes data-loss
@@ -909,6 +937,7 @@ block ceph-pool-secondary-volumes
   throttle ceph/secondary
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-rbd-replicated-disk
   CephRBDImage/replicated-disk storage-ceph-core-v1 stage clusters request 341096ad48e09957
   consumes data-loss
@@ -917,6 +946,7 @@ block ceph-rbd-replicated-disk
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-service-secondary-rbd-mirror
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 6ea2e49a671e9f78
   exclusive ceph-mgr/secondary ceph/secondary
@@ -925,6 +955,7 @@ block ceph-service-secondary-rbd-mirror
   impact remove Ceph service rbd-mirror of secondary
   throttle ceph/secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block machine-client
   Machine/client machine-libvirt-v1 stage machines request b5feafaf6df2155f
   consumes data-loss
@@ -938,6 +969,7 @@ block machine-client
   group remove-domain machines client
   group remove-disks machines client
   group verify-absence machines client
+  covers deleted
 block ceph-cluster-secondary
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 8a88d0d5aedca303
   exclusive ceph-mgr/secondary ceph/secondary
@@ -946,6 +978,7 @@ block ceph-cluster-secondary
   impact remove Ceph cluster secondary
   throttle ceph/secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  needs host-released
 block ceph-pool-primary-volumes
   CephPool/primary-volumes storage-ceph-core-v1 stage clusters request 95212c702cb2bffe
   consumes data-loss
@@ -954,6 +987,7 @@ block ceph-pool-primary-volumes
   throttle ceph/primary
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-cluster-primary
   CephCluster/primary storage-ceph-core-v1 stage clusters request 18b2b9597f1ace00
   exclusive ceph-mgr/primary ceph/primary
@@ -962,6 +996,7 @@ block ceph-cluster-primary
   impact remove Ceph cluster primary
   throttle ceph/primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  needs host-released
 block ceph-host-secondary-secondary-01
   CephCluster/secondary storage-ceph-host-v1 stage clusters request efab99aab2927131
   exclusive ceph-host/secondary-01
@@ -1065,6 +1100,7 @@ block machine-secondary-01
   group remove-disks machines secondary-01
   group verify-absence machines secondary-01
   cluster-owner secondary
+  covers deleted
 block machine-secondary-02
   Machine/secondary-02 machine-libvirt-v1 stage machines request a4f2efb0409e12d2
   consumes data-loss
@@ -1080,6 +1116,7 @@ block machine-secondary-02
   group remove-disks machines secondary-02
   group verify-absence machines secondary-02
   cluster-owner secondary
+  covers deleted
 block machine-secondary-03
   Machine/secondary-03 machine-libvirt-v1 stage machines request 40c4081a2aad9538
   consumes data-loss
@@ -1095,6 +1132,7 @@ block machine-secondary-03
   group remove-disks machines secondary-03
   group verify-absence machines secondary-03
   cluster-owner secondary
+  covers deleted
 block machine-secondary-04
   Machine/secondary-04 machine-libvirt-v1 stage machines request 17477b62d8cb64a0
   consumes data-loss
@@ -1110,6 +1148,7 @@ block machine-secondary-04
   group remove-disks machines secondary-04
   group verify-absence machines secondary-04
   cluster-owner secondary
+  covers deleted
 block os-install-primary-01
   Machine/primary-01 os-install-anaconda-v1 stage machines request 806307b9c0950170
   depends ceph-cluster-primary ceph-host-primary-primary-01
@@ -1166,6 +1205,7 @@ block machine-primary-01
   group remove-disks machines primary-01
   group verify-absence machines primary-01
   cluster-owner primary
+  covers deleted
 block machine-primary-02
   Machine/primary-02 machine-libvirt-v1 stage machines request fcc974d5d0e3ffcc
   consumes data-loss
@@ -1181,6 +1221,7 @@ block machine-primary-02
   group remove-disks machines primary-02
   group verify-absence machines primary-02
   cluster-owner primary
+  covers deleted
 block machine-primary-03
   Machine/primary-03 machine-libvirt-v1 stage machines request 764767a50908e77e
   consumes data-loss
@@ -1196,6 +1237,7 @@ block machine-primary-03
   group remove-disks machines primary-03
   group verify-absence machines primary-03
   cluster-owner primary
+  covers deleted
 block machine-primary-04
   Machine/primary-04 machine-libvirt-v1 stage machines request f594b18b235c490b
   consumes data-loss
@@ -1211,6 +1253,7 @@ block machine-primary-04
   group remove-disks machines primary-04
   group verify-absence machines primary-04
   cluster-owner primary
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request d3790d2797609a60
   depends os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04

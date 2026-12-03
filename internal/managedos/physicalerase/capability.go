@@ -381,29 +381,28 @@ func (Capability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiesce
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "offline erase independently requires a powered-off target or its authenticated RAM worker"}, nil
 }
 
-func (Capability) RemovesHost(block reconciliation.Block) bool {
+func (Capability) Coverage(block reconciliation.Block) string {
 	if block.Kind != installation.Kind || block.Implementation != EraseImplementation || block.ID != EraseBlockID(block.Object) {
-		return false
+		return ""
 	}
 	request, err := DecodeEraseRequest(block.Request)
-	return err == nil && request.Install.Identity.Object == block.Object && request.Install.Target.Physical && len(request.Targets) > 0
-}
-
-func (c Capability) RetainsRoot(block reconciliation.Block) bool {
-	if !c.RemovesHost(block) {
-		return false
+	if err != nil || request.Install.Identity.Object != block.Object || !request.Install.Target.Physical || len(request.Targets) == 0 {
+		return ""
 	}
-	request, err := DecodeEraseRequest(block.Request)
-	if err != nil || block.Relaxation == lifecycle.EraseRetain {
-		return true
+	if block.Relaxation == lifecycle.EraseRetain {
+		return reconciliation.CoverageWaived
 	}
 	hardware := request.Install.Target.Hardware
-	if hardware == nil {
-		return true
-	}
-	return !slices.ContainsFunc(request.Targets, func(target EraseTarget) bool {
-		return eraseRootTarget(target, hardware.RootDevice, hardware, "")
+	root := slices.IndexFunc(request.Targets, func(target EraseTarget) bool {
+		return hardware != nil && eraseRootTarget(target, hardware.RootDevice, hardware, "")
 	})
+	switch {
+	case root < 0:
+		return reconciliation.CoverageDataDisks
+	case block.Relaxation == lifecycle.EraseMetadataClear || request.Targets[root].Method == EraseMetadataClear:
+		return reconciliation.CoverageRootCleared
+	}
+	return reconciliation.CoverageRootErased
 }
 
 func (c Capability) identity(execution lifecycle.Execution, request EraseRequest) (map[string]string, error) {

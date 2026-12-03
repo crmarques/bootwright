@@ -313,6 +313,7 @@ block machine-anysize-01
   group remove-disks machines anysize-01
   group verify-absence machines anysize-01
   cluster-owner anysize
+  covers deleted
 block machine-anysize-02
   Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
   consumes data-loss
@@ -327,6 +328,7 @@ block machine-anysize-02
   group remove-disks machines anysize-02
   group verify-absence machines anysize-02
   cluster-owner anysize
+  covers deleted
 block machine-anysize-03
   Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
   consumes data-loss
@@ -341,6 +343,7 @@ block machine-anysize-03
   group remove-disks machines anysize-03
   group verify-absence machines anysize-03
   cluster-owner anysize
+  covers deleted
 block machine-anysize-04
   Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
   consumes data-loss
@@ -355,6 +358,7 @@ block machine-anysize-04
   group remove-disks machines anysize-04
   group verify-absence machines anysize-04
   cluster-owner anysize
+  covers deleted
 block machine-anysize-05
   Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
   consumes data-loss
@@ -369,6 +373,7 @@ block machine-anysize-05
   group remove-disks machines anysize-05
   group verify-absence machines anysize-05
   cluster-owner anysize
+  covers deleted
 block machine-anysize-06
   Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
   consumes data-loss
@@ -383,6 +388,7 @@ block machine-anysize-06
   group remove-disks machines anysize-06
   group verify-absence machines anysize-06
   cluster-owner anysize
+  covers deleted
 block machine-anysize-07
   Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
   consumes data-loss
@@ -397,6 +403,7 @@ block machine-anysize-07
   group remove-disks machines anysize-07
   group verify-absence machines anysize-07
   cluster-owner anysize
+  covers deleted
 block machine-anysize-08
   Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
   consumes data-loss
@@ -411,6 +418,7 @@ block machine-anysize-08
   group remove-disks machines anysize-08
   group verify-absence machines anysize-08
   cluster-owner anysize
+  covers deleted
 block machine-anysize-09
   Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
   consumes data-loss
@@ -425,6 +433,7 @@ block machine-anysize-09
   group remove-disks machines anysize-09
   group verify-absence machines anysize-09
   cluster-owner anysize
+  covers deleted
 block machine-anysize-10
   Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
   consumes data-loss
@@ -439,6 +448,7 @@ block machine-anysize-10
   group remove-disks machines anysize-10
   group verify-absence machines anysize-10
   cluster-owner anysize
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request f7c9820d8f0a2609
   depends cluster-install-anysize

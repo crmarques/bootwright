@@ -211,6 +211,7 @@ block machine-sno-01
   group remove-disks machines sno-01
   group verify-absence machines sno-01
   cluster-owner sno
+  covers deleted
 block controller-mirrored-clients
   Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 6baba043885906f5
   depends cluster-install-sno cluster-media-sno machine-sno-01 proxy-lab-proxy
@@ -259,6 +260,7 @@ block machine-mirror
   group remove-domain machines mirror
   group remove-disks machines mirror
   group verify-absence machines mirror
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ac239cc038f8e94c
   depends cluster-install-sno os-install-mirror

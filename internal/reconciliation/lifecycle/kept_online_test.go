@@ -26,6 +26,8 @@ type keptOnlineStorage struct {
 	residue map[string]string
 }
 
+func (*keptOnlineStorage) RetirementNeed() string { return reconciliation.NeedHostReleased }
+
 func (c *keptOnlineStorage) HostMachines(reconciliation.Block) ([]string, error) {
 	return slices.DeleteFunc(slices.Clone(c.hosts), func(machine string) bool { return machine == "provided-1" }), nil
 }

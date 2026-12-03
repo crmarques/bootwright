@@ -3072,7 +3072,14 @@ states that condition and its refusal for a consuming container cluster. A
 surviving host refuses [`ceph.hosts-survive`](cli/stops.md) with no effect
 (`TestACephClusterWhoseHostsSurviveNamesItsOwnRemedy`), and a bare-metal one retires only
 through the erase-backed
-[physical retirement](#devices-and-destructive-ownership). Retirement is
+[physical retirement](#devices-and-destructive-ownership). Every Ceph
+host-bound step, the cluster, its resources, hosts, consumers, replication,
+SMB and sign-on, declares the
+[retirement need](state-reconciliation.md#retirement-need-and-host-coverage)
+`host-released`, the Ceph service answer: each host is deleted, its OSD
+disks erased, cleared or waived, or the physical retirement releases it. A
+retained root meets it, and the Ceph host step's own retained-root cleanup
+then takes back what Ceph placed on that root. Retirement is
 recorded as durable evidence, so continuation never contacts the stopped hosts.
 
 A cluster no data client was handed access to is

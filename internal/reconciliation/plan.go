@@ -95,10 +95,37 @@ type Inverse struct {
 	Nothing    string   `json:"nothing,omitempty"`
 	KeptHosts  []string `json:"keptHosts,omitempty"`
 	Blanks     []string `json:"blanks,omitempty"`
+	Covers     string   `json:"covers,omitempty"`
+	Needs      string   `json:"needs,omitempty"`
+}
+
+const (
+	CoverageDeleted     = "deleted"
+	CoverageRootErased  = "root-erased"
+	CoverageRootCleared = "root-cleared"
+	CoverageDataDisks   = "data-disks"
+	CoverageWaived      = "waived"
+)
+
+const (
+	NeedRootGone     = "root-gone"
+	NeedHostReleased = "host-released"
+)
+
+func KnownCoverage(coverage string) bool {
+	return slices.Contains([]string{CoverageDeleted, CoverageRootErased, CoverageRootCleared, CoverageDataDisks, CoverageWaived}, coverage)
+}
+
+func KnownNeed(need string) bool {
+	return need == NeedRootGone || need == NeedHostReleased
+}
+
+func RootGone(coverage string) bool {
+	return coverage == CoverageDeleted || coverage == CoverageRootErased || coverage == CoverageRootCleared
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.Retains) != 0 || len(i.LeavesWith) != 0 || i.Nothing != "" || len(i.KeptHosts) != 0)
+	return i != nil && (len(i.Retains) != 0 || len(i.LeavesWith) != 0 || i.Nothing != "" || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "")
 }
 
 type Block struct {
@@ -688,6 +715,9 @@ func validateInverse(definition BlockDefinition) error {
 	}
 	if len(inverse.KeptHosts) != 0 && len(definition.Impacts) == 0 {
 		return planError("lifecycle block keeps hosts for a removal that names no effect it performs")
+	}
+	if inverse.Covers != "" && !KnownCoverage(inverse.Covers) || inverse.Needs != "" && !KnownNeed(inverse.Needs) {
+		return planError("lifecycle block states a coverage or a retirement need outside the closed set")
 	}
 	if !uniqueSorted(inverse.Blanks) || slices.ContainsFunc(inverse.Blanks, func(machine string) bool { return !slices.Contains(inverse.KeptHosts, machine) }) {
 		return planError("lifecycle block blanks the root disk of a Machine it does not keep, or out of order")

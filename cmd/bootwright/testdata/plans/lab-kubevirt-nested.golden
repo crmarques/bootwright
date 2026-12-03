@@ -255,6 +255,7 @@ block machine-child-01
   group remove-machine machines child-01
   group verify-absence machines child-01
   cluster-owner child
+  covers deleted
 block machine-child-02
   Machine/child-02 machine-kubevirt-v1 stage machines request dada60386ca1bc5a
   consumes data-loss
@@ -265,6 +266,7 @@ block machine-child-02
   group remove-machine machines child-02
   group verify-absence machines child-02
   cluster-owner child
+  covers deleted
 block machine-child-03
   Machine/child-03 machine-kubevirt-v1 stage machines request c935078fcd62d8c3
   consumes data-loss
@@ -275,6 +277,7 @@ block machine-child-03
   group remove-machine machines child-03
   group verify-absence machines child-03
   cluster-owner child
+  covers deleted
 block substrate-host-lab-kubevirt-nested
   InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
   depends machine-child-01 machine-child-02 machine-child-03
@@ -335,6 +338,7 @@ block machine-host-01
   group remove-disks machines host-01
   group verify-absence machines host-01
   cluster-owner host
+  covers deleted
 block machine-host-02
   Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
   consumes data-loss
@@ -349,6 +353,7 @@ block machine-host-02
   group remove-disks machines host-02
   group verify-absence machines host-02
   cluster-owner host
+  covers deleted
 block machine-host-03
   Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
   consumes data-loss
@@ -363,6 +368,7 @@ block machine-host-03
   group remove-disks machines host-03
   group verify-absence machines host-03
   cluster-owner host
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 7d2c3a3e5071dbf1
   depends cluster-install-child cluster-install-host

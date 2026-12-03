@@ -211,6 +211,7 @@ block machine-rhel-01
   group remove-domain machines rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 38c5cfee6ee31714
   depends os-install-rhel-01 os-time-mirror

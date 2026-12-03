@@ -184,6 +184,7 @@ block machine-features-01
   group remove-disks machines features-01
   group verify-absence machines features-01
   cluster-owner features
+  covers deleted
 block machine-features-02
   Machine/features-02 machine-libvirt-v1 stage machines request 36319d67b705d089
   consumes data-loss
@@ -198,6 +199,7 @@ block machine-features-02
   group remove-disks machines features-02
   group verify-absence machines features-02
   cluster-owner features
+  covers deleted
 block machine-features-03
   Machine/features-03 machine-libvirt-v1 stage machines request 6e929b49a9802ffd
   consumes data-loss
@@ -212,6 +214,7 @@ block machine-features-03
   group remove-disks machines features-03
   group verify-absence machines features-03
   cluster-owner features
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 4c80a2c012fce372
   depends cluster-install-features

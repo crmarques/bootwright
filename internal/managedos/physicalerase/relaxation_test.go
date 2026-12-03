@@ -333,22 +333,32 @@ func TestAWaivedRetentionIsNeverAnUnstartedInstallation(t *testing.T) {
 	}
 }
 
-func TestAnEraseThatKeepsTheRootSaysSoBesideRemovingTheHost(t *testing.T) {
+func TestAnEraseCoversWhatItsRequestAndRelaxationTakeAway(t *testing.T) {
 	_, erased, _ := relaxableErase(t, relaxableMachine(EraseLogicalOverwrite, EraseMetadataClear))
+	_, clearedRoot, _ := relaxableErase(t, relaxableMachine(EraseMetadataClear, EraseMetadataClear))
 	_, dataOnly, _ := relaxableErase(t, relaxableMachine("", EraseMetadataClear))
 	waived := erased
 	waived.Relaxation = lifecycle.EraseRetain
 	cleared := erased
 	cleared.Relaxation = lifecycle.EraseMetadataClear
+	waivedData := dataOnly
+	waivedData.Relaxation = lifecycle.EraseRetain
 	for name, want := range map[string]struct {
-		block  reconciliation.Block
-		retain bool
+		block    reconciliation.Block
+		coverage string
 	}{
-		"a root erase": {erased, false}, "a root metadata clear": {cleared, false},
-		"a data-only erase": {dataOnly, true}, "a waived erase": {waived, true},
+		"a root erase": {erased, reconciliation.CoverageRootErased}, "a root metadata clear": {clearedRoot, reconciliation.CoverageRootCleared},
+		"a root erase relaxed to a metadata clear": {cleared, reconciliation.CoverageRootCleared},
+		"a data-only erase":                        {dataOnly, reconciliation.CoverageDataDisks}, "a waived erase": {waived, reconciliation.CoverageWaived},
+		"a waived data-only erase": {waivedData, reconciliation.CoverageWaived},
 	} {
-		if !(Capability{}).RemovesHost(want.block) || (Capability{}).RetainsRoot(want.block) != want.retain {
-			t.Errorf("%s: removes the host %t, retains the root %t, want %t", name, (Capability{}).RemovesHost(want.block), (Capability{}).RetainsRoot(want.block), want.retain)
+		if got := (Capability{}).Coverage(want.block); got != want.coverage {
+			t.Errorf("%s: covers %q, want %q", name, got, want.coverage)
 		}
+	}
+	other := erased
+	other.Implementation = "another-erase"
+	if got := (Capability{}).Coverage(other); got != "" {
+		t.Errorf("another implementation's block covers %q", got)
 	}
 }

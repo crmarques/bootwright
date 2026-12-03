@@ -170,6 +170,7 @@ block machine-rhel-01
   group remove-domain machines rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 564aba313825f8af
   depends os-install-rhel-01

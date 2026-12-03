@@ -192,6 +192,7 @@ block machine-compact-01
   group remove-disks machines compact-01
   group verify-absence machines compact-01
   cluster-owner compact
+  covers deleted
 block machine-compact-02
   Machine/compact-02 machine-libvirt-v1 stage machines request c4ecb6f9dfb251ff
   consumes data-loss
@@ -206,6 +207,7 @@ block machine-compact-02
   group remove-disks machines compact-02
   group verify-absence machines compact-02
   cluster-owner compact
+  covers deleted
 block machine-compact-03
   Machine/compact-03 machine-libvirt-v1 stage machines request 6b4135b769b0ff7c
   consumes data-loss
@@ -220,6 +222,7 @@ block machine-compact-03
   group remove-disks machines compact-03
   group verify-absence machines compact-03
   cluster-owner compact
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 38951f2a549be394
   depends cluster-install-compact

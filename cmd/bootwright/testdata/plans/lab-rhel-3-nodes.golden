@@ -221,6 +221,7 @@ block machine-rhel-01
   group remove-domain machines rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
+  covers deleted
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request 02def623e9b5d0f9
   consumes data-loss
@@ -234,6 +235,7 @@ block machine-rhel-02
   group remove-domain machines rhel-02
   group remove-disks machines rhel-02
   group verify-absence machines rhel-02
+  covers deleted
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request 5cc2d646c2684f74
   consumes data-loss
@@ -247,6 +249,7 @@ block machine-rhel-03
   group remove-domain machines rhel-03
   group remove-disks machines rhel-03
   group verify-absence machines rhel-03
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 602ea39bcb294ddd
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03

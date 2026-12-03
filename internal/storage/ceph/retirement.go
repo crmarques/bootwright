@@ -74,6 +74,8 @@ func hostMachines(r Request, provided bool) []string {
 	return slices.Compact(machines)
 }
 
+func (Capability) RetirementNeed() string { return reconciliation.NeedHostReleased }
+
 func (c Capability) HostMachines(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeRequest(block.Request)
 	if err != nil {
@@ -212,6 +214,8 @@ func retirementEffect(attempted bool) reconciliation.EffectState {
 func EvaluateRetirement(data []byte, r Request, retired bool) (reconciliation.EffectState, error) {
 	return evaluateRetirement(data, clusterRetirement(r), retired)
 }
+
+func (SMBCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
 
 func (SMBCapability) HostMachines(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeSMBRequest(block.Request)

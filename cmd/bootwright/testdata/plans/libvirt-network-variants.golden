@@ -221,6 +221,7 @@ block machine-nv-bond
   group remove-domain machines nv-bond
   group remove-disks machines nv-bond
   group verify-absence machines nv-bond
+  covers deleted
 block machine-nv-vlan
   Machine/nv-vlan machine-libvirt-v1 stage machines request 40de7764186d3126
   consumes data-loss
@@ -234,6 +235,7 @@ block machine-nv-vlan
   group remove-domain machines nv-vlan
   group remove-disks machines nv-vlan
   group verify-absence machines nv-vlan
+  covers deleted
 block machine-nv-vlan-bond
   Machine/nv-vlan-bond machine-libvirt-v1 stage machines request 05a92ad45ea83034
   consumes data-loss
@@ -247,6 +249,7 @@ block machine-nv-vlan-bond
   group remove-domain machines nv-vlan-bond
   group remove-disks machines nv-vlan-bond
   group verify-absence machines nv-vlan-bond
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 637a4bd51e2c562b
   depends os-install-nv-bond os-install-nv-vlan os-install-nv-vlan-bond

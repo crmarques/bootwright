@@ -20,6 +20,7 @@ type removalPhases struct {
 	preStop          map[string]bool
 	preStopMachines  map[string]bool
 	survivors        map[string][]SurvivingConsumer
+	covers, needs    map[string]string
 }
 
 func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
@@ -49,6 +50,7 @@ func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
 				}
 			}
 			s.preStopRemoval(plan, &boundary)
+			boundary.covers, boundary.needs = s.coverageFacts(plan)
 			return boundary
 		}
 	}
@@ -137,7 +139,7 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 		}
 		before[block.ID] = reach
 	}
-	removesHost := func(block, after reconciliation.Block, machine string) bool {
+	meets := func(block, after reconciliation.Block, need, machine string) bool {
 		if !before[block.ID][after.ID] || s.recordsNothing(block) {
 			return false
 		}
@@ -145,11 +147,14 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 		if !ok {
 			return false
 		}
-		if terminal, retires := capability.(HostRetirement); retires && terminal.RetiresHost(block, after, machine) {
+		if terminal, retires := capability.(HostRetirement); retires && need == reconciliation.NeedHostReleased && terminal.RetiresHost(block, after, machine) {
 			return true
 		}
-		removal, removes := capability.(HostRemoval)
-		return removes && block.Kind == string(api.Machine) && block.Object == machine && removal.RemovesHost(block)
+		coverage := s.coverage(block)
+		if block.Kind != string(api.Machine) || block.Object != machine || coverage == "" {
+			return false
+		}
+		return need == reconciliation.NeedHostReleased || need == reconciliation.NeedRootGone && reconciliation.RootGone(coverage)
 	}
 	retired, witnessed := map[string]bool{}, map[string][]string{}
 	for _, block := range plan.Blocks {
@@ -162,12 +167,13 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 		if err != nil || len(machines) == 0 {
 			continue
 		}
-		retired[block.ID] = true
+		need := retirementNeed(capability)
+		retired[block.ID] = reconciliation.KnownNeed(need)
 		var perHost [][]string
 		for _, machine := range machines {
 			var witnesses []string
 			for _, candidate := range plan.Blocks {
-				if removesHost(candidate, block, machine) {
+				if retired[block.ID] && meets(candidate, block, need, machine) {
 					witnesses = append(witnesses, candidate.ID)
 					if proofs == nil {
 						break
@@ -213,6 +219,46 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 		retired[block.ID] = false
 	}
 	return retired, consumerHosts, survivors, witnessed
+}
+
+func (s Service) coverage(block reconciliation.Block) string {
+	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
+	covering, covers := capability.(HostCoverage)
+	if !ok || !covers || block.Kind != string(api.Machine) || s.recordsNothing(block) {
+		return ""
+	}
+	if coverage := covering.Coverage(block); reconciliation.KnownCoverage(coverage) {
+		return coverage
+	}
+	return ""
+}
+
+func (s Service) coverageFacts(plan reconciliation.Plan) (map[string]string, map[string]string) {
+	covers, needs := map[string]string{}, map[string]string{}
+	for _, block := range plan.Blocks {
+		if coverage := s.coverage(block); coverage != "" {
+			covers[block.ID] = coverage
+		}
+		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
+		bound, binds := capability.(HostBound)
+		if !ok || !binds || s.recordsNothing(block) {
+			continue
+		}
+		if machines, err := bound.HostMachines(block); err == nil && len(machines) != 0 {
+			if need := retirementNeed(capability); reconciliation.KnownNeed(need) {
+				needs[block.ID] = need
+			}
+		}
+	}
+	return covers, needs
+}
+
+func retirementNeed(capability Capability) string {
+	declared, declares := capability.(RetirementNeed)
+	if !declares {
+		return ""
+	}
+	return declared.RetirementNeed()
 }
 
 func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, before map[string]map[string]bool) (map[string][]string, map[string][]SurvivingConsumer) {
@@ -356,44 +402,6 @@ func (s Service) removalWarnings(plan reconciliation.Plan) []diagnostics.Diagnos
 		warnings = append(warnings, warned(planConsumerOutlivesDestroy,
 			"a destroy of this context refuses before registration while "+consumption([]SurvivingConsumer{survivor})+" and outlives that destroy",
 			"run the consumer on owned virtual node Machines this context deletes or bare-metal Machines it releases, or keep this context while the consumer runs"))
-	}
-	return warnings
-}
-
-func (s Service) retainedRootWarnings(plan reconciliation.Plan, phases removalPhases) []diagnostics.Diagnostic {
-	var machines []string
-	left := map[string][]string{}
-	for _, block := range plan.Blocks {
-		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-		residue, leaves := capability.(RetainedRootResidue)
-		if !ok || !leaves || len(phases.leavesWith[block.ID]) == 0 {
-			continue
-		}
-		for _, id := range phases.leavesWith[block.ID] {
-			witness, found := plan.Block(id)
-			if !found {
-				continue
-			}
-			kept, _ := s.capabilities.Resolve(witness.Kind, witness.Implementation)
-			retention, retains := kept.(RootRetention)
-			if !retains || !retention.RetainsRoot(witness) {
-				continue
-			}
-			named := residue.RetainedRootResidue(block)
-			if _, seen := left[witness.Object]; !seen {
-				machines = append(machines, witness.Object)
-			}
-			if !slices.Contains(left[witness.Object], named) {
-				left[witness.Object] = append(left[witness.Object], named)
-			}
-		}
-	}
-	slices.Sort(machines)
-	var warnings []diagnostics.Diagnostic
-	for _, machine := range machines {
-		warnings = append(warnings, warned(destroyRetainedRoot,
-			"Machine/"+machine+" keeps its root disk, so "+strings.Join(left[machine], " and ")+" stay on it, although this destroy records them removed",
-			"erase the root disk of Machine/"+machine+", or remove them from it by hand, before the host is used again"))
 	}
 	return warnings
 }

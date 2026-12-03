@@ -423,6 +423,7 @@ block ceph-rbd-ec22-disk
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block ceph-rbd-ec42-disk
   CephRBDImage/ec42-disk storage-ceph-core-v1 stage clusters request 9ae50a58b0d1ec04
   consumes data-loss
@@ -430,6 +431,7 @@ block ceph-rbd-ec42-disk
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block ceph-rbd-replicated-disk
   CephRBDImage/replicated-disk storage-ceph-core-v1 stage clusters request 415458399f4523b2
   consumes data-loss
@@ -437,12 +439,14 @@ block ceph-rbd-replicated-disk
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request ff0c9460daf9b373
   consumes data-loss
   impact remove Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 4d7d1a3ce752ee33
   impact close-listener 192.0.2.1:3128
@@ -459,6 +463,7 @@ block ceph-pool-ec22-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block ceph-pool-ec42-data
   CephPool/ec42-data storage-ceph-core-v1 stage clusters request b0eaccaf5daf44a7
   consumes data-loss
@@ -467,6 +472,7 @@ block ceph-pool-ec42-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block ceph-pool-rbd-headers
   CephPool/rbd-headers storage-ceph-core-v1 stage clusters request d22d16a21b1d7c7f
   consumes data-loss
@@ -475,6 +481,7 @@ block ceph-pool-rbd-headers
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block ceph-pool-rbd-replicated
   CephPool/rbd-replicated storage-ceph-core-v1 stage clusters request a41a2f3b012fccc0
   consumes data-loss
@@ -483,6 +490,7 @@ block ceph-pool-rbd-replicated
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request bf5b9fdfb6c38d47
   consumes data-loss
@@ -491,6 +499,7 @@ block ceph-policy-ssd-hosts
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request c12bc3fc975b5241
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -499,6 +508,7 @@ block ceph-cluster-ceph-lab
   impact remove Ceph cluster ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
+  needs host-released
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request a158b426f779145d
   exclusive ceph-host/rhel-01
@@ -613,6 +623,7 @@ block machine-rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request 513ee33bad11ecd0
   consumes data-loss
@@ -630,6 +641,7 @@ block machine-rhel-02
   group remove-disks machines rhel-02
   group verify-absence machines rhel-02
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request 69bab8f53347ebb3
   consumes data-loss
@@ -647,6 +659,7 @@ block machine-rhel-03
   group remove-disks machines rhel-03
   group verify-absence machines rhel-03
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-04
   Machine/rhel-04 machine-libvirt-v1 stage machines request d670bcd3f074f00a
   consumes data-loss
@@ -664,6 +677,7 @@ block machine-rhel-04
   group remove-disks machines rhel-04
   group verify-absence machines rhel-04
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-05
   Machine/rhel-05 machine-libvirt-v1 stage machines request 09d01d5ee128bd47
   consumes data-loss
@@ -681,6 +695,7 @@ block machine-rhel-05
   group remove-disks machines rhel-05
   group verify-absence machines rhel-05
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-06
   Machine/rhel-06 machine-libvirt-v1 stage machines request 88365796d1a89c2c
   consumes data-loss
@@ -698,6 +713,7 @@ block machine-rhel-06
   group remove-disks machines rhel-06
   group verify-absence machines rhel-06
   cluster-owner ceph-lab
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 90e0dcde7a9c89a6
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-install-rhel-04 os-install-rhel-05 os-install-rhel-06

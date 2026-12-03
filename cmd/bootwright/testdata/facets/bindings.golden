@@ -27,7 +27,7 @@ binding Environment controller-prerequisites controller-prerequisites
   UnsupportedReporter
 binding Machine machine-libvirt-v1 substrate-machine
   ControllerPrecursor
-  HostRemoval
+  HostCoverage
   MachineDeletion
   MachineStartPower
   Projector
@@ -41,7 +41,7 @@ binding Machine machine-libvirt-v1 substrate-machine
   probes-quiescence=true
   root-reset-contract=machine-libvirt-root-reset-v1
 binding Machine machine-vsphere-v1 substrate-machine
-  HostRemoval
+  HostCoverage
   MachineDeletion
   MachineStartPower
   QuiescenceProber
@@ -58,7 +58,7 @@ binding Machine machine-baremetal-v1 substrate-machine
   UnresolvedReporter
   bindingProver
 binding Machine machine-kubevirt-v1 substrate-machine
-  HostRemoval
+  HostCoverage
   MachineDeletion
   MachineStartPower
   OnlineRemoval
@@ -85,11 +85,10 @@ binding MachineInstallProfile os-package-tree-v1 os-package-tree
   UnresolvedReporter
   bindingProver
 binding Machine physical-erase-v1 physical-erase
-  HostRemoval
+  HostCoverage
   RecordedRemoval
   RemovalPrerequisites
   RemovalRelaxer
-  RootRetention
   SecretClassifier
   SecretReferencer
   bindingProver
@@ -133,11 +132,12 @@ binding Machine os-host-firewall-v1 os-host-firewall
   HostBound
   OnlineRemoval
   RemovalPreparationCarrier
-  RetainedRootResidue
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   bindingProver
   carries-removal-preparation=true
+  retirement-need=root-gone
 binding InfraProvider substrate-host-libvirt-v1 substrate-host
   Carrier
   ControllerPrecursor
@@ -181,11 +181,13 @@ binding CephCluster storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -199,11 +201,13 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephPool storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -217,11 +221,13 @@ binding CephPool storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephRBDImage storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -235,11 +241,13 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephFilesystem storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -253,11 +261,13 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephSubvolume storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -271,11 +281,13 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephClient storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -289,11 +301,13 @@ binding CephClient storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephObjectGateway storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -307,11 +321,13 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephObjectUser storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -325,11 +341,13 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephObjectBucket storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -343,11 +361,13 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephNFSExport storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -361,11 +381,13 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
@@ -379,11 +401,13 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-image-v1 storage-image
   NothingLive
@@ -397,9 +421,11 @@ binding CephConsumer ceph-export-v1 storage-consumer
   OnlineKeptHosts
   OnlineRemoval
   ProducedOutputProvider
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   bindingProver
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-host-v1 storage-host
   HostBound
@@ -408,10 +434,12 @@ binding CephCluster storage-ceph-host-v1 storage-host
   KeyRoleReferencer
   OnlineKeptHosts
   RemovalPreparationCarrier
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   bindingProver
   carries-removal-preparation=true
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-host-kept-release-v1
 binding CephCluster storage-ceph-physical-retirement-v1 storage-physical-retirement
   HostRetirement
@@ -424,8 +452,10 @@ binding CephSMBResource storage-ceph-smb-v1 storage-smb
   KeptHostsContract
   OnlineKeptHosts
   OnlineRemoval
+  RetirementNeed
   SecretClassifier
   SecretReferencer
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephSignOn storage-ceph-signon-v1 storage-signon
   AddedObjectsAdmitter
@@ -437,9 +467,11 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   KeptHostsContract
   OnlineKeptHosts
   OnlineRemoval
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   SignOnSuspender
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephReplication storage-ceph-replication-v1 storage-replication
   HostBound
@@ -447,8 +479,10 @@ binding CephReplication storage-ceph-replication-v1 storage-replication
   KeptHostsContract
   OnlineKeptHosts
   OnlineRemoval
+  RetirementNeed
   SecretClassifier
   SecretReferencer
+  retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding Proxy proxy-squid-v1 managed-service
   ControllerPrecursor
@@ -529,7 +563,9 @@ binding Machine os-disk-discovery-v1 os-disk-discovery
   PreStopRemoval
   ProofLessor
   RecordedRemoval
+  RetirementNeed
   SecretClassifier
   SecretReferencer
   bindingProver
+  retirement-need=root-gone
   decided-at-run=true

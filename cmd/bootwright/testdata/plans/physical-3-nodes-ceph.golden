@@ -262,6 +262,7 @@ block ceph-client-rbd-canary
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 7af6eb91045cbbbb
   consumes data-loss
@@ -269,6 +270,7 @@ block ceph-policy-ssd-hosts
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request b4a5bf55a8d2bfc4
   consumes data-loss
@@ -276,12 +278,14 @@ block ceph-rbd-rbd-disk
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 93486d7d5413b086
   consumes data-loss
   impact remove Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request 4bfbe080cd8a1cf8
   consumes data-loss
@@ -289,6 +293,7 @@ block ceph-subvolume-docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request a774ec604014c4c3
   consumes data-loss
@@ -297,6 +302,7 @@ block ceph-filesystem-files
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request bcd97bdc94552187
   consumes data-loss
@@ -305,6 +311,7 @@ block ceph-pool-rbd-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 6468405ce87a155b
   consumes data-loss
@@ -313,6 +320,7 @@ block ceph-pool-cephfs-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request e284b49329efeb2f
   consumes data-loss
@@ -321,6 +329,7 @@ block ceph-pool-cephfs-metadata
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d7fbbbef630c0926
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -329,6 +338,7 @@ block ceph-cluster-ceph-lab
   impact remove Ceph cluster ceph-lab
   throttle ceph/ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  needs host-released
 block ceph-host-ceph-lab-metal-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request e0a97350eaa63909
   exclusive ceph-host/metal-01
@@ -395,6 +405,7 @@ block physical-erase-metal-01
   group erase-1 machines metal-01
   group erase-2 machines metal-01
   cluster-owner ceph-lab
+  covers root-erased
 block physical-erase-metal-02
   Machine/metal-02 physical-erase-v1 stage machines request c146587ebdf70051
   exclusive bmc-media:bmc-02.metal.example.test:443
@@ -407,6 +418,7 @@ block physical-erase-metal-02
   group erase-1 machines metal-02
   group erase-2 machines metal-02
   cluster-owner ceph-lab
+  covers root-erased
 block physical-erase-metal-03
   Machine/metal-03 physical-erase-v1 stage machines request 76490a7a0c5cd89f
   exclusive bmc-media:bmc-03.metal.example.test:443
@@ -419,6 +431,7 @@ block physical-erase-metal-03
   group erase-1 machines metal-03
   group erase-2 machines metal-03
   cluster-owner ceph-lab
+  covers root-erased
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2ac808b0a4859cb5
   depends os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03

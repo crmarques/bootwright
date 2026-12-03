@@ -95,10 +95,9 @@ func (s Service) removalFacts(bindings []CapabilityBinding, block reconciliation
 	fact.DeletesMachine = deletes && deletion.DeletesMachine(block)
 	release, releases := capability.(MachineRelease)
 	fact.ReleasesMachine = releases && release.ReleasesMachine(block)
-	host, removesHost := capability.(HostRemoval)
-	fact.RemovesHost = removesHost && host.RemovesHost(block)
-	retention, retains := capability.(RootRetention)
-	fact.RetainsRoot = retains && retention.RetainsRoot(block)
+	coverage := s.coverage(block)
+	fact.RemovesHost = coverage != ""
+	fact.RetainsRoot = coverage == reconciliation.CoverageDataDisks || coverage == reconciliation.CoverageWaived
 	online, onlineRemoval := capability.(OnlineRemoval)
 	fact.OnlineRemoval = onlineRemoval && online.RequiresOnlineRemoval(block)
 	preStop, preStops := capability.(PreStopRemoval)

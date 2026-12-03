@@ -99,6 +99,12 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 			planGoldenList(&out, "leaves-with", inverse.LeavesWith)
 			planGoldenList(&out, "kept-hosts", inverse.KeptHosts)
 			planGoldenList(&out, "blanks", inverse.Blanks)
+			if inverse.Covers != "" {
+				fmt.Fprintf(&out, "  covers %s\n", inverse.Covers)
+			}
+			if inverse.Needs != "" {
+				fmt.Fprintf(&out, "  needs %s\n", inverse.Needs)
+			}
 			if inverse.Nothing != "" {
 				fmt.Fprintf(&out, "  nothing %s\n", inverse.Nothing)
 			}

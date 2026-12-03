@@ -44,6 +44,8 @@ func (*liveRetirementCluster) HostMachines(reconciliation.Block) ([]string, erro
 	return []string{"example-node-a", "example-node-b"}, nil
 }
 
+func (*liveRetirementCluster) RetirementNeed() string { return reconciliation.NeedHostReleased }
+
 func (c *liveRetirementCluster) OnlineRetirementHosts(block reconciliation.Block) ([]string, error) {
 	return c.HostMachines(block)
 }

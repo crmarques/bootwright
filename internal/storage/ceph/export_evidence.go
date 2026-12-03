@@ -195,6 +195,8 @@ func (c ConsumerCapability) Observe(ctx context.Context, e lifecycle.Execution) 
 	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence, Produced: result.Produced}, err
 }
 func (ConsumerCapability) RequiresOnlineRemoval(reconciliation.Block) bool { return true }
+func (ConsumerCapability) RetirementNeed() string                          { return reconciliation.NeedHostReleased }
+
 func (ConsumerCapability) HostMachines(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeConsumerRequest(block.Request)
 	return boundMachines(r.Machines, r.Provided), err

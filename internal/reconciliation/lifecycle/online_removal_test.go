@@ -231,8 +231,17 @@ func (c *retiringTestCapability) HostMachines(block reconciliation.Block) ([]str
 	return c.hosts[block.ID], nil
 }
 
-func (c *retiringTestCapability) RemovesHost(block reconciliation.Block) bool {
-	return c.removes[block.ID]
+func (c *retiringTestCapability) Coverage(block reconciliation.Block) string {
+	return deletedIf(c.removes[block.ID])
+}
+
+func (c *retiringTestCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
+
+func deletedIf(deletes bool) string {
+	if deletes {
+		return reconciliation.CoverageDeleted
+	}
+	return ""
 }
 
 func (c *retiringTestCapability) Quiescent(ctx context.Context, probe Probe) (Quiescence, error) {

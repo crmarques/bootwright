@@ -79,7 +79,7 @@ func (c MachineCapability) Removal(ctx context.Context, b reconciliation.Block) 
 
 func (MachineCapability) DeletesMachine(reconciliation.Block) bool { return true }
 
-func (MachineCapability) RemovesHost(reconciliation.Block) bool { return true }
+func (MachineCapability) Coverage(reconciliation.Block) string { return reconciliation.CoverageDeleted }
 
 func (MachineCapability) ProbesQuiescence() bool { return true }
 

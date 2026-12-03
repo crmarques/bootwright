@@ -592,6 +592,8 @@ func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Q
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "discovery cleanup independently proves its own temporary boot and never stops a later installed OS"}, ctx.Err()
 }
 func (Capability) RequiresPreStopRemoval(reconciliation.Block) bool { return true }
+func (Capability) RetirementNeed() string                           { return reconciliation.NeedRootGone }
+
 func (Capability) HostMachines(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeDiscoveryRequest(block.Request)
 	return []string{r.Identity.Object}, err

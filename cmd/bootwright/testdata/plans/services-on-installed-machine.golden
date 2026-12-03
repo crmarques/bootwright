@@ -254,11 +254,13 @@ block machine-rhel-01
   group remove-domain machines rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
+  covers deleted
 block os-firewall-rhel-fw
   Machine/rhel-fw os-host-firewall-v1 stage machines request 6a0fcd694c4b34ac
   depends dns-rhel-fw-dns ntp-rhel-fw-ntp proxy-rhel-fw-proxy registry-lab-mirror
   impact remove-host-firewall rhel-fw
   leaves-with machine-rhel-fw
+  needs root-gone
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request c83ac954d058a1f9
   exclusive path:/var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
@@ -293,6 +295,7 @@ block machine-rhel-fw
   group remove-domain machines rhel-fw
   group remove-disks machines rhel-fw
   group verify-absence machines rhel-fw
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request a4835c287b3de9c9
   depends os-install-rhel-01 os-install-rhel-fw

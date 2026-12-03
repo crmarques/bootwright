@@ -669,7 +669,7 @@ func (MachineCapability) PowerContainer(block reconciliation.Block) (reconciliat
 	return reconciliation.ObjectRef{Kind: clusterKind, Object: request.HostCluster}, nil
 }
 
-func (MachineCapability) RemovesHost(reconciliation.Block) bool { return true }
+func (MachineCapability) Coverage(reconciliation.Block) string { return reconciliation.CoverageDeleted }
 
 func (MachineCapability) DeletesMachine(reconciliation.Block) bool { return true }
 

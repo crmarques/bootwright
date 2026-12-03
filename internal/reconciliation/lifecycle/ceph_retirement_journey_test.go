@@ -152,7 +152,12 @@ func (*fleetMachines) ObserveRemoval(context.Context, lifecycle.Execution) (life
 
 func (*fleetMachines) ProbesQuiescence() bool { return true }
 
-func (m *fleetMachines) RemovesHost(reconciliation.Block) bool { return !m.keeps }
+func (m *fleetMachines) Coverage(reconciliation.Block) string {
+	if m.keeps {
+		return ""
+	}
+	return reconciliation.CoverageDeleted
+}
 
 type fleetProofs struct{}
 

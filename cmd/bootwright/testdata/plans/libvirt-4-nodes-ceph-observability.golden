@@ -349,6 +349,7 @@ block ceph-client-rbd-canary
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04
+  needs host-released
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 0f25d525718060d2
   consumes data-loss
@@ -356,12 +357,14 @@ block ceph-policy-ssd-hosts
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04
+  needs host-released
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 5b2b3d41f5f57129
   consumes data-loss
   impact remove Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04
+  needs host-released
 block ceph-signon-ceph-lab
   CephSignOn/ceph-lab-sso storage-ceph-signon-v1 stage clusters request 02095af7efd7ef34
   consumes data-loss
@@ -369,6 +372,7 @@ block ceph-signon-ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04
+  needs host-released
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 537ffe8b19dc4a7f
   impact close-listener 192.0.2.1:3128
@@ -385,6 +389,7 @@ block ceph-pool-rbd-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04
+  needs host-released
 block ceph-service-ceph-lab-mgmt-gateway
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 631c6df55df89bc7
   consumes data-loss
@@ -392,6 +397,7 @@ block ceph-service-ceph-lab-mgmt-gateway
   impact remove Ceph service mgmt-gateway of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04
+  needs host-released
 block ceph-service-ceph-lab-monitoring
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 9ce68bd166f8b9ba
   exclusive ceph-mgr/ceph-lab
@@ -400,6 +406,7 @@ block ceph-service-ceph-lab-monitoring
   impact remove Ceph service monitoring of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04
+  needs host-released
 block ceph-settings-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 13b564d0f242599a
   exclusive ceph-mgr/ceph-lab
@@ -408,6 +415,7 @@ block ceph-settings-ceph-lab
   impact remove Ceph settings ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04
+  needs host-released
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 2cda1eb4e7b4c729
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -416,6 +424,7 @@ block ceph-cluster-ceph-lab
   impact remove Ceph cluster ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04
+  needs host-released
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 7a7aad2bb26474b3
   exclusive ceph-host/rhel-01
@@ -450,12 +459,14 @@ block os-firewall-rhel-01
   impact remove-host-firewall rhel-01
   cluster-owner ceph-lab
   leaves-with machine-rhel-01
+  needs root-gone
 block os-firewall-rhel-02
   Machine/rhel-02 os-host-firewall-v1 stage machines request 5d3bd06b7434612f
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02
   impact remove-host-firewall rhel-02
   cluster-owner ceph-lab
   leaves-with machine-rhel-02
+  needs root-gone
 block os-install-rhel-03
   Machine/rhel-03 os-install-anaconda-v1 stage machines request eb4711ba91aaa6db
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03
@@ -487,6 +498,7 @@ block machine-rhel-03
   group remove-disks machines rhel-03
   group verify-absence machines rhel-03
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-04
   Machine/rhel-04 machine-libvirt-v1 stage machines request e44c9ab480b2ec42
   consumes data-loss
@@ -502,6 +514,7 @@ block machine-rhel-04
   group remove-disks machines rhel-04
   group verify-absence machines rhel-04
   cluster-owner ceph-lab
+  covers deleted
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 63c099d927de3a75
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 os-firewall-rhel-01
@@ -542,6 +555,7 @@ block machine-rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
   cluster-owner ceph-lab
+  covers deleted
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request db45ed212bb5eba3
   consumes data-loss
@@ -557,6 +571,7 @@ block machine-rhel-02
   group remove-disks machines rhel-02
   group verify-absence machines rhel-02
   cluster-owner ceph-lab
+  covers deleted
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request b24d29cdacdc218a
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-install-rhel-04

@@ -647,6 +647,8 @@ func (c SignOnCapability) retirement(ctx context.Context, e lifecycle.Execution)
 	return evidence, nil
 }
 
+func (SignOnCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
+
 func (SignOnCapability) HostMachines(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeSignOnRequest(block.Request)
 	if err != nil {

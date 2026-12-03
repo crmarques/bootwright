@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -42,8 +43,8 @@ func RemovalPreview(ctx context.Context, capabilities CapabilityResolver, applie
 	return preview, nil
 }
 
-func inverseOf(retains []string, nothing string, leavesWith, keptHosts, blanks []string) *reconciliation.Inverse {
-	inverse := &reconciliation.Inverse{Retains: slices.Clone(retains), Nothing: nothing, LeavesWith: slices.Clone(leavesWith), KeptHosts: slices.Clone(keptHosts), Blanks: slices.Clone(blanks)}
+func inverseOf(retains []string, nothing string, leavesWith, keptHosts, blanks []string, covers, needs string) *reconciliation.Inverse {
+	inverse := &reconciliation.Inverse{Retains: slices.Clone(retains), Nothing: nothing, LeavesWith: slices.Clone(leavesWith), KeptHosts: slices.Clone(keptHosts), Blanks: slices.Clone(blanks), Covers: covers, Needs: needs}
 	if !inverse.Stated() {
 		return nil
 	}
@@ -52,6 +53,9 @@ func inverseOf(retains []string, nothing string, leavesWith, keptHosts, blanks [
 
 func (s Service) freezeInverse(plan reconciliation.Plan) (reconciliation.Plan, error) {
 	phases := s.computePhases(plan)
+	if err := s.refuseUnsafeAbandonment(plan, phases); err != nil {
+		return reconciliation.Plan{}, err
+	}
 	definitions := make([]reconciliation.BlockDefinition, 0, len(plan.Blocks))
 	var unstated, contradicted []string
 	for _, block := range plan.Blocks {
@@ -61,8 +65,8 @@ func (s Service) freezeInverse(plan reconciliation.Plan) (reconciliation.Plan, e
 		if definition.Inverse != nil {
 			retains, nothing, keptHosts, blanks = definition.Inverse.Retains, definition.Inverse.Nothing, definition.Inverse.KeptHosts, definition.Inverse.Blanks
 		}
-		definition.Inverse = inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks)
-		if len(definition.Impacts) == 0 && definition.Inverse == nil {
+		definition.Inverse = inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID])
+		if len(definition.Impacts) == 0 && inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, "", "") == nil {
 			unstated = append(unstated, block.ID)
 		}
 		if nothing != "" && len(phases.leavesWith[block.ID]) != 0 {
@@ -84,25 +88,40 @@ func (s Service) freezeInverse(plan reconciliation.Plan) (reconciliation.Plan, e
 }
 
 func proveInverse(plan reconciliation.Plan, phases removalPhases, operation operationstore.Operation) (removalPhases, error) {
+	remedy := "continue or replace the removal with the build that registered it"
+	if operation.ID != "" {
+		remedy = "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
+	}
 	for _, block := range plan.Blocks {
-		var frozen []string
-		if block.Inverse != nil {
-			frozen = block.Inverse.LeavesWith
+		frozen := block.Inverse
+		if frozen == nil {
+			frozen = &reconciliation.Inverse{}
 		}
-		computed := phases.leavesWith[block.ID]
-		if slices.Equal(frozen, computed) {
-			continue
+		if computed := phases.leavesWith[block.ID]; !slices.Equal(frozen.LeavesWith, computed) {
+			return phases, destroyInverseMoved.Fail(
+				"the removal plan froze that the step "+block.ID+" leaves with "+leavesWithList(frozen.LeavesWith)+", and this executable computes "+leavesWithList(computed),
+				remedy)
 		}
-		remedy := "continue or replace the removal with the build that registered it"
-		if operation.ID != "" {
-			remedy = "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
+		if computed := phases.covers[block.ID]; frozen.Covers != computed {
+			return phases, destroyInverseMoved.Fail(
+				"the removal plan froze that the step "+block.ID+" covers "+factOrNone(frozen.Covers)+" of its Machine, and this executable computes "+factOrNone(computed),
+				remedy)
 		}
-		return phases, destroyInverseMoved.Fail(
-			"the removal plan froze that the step "+block.ID+" leaves with "+leavesWithList(frozen)+", and this executable computes "+leavesWithList(computed),
-			remedy)
+		if computed := phases.needs[block.ID]; frozen.Needs != computed {
+			return phases, destroyInverseMoved.Fail(
+				"the removal plan froze that the step "+block.ID+" needs "+factOrNone(frozen.Needs)+" of its hosts, and this executable computes "+factOrNone(computed),
+				remedy)
+		}
 	}
 	phases.retired = frozenRetired(plan)
 	return phases, nil
+}
+
+func factOrNone(fact string) string {
+	if fact == "" {
+		return "nothing"
+	}
+	return fact
 }
 
 func frozenRetired(plan reconciliation.Plan) map[string]bool {
@@ -120,4 +139,37 @@ func leavesWithList(ids []string) string {
 		return "no step"
 	}
 	return strings.Join(ids, ", ")
+}
+
+func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases removalPhases) error {
+	abandoned, kept, gone := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, block := range plan.Blocks {
+		abandoned[block.Object] = abandoned[block.Object] || block.Relaxation == Abandon
+		covers := phases.covers[block.ID]
+		kept[block.Object] = kept[block.Object] || covers != "" && !reconciliation.RootGone(covers)
+		gone[block.Object] = gone[block.Object] || reconciliation.RootGone(covers)
+	}
+	for _, machine := range slices.Sorted(maps.Keys(abandoned)) {
+		if !abandoned[machine] || !kept[machine] || gone[machine] {
+			continue
+		}
+		var unsafe []string
+		for _, block := range plan.Blocks {
+			if block.Relaxation == Abandon || phases.needs[block.ID] != reconciliation.NeedHostReleased {
+				continue
+			}
+			capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
+			if bound, binds := capability.(HostBound); binds {
+				if hosts, err := bound.HostMachines(block); err == nil && slices.Contains(hosts, machine) {
+					unsafe = append(unsafe, block.ID)
+				}
+			}
+		}
+		if len(unsafe) != 0 {
+			return destroyAbandonUnsafe.Fail(
+				"--authorize "+relaxationToken(machine, Abandon)+" leaves Machine/"+machine+" in place, and this destroy keeps its root disk while these steps, which cannot be abandoned, take back online what they placed on it: "+strings.Join(unsafe, ", "),
+				"repeat the destroy without --authorize "+relaxationToken(machine, Abandon)+" once Machine/"+machine+" can boot")
+		}
+	}
+	return nil
 }

@@ -260,9 +260,18 @@ func (p plannedCapability) HostMachines(block reconciliation.Block) ([]string, e
 	return nil, nil
 }
 
-func (p plannedCapability) RemovesHost(block reconciliation.Block) bool {
-	removal, ok := p.Capability.(HostRemoval)
-	return ok && removal.RemovesHost(block)
+func (p plannedCapability) Coverage(block reconciliation.Block) string {
+	if covering, ok := p.Capability.(HostCoverage); ok {
+		return covering.Coverage(block)
+	}
+	return ""
+}
+
+func (p plannedCapability) RetirementNeed() string {
+	if declared, ok := p.Capability.(RetirementNeed); ok {
+		return declared.RetirementNeed()
+	}
+	return ""
 }
 
 func (p plannedCapability) RequiresOnlineRemoval(block reconciliation.Block) bool {
