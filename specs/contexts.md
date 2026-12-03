@@ -384,26 +384,24 @@ retained beside it.
 | Class | Root lock | Lease | What it may do |
 | --- | --- | --- | --- |
 | read | shared | none | Publish and repair nothing. |
-| short publication | exclusive | none | Publish one record under the root lock alone; every other command that may publish is one. |
+| short publication | exclusive | none | Publish one record; every other command that may publish is one. |
 | leased publication | exclusive | held | Publish a context's state. |
 | lease-holding effect | none between short root transactions | exclusive | Execute a lifecycle effect. |
 | bounded run | shared during admission, none during effects | shared | Excludes lifecycle mutation of its context. |
 | unlocked acquisition | none | none | Copy, hash, read or prompt between holds. |
+| setup lock | none | none, or the caller's | Prepare the controller runtime under [`controller/install/lock`](contexts/controller-record.md#the-setup-subtree), which the controller stage and a launch's rebuild also take. |
 
-The root lock comes first: a lease and a media stage's lock are taken only
-while it is held. `uninstall` alone takes the setup lock beneath it, without
-waiting.
+A lease, a bundle lease and a media stage's lock are acquired only while the
+root lock is held, and never wait; a lease holder later waits for the root lock
+in short transactions. `uninstall` alone takes the setup lock under the root
+lock, without waiting.
 
 | Command or phase | Class |
 | --- | --- |
 | `context list` and `current`, `status`, `diff`; `apply --dry-run`; the reads that precede `apply` and `destroy`; SSH-trust and input reads | read |
-| `logs`, at each operation poll and as it opens a run's output | read |
-| the state-root admission of an elevated `install --dry-run` and `install --check` | read |
-| `secret check`, `list` and `show`; `secret encryption status` | read |
-| `catalog media list`, with each image `--checksums` opens | read |
-| the admission a `catalog media add` or `catalog media delete` without `--yes` reviews before its confirmation | read |
-| the store check a `secret set` from standard input makes before it reads | read |
-| the plan a `context update` or `context delete` without `--yes` presents before its confirmation | read |
+| `logs`, at each operation poll and as it opens a run's output; `secret check`, `list` and `show`; `secret encryption status` | read |
+| the state-root admission of an elevated `install --dry-run` and `install --check`; `catalog media list`, with each image `--checksums` opens | read |
+| the admission a `catalog media add` or `catalog media delete` without `--yes` reviews, and the plan a `context update` or `context delete` without `--yes` presents, before its confirmation; the store check a `secret set` from standard input makes before it reads | read |
 | `context use`; a `context update` that imports no input | short publication |
 | `catalog media delete`; the admission and publication of `catalog media add` | short publication |
 | the SSH trust that `machine trust` or a confirmed first use records | short publication |
@@ -417,7 +415,7 @@ waiting.
 | the full read of each image by `catalog media list --checksums`, through the descriptor its shared hold opened | unlocked acquisition |
 | the confirmation prompt of `catalog media add`, `catalog media delete`, `context update` and `context delete` | unlocked acquisition |
 | the [read of standard input](secrets.md#acquisition-and-commands) by `secret set --value-stdin` or `--password-stdin`, including its terminal prompt | unlocked acquisition |
-| every other part of `install`, which holds only [`controller/install/lock`](contexts/controller-record.md#the-setup-subtree) | unlocked acquisition |
+| every other part of `install` | setup lock |
 
 A read holds its lock until all stored input or secret-session files have been
 consumed, and a mutator holds its locks until it finishes, except that
@@ -526,12 +524,11 @@ administrator isolation before retry or purge. Every initializing-name refusal
 names both exits: `bootwright context init --name <name>` with its original
 Context file, or `bootwright context delete --name <name> --purge` to discard it.
 
-An input update commits in one order under the exclusive root lock and the
-context lease: the new immutable blobs and manifest, written exclusively and
-flushed with their directories; the [selection receipt](#desired-revision-selection-history),
-flushed and verified; that receipt proved again before the rename; then the
-atomic, synced registry replacement. The selected revision and the receipt
-reference change at that registry commit point. Readers observe
+An input update commits in one order, under the exclusive root lock and the
+context lease: blobs and manifest, written exclusively and flushed with their
+directories; the [selection receipt](#desired-revision-selection-history),
+flushed, verified and proved again before the rename; the atomic, synced
+registry replacement. The selected revision and receipt reference change there. Readers observe
 a complete old or new input; interrupted unpublished revisions are never
 adopted by scanning. Atomic record stages stay beside their targets. A failed write removes its
 file unless retry relies on it, as below. A write, sync or create the kernel
@@ -791,8 +788,22 @@ The user's `~/.bootwright/context`.
 | `summary.compared` | required | Whether the admitted catalog was compared with the prior selected one; false on the first receipt. |
 | `summary.networkDescriptionsReplaced` | required | The count of replaced `Network.spec.description` values; zero when not compared. |
 
-The [media record](managed-os.md#media-store) stays with its owner: `version`
-(`managedos.MediaRecordVersion`), `name`, `size`, `sha256`, `source`, `added`.
+#### Media record
+
+`media/<filename.iso>.json`, version `managedos.MediaRecordVersion`, written by
+the [media store](managed-os.md#media-store).
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `version` | required | `managedos.MediaRecordVersion`. |
+| `name` | required | The image's file name. |
+| `size` | required | The image's size in bytes. |
+| `sha256` | required | The SHA-256 of the image's bytes. |
+| `source` | required | The credential-free origin: a `file://` URL, or a URL's scheme, host and path. |
+| `added` | required | The time of publication. |
+| `release.family` | optional | The `family` of the image's release, written with the other two members when the image names one; empty for a release read from `/.discinfo`. |
+| `release.version` | optional | The `version` of that release. |
+| `release.arch` | optional | The `arch` of that release. |
 
 ## Operation-area admission
 
@@ -1238,9 +1249,9 @@ rules a row cannot hold.
 | `--purge --allow-orphans`, evidence readable | the evidence attributes objects; a pristine context deletes as the default | as the default, abandoning the objects it names | none for ownership | the result reports the abandonment; remove the objects by hand |
 | `--purge --allow-orphans`, a gone directory | the ready context's directory is absent from a `contexts` container that verifies | proves the directory still absent, marks the context deleting, syncs the container, drops its claims, removes its registry entry | `context.unsafe-delete` without `--allow-orphans`; `context.state` for a missing container, which no command recovers | `--purge --allow-orphans` |
 | retry of a deleting context | the registry records it deleting; the guard does not run | resumes, accepting each verified missing child as removed | `context.state` for a replaced or unknown entry | remove that entry beneath the state root, then repeat `--purge` |
-| an initializing name | the guard does not run | collects at most 16 private stages, removes its directory when one exists, then its registry entry | `context.state` for an entry that cannot be attributed | `context init --name <name>` with its original Context file, or `--purge` |
+| an initializing name | the guard does not run | collects at most 16 private stages, removes its directory when one exists, then its registry entry | `context.state` for an entry that cannot be attributed | administrator isolation of the entry, then `context init --name <name>` with its original Context file, or `--purge` ([Snapshots and init](#snapshots-and-init)) |
 | unsafe evidence: `mutation.json` the store will not open as its own | none | none | `context.state`, with or without `--allow-orphans` | remove `contexts/<name>/state/mutation.json` beneath the state root, then `--purge --allow-orphans` |
-| unreadable evidence: missing, corrupt or unsupported | none | none by default; with `--allow-orphans` as above, its objects unlisted | `context.unsafe-delete` without `--allow-orphans` | `status`, then `--purge --allow-orphans` |
+| unreadable evidence: missing, corrupt or unsupported, or an operation index the store cannot read | none | none by default; with `--allow-orphans` as above, its objects unlisted | `context.unsafe-delete` without `--allow-orphans` | `status`, then `--purge --allow-orphans` |
 | an entry the walk cannot verify as the context's own | none | none | `context.state`, with or without `--allow-orphans` | remove it, or unmount a mount point, beneath the state root, then repeat |
 
 Not yet met: `status` lists only the objects the selected input declares, so it

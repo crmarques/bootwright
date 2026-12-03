@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -25,31 +26,50 @@ var contextRecordSchemas = []struct {
 	{"Manifest file", reflect.TypeFor[frozenFile](), "", false},
 	{"User selection", reflect.TypeFor[contexts.Selection](), "contexts.SelectionVersion", true},
 	{"Selection receipt", reflect.TypeFor[selectionReceipt](), "contextfs.SelectionReceiptVersion", true},
+	{"Media record", reflect.TypeFor[struct {
+		Version int `json:"version"`
+		managedos.MediaEntry
+	}](), "managedos.MediaRecordVersion", true},
 }
 
-// memberPaths lists the JSON path of every member a record shape encodes,
-// omitempty ones included; a struct field adds its own members, and any other
+// schemaMember is one JSON member a record shape encodes. It is optional when
+// it or a struct that holds it is omitted when empty.
+type schemaMember struct {
+	path     string
+	optional bool
+}
+
+// memberPaths lists every member a record shape encodes; a struct field adds
+// its own members, an embedded one adds them to its holder's, and any other
 // field, a slice or a pointer included, is one member.
-func memberPaths(shape reflect.Type, prefix string) []string {
-	var paths []string
+func memberPaths(shape reflect.Type, prefix string, optional bool) []schemaMember {
+	var members []schemaMember
 	for index := range shape.NumField() {
 		field := shape.Field(index)
-		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if name == "" || name == "-" {
+		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if name == "-" {
 			continue
 		}
-		if field.Type.Kind() == reflect.Struct {
-			paths = append(paths, memberPaths(field.Type, prefix+name+".")...)
-			continue
+		omitted := optional || strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero")
+		switch {
+		case name == "" && field.Anonymous && field.Type.Kind() == reflect.Struct:
+			members = append(members, memberPaths(field.Type, prefix, omitted)...)
+		case name == "":
+		case field.Type.Kind() == reflect.Struct:
+			members = append(members, memberPaths(field.Type, prefix+name+".", omitted)...)
+		default:
+			members = append(members, schemaMember{prefix + name, omitted})
 		}
-		paths = append(paths, prefix+name)
 	}
-	return paths
+	return members
 }
 
-// schemaMembers reads the member column of each table of the Record schemas
-// section of the contexts spec, by the heading of its record.
-func schemaMembers(t *testing.T) (map[string][]string, map[string]string) {
+// schemaRow is one row of a record's table: its member and its Presence cell.
+type schemaRow struct{ member, presence string }
+
+// schemaMembers reads the rows of each table of the Record schemas section of
+// the contexts spec, by the heading of its record.
+func schemaMembers(t *testing.T) (map[string][]schemaRow, map[string]string) {
 	t.Helper()
 	data, err := os.ReadFile("../../../specs/contexts.md")
 	if err != nil {
@@ -60,7 +80,7 @@ func schemaMembers(t *testing.T) (map[string][]string, map[string]string) {
 		t.Fatal("specs/contexts.md has no Record schemas section")
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
-	members, versions := map[string][]string{}, map[string]string{}
+	rows, versions := map[string][]schemaRow{}, map[string]string{}
 	title := ""
 	for _, line := range strings.Split(section, "\n") {
 		if heading, ok := strings.CutPrefix(line, "#### "); ok {
@@ -72,41 +92,71 @@ func schemaMembers(t *testing.T) (map[string][]string, map[string]string) {
 			continue
 		}
 		member := strings.Trim(strings.TrimSpace(cells[1]), "`")
-		members[title] = append(members[title], member)
+		rows[title] = append(rows[title], schemaRow{member, strings.TrimSpace(cells[2])})
 		if member == "version" {
 			versions[title] = cells[3]
 		}
 	}
-	return members, versions
+	return rows, versions
 }
 
-func schemaProblems(title string, shape reflect.Type, rows []string) []string {
+func schemaProblems(title string, shape reflect.Type, rows []schemaRow) []string {
 	var problems []string
-	code := memberPaths(shape, "")
+	code := memberPaths(shape, "", false)
+	rowFor := func(path string) (schemaRow, bool) {
+		at := slices.IndexFunc(rows, func(row schemaRow) bool { return row.member == path })
+		if at < 0 {
+			return schemaRow{}, false
+		}
+		return rows[at], true
+	}
 	for _, member := range code {
-		if !slices.Contains(rows, member) {
-			problems = append(problems, title+": member "+member+" has no row")
+		row, found := rowFor(member.path)
+		switch {
+		case !found:
+			problems = append(problems, title+": member "+member.path+" has no row")
+		case (row.presence == "optional") != member.optional || row.presence != "optional" && row.presence != "required":
+			problems = append(problems, title+": member "+member.path+" is "+row.presence+" in its row, which contradicts its tag")
 		}
 	}
 	for _, row := range rows {
-		if !slices.Contains(code, row) {
-			problems = append(problems, title+": row "+row+" names no member")
+		if !slices.ContainsFunc(code, func(member schemaMember) bool { return member.path == row.member }) {
+			problems = append(problems, title+": row "+row.member+" names no member")
 		}
 	}
-	if !slices.Equal(code, rows) && len(problems) == 0 {
+	if len(problems) == 0 && !slices.Equal(slices.Collect(func(yield func(string) bool) {
+		for _, member := range code {
+			if !yield(member.path) {
+				return
+			}
+		}
+	}), slices.Collect(func(yield func(string) bool) {
+		for _, row := range rows {
+			if !yield(row.member) {
+				return
+			}
+		}
+	})) {
 		problems = append(problems, title+": rows are not in the canonical order of the members")
 	}
 	return problems
 }
 
 func TestEveryContextRecordMemberHasASchemaRow(t *testing.T) {
-	members, versions := schemaMembers(t)
+	rows, versions := schemaMembers(t)
+	listed := map[string]bool{}
 	for _, record := range contextRecordSchemas {
-		for _, problem := range schemaProblems(record.title, record.shape, members[record.title]) {
+		listed[record.title] = true
+		for _, problem := range schemaProblems(record.title, record.shape, rows[record.title]) {
 			t.Errorf("%s", problem)
 		}
 		if record.versions && !strings.Contains(versions[record.title], "`"+record.version+"`") {
 			t.Errorf("%s: its version row does not name %s", record.title, record.version)
+		}
+	}
+	for title := range rows {
+		if !listed[title] {
+			t.Errorf("%s: the spec table has no Go type in the schema list", title)
 		}
 	}
 }
@@ -120,15 +170,30 @@ func TestTheSchemaReflectionNamesAMemberNoRowShowsAndARowNoMemberHas(t *testing.
 		} `json:"inner"`
 		Skipped string `json:"-"`
 	}
-	if got := memberPaths(reflect.TypeFor[shape](), ""); !slices.Equal(got, []string{"kept", "dropped", "inner.code"}) {
-		t.Fatalf("members = %v", got)
+	members := memberPaths(reflect.TypeFor[shape](), "", false)
+	if want := []schemaMember{{"kept", false}, {"dropped", true}, {"inner.code", false}}; !slices.Equal(members, want) {
+		t.Fatalf("members = %v, want %v", members, want)
 	}
-	got := schemaProblems("planted", reflect.TypeFor[shape](), []string{"kept", "inner.code", "extra"})
+	rows := func(cells ...string) []schemaRow {
+		var result []schemaRow
+		for i := 0; i < len(cells); i += 2 {
+			result = append(result, schemaRow{cells[i], cells[i+1]})
+		}
+		return result
+	}
+	if got := schemaProblems("planted", reflect.TypeFor[shape](), rows("kept", "required", "dropped", "optional", "inner.code", "required")); len(got) != 0 {
+		t.Fatalf("problems = %v", got)
+	}
+	got := schemaProblems("planted", reflect.TypeFor[shape](), rows("kept", "required", "inner.code", "required", "extra", "required"))
 	want := []string{"planted: member dropped has no row", "planted: row extra names no member"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("problems = %v, want %v", got, want)
 	}
-	got = schemaProblems("planted", reflect.TypeFor[shape](), []string{"dropped", "kept", "inner.code"})
+	got = schemaProblems("planted", reflect.TypeFor[shape](), rows("kept", "required", "dropped", "required", "inner.code", "required"))
+	if len(got) != 1 || !strings.Contains(got[0], "contradicts its tag") {
+		t.Fatalf("problems = %v", got)
+	}
+	got = schemaProblems("planted", reflect.TypeFor[shape](), rows("dropped", "optional", "kept", "required", "inner.code", "required"))
 	if len(got) != 1 || !strings.Contains(got[0], "canonical order") {
 		t.Fatalf("problems = %v", got)
 	}
