@@ -430,10 +430,12 @@ unknown. The server may be placed on the controller Machine, around which the
 Machine Bootwright installs ([placement](infrastructure-services.md#management-and-placement)).
 
 A managed artifact mirror accepts an optional
-`spec.mirror.artifacts.toolSources.helm.catalogArtifact` containing the exact
-name of a [catalog entry](../infrastructure-services.md#artifact-catalog).
-The field selects the source for Helm when the graph selects Helm. The
-controller's existing tool pin still determines the required archive.
+`spec.mirror.artifacts.toolSources.<tool>.catalogArtifact` for `helm`, `govc`
+and `virtctl`, containing the exact name of a
+[catalog entry](../infrastructure-services.md#artifact-catalog). Each field
+selects the mirror's source for that tool when the graph selects it, so a
+controller with no route to the tool's publisher still fills the mirror. The
+controller's existing tool pin still determines the required file.
 Admission refuses `toolSources` with an external mirror `url`. Planning
 refuses a required catalog entry that is missing or whose size or SHA-256
 differs from the selected pin. Validation and acquisition rendering read no

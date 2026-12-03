@@ -68,20 +68,24 @@ func Supply(name string) string {
 	return "run bootwright catalog artifact add --name " + name + " --from-file <path>, or register an HTTPS origin"
 }
 
-func HelmReference(environment api.Object) string {
-	return helmReference(environment.Spec())
+var SourcedTools = []string{"helm", "govc", "virtctl"}
+
+func ToolReference(environment api.Object, tool string) string {
+	return toolReference(environment.Spec(), tool)
 }
 
-func helmReference(spec api.Value) string {
-	return spec.Get("mirror", "artifacts", "toolSources", "helm", "catalogArtifact").Text()
+func toolReference(spec api.Value, tool string) string {
+	return spec.Get("mirror", "artifacts", "toolSources", tool, "catalogArtifact").Text()
 }
 
 func References(catalog api.Catalog) []string {
 	var names []string
 	for _, environment := range catalog.OfKind(api.Environment) {
-		for _, name := range []string{HelmReference(environment), helmReference(environment.Spec().Get("defaults", string(api.Environment)))} {
-			if ValidName(name) {
-				names = append(names, name)
+		for _, tool := range SourcedTools {
+			for _, name := range []string{ToolReference(environment, tool), toolReference(environment.Spec().Get("defaults", string(api.Environment)), tool)} {
+				if ValidName(name) {
+					names = append(names, name)
+				}
 			}
 		}
 	}

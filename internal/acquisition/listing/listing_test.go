@@ -97,15 +97,16 @@ func TestSharedCDNRowsKeepVendorDeliverySeparateFromPublicPulls(t *testing.T) {
 	}
 }
 
-func TestCatalogSelectionReplacesOnlyTheHelmFillOrigin(t *testing.T) {
+func TestCatalogSelectionReplacesOnlyTheNamedToolsFillOrigins(t *testing.T) {
 	field := func(name string, content api.Value) api.FieldValue { return api.FieldValue{Name: name, Value: content} }
-	helm := api.MapValue(field("catalogArtifact", api.StringValue("approved-helm")))
-	artifacts := api.MapValue(field("toolSources", api.MapValue(field("helm", helm))))
+	source := func(name string) api.Value { return api.MapValue(field("catalogArtifact", api.StringValue(name))) }
+	artifacts := api.MapValue(field("toolSources", api.MapValue(field("helm", source("approved-helm")), field("virtctl", source("approved-virtctl")))))
 	spec := api.MapValue(field("mirror", api.MapValue(field("artifacts", artifacts))))
 	catalog := api.NewCatalog([]api.Object{api.NewObject(api.Environment, "lab", api.Value{}, spec)})
 	clients := []MirroredClient{
 		{Tool: "helm 4.3.1", Location: "https://mirror.example.test/helm", Source: "https://publisher.example.test/helm", SHA256: "helm-pin"},
 		{Tool: "govc 1.0.0", Source: "https://publisher.example.test/govc"},
+		{Tool: "virtctl 1.10.0", Location: "https://mirror.example.test/virtctl", Source: "https://github.example.test/virtctl", SHA256: "virtctl-pin"},
 	}
 	other := clients[1]
 	applyCatalogSources(catalog, clients)
@@ -113,7 +114,11 @@ func TestCatalogSelectionReplacesOnlyTheHelmFillOrigin(t *testing.T) {
 		client.Location != "https://mirror.example.test/helm" || client.SHA256 != "helm-pin" {
 		t.Fatalf("catalog selection produced %+v", client)
 	}
+	if client := clients[2]; client.CatalogArtifact != "approved-virtctl" || client.Source != "" ||
+		client.Location != "https://mirror.example.test/virtctl" || client.SHA256 != "virtctl-pin" {
+		t.Fatalf("catalog selection produced %+v", client)
+	}
 	if clients[1] != other {
-		t.Fatalf("catalog selection changed another tool: %+v", clients[1])
+		t.Fatalf("catalog selection changed a tool it names no source for: %+v", clients[1])
 	}
 }

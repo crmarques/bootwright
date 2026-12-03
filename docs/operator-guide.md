@@ -1232,10 +1232,13 @@ row. To record a run:
    human owner accepts it there for an item it matches; an agent records an
    acceptance only when the owner states it explicitly.
 
-## Supply the Helm archive with the artifact catalog
+## Supply controller tools with the artifact catalog
 
 Use the [managed artifact mirror](../specs/api/environment.md#artifact-mirror)
-when the controller fetches Helm from a Bootwright-managed ArtifactServer.
+when the controller fetches Helm, `govc` or `virtctl` from a
+Bootwright-managed ArtifactServer, and give a tool a catalog source when the
+mirror host cannot reach its publisher, such as GitHub for `govc` and
+`virtctl`.
 Select its HTTPS endpoint, which may be the existing virtual-media listener.
 Register the exact archive whose SHA-256 and size the build pins. Read the
 expected pin with
@@ -1265,10 +1268,12 @@ spec:
       toolSources:
         helm:
           catalogArtifact: helm-archive
+        virtctl:
+          catalogArtifact: virtctl-binary
 ```
 
 Inspect the registration with
 `bootwright catalog artifact show --name helm-archive`. The catalog and a
 server's publication have separate lifecycles. `bootwright apply --dry-run`
 plans the publication and reports mirror readiness. On apply, the server
-publishes the verified archive before the controller installs Helm.
+publishes each verified file before the controller installs its tool.

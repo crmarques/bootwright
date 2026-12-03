@@ -27,8 +27,13 @@ func dependencyVersions() *Shape {
 func artifactMirror() *Shape {
 	mirror := atomic(choice(field("url", lexical(LexicalArtifactMirrorURL)), field("serverRef", ref(ArtifactServer))))
 	mirror.Fields = append(mirror.Fields, field("endpointRef", endpointOf("serverRef", ArtifactServer)), field("trustBundleRef", secret("caBundle", "trustBundle")), field("tlsVerification", tlsVerification()),
-		field("toolSources", record(required("helm", record(required("catalogArtifact", name()))))))
+		field("toolSources", toolSources()))
 	return mirror
+}
+
+func toolSources() *Shape {
+	source := func(tool string) Field { return field(tool, record(required("catalogArtifact", name()))) }
+	return record(source("helm"), source("govc"), source("virtctl"))
 }
 
 func artifactEndpoint() *Shape {

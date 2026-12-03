@@ -206,8 +206,8 @@ func (c Files) catalogEntry(ctx context.Context, file File) (artifactcatalog.Ent
 		return entry, "", err
 	}
 	if entry.SHA256 != file.SHA256 || entry.Size != file.Bytes || file.CatalogIdentity != "" && file.CatalogIdentity != entry.Identity() {
-		return entry, "", artifactcatalog.Failure("catalog artifact "+file.CatalogArtifact+" does not match the frozen Helm archive",
-			"register the build-pinned archive under a new name and correct Environment.spec.mirror.artifacts.toolSources.helm.catalogArtifact")
+		return entry, "", artifactcatalog.Failure("catalog artifact "+file.CatalogArtifact+" does not match the build-pinned file "+file.Path,
+			"register the build-pinned file under a new name and correct the Environment.spec.mirror.artifacts.toolSources entry that names "+file.CatalogArtifact)
 	}
 	return entry, path, nil
 }

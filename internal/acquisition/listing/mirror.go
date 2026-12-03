@@ -1,6 +1,7 @@
 package listing
 
 import (
+	"slices"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -60,12 +61,12 @@ func applyCatalogSources(catalog api.Catalog, clients []MirroredClient) {
 	if len(environments) != 1 {
 		return
 	}
-	name := artifactcatalog.HelmReference(environments[0])
-	if name == "" {
-		return
-	}
 	for index, client := range clients {
-		if strings.HasPrefix(client.Tool, "helm ") {
+		tool, _, _ := strings.Cut(client.Tool, " ")
+		if !slices.Contains(artifactcatalog.SourcedTools, tool) {
+			continue
+		}
+		if name := artifactcatalog.ToolReference(environments[0], tool); name != "" {
 			clients[index].CatalogArtifact = name
 			clients[index].Source = ""
 		}

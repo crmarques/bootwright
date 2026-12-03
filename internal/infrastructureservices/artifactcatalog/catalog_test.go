@@ -36,15 +36,19 @@ func TestRegistrationPinsAndCredentialFreeOrigins(t *testing.T) {
 	}
 }
 
-func TestReferencesIncludeTheSavedHelmDefaultEvenWhenOverridden(t *testing.T) {
-	toolSource := []string{"mirror", "artifacts", "toolSources", "helm", "catalogArtifact"}
-	spec := api.MapValue().WithPath(api.StringValue("selected-archive"), toolSource...).
-		WithPath(api.StringValue("default-archive"), append([]string{"defaults", "Environment"}, toolSource...)...)
+func TestReferencesIncludeEveryToolsSavedDefaultEvenWhenOverridden(t *testing.T) {
+	toolSource := func(tool string) []string {
+		return []string{"mirror", "artifacts", "toolSources", tool, "catalogArtifact"}
+	}
+	spec := api.MapValue().WithPath(api.StringValue("selected-archive"), toolSource("helm")...).
+		WithPath(api.StringValue("default-archive"), append([]string{"defaults", "Environment"}, toolSource("helm")...)...).
+		WithPath(api.StringValue("selected-virtctl"), toolSource("virtctl")...).
+		WithPath(api.StringValue("default-govc"), append([]string{"defaults", "Environment"}, toolSource("govc")...)...)
 	env := api.NewObject(api.Environment, "lab", api.Value{}, spec)
 	without := api.NewObject(api.Environment, "another", api.Value{}, api.MapValue())
 	got := References(api.NewCatalog([]api.Object{env, without}))
 	slices.Sort(got)
-	if !slices.Equal(got, []string{"default-archive", "selected-archive"}) {
+	if !slices.Equal(got, []string{"default-archive", "default-govc", "selected-archive", "selected-virtctl"}) {
 		t.Fatalf("references = %v", got)
 	}
 }
