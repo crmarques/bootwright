@@ -17,7 +17,6 @@ type unplannedBinding struct {
 	err   error
 }
 
-// preparationClosure keeps every block the roots wait for in the full graph.
 func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition, roots, owned map[string]bool, unplanned []unplannedBinding, external func(reconciliation.ObjectRef) bool, scope *reconciliation.PreparationScope, retry string) ([]reconciliation.BlockDefinition, error) {
 	graph := make([]reconciliation.BlockDefinition, len(definitions))
 	for index, definition := range definitions {

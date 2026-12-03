@@ -17,7 +17,7 @@ func discoveryEntryHarness(t *testing.T) (*harness, *powerMachine) {
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
 	h.service.options.Preparations = []PreparationDefinition{{
 		Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
 		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
@@ -110,6 +110,8 @@ type fleetPower struct {
 	readings []string
 }
 
+func (m *fleetPower) StartPowerSecrets(reconciliation.Block) ([]string, error) { return nil, nil }
+
 func (m *fleetPower) StartPower(_ context.Context, probe Probe) (Quiescence, error) {
 	m.readings = append(m.readings, probe.Block.Object)
 	if m.live[probe.Block.Object] {
@@ -131,7 +133,7 @@ func TestAnOwnedRunningMachineBlocksNoExplicitPreparation(t *testing.T) {
 			bindings := claimResolver{}.Bindings()
 			machine := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-c"), live: map[string]bool{}}
 			provided := claimingCapability("os-install-v1")
-			h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: provided}
+			h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: provided}
 			if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 				t.Fatal(diagnostics.Of(err))
 			}
@@ -178,7 +180,7 @@ func TestAnAutomaticPreparationPreviewStopsTheFleetItsAdmissionReads(t *testing.
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	fleet := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-a", "node-b"), live: map[string]bool{}}
-	h.service.capabilities = claimResolver{bindings[0]: preparedFleet{fleet}, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.service.capabilities = claimResolver{bindings[0]: preparedFleet{fleet}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
 	h.service.options.Preparations = []PreparationDefinition{{
 		Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
 		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },

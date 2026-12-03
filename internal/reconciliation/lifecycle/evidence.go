@@ -152,7 +152,6 @@ func appliedOwners(ctx context.Context, store recordReader, current lineageMembe
 	return sourceLineage(ctx, store, current.operation.Source)
 }
 
-// EvidenceLookup reads the stored evidence of a plan block and of a lineage prerequisite.
 type EvidenceLookup struct {
 	Dependency   func(reconciliation.Block) (BlockEvidence, error)
 	Prerequisite func(id string) (BlockEvidence, error)

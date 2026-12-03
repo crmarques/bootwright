@@ -161,7 +161,6 @@ block cluster-media-sno
   group publish-image machines controller
 block cluster-install-sno
   cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request fe6f26d320bd7127
-  exclusive container-cluster-install
   depends cluster-media-sno controller-mirrored-clients controller-prerequisites dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy
   impact enable-bmc-media-verification sno-01 (BMC-wide; retained)
   impact install-cluster sno-01
@@ -174,7 +173,6 @@ block cluster-install-sno
 # removal
 block cluster-install-sno
   OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request fe6f26d320bd7127
-  exclusive container-cluster-install
   impact eject-media sno-01
   group release-media machines sno-01
   group verify-absence machines sno-01
