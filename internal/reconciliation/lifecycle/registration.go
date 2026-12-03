@@ -36,7 +36,7 @@ type registering struct {
 	outcome   registration
 	operation string
 	// raised reports that the running evidence is this invocation's to give
-	// back: a running projection it attempted may have landed, whether or not
+	// back: running evidence it attempted may have landed, whether or not
 	// its publication reported success, or it claimed a directory under
 	// running evidence it found, which makes every older claim refuse.
 	raised bool
@@ -77,7 +77,7 @@ func (s Service) allocate(record *registering) (string, error) {
 	return identity, nil
 }
 
-func projection(verb reconciliation.Verb, state reconciliation.OperationState) ([]byte, error) {
+func impliedEvidence(verb reconciliation.Verb, state reconciliation.OperationState) ([]byte, error) {
 	evidence, err := reconciliation.EvidenceFor(verb, state)
 	if err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func projection(verb reconciliation.Verb, state reconciliation.OperationState) (
 // raise publishes the running evidence of verb before the step it protects,
 // unless the context already reads so, and records the attempt first.
 func (s Service) raise(ctx context.Context, tx Transaction, verb reconciliation.Verb, record *registering) error {
-	running, err := projection(verb, reconciliation.OperationRunning)
+	running, err := impliedEvidence(verb, reconciliation.OperationRunning)
 	if err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func (s Service) raise(ctx context.Context, tx Transaction, verb reconciliation.
 // settle publishes the evidence of verb in state unless the context already
 // reads so.
 func (s Service) settle(ctx context.Context, tx Transaction, verb reconciliation.Verb, state reconciliation.OperationState) error {
-	data, err := projection(verb, state)
+	data, err := impliedEvidence(verb, state)
 	if err != nil || bytes.Equal(tx.Evidence(), data) {
 		return err
 	}
@@ -282,7 +282,7 @@ func (s Service) unregistered(ctx context.Context, name string, decided operatio
 
 // restoreEvidence publishes, in its own transaction, the evidence the index
 // implies now, once the running evidence is this invocation's to give back and
-// while no newer claim has taken it since: the projection of the operation the
+// while no newer claim has taken it since: the implied evidence of the operation the
 // index names, read again, or pristine for none. Running evidence stays while
 // the index names no operation or a completed removal and the context holds a
 // reservation, because those reservations are what an interrupted registration
@@ -313,7 +313,7 @@ func (s Service) restoreEvidence(ctx context.Context, name string, record *regis
 		if current.Verb == reconciliation.Destroy && current.State == reconciliation.OperationDone && !staged(current) && holdsReservation(tx) {
 			return nil
 		}
-		data, err := projectionOf(current)
+		data, err := impliedEvidenceOf(current)
 		if err != nil {
 			return err
 		}
@@ -339,7 +339,7 @@ func (s Service) restoreEvidence(ctx context.Context, name string, record *regis
 // Reclaiming is housekeeping, so one that fails refuses nothing and leaves the
 // rest for the next resting publication, settling destroy or registration.
 func reclaim(ctx context.Context, tx Transaction, store OperationStore) {
-	pristine, err := projection(reconciliation.Destroy, reconciliation.OperationDone)
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
 	if err != nil {
 		return
 	}
@@ -400,7 +400,7 @@ func unclaimed(ctx context.Context, view View, store decisionRecords) (operation
 	if err := refuseUnindexed(ctx, view, store); err != nil {
 		return operationPlan{}, err
 	}
-	pristine, err := projection(reconciliation.Destroy, reconciliation.OperationDone)
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
 	if err != nil {
 		return operationPlan{}, err
 	}
@@ -455,11 +455,11 @@ func refuseUnindexed(ctx context.Context, view View, store decisionRecords) erro
 // directory, so it is an operation whose index was lost rather than a claim or
 // an interrupted registration, and its effects may be on a host.
 func unindexed(ctx context.Context, view View, store decisionRecords) ([]string, error) {
-	pristine, err := projection(reconciliation.Destroy, reconciliation.OperationDone)
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
 	if err != nil {
 		return nil, err
 	}
-	running, err := projection(reconciliation.Apply, reconciliation.OperationRunning)
+	running, err := impliedEvidence(reconciliation.Apply, reconciliation.OperationRunning)
 	if err != nil {
 		return nil, err
 	}

@@ -106,8 +106,8 @@ first; an invocation interrupted between its last outcome and its last write
 leaves exactly that. The finalization runs under
 the exclusive context lease after re-proving the state it was decided from, without
 authorization, presentation or confirmation, because it performs only the
-record, the releases and the projection its records prove: it records the
-operation `done`, then publishes an apply's projection, or withdraws a
+record, the releases and the implied evidence its records prove: it records the
+operation `done`, then publishes an apply's implied evidence, or withdraws a
 removal's produced material, releases its reservations and then its Secret
 bindings, its own and its apply's, and only then publishes pristine evidence.
 A running, unknown or failed operation is finalized only by its own verb,
@@ -118,7 +118,7 @@ blocks are all `done` is finalized by its own verb whatever state it records,
 because its record lags its blocks, as any invocation stopped between a
 block's last durable write and its operation's write leaves it. A failed
 apply's `apply` finalizes it, recording it `done` and publishing its
-projection, and its `destroy` replaces it with a removal of its whole frozen
+implied evidence, and its `destroy` replaces it with a removal of its whole frozen
 plan, which is every block it started. A completed
 operation is finalized under either verb. The verb then decides
 again from what the finalization left and goes on as it would over it, and a
@@ -233,7 +233,7 @@ Secrets its blocks place, in a binding of its own, and keeps every binding the
 lineage holds. It reserves nothing and claims no host: it proves the host
 binding as a continuation does. The ownership mark of an added block hashes
 this operation's identity. A registration that provably did not happen restores
-the completed apply's projection, and that apply stays the current operation.
+the completed apply's implied evidence, and that apply stays the current operation.
 
 A continuation of an interrupted additive apply re-proves that every
 prerequisite still reads `done` in its owner's records, and refuses
@@ -371,7 +371,7 @@ Reconciliation owns a closed version-1 mutation record initialized with
 The record has three roles. It is the input the context guard grants
 `context update` and deletion from ([evidence states](#evidence-states)). It
 marks a [finalization](#lifecycle-unit) the next verb owes: evidence that is
-not the projection of the operation the index names is a finalization that did
+not the implied evidence of the operation the index names is a finalization that did
 not complete, or a fresh apply over it that has not registered, which the next
 verb's finalization gives back the same way. It is the protection a fresh apply
 raises before it binds, reserves or registers anything
@@ -408,7 +408,7 @@ skipped when the evidence already reads so.
 A registration that provably did not happen, because it stopped before its
 index write or its index does not name the operation it wrote, releases the
 binding it created and restores the evidence the index then implies: the
-projection of the operation it names, read again, or pristine for none. The
+implied evidence of the operation it names, read again, or pristine for none. The
 evidence is its to restore once it may have published it, or once it claimed a
 directory under running evidence it found, because every apply that claimed
 before it then refuses. A claim that failed, interrupted or not, counts as one
@@ -572,7 +572,7 @@ addition reserves. Their crashes differ where the index names an operation:
 | Step | Write | A crash after it leaves | Next `apply`; `destroy` | Kill point |
 | --- | --- | --- | --- | --- |
 | 2 | `ensure <op>`, `ensure <op>/blocks` | a claim that holds nothing | the next registration reclaims it | `additive/publish evidence#1`, `restore/publish evidence#1` |
-| 3 | `publish evidence` | running evidence that is not the projection of the operation the index names | either verb finalizes that operation first, giving its evidence back, then decides | `additive/publish secret binding#1`, `restore/publish secret binding#1` |
+| 3 | `publish evidence` | running evidence that is not the implied evidence of the operation the index names | either verb finalizes that operation first, giving its evidence back, then decides | `additive/publish secret binding#1`, `restore/publish secret binding#1` |
 | 4 | `publish secret binding` | also a Secret binding no operation names | the next fresh registration other than a staged destroy's releases it | `additive/write <op>/plan.json#1`, `restore/publish reservations#1` |
 | 9 | `replace index.json` | the transition running, no block started | `apply` continues it; `destroy` starts a fresh destroy of what the context owns | `additive/ensure <op>#2`, `restore/ensure <op>#2` |
 
@@ -1179,7 +1179,7 @@ member, fails the test.
 | completed destroy holding a block that is not `done` | none: `apply` and `destroy`, with or without `--stage`, refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read |
 | apply running | continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
 | apply failed | continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
-| apply failed, every block `done` | an `apply` finalizes it, recording it `done` and publishing its projection, or start a fresh destroy of its whole frozen plan; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply failed, every block `done` | an `apply` finalizes it, recording it `done` and publishing its implied evidence, or start a fresh destroy of its whole frozen plan; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
 | apply paused | continue that exact apply under any stage selection, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
 | apply unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
 | apply done | start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
@@ -3120,7 +3120,7 @@ set, its own scope with what every staged destroy it `replaces` took back.
   runs no context-wide release check at registration. In the transaction that
   records it `done`, its own run's or a resolution's, it discards the produced
   custody of the taken-back producers, re-reserves the context's claims and
-  publishes `{none, retained}`, the projection of a done staged destroy. A
+  publishes `{none, retained}`, the implied evidence of a done staged destroy. A
   shared claim loses the keys only taken-back steps plan
   (`lifecycle.SharedClaimer`) and goes once no kept step plans it; a claim of
   an object only taken-back steps name holds the `releasing` mark, since that
@@ -4763,7 +4763,7 @@ a bare token there refuses the same way, so an unattended authorization is
 always bound to the steps someone reviewed (D183, Q117). The
 [finalization](#lifecycle-unit) of an operation whose
 blocks are all `done` precedes planning, consumes no token and asks no
-confirmation, because it performs only the record, releases and projection its
+confirmation, because it performs only the record, releases and implied evidence its
 records prove. An
 enabled `CustomPlaybook` has no authorization bypass; it refuses under the
 [unrealizable-kind rule](#unrealizable-objects).

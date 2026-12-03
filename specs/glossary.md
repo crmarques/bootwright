@@ -147,6 +147,10 @@ its modifier wherever two of its senses can meet; elsewhere context decides. A n
   completion evidence
   ([handoff](state-reconciliation.md#bootstrap-completion-and-gitops-readiness))
   or ownership evidence.
+- **Field projection**: a capability's typed spec fragment observed from a
+  block's evidence through its `Projector`, which `diff` folds into the real
+  side ([readings](state-reconciliation.md#readings-and-their-fold)); never the
+  evidence an operation state implies, which is implied evidence.
 - **Receipt**: a durable record that something completed, always written with
   its qualifier: the lifecycle receipt, the four final lines of an operation
   ([cli](cli.md#lifecycle-receipt)); the setup receipt, which names the
@@ -209,6 +213,10 @@ the operator reads in output.
   decision input to finalization, the refusal of evidence no index accounts
   for and a fresh apply's re-proof; it never permits lifecycle work
   ([evidence](state-reconciliation.md#context-mutation-evidence)).
+- **Implied evidence**: the mutation evidence an operation's verb and state
+  imply, which its context carries once its finalization completed, such as
+  `applied` and `retained` for a completed apply
+  ([evidence states](state-reconciliation.md#evidence-states)).
 - **Pristine**: context mutation evidence that proves the context owns
   nothing, which admits a deletion without `--allow-orphans`
   ([evidence](state-reconciliation.md#context-mutation-evidence)).

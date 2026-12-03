@@ -257,7 +257,7 @@ func (s Service) recordFromBlocks(ctx context.Context, tx Transaction, store Ope
 	if trimmed(current) {
 		return s.completeStaged(ctx, tx, store, current)
 	}
-	return s.projectRecord(ctx, tx, current)
+	return s.publishRecordedEvidence(ctx, tx, current)
 }
 
 // unprovedBlocks names every block of a plan whose effect has no proved

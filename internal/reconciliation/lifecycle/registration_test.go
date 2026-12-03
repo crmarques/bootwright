@@ -504,7 +504,7 @@ func TestAContinuationProjectsBeforeItsFirstEffect(t *testing.T) {
 }
 
 // Evidence that already reads running is not published again.
-func TestAProjectionThatAlreadyHoldsIsSkipped(t *testing.T) {
+func TestImpliedEvidenceThatAlreadyHoldsIsSkipped(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "alpha")
 	registeredAndInterrupted(t, h)

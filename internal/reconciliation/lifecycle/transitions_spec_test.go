@@ -180,7 +180,7 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"apply failed, every block `done`": {
-			transition: "an `apply` finalizes it, recording it `done` and publishing its projection, or start a fresh destroy of its whole frozen plan; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
+			transition: "an `apply` finalizes it, recording it `done` and publishing its implied evidence, or start a fresh destroy of its whole frozen plan; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
 				"an apply whose record lags its blocks": {
 					arrange: func(t *testing.T, h *harness) { completeApply(t, h); leaveFailedWithEveryBlockDone(t, h) },

@@ -10,15 +10,15 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
-func projectionOf(operation operationstore.Operation) ([]byte, error) {
+func impliedEvidenceOf(operation operationstore.Operation) ([]byte, error) {
 	if trimmed(operation) {
 		return reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained}.Bytes()
 	}
-	return projection(operation.Verb, operation.State)
+	return impliedEvidence(operation.Verb, operation.State)
 }
 
-func (s Service) projectRecord(ctx context.Context, tx Transaction, operation operationstore.Operation) error {
-	data, err := projectionOf(operation)
+func (s Service) publishRecordedEvidence(ctx context.Context, tx Transaction, operation operationstore.Operation) error {
+	data, err := impliedEvidenceOf(operation)
 	if err != nil {
 		return err
 	}
@@ -40,7 +40,7 @@ func (s Service) completeStaged(ctx context.Context, tx Transaction, store recor
 	if err := s.reserveKept(ctx, tx, owned, operation.Stage.TakenBack); err != nil {
 		return err
 	}
-	if err := s.projectRecord(ctx, tx, operation); err != nil {
+	if err := s.publishRecordedEvidence(ctx, tx, operation); err != nil {
 		return err
 	}
 	reclaim(ctx, tx, s.store(tx))

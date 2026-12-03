@@ -80,12 +80,12 @@ func finalState(frozen reconciliation.Plan, states map[string]reconciliation.Blo
 }
 
 // finalized reports whether a completed operation's finalization is complete:
-// its evidence is its projection and a completed removal leaves this context
+// its evidence is its implied evidence and a completed removal leaves this context
 // no reservation. A removal publishes pristine evidence only once its Secret
 // bindings are released, so its pristine evidence proves those released too.
 func finalized(ctx context.Context, view View, store recordReader, operation operationstore.Operation) (bool, error) {
 	operation.State = reconciliation.OperationDone
-	projected, err := projectionOf(operation)
+	projected, err := impliedEvidenceOf(operation)
 	if err != nil {
 		return false, err
 	}
@@ -151,7 +151,7 @@ func (s Service) finalizeFirst(ctx context.Context, name string, verb reconcilia
 // finalize performs, under the exclusive lock and once the state it was
 // decided from is re-proved, only what the block records already prove: the
 // operation's completed record, the releases a completed removal owes and the
-// operation's projection. It performs no effect and starts no block, so it
+// operation's implied evidence. It performs no effect and starts no block, so it
 // needs no authorization, presentation or confirmation. A removal's pristine
 // publication lowers the evidence every fresh apply still in flight raised, so
 // once it lands the bindings the context held before the finalization began
@@ -182,7 +182,7 @@ func (s Service) finalize(ctx context.Context, name string, decided operationPla
 			}
 		}
 		if operation.Verb == reconciliation.Apply {
-			return s.project(ctx, tx, operation.Verb, next)
+			return s.publishImpliedEvidence(ctx, tx, operation.Verb, next)
 		}
 		if staged(operation) {
 			return s.completeStaged(recordingContext(ctx), tx, store, operation)
@@ -262,7 +262,7 @@ func (s Service) completeRemoval(ctx context.Context, name string, completion re
 		if err := releaseHeld(ctx, tx); err != nil {
 			return err
 		}
-		if err := s.project(ctx, tx, reconciliation.Destroy, reconciliation.OperationDone); err != nil {
+		if err := s.publishImpliedEvidence(ctx, tx, reconciliation.Destroy, reconciliation.OperationDone); err != nil {
 			return err
 		}
 		reclaim(ctx, tx, store)

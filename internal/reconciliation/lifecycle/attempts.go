@@ -756,10 +756,10 @@ func declaresGroup(block reconciliation.Block, id string) bool {
 	return slices.ContainsFunc(block.Groups, func(group reconciliation.Group) bool { return group.ID == id })
 }
 
-// project publishes the context mutation evidence the operation state implies.
-// The operation record is authoritative; the evidence is its projection.
-func (s Service) project(ctx context.Context, tx Transaction, verb reconciliation.Verb, state reconciliation.OperationState) error {
-	data, err := projection(verb, state)
+// publishImpliedEvidence publishes the context mutation evidence the operation state implies.
+// The operation record is authoritative; the evidence is what it implies.
+func (s Service) publishImpliedEvidence(ctx context.Context, tx Transaction, verb reconciliation.Verb, state reconciliation.OperationState) error {
+	data, err := impliedEvidence(verb, state)
 	if err != nil {
 		return err
 	}
@@ -799,7 +799,7 @@ func (s Service) finish(ctx context.Context, tx Transaction, store OperationStor
 		if err := tx.ReleaseReservations(ctx); err != nil {
 			return result, err
 		}
-	} else if err := s.project(ctx, tx, operation.Verb, next); err != nil {
+	} else if err := s.publishImpliedEvidence(ctx, tx, operation.Verb, next); err != nil {
 		return result, err
 	}
 	name := tx.Identity().Name

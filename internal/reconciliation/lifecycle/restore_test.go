@@ -123,7 +123,7 @@ func TestARestoringApplyCreatesOnlyWhatAStagedDestroyTookBack(t *testing.T) {
 	if !slices.Equal(h.capability.destroys, []string{"charlie", "bravo", "alpha"}) {
 		t.Fatalf("the whole destroy over the restored lineage removed %v", h.capability.destroys)
 	}
-	pristine, err := projection(reconciliation.Destroy, reconciliation.OperationDone)
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
 	if err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
 		t.Fatalf("the whole destroy left %s (%v)", h.workspace.evidence, err)
 	}

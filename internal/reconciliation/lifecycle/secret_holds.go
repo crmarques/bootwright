@@ -15,7 +15,7 @@ func (s Service) SecretHolds(ctx context.Context, name string) (custody.Holds, e
 	if err := s.available(ctx); err != nil {
 		return custody.Holds{}, err
 	}
-	running, err := projection(reconciliation.Apply, reconciliation.OperationRunning)
+	running, err := impliedEvidence(reconciliation.Apply, reconciliation.OperationRunning)
 	if err != nil {
 		return custody.Holds{}, err
 	}
