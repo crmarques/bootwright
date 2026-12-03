@@ -11,78 +11,249 @@ content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-features controller-prerequisites stage controller request 540d778979b37663
+  impact install-host-package iputils
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 9d6e913b6d482980
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-features-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-features/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 9ef508b86d0c58fc
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-features-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-features/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 4c80a2c012fce372
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-features-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-features/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 260362c247215e88
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-features-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-features/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 5512ebc4667ef9cf
   depends controller-prerequisites
+  impact create-bridge virbr-lab
+  impact create-libvirt-network bootwright-lab-features-lab-guests
+  impact create-libvirt-pool bootwright-lab-features-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/lab-features/providers/lab-libvirt/vmedia
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
 block cluster-media-features
   cluster-media OpenShiftCluster/features cluster-media-agent-v1 stage clusters request 6408ce2daaf058ff
   depends artifact-server-lab-artifacts controller-prerequisites proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-features/clusters/features
+  impact publish-content /var/lib/bootwright-hosted/lab-features/services/artifact-server/lab-artifacts/public/private/clusters/features
+  group build-image machines controller
+  group publish-image machines controller
 block machine-features-01
   substrate-machine Machine/features-01 machine-libvirt-v1 stage machines request ff819c33a2084e0f
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-features-bmc-features-01
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-features/machines/features-01/root.qcow2
+  impact create-libvirt-domain bootwright-lab-features-features-01
+  impact create-path /var/lib/libvirt/images/bootwright/lab-features/machines/features-01
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines features-01
+  group define-domain machines features-01
+  group start-controller machines features-01
+  group verify-controller machines features-01
   cluster-owner features
 block machine-features-02
   substrate-machine Machine/features-02 machine-libvirt-v1 stage machines request 36319d67b705d089
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-features-bmc-features-02
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-features/machines/features-02/root.qcow2
+  impact create-libvirt-domain bootwright-lab-features-features-02
+  impact create-path /var/lib/libvirt/images/bootwright/lab-features/machines/features-02
+  impact open-listener 127.0.0.1:8001
+  group create-disks machines features-02
+  group define-domain machines features-02
+  group start-controller machines features-02
+  group verify-controller machines features-02
   cluster-owner features
 block machine-features-03
   substrate-machine Machine/features-03 machine-libvirt-v1 stage machines request 6e929b49a9802ffd
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-features-bmc-features-03
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-features/machines/features-03/root.qcow2
+  impact create-libvirt-domain bootwright-lab-features-features-03
+  impact create-path /var/lib/libvirt/images/bootwright/lab-features/machines/features-03
+  impact open-listener 127.0.0.1:8002
+  group create-disks machines features-03
+  group define-domain machines features-03
+  group start-controller machines features-03
+  group verify-controller machines features-03
   cluster-owner features
 block cluster-install-features
   cluster-install OpenShiftCluster/features cluster-install-agent-v1 stage clusters request 4f22aa1b73a45558
   exclusive container-cluster-install
   depends cluster-media-features controller-prerequisites dns-lab-dns machine-features-01 machine-features-02 machine-features-03 ntp-lab-ntp proxy-lab-proxy
+  impact enable-bmc-media-verification features-01 (BMC-wide; retained)
+  impact enable-bmc-media-verification features-02 (BMC-wide; retained)
+  impact enable-bmc-media-verification features-03 (BMC-wide; retained)
+  impact install-cluster features-01
+  impact install-cluster features-02
+  impact install-cluster features-03
+  impact power-on features-01
+  impact power-on features-02
+  impact power-on features-03
+  group verify-resolution machines features-01 features-02 features-03
+  group boot-machines machines features-01 features-02 features-03
+  group wait-bootstrap machines features-01 features-02 features-03
+  group wait-install machines features-01 features-02 features-03
+  group release-media machines features-01 features-02 features-03
 # removal
 block cluster-install-features
   OpenShiftCluster/features cluster-install-agent-v1 stage clusters request 4f22aa1b73a45558
   exclusive container-cluster-install
+  impact eject-media features-01
+  impact eject-media features-02
+  impact eject-media features-03
+  group release-media machines features-01 features-02 features-03
+  group verify-absence machines features-01 features-02 features-03
   retains the installed cluster features on its nodes' disks, which leaves with node Machines this removal deletes
 block cluster-media-features
   OpenShiftCluster/features cluster-media-agent-v1 stage clusters request 6408ce2daaf058ff
   depends cluster-install-features
+  impact remove-content /var/lib/bootwright-hosted/lab-features/services/artifact-server/lab-artifacts/public/private/clusters/features
+  impact remove-path /var/lib/bootwright-hosted/lab-features/clusters/features
+  group remove-published machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 9ef508b86d0c58fc
   depends cluster-install-features
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-features-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-features/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-features-01
   Machine/features-01 machine-libvirt-v1 stage machines request ff819c33a2084e0f
   consumes data-loss
   depends cluster-install-features
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-features-bmc-features-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-features/machines/features-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-features-features-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-features/machines/features-01
+  group stop-controller machines features-01
+  group remove-domain machines features-01
+  group remove-disks machines features-01
+  group verify-absence machines features-01
+  cluster-owner features
 block machine-features-02
   Machine/features-02 machine-libvirt-v1 stage machines request 36319d67b705d089
   consumes data-loss
   depends cluster-install-features
+  impact close-listener 127.0.0.1:8001
+  impact remove-container-unit bootwright-lab-features-bmc-features-02
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-features/machines/features-02/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-features-features-02
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-features/machines/features-02
+  group stop-controller machines features-02
+  group remove-domain machines features-02
+  group remove-disks machines features-02
+  group verify-absence machines features-02
+  cluster-owner features
 block machine-features-03
   Machine/features-03 machine-libvirt-v1 stage machines request 6e929b49a9802ffd
   consumes data-loss
   depends cluster-install-features
+  impact close-listener 127.0.0.1:8002
+  impact remove-container-unit bootwright-lab-features-bmc-features-03
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-features/machines/features-03/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-features-features-03
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-features/machines/features-03
+  group stop-controller machines features-03
+  group remove-domain machines features-03
+  group remove-disks machines features-03
+  group verify-absence machines features-03
+  cluster-owner features
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 4c80a2c012fce372
   depends cluster-install-features
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-features-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-features/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 9d6e913b6d482980
   depends cluster-media-features
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-features-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-features/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 260362c247215e88
   depends cluster-install-features cluster-media-features
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-features-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-features/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 5512ebc4667ef9cf
   depends machine-features-01 machine-features-02 machine-features-03
+  impact remove-bridge virbr-lab
+  impact remove-libvirt-network bootwright-lab-features-lab-guests
+  impact remove-libvirt-pool bootwright-lab-features-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-features/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-features controller-prerequisites stage controller request 540d778979b37663
   depends artifact-server-lab-artifacts cluster-install-features cluster-media-features dns-lab-dns machine-features-01 machine-features-02 machine-features-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
+  group retain-clients machines controller
   retains the shared clients of lab-features on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

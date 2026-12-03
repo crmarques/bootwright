@@ -12,93 +12,270 @@ content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-compact-hub controller-prerequisites stage controller request 0d3dedeb9f36bf64
+  impact install-host-package iputils
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 70b0afb0c20c54c4
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-compact-hub-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-compact-hub/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 54c68ecd3ec54156
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-compact-hub-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-compact-hub/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 90d069f37cdfd1a8
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-compact-hub-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-compact-hub/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 6f2ee780bf470dc8
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-compact-hub-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-compact-hub/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4e66b740e3c47dd0
   depends controller-prerequisites
+  impact create-bridge virbr-lab
+  impact create-libvirt-network bootwright-lab-compact-hub-lab-guests
+  impact create-libvirt-pool bootwright-lab-compact-hub-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/lab-compact-hub/providers/lab-libvirt/vmedia
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
 block cluster-media-compact
   cluster-media OpenShiftCluster/compact cluster-media-agent-v1 stage clusters request 0f9d67bbdf0c3e92
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact create-path /var/lib/bootwright-hosted/lab-compact-hub/clusters/compact
+  impact publish-content /var/lib/bootwright-hosted/lab-compact-hub/services/artifact-server/lab-artifacts/public/private/clusters/compact
+  group build-image machines controller
+  group publish-image machines controller
 block machine-compact-01
   substrate-machine Machine/compact-01 machine-libvirt-v1 stage machines request acedaf31c2c5bdbc
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-compact-hub-bmc-compact-01
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-01/root.qcow2
+  impact create-libvirt-domain bootwright-lab-compact-hub-compact-01
+  impact create-path /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-01
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines compact-01
+  group define-domain machines compact-01
+  group start-controller machines compact-01
+  group verify-controller machines compact-01
   cluster-owner compact
 block machine-compact-02
   substrate-machine Machine/compact-02 machine-libvirt-v1 stage machines request 2da413a75cefa0d4
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-compact-hub-bmc-compact-02
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-02/root.qcow2
+  impact create-libvirt-domain bootwright-lab-compact-hub-compact-02
+  impact create-path /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-02
+  impact open-listener 127.0.0.1:8001
+  group create-disks machines compact-02
+  group define-domain machines compact-02
+  group start-controller machines compact-02
+  group verify-controller machines compact-02
   cluster-owner compact
 block machine-compact-03
   substrate-machine Machine/compact-03 machine-libvirt-v1 stage machines request 56f3f9ea4af65504
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-compact-hub-bmc-compact-03
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-03/root.qcow2
+  impact create-libvirt-domain bootwright-lab-compact-hub-compact-03
+  impact create-path /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-03
+  impact open-listener 127.0.0.1:8002
+  group create-disks machines compact-03
+  group define-domain machines compact-03
+  group start-controller machines compact-03
+  group verify-controller machines compact-03
   cluster-owner compact
 block cluster-install-compact
   cluster-install OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 205c44980874045d
   exclusive container-cluster-install
   depends cluster-media-compact controller-prerequisites dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp
+  impact enable-bmc-media-verification compact-01 (BMC-wide; retained)
+  impact enable-bmc-media-verification compact-02 (BMC-wide; retained)
+  impact enable-bmc-media-verification compact-03 (BMC-wide; retained)
+  impact install-cluster compact-01
+  impact install-cluster compact-02
+  impact install-cluster compact-03
+  impact power-on compact-01
+  impact power-on compact-02
+  impact power-on compact-03
+  group verify-resolution machines compact-01 compact-02 compact-03
+  group boot-machines machines compact-01 compact-02 compact-03
+  group wait-bootstrap machines compact-01 compact-02 compact-03
+  group wait-install machines compact-01 compact-02 compact-03
+  group release-media machines compact-01 compact-02 compact-03
 block addon-acm-compact
   addon-instance ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request 946002ff0f3c2294
   depends cluster-install-compact cluster-media-compact controller-prerequisites
+  impact install-addon acm compact
+  group install-addon machines controller
   cluster-owner compact
 block addon-gitops-compact
   addon-instance ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 140fd262bb2b8ae7
   depends addon-acm-compact cluster-install-compact cluster-media-compact controller-prerequisites
+  impact install-addon gitops compact
+  group install-addon machines controller
   cluster-owner compact
 # removal
 block addon-gitops-compact
   ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 140fd262bb2b8ae7
+  cluster-owner compact
   retains the objects of add-on gitops on compact, which leave with the cluster disks or stay on a cluster that keeps running
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 6f2ee780bf470dc8
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-compact-hub-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-compact-hub/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block addon-acm-compact
   ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request 946002ff0f3c2294
   depends addon-gitops-compact
+  cluster-owner compact
   retains the objects of add-on acm on compact, which leave with the cluster disks or stay on a cluster that keeps running
 block cluster-install-compact
   OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 205c44980874045d
   exclusive container-cluster-install
   depends addon-acm-compact addon-gitops-compact
+  impact eject-media compact-01
+  impact eject-media compact-02
+  impact eject-media compact-03
+  group release-media machines compact-01 compact-02 compact-03
+  group verify-absence machines compact-01 compact-02 compact-03
   retains the installed cluster compact on its nodes' disks, which leaves with node Machines this removal deletes
 block cluster-media-compact
   OpenShiftCluster/compact cluster-media-agent-v1 stage clusters request 0f9d67bbdf0c3e92
   depends addon-acm-compact addon-gitops-compact cluster-install-compact
+  impact remove-content /var/lib/bootwright-hosted/lab-compact-hub/services/artifact-server/lab-artifacts/public/private/clusters/compact
+  impact remove-path /var/lib/bootwright-hosted/lab-compact-hub/clusters/compact
+  group remove-published machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 54c68ecd3ec54156
   depends cluster-install-compact
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-compact-hub-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-compact-hub/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-compact-01
   Machine/compact-01 machine-libvirt-v1 stage machines request acedaf31c2c5bdbc
   consumes data-loss
   depends cluster-install-compact
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-compact-hub-bmc-compact-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-compact-hub-compact-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-01
+  group stop-controller machines compact-01
+  group remove-domain machines compact-01
+  group remove-disks machines compact-01
+  group verify-absence machines compact-01
+  cluster-owner compact
 block machine-compact-02
   Machine/compact-02 machine-libvirt-v1 stage machines request 2da413a75cefa0d4
   consumes data-loss
   depends cluster-install-compact
+  impact close-listener 127.0.0.1:8001
+  impact remove-container-unit bootwright-lab-compact-hub-bmc-compact-02
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-02/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-compact-hub-compact-02
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-02
+  group stop-controller machines compact-02
+  group remove-domain machines compact-02
+  group remove-disks machines compact-02
+  group verify-absence machines compact-02
+  cluster-owner compact
 block machine-compact-03
   Machine/compact-03 machine-libvirt-v1 stage machines request 56f3f9ea4af65504
   consumes data-loss
   depends cluster-install-compact
+  impact close-listener 127.0.0.1:8002
+  impact remove-container-unit bootwright-lab-compact-hub-bmc-compact-03
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-03/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-compact-hub-compact-03
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-compact-hub/machines/compact-03
+  group stop-controller machines compact-03
+  group remove-domain machines compact-03
+  group remove-disks machines compact-03
+  group verify-absence machines compact-03
+  cluster-owner compact
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 90d069f37cdfd1a8
   depends cluster-install-compact
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-compact-hub-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-compact-hub/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 70b0afb0c20c54c4
   depends cluster-media-compact
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-compact-hub-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-compact-hub/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4e66b740e3c47dd0
   depends machine-compact-01 machine-compact-02 machine-compact-03
+  impact remove-bridge virbr-lab
+  impact remove-libvirt-network bootwright-lab-compact-hub-lab-guests
+  impact remove-libvirt-pool bootwright-lab-compact-hub-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-compact-hub/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-compact-hub controller-prerequisites stage controller request 0d3dedeb9f36bf64
   depends addon-acm-compact addon-gitops-compact artifact-server-lab-artifacts cluster-install-compact cluster-media-compact dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
+  group retain-clients machines controller
   retains the shared clients of lab-compact-hub on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

@@ -48,17 +48,17 @@ controller's catalog.
 Every name, address and domain here is invented; none comes from an operator's
 value file. `TestThePlanningCorpusHoldsNoRealLookingValue` reads every YAML
 document and comment here, and every plan golden under `../plans`, line by
-line. It admits addresses in the documentation, loopback and link-local
-ranges, the private proxy-bypass supernets `10.0.0.0/8`, `172.16.0.0/12` and
+line. It admits addresses in the documentation, loopback and link-local ranges,
+the private proxy-bypass supernets `10.0.0.0/8`, `172.16.0.0/12` and
 `192.168.0.0/16` exactly, and prefixes within the OpenShift default networks
 `10.128.0.0/14` and `172.30.0.0/16`. A name of three labels or more, or of two
-whose last label is a public or country suffix, is a domain and must end in
-the reserved `.test`, `.example`, `.invalid`, `.localhost`, `example.com`,
+whose last label is a public or country suffix, is a domain and must end in the
+reserved `.test`, `.example`, `.invalid`, `.localhost`, `example.com`,
 `example.net` or `example.org`, or be one of these reviewed public hosts:
-`bootwright.io`, `cp.icr.io`, `icr.io`, `quay.io`, `registry.access.redhat.com`
-and `registry.redhat.io`; a Ceph service or resource type name is not. A MAC
-is in the documentation block `00:00:5e:00:53:00/24` or locally administered,
-a `serialNumber` starts with `EXAMPLE-` or `SYNTHETIC-`, a `wwn` has the form
-`0x60000000000000nn`, and a `release` skips the address check only when it is
-a version. A new public host needs a review and a line in
-`corpusReviewedHosts`.
+`bootwright.io`, `docker.io`, `cp.icr.io`, `icr.io`, `quay.io`,
+`registry.access.redhat.com` and `registry.redhat.io`; a Ceph service, resource
+type, zone pool or NVMe-oF name is not. A MAC is in the documentation block
+`00:00:5e:00:53:00/24` or locally administered, a `serialNumber` starts with
+`EXAMPLE-` or `SYNTHETIC-`, a `wwn` has the form `0x60000000000000nn`, and a
+`release` skips the address check only when it is a version. A new public host
+needs a review and a line in `corpusReviewedHosts`.

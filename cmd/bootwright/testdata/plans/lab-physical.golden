@@ -10,88 +10,211 @@ content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e53647
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-physical controller-prerequisites stage controller request 8c855c6781e59090
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2b443a2f6a9f5ddd
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-physical-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-physical/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c6c55efadb62e452
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-physical-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-physical/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block machine-physical-01
   substrate-machine Machine/physical-01 machine-baremetal-v1 stage machines request 8e948f8477ba2d87
   depends controller-prerequisites
+  impact claim-machine https://bmc-01.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-01
+  group prove-identity machines physical-01
   cluster-owner physical
 block machine-physical-02
   substrate-machine Machine/physical-02 machine-baremetal-v1 stage machines request 2df062da97c6a11e
   depends controller-prerequisites
+  impact claim-machine https://bmc-02.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-02
+  group prove-identity machines physical-02
   cluster-owner physical
 block machine-physical-03
   substrate-machine Machine/physical-03 machine-baremetal-v1 stage machines request a2b25dd6d5bf9619
   depends controller-prerequisites
+  impact claim-machine https://bmc-03.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-03
+  group prove-identity machines physical-03
   cluster-owner physical
 block machine-physical-04
   substrate-machine Machine/physical-04 machine-baremetal-v1 stage machines request 2e45847b8247ce4b
   depends controller-prerequisites
+  impact claim-machine https://bmc-04.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-04
+  group prove-identity machines physical-04
   cluster-owner physical
 block machine-physical-05
   substrate-machine Machine/physical-05 machine-baremetal-v1 stage machines request 6c5b3d4bab2ed615
   depends controller-prerequisites
+  impact claim-machine https://bmc-05.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-05
+  group prove-identity machines physical-05
   cluster-owner physical
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 53ceb189163b69fb
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-physical-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-physical/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request f8c9663ef6bbbe52
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-physical-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-physical/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block cluster-media-physical
   cluster-media OpenShiftCluster/physical cluster-media-agent-v1 stage clusters request c360723e8567897c
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact create-path /var/lib/bootwright-hosted/lab-physical/clusters/physical
+  impact publish-content /var/lib/bootwright-hosted/lab-physical/services/artifact-server/lab-artifacts/public/private/clusters/physical
+  group build-image machines controller
+  group publish-image machines controller
 block cluster-install-physical
   cluster-install OpenShiftCluster/physical cluster-install-agent-v1 stage clusters request 29088e5d1a7d2a25
   exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443 container-cluster-install
   consumes data-loss
   depends cluster-media-physical controller-prerequisites dns-lab-dns machine-physical-01 machine-physical-02 machine-physical-03 machine-physical-04 machine-physical-05 ntp-lab-ntp
+  impact enable-bmc-media-verification physical-01 (BMC-wide; retained)
+  impact enable-bmc-media-verification physical-02 (BMC-wide; retained)
+  impact enable-bmc-media-verification physical-03 (BMC-wide; retained)
+  impact enable-bmc-media-verification physical-04 (BMC-wide; retained)
+  impact enable-bmc-media-verification physical-05 (BMC-wide; retained)
+  impact install-cluster physical-01
+  impact install-cluster physical-02
+  impact install-cluster physical-03
+  impact install-cluster physical-04
+  impact install-cluster physical-05
+  impact power-on physical-01
+  impact power-on physical-02
+  impact power-on physical-03
+  impact power-on physical-04
+  impact power-on physical-05
+  group verify-resolution machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group boot-machines machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group wait-bootstrap machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group wait-install machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group release-media machines physical-01 physical-02 physical-03 physical-04 physical-05
 # removal
 block cluster-install-physical
   OpenShiftCluster/physical cluster-install-agent-v1 stage clusters request 29088e5d1a7d2a25
   exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443 container-cluster-install
+  impact eject-media physical-01
+  impact eject-media physical-02
+  impact eject-media physical-03
+  impact eject-media physical-04
+  impact eject-media physical-05
+  group release-media machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group verify-absence machines physical-01 physical-02 physical-03 physical-04 physical-05
   retains the installed cluster physical on its nodes' disks, which leaves with node Machines this removal deletes
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request f8c9663ef6bbbe52
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-physical-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-physical/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block cluster-media-physical
   OpenShiftCluster/physical cluster-media-agent-v1 stage clusters request c360723e8567897c
   depends cluster-install-physical
+  impact remove-content /var/lib/bootwright-hosted/lab-physical/services/artifact-server/lab-artifacts/public/private/clusters/physical
+  impact remove-path /var/lib/bootwright-hosted/lab-physical/clusters/physical
+  group remove-published machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c6c55efadb62e452
   depends cluster-install-physical
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-physical-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-physical/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-physical-01
   Machine/physical-01 machine-baremetal-v1 stage machines request 8e948f8477ba2d87
   depends cluster-install-physical
+  group release-claim machines physical-01
+  cluster-owner physical
   retains the physical machine physical-01, left as it is
 block machine-physical-02
   Machine/physical-02 machine-baremetal-v1 stage machines request 2df062da97c6a11e
   depends cluster-install-physical
+  group release-claim machines physical-02
+  cluster-owner physical
   retains the physical machine physical-02, left as it is
 block machine-physical-03
   Machine/physical-03 machine-baremetal-v1 stage machines request a2b25dd6d5bf9619
   depends cluster-install-physical
+  group release-claim machines physical-03
+  cluster-owner physical
   retains the physical machine physical-03, left as it is
 block machine-physical-04
   Machine/physical-04 machine-baremetal-v1 stage machines request 2e45847b8247ce4b
   depends cluster-install-physical
+  group release-claim machines physical-04
+  cluster-owner physical
   retains the physical machine physical-04, left as it is
 block machine-physical-05
   Machine/physical-05 machine-baremetal-v1 stage machines request 6c5b3d4bab2ed615
   depends cluster-install-physical
+  group release-claim machines physical-05
+  cluster-owner physical
   retains the physical machine physical-05, left as it is
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 53ceb189163b69fb
   depends cluster-install-physical
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-physical-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-physical/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2b443a2f6a9f5ddd
   depends cluster-media-physical
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-physical-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-physical/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-physical controller-prerequisites stage controller request 8c855c6781e59090
   depends artifact-server-lab-artifacts cluster-install-physical cluster-media-physical dns-lab-dns machine-physical-01 machine-physical-02 machine-physical-03 machine-physical-04 machine-physical-05 ntp-lab-ntp proxy-lab-proxy
+  group retain-clients machines controller
   retains the shared clients of lab-physical on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

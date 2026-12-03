@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -34,11 +35,30 @@ func planGoldenList(out *strings.Builder, label string, values []string) {
 	}
 }
 
+// planGoldenEffects writes what a block does: each impact, each presentation
+// group with its Machines, its relaxation, throttle and cluster owners.
+func planGoldenEffects(out *strings.Builder, block reconciliation.Block) {
+	for _, impact := range block.Impacts {
+		fmt.Fprintf(out, "  impact %s\n", impact)
+	}
+	for _, group := range block.Groups {
+		fmt.Fprintf(out, "  group %s machines %s\n", group.ID, strings.Join(group.Machines, " "))
+	}
+	if block.Relaxation != "" {
+		fmt.Fprintf(out, "  relaxation %s\n", block.Relaxation)
+	}
+	if block.Throttle != "" {
+		fmt.Fprintf(out, "  throttle %s\n", block.Throttle)
+	}
+	planGoldenList(out, "cluster-owner", block.ClusterOwners)
+}
+
 // planGolden renders one corpus input's frozen apply plan and its plain
 // removal preview: a header with each implementation's content digest once,
 // then each apply block with its family, stage, keys, request digest and
 // edges by origin, then each removal block with its edges, consumption and
-// inverse, and the removal's phases, stops-first set and survivor refusal.
+// inverse, each with its impacts, groups, relaxation, throttle and cluster
+// owners, and the removal's phases, stops-first set and survivor refusal.
 func planGolden(families map[string]string, applied reconciliation.Plan, removal lifecycle.PreviewedRemoval) string {
 	var out strings.Builder
 	contents := map[string]string{}
@@ -60,13 +80,10 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 		fmt.Fprintf(&out, "block %s\n", block.ID)
 		fmt.Fprintf(&out, "  %s %s/%s %s stage %s request %s\n", families[block.ID], block.Kind, block.Object, block.Implementation, block.Stage, planRequestDigest(block))
 		planGoldenList(&out, "exclusive", block.Exclusive)
-		if block.Throttle != "" {
-			fmt.Fprintf(&out, "  throttle %s\n", block.Throttle)
-		}
 		planGoldenList(&out, "consumes", block.Consumes)
 		planGoldenList(&out, "depends", block.Dependencies)
 		planGoldenList(&out, "prerequisite", block.Prerequisites)
-		planGoldenList(&out, "cluster-owner", block.ClusterOwners)
+		planGoldenEffects(&out, block)
 	}
 	out.WriteString("# removal\n")
 	for _, block := range removal.Plan.Blocks {
@@ -76,6 +93,7 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 		planGoldenList(&out, "consumes", block.Consumes)
 		planGoldenList(&out, "depends", block.Dependencies)
 		planGoldenList(&out, "prerequisite", block.Prerequisites)
+		planGoldenEffects(&out, block)
 		if inverse := block.Inverse; inverse != nil {
 			planGoldenList(&out, "retains", inverse.Retains)
 			planGoldenList(&out, "leaves-with", inverse.LeavesWith)
@@ -205,8 +223,9 @@ func TestEveryCorpusPlanMatchesItsGolden(t *testing.T) {
 	}
 }
 
-// The golden moves on a removed edge, a changed phase and a changed request,
-// and a changed content digest moves only its implementation's header line.
+// The golden moves on a removed edge, a changed phase, stops-first set,
+// survivor refusal, impact, group and request, and a changed content digest
+// moves only its implementation's header line.
 func TestTheCorpusPlanGoldenShowsEachPlantedChange(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
@@ -249,6 +268,27 @@ func TestTheCorpusPlanGoldenShowsEachPlantedChange(t *testing.T) {
 	phased.Retired = phased.Retired[1:]
 	if lines := changed(input.plan.Plan, phased); len(lines) != 1 || !strings.HasPrefix(lines[0], "retired ") {
 		t.Errorf("a changed phase moves %q", lines)
+	}
+	stopped := removal
+	stopped.StopsFirst = append(slices.Clone(removal.StopsFirst), "planted")
+	if lines := changed(input.plan.Plan, stopped); len(lines) != 1 || !strings.HasPrefix(lines[0], "stops-first ") {
+		t.Errorf("a changed stops-first set moves %q", lines)
+	}
+	refused := removal
+	refused.SurvivorRefusal = errors.New("planted.survivor")
+	if lines := changed(input.plan.Plan, refused); len(lines) != 1 || lines[0] != "survivor-refusal planted.survivor" {
+		t.Errorf("a planted survivor refusal moves %q", lines)
+	}
+	plan = clone()
+	plan.Blocks[edged].Impacts = append(slices.Clone(plan.Blocks[edged].Impacts), "planted-impact")
+	if lines := changed(plan, removal); len(lines) == 0 {
+		t.Error("a planted impact leaves the golden unchanged")
+	}
+	grouped := removal
+	grouped.Plan.Blocks = slices.Clone(removal.Plan.Blocks)
+	grouped.Plan.Blocks[0].Groups = append(slices.Clone(grouped.Plan.Blocks[0].Groups), reconciliation.Group{ID: "planted", Machines: []string{"m"}})
+	if lines := changed(input.plan.Plan, grouped); len(lines) == 0 {
+		t.Error("a planted removal group leaves the golden unchanged")
 	}
 	plan = clone()
 	plan.Blocks[0].Request = append(slices.Clone(plan.Blocks[0].Request[:len(plan.Blocks[0].Request)-1]), []byte(`,"planted":true}`)...)

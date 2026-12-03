@@ -41,16 +41,20 @@ func corpusPrefixes(texts ...string) []netip.Prefix {
 
 // corpusReviewedHosts are the public registry, vendor and API group hosts a
 // planning corpus input may name (testdata/planning/README.md).
-var corpusReviewedHosts = []string{"bootwright.io", "cp.icr.io", "icr.io", "quay.io", "registry.access.redhat.com", "registry.redhat.io"}
+var corpusReviewedHosts = []string{"bootwright.io", "docker.io", "cp.icr.io", "icr.io", "quay.io", "registry.access.redhat.com", "registry.redhat.io"}
 
 // corpusPublicSuffixes are the last labels that make a two-label name a domain;
 // any two-letter last label is a country code. A name of three labels or more
 // is a domain whatever its last label.
 var corpusPublicSuffixes = []string{"ai", "app", "biz", "cloud", "com", "dev", "edu", "gov", "info", "int", "io", "mil", "net", "org", "xyz"}
 
-// corpusCephNameKeys hold Ceph service and resource type names, which are
-// dotted but name no host.
-var corpusCephNameKeys = []string{"backend_service", "resource_type", "serviceRef", "service_id"}
+// corpusCephNameKeys hold Ceph service and resource type names, and
+// corpusCephNative matches a zone pool or NVMe-oF name a plan golden shows:
+// each is dotted but names no host.
+var (
+	corpusCephNameKeys = []string{"backend_service", "resource_type", "serviceRef", "service_id"}
+	corpusCephNative   = regexp.MustCompile(`^[a-z0-9-]+\.rgw\.|^nvmeof\.`)
+)
 
 // corpusReservedNames are the reserved top-level names (RFC 2606, RFC 6761) and
 // example second-level domains a corpus domain may end in.
@@ -165,7 +169,7 @@ func corpusValueLeaks(key, value string) []string {
 		}
 	}
 	for _, match := range corpusDomain.FindAllString(value, -1) {
-		if !corpusDomainAllowed(match) && !slices.Contains(corpusCephNameKeys, key) {
+		if !corpusDomainAllowed(match) && !slices.Contains(corpusCephNameKeys, key) && !corpusCephNative.MatchString(match) {
 			leaks = append(leaks, "the domain "+match)
 		}
 	}

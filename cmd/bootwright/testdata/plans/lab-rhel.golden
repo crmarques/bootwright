@@ -11,60 +11,184 @@ content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
+  impact install-host-package binutils
+  impact install-host-package e2fsprogs
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package lorax
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package squashfs-tools
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact install-host-package xorriso
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d7775d3cd2dafe2f
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-rhel-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-rhel/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a20a0810f12fbdcc
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-rhel-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-rhel/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 16b4290bd058322c
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-rhel-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-rhel/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 2058a98e9903a96f
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-rhel-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-rhel/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 478531a22f32a208
   depends controller-prerequisites
+  impact create-bridge virbr-lab
+  impact create-libvirt-network bootwright-lab-rhel-lab-guests
+  impact create-libvirt-pool bootwright-lab-rhel-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/lab-rhel/providers/lab-libvirt/vmedia
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
 block machine-rhel-01
   substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request 3a8bb5c65ad4735e
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-rhel-bmc-rhel-01
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-rhel/machines/rhel-01/root.qcow2
+  impact create-libvirt-domain bootwright-lab-rhel-rhel-01
+  impact create-path /var/lib/libvirt/images/bootwright/lab-rhel/machines/rhel-01
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines rhel-01
+  group define-domain machines rhel-01
+  group start-controller machines rhel-01
+  group verify-controller machines rhel-01
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 92a09e8b907a2726
   exclusive path:/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact publish-content /var/lib/bootwright-hosted/lab-rhel/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block os-install-rhel-01
   os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request e3cebdb2a38936ca
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
+  impact configure-network rhel-01
+  impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
+  impact install-operating-system rhel-01
+  impact power-on rhel-01
+  impact publish-content /var/lib/bootwright-hosted/lab-rhel/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  impact restart rhel-01
+  group check-tree machines rhel-01
+  group build-image machines rhel-01
+  group boot-installer machines rhel-01
+  group await-installation machines rhel-01
+  group await-machine machines rhel-01
+  group verify-installation machines rhel-01
+  group converge-network machines rhel-01
+  group verify-completion machines rhel-01
 # removal
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request e3cebdb2a38936ca
+  impact remove-content /var/lib/bootwright-hosted/lab-rhel/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  group remove-published machines rhel-01
+  group verify-absence machines rhel-01
   retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 2058a98e9903a96f
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-rhel-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-rhel/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a20a0810f12fbdcc
   depends os-install-rhel-01
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-rhel-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-rhel/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request 3a8bb5c65ad4735e
   consumes data-loss
   depends os-install-rhel-01
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-rhel-bmc-rhel-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-rhel/machines/rhel-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-rhel-rhel-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-rhel/machines/rhel-01
+  group stop-controller machines rhel-01
+  group remove-domain machines rhel-01
+  group remove-disks machines rhel-01
+  group verify-absence machines rhel-01
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 16b4290bd058322c
   depends os-install-rhel-01
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-rhel-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-rhel/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 92a09e8b907a2726
   exclusive path:/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-rhel-01
+  impact remove-content /var/lib/bootwright-hosted/lab-rhel/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d7775d3cd2dafe2f
   depends os-install-rhel-01 os-package-tree-rhel-9-8
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-rhel-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-rhel/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 478531a22f32a208
   depends machine-rhel-01
+  impact remove-bridge virbr-lab
+  impact remove-libvirt-network bootwright-lab-rhel-lab-guests
+  impact remove-libvirt-pool bootwright-lab-rhel-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-rhel/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
   depends artifact-server-lab-artifacts dns-lab-dns machine-rhel-01 ntp-lab-ntp os-install-rhel-01 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
+  group retain-clients machines controller
   retains the shared clients of lab-rhel on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

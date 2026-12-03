@@ -7,52 +7,121 @@ content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f5
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-vsphere-standalone controller-prerequisites stage controller request eccd0252ed234ddd
+  impact install-host-package binutils
+  impact install-host-package e2fsprogs
+  impact install-host-package lorax
+  impact install-host-package podman
+  impact install-host-package squashfs-tools
+  impact install-host-package xorriso
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2e323c17f5849d11
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-vsphere-standalone-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block machine-rhel-clone
   substrate-machine Machine/rhel-clone machine-vsphere-v1 stage machines request 1b122408b65d4cc4
   depends controller-prerequisites
+  impact create-virtual-machine /Lab/vm/Guests/bw-rhel-clone-409849e8090dc973
+  group create-machine machines rhel-clone
+  group verify-machine machines rhel-clone
 block machine-rhel-iso
   substrate-machine Machine/rhel-iso machine-vsphere-v1 stage machines request 1cd40c76080044d8
   depends controller-prerequisites
+  impact create-virtual-machine /Lab/vm/Guests/bw-rhel-iso-5a6129310a94e3d4
+  group create-machine machines rhel-iso
+  group verify-machine machines rhel-iso
 block os-install-rhel-clone
   os-install Machine/rhel-clone os-install-anaconda-v1 stage machines request 81b2c8d88db8a7a7
   depends controller-prerequisites machine-rhel-clone
+  impact configure-network rhel-clone
+  impact install-operating-system rhel-clone
+  impact power-on rhel-clone
+  impact restart rhel-clone
+  group await-machine machines rhel-clone
+  group verify-installation machines rhel-clone
+  group converge-network machines rhel-clone
+  group verify-completion machines rhel-clone
 block os-package-tree-rhel-iso-profile
   os-package-tree MachineInstallProfile/rhel-iso-profile os-package-tree-v1 stage machines request e80a8a42b2bddd96
   exclusive path:/var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/rhel-iso-profile/tree
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact publish-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/rhel-iso-profile/tree
 block os-install-rhel-iso
   os-install Machine/rhel-iso os-install-anaconda-v1 stage machines request b199139771a6f2ea
   depends artifact-server-lab-artifacts controller-prerequisites machine-rhel-iso os-package-tree-rhel-iso-profile
+  impact configure-network rhel-iso
+  impact install-operating-system rhel-iso
+  impact power-on rhel-iso
+  impact publish-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/private/os/rhel-iso
+  impact restart rhel-iso
+  group check-tree machines rhel-iso
+  group build-image machines rhel-iso
+  group boot-installer machines rhel-iso
+  group await-installation machines rhel-iso
+  group await-machine machines rhel-iso
+  group verify-installation machines rhel-iso
+  group converge-network machines rhel-iso
+  group verify-completion machines rhel-iso
 # removal
 block os-install-rhel-clone
   Machine/rhel-clone os-install-anaconda-v1 stage machines request 81b2c8d88db8a7a7
+  group remove-published machines rhel-clone
+  group verify-absence machines rhel-clone
   retains the installed operating system of rhel-clone, which leaves only with its Machine's own removal or erase
 block os-install-rhel-iso
   Machine/rhel-iso os-install-anaconda-v1 stage machines request b199139771a6f2ea
+  impact remove-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/private/os/rhel-iso
+  group remove-published machines rhel-iso
+  group verify-absence machines rhel-iso
   retains the installed operating system of rhel-iso, which leaves only with its Machine's own removal or erase
 block machine-rhel-clone
   Machine/rhel-clone machine-vsphere-v1 stage machines request 1b122408b65d4cc4
   consumes data-loss
   depends os-install-rhel-clone
+  impact remove-recorded-vmdks bw-rhel-clone-409849e8090dc973
+  impact retain-vm-home bw-rhel-clone-409849e8090dc973
+  impact unregister-virtual-machine /Lab/vm/Guests/bw-rhel-clone-409849e8090dc973
+  group remove-machine machines rhel-clone
+  group verify-absent machines rhel-clone
   retains the VM home of bw-rhel-clone-409849e8090dc973, including its VM configuration, NVRAM and logs
 block machine-rhel-iso
   Machine/rhel-iso machine-vsphere-v1 stage machines request 1cd40c76080044d8
   consumes data-loss
   depends os-install-rhel-iso
+  impact remove-recorded-vmdks bw-rhel-iso-5a6129310a94e3d4
+  impact retain-vm-home bw-rhel-iso-5a6129310a94e3d4
+  impact unregister-virtual-machine /Lab/vm/Guests/bw-rhel-iso-5a6129310a94e3d4
+  group remove-machine machines rhel-iso
+  group verify-absent machines rhel-iso
   retains the VM home of bw-rhel-iso-5a6129310a94e3d4, including its VM configuration, NVRAM and logs
 block os-package-tree-rhel-iso-profile
   MachineInstallProfile/rhel-iso-profile os-package-tree-v1 stage machines request e80a8a42b2bddd96
   exclusive path:/var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/rhel-iso-profile/tree
   depends os-install-rhel-iso
+  impact remove-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/rhel-iso-profile/tree
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2e323c17f5849d11
   depends os-install-rhel-iso os-package-tree-rhel-iso-profile
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-vsphere-standalone-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-vsphere-standalone controller-prerequisites stage controller request eccd0252ed234ddd
   depends artifact-server-lab-artifacts machine-rhel-clone machine-rhel-iso os-install-rhel-clone os-install-rhel-iso os-package-tree-rhel-iso-profile
+  group retain-clients machines controller
   retains the shared clients of lab-vsphere-standalone on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

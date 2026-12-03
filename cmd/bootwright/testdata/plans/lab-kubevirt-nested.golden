@@ -15,147 +15,391 @@ content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-kubevirt-nested controller-prerequisites stage controller request 65bf71e564db2b07
+  impact install-host-package iputils
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  impact publish-target-client virtctl v1.10.0
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ff9051f081889e03
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-kubevirt-nested-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block cluster-media-child
   cluster-media OpenShiftCluster/child cluster-media-agent-v1 stage clusters request d22a6432a60ee02e
   depends controller-prerequisites
+  impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/clusters/child
+  group build-image machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 6035ae595de2bc60
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-kubevirt-nested-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 7d2c3a3e5071dbf1
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-kubevirt-nested-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 112bd9ebbf5f6668
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-kubevirt-nested-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 52a1b8629aac65d5
   depends controller-prerequisites
+  impact create-bridge virbr-lab
+  impact create-bridge virbr-routed
+  impact create-bridge virbr-secondary
+  impact create-libvirt-network bootwright-lab-kubevirt-nested-lab-guests
+  impact create-libvirt-network bootwright-lab-kubevirt-nested-lab-routed
+  impact create-libvirt-network bootwright-lab-kubevirt-nested-lab-secondary
+  impact create-libvirt-pool bootwright-lab-kubevirt-nested-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/providers/lab-libvirt/vmedia
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
 block cluster-media-host
   cluster-media OpenShiftCluster/host cluster-media-agent-v1 stage clusters request c46f6acfff6113e8
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/clusters/host
+  impact publish-content /var/lib/bootwright-hosted/lab-kubevirt-nested/services/artifact-server/lab-artifacts/public/private/clusters/host
+  group build-image machines controller
+  group publish-image machines controller
 block machine-host-01
   substrate-machine Machine/host-01 machine-libvirt-v1 stage machines request 6f397e1db8717471
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-kubevirt-nested-bmc-host-01
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-01/root.qcow2
+  impact create-libvirt-domain bootwright-lab-kubevirt-nested-host-01
+  impact create-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-01
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines host-01
+  group define-domain machines host-01
+  group start-controller machines host-01
+  group verify-controller machines host-01
   cluster-owner host
 block machine-host-02
   substrate-machine Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-kubevirt-nested-bmc-host-02
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-02/root.qcow2
+  impact create-libvirt-domain bootwright-lab-kubevirt-nested-host-02
+  impact create-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-02
+  impact open-listener 127.0.0.1:8001
+  group create-disks machines host-02
+  group define-domain machines host-02
+  group start-controller machines host-02
+  group verify-controller machines host-02
   cluster-owner host
 block machine-host-03
   substrate-machine Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-kubevirt-nested-bmc-host-03
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-03/root.qcow2
+  impact create-libvirt-domain bootwright-lab-kubevirt-nested-host-03
+  impact create-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-03
+  impact open-listener 127.0.0.1:8002
+  group create-disks machines host-03
+  group define-domain machines host-03
+  group start-controller machines host-03
+  group verify-controller machines host-03
   cluster-owner host
 block cluster-install-host
   cluster-install OpenShiftCluster/host cluster-install-agent-v1 stage clusters request 97cc0c4013bae38b
   exclusive container-cluster-install
   depends cluster-media-host controller-prerequisites dns-lab-dns machine-host-01 machine-host-02 machine-host-03 ntp-lab-ntp
+  impact enable-bmc-media-verification host-01 (BMC-wide; retained)
+  impact enable-bmc-media-verification host-02 (BMC-wide; retained)
+  impact enable-bmc-media-verification host-03 (BMC-wide; retained)
+  impact install-cluster host-01
+  impact install-cluster host-02
+  impact install-cluster host-03
+  impact power-on host-01
+  impact power-on host-02
+  impact power-on host-03
+  group verify-resolution machines host-01 host-02 host-03
+  group boot-machines machines host-01 host-02 host-03
+  group wait-bootstrap machines host-01 host-02 host-03
+  group wait-install machines host-01 host-02 host-03
+  group release-media machines host-01 host-02 host-03
 block addon-kubevirt-host
   addon-instance ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 055bea15685c5172
   depends cluster-install-host cluster-media-host controller-prerequisites
+  impact install-addon kubevirt host
+  group install-addon machines controller
   cluster-owner host
 block addon-nmstate-host
   addon-instance ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request eb122b6c2783b06b
   depends cluster-install-host cluster-media-host controller-prerequisites
+  impact install-addon nmstate host
+  group install-addon machines controller
   cluster-owner host
 block cluster-network-host
   cluster-network OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 4d35d7915507090f
   depends addon-nmstate-host cluster-install-host cluster-media-host controller-prerequisites
+  impact configure-secondary-networks host
+  group configure-networks machines controller
   cluster-owner host
 block substrate-host-lab-kubevirt-nested
   substrate-host InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
   depends addon-kubevirt-host addon-nmstate-host cluster-install-host cluster-media-host cluster-network-host controller-prerequisites
+  impact read-namespace bootwright-nested
+  group reach-host machines controller
+  group prove-host machines controller
 block machine-child-01
   substrate-machine Machine/child-01 machine-kubevirt-v1 stage machines request 5f9b4ef252ce131f
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
+  impact create-data-volume bootwright-nested/child-01-1ce02c67-root
+  impact create-virtual-machine bootwright-nested/child-01-1ce02c67
+  group create-machine machines child-01
+  group verify-machine machines child-01
   cluster-owner child
 block machine-child-02
   substrate-machine Machine/child-02 machine-kubevirt-v1 stage machines request dada60386ca1bc5a
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
+  impact create-data-volume bootwright-nested/child-02-dd14378c-root
+  impact create-virtual-machine bootwright-nested/child-02-dd14378c
+  group create-machine machines child-02
+  group verify-machine machines child-02
   cluster-owner child
 block machine-child-03
   substrate-machine Machine/child-03 machine-kubevirt-v1 stage machines request c935078fcd62d8c3
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
+  impact create-data-volume bootwright-nested/child-03-a6d6025a-root
+  impact create-virtual-machine bootwright-nested/child-03-a6d6025a
+  group create-machine machines child-03
+  group verify-machine machines child-03
   cluster-owner child
 block cluster-install-child
   cluster-install OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619
   exclusive container-cluster-install
   depends cluster-install-host cluster-media-child controller-prerequisites dns-lab-dns machine-child-01 machine-child-02 machine-child-03 ntp-lab-ntp
+  impact install-cluster child-01
+  impact install-cluster child-02
+  impact install-cluster child-03
+  impact power-on child-01
+  impact power-on child-02
+  impact power-on child-03
+  group verify-resolution machines child-01 child-02 child-03
+  group boot-machines machines child-01 child-02 child-03
+  group wait-bootstrap machines child-01 child-02 child-03
+  group wait-install machines child-01 child-02 child-03
+  group release-media machines child-01 child-02 child-03
 # removal
 block cluster-install-child
   OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619
   exclusive container-cluster-install
+  impact eject-media child-01
+  impact eject-media child-02
+  impact eject-media child-03
+  group release-media machines child-01 child-02 child-03
+  group verify-absence machines child-01 child-02 child-03
   retains the installed cluster child on its nodes' disks, which leaves with node Machines this removal deletes
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 112bd9ebbf5f6668
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-kubevirt-nested-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block cluster-media-child
   OpenShiftCluster/child cluster-media-agent-v1 stage clusters request d22a6432a60ee02e
   depends cluster-install-child
+  impact remove-path /var/lib/bootwright-hosted/lab-kubevirt-nested/clusters/child
+  group remove-published machines controller
+  group verify-absence machines controller
 block machine-child-01
   Machine/child-01 machine-kubevirt-v1 stage machines request 5f9b4ef252ce131f
   consumes data-loss
   depends cluster-install-child
+  impact remove-data-volume bootwright-nested/child-01-1ce02c67-media
+  impact remove-data-volume bootwright-nested/child-01-1ce02c67-root
+  impact remove-virtual-machine bootwright-nested/child-01-1ce02c67
+  group remove-machine machines child-01
+  group verify-absence machines child-01
+  cluster-owner child
 block machine-child-02
   Machine/child-02 machine-kubevirt-v1 stage machines request dada60386ca1bc5a
   consumes data-loss
   depends cluster-install-child
+  impact remove-data-volume bootwright-nested/child-02-dd14378c-media
+  impact remove-data-volume bootwright-nested/child-02-dd14378c-root
+  impact remove-virtual-machine bootwright-nested/child-02-dd14378c
+  group remove-machine machines child-02
+  group verify-absence machines child-02
+  cluster-owner child
 block machine-child-03
   Machine/child-03 machine-kubevirt-v1 stage machines request c935078fcd62d8c3
   consumes data-loss
   depends cluster-install-child
+  impact remove-data-volume bootwright-nested/child-03-a6d6025a-media
+  impact remove-data-volume bootwright-nested/child-03-a6d6025a-root
+  impact remove-virtual-machine bootwright-nested/child-03-a6d6025a
+  group remove-machine machines child-03
+  group verify-absence machines child-03
+  cluster-owner child
 block substrate-host-lab-kubevirt-nested
   InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
   depends machine-child-01 machine-child-02 machine-child-03
+  group release-proof machines controller
   nothing its apply only proved the host cluster of lab-kubevirt-nested and changed nothing there
 block addon-kubevirt-host
   ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 055bea15685c5172
   depends substrate-host-lab-kubevirt-nested
+  cluster-owner host
   retains the objects of add-on kubevirt on host, which leave with the cluster disks or stay on a cluster that keeps running
 block cluster-network-host
   OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 4d35d7915507090f
   depends substrate-host-lab-kubevirt-nested
+  cluster-owner host
   retains the secondary-network objects of host, which leave with the cluster disks or stay on a running cluster
 block addon-nmstate-host
   ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request eb122b6c2783b06b
   depends cluster-network-host substrate-host-lab-kubevirt-nested
+  cluster-owner host
   retains the objects of add-on nmstate on host, which leave with the cluster disks or stay on a cluster that keeps running
 block cluster-install-host
   OpenShiftCluster/host cluster-install-agent-v1 stage clusters request 97cc0c4013bae38b
   exclusive container-cluster-install
   depends addon-kubevirt-host addon-nmstate-host cluster-install-child cluster-network-host machine-child-01 machine-child-02 machine-child-03 substrate-host-lab-kubevirt-nested
+  impact eject-media host-01
+  impact eject-media host-02
+  impact eject-media host-03
+  group release-media machines host-01 host-02 host-03
+  group verify-absence machines host-01 host-02 host-03
   retains the installed cluster host on its nodes' disks, which leaves with node Machines this removal deletes
 block cluster-media-host
   OpenShiftCluster/host cluster-media-agent-v1 stage clusters request c46f6acfff6113e8
   depends addon-kubevirt-host addon-nmstate-host cluster-install-host cluster-network-host substrate-host-lab-kubevirt-nested
+  impact remove-content /var/lib/bootwright-hosted/lab-kubevirt-nested/services/artifact-server/lab-artifacts/public/private/clusters/host
+  impact remove-path /var/lib/bootwright-hosted/lab-kubevirt-nested/clusters/host
+  group remove-published machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 6035ae595de2bc60
   depends cluster-install-child cluster-install-host
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-kubevirt-nested-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-host-01
   Machine/host-01 machine-libvirt-v1 stage machines request 6f397e1db8717471
   consumes data-loss
   depends cluster-install-host
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-kubevirt-nested-bmc-host-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-kubevirt-nested-host-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-01
+  group stop-controller machines host-01
+  group remove-domain machines host-01
+  group remove-disks machines host-01
+  group verify-absence machines host-01
+  cluster-owner host
 block machine-host-02
   Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
   consumes data-loss
   depends cluster-install-host
+  impact close-listener 127.0.0.1:8001
+  impact remove-container-unit bootwright-lab-kubevirt-nested-bmc-host-02
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-02/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-kubevirt-nested-host-02
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-02
+  group stop-controller machines host-02
+  group remove-domain machines host-02
+  group remove-disks machines host-02
+  group verify-absence machines host-02
+  cluster-owner host
 block machine-host-03
   Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
   consumes data-loss
   depends cluster-install-host
+  impact close-listener 127.0.0.1:8002
+  impact remove-container-unit bootwright-lab-kubevirt-nested-bmc-host-03
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-03/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-kubevirt-nested-host-03
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-03
+  group stop-controller machines host-03
+  group remove-domain machines host-03
+  group remove-disks machines host-03
+  group verify-absence machines host-03
+  cluster-owner host
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 7d2c3a3e5071dbf1
   depends cluster-install-child cluster-install-host
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-kubevirt-nested-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ff9051f081889e03
   depends cluster-media-host
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-kubevirt-nested-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 52a1b8629aac65d5
   depends machine-host-01 machine-host-02 machine-host-03
+  impact remove-bridge virbr-lab
+  impact remove-bridge virbr-routed
+  impact remove-bridge virbr-secondary
+  impact remove-libvirt-network bootwright-lab-kubevirt-nested-lab-guests
+  impact remove-libvirt-network bootwright-lab-kubevirt-nested-lab-routed
+  impact remove-libvirt-network bootwright-lab-kubevirt-nested-lab-secondary
+  impact remove-libvirt-pool bootwright-lab-kubevirt-nested-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-kubevirt-nested controller-prerequisites stage controller request 65bf71e564db2b07
   depends addon-kubevirt-host addon-nmstate-host artifact-server-lab-artifacts cluster-install-child cluster-install-host cluster-media-child cluster-media-host cluster-network-host dns-lab-dns machine-child-01 machine-child-02 machine-child-03 machine-host-01 machine-host-02 machine-host-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-kubevirt-nested substrate-host-lab-libvirt
+  group retain-clients machines controller
   retains the shared clients of lab-kubevirt-nested on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

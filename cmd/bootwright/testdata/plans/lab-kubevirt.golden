@@ -9,83 +9,200 @@ content substrate-host-kubevirt-v1 955661297223c45dd890e46953f5bc4cf4a872150e2f6
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-kubevirt controller-prerequisites stage controller request 7b4246d0423220af
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  impact publish-target-client virtctl v1.10.0
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block cluster-media-kubevirt
   cluster-media OpenShiftCluster/kubevirt cluster-media-agent-v1 stage clusters request 3e15accf8e0e1f40
   depends controller-prerequisites
+  impact create-path /var/lib/bootwright-hosted/lab-kubevirt/clusters/kubevirt
+  group build-image machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 271c4b63b2167012
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-kubevirt-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-kubevirt/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 78be368b569334a6
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-kubevirt-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-kubevirt/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block substrate-host-lab-kubevirt
   substrate-host InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 56ac22e387a8497b
   depends controller-prerequisites
+  impact read-namespace bootwright-guests
+  group reach-host machines controller
+  group prove-host machines controller
 block machine-kubevirt-01
   substrate-machine Machine/kubevirt-01 machine-kubevirt-v1 stage machines request 33f51e910a61eb0b
   depends controller-prerequisites substrate-host-lab-kubevirt
+  impact create-data-volume bootwright-guests/kubevirt-01-b8b49226-root
+  impact create-virtual-machine bootwright-guests/kubevirt-01-b8b49226
+  group create-machine machines kubevirt-01
+  group verify-machine machines kubevirt-01
   cluster-owner kubevirt
 block machine-kubevirt-02
   substrate-machine Machine/kubevirt-02 machine-kubevirt-v1 stage machines request 355eff957ab76bd8
   depends controller-prerequisites substrate-host-lab-kubevirt
+  impact create-data-volume bootwright-guests/kubevirt-02-165f6886-root
+  impact create-virtual-machine bootwright-guests/kubevirt-02-165f6886
+  group create-machine machines kubevirt-02
+  group verify-machine machines kubevirt-02
   cluster-owner kubevirt
 block machine-kubevirt-03
   substrate-machine Machine/kubevirt-03 machine-kubevirt-v1 stage machines request a90e593f70389303
   depends controller-prerequisites substrate-host-lab-kubevirt
+  impact create-data-volume bootwright-guests/kubevirt-03-11aa55cc-root
+  impact create-virtual-machine bootwright-guests/kubevirt-03-11aa55cc
+  group create-machine machines kubevirt-03
+  group verify-machine machines kubevirt-03
   cluster-owner kubevirt
 block machine-kubevirt-04
   substrate-machine Machine/kubevirt-04 machine-kubevirt-v1 stage machines request 5672198fdef0fb86
   depends controller-prerequisites substrate-host-lab-kubevirt
+  impact create-data-volume bootwright-guests/kubevirt-04-ea4b971a-root
+  impact create-virtual-machine bootwright-guests/kubevirt-04-ea4b971a
+  group create-machine machines kubevirt-04
+  group verify-machine machines kubevirt-04
   cluster-owner kubevirt
 block machine-kubevirt-05
   substrate-machine Machine/kubevirt-05 machine-kubevirt-v1 stage machines request aa788899e6fb9ce8
   depends controller-prerequisites substrate-host-lab-kubevirt
+  impact create-data-volume bootwright-guests/kubevirt-05-e2e0bd41-root
+  impact create-virtual-machine bootwright-guests/kubevirt-05-e2e0bd41
+  group create-machine machines kubevirt-05
+  group verify-machine machines kubevirt-05
   cluster-owner kubevirt
 block cluster-install-kubevirt
   cluster-install OpenShiftCluster/kubevirt cluster-install-agent-v1 stage clusters request f4e366610354c995
   exclusive container-cluster-install
   depends cluster-media-kubevirt controller-prerequisites dns-lab-dns machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05 ntp-lab-ntp
+  impact install-cluster kubevirt-01
+  impact install-cluster kubevirt-02
+  impact install-cluster kubevirt-03
+  impact install-cluster kubevirt-04
+  impact install-cluster kubevirt-05
+  impact power-on kubevirt-01
+  impact power-on kubevirt-02
+  impact power-on kubevirt-03
+  impact power-on kubevirt-04
+  impact power-on kubevirt-05
+  group verify-resolution machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
+  group boot-machines machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
+  group wait-bootstrap machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
+  group wait-install machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
+  group release-media machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
 # removal
 block cluster-install-kubevirt
   OpenShiftCluster/kubevirt cluster-install-agent-v1 stage clusters request f4e366610354c995
   exclusive container-cluster-install
+  impact eject-media kubevirt-01
+  impact eject-media kubevirt-02
+  impact eject-media kubevirt-03
+  impact eject-media kubevirt-04
+  impact eject-media kubevirt-05
+  group release-media machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
+  group verify-absence machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
   retains the installed cluster kubevirt on its nodes' disks, which leaves with node Machines this removal deletes
 block cluster-media-kubevirt
   OpenShiftCluster/kubevirt cluster-media-agent-v1 stage clusters request 3e15accf8e0e1f40
   depends cluster-install-kubevirt
+  impact remove-path /var/lib/bootwright-hosted/lab-kubevirt/clusters/kubevirt
+  group remove-published machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 271c4b63b2167012
   depends cluster-install-kubevirt
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-kubevirt-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-kubevirt/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-kubevirt-01
   Machine/kubevirt-01 machine-kubevirt-v1 stage machines request 33f51e910a61eb0b
   consumes data-loss
   depends cluster-install-kubevirt
+  impact remove-data-volume bootwright-guests/kubevirt-01-b8b49226-media
+  impact remove-data-volume bootwright-guests/kubevirt-01-b8b49226-root
+  impact remove-virtual-machine bootwright-guests/kubevirt-01-b8b49226
+  group remove-machine machines kubevirt-01
+  group verify-absence machines kubevirt-01
+  cluster-owner kubevirt
 block machine-kubevirt-02
   Machine/kubevirt-02 machine-kubevirt-v1 stage machines request 355eff957ab76bd8
   consumes data-loss
   depends cluster-install-kubevirt
+  impact remove-data-volume bootwright-guests/kubevirt-02-165f6886-media
+  impact remove-data-volume bootwright-guests/kubevirt-02-165f6886-root
+  impact remove-virtual-machine bootwright-guests/kubevirt-02-165f6886
+  group remove-machine machines kubevirt-02
+  group verify-absence machines kubevirt-02
+  cluster-owner kubevirt
 block machine-kubevirt-03
   Machine/kubevirt-03 machine-kubevirt-v1 stage machines request a90e593f70389303
   consumes data-loss
   depends cluster-install-kubevirt
+  impact remove-data-volume bootwright-guests/kubevirt-03-11aa55cc-media
+  impact remove-data-volume bootwright-guests/kubevirt-03-11aa55cc-root
+  impact remove-virtual-machine bootwright-guests/kubevirt-03-11aa55cc
+  group remove-machine machines kubevirt-03
+  group verify-absence machines kubevirt-03
+  cluster-owner kubevirt
 block machine-kubevirt-04
   Machine/kubevirt-04 machine-kubevirt-v1 stage machines request 5672198fdef0fb86
   consumes data-loss
   depends cluster-install-kubevirt
+  impact remove-data-volume bootwright-guests/kubevirt-04-ea4b971a-media
+  impact remove-data-volume bootwright-guests/kubevirt-04-ea4b971a-root
+  impact remove-virtual-machine bootwright-guests/kubevirt-04-ea4b971a
+  group remove-machine machines kubevirt-04
+  group verify-absence machines kubevirt-04
+  cluster-owner kubevirt
 block machine-kubevirt-05
   Machine/kubevirt-05 machine-kubevirt-v1 stage machines request aa788899e6fb9ce8
   consumes data-loss
   depends cluster-install-kubevirt
+  impact remove-data-volume bootwright-guests/kubevirt-05-e2e0bd41-media
+  impact remove-data-volume bootwright-guests/kubevirt-05-e2e0bd41-root
+  impact remove-virtual-machine bootwright-guests/kubevirt-05-e2e0bd41
+  group remove-machine machines kubevirt-05
+  group verify-absence machines kubevirt-05
+  cluster-owner kubevirt
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 78be368b569334a6
   depends cluster-install-kubevirt
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-kubevirt-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-kubevirt/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block substrate-host-lab-kubevirt
   InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 56ac22e387a8497b
   depends machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05
+  group release-proof machines controller
   nothing its apply only proved the host cluster of lab-kubevirt and changed nothing there
 block controller-prerequisites
   Environment/lab-kubevirt controller-prerequisites stage controller request 7b4246d0423220af
   depends cluster-install-kubevirt cluster-media-kubevirt dns-lab-dns machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05 ntp-lab-ntp substrate-host-lab-kubevirt
+  group retain-clients machines controller
   retains the shared clients of lab-kubevirt on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

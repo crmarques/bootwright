@@ -11,133 +11,469 @@ content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-anysize controller-prerequisites stage controller request ed54feda70ad8c0f
+  impact install-host-package iputils
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 0f9624dfa3c2c077
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-anysize-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-anysize/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a4c8fa34fafee4c8
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-anysize-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-anysize/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request f7c9820d8f0a2609
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-anysize-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-anysize/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9e09fae9e47e2bdb
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-anysize-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-anysize/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4f20a9db13e4e90b
   depends controller-prerequisites
+  impact create-bridge virbr-lab
+  impact create-bridge virbr-secondary
+  impact create-libvirt-network bootwright-lab-anysize-lab-guests
+  impact create-libvirt-network bootwright-lab-anysize-lab-secondary
+  impact create-libvirt-pool bootwright-lab-anysize-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/providers/lab-libvirt/vmedia
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
 block cluster-media-anysize
   cluster-media OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request d20834c694cd0031
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact create-path /var/lib/bootwright-hosted/lab-anysize/clusters/anysize
+  impact publish-content /var/lib/bootwright-hosted/lab-anysize/services/artifact-server/lab-artifacts/public/private/clusters/anysize
+  group build-image machines controller
+  group publish-image machines controller
 block machine-anysize-01
   substrate-machine Machine/anysize-01 machine-libvirt-v1 stage machines request 444b0950388b8712
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-01
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-01/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-01
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-01
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines anysize-01
+  group define-domain machines anysize-01
+  group start-controller machines anysize-01
+  group verify-controller machines anysize-01
   cluster-owner anysize
 block machine-anysize-02
   substrate-machine Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-02
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-02/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-02
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-02
+  impact open-listener 127.0.0.1:8001
+  group create-disks machines anysize-02
+  group define-domain machines anysize-02
+  group start-controller machines anysize-02
+  group verify-controller machines anysize-02
   cluster-owner anysize
 block machine-anysize-03
   substrate-machine Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-03
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-03/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-03
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-03
+  impact open-listener 127.0.0.1:8002
+  group create-disks machines anysize-03
+  group define-domain machines anysize-03
+  group start-controller machines anysize-03
+  group verify-controller machines anysize-03
   cluster-owner anysize
 block machine-anysize-04
   substrate-machine Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-04
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-04/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-04
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-04
+  impact open-listener 127.0.0.1:8003
+  group create-disks machines anysize-04
+  group define-domain machines anysize-04
+  group start-controller machines anysize-04
+  group verify-controller machines anysize-04
   cluster-owner anysize
 block machine-anysize-05
   substrate-machine Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-05
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-05/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-05
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-05
+  impact open-listener 127.0.0.1:8004
+  group create-disks machines anysize-05
+  group define-domain machines anysize-05
+  group start-controller machines anysize-05
+  group verify-controller machines anysize-05
   cluster-owner anysize
 block machine-anysize-06
   substrate-machine Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-06
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-06/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-06
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-06
+  impact open-listener 127.0.0.1:8005
+  group create-disks machines anysize-06
+  group define-domain machines anysize-06
+  group start-controller machines anysize-06
+  group verify-controller machines anysize-06
   cluster-owner anysize
 block machine-anysize-07
   substrate-machine Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-07
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-07/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-07
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-07
+  impact open-listener 127.0.0.1:8006
+  group create-disks machines anysize-07
+  group define-domain machines anysize-07
+  group start-controller machines anysize-07
+  group verify-controller machines anysize-07
   cluster-owner anysize
 block machine-anysize-08
   substrate-machine Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-08
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-08/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-08
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-08
+  impact open-listener 127.0.0.1:8007
+  group create-disks machines anysize-08
+  group define-domain machines anysize-08
+  group start-controller machines anysize-08
+  group verify-controller machines anysize-08
   cluster-owner anysize
 block machine-anysize-09
   substrate-machine Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-09
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-09/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-09
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-09
+  impact open-listener 127.0.0.1:8008
+  group create-disks machines anysize-09
+  group define-domain machines anysize-09
+  group start-controller machines anysize-09
+  group verify-controller machines anysize-09
   cluster-owner anysize
 block machine-anysize-10
   substrate-machine Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-anysize-bmc-anysize-10
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-10/root.qcow2
+  impact create-libvirt-domain bootwright-lab-anysize-anysize-10
+  impact create-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-10
+  impact open-listener 127.0.0.1:8009
+  group create-disks machines anysize-10
+  group define-domain machines anysize-10
+  group start-controller machines anysize-10
+  group verify-controller machines anysize-10
   cluster-owner anysize
 block cluster-install-anysize
   cluster-install OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request 433075ca78a56d59
   exclusive container-cluster-install
   depends cluster-media-anysize controller-prerequisites dns-lab-dns machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10 ntp-lab-ntp
+  impact enable-bmc-media-verification anysize-01 (BMC-wide; retained)
+  impact enable-bmc-media-verification anysize-02 (BMC-wide; retained)
+  impact enable-bmc-media-verification anysize-03 (BMC-wide; retained)
+  impact enable-bmc-media-verification anysize-04 (BMC-wide; retained)
+  impact enable-bmc-media-verification anysize-05 (BMC-wide; retained)
+  impact enable-bmc-media-verification anysize-06 (BMC-wide; retained)
+  impact enable-bmc-media-verification anysize-07 (BMC-wide; retained)
+  impact enable-bmc-media-verification anysize-08 (BMC-wide; retained)
+  impact enable-bmc-media-verification anysize-09 (BMC-wide; retained)
+  impact enable-bmc-media-verification anysize-10 (BMC-wide; retained)
+  impact install-cluster anysize-01
+  impact install-cluster anysize-02
+  impact install-cluster anysize-03
+  impact install-cluster anysize-04
+  impact install-cluster anysize-05
+  impact install-cluster anysize-06
+  impact install-cluster anysize-07
+  impact install-cluster anysize-08
+  impact install-cluster anysize-09
+  impact install-cluster anysize-10
+  impact power-on anysize-01
+  impact power-on anysize-02
+  impact power-on anysize-03
+  impact power-on anysize-04
+  impact power-on anysize-05
+  impact power-on anysize-06
+  impact power-on anysize-07
+  impact power-on anysize-08
+  impact power-on anysize-09
+  impact power-on anysize-10
+  group verify-resolution machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  group boot-machines machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  group wait-bootstrap machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  group wait-install machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  group release-media machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
 # removal
 block cluster-install-anysize
   OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request 433075ca78a56d59
   exclusive container-cluster-install
+  impact eject-media anysize-01
+  impact eject-media anysize-02
+  impact eject-media anysize-03
+  impact eject-media anysize-04
+  impact eject-media anysize-05
+  impact eject-media anysize-06
+  impact eject-media anysize-07
+  impact eject-media anysize-08
+  impact eject-media anysize-09
+  impact eject-media anysize-10
+  group release-media machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  group verify-absence machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
   retains the installed cluster anysize on its nodes' disks, which leaves with node Machines this removal deletes
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9e09fae9e47e2bdb
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-anysize-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-anysize/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block cluster-media-anysize
   OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request d20834c694cd0031
   depends cluster-install-anysize
+  impact remove-content /var/lib/bootwright-hosted/lab-anysize/services/artifact-server/lab-artifacts/public/private/clusters/anysize
+  impact remove-path /var/lib/bootwright-hosted/lab-anysize/clusters/anysize
+  group remove-published machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a4c8fa34fafee4c8
   depends cluster-install-anysize
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-anysize-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-anysize/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-anysize-01
   Machine/anysize-01 machine-libvirt-v1 stage machines request 444b0950388b8712
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-01
+  group stop-controller machines anysize-01
+  group remove-domain machines anysize-01
+  group remove-disks machines anysize-01
+  group verify-absence machines anysize-01
+  cluster-owner anysize
 block machine-anysize-02
   Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8001
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-02
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-02/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-02
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-02
+  group stop-controller machines anysize-02
+  group remove-domain machines anysize-02
+  group remove-disks machines anysize-02
+  group verify-absence machines anysize-02
+  cluster-owner anysize
 block machine-anysize-03
   Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8002
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-03
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-03/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-03
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-03
+  group stop-controller machines anysize-03
+  group remove-domain machines anysize-03
+  group remove-disks machines anysize-03
+  group verify-absence machines anysize-03
+  cluster-owner anysize
 block machine-anysize-04
   Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8003
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-04
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-04/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-04
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-04
+  group stop-controller machines anysize-04
+  group remove-domain machines anysize-04
+  group remove-disks machines anysize-04
+  group verify-absence machines anysize-04
+  cluster-owner anysize
 block machine-anysize-05
   Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8004
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-05
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-05/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-05
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-05
+  group stop-controller machines anysize-05
+  group remove-domain machines anysize-05
+  group remove-disks machines anysize-05
+  group verify-absence machines anysize-05
+  cluster-owner anysize
 block machine-anysize-06
   Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8005
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-06
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-06/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-06
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-06
+  group stop-controller machines anysize-06
+  group remove-domain machines anysize-06
+  group remove-disks machines anysize-06
+  group verify-absence machines anysize-06
+  cluster-owner anysize
 block machine-anysize-07
   Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8006
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-07
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-07/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-07
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-07
+  group stop-controller machines anysize-07
+  group remove-domain machines anysize-07
+  group remove-disks machines anysize-07
+  group verify-absence machines anysize-07
+  cluster-owner anysize
 block machine-anysize-08
   Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8007
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-08
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-08/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-08
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-08
+  group stop-controller machines anysize-08
+  group remove-domain machines anysize-08
+  group remove-disks machines anysize-08
+  group verify-absence machines anysize-08
+  cluster-owner anysize
 block machine-anysize-09
   Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8008
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-09
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-09/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-09
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-09
+  group stop-controller machines anysize-09
+  group remove-domain machines anysize-09
+  group remove-disks machines anysize-09
+  group verify-absence machines anysize-09
+  cluster-owner anysize
 block machine-anysize-10
   Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
   consumes data-loss
   depends cluster-install-anysize
+  impact close-listener 127.0.0.1:8009
+  impact remove-container-unit bootwright-lab-anysize-bmc-anysize-10
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-10/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-anysize-anysize-10
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-10
+  group stop-controller machines anysize-10
+  group remove-domain machines anysize-10
+  group remove-disks machines anysize-10
+  group verify-absence machines anysize-10
+  cluster-owner anysize
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request f7c9820d8f0a2609
   depends cluster-install-anysize
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-anysize-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-anysize/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 0f9624dfa3c2c077
   depends cluster-media-anysize
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-anysize-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-anysize/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4f20a9db13e4e90b
   depends machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
+  impact remove-bridge virbr-lab
+  impact remove-bridge virbr-secondary
+  impact remove-libvirt-network bootwright-lab-anysize-lab-guests
+  impact remove-libvirt-network bootwright-lab-anysize-lab-secondary
+  impact remove-libvirt-pool bootwright-lab-anysize-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-anysize/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-anysize controller-prerequisites stage controller request ed54feda70ad8c0f
   depends artifact-server-lab-artifacts cluster-install-anysize cluster-media-anysize dns-lab-dns machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
+  group retain-clients machines controller
   retains the shared clients of lab-anysize on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

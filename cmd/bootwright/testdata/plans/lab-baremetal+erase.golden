@@ -10,25 +10,63 @@ content physical-erase-v1 6c1c49685138b533ada39706c004909f33a27c52b3694793cb4e12
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-baremetal controller-prerequisites stage controller request a7df891856e60f12
+  impact install-host-package binutils
+  impact install-host-package e2fsprogs
+  impact install-host-package lorax
+  impact install-host-package podman
+  impact install-host-package squashfs-tools
+  impact install-host-package xorriso
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 797c27b669c8976e
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-baremetal-erase-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4cb92000c70fac2d
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-baremetal-erase-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-baremetal-erase/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block machine-metal-01
   substrate-machine Machine/metal-01 machine-baremetal-v1 stage machines request 79215ea1f1eeb959
   depends controller-prerequisites
+  impact claim-machine https://bmc-01.metal.example.test/redfish/v1/Systems/1
+  group reach-controller machines metal-01
+  group prove-identity machines metal-01
 block machine-metal-erase
   substrate-machine Machine/metal-erase machine-baremetal-v1 stage machines request 4b8ebfff32590e4a
   depends controller-prerequisites
+  impact claim-machine https://bmc-erase.metal.example.test/redfish/v1/Systems/1
+  group reach-controller machines metal-erase
+  group prove-identity machines metal-erase
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 8f53d8ff75a2d7e8
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-baremetal-erase-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-baremetal-erase/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request e3330d413d856ad6
   exclusive path:/var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact publish-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block physical-erase-metal-erase
   physical-erase Machine/metal-erase physical-erase-v1 stage machines request 5a5c0645a9bd18e9
   exclusive bmc-media:bmc-erase.metal.example.test:443
@@ -38,49 +76,110 @@ block os-install-metal-01
   exclusive bmc-media:bmc-01.metal.example.test:443
   consumes data-loss
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-01 ntp-lab-ntp os-package-tree-rhel-9-8
+  impact configure-network metal-01
+  impact enable-bmc-media-verification metal-01 (BMC-wide; retained)
+  impact install-operating-system metal-01
+  impact power-on metal-01
+  impact publish-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/metal-01
+  impact restart metal-01
+  group check-tree machines metal-01
+  group build-image machines metal-01
+  group boot-installer machines metal-01
+  group await-installation machines metal-01
+  group await-machine machines metal-01
+  group verify-installation machines metal-01
+  group converge-network machines metal-01
+  group verify-completion machines metal-01
 block os-install-metal-erase
   os-install Machine/metal-erase os-install-anaconda-v1 stage machines request 6b06b2eba7ce22f6
   exclusive bmc-media:bmc-erase.metal.example.test:443
   consumes data-loss
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-erase ntp-lab-ntp os-package-tree-rhel-9-8 physical-erase-metal-erase
+  impact configure-network metal-erase
+  impact enable-bmc-media-verification metal-erase (BMC-wide; retained)
+  impact install-operating-system metal-erase
+  impact power-on metal-erase
+  impact publish-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/metal-erase
+  impact restart metal-erase
+  group check-tree machines metal-erase
+  group build-image machines metal-erase
+  group boot-installer machines metal-erase
+  group await-installation machines metal-erase
+  group await-machine machines metal-erase
+  group verify-installation machines metal-erase
+  group converge-network machines metal-erase
+  group verify-completion machines metal-erase
 # removal
 block os-install-metal-01
   Machine/metal-01 os-install-anaconda-v1 stage machines request 2e1fd529cf7398db
   exclusive bmc-media:bmc-01.metal.example.test:443
+  impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/metal-01
+  group remove-published machines metal-01
+  group verify-absence machines metal-01
   retains the installed operating system of metal-01, which leaves only with its Machine's own removal or erase
 block os-install-metal-erase
   Machine/metal-erase os-install-anaconda-v1 stage machines request 6b06b2eba7ce22f6
   exclusive bmc-media:bmc-erase.metal.example.test:443
+  impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/metal-erase
+  group remove-published machines metal-erase
+  group verify-absence machines metal-erase
   retains the installed operating system of metal-erase, which leaves only with its Machine's own removal or erase
 block machine-metal-01
   Machine/metal-01 machine-baremetal-v1 stage machines request 79215ea1f1eeb959
   depends os-install-metal-01
+  group release-claim machines metal-01
   retains the physical machine metal-01, left as it is
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request e3330d413d856ad6
   exclusive path:/var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-metal-01 os-install-metal-erase
+  impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block physical-erase-metal-erase
   Machine/metal-erase physical-erase-v1 stage machines request 5a5c0645a9bd18e9
   exclusive bmc-media:bmc-erase.metal.example.test:443
   consumes data-loss
   depends os-install-metal-erase
+  impact boot-offline-erase metal-erase
+  impact enable-bmc-media-verification metal-erase (BMC-wide; retained)
+  impact logical-overwrite /dev/disk/by-id/wwn-0x60000000000000e1
+  group erase-1 machines metal-erase
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 797c27b669c8976e
   depends os-install-metal-01 os-install-metal-erase os-package-tree-rhel-9-8 physical-erase-metal-erase
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-baremetal-erase-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4cb92000c70fac2d
   depends os-install-metal-01 os-install-metal-erase physical-erase-metal-erase
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-baremetal-erase-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-baremetal-erase/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-metal-erase
   Machine/metal-erase machine-baremetal-v1 stage machines request 4b8ebfff32590e4a
   depends os-install-metal-erase physical-erase-metal-erase
+  group release-claim machines metal-erase
   retains the physical machine metal-erase, left as it is
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 8f53d8ff75a2d7e8
   depends os-install-metal-01 os-install-metal-erase physical-erase-metal-erase
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-baremetal-erase-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-baremetal-erase/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-baremetal controller-prerequisites stage controller request a7df891856e60f12
   depends artifact-server-lab-artifacts dns-lab-dns machine-metal-01 machine-metal-erase ntp-lab-ntp os-install-metal-01 os-install-metal-erase os-package-tree-rhel-9-8 physical-erase-metal-erase
+  group retain-clients machines controller
   retains the shared clients of lab-baremetal on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

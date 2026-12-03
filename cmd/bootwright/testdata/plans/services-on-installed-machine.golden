@@ -13,109 +13,324 @@ content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
+  impact install-host-package binutils
+  impact install-host-package e2fsprogs
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package lorax
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package squashfs-tools
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact install-host-package xorriso
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 81c38480afa0aac6
   depends controller-prerequisites
+  impact create-container-unit bootwright-services-on-installed-machine-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 37a2568df4342de1
   depends controller-prerequisites
+  impact create-container-unit bootwright-services-on-installed-machine-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/services-on-installed-machine/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request a4835c287b3de9c9
   depends controller-prerequisites
+  impact create-container-unit bootwright-services-on-installed-machine-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/services-on-installed-machine/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request f22654685f6df27b
   depends controller-prerequisites
+  impact create-container-unit bootwright-services-on-installed-machine-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/services-on-installed-machine/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6a078f636a393449
   depends controller-prerequisites
+  impact create-bridge virbr-lab
+  impact create-libvirt-network bootwright-services-on-installed-machine-lab-guests
+  impact create-libvirt-pool bootwright-services-on-installed-machine-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/services-on-installed-machine/providers/lab-libvirt/vmedia
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
 block machine-rhel-01
   substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request f65e4c3bb5cb682e
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-services-on-installed-machine-bmc-rhel-01
+  impact create-disk /var/lib/libvirt/images/bootwright/services-on-installed-machine/machines/rhel-01/root.qcow2
+  impact create-libvirt-domain bootwright-services-on-installed-machine-rhel-01
+  impact create-path /var/lib/libvirt/images/bootwright/services-on-installed-machine/machines/rhel-01
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines rhel-01
+  group define-domain machines rhel-01
+  group start-controller machines rhel-01
+  group verify-controller machines rhel-01
 block machine-rhel-fw
   substrate-machine Machine/rhel-fw machine-libvirt-v1 stage machines request c4f90709166d5116
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-services-on-installed-machine-bmc-rhel-fw
+  impact create-disk /var/lib/libvirt/images/bootwright/services-on-installed-machine/machines/rhel-fw/root.qcow2
+  impact create-libvirt-domain bootwright-services-on-installed-machine-rhel-fw
+  impact create-path /var/lib/libvirt/images/bootwright/services-on-installed-machine/machines/rhel-fw
+  impact open-listener 127.0.0.1:8001
+  group create-disks machines rhel-fw
+  group define-domain machines rhel-fw
+  group start-controller machines rhel-fw
+  group verify-controller machines rhel-fw
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request c83ac954d058a1f9
   exclusive path:/var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact publish-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block os-package-tree-rhel-9-8-firewall
   os-package-tree MachineInstallProfile/rhel-9-8-firewall os-package-tree-v1 stage machines request 5b2f8d09aeba0e52
   exclusive path:/var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact publish-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
 block os-install-rhel-01
   os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 7d3623b6d7915942
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
+  impact configure-network rhel-01
+  impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
+  impact install-operating-system rhel-01
+  impact power-on rhel-01
+  impact publish-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  impact restart rhel-01
+  group check-tree machines rhel-01
+  group build-image machines rhel-01
+  group boot-installer machines rhel-01
+  group await-installation machines rhel-01
+  group await-machine machines rhel-01
+  group verify-installation machines rhel-01
+  group converge-network machines rhel-01
+  group verify-completion machines rhel-01
 block os-install-rhel-fw
   os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request f10207ab3ffb230e
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-fw ntp-lab-ntp os-package-tree-rhel-9-8-firewall
+  impact configure-network rhel-fw
+  impact enable-bmc-media-verification rhel-fw (BMC-wide; retained)
+  impact install-operating-system rhel-fw
+  impact power-on rhel-fw
+  impact publish-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-fw/install.iso
+  impact restart rhel-fw
+  group check-tree machines rhel-fw
+  group build-image machines rhel-fw
+  group boot-installer machines rhel-fw
+  group await-installation machines rhel-fw
+  group await-machine machines rhel-fw
+  group verify-installation machines rhel-fw
+  group converge-network machines rhel-fw
+  group verify-completion machines rhel-fw
 block os-firewall-rhel-fw
   os-host-firewall Machine/rhel-fw os-host-firewall-v1 stage machines request 6a0fcd694c4b34ac
   depends controller-prerequisites os-install-rhel-fw
+  impact configure-host-firewall rhel-fw
 block dns-rhel-fw-dns
   managed-service DNSServer/rhel-fw-dns dns-server-dnsmasq-v1 stage infrastructure-services request e2e009ac609e2fed
   depends controller-prerequisites os-firewall-rhel-fw os-install-rhel-fw
+  impact create-container-unit bootwright-services-on-installed-machine-dns-rhel-fw-dns
+  impact create-path /var/lib/bootwright-hosted/services-on-installed-machine/services/dns/rhel-fw-dns
+  impact open-listener 198.51.100.21:53
+  group pull-image machines rhel-fw
+  group publish-configuration machines rhel-fw
+  group start-service machines rhel-fw
+  group verify-readiness machines rhel-fw
 block ntp-rhel-fw-ntp
   managed-service NTPServer/rhel-fw-ntp ntp-server-chrony-v1 stage infrastructure-services request 3d17435abbd0fbed
   depends controller-prerequisites os-firewall-rhel-fw os-install-rhel-fw
+  impact create-container-unit bootwright-services-on-installed-machine-ntp-rhel-fw-ntp
+  impact create-path /var/lib/bootwright-hosted/services-on-installed-machine/services/ntp/rhel-fw-ntp
+  impact open-listener 198.51.100.21:123
+  group pull-image machines rhel-fw
+  group publish-configuration machines rhel-fw
+  group start-service machines rhel-fw
+  group verify-readiness machines rhel-fw
 block proxy-rhel-fw-proxy
   managed-service Proxy/rhel-fw-proxy proxy-squid-v1 stage infrastructure-services request 012d15e6d5cbb971
   depends controller-prerequisites os-firewall-rhel-fw os-install-rhel-fw
+  impact create-container-unit bootwright-services-on-installed-machine-proxy-rhel-fw-proxy
+  impact create-path /var/lib/bootwright-hosted/services-on-installed-machine/services/proxy/rhel-fw-proxy
+  impact open-listener 198.51.100.21:3128
+  group pull-image machines rhel-fw
+  group publish-configuration machines rhel-fw
+  group start-service machines rhel-fw
+  group verify-readiness machines rhel-fw
 block registry-lab-mirror
   managed-service Registry/lab-mirror registry-distribution-v1 stage infrastructure-services request 4ab86f6fe7c8374e
   depends controller-prerequisites os-firewall-rhel-fw os-install-rhel-fw
+  impact create-container-unit bootwright-services-on-installed-machine-registry-lab-mirror
+  impact create-path /var/lib/bootwright-hosted/services-on-installed-machine/services/registry/lab-mirror
+  impact open-listener 198.51.100.21:5000
+  group pull-image machines rhel-fw
+  group publish-configuration machines rhel-fw
+  group start-service machines rhel-fw
+  group verify-readiness machines rhel-fw
 # removal
 block dns-rhel-fw-dns
   DNSServer/rhel-fw-dns dns-server-dnsmasq-v1 stage infrastructure-services request e2e009ac609e2fed
+  impact close-listener 198.51.100.21:53
+  impact remove-container-unit bootwright-services-on-installed-machine-dns-rhel-fw-dns
+  impact remove-path /var/lib/bootwright-hosted/services-on-installed-machine/services/dns/rhel-fw-dns
+  group stop-service machines rhel-fw
+  group remove-configuration machines rhel-fw
+  group verify-absence machines rhel-fw
 block ntp-rhel-fw-ntp
   NTPServer/rhel-fw-ntp ntp-server-chrony-v1 stage infrastructure-services request 3d17435abbd0fbed
+  impact close-listener 198.51.100.21:123
+  impact remove-container-unit bootwright-services-on-installed-machine-ntp-rhel-fw-ntp
+  impact remove-path /var/lib/bootwright-hosted/services-on-installed-machine/services/ntp/rhel-fw-ntp
+  group stop-service machines rhel-fw
+  group remove-configuration machines rhel-fw
+  group verify-absence machines rhel-fw
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 7d3623b6d7915942
+  impact remove-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  group remove-published machines rhel-01
+  group verify-absence machines rhel-01
   retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request f22654685f6df27b
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-services-on-installed-machine-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/services-on-installed-machine/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block proxy-rhel-fw-proxy
   Proxy/rhel-fw-proxy proxy-squid-v1 stage infrastructure-services request 012d15e6d5cbb971
+  impact close-listener 198.51.100.21:3128
+  impact remove-container-unit bootwright-services-on-installed-machine-proxy-rhel-fw-proxy
+  impact remove-path /var/lib/bootwright-hosted/services-on-installed-machine/services/proxy/rhel-fw-proxy
+  group stop-service machines rhel-fw
+  group remove-configuration machines rhel-fw
+  group verify-absence machines rhel-fw
 block registry-lab-mirror
   Registry/lab-mirror registry-distribution-v1 stage infrastructure-services request 4ab86f6fe7c8374e
+  impact close-listener 198.51.100.21:5000
+  impact remove-container-unit bootwright-services-on-installed-machine-registry-lab-mirror
+  impact remove-path /var/lib/bootwright-hosted/services-on-installed-machine/services/registry/lab-mirror
+  group stop-service machines rhel-fw
+  group remove-configuration machines rhel-fw
+  group verify-absence machines rhel-fw
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request f65e4c3bb5cb682e
   consumes data-loss
   depends os-install-rhel-01
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-services-on-installed-machine-bmc-rhel-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/services-on-installed-machine/machines/rhel-01/root.qcow2
+  impact remove-libvirt-domain bootwright-services-on-installed-machine-rhel-01
+  impact remove-path /var/lib/libvirt/images/bootwright/services-on-installed-machine/machines/rhel-01
+  group stop-controller machines rhel-01
+  group remove-domain machines rhel-01
+  group remove-disks machines rhel-01
+  group verify-absence machines rhel-01
 block os-firewall-rhel-fw
   Machine/rhel-fw os-host-firewall-v1 stage machines request 6a0fcd694c4b34ac
   depends dns-rhel-fw-dns ntp-rhel-fw-ntp proxy-rhel-fw-proxy registry-lab-mirror
+  impact remove-host-firewall rhel-fw
   leaves-with machine-rhel-fw
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request c83ac954d058a1f9
   exclusive path:/var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-rhel-01
+  impact remove-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block os-install-rhel-fw
   Machine/rhel-fw os-install-anaconda-v1 stage machines request f10207ab3ffb230e
   depends dns-rhel-fw-dns ntp-rhel-fw-ntp os-firewall-rhel-fw proxy-rhel-fw-proxy registry-lab-mirror
+  impact remove-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-fw/install.iso
+  group remove-published machines rhel-fw
+  group verify-absence machines rhel-fw
   retains the installed operating system of rhel-fw, which leaves only with its Machine's own removal or erase
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 37a2568df4342de1
   depends os-install-rhel-01 os-install-rhel-fw
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-services-on-installed-machine-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/services-on-installed-machine/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-rhel-fw
   Machine/rhel-fw machine-libvirt-v1 stage machines request c4f90709166d5116
   consumes data-loss
   depends os-install-rhel-fw
+  impact close-listener 127.0.0.1:8001
+  impact remove-container-unit bootwright-services-on-installed-machine-bmc-rhel-fw
+  impact remove-disk /var/lib/libvirt/images/bootwright/services-on-installed-machine/machines/rhel-fw/root.qcow2
+  impact remove-libvirt-domain bootwright-services-on-installed-machine-rhel-fw
+  impact remove-path /var/lib/libvirt/images/bootwright/services-on-installed-machine/machines/rhel-fw
+  group stop-controller machines rhel-fw
+  group remove-domain machines rhel-fw
+  group remove-disks machines rhel-fw
+  group verify-absence machines rhel-fw
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request a4835c287b3de9c9
   depends os-install-rhel-01 os-install-rhel-fw
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-services-on-installed-machine-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/services-on-installed-machine/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block os-package-tree-rhel-9-8-firewall
   MachineInstallProfile/rhel-9-8-firewall os-package-tree-v1 stage machines request 5b2f8d09aeba0e52
   exclusive path:/var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
   depends os-install-rhel-fw
+  impact remove-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 81c38480afa0aac6
   depends os-install-rhel-01 os-install-rhel-fw os-package-tree-rhel-9-8 os-package-tree-rhel-9-8-firewall
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-services-on-installed-machine-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6a078f636a393449
   depends machine-rhel-01 machine-rhel-fw
+  impact remove-bridge virbr-lab
+  impact remove-libvirt-network bootwright-services-on-installed-machine-lab-guests
+  impact remove-libvirt-pool bootwright-services-on-installed-machine-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/services-on-installed-machine/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
   depends artifact-server-lab-artifacts dns-lab-dns dns-rhel-fw-dns machine-rhel-01 machine-rhel-fw ntp-lab-ntp ntp-rhel-fw-ntp os-firewall-rhel-fw os-install-rhel-01 os-install-rhel-fw os-package-tree-rhel-9-8 os-package-tree-rhel-9-8-firewall proxy-lab-proxy proxy-rhel-fw-proxy registry-lab-mirror substrate-host-lab-libvirt
+  group retain-clients machines controller
   retains the shared clients of lab-rhel on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

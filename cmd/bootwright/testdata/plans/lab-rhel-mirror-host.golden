@@ -16,51 +16,147 @@ content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-rhel-mirror-host controller-prerequisites stage controller request fda74f3e7f334843
+  impact install-host-package binutils
+  impact install-host-package e2fsprogs
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package lorax
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package squashfs-tools
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact install-host-package xorriso
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 90bf243f751ec888
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-rhel-mirror-host-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block machine-hardware-mirror
   machine-hardware Machine/mirror machine-hardware-v1 stage infrastructure-services request 1ca724d6ba89a2a5
   depends controller-prerequisites
+  impact claim-machine 203.0.113.20:22
+  group read-hardware machines mirror
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6fd21e640156aa03
   depends controller-prerequisites
+  impact create-bridge virbr-lab
+  impact create-libvirt-network bootwright-lab-rhel-mirror-host-lab-guests
+  impact create-libvirt-pool bootwright-lab-rhel-mirror-host-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/lab-rhel-mirror-host/providers/lab-libvirt/vmedia
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
 block os-hostname-mirror
   os-provided-hostname Machine/mirror os-provided-hostname-v1 stage machines request f49de53e5527520f
   exclusive provided-os/mirror
   depends controller-prerequisites machine-hardware-mirror
+  impact set the static and kernel hostname of mirror to mirror.lab.example.test
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request e53684961388170f
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact publish-content /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block registry-mirror-registry
   managed-service Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request ca2647395ed717c3
   depends controller-prerequisites machine-hardware-mirror
+  impact create-container-unit bootwright-lab-rhel-mirror-host-registry-mirror-registry
+  impact create-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/registry/mirror-registry
+  impact open-listener 203.0.113.20:5000
+  group pull-image machines mirror
+  group publish-configuration machines mirror
+  group start-service machines mirror
+  group verify-readiness machines mirror
 block mirror-images-lab-rhel-mirror-host
   mirror-fill Registry/mirror-registry mirror-images-v1 stage infrastructure-services request e736bae7d2050a79
   depends controller-prerequisites registry-mirror-registry
+  impact publish-content 203.0.113.20:5000/docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641
+  impact publish-content 203.0.113.20:5000/docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025
+  impact publish-content 203.0.113.20:5000/docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
+  impact publish-content 203.0.113.20:5000/quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request f302671b88c92d48
   depends controller-prerequisites mirror-images-lab-rhel-mirror-host registry-mirror-registry
+  impact create-container-unit bootwright-lab-rhel-mirror-host-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block machine-rhel-01
   substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request a365feb60dc48d90
   depends controller-prerequisites mirror-images-lab-rhel-mirror-host registry-mirror-registry substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-rhel-mirror-host-bmc-rhel-01
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-rhel-mirror-host/machines/rhel-01/root.qcow2
+  impact create-libvirt-domain bootwright-lab-rhel-mirror-host-rhel-01
+  impact create-path /var/lib/libvirt/images/bootwright/lab-rhel-mirror-host/machines/rhel-01
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines rhel-01
+  group define-domain machines rhel-01
+  group start-controller machines rhel-01
+  group verify-controller machines rhel-01
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 832ad9b3d43f44a4
   depends controller-prerequisites mirror-images-lab-rhel-mirror-host registry-mirror-registry
+  impact create-container-unit bootwright-lab-rhel-mirror-host-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0ffcdff2f81e2e10
   depends controller-prerequisites mirror-images-lab-rhel-mirror-host registry-mirror-registry
+  impact create-container-unit bootwright-lab-rhel-mirror-host-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block os-install-rhel-01
   os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 81a401016bb6ff02
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
+  impact configure-network rhel-01
+  impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
+  impact install-operating-system rhel-01
+  impact power-on rhel-01
+  impact publish-content /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  impact restart rhel-01
+  group check-tree machines rhel-01
+  group build-image machines rhel-01
+  group boot-installer machines rhel-01
+  group await-installation machines rhel-01
+  group await-machine machines rhel-01
+  group verify-installation machines rhel-01
+  group converge-network machines rhel-01
+  group verify-completion machines rhel-01
 block os-time-mirror
   os-provided-time Machine/mirror os-provided-time-v1 stage machines request 219ffa886a5c1030
   exclusive provided-os/mirror
   depends controller-prerequisites machine-hardware-mirror ntp-lab-ntp os-hostname-mirror
+  impact point the chrony time sources of mirror at 192.0.2.1 and prove its clock synchronized
 # removal
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 81a401016bb6ff02
+  impact remove-content /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  group remove-published machines rhel-01
+  group verify-absence machines rhel-01
   retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
 block os-time-mirror
   Machine/mirror os-provided-time-v1 stage machines request 219ffa886a5c1030
@@ -68,16 +164,43 @@ block os-time-mirror
   retains the time synchronization of mirror
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0ffcdff2f81e2e10
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-rhel-mirror-host-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request f302671b88c92d48
   depends os-install-rhel-01
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-rhel-mirror-host-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request a365feb60dc48d90
   consumes data-loss
   depends os-install-rhel-01
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-rhel-mirror-host-bmc-rhel-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-rhel-mirror-host/machines/rhel-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-rhel-mirror-host-rhel-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-rhel-mirror-host/machines/rhel-01
+  group stop-controller machines rhel-01
+  group remove-domain machines rhel-01
+  group remove-disks machines rhel-01
+  group verify-absence machines rhel-01
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 832ad9b3d43f44a4
   depends os-install-rhel-01 os-time-mirror
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-rhel-mirror-host-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block os-hostname-mirror
   Machine/mirror os-provided-hostname-v1 stage machines request f49de53e5527520f
   exclusive provided-os/mirror
@@ -87,9 +210,17 @@ block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request e53684961388170f
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-rhel-01
+  impact remove-content /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 90bf243f751ec888
   depends os-install-rhel-01 os-package-tree-rhel-9-8
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-rhel-mirror-host-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block mirror-images-lab-rhel-mirror-host
   Registry/mirror-registry mirror-images-v1 stage infrastructure-services request e736bae7d2050a79
   depends dns-lab-dns machine-rhel-01 ntp-lab-ntp proxy-lab-proxy
@@ -97,16 +228,31 @@ block mirror-images-lab-rhel-mirror-host
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6fd21e640156aa03
   depends machine-rhel-01
+  impact remove-bridge virbr-lab
+  impact remove-libvirt-network bootwright-lab-rhel-mirror-host-lab-guests
+  impact remove-libvirt-pool bootwright-lab-rhel-mirror-host-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-rhel-mirror-host/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
 block registry-mirror-registry
   Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request ca2647395ed717c3
   depends dns-lab-dns machine-rhel-01 mirror-images-lab-rhel-mirror-host ntp-lab-ntp proxy-lab-proxy
+  impact close-listener 203.0.113.20:5000
+  impact remove-container-unit bootwright-lab-rhel-mirror-host-registry-mirror-registry
+  impact remove-path /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/registry/mirror-registry
+  group stop-service machines mirror
+  group remove-configuration machines mirror
+  group verify-absence machines mirror
 block machine-hardware-mirror
   Machine/mirror machine-hardware-v1 stage infrastructure-services request 1ca724d6ba89a2a5
   depends os-hostname-mirror os-time-mirror registry-mirror-registry
+  group release-claim machines mirror
   retains the server behind mirror, left as it is
 block controller-prerequisites
   Environment/lab-rhel-mirror-host controller-prerequisites stage controller request fda74f3e7f334843
   depends artifact-server-lab-artifacts dns-lab-dns machine-hardware-mirror machine-rhel-01 mirror-images-lab-rhel-mirror-host ntp-lab-ntp os-hostname-mirror os-install-rhel-01 os-package-tree-rhel-9-8 os-time-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt
+  group retain-clients machines controller
   retains the shared clients of lab-rhel-mirror-host on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

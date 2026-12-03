@@ -12,69 +12,196 @@ content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-sno-metallb controller-prerequisites stage controller request 3d0acd1680192e5e
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ef7519774d253fcf
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-sno-metallb-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-sno-metallb/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 602ece00ccd8b3a5
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-sno-metallb-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-sno-metallb/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request b236c6e2f34d34c2
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-sno-metallb-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-sno-metallb/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request a91ad55c22757b5f
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-sno-metallb-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-sno-metallb/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4303235686b50f85
   depends controller-prerequisites
+  impact create-bridge virbr-lab
+  impact create-libvirt-network bootwright-lab-sno-metallb-lab-guests
+  impact create-libvirt-pool bootwright-lab-sno-metallb-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/lab-sno-metallb/providers/lab-libvirt/vmedia
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
 block cluster-media-sno
   cluster-media OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request fbe2fc08277543ac
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact create-path /var/lib/bootwright-hosted/lab-sno-metallb/clusters/sno
+  impact publish-content /var/lib/bootwright-hosted/lab-sno-metallb/services/artifact-server/lab-artifacts/public/private/clusters/sno
+  group build-image machines controller
+  group publish-image machines controller
 block machine-sno-01
   substrate-machine Machine/sno-01 machine-libvirt-v1 stage machines request 0670a0dce911d0a9
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-sno-metallb-bmc-sno-01
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-sno-metallb/machines/sno-01/root.qcow2
+  impact create-libvirt-domain bootwright-lab-sno-metallb-sno-01
+  impact create-path /var/lib/libvirt/images/bootwright/lab-sno-metallb/machines/sno-01
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines sno-01
+  group define-domain machines sno-01
+  group start-controller machines sno-01
+  group verify-controller machines sno-01
   cluster-owner sno
 block cluster-install-sno
   cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 99e67c61ea6976c6
   exclusive container-cluster-install
   depends cluster-media-sno controller-prerequisites dns-lab-dns machine-sno-01 ntp-lab-ntp
+  impact enable-bmc-media-verification sno-01 (BMC-wide; retained)
+  impact install-cluster sno-01
+  impact power-on sno-01
+  group verify-resolution machines sno-01
+  group boot-machines machines sno-01
+  group wait-bootstrap machines sno-01
+  group wait-install machines sno-01
+  group release-media machines sno-01
 block addon-metallb-sno
   addon-instance ClusterAddonBinding/sno.metallb addon-instance-v1 stage add-ons request c6e773f66e7af658
   depends cluster-install-sno cluster-media-sno controller-prerequisites
+  impact install-addon metallb sno
+  group install-addon machines controller
   cluster-owner sno
 # removal
 block addon-metallb-sno
   ClusterAddonBinding/sno.metallb addon-instance-v1 stage add-ons request c6e773f66e7af658
+  cluster-owner sno
   retains the objects of add-on metallb on sno, which leave with the cluster disks or stay on a cluster that keeps running
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request a91ad55c22757b5f
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-sno-metallb-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-metallb/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block cluster-install-sno
   OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 99e67c61ea6976c6
   exclusive container-cluster-install
   depends addon-metallb-sno
+  impact eject-media sno-01
+  group release-media machines sno-01
+  group verify-absence machines sno-01
   retains the installed cluster sno on its nodes' disks, which leaves with node Machines this removal deletes
 block cluster-media-sno
   OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request fbe2fc08277543ac
   depends addon-metallb-sno cluster-install-sno
+  impact remove-content /var/lib/bootwright-hosted/lab-sno-metallb/services/artifact-server/lab-artifacts/public/private/clusters/sno
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-metallb/clusters/sno
+  group remove-published machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 602ece00ccd8b3a5
   depends cluster-install-sno
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-sno-metallb-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-metallb/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-sno-01
   Machine/sno-01 machine-libvirt-v1 stage machines request 0670a0dce911d0a9
   consumes data-loss
   depends cluster-install-sno
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-sno-metallb-bmc-sno-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-sno-metallb/machines/sno-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-sno-metallb-sno-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-sno-metallb/machines/sno-01
+  group stop-controller machines sno-01
+  group remove-domain machines sno-01
+  group remove-disks machines sno-01
+  group verify-absence machines sno-01
+  cluster-owner sno
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request b236c6e2f34d34c2
   depends cluster-install-sno
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-sno-metallb-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-metallb/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ef7519774d253fcf
   depends cluster-media-sno
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-sno-metallb-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-metallb/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4303235686b50f85
   depends machine-sno-01
+  impact remove-bridge virbr-lab
+  impact remove-libvirt-network bootwright-lab-sno-metallb-lab-guests
+  impact remove-libvirt-pool bootwright-lab-sno-metallb-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-sno-metallb/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-sno-metallb controller-prerequisites stage controller request 3d0acd1680192e5e
   depends addon-metallb-sno artifact-server-lab-artifacts cluster-install-sno cluster-media-sno dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
+  group retain-clients machines controller
   retains the shared clients of lab-sno-metallb on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

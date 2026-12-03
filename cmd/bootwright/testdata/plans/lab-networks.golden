@@ -13,116 +13,350 @@ content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-networks controller-prerequisites stage controller request 57e5f16ba2d20ffb
+  impact install-host-package iputils
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2fb64283c3a238e9
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-networks-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-networks/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 8d503d1b384b5e17
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-networks-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-networks/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request c13cb2f392c20dd8
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-networks-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-networks/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request ecd3713e2e581fce
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-networks-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-networks/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 2939417d5769d54b
   depends controller-prerequisites
+  impact create-bridge virbr-lab
+  impact create-bridge virbr-routed
+  impact create-bridge virbr-secondary
+  impact create-libvirt-network bootwright-lab-networks-lab-guests
+  impact create-libvirt-network bootwright-lab-networks-lab-routed
+  impact create-libvirt-network bootwright-lab-networks-lab-secondary
+  impact create-libvirt-pool bootwright-lab-networks-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/lab-networks/providers/lab-libvirt/vmedia
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
 block cluster-media-networks
   cluster-media OpenShiftCluster/networks cluster-media-agent-v1 stage clusters request 91a36a8565bd6266
   depends artifact-server-lab-artifacts controller-prerequisites
+  impact create-path /var/lib/bootwright-hosted/lab-networks/clusters/networks
+  impact publish-content /var/lib/bootwright-hosted/lab-networks/services/artifact-server/lab-artifacts/public/private/clusters/networks
+  group build-image machines controller
+  group publish-image machines controller
 block machine-networks-01
   substrate-machine Machine/networks-01 machine-libvirt-v1 stage machines request 94e1edcae28d14f0
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-networks-bmc-networks-01
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-01/root.qcow2
+  impact create-libvirt-domain bootwright-lab-networks-networks-01
+  impact create-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-01
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines networks-01
+  group define-domain machines networks-01
+  group start-controller machines networks-01
+  group verify-controller machines networks-01
   cluster-owner networks
 block machine-networks-02
   substrate-machine Machine/networks-02 machine-libvirt-v1 stage machines request c98d9d5d44004a34
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-networks-bmc-networks-02
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-02/root.qcow2
+  impact create-libvirt-domain bootwright-lab-networks-networks-02
+  impact create-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-02
+  impact open-listener 127.0.0.1:8001
+  group create-disks machines networks-02
+  group define-domain machines networks-02
+  group start-controller machines networks-02
+  group verify-controller machines networks-02
   cluster-owner networks
 block machine-networks-03
   substrate-machine Machine/networks-03 machine-libvirt-v1 stage machines request b5bbe5358ef4fc44
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-networks-bmc-networks-03
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-03/root.qcow2
+  impact create-libvirt-domain bootwright-lab-networks-networks-03
+  impact create-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-03
+  impact open-listener 127.0.0.1:8002
+  group create-disks machines networks-03
+  group define-domain machines networks-03
+  group start-controller machines networks-03
+  group verify-controller machines networks-03
   cluster-owner networks
 block machine-networks-04
   substrate-machine Machine/networks-04 machine-libvirt-v1 stage machines request ce3e8e4390af730f
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-networks-bmc-networks-04
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-04/root.qcow2
+  impact create-libvirt-domain bootwright-lab-networks-networks-04
+  impact create-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-04
+  impact open-listener 127.0.0.1:8003
+  group create-disks machines networks-04
+  group define-domain machines networks-04
+  group start-controller machines networks-04
+  group verify-controller machines networks-04
   cluster-owner networks
 block machine-networks-05
   substrate-machine Machine/networks-05 machine-libvirt-v1 stage machines request 2779f38ba912d453
   depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-networks-bmc-networks-05
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-05/root.qcow2
+  impact create-libvirt-domain bootwright-lab-networks-networks-05
+  impact create-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-05
+  impact open-listener 127.0.0.1:8004
+  group create-disks machines networks-05
+  group define-domain machines networks-05
+  group start-controller machines networks-05
+  group verify-controller machines networks-05
   cluster-owner networks
 block cluster-install-networks
   cluster-install OpenShiftCluster/networks cluster-install-agent-v1 stage clusters request 12b0f5cf3899c8e4
   exclusive container-cluster-install
   depends cluster-media-networks controller-prerequisites dns-lab-dns machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05 ntp-lab-ntp
+  impact enable-bmc-media-verification networks-01 (BMC-wide; retained)
+  impact enable-bmc-media-verification networks-02 (BMC-wide; retained)
+  impact enable-bmc-media-verification networks-03 (BMC-wide; retained)
+  impact enable-bmc-media-verification networks-04 (BMC-wide; retained)
+  impact enable-bmc-media-verification networks-05 (BMC-wide; retained)
+  impact install-cluster networks-01
+  impact install-cluster networks-02
+  impact install-cluster networks-03
+  impact install-cluster networks-04
+  impact install-cluster networks-05
+  impact power-on networks-01
+  impact power-on networks-02
+  impact power-on networks-03
+  impact power-on networks-04
+  impact power-on networks-05
+  group verify-resolution machines networks-01 networks-02 networks-03 networks-04 networks-05
+  group boot-machines machines networks-01 networks-02 networks-03 networks-04 networks-05
+  group wait-bootstrap machines networks-01 networks-02 networks-03 networks-04 networks-05
+  group wait-install machines networks-01 networks-02 networks-03 networks-04 networks-05
+  group release-media machines networks-01 networks-02 networks-03 networks-04 networks-05
 block addon-metallb-networks
   addon-instance ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 0507c860cbacb0c9
   depends cluster-install-networks cluster-media-networks controller-prerequisites
+  impact install-addon metallb networks
+  group install-addon machines controller
   cluster-owner networks
 block addon-nmstate-networks
   addon-instance ClusterAddonBinding/networks.nmstate addon-instance-v1 stage add-ons request 278a8e4c117f4bbb
   depends cluster-install-networks cluster-media-networks controller-prerequisites
+  impact install-addon nmstate networks
+  group install-addon machines controller
   cluster-owner networks
 block cluster-network-networks
   cluster-network OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 24d3b98f0945f55d
   depends addon-nmstate-networks cluster-install-networks cluster-media-networks controller-prerequisites
+  impact configure-secondary-networks networks
+  group configure-networks machines controller
   cluster-owner networks
 # removal
 block addon-metallb-networks
   ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 0507c860cbacb0c9
+  cluster-owner networks
   retains the objects of add-on metallb on networks, which leave with the cluster disks or stay on a cluster that keeps running
 block cluster-network-networks
   OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 24d3b98f0945f55d
+  cluster-owner networks
   retains the secondary-network objects of networks, which leave with the cluster disks or stay on a running cluster
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request ecd3713e2e581fce
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-networks-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-networks/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block addon-nmstate-networks
   ClusterAddonBinding/networks.nmstate addon-instance-v1 stage add-ons request 278a8e4c117f4bbb
   depends cluster-network-networks
+  cluster-owner networks
   retains the objects of add-on nmstate on networks, which leave with the cluster disks or stay on a cluster that keeps running
 block cluster-install-networks
   OpenShiftCluster/networks cluster-install-agent-v1 stage clusters request 12b0f5cf3899c8e4
   exclusive container-cluster-install
   depends addon-metallb-networks addon-nmstate-networks cluster-network-networks
+  impact eject-media networks-01
+  impact eject-media networks-02
+  impact eject-media networks-03
+  impact eject-media networks-04
+  impact eject-media networks-05
+  group release-media machines networks-01 networks-02 networks-03 networks-04 networks-05
+  group verify-absence machines networks-01 networks-02 networks-03 networks-04 networks-05
   retains the installed cluster networks on its nodes' disks, which leaves with node Machines this removal deletes
 block cluster-media-networks
   OpenShiftCluster/networks cluster-media-agent-v1 stage clusters request 91a36a8565bd6266
   depends addon-metallb-networks addon-nmstate-networks cluster-install-networks cluster-network-networks
+  impact remove-content /var/lib/bootwright-hosted/lab-networks/services/artifact-server/lab-artifacts/public/private/clusters/networks
+  impact remove-path /var/lib/bootwright-hosted/lab-networks/clusters/networks
+  group remove-published machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 8d503d1b384b5e17
   depends cluster-install-networks
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-networks-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-networks/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block machine-networks-01
   Machine/networks-01 machine-libvirt-v1 stage machines request 94e1edcae28d14f0
   consumes data-loss
   depends cluster-install-networks
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-networks-bmc-networks-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-networks-networks-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-01
+  group stop-controller machines networks-01
+  group remove-domain machines networks-01
+  group remove-disks machines networks-01
+  group verify-absence machines networks-01
+  cluster-owner networks
 block machine-networks-02
   Machine/networks-02 machine-libvirt-v1 stage machines request c98d9d5d44004a34
   consumes data-loss
   depends cluster-install-networks
+  impact close-listener 127.0.0.1:8001
+  impact remove-container-unit bootwright-lab-networks-bmc-networks-02
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-02/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-networks-networks-02
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-02
+  group stop-controller machines networks-02
+  group remove-domain machines networks-02
+  group remove-disks machines networks-02
+  group verify-absence machines networks-02
+  cluster-owner networks
 block machine-networks-03
   Machine/networks-03 machine-libvirt-v1 stage machines request b5bbe5358ef4fc44
   consumes data-loss
   depends cluster-install-networks
+  impact close-listener 127.0.0.1:8002
+  impact remove-container-unit bootwright-lab-networks-bmc-networks-03
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-03/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-networks-networks-03
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-03
+  group stop-controller machines networks-03
+  group remove-domain machines networks-03
+  group remove-disks machines networks-03
+  group verify-absence machines networks-03
+  cluster-owner networks
 block machine-networks-04
   Machine/networks-04 machine-libvirt-v1 stage machines request ce3e8e4390af730f
   consumes data-loss
   depends cluster-install-networks
+  impact close-listener 127.0.0.1:8003
+  impact remove-container-unit bootwright-lab-networks-bmc-networks-04
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-04/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-networks-networks-04
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-04
+  group stop-controller machines networks-04
+  group remove-domain machines networks-04
+  group remove-disks machines networks-04
+  group verify-absence machines networks-04
+  cluster-owner networks
 block machine-networks-05
   Machine/networks-05 machine-libvirt-v1 stage machines request 2779f38ba912d453
   consumes data-loss
   depends cluster-install-networks
+  impact close-listener 127.0.0.1:8004
+  impact remove-container-unit bootwright-lab-networks-bmc-networks-05
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-05/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-networks-networks-05
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-networks/machines/networks-05
+  group stop-controller machines networks-05
+  group remove-domain machines networks-05
+  group remove-disks machines networks-05
+  group verify-absence machines networks-05
+  cluster-owner networks
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request c13cb2f392c20dd8
   depends cluster-install-networks
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-networks-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-networks/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2fb64283c3a238e9
   depends cluster-media-networks
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-networks-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-networks/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 2939417d5769d54b
   depends machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
+  impact remove-bridge virbr-lab
+  impact remove-bridge virbr-routed
+  impact remove-bridge virbr-secondary
+  impact remove-libvirt-network bootwright-lab-networks-lab-guests
+  impact remove-libvirt-network bootwright-lab-networks-lab-routed
+  impact remove-libvirt-network bootwright-lab-networks-lab-secondary
+  impact remove-libvirt-pool bootwright-lab-networks-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-networks/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-networks controller-prerequisites stage controller request 57e5f16ba2d20ffb
   depends addon-metallb-networks addon-nmstate-networks artifact-server-lab-artifacts cluster-install-networks cluster-media-networks cluster-network-networks dns-lab-dns machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
+  group retain-clients machines controller
   retains the shared clients of lab-networks on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0

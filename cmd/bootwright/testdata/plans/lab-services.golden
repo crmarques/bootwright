@@ -7,30 +7,89 @@ content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e53647
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-services controller-prerequisites stage controller request 793749e0d4cfca87
+  impact install-host-package podman
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request baf27afdd688e20d
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-services-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-services/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block dns-lab-dns
   managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ddfb72f969f38371
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-services-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-services/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 6f2a11a50bbfcd31
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-services-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-services/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fc72b142eb490333
   depends controller-prerequisites
+  impact create-container-unit bootwright-lab-services-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-services/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
 # removal
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request baf27afdd688e20d
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-services-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-services/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ddfb72f969f38371
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-services-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-services/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 6f2a11a50bbfcd31
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-services-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-services/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fc72b142eb490333
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-services-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-services/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
 block controller-prerequisites
   Environment/lab-services controller-prerequisites stage controller request 793749e0d4cfca87
   depends artifact-server-lab-artifacts dns-lab-dns ntp-lab-ntp proxy-lab-proxy
+  group retain-clients machines controller
   retains the shared clients of lab-services on controller, which outlive the context that selected them
 # removal phases
 pre-stop 0
