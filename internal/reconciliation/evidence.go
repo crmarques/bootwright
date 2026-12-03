@@ -25,9 +25,9 @@ const (
 	OwnershipRetained MutationOwnership = "retained"
 )
 
-// Evidence is the closed version-1 mutation record the context guard reads. It
-// establishes local disposal and update restrictions only; it is not permission
-// to run lifecycle work and never carries operation detail.
+// Evidence is the closed version-1 mutation record: the guard's disposition
+// input, the mark of a finalization the next verb owes, and a fresh apply's
+// protection before it registers. It never permits lifecycle work.
 type Evidence struct {
 	Operation MutationOperation
 	Ownership MutationOwnership

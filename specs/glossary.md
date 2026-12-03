@@ -204,6 +204,11 @@ the operator reads in output.
 - **Finalize**: record an operation whose blocks are all `done` as `done`,
   then release its reservations and Secret bindings and publish its evidence
   ([lifecycle unit](state-reconciliation.md#lifecycle-unit)).
+- **Mutation evidence**: a context's `operation` and `ownership` record. The
+  context guard grants `context update` and deletion from it, and it is a
+  decision input to finalization, the refusal of evidence no index accounts
+  for and a fresh apply's re-proof; it never permits lifecycle work
+  ([evidence](state-reconciliation.md#context-mutation-evidence)).
 - **Pristine**: context mutation evidence that proves the context owns
   nothing, which admits a deletion without `--allow-orphans`
   ([evidence](state-reconciliation.md#context-mutation-evidence)).
