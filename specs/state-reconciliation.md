@@ -1093,7 +1093,7 @@ its target. Positive no effect and a positive partial realization record
 `failed`, and an unproved observation `unknown`: an outcome the capability
 states counts only beside a completion.
 
-### Step life
+## Step life
 
 One pure fold, `reconciliation.Fold`, answers what a context's operations own.
 It reads operation records oldest first, the apply lineage by `predecessor`,
@@ -3842,7 +3842,7 @@ nothing is using the data. A native daemon list alone proves neither consumer
 quiescence nor the removal of OSD data, credentials and SSH authorization.
 The [storage contract](ceph.md) owns those additional proofs.
 
-### Controller-host protection
+## Controller-host protection
 
 The controller is an OS-ready provided Machine and remains outside selected
 cluster node membership under

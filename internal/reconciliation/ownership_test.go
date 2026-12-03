@@ -37,8 +37,8 @@ func stepLifeRows(t *testing.T) []lifeRow {
 		t.Fatal(err)
 	}
 	lines := strings.Split(string(data), "\n")
-	start := slices.Index(lines, "### Step life")
-	if start < 0 || slices.Contains(lines[start+1:], "### Step life") {
+	start := slices.Index(lines, "## Step life")
+	if start < 0 || slices.Contains(lines[start+1:], "## Step life") {
 		t.Fatalf("%s must hold exactly one Step life heading", stepLifeSpec)
 	}
 	var table [][]string

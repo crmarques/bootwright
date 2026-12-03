@@ -1239,7 +1239,7 @@ Not yet met: a nonempty or partial DB/WAL device of [devices](#devices-and-destr
 refuses before submission and has no recovery; tracked as
 [B1084](milestones/m2.md#b1084).
 
-### OSD creation wait
+## OSD creation wait
 
 cephadm creates the OSDs after the services call one host after another, so
 the time grows with the OSD count and can pass 900 s. The cluster apply's first
