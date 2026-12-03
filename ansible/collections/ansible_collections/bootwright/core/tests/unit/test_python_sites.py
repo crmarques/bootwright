@@ -49,6 +49,7 @@ PROCESS_EXCEPTIONS = {
     "plugins/module_utils/controller_supervisor.py": "os.fork makes the playbook child of the controller-only supervisor, a subreaper owning every descendant",
     "plugins/module_utils/ceph_native_worker.py": "os.fork makes the fixed native worker's session leader in a supervisor that starts collection-free",
     "plugins/module_utils/ceph_package_worker.py": "os.fork makes the fixed package worker's session leader in a supervisor that starts collection-free",
+    "plugins/module_utils/containercluster_oc_route.py": "its source is the image build's oc wrapper, written alone and run by the installer, which bounds it",
 }
 
 PROCESS_CALLS = frozenset(("Popen", "run", "call", "check_call", "check_output", "getoutput", "getstatusoutput"))

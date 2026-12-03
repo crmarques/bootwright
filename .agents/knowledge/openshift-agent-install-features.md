@@ -125,7 +125,13 @@ accepted that on one node in [B722](../../specs/milestones/delivered.md#x294--a-
   failed `DetermineReleaseImageArch` only warns; `oc image extract --icsp-file`
   tries the source repository after the mirrors (`addSourceAsLastAlternate` in
   oc's `strategy/explicit.go`), so a mirror with a wrong CA can build from
-  `quay.io` while the nodes then fail on the mirror ([B1326](../../specs/milestones/backlog.md#b1326)).
+  `quay.io` while the nodes then fail on the mirror, and
+  `DetermineReleaseImageArch` passes no mirror file at all. Checked on
+  2026-12-03 with oc 4.21.11 behind a CONNECT-recording proxy: with the
+  installer's `--icsp-file` and failing mirrors it dialled `quay.io:443`. The
+  media role's wrapper therefore drops `--icsp-file` and routes each read to
+  the mirrors itself ([B1326](../../specs/milestones/backlog.md#b1326),
+  `test_the_pinned_oc_through_the_wrapper_never_dials_a_mapped_source_past_a_failing_mirror`).
 - With the single-repository mirror layout, release component images live under
   `quay.io/openshift-release-dev/ocp-v4.0-art-dev`. Mapping only `ocp-release`
   lets disconnected nodes resolve components past the mirror (observed by the v1

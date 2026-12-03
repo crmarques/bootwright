@@ -503,7 +503,10 @@ verifies its registry's certificate against the system roots and the trust
 bundles the cluster selects, though the installer asks its `oc` to skip that
 check. The build lends those bundles in a private directory named by
 `SSL_CERT_DIR`, which makes them trusted for every peer it reaches over TLS,
-and removes it when it ends; a base-image read that fails refuses the build
+and removes it when it ends; a base-image read that fails refuses the build.
+A source the cluster maps with `NeverContactSource` is never dialled by the
+build: its reads go to the listed mirrors only, and a read in a call shape the
+build does not know refuses
 ([adapter boundary](openshift-clusters.md#adapter-boundary)).
 
 ## Local context privilege

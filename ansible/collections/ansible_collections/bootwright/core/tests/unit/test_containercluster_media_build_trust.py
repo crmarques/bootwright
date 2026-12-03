@@ -29,11 +29,14 @@ which ansible-test does not offer to unit tests under tests/unit/plugins.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pathlib
+import socket
 import stat
 import subprocess
+import threading
 
 import pytest
 from ansible.module_utils.testing import patch_module_args
@@ -74,7 +77,7 @@ def certificate(index):
 
 def scope(work=WORK, bundles=(), **variables):
     values = dict(LOADER.load_from_file(str(MEDIA / "defaults" / "main.yml"), trusted_as_template=True))
-    request = {"workRoot": work, "buildEgress": {"HTTPS_PROXY": "http://proxy.example.test:3128"}}
+    request = {"workRoot": work, "buildEgress": {"HTTPS_PROXY": "http://proxy.example.test:3128"}, "installConfig": {}}
     material = {"oc": OC, "installer": "/installer"}
     if bundles:
         request["trustBundleRefs"] = ["ca-%d" % index for index in range(len(bundles))]
@@ -184,14 +187,14 @@ def wrapper(tmp_path):
     return script
 
 
-def test_the_wrapper_drops_the_installers_insecure_flag_and_keeps_every_other_argument(tmp_path):
-    """The installer's own extraction call, as extractFileFromImage builds it."""
+def test_the_wrapper_drops_the_installers_insecure_flag_and_mirror_file_and_keeps_every_other_argument(tmp_path):
+    """The installer's own extraction call, as extractFileFromImage builds it, of an image no entry maps."""
     script = wrapper(tmp_path)
     arguments = ["image", "extract", "--path=/coreos/coreos-x86_64.iso:/cache", "--filter-by-os=linux/amd64",
                  "--insecure=true", "--confirm", "--icsp-file=/tmp/icsp-file 1", "--insecure",
                  "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:" + "a" * 64, "--registry-config=/tmp/registry-config"]
     finished = subprocess.run([str(script)] + arguments, capture_output=True, text=True, check=True)
-    kept = [argument for argument in arguments if argument not in ("--insecure=true", "--insecure")]
+    kept = [argument for argument in arguments if argument not in ("--insecure=true", "--insecure", "--icsp-file=/tmp/icsp-file 1")]
     assert finished.stdout.splitlines() == kept + ["--insecure=false"]
 
 
@@ -219,11 +222,11 @@ def test_no_later_spelling_turns_insecure_reads_back_on(tmp_path, spelling):
     assert finished.stdout.splitlines()[-1] == "--insecure=false"
 
 
-def test_an_explicit_insecure_false_passes_through(tmp_path):
+def test_an_explicit_insecure_false_ends_the_call_once(tmp_path):
     script = wrapper(tmp_path)
     arguments = ["image", "info", "--insecure=false", "registry.example.test/release@sha256:" + "c" * 64]
     finished = subprocess.run([str(script)] + arguments, capture_output=True, text=True, check=True)
-    assert finished.stdout.splitlines() == arguments + ["--insecure=false"]
+    assert finished.stdout.splitlines() == ["image", "info", "registry.example.test/release@sha256:" + "c" * 64, "--insecure=false"]
 
 
 FALLBACK_READ = "Read whether the installer fell back from the release's base image"
@@ -263,10 +266,193 @@ def test_the_fallback_is_read_after_the_build_and_before_anything_is_published()
     assert "additionalTrustBundleRefs" in refusal and "mirror lacks the release" in refusal
 
 
-def test_the_wrapper_runs_the_published_client_by_a_quoted_path(tmp_path):
+def test_the_wrapper_runs_the_published_client_by_its_path(tmp_path):
     content = render(task("block", WRAP)["ansible.builtin.copy"]["content"],
                      scope(bootwright_cluster_media_material={"oc": "/var/lib/bootwright/tools/o c/oc"}))
-    assert content.splitlines()[0] == "#!/bin/sh"
-    assert content.splitlines()[-1] == "exec '/var/lib/bootwright/tools/o c/oc' \"$@\" --insecure=false"
+    assert content.splitlines()[0] == "#!/usr/bin/python3 -I"
+    assert content.splitlines()[-1] == "raise SystemExit(main('/var/lib/bootwright/tools/o c/oc', [], sys.argv[1:]))"
     copy = task("block", WRAP)["ansible.builtin.copy"]
     assert (copy["owner"], copy["group"], copy["mode"]) == ("root", "root", "0700")
+
+
+RELEASE = "quay.io/openshift-release-dev/ocp-release@sha256:" + "d" * 64
+COMPONENT = "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:" + "e" * 64
+ARCH_TEMPLATE = ('-o=go-template={{if and .metadata.metadata (index . "metadata" "metadata" "release.openshift.io/architecture")}}'
+                 '{{index . "metadata" "metadata" "release.openshift.io/architecture"}}{{else}}{{.config.architecture}}{{end}}')
+ICSP = "--icsp-file=/tmp/icsp-file1234"
+REGISTRY_CONFIG = "--registry-config=/tmp/registry-config5678"
+# Every oc call each qualified installer release makes, as its source builds
+# it: DetermineReleaseImageArch (pkg/asset/agent/common.go) passes no mirror
+# file; getImageFromRelease and extractFileFromImage add --icsp-file when the
+# configuration has mirrors (pkg/asset/agent/image/releaseextract.go in 4.20
+# and 4.21, getMirrorArg in pkg/asset/rhcos/releaseextract.go in 4.22), and
+# ExecuteOC (pkg/asset/agent/oc.go) appends the registry configuration.
+CALL_SHAPES = {
+    release: {
+        "architecture": ["adm", "release", "info", RELEASE, ARCH_TEMPLATE, "--insecure=true", REGISTRY_CONFIG],
+        "image-for": ["adm", "release", "info", "--image-for=machine-os-images", "--filter-by-os=linux/amd64", "--insecure=true", ICSP,
+                      RELEASE, REGISTRY_CONFIG],
+        "extract": ["image", "extract", "--path=/coreos/coreos-x86_64.iso:/root/.cache/agent/image_cache", "--filter-by-os=linux/amd64",
+                    "--insecure=true", "--confirm", ICSP, COMPONENT, REGISTRY_CONFIG],
+    }
+    for release in ("4.20", "4.21", "4.22")
+}
+EXACT = [
+    {"source": "quay.io/openshift-release-dev/ocp-release", "sourcePolicy": "NeverContactSource",
+     "mirrors": ["first.example.test:5000/mirror/ocp-release", "second.example.test/mirror/ocp-release"]},
+    {"source": "quay.io/openshift-release-dev/ocp-v4.0-art-dev", "sourcePolicy": "NeverContactSource",
+     "mirrors": ["first.example.test:5000/mirror/ocp-v4.0-art-dev", "second.example.test/mirror/ocp-v4.0-art-dev"]},
+]
+PREFIX = [
+    {"source": "quay.io/openshift-release-dev", "sourcePolicy": "NeverContactSource",
+     "mirrors": ["first.example.test:5000/mirror", "second.example.test/mirror"]},
+]
+
+
+def routed(tmp_path, sources, failing=()):
+    """The wrapper built for these sources over a recording client that fails a reference on a failing host."""
+    log = tmp_path / "calls.jsonl"
+    client = tmp_path / "client"
+    client.write_text("#!/usr/bin/python3 -I\nimport json, os, sys\n"
+                      "with open(os.environ['ROUTE_LOG'], 'a') as log:\n    log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                      "failing = [host for host in os.environ.get('ROUTE_FAILING', '').split(',') if host]\n"
+                      "sys.stdout.write('answer\\n')\n"
+                      "raise SystemExit(3 if any(argument.startswith(host + '/') for argument in sys.argv[1:] for host in failing) else 0)\n")
+    client.chmod(0o700)
+    variables = scope(bootwright_cluster_media_material={"oc": str(client)})
+    variables["bootwright_cluster_media_request"]["installConfig"] = {"imageDigestSources": sources}
+    script = tmp_path / "oc"
+    script.write_text(render(task("block", WRAP)["ansible.builtin.copy"]["content"], variables))
+    script.chmod(0o700)
+
+    def call(arguments):
+        environment = {"PATH": "/usr/bin", "ROUTE_LOG": str(log), "ROUTE_FAILING": ",".join(failing)}
+        finished = subprocess.run([str(script)] + arguments, capture_output=True, text=True, env=environment, check=False)
+        calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+        log.unlink(missing_ok=True)
+        return finished, calls
+    return call
+
+
+@pytest.mark.parametrize("release", sorted(CALL_SHAPES))
+@pytest.mark.parametrize("sources", [EXACT, PREFIX], ids=["exact", "prefix"])
+@pytest.mark.parametrize("failing,tried", [((), 1), (("first.example.test:5000",), 2), (("first.example.test:5000", "second.example.test"), 2)],
+                         ids=["first-mirror", "second-mirror", "no-mirror"])
+def test_every_release_read_goes_to_the_mirrors_in_order_and_never_to_a_mapped_source(tmp_path, release, sources, failing, tried):
+    call = routed(tmp_path, sources, failing)
+    for name, arguments in CALL_SHAPES[release].items():
+        finished, calls = call(arguments)
+        assert len(calls) == tried, name
+        assert (finished.returncode == 0) == (tried == 1 or len(failing) == 1), name
+        reference = RELEASE if RELEASE in arguments else COMPONENT
+        repository, suffix = reference.split("@")
+        tail = repository[len("quay.io/openshift-release-dev"):]
+        for index, argv in enumerate(calls):
+            assert not any("quay.io" in argument for argument in argv), name
+            assert not any(argument.startswith("--icsp-file") for argument in argv), name
+            assert argv[-1] == "--insecure=false" and "--insecure=true" not in argv, name
+            mirror = ("first.example.test:5000/mirror", "second.example.test/mirror")[index]
+            expected = [mirror + tail + "@" + suffix if argument == reference else argument
+                        for argument in arguments if argument not in ("--insecure=true", ICSP)]
+            assert argv == expected + ["--insecure=false"], name
+        if finished.returncode == 0:
+            assert finished.stdout == "answer\n"
+
+
+@pytest.mark.parametrize("arguments", [
+    ["image", "info", RELEASE, REGISTRY_CONFIG],
+    ["adm", "release", "extract", "--to=/tmp/out", RELEASE, REGISTRY_CONFIG],
+    ["adm", "release", "info", "--image-for=installer", "--idms-file=/tmp/idms", RELEASE, REGISTRY_CONFIG],
+    ["image", "extract", "--path=/a:/b", "--confirm", "--from=" + COMPONENT, "registry.example.test/other@sha256:" + "f" * 64],
+    ["adm", "release", "info", RELEASE, COMPONENT],
+], ids=["image-info", "release-extract", "idms-file", "source-in-a-flag", "two-references"])
+def test_an_unknown_call_naming_a_mapped_source_refuses_and_runs_nothing(tmp_path, arguments):
+    finished, calls = routed(tmp_path, EXACT)(arguments)
+    assert finished.returncode == 2 and calls == []
+    assert "names a mapped source" in finished.stderr and "quay.io" not in finished.stderr
+
+
+def test_a_source_that_allows_contact_is_read_after_its_mirrors(tmp_path):
+    sources = [dict(EXACT[0], sourcePolicy="AllowContactSource"), EXACT[1]]
+    finished, calls = routed(tmp_path, sources, ("first.example.test:5000", "second.example.test"))(CALL_SHAPES["4.21"]["image-for"])
+    assert finished.returncode == 0
+    assert [argv[-3] for argv in calls] == [
+        "first.example.test:5000/mirror/ocp-release@sha256:" + "d" * 64, "second.example.test/mirror/ocp-release@sha256:" + "d" * 64, RELEASE]
+
+
+def test_a_source_under_no_entry_is_read_as_named_with_no_mirror_file(tmp_path):
+    arguments = ["image", "extract", "--path=/a:/b", "--insecure=true", "--confirm", ICSP, "registry.example.test/other@sha256:" + "f" * 64]
+    finished, calls = routed(tmp_path, EXACT)(arguments)
+    assert finished.returncode == 0
+    assert calls == [[argument for argument in arguments if argument not in ("--insecure=true", ICSP)] + ["--insecure=false"]]
+
+
+def connect_recorder():
+    """A loopback HTTP proxy that records each CONNECT authority and refuses it, so nothing leaves the host."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    seen, stop = [], threading.Event()
+
+    def serve():
+        listener.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                connection, unused = listener.accept()
+            except OSError:
+                continue
+            with connection:
+                connection.settimeout(5)
+                request = b""
+                with contextlib.suppress(OSError):
+                    while b"\r\n\r\n" not in request and len(request) < 65536:
+                        chunk = connection.recv(4096)
+                        if not chunk:
+                            break
+                        request += chunk
+                    line = request.split(b"\r\n", 1)[0].decode("latin-1").split()
+                    if len(line) >= 2:
+                        seen.append((line[0], line[1]))
+                    connection.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+
+    worker = threading.Thread(target=serve, daemon=True)
+    worker.start()
+    return listener, seen, stop, worker
+
+
+@pytest.mark.skipif(not os.environ.get("BOOTWRIGHT_TEST_OC"), reason="set BOOTWRIGHT_TEST_OC to a pinned oc client to run it")
+def test_the_pinned_oc_through_the_wrapper_never_dials_a_mapped_source_past_a_failing_mirror(tmp_path):
+    """The real client, as the installer calls it with a mirror file, behind a proxy that records every CONNECT.
+
+    Unwrapped, oc dials the source after the mirror fails, which proves the
+    recorder sees a source dial; through the wrapper the mirrors are the only
+    hosts dialled and the read fails."""
+    oc = os.environ["BOOTWRIGHT_TEST_OC"]
+    registry_config = tmp_path / "registry-config"
+    registry_config.write_text('{"auths":{}}')
+    sources = [dict(entry, mirrors=[mirror.replace("first.example.test:5000", "first.mirror.test:5000").replace("second.example.test", "second.mirror.test")
+                                    for mirror in entry["mirrors"]]) for entry in EXACT]
+    icsp = tmp_path / "icsp-file"
+    icsp.write_text(json.dumps({"apiVersion": "operator.openshift.io/v1alpha1", "kind": "ImageContentSourcePolicy", "metadata": {"name": "image-policy"},
+                                "spec": {"repositoryDigestMirrors": [{"source": entry["source"], "mirrors": entry["mirrors"]} for entry in sources]}}))
+    arguments = ["adm", "release", "info", "--image-for=machine-os-images", "--filter-by-os=linux/amd64", "--insecure=true",
+                 "--icsp-file=" + str(icsp), RELEASE, "--registry-config=" + str(registry_config)]
+    listener, seen, stop, worker = connect_recorder()
+    environment = {"PATH": "/usr/bin", "HOME": str(tmp_path), "HTTPS_PROXY": "http://127.0.0.1:%d" % listener.getsockname()[1],
+                   "HTTP_PROXY": "http://127.0.0.1:%d" % listener.getsockname()[1], "NO_PROXY": ""}
+    try:
+        subprocess.run([oc] + arguments, capture_output=True, env=environment, timeout=120, check=False)
+        unwrapped = sorted({authority for method, authority in seen})
+        seen.clear()
+        variables = scope(bootwright_cluster_media_material={"oc": oc})
+        variables["bootwright_cluster_media_request"]["installConfig"] = {"imageDigestSources": sources}
+        script = tmp_path / "oc"
+        script.write_text(render(task("block", WRAP)["ansible.builtin.copy"]["content"], variables))
+        script.chmod(0o700)
+        finished = subprocess.run([str(script)] + arguments, capture_output=True, env=environment, timeout=240, check=False)
+        wrapped = sorted({authority for method, authority in seen})
+    finally:
+        stop.set()
+        worker.join(timeout=5)
+        listener.close()
+    assert "quay.io:443" in unwrapped
+    assert finished.returncode != 0
+    assert wrapped == ["first.mirror.test:5000", "second.mirror.test:443"]

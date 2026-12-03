@@ -132,21 +132,16 @@
 
     # The installer passes --insecure=true to every oc call that reads the
     # release, and oc then ignores both the system roots and a certificate
-    # authority, so the wrapper drops it, runs the published client by its path
-    # with every other argument unchanged, and ends with --insecure=false,
-    # since the last value of a flag wins, so no other spelling turns it on.
+    # authority, and with mirrors --icsp-file, which makes oc read the source
+    # after the mirrors fail. The wrapper runs the published client by its
+    # path with neither, ends every call with --insecure=false, since the last
+    # value of a flag wins, reads an image the install configuration's
+    # imageDigestSources map from each mirror in order, from its source last
+    # only when no matching entry says NeverContactSource, and refuses any
+    # other call shape that names a mapped source.
     - name: Write the client wrapper the installer finds as oc
       ansible.builtin.copy:
-        content: |
-          #!/bin/sh
-          for argument do
-            shift
-            case $argument in
-              --insecure | --insecure=true) ;;
-              *) set -- "$@" "$argument" ;;
-            esac
-          done
-          exec {{ bootwright_cluster_media_material.oc | quote }} "$@" --insecure=false
+        content: '{{ bootwright_cluster_media_request | bootwright.core.oc_route_wrapper(bootwright_cluster_media_material.oc) }}'
         dest: '{{ containercluster_media_agent_wrapper }}/oc'
         owner: root
         group: root

@@ -1464,12 +1464,21 @@ trusts them on the nodes. A base-image read from the release that fails, for
 an unverified certificate or a mirror without the release, only warns, and the
 installer downloads the base image from its compiled stream URL instead; the
 build refuses when the installer's log records that fallback, and nothing is
-published. A release read never reaches the source repository past a failing
-mirror.
+published.
 
-Not yet met: a release read that `oc` retries against the source repository
-after its mirrors fail is not refused; tracked as
-[B1326](milestones/backlog.md#b1326).
+A release read never reaches the source repository past a failing mirror. The
+installer hands `oc` an `--icsp-file` when the install configuration has
+mirrors, and `oc` then reads the source after every mirror fails, while its
+architecture read carries no mirror file at all. The wrapper therefore drops
+`--icsp-file` and routes the reads itself from the frozen
+`imageDigestSources`: an image whose repository is a source, or lies under one
+by namespace, is read from each listed mirror in order, and from its source
+last only when no matching entry says `NeverContactSource`, as `oc` would. It
+knows the call shapes the qualified installers make (`oc adm release info` of
+the release, with or without `--image-for`, and `oc image extract` of one
+component) and refuses, before `oc` runs, any other call that names a mapped
+source, so an installer that adds a call shape fails its build rather than
+reaching a source. An image no entry maps is read as named.
 
 The wrapper and the bundles are removed when the build ends, whatever its
 outcome. No pull secret, private key or captured credential enters an
