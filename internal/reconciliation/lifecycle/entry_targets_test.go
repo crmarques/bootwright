@@ -233,6 +233,49 @@ func (hostedPower) PowerContainer(reconciliation.Block) (reconciliation.ObjectRe
 	return reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "host-cluster"}, nil
 }
 
+type preparedHosted struct{ hostedPower }
+
+func (c preparedHosted) Plan(ctx context.Context, input PlanInput) (CapabilityPlan, error) {
+	return preparedFleet{c.fleetPower}.Plan(ctx, input)
+}
+
+// B1622: a fresh apply whose automatic preparation freezes only the Machine it
+// discovers still settles a contained Machine by its host cluster's nodes,
+// which only the full plan names: a running node refuses by name, and the
+// named exit, stopping it and repeating the apply, is admitted.
+func TestAnAutomaticPreparationSettlesAContainedMachineByTheFullPlan(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t)
+	bindings := claimResolver{}.Bindings()
+	hosts := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-h1", "node-h2"), live: map[string]bool{"node-h2": true}}
+	hosted := preparedHosted{hostedPower{&fleetPower{testCapability: claimingCapability("machine-second-v1", "node-v"), live: map[string]bool{}}}}
+	cluster := nodeCluster{testCapability: &testCapability{definitions: []reconciliation.BlockDefinition{definition("host-cluster")}}, nodes: []string{"node-h1", "node-h2"}}
+	h.service.capabilities = containingResolver{claimResolver{bindings[0]: preparedFleet{hosts}, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
+	h.service.options.Preparations = []PreparationDefinition{{
+		Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
+		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+		Advance:  func(context.Context, PreparationAdvance) error { return nil },
+		Automatic: func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
+			return []string{"node-h1"}, nil
+		},
+	}}
+	apply := ApplyRequest{ContextName: testContextName, SkipConfirmation: true}
+	_, err := h.service.Apply(ctx, apply)
+	if ds := diagnostics.Of(err); len(ds) != 1 || ds[0].Code != "lifecycle.start-power" || !strings.Contains(ds[0].Message, "Machine/node-v (its host cluster's node Machine/node-h2 was not proved off in this check)") ||
+		!strings.Contains(ds[0].Remediation, "repeat bootwright apply --context lab") {
+		t.Fatalf("a running host node gave %v", ds)
+	}
+	hosts.live["node-h2"] = false
+	if _, err := h.service.Apply(ctx, apply); err != nil {
+		t.Fatalf("the named exit: %v", diagnostics.Of(err))
+	}
+	if len(hosted.readings) != 0 {
+		t.Fatalf("entry read the contained Machine itself: %v", hosted.readings)
+	}
+}
+
 // B1622: a contained Machine is settled off at entry, with no reading of its
 // own, only when every node Machine of its host cluster reads off in the same
 // round; one that reads on, or one this round does not read, refuses it.
@@ -253,7 +296,10 @@ func TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff(t *testing.T) {
 			t.Fatalf("the contained Machine gave %v, want %q", ds, want)
 		}
 	}
-	refused("Machine/node-v (its host cluster's node Machine/node-x was not proved off in this check)")
+	refused("Machine/node-v (its host cluster's node Machine/node-x is not a managed Machine of this context, so nothing proves it off)")
+	if _, err := h.service.Apply(ctx, apply); !strings.Contains(diagnostics.Of(err)[0].Remediation, "declare Machine/node-x as a managed Machine of this context, or correct the nodes of ArtifactServer/host-cluster") {
+		t.Fatalf("the refusal over an undeclared node names no exit: %v", diagnostics.Of(err))
+	}
 	cluster.nodes = cluster.nodes[:2]
 	h.service.capabilities = containingResolver{claimResolver{bindings[0]: hosts, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
 	hosts.live["node-h2"] = true

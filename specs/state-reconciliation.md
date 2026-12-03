@@ -3318,10 +3318,16 @@ entry reading creates nothing on a provider host, no Secret and no token
 A Machine whose power its host cluster's node Machines contain is read by
 containment, never natively, at entry. A KubeVirt Machine whose provider names
 `hostClusterRef` declares that cluster (`PowerContainment`); the engine takes
-its node Machines from the cluster's installation and reads them first. The
-hosted Machine counts as off only when every one of them reads off or absent
-in the same check; one that reads on, or that the check does not read, leaves
-it unproved, naming that node Machine, and nothing reaches the host
+its node Machines from the cluster's installation, in the full plan even when
+an automatic preparation freezes fewer Machines
+(`TestAnAutomaticPreparationSettlesAContainedMachineByTheFullPlan`), and reads
+them first. The hosted Machine counts as off only when every one of them reads
+off or absent in the same check; one that reads on leaves it unproved, naming
+that node Machine, and nothing reaches the host. A node Machine that is not a
+managed Machine of the context, such as a provided or undeclared one, refuses
+it naming that node and the exit, declaring the node a managed Machine or
+correcting the cluster's nodes; a managed one an explicit preparation does not
+name refuses it asking to prove that node off in the same command
 (`TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff`, B1622). Because
 containment is a derived proof, the registered removal reads the hosted
 Machine directly before its inverse, as

@@ -43,6 +43,8 @@ type startTarget struct {
 	references []string
 	contained  bool
 	containers []string
+	cluster    reconciliation.ObjectRef
+	outside    map[string]bool
 }
 
 func (s Service) containers(blocks []reconciliation.Block, block reconciliation.Block) ([]string, bool, error) {
@@ -95,7 +97,10 @@ func (s Service) prepareStart(ctx context.Context, view View, decided operationP
 		presents = decided.presents
 	}
 	targets := make([]startTarget, 0, len(blocks))
-	known := append(slices.Clone(decided.plan.Blocks), decided.lineagePlan.Blocks...)
+	known, managed, err := s.containment(ctx, view, decided, blocks)
+	if err != nil {
+		return nil, err
+	}
 	for _, block := range blocks {
 		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 		reader, ok := capability.(MachineStartPower)
@@ -104,10 +109,17 @@ func (s Service) prepareStart(ctx context.Context, view View, decided operationP
 		}
 		target := startTarget{reader: reader, probe: Probe{Admission: true, Context: view.Identity().Name, Block: block}}
 		if target.containers, target.contained, err = s.containers(known, block); err != nil || target.contained {
-			targets = append(targets, target)
 			if err != nil {
 				return nil, err
 			}
+			target.cluster, _ = s.capabilityOf(block).(PowerContainment).PowerContainer(block)
+			target.outside = map[string]bool{}
+			for _, node := range target.containers {
+				if !slices.ContainsFunc(blocks, func(entry reconciliation.Block) bool { return entry.Object == node }) {
+					target.outside[node] = managed[node]
+				}
+			}
+			targets = append(targets, target)
 			continue
 		}
 		if target.references, err = reader.StartPowerSecrets(block); err != nil {
@@ -241,10 +253,18 @@ func (s Service) proveStartPower(ctx context.Context, name string, decided opera
 
 // containedPower is off only when every host node Machine read off in this round.
 func containedPower(target startTarget, targets []startTarget, readings []startReading) Quiescence {
+	cluster := target.cluster.Kind + "/" + target.cluster.Object
 	if len(target.containers) == 0 {
-		return Quiescence{State: Unproved, Reason: "no node Machine of its host cluster is known to prove it off"}
+		return Quiescence{State: Unproved, Reason: "no node Machine of its host cluster is known to prove it off", Remedy: "declare the node Machines of " + cluster}
 	}
 	for _, machine := range target.containers {
+		if managed, out := target.outside[machine]; out && managed {
+			return Quiescence{State: Unproved, Reason: "its host cluster's node Machine/" + machine + " is not among the Machines this command proves off",
+				Remedy: "prove Machine/" + machine + " off in the same command as the Machines it hosts"}
+		} else if out {
+			return Quiescence{State: Unproved, Reason: "its host cluster's node Machine/" + machine + " is not a managed Machine of this context, so nothing proves it off",
+				Remedy: "declare Machine/" + machine + " as a managed Machine of this context, or correct the nodes of " + cluster}
+		}
 		index := slices.IndexFunc(targets, func(node startTarget) bool { return !node.contained && node.probe.Block.Object == machine })
 		if index < 0 || !readings[index].power.Settled() {
 			return Quiescence{State: Unproved, Reason: "its host cluster's node Machine/" + machine + " was not proved off in this check"}
@@ -327,7 +347,6 @@ func (s Service) entryTargets(ctx context.Context, view View, decided operationP
 	if err != nil {
 		return nil, err
 	}
-	bindings := s.capabilities.Bindings()
 	prep := decided.removed().Preparation
 	if decided.verb == reconciliation.Apply && prep != nil && prep.Command != string(reconciliation.Apply) {
 		return slices.DeleteFunc(blocks, func(block reconciliation.Block) bool { return !slices.Contains(prep.Targets, block.Object) }), nil
@@ -335,8 +354,44 @@ func (s Service) entryTargets(ctx context.Context, view View, decided operationP
 	if decided.verb != reconciliation.Apply || decided.restores != "" || prep == nil {
 		return blocks, nil
 	}
-	// Automatic discovery's frozen plan can select fewer machines than the
-	// installation it admits. Ask each machine provider for its full fleet.
+	// Automatic discovery's frozen plan can select fewer machines than its installation admits.
+	return s.fleetBlocks(ctx, view, func(bound CapabilityBinding) bool { return bound.Family == reconciliation.ManagedMachineFamily })
+}
+
+func automaticPreparation(decided operationPlan) bool {
+	prep := decided.removed().Preparation
+	return decided.verb == reconciliation.Apply && decided.restores == "" && prep != nil && prep.Command == string(reconciliation.Apply)
+}
+
+// containment returns the blocks a contained target's host cluster is found among, the full fleet's an automatic preparation's included, and the managed Machines.
+func (s Service) containment(ctx context.Context, view View, decided operationPlan, blocks []reconciliation.Block) ([]reconciliation.Block, map[string]bool, error) {
+	known := append(slices.Clone(decided.plan.Blocks), decided.lineagePlan.Blocks...)
+	managed := map[string]bool{}
+	targets, err := s.powerTargets(decided)
+	if err != nil {
+		return nil, nil, err
+	}
+	var kinds []string
+	for _, block := range append(targets, blocks...) {
+		managed[block.Object] = true
+		if contained, ok := s.capabilityOf(block).(PowerContainment); ok {
+			if cluster, err := contained.PowerContainer(block); err != nil {
+				return nil, nil, err
+			} else if cluster.Kind != "" {
+				kinds = append(kinds, cluster.Kind)
+			}
+		}
+	}
+	if len(kinds) == 0 || !automaticPreparation(decided) {
+		return known, managed, nil
+	}
+	fleet, err := s.fleetBlocks(ctx, view, func(bound CapabilityBinding) bool {
+		return bound.Family != reconciliation.ManagedMachineFamily && slices.Contains(kinds, bound.Kind)
+	})
+	return append(known, fleet...), managed, err
+}
+
+func (s Service) fleetBlocks(ctx context.Context, view View, keep func(CapabilityBinding) bool) ([]reconciliation.Block, error) {
 	state, err := s.compile(ctx, view)
 	if err != nil {
 		return nil, err
@@ -346,9 +401,9 @@ func (s Service) entryTargets(ctx context.Context, view View, decided operationP
 		return nil, err
 	}
 	input := s.planInput(view, state, controller, nil)
-	blocks = nil
-	for _, bound := range bindings {
-		if bound.Family != reconciliation.ManagedMachineFamily {
+	var blocks []reconciliation.Block
+	for _, bound := range s.capabilities.Bindings() {
+		if !keep(bound) {
 			continue
 		}
 		capability, ok := s.capabilities.Resolve(bound.Kind, bound.Implementation)
