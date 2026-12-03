@@ -2504,11 +2504,16 @@ other.
 | Block | Also waits for |
 | --- | --- |
 | [Provided hostname](#provided-hostname) | none of these |
-| [Provided registration](#provided-registration) | the hostname |
-| [Provided time synchronization](#provided-time-synchronization) | the hostname and the registration |
-| [Provided OS updates](#provided-os-updates) | the registration and the time synchronization |
+| [Provided registration](#provided-registration) | the hostname, when the registration is in the machines stage or a later one |
+| [Provided time synchronization](#provided-time-synchronization) | the registration, and the hostname when the time synchronization is in the machines stage or a later one |
+| [Provided OS updates](#provided-os-updates) | the registration, and the time synchronization when the update is in the machines stage or a later one |
 | The managed firewall and the managed lifecycle enrollment | none of these |
 | Any other block that waits for the Machine's hardware claim, such as a Ceph host or an add-on | the update and the registration, and, in the machines stage or a later one, the hostname and the time synchronization |
+
+Every block that waits for the Machine's hardware claim, and the managed
+firewall, also waits for the Machine's managed lifecycle enrollment. A block
+before the machines stage therefore waits for no hostname and no time
+synchronization.
 
 The update, hostname, time synchronization and managed firewall blocks of one
 Machine share the exclusive key `provided-os/<machine>` whenever the Machine has
@@ -2521,7 +2526,9 @@ the update reboots the host; the registration block holds no exclusive key.
 `TestProvidedRegistrationPrecedesTheUpdateAndEveryMachineConsumer`,
 `TestProvidedRegistrationFollowsTheHostnameAndPrecedesTheUpdate` and
 `TestProvidedTimeFollowsTheHostnameAndRegistrationAndPrecedesEveryMachineConsumer`
-hold them.
+hold them, and `TestTheHostPreparationTruthTableMatchesItsGolden` pins every
+combination of blocks in
+`internal/reconciliation/lifecycle/testdata/host-preparation.golden`.
 
 ## Provided host removal
 

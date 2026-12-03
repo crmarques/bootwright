@@ -1682,19 +1682,9 @@ staged destroy's kept-host answer from every floor.
 
 ### Host preparation relation
 
-`dependOnEnrollment` and `dependOnProvidedUpdates` add host-preparation waits
-for every block that requires a Machine's claim, by family. Enrollment: every
-other block requiring the claim waits for it, and the Machine's firewall does
-too. The provided update and registration are waited for always; the provided
-hostname and time only by a block in the machines stage or later. The update
-waits for registration always and for time from the machines stage; time
-waits for registration always and for the hostname from the machines stage;
-registration waits for the hostname from the machines stage; the hostname
-waits for no preparation; the firewall waits only for enrollment. The update,
-hostname and time open the key `provided-os/<machine>`; the firewall joins it
-only when one of them opens it; registration stays outside it.
-`TestTheHostPreparationTruthTableMatchesItsGolden` pins every combination in
-`internal/reconciliation/lifecycle/testdata/host-preparation.golden`.
+`dependOnEnrollment` and `dependOnProvidedUpdates` add the host-preparation
+waits and exclusive keys that [provided block waits](managed-os.md#provided-block-waits)
+states.
 
 ## Reference edges
 
