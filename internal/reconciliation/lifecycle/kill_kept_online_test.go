@@ -15,6 +15,9 @@ const killMachineImplementation = "kill-machine-v1"
 // killResolverOf binds the kill host alone, or, for a journey that keeps a
 // Machine running under a staged destroy, the host beside that Machine.
 func killResolverOf(host *killHost) CapabilityResolver {
+	if host.abandonable != nil {
+		return testResolver{capability: killAbandoner{host}}
+	}
 	if host.keptOnline == nil {
 		return testResolver{capability: host}
 	}

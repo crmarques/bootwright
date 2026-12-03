@@ -65,6 +65,10 @@ type memoryArea struct {
 	// them but must not take the area again, and an error it returns fails
 	// that write, so a test can stop an invocation exactly at a durable write.
 	landing func(operation, target string, files map[string][]byte) error
+	// ensures, when set, runs landing also before a directory is created, as
+	// operation ensure, so a test can stop an invocation between the
+	// directories of one claim.
+	ensures bool
 	// bound, when set, refuses a write that would take the bytes the area's
 	// records hold past it, counting what a replacement adds to the record it
 	// replaces, as the real area does.
@@ -203,6 +207,11 @@ func (a *memoryArea) EnsureDirectory(ctx context.Context, target string) error {
 	}
 	if a.entries > 0 && areaEntries(a, "")+created > a.entries {
 		return errors.New("the operation area has reached its entries")
+	}
+	if a.ensures && a.landing != nil && created > 0 {
+		if err := a.landing("ensure", target, a.files); err != nil {
+			return err
+		}
 	}
 	for current := target; current != "." && current != ""; current = path.Dir(current) {
 		a.directories[current] = true

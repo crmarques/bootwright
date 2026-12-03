@@ -724,6 +724,11 @@ that removal and deletion in place of the apply it would refuse. Destroy keeps
 its existing reserve and can still resolve unknown effects. Purging the context removes the
 ledger along with its other records. History excludes raw arguments,
 authorization tokens, manifest values and adapter output.
+History reads at every interrupted publication boundary:
+`TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry` reads the
+history page at every durable write of every journey, whether the process is
+killed there, the invocation is cancelled there, or that one write fails and
+the invocation continues, and again after the retry or the exit status names.
 `TestInvocationHistoryAtApplyPublicationBoundaries` checks the receipt
 and operation at interrupted publication boundaries.
 `TestApplyInvocationLimitsLeaveDestroyAvailable` checks the cap and
