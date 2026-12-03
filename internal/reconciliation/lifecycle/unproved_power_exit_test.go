@@ -194,6 +194,38 @@ func TestARemovalGateOverATargetRefusedByDesignKeepsOnlyItsOwnRemedy(t *testing.
 	}
 }
 
+// A whole destroy continued over its own interrupted removal repeats with the
+// authorization tokens its plan consumes, and the repeat it names is admitted.
+func TestAStopGroupStopOfAWholeDestroyNamesTheAuthorizedRepeat(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bindings := claimResolver{}.Bindings()
+	m := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
+	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	completeApply(t, h)
+	m.consumes = map[string][]string{"machine-first-v1-node-a": {reconciliation.AuthorizationDataLoss}}
+	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
+	if err := destroyWith(h, reconciliation.AuthorizationDataLoss); err == nil {
+		t.Fatal("destroy should have been interrupted")
+	}
+	m.state = Unproved
+	h.service.options.DriveMachine = func(context.Context, Execution, BlockEvidence, bool) error { return nil }
+	err := destroyWith(h, reconciliation.AuthorizationDataLoss)
+	var named string
+	for _, diagnostic := range diagnostics.Of(err) {
+		if diagnostic.Code == "destroy.in-use" {
+			named = diagnostic.Remediation
+		}
+	}
+	if !strings.Contains(named, "then repeat bootwright destroy --context lab --authorize "+unfixed+"; ") {
+		t.Fatalf("the stop group over an unread Machine named %q (%v)", named, diagnostics.Of(err))
+	}
+	m.state = Quiescent
+	if err := destroyWith(h, reconciliation.AuthorizationDataLoss); err != nil {
+		t.Fatalf("the repeat the stop names: %+v", diagnostics.Of(err))
+	}
+}
+
 // A destroy over a destroy proves its Machines stopped in a stop group; one
 // whose power cannot be read is not stopped and not told to stop: the remedy
 // names the access to restore, the destroy to repeat and the deletion left.
@@ -316,6 +348,11 @@ func TestAStagedRemovalStopNamesTheStagedRepeat(t *testing.T) {
 	if got, want := run.destroyRepeat(), "bootwright destroy --context lab --stage clusters --authorize "+unfixed; got != want {
 		t.Fatalf("a staged removal stop repeats %q, want %q", got, want)
 	}
+	run.floor.clusters = []string{"c1", "c2"}
+	if got, want := run.destroyRepeat(), "bootwright destroy --context lab --stage clusters --clusters c1,c2 --authorize "+unfixed; got != want {
+		t.Fatalf("a staged removal stop over clusters repeats %q, want %q", got, want)
+	}
+	run.floor.clusters = nil
 	stop := run.unprovedStop("cannot prove a safe stop for Machine/node-1", "node-1")
 	if remedy := diagnostics.Of(stop)[0].Remediation; !strings.Contains(remedy, "then repeat bootwright destroy --context lab --stage clusters --authorize "+unfixed+"; ") {
 		t.Fatalf("the stop names %q", remedy)
