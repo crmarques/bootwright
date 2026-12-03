@@ -350,14 +350,16 @@ is unnecessary for this route.
 A new Agent handoff can start for one hour following the controller's durable
 RAM boot preparation. So that no other installation slips into that hour, an
 apply starts a node's preflight only while every exclusive key of the
-installation waiting on it, the context's install key and its BMC media keys
-among them, is free; the preflight holds those keys while it runs and, once
+installation waiting on it, its BMC media keys and the context's install key
+when it holds one, is free; the preflight holds those keys while it runs and, once
 done, keeps them for that installation until it starts, when the apply's
 selection admits it and every other block it waits on is done or still to
 run. The preflights of one installation's nodes share that hold and run
 together, each under its own BMC media key. Two clusters' media builds still overlap, but
-another cluster's installation waits for this cluster's to start
-(`TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts`).
+another cluster's installation that shares the install key waits for this
+cluster's to start (`TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts`);
+two on the managed mirror share no key, so their preflights and installations
+run together (`TestManagedMirrorInstallationsAndTheirPreflightsRunTogether`).
 This is a temporary scheduling guard, read from the frozen graph and blocks
 alone; a continuation keeps no such hold, and a later design keeps the proof
 and its installation in one scheduling unit. A candidate receipt from a
@@ -811,14 +813,15 @@ because no block of this product realizes it. The
 [reference edges](state-reconciliation.md#reference-edges) catalog lists both
 blocks' requirements.
 
-**One installation at a time.** Every installation block of a context holds the
-exclusive key `container-cluster-install`, so a context installs one cluster at
-a time while its image builds may overlap: nodes of two clusters pulling their
-release payloads over one uplink converge slower, and the assisted service may
-move a host it holds past a stage timeout into error, which Bootwright treats
-as stranding the installation (observed by v1; re-verify, in
-[knowledge](../.agents/knowledge/openshift-agent-install-waits.md)).
-Installations of different contexts on one controller are not coordinated.
+**One installation at a time.** An installation block holds the exclusive key
+`container-cluster-install`, so a context installs one cluster at a time while
+image builds overlap: parallel payload pulls on one uplink can strand a host
+(v1; re-verify:
+[knowledge](../.agents/knowledge/openshift-agent-install-waits.md)). Planning
+omits it when every node pulls the release only from the managed
+[image mirror](api/environment.md#image-mirror) with no proxy between
+(`TestInstallationsOnTheManagedMirrorShareNoKey`); a registered apply keeps
+its frozen keys. Contexts on one controller are not coordinated.
 
 A node whose realized target is
 [physical](substrates.md#physical-machine-realization) makes this block consume

@@ -62,7 +62,7 @@ func (c InstallCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 	if input.State == nil {
 		return lifecycle.CapabilityPlan{}, openshiftPlanStateMissing.Fail("lifecycle planning requires compiled desired state", "")
 	}
-	_, requests, requirements, err := plannedRequests(input)
+	media, requests, requirements, err := plannedRequests(input)
 	if err != nil {
 		return lifecycle.CapabilityPlan{}, err
 	}
@@ -81,7 +81,7 @@ func (c InstallCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 			// dependency is named rather than resolved from an API object:
 			// both blocks realize the same cluster.
 			Dependencies:   []string{MediaBlockID(request.Identity.Cluster)},
-			Exclusive:      installMediaReservations(request),
+			Exclusive:      installMediaReservations(request, pullsFromTheManagedMirror(media[index], requirements[index])),
 			Requires:       installRequires(requirements[index]),
 			Impacts:        installImpacts(input.Verb, request),
 			Groups:         installGroups(input.Verb, request),
@@ -166,8 +166,13 @@ func installImpacts(verb reconciliation.Verb, request InstallRequest) []string {
 	return slices.Compact(impacts)
 }
 
-func installMediaReservations(request InstallRequest) []string {
-	keys := append([]string{"container-cluster-install"}, controllerMediaKeys(request)...)
+// installMediaReservations holds the context's one-install key unless every
+// node pulls the release payload from the image mirror this context manages.
+func installMediaReservations(request InstallRequest, managedMirror bool) []string {
+	keys := controllerMediaKeys(request)
+	if !managedMirror {
+		keys = append(keys, "container-cluster-install")
+	}
 	slices.Sort(keys)
 	return keys
 }

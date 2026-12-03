@@ -1,6 +1,8 @@
 package agentinstall
 
 import (
+	"net"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -129,6 +131,51 @@ func MirroredRelease(catalog api.Catalog, cluster api.Object) (digest string, ok
 	}
 	_, digest, _ = strings.Cut(cluster.Spec().Get("distribution", "release", "image").Text(), "@")
 	return digest, true
+}
+
+// pullsFromTheManagedMirror reports whether every node of one installation
+// pulls its release payload from the image mirror this context manages and
+// fills, never contacting the source, and not through an installation proxy.
+// It reads the requests planning derived, never a host.
+func pullsFromTheManagedMirror(media MediaRequest, needs Requirements) bool {
+	if needs.MirroredRelease == "" || media.RegistryMirror == nil {
+		return false
+	}
+	return media.InstallProxy == nil || bypassed(media.InstallProxy.NoProxy, media.RegistryMirror.Host)
+}
+
+// bypassed reads an installer bypass list the way the nodes' clients do: an
+// address or a prefix holding it, a domain and its subdomains, or a leading
+// dot for subdomains alone.
+func bypassed(noProxy, hostPort string) bool {
+	host := hostPort
+	if name, _, err := net.SplitHostPort(hostPort); err == nil {
+		host = name
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"))
+	address, literal := netip.ParseAddr(host)
+	for _, entry := range strings.Split(noProxy, ",") {
+		entry = strings.ToLower(strings.TrimSpace(entry))
+		switch {
+		case entry == "*":
+			return true
+		case entry == "":
+		case literal == nil:
+			if other, err := netip.ParseAddr(entry); err == nil && other == address {
+				return true
+			}
+			if prefix, err := netip.ParsePrefix(entry); err == nil && prefix.Contains(address) {
+				return true
+			}
+		case strings.HasPrefix(entry, "."):
+			if strings.HasSuffix(host, entry) {
+				return true
+			}
+		case host == entry || strings.HasSuffix(host, "."+entry):
+			return true
+		}
+	}
+	return false
 }
 
 func trustBundleRefs(catalog api.Catalog, cluster api.Object) []string {

@@ -112,3 +112,41 @@ func TestAKeptLeaseNeedsEveryOtherDependencyOfItsInstallationAdmitted(t *testing
 		t.Fatal("no lease was kept for an installation every other dependency of which is done")
 	}
 }
+
+// Installations whose nodes pull from the context's managed mirror hold their
+// own BMC media keys and no one-install key, so both clusters' preflights run
+// together under their leases, and then both installations.
+func TestManagedMirrorInstallationsAndTheirPreflightsRunTogether(t *testing.T) {
+	t.Parallel()
+	keyed := func(value reconciliation.BlockDefinition, key string) reconciliation.BlockDefinition {
+		value.Exclusive = []string{key}
+		return value
+	}
+	h := scheduled(t, 4,
+		keyed(definition("preflight-west"), "bmc-media-west"), keyed(definition("preflight-east"), "bmc-media-east"),
+		keyed(dependent("cluster-install-west", "preflight-west"), "bmc-media-west"),
+		keyed(dependent("cluster-install-east", "preflight-east"), "bmc-media-east"))
+	h.capability.lessors = []string{"preflight-west", "preflight-east"}
+	watch := newOverlap(4)
+	t.Cleanup(watch.open)
+	h.capability.hold, h.capability.released = watch.enter, watch.leave
+	finished := make(chan error, 1)
+	go func() {
+		_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
+		finished <- err
+	}()
+	if both := watch.gather(t, 2); !slices.Equal(both, []string{"preflight-east", "preflight-west"}) {
+		t.Fatalf("preflights in flight together = %v", both)
+	}
+	watch.admit()
+	if both := watch.gather(t, 2); !slices.Equal(both, []string{"cluster-install-east", "cluster-install-west"}) {
+		t.Fatalf("installations in flight together = %v", both)
+	}
+	watch.open()
+	if err := returnedWithin(t, finished); err != nil {
+		t.Fatal(err)
+	}
+	if !watch.together("cluster-install-east", "cluster-install-west") {
+		t.Fatal("the installations never ran together")
+	}
+}
