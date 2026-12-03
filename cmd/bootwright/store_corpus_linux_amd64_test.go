@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/crmarques/bootwright/ansible"
 	"github.com/crmarques/bootwright/internal/cli"
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -458,7 +459,65 @@ var (
 	selectionDigest   = regexp.MustCompile(`"selectionDigest":"[0-9a-f]{64}"`)
 	receiptBinding    = regexp.MustCompile(`"incarnation":"[^"]*"`)
 	receiptPrevious   = regexp.MustCompile(`"previousDigest":"[0-9a-f]{64}"`)
+	anotherBuildField = regexp.MustCompile(`"anotherBuild":(true|false)`)
 )
+
+// anotherBuildOfRecord is what a reader built as the corpus engine is must
+// report for the store's current operation: whether the record's automation
+// digest or executable differs from this build's. A shape the engine ran stores
+// the digest of the automation it was generated with, so it reads as another
+// build once ansible/ changes; a shape the record writers wrote stores a
+// constant that never equals it.
+func anotherBuildOfRecord(t *testing.T, base string) bool {
+	t.Helper()
+	operations := filepath.Join(base, "state", "contexts", "alpha", "state", "operations")
+	var index struct{ Current string }
+	var record struct {
+		AutomationDigest string
+		Executable       struct{ Version, Commit string }
+	}
+	data, err := os.ReadFile(filepath.Join(operations, "index.json"))
+	if err != nil || json.Unmarshal(data, &index) != nil || index.Current == "" {
+		t.Fatalf("the corpus index names no current operation (%v)", err)
+	}
+	data, err = os.ReadFile(filepath.Join(operations, index.Current, "operation.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	return record.AutomationDigest != ansible.Digest() || record.Executable.Version != "corpus" || record.Executable.Commit != ""
+}
+
+// pinAnotherBuild holds the status's anotherBuild to what its stored record
+// implies and returns the text with that field as its golden pins it, since the
+// golden was generated under an automation identity that any edit under ansible/
+// changes.
+func pinAnotherBuild(t *testing.T, name, base string, text []byte) []byte {
+	t.Helper()
+	var status struct {
+		Result struct{ Lifecycle struct{ AnotherBuild *bool } }
+	}
+	if err := json.Unmarshal(text, &status); err != nil || status.Result.Lifecycle.AnotherBuild == nil {
+		t.Fatalf("%s: the status reports no anotherBuild (%v)", name, err)
+	}
+	if want := anotherBuildOfRecord(t, base); *status.Result.Lifecycle.AnotherBuild != want {
+		t.Errorf("%s: the status reports anotherBuild %t, its stored record implies %t", name, *status.Result.Lifecycle.AnotherBuild, want)
+	}
+	if *update {
+		return text
+	}
+	golden, err := os.ReadFile(filepath.Join("testdata", name+".golden"))
+	if err != nil {
+		return text
+	}
+	pinned := anotherBuildField.Find(golden)
+	if pinned == nil {
+		return text
+	}
+	return anotherBuildField.ReplaceAllLiteral(text, pinned)
+}
 
 func directoryIdentity(t *testing.T, path string) (syscall.Stat_t, unix.Statx_t) {
 	t.Helper()
@@ -606,7 +665,8 @@ func TestEveryStoreShapeInTheCorpusReads(t *testing.T) {
 				}
 				return out.String()
 			}
-			matchesTextGolden(t, "store-corpus-"+name+"-status", []byte(read("status", "--context", "alpha", "--output", "json")))
+			status := []byte(read("status", "--context", "alpha", "--output", "json"))
+			matchesTextGolden(t, "store-corpus-"+name+"-status", pinAnotherBuild(t, "store-corpus-"+name+"-status", base, status))
 			matchesTextGolden(t, "store-corpus-"+name+"-history", []byte(read("status", "--context", "alpha", "--history", "--output", "json")))
 			inspections := [][]string{{"status", "--context", "alpha"}, {"diff", "--context", "alpha"}}
 			if !corpusShapes[name].written {
