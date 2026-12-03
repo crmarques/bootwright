@@ -151,7 +151,39 @@ func selectionRows() []selectionRow {
 			dropped: append([]string{"Machine/orphan", "ClusterAddon/a3"}, withoutStorageOne...), excludedStorage: []string{"s1"},
 			problems: []string{"CephCluster/s1 api.selection $.metadata.name", orphan},
 		},
+		{
+			name:    "15 a replication end reaches the storage root its list omits",
+			objects: replicationFixture(selectionEnvironment("env", "storageClusters", []string{"s1"})),
+			dropped: []string{"Machine/orphan", "ClusterAddon/a3", "CephCluster/s2", "Machine/s2-n", "CephPool/s2-rbd", "CephConsumer/e2"}, excludedStorage: []string{"s2"},
+			problems: []string{"CephCluster/s2 api.selection $.metadata.name", omittedStorage, orphan},
+		},
+		{
+			name:    "16 a replication with both ends listed",
+			objects: replicationFixture(selectionEnvironment("env", "storageClusters", []string{"s1", "s3"})),
+			dropped: []string{"Machine/orphan", "ClusterAddon/a3", "CephCluster/s2", "Machine/s2-n", "CephPool/s2-rbd", "CephConsumer/e2"}, excludedStorage: []string{"s2"},
+			problems: []string{"CephCluster/s2 api.selection $.metadata.name", orphan},
+		},
+		{
+			name:    "17 a hostClusterRef reaches the container root its list omits",
+			objects: nestedFixture(selectionEnvironment("env", "containerClusters", []string{"c0", "c3"})),
+			dropped: []string{"Machine/orphan", "ClusterAddon/a3"}, problems: []string{omittedContainer, orphan},
+		},
+		{
+			name:    "18 a hostClusterRef with its host cluster listed",
+			objects: nestedFixture(selectionEnvironment("env", "containerClusters", []string{"c0", "c1", "c3"})),
+			dropped: []string{"Machine/orphan", "ClusterAddon/a3"}, problems: []string{orphan},
+		},
 	}
+}
+
+// nestedFixture adds a container cluster c3 whose node is a KubeVirt virtual
+// machine hosted by c1, beside the selection fixture's clusters.
+func nestedFixture(env api.Object) []api.Object {
+	return selectionFixture(env,
+		selectionObject(api.InfraProvider, "kubevirt-c1", "kubevirt", selectionValue("hostClusterRef", "c1")),
+		selectionObject(api.Machine, "c3-n", "hardware", selectionValue("providerRef", "kubevirt-c1")),
+		selectionContainer("c3", "c3-n"),
+	)
 }
 
 func TestStorageClosureRetainsSMBResources(t *testing.T) {

@@ -181,8 +181,7 @@ func ancestorsOf(definitions []reconciliation.BlockDefinition, identity string) 
 	return ancestors
 }
 
-// planFrom asks every resolvable capability for its blocks. Planning is pure:
-// it opens no payload, contacts nothing and materializes no Secret.
+// planFrom asks every resolvable capability for its blocks; planning opens no payload, contacts nothing and materializes no Secret.
 func (s Service) planFrom(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope) (reconciliation.Plan, capabilityBinding, error) {
 	return s.planFromEvidence(ctx, view, state, scope, planningOwners)
 }
@@ -261,13 +260,24 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 	binding := capabilityBinding{controller: controller}
 	var contributed []contributedClaims
 	var claimed claims
+	var unplanned []unplannedBinding
+	closure := scope != nil && scope.PreparePrerequisites
 	members := clusterMachineOwners(state.Effective())
 	for _, bound := range bindings {
 		capability, ok := s.capabilities.Resolve(bound.Kind, bound.Implementation)
 		if !ok {
 			return OfflinePlan{}, capabilityBinding{}, planCapabilityMissing.Fail("a declared lifecycle capability does not resolve", "")
 		}
-		contribution, err := capability.Plan(ctx, input)
+		targeted := scope != nil && s.preparesWith(scope, bound)
+		planned := input
+		if closure && !targeted {
+			planned.Preparation = nil
+		}
+		contribution, err := capability.Plan(ctx, planned)
+		if err != nil && closure && !targeted {
+			unplanned = append(unplanned, unplannedBinding{bound: bound, err: err})
+			continue
+		}
 		if err != nil {
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
@@ -275,25 +285,11 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
 		claimed.record(bound, contribution.Definitions)
-		for _, definition := range contribution.Definitions {
-			if scope != nil && len(definition.Consumes) != 0 {
-				return OfflinePlan{}, capabilityBinding{}, planCapabilityDefect.Fail("a preparation cannot authorize gated destructive effects", "prepare only controller, media and inventory prerequisites")
-			}
-			if definition.Family != "" && definition.Family != bound.family() {
-				return OfflinePlan{}, capabilityBinding{}, planCapabilityDefect.Fail("the "+bound.Implementation+" capability planned a block of another family", "")
-			}
-			definition.Family = bound.family()
-			definition.ClusterOwners = clusterOwners(state.Effective(), definition)
-			if owner := members[definition.Object]; definition.Kind == string(api.Machine) && owner != "" {
-				definition.ClusterOwners = []string{owner}
-			}
-			definitions = append(definitions, definition)
-			if roots != nil && s.preparesWith(scope, bound) {
-				roots[definition.ID] = true
-			}
+		if definitions, err = admitDefinitions(definitions, state, bound, contribution.Definitions, scope != nil && !closure, members, roots, targeted); err != nil {
+			return OfflinePlan{}, capabilityBinding{}, err
 		}
 		binding.reservations = append(binding.reservations, contribution.Reservations...)
-		contributed = append(contributed, contributedClaims{definitions: contribution.Definitions, reservations: contribution.Reservations})
+		contributed = append(contributed, contributedClaims{definitions: contribution.Definitions, reservations: contribution.Reservations, warnings: contribution.Warnings})
 		binding.warnings = append(binding.warnings, contribution.Warnings...)
 		placed = append(placed, contribution.SSHReservations...)
 		for _, reference := range contribution.Secrets {
@@ -311,6 +307,12 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 			roots[id] = true
 		}
 	}
+	retry := s.preparationRetry(identity.Name, contextCommand(identity.Name, string(reconciliation.Apply)))
+	if closure {
+		if definitions, err = s.preparationClosure(definitions, roots, unplanned, ExternalTargets(state.Effective()), scope, retry); err != nil {
+			return OfflinePlan{}, capabilityBinding{}, err
+		}
+	}
 	slices.Sort(binding.secrets)
 	if err := claimed.failure(); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
@@ -326,6 +328,11 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 	if err != nil {
 		return OfflinePlan{Plan: plan}, binding, err
 	}
+	if closure {
+		if err := refuseUnpreparable(plan, definitions, scope, retry); err != nil {
+			return OfflinePlan{}, capabilityBinding{}, err
+		}
+	}
 	if binding, err = s.bindPlannedClaims(state.Effective(), plan, binding, placed, contributed, roots != nil); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
 	}
@@ -336,7 +343,7 @@ func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan
 	if pruned {
 		touched := touchedMachines(plan)
 		placed = slices.DeleteFunc(placed, func(claim SSHReservation) bool { return !touched[claim.Machine] })
-		binding.reservations = keptReservations(plan, contributed)
+		binding.reservations, binding.warnings = keptReservations(plan, contributed)
 		var err error
 		if binding, err = s.addedSecrets(plan, binding); err != nil {
 			return capabilityBinding{}, err
@@ -364,19 +371,43 @@ func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan
 	return binding, nil
 }
 
+func admitDefinitions(definitions []reconciliation.BlockDefinition, state *compilation.State, bound CapabilityBinding, contributed []reconciliation.BlockDefinition, gated bool, members map[string]string, roots map[string]bool, targeted bool) ([]reconciliation.BlockDefinition, error) {
+	for _, definition := range contributed {
+		if gated && len(definition.Consumes) != 0 {
+			return nil, planCapabilityDefect.Fail("a preparation cannot authorize gated destructive effects", "prepare only controller, media and inventory prerequisites")
+		}
+		if definition.Family != "" && definition.Family != bound.family() {
+			return nil, planCapabilityDefect.Fail("the "+bound.Implementation+" capability planned a block of another family", "")
+		}
+		definition.Family = bound.family()
+		definition.ClusterOwners = clusterOwners(state.Effective(), definition)
+		if owner := members[definition.Object]; definition.Kind == string(api.Machine) && owner != "" {
+			definition.ClusterOwners = []string{owner}
+		}
+		definitions = append(definitions, definition)
+		if targeted {
+			roots[definition.ID] = true
+		}
+	}
+	return definitions, nil
+}
+
 type contributedClaims struct {
 	definitions  []reconciliation.BlockDefinition
 	reservations []infrastructureservices.HostReservation
+	warnings     []diagnostics.Diagnostic
 }
 
-func keptReservations(plan reconciliation.Plan, contributed []contributedClaims) []infrastructureservices.HostReservation {
+func keptReservations(plan reconciliation.Plan, contributed []contributedClaims) ([]infrastructureservices.HostReservation, []diagnostics.Diagnostic) {
 	var kept []infrastructureservices.HostReservation
+	var warnings []diagnostics.Diagnostic
 	for _, contribution := range contributed {
 		if len(contribution.definitions) == 0 || slices.ContainsFunc(contribution.definitions, func(d reconciliation.BlockDefinition) bool { _, kept := plan.Block(d.ID); return kept }) {
 			kept = append(kept, contribution.reservations...)
+			warnings = append(warnings, contribution.warnings...)
 		}
 	}
-	return kept
+	return kept, warnings
 }
 
 func touchedMachines(plan reconciliation.Plan) map[string]bool {

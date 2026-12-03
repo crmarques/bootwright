@@ -201,21 +201,21 @@ retained through an attachment brings everything its own row names, its node
 Machines and its other attached exports and their chains included. A
 `CephCluster` retained only through a `CephConsumer` keeps its node
 Machines and their provider and provider-host closure, but not every object
-naming it and no other attached `OpenShiftCluster`. When an attachment reaches
-a cluster root that its authored list omits, `validate` refuses with an error
-on that list naming the root and the export that reached it, because the
-selection of a completed apply cannot change
-([lifecycle unit](../state-reconciliation.md#lifecycle-unit),
-[D153](../milestones/backlog.md#d153)); a cluster retained only
-through an attachment is therefore always refused by that omitted-root rule.
-A retained
+naming it and no other attached `OpenShiftCluster`. A retained
 `CephReplication` retains both its clusters as full roots, and selecting
 either end of the relationship retains it; this widens nothing else, so a
 `CephCluster` retained only through a `CephConsumer` still keeps its node
-closure alone. A cluster root retained only through a `CephReplication` end or
-a KubeVirt provider's `hostClusterRef` is retained without the omitted-root
-refusal, and `TestSelectionRetainsExactlyWhatTheClosureTableNames` holds the
-closure. A `Machine` or `InfraProvider` not reached by the rules above is
+closure alone. When an attachment, a `CephReplication` end or a KubeVirt
+provider's `hostClusterRef` reaches a cluster root that its authored list
+omits, `validate` refuses with an error on that list naming the root and the
+export, replication or provider that reached it, with the exits of adding the
+root to the list or removing the reference, because the selection of a
+completed apply cannot change
+([lifecycle unit](../state-reconciliation.md#lifecycle-unit),
+[D153](../milestones/backlog.md#d153)); a cluster retained only through one
+of these edges is therefore always refused by that omitted-root rule, and
+`TestSelectionRetainsExactlyWhatTheClosureTableNames` holds the closure. A
+`Machine` or `InfraProvider` not reached by the rules above is
 excluded; when no excluded cluster root accounts for it as a node, a node's
 provider or a provider host, `validate` warns, naming it and stating that no
 selection field retains it. A reference from any retained object to an excluded
@@ -224,10 +224,6 @@ unresolved-reference error naming the selection field that would retain the
 target: an excluded cluster root names its own list, and any other excluded
 object names the authored lists. Omission of both cluster lists skips this filtering and retains
 every selected object.
-
-Not yet met: a cluster root retained only through a `CephReplication` end or a
-KubeVirt provider's `hostClusterRef` that its authored list omits is refused
-like an attachment; tracked as [B1776](../milestones/m1.md#b1776).
 
 ## Remote-machine access and install defaults
 

@@ -158,14 +158,11 @@ func inventoriedCapabilities(t *testing.T) capabilityResolver {
 	return resolver
 }
 
-// preparationAgainstFullPlan plans the automatic disk-discovery preparation of
-// a fresh context, then the full plan with each prepared inventory completed,
-// and lists each way the preparation is not an ancestor-closed part of the
-// full plan that compares equal with it. It reports false when the input
-// needs no preparation.
-func preparationAgainstFullPlan(t *testing.T, name string, state *compilation.State) ([]string, bool) {
+// automaticPreparation is the composition with synthesized inventories, its
+// options and identity, and the scope of the automatic disk-discovery
+// preparation a fresh apply of the state opens, or none.
+func automaticPreparation(t *testing.T, name string, state *compilation.State) (capabilityResolver, lifecycle.Options, lifecycle.ContextIdentity, *reconciliation.PreparationScope) {
 	t.Helper()
-	ctx := context.Background()
 	resolver := inventoriedCapabilities(t)
 	options := offlineOptions()
 	options.Preparations = discoveryPreparations(resolver)
@@ -179,17 +176,31 @@ func preparationAgainstFullPlan(t *testing.T, name string, state *compilation.St
 		t.Fatal(err)
 	}
 	definition := options.Preparations[0]
-	targets, err := definition.Automatic(ctx, lifecycle.PlanInput{Verb: reconciliation.Apply, Context: identity, Controller: controller, State: state,
+	targets, err := definition.Automatic(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: identity, Controller: controller, State: state,
 		AppliedEvidence: func(context.Context, string, string) ([]lifecycle.BlockEvidence, error) { return nil, nil }}, selection)
 	if err != nil {
 		t.Fatalf("%s: %v", name, diagnostics.Of(err))
 	}
 	if len(targets) == 0 {
-		return nil, false
+		return resolver, options, identity, nil
 	}
 	slices.Sort(targets)
-	scope := reconciliation.PreparationScope{Kind: definition.Kind, Command: string(reconciliation.Apply), Targets: slices.Compact(targets), PreparePrerequisites: true}
-	prepared, err := lifecycle.PlanPreparationOffline(ctx, resolver, options, identity, state, nil, scope)
+	return resolver, options, identity, &reconciliation.PreparationScope{Kind: definition.Kind, Command: string(reconciliation.Apply), Targets: slices.Compact(targets), PreparePrerequisites: true}
+}
+
+// preparationAgainstFullPlan plans the automatic disk-discovery preparation of
+// a fresh context, then the full plan with each prepared inventory completed,
+// and lists each way the preparation is not an ancestor-closed part of the
+// full plan that compares equal with it. It reports false when the input
+// needs no preparation.
+func preparationAgainstFullPlan(t *testing.T, name string, state *compilation.State) ([]string, bool) {
+	t.Helper()
+	ctx := context.Background()
+	resolver, options, identity, scope := automaticPreparation(t, name, state)
+	if scope == nil {
+		return nil, false
+	}
+	prepared, err := lifecycle.PlanPreparationOffline(ctx, resolver, options, identity, state, nil, *scope)
 	if err != nil {
 		return []string{"the preparation refuses: " + strings.Join(refusalMessages(err), "; ")}, true
 	}
@@ -235,9 +246,7 @@ func preparationAgainstFullPlan(t *testing.T, name string, state *compilation.St
 // is not yet an ancestor-closed part of the full plan, each with the finding
 // that records why. A listed input that holds, or an unlisted one that does
 // not, fails.
-var preparationDeviations = map[string]string{
-	"lab-physical+managed-mirror-discovery": "audit 010 D04-F01: the preparation is a hand-picked binding list without the mirror fill and the mirrored clients its discovery waits for in the full plan",
-}
+var preparationDeviations = map[string]string{}
 
 // preparationInputs are the bare-metal inputs whose fresh apply first runs the
 // automatic disk-discovery preparation: the tracked discovery overlay, the

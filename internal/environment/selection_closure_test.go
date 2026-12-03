@@ -2,6 +2,7 @@ package environment_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -21,14 +22,15 @@ func replicationFixture(env api.Object) []api.Object {
 
 // TestSelectingEitherEndOfAReplicationRetainsBothClustersWhole holds the
 // CephReplication rule: selecting the primary or the peer retains the
-// relationship and both clusters with every child, and a cluster kept only
-// through an export keeps its node closure alone.
+// relationship and both clusters with every child, the end the list omits is
+// refused naming the replication, and a cluster kept only through an export
+// keeps its node closure alone.
 func TestSelectingEitherEndOfAReplicationRetainsBothClustersWhole(t *testing.T) {
 	whole := []string{"CephReplication/s1-to-s3", "CephCluster/s1", "CephCluster/s3", "CephPool/s1-other", "CephPool/s3-rbd", "CephNFSExport/s1-nfs", "Machine/s1-n", "Machine/s3-n"}
 	for _, row := range []struct {
-		name     string
-		selected []string
-	}{{"the primary", []string{"s1"}}, {"the peer", []string{"s3"}}} {
+		name, omitted string
+		selected      []string
+	}{{"the primary", "CephCluster/s3", []string{"s1"}}, {"the peer", "CephCluster/s1", []string{"s3"}}, {"both ends", "", []string{"s1", "s3"}}} {
 		t.Run(row.name, func(t *testing.T) {
 			selection := environment.Select(api.NewCatalog(replicationFixture(selectionEnvironment("env", "storageClusters", row.selected))), nil, testClusterMembers)
 			kept := selectionIdentities(selection.Catalog.Objects())
@@ -43,6 +45,7 @@ func TestSelectingEitherEndOfAReplicationRetainsBothClustersWhole(t *testing.T) 
 			if slices.Contains(kept, "CephCluster/s2") {
 				t.Errorf("the replication retained an unrelated cluster: %v", kept)
 			}
+			assertReachedRoot(t, selection, "$.spec.storageClusters", row.omitted, "CephReplication/s1-to-s3")
 		})
 	}
 	t.Run("an export-only cluster keeps its node closure", func(t *testing.T) {
@@ -131,7 +134,8 @@ func TestAManagedNetworkRetainsItsProviderClosure(t *testing.T) {
 // TestSelectingANestedClusterRetainsItsHostCluster is the multidc shape B732
 // lifts: hub-multidc-01's nodes are KubeVirt VMs on a provider whose
 // hostClusterRef is ocp-multidc-01, so selecting the hub alone retains the
-// host cluster as a root with its own closure (its nodes and bindings).
+// host cluster as a root with its own closure (its nodes and bindings), and
+// refuses the omitted host cluster naming the provider.
 func TestSelectingANestedClusterRetainsItsHostCluster(t *testing.T) {
 	objects := []api.Object{
 		selectionEnvironment("multidc", "containerClusters", []string{"hub-multidc-01"}),
@@ -157,6 +161,32 @@ func TestSelectingANestedClusterRetainsItsHostCluster(t *testing.T) {
 	}
 	if !slices.Equal(selection.ExcludedContainerClusters, []string{"ocp-multidc-02"}) {
 		t.Errorf("excluded container clusters = %v, want only ocp-multidc-02", selection.ExcludedContainerClusters)
+	}
+	assertReachedRoot(t, selection, "$.spec.containerClusters", "OpenShiftCluster/ocp-multidc-01", "InfraProvider/kubevirt-ocp-multidc-01")
+	objects[0] = selectionEnvironment("multidc", "containerClusters", []string{"hub-multidc-01", "ocp-multidc-01"})
+	assertReachedRoot(t, environment.Select(api.NewCatalog(objects), nil, testClusterMembers), "$.spec.containerClusters", "", "")
+}
+
+// assertReachedRoot holds the omitted-root refusal: only root, when named, is
+// refused on field, naming the object that reached it and the exits.
+func assertReachedRoot(t *testing.T, selection environment.Selection, field, root, through string) {
+	t.Helper()
+	var refused []environment.SelectionIssue
+	for _, problem := range selection.Problems {
+		if problem.Issue.Code == "api.invariant" && problem.Issue.Field == field {
+			refused = append(refused, problem)
+		}
+	}
+	if root == "" {
+		if len(refused) != 0 {
+			t.Errorf("a listed root is refused: %+v", refused)
+		}
+		return
+	}
+	_, name, _ := strings.Cut(root, "/")
+	if len(refused) != 1 || refused[0].Target != root || !strings.Contains(refused[0].Issue.Message, "reached through "+through) ||
+		!strings.Contains(refused[0].Issue.Remediation, "add "+name+" to spec.") || !strings.Contains(refused[0].Issue.Remediation, "remove the reference from "+through) {
+		t.Errorf("the omitted root %s is refused as %+v", root, refused)
 	}
 }
 

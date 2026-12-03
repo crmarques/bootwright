@@ -265,8 +265,8 @@ func (r *retention) omittedRoots(env api.Object) []SelectionIssue {
 		category, _ := api.CategoryOf(api.Kind(kind))
 		field := category.SelectionField()
 		problems = append(problems, SelectionIssue{Object: env, Target: identity, Issue: api.Issue{Code: "api.invariant", Field: "$.spec." + field,
-			Message:     identity + " is attached to " + r.attached[identity] + " of the selection, but spec." + field + " omits it",
-			Remediation: "add " + name + " to spec." + field + ", or remove the attachment"}})
+			Message:     identity + " is reached through " + r.attached[identity] + " of the selection, but spec." + field + " omits it",
+			Remediation: "add " + name + " to spec." + field + ", or remove the reference from " + r.attached[identity]}})
 	}
 	return problems
 }
@@ -384,7 +384,12 @@ func (r *retention) retainDependencies(catalog api.Catalog, object api.Object) {
 		retainReferences(spec, api.Schema(kind), func(referenced api.Kind) bool {
 			category, root := api.CategoryOf(referenced)
 			return referenced == api.Machine || root && category == api.ContainerClusterCategory
-		}, r.keepCluster)
+		}, func(referenced api.Kind, name string) {
+			if api.IsClusterKind(referenced) {
+				r.reach(string(referenced)+"/"+name, object.Identity())
+			}
+			r.keepCluster(referenced, name)
+		})
 	case api.ClusterAddonBinding, api.ClusterAddonProfile:
 		for _, name := range spec.Get("profileRefs").Strings() {
 			r.keep(api.ClusterAddonProfile, name)
@@ -395,6 +400,7 @@ func (r *retention) retainDependencies(catalog api.Catalog, object api.Object) {
 	}
 	if peer, category := peerCluster(kind, spec); peer != "" {
 		for _, end := range []string{spec.Get("clusterRef").Text(), peer} {
+			r.reach(r.clusterIdentity(category, end), object.Identity())
 			r.keepFull(r.clusterKind(category, end), end)
 		}
 	}

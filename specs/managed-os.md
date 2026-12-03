@@ -1694,12 +1694,23 @@ automatically prepares missing inventory before it plans installation; the
 explicit `machine discover` command runs the same preparation independently.
 An operator collecting facts for another context uses the explicit command and
 adds `--stage controller` when discovery needs its controller and infrastructure
-setup. Either preparation plans only the setup steps its inventory steps depend
-on, directly or through others, beside every step the lineage already owns;
-a Machine no kept step touches is neither contacted nor asked a password for,
-and the apply after it adds the rest
-(`TestAPreparationPlansOnlyThePrerequisitesItsOwnStepsDependOn`). The command
-finishes at inventory and does not plan or start installation.
+setup. Either preparation plans the closure of its inventory steps: every step
+of any capability that they wait for in the full plan, directly or through
+others, such as a managed mirror's fill and the clients mirrored from it,
+beside every step the lineage already owns. It is ancestor-closed in the full
+plan and freezes the same steps the full plan would; a Machine no kept step
+touches is neither contacted nor asked a password for, and the apply after it
+adds the rest (`TestAPreparationPlansOnlyThePrerequisitesItsOwnStepsDependOn`,
+`TestEveryPreparationIsAnAncestorClosedPartOfTheFullPlan`). A closure that
+needs an operating-system installation, data loss, or a step that cannot be
+planned before inventory exists, such as a service on a Machine Bootwright
+must install first, refuses with `prepare.refused` before any operation is
+registered, naming the step that needs it, what it needs, and the exit of
+placing that step's object on the controller or on a Machine that needs no
+installation
+(`TestAPreparationClosureHoldingAnInstallOrDataLossRefusesBeforeRegistration`,
+`TestAPreparationNeedingAnInstalledHostsServerRefusesWithItsExit`). The
+command finishes at inventory and does not plan or start installation.
 Both entry points use the same request derivation, runner and native procedure.
 The discovery plan pins and qualifies only the image the inventory boot
 remasters, under the [media store](#media-store) rules. It neither pins nor

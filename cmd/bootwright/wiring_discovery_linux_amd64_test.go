@@ -62,53 +62,34 @@ func TestComposedAutomaticDiscoveryPlansFleetProofWithoutInstallation(t *testing
 	if err := definition.Validate(ctx, input, *input.Preparation); err != nil {
 		t.Fatal(err)
 	}
-	var blocks []reconciliation.BlockDefinition
-	for _, binding := range append(slices.Clone(definition.Bindings), definition.Prerequisites...) {
-		owner, found := resolver.Resolve(binding.Kind, binding.Implementation)
-		if !found {
-			t.Fatal(binding)
-		}
-		plan, err := owner.Plan(ctx, input)
-		if err != nil {
-			t.Fatalf("%s: %v", binding.Implementation, err)
-		}
-		manual := input
-		manualScope := *input.Preparation
-		manualScope.Command = definition.Command
-		manual.Preparation = &manualScope
-		manualPlan, err := owner.Plan(ctx, manual)
-		if err != nil || !slices.EqualFunc(plan.Definitions, manualPlan.Definitions, func(a, b reconciliation.BlockDefinition) bool {
-			return a.ID == b.ID && a.Implementation == b.Implementation && a.ContentDigest == b.ContentDigest && a.Stage == b.Stage && bytes.Equal(a.Request, b.Request)
-		}) {
-			t.Fatalf("manual and automatic discovery froze different native procedures: %v", err)
-		}
-		blocks = append(blocks, plan.Definitions...)
-		for _, block := range plan.Definitions {
-			if block.Implementation == hostfirewall.FirewallImplementation && block.Object != controller {
-				t.Fatalf("preparation admitted installed-host firewall %s", block.ID)
-			}
-			if len(block.Consumes) != 0 || block.Implementation == installation.Implementation || block.Implementation == physicalerase.EraseImplementation {
-				t.Fatalf("preparation admitted destructive block %s", block.ID)
-			}
-			if block.Implementation == baremetal.Implementation {
-				request, err := baremetal.DecodeRequest(block.Request)
-				if err != nil || request.RootVolumeRef != nil {
-					t.Fatalf("discovery retained a Redfish root-volume selector: %v", err)
-				}
-			}
-		}
-	}
-	blocks, err = reconciliation.ResolveRequirements(blocks)
+	options := offlineOptions()
+	options.Preparations = preparations
+	prepared, err := lifecycle.PlanPreparationOffline(ctx, resolver, options, input.Context, input.State, nil, *input.Preparation)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	blocks, err = lifecycle.DependOnController(resolver, blocks)
-	if err != nil {
-		t.Fatal(diagnostics.Of(err))
+	manualScope := *input.Preparation
+	manualScope.Command = definition.Command
+	manual, err := lifecycle.PlanPreparationOffline(ctx, resolver, options, input.Context, input.State, nil, manualScope)
+	if err != nil || !slices.EqualFunc(prepared.Plan.Blocks, manual.Plan.Blocks, func(a, b reconciliation.Block) bool {
+		return a.ID == b.ID && a.Implementation == b.Implementation && a.ContentDigest == b.ContentDigest && a.Stage == b.Stage && bytes.Equal(a.Request, b.Request)
+	}) {
+		t.Fatalf("manual and automatic discovery froze different native procedures: %v", err)
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, blocks)
-	if err != nil {
-		t.Fatal(diagnostics.Of(err))
+	plan := prepared.Plan
+	for _, block := range plan.Blocks {
+		if block.Implementation == hostfirewall.FirewallImplementation && block.Object != controller {
+			t.Fatalf("preparation admitted installed-host firewall %s", block.ID)
+		}
+		if len(block.Consumes) != 0 || block.Implementation == installation.Implementation || block.Implementation == physicalerase.EraseImplementation {
+			t.Fatalf("preparation admitted destructive block %s", block.ID)
+		}
+		if block.Implementation == baremetal.Implementation {
+			request, err := baremetal.DecodeRequest(block.Request)
+			if err != nil || request.RootVolumeRef != nil {
+				t.Fatalf("discovery retained a Redfish root-volume selector: %v", err)
+			}
+		}
 	}
 	selection, _ = selection.Bind(plan)
 	for _, block := range plan.Blocks {

@@ -13,14 +13,13 @@ import (
 )
 
 type PreparationDefinition struct {
-	Automatic     func(context.Context, PlanInput, reconciliation.Selection) ([]string, error)
-	Kind          string
-	Command       string
-	Bindings      []CapabilityBinding
-	Prerequisites []CapabilityBinding
-	Bearing       EffectBearing
-	Validate      func(context.Context, PlanInput, reconciliation.PreparationScope) error
-	Advance       func(context.Context, PreparationAdvance) error
+	Automatic func(context.Context, PlanInput, reconciliation.Selection) ([]string, error)
+	Kind      string
+	Command   string
+	Bindings  []CapabilityBinding
+	Bearing   EffectBearing
+	Validate  func(context.Context, PlanInput, reconciliation.PreparationScope) error
+	Advance   func(context.Context, PreparationAdvance) error
 }
 
 type PreparationAdvance struct {
@@ -100,12 +99,11 @@ func (s Service) planningBindings(scope *reconciliation.PreparationScope) []Capa
 	if scope == nil {
 		return s.capabilities.Bindings()
 	}
-	definition, _ := s.preparationDefinition(scope.Kind)
-	bindings := slices.Clone(definition.Bindings)
 	if scope.PreparePrerequisites {
-		bindings = append(bindings, definition.Prerequisites...)
+		return s.capabilities.Bindings()
 	}
-	return bindings
+	definition, _ := s.preparationDefinition(scope.Kind)
+	return slices.Clone(definition.Bindings)
 }
 
 type preparationResolver struct {

@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 type implementationCapability struct {
@@ -47,7 +51,7 @@ func TestAPreparationPlansOnlyThePrerequisitesItsOwnStepsDependOn(t *testing.T) 
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{needed, unrelated, stagedDefinition("inventory", reconciliation.StageInfrastructureServices, "needed")})
 	h.service.capabilities = implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own, prerequisite}}}
 	h.service.options.Preparations = []PreparationDefinition{{
-		Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own}, Prerequisites: []CapabilityBinding{prerequisite},
+		Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
 		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
 		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
 		Advance:  func(context.Context, PreparationAdvance) error { return nil },
@@ -72,3 +76,67 @@ func TestAPreparationPlansOnlyThePrerequisitesItsOwnStepsDependOn(t *testing.T) 
 		t.Fatalf("a preparation over owned prerequisites returned %+v, %v, ran %v and removed %v", again, diagnostics.Of(err), h.capability.applies, h.capability.destroys)
 	}
 }
+
+// A preparation whose closure reaches an operating-system installation or a
+// block that consumes data refuses before any operation is registered,
+// naming the target's block that waits for it and the exit; the same closure
+// without that block prepares.
+func TestAPreparationClosureHoldingAnInstallOrDataLossRefusesBeforeRegistration(t *testing.T) {
+	t.Parallel()
+	for name, mark := range map[string]func(*reconciliation.BlockDefinition, *CapabilityBinding){
+		"installation": func(_ *reconciliation.BlockDefinition, bound *CapabilityBinding) {
+			bound.Family = machine.InstallFamily
+		},
+		"data loss": func(needed *reconciliation.BlockDefinition, _ *CapabilityBinding) {
+			needed.Consumes = []string{"data-loss"}
+		},
+		"neither": func(*reconciliation.BlockDefinition, *CapabilityBinding) {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			own := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}
+			host := CapabilityBinding{Kind: "ArtifactServer", Implementation: "host-v1"}
+			needed := stagedDefinition("host", reconciliation.StageMachines)
+			needed.Implementation = host.Implementation
+			mark(&needed, &host)
+			h := newPlannedHarness(t, []reconciliation.BlockDefinition{needed, stagedDefinition("inventory", reconciliation.StageMachines, "host")})
+			resolved := implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own, {Kind: host.Kind, Implementation: host.Implementation}}}}
+			h.service.capabilities = familyBindings{CapabilityResolver: resolved, bindings: []CapabilityBinding{own, host}}
+			h.service.options.Preparations = []PreparationDefinition{{
+				Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
+				Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+				Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+				Advance:  func(context.Context, PreparationAdvance) error { return nil },
+			}}
+			request := requestPreparation()
+			request.PreparePrerequisites = true
+			_, err := h.service.Prepare(ctx, request)
+			index, indexErr := operationstore.New(h.workspace.area, h.workspace.logArea, func() time.Time { return time.Unix(0, 0) }).Index(ctx)
+			if indexErr != nil {
+				t.Fatal(indexErr)
+			}
+			if name == "neither" {
+				if err != nil || index.Current == "" || !slices.Equal(h.capability.applies, []string{"host", "inventory"}) {
+					t.Fatalf("the preparation returned %+v, registered %q and ran %v", diagnostics.Of(err), index.Current, h.capability.applies)
+				}
+				return
+			}
+			reported := diagnostics.Of(err)
+			if len(reported) != 1 || reported[0].Code != prepareRefused.Code || index.Current != "" || len(h.capability.applies) != 0 {
+				t.Fatalf("the preparation refused %+v, registered %q and ran %v", reported, index.Current, h.capability.applies)
+			}
+			if !strings.Contains(reported[0].Message, "needs block inventory of ArtifactServer/inventory, which waits for block host") ||
+				!strings.Contains(reported[0].Remediation, "place ArtifactServer/inventory on the controller Machine") {
+				t.Fatalf("the refusal names %q and the exit %q", reported[0].Message, reported[0].Remediation)
+			}
+		})
+	}
+}
+
+type familyBindings struct {
+	CapabilityResolver
+	bindings []CapabilityBinding
+}
+
+func (r familyBindings) Bindings() []CapabilityBinding { return slices.Clone(r.bindings) }

@@ -62,7 +62,6 @@ var handBuiltPlans = map[string]int{
 	"cmd/bootwright/storage_resources_linux_amd64_test.go":        2,
 	"cmd/bootwright/surviving_consumer_linux_amd64_test.go":       1,
 	"cmd/bootwright/wiring_artifacts_linux_amd64_test.go":         2,
-	"cmd/bootwright/wiring_discovery_linux_amd64_test.go":         3,
 	"cmd/bootwright/wiring_enrollment_linux_amd64_test.go":        3,
 	"cmd/bootwright/wiring_host_ports_test.go":                    2,
 	"cmd/bootwright/wiring_managed_firewall_linux_amd64_test.go":  9,
