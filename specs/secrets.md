@@ -665,8 +665,8 @@ record, evidence, log, diagnostic or adapter output. A Ceph consumer's
 external-cluster details reach their consuming cluster the same way, as an
 owned Secret placed from the consumer block's produced material, which no
 command reveals. A placed copy of either route is outside custody once created: it leaves
-with a virtual cluster's disks and stays on a physical cluster that keeps
-running after its context is destroyed. Rotating the declaration never
+with a virtual cluster's disks and stays on the disks of a physical cluster's
+nodes, which its context's destroy releases powered off. Rotating the declaration never
 changes a placed copy; a fresh apply after a destroy places the version it
 binds. A cluster's administrator kubeconfig is never placed in a cluster:
 planning [refuses every produced placement source](add-ons.md#owned-secrets)

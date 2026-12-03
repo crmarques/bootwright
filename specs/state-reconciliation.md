@@ -580,10 +580,9 @@ A block's dependencies, impacts, consumed authorizations and groups are always
 lists, `[]` when empty and never `null`. A block may carry `prerequisites`, an optional member: predecessor
 blocks it waits for, which scheduling never counts and the plan digest covers
 only when present; one beside a record naming no `predecessor` refuses
-`operations.record-invalid`. A removal block may carry an optional `inverse`:
-`retains`, `leavesWith`, `nothing`, `keptHosts`, `blanks`, `covers`,
-`needs`, `survivors`, each only when nonempty, which the plan
-digest covers and the request digest does not.
+`operations.record-invalid`. A removal block may carry `inverse`, an optional
+member whose [members](#frozen-requests-and-contract-guards) are each present
+only when stated, which the plan digest covers and the request digest does not.
 Block records carry the block state and the number of attempts started, one
 less than the next attempt's number; attempt and
 resolution records carry their block, attempt and resolution numbers, phase,
@@ -2601,10 +2600,15 @@ Every removal block states its inverse: its impacts are the effects it
 performs, and its `inverse`, frozen with the plan and covered by its digest,
 states what it keeps by design (`retains`), the blocks of the same removal its
 effect leaves with (`leavesWith`), the kept Machines a staged removal is
-complete on (`keptHosts`), or why it has nothing to take back (`nothing`), which a capability states through `lifecycle.Removal`. `nothing`
+complete on (`keptHosts`), a Machine step's host coverage (`covers`), a
+host-bound step's [retirement need](#retirement-need-and-host-coverage)
+(`needs`), the provided hosts its effects survive on (`survivors`), the kept
+Machines whose root disks it blanks (`blanks`, which does not count as
+stating), or why it has nothing to take back (`nothing`), which a capability states through `lifecycle.Removal`. `nothing`
 stands alone, and only a removal plan carries the member
 (`TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt`). A removal whose
-block states none of these refuses `destroy.inverse-unstated` before
+block lists no impact and states none of `retains`, `leavesWith`, `keptHosts`,
+`covers`, `needs`, `survivors` and `nothing` refuses `destroy.inverse-unstated` before
 registration (`TestARemovalStepThatStatesNoInverseRefusesBeforeRegistration`,
 `TestEveryExampleRemovalStepStatesItsInverse`).
 

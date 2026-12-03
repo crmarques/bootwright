@@ -742,9 +742,9 @@ work area, then proves each absent. It never deletes the shared package tree;
 inverse dependencies remove that publication only after every installation
 consumer has been removed, and before the artifact server is removed.
 The installed system leaves
-the host with the Machine's disks, so this block consumes no authorization of
-its own on removal. Destroy ejects media only on a vSphere or KubeVirt
-Machine, settling the frozen post-boot trust; a libvirt or bare-metal removal
+only when its disks are deleted or erased, so this block consumes no
+authorization of its own on removal. Destroy ejects media only on a vSphere or
+KubeVirt Machine, settling the frozen post-boot trust; a libvirt or bare-metal removal
 ejects no media, so media or trust an interrupted attempt left waits for the
 next apply's eject, which converges to the frozen target.
 A registering installation uses the [pre-stop phase](state-reconciliation.md#quiescence-before-removal).
@@ -982,15 +982,15 @@ document is frozen with the installation and the install marker names the
 request's digest, so neither a continuation nor a new plan can change the
 declared network of an installed Machine: a network declaration error is
 recovered only by `bootwright destroy`, which is context-wide, and a fresh
-apply. A `libvirt` Machine's destroy erases its disks. A `baremetal` Machine's
-destroy retains the system unless its frozen erase policy selects
+apply. A `libvirt`, vSphere or KubeVirt Machine's destroy deletes its disks. A
+`baremetal` Machine's destroy retains the system unless its frozen erase policy selects
 [verified physical erase](state-reconciliation.md#opt-in-physical-logical-overwrite).
 A powered-on guest that answers with another
 marker refuses, so its recovery also powers it off from its management
 controller: only a powered-off Machine with no readable marker installs. In
 the texts below, `<recovery>` is `run bootwright destroy, which erases the
-Machines this context installed` on `libvirt`, and `run bootwright destroy,
-which releases Machine <m> but keeps the system installed on it, then power <m>
+Machines this context installed` on a `libvirt`, vSphere or KubeVirt Machine,
+and `run bootwright destroy, which releases Machine <m> but keeps the system installed on it, then power <m>
 off from its management controller so the next apply installs it again` on
 `baremetal` with retaining removal. With opt-in erase, `<recovery>` instead names
 `run bootwright destroy --authorize data-loss=<digest apply|destroy --dry-run prints>, which overwrites the declared
@@ -1305,7 +1305,7 @@ none is left registered and recorded `retained`; no certificate is `absent`.
 It never runs `subscription-manager clean` or `--force`. With a Satellite,
 whether it also deletes its host record is its own "Delete Host upon
 unregister" setting, which Bootwright neither reads nor changes; the CA file
-and `rhsm.conf` leave with the Machine's disks. The capability
+and `rhsm.conf` stay in the installed system. The capability
 decides whether the removal reads the guest at all, and tells the automation
 `guest` or `skip`; an automation told neither refuses before any effect. An
 installation whose apply records hold no preparation naming its marker has no
@@ -2347,8 +2347,7 @@ upgrade only with at least 900 seconds of its session left, else it refuses
 `update-unavailable` with detail `timeout`, nothing started and the record
 unchanged.
 
-**Removal.** Nothing beyond the [inverse](#inverse): the updated packages leave
-with the Machine's disks.
+**Removal.** Nothing beyond the [inverse](#inverse).
 
 **After installation.** The pin stays in place for every later dnf run on the
 Machine, which Bootwright does not run again: the sticky release, the

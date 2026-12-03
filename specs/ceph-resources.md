@@ -1697,7 +1697,7 @@ A consumer that survives the removal, such as a cluster on nodes the removal
 keeps, makes the removal refuse before registration, naming the consuming
 cluster and the consumer, and the cluster's own retirement refuses with it
 (`TestRetirementRefusesBeforeRegistrationWhileAConsumerSurvives`). A cluster on
-bare-metal nodes leaves with them, since the destroy's
+bare-metal nodes is retired with them, since the destroy's
 [entry proof](state-reconciliation.md#power-before-a-new-apply-or-destroy)
 proves them powered off before it releases them (D293,
 `TestADestroyOfAPhysicalCompactConsumerReachesThePowerProof`); its retained
