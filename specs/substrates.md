@@ -889,7 +889,7 @@ is not both owned and active, and an `nft` read that does not answer, refuse
 `runner.task-failed`; `/usr/sbin/nft` must be present. The refusal for a table
 left without its unit names the table, says nothing proves it this provider's,
 and tells the operator to delete it with `nft delete table inet <table>`. Bootwright never
-deletes a table because its comment matches, since any tool can write a comment
+deletes a table because its comment matches, since a table belongs to its unit and only the unit's stop deletes it
 (`test_a_foreign_table_of_the_units_name_refuses_before_any_effect`). An apply writes the
 ruleset file when its content differs, then rewrites the unit when its content
 differs and reloads systemd, as it also does while systemd reports the unit

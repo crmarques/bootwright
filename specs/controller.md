@@ -906,8 +906,9 @@ presence, one check each for the stage closures of the [host package](#host-pack
 table the context selects, read through the same requirements, and requires
 every one of them; it names this command when one
 is not yet installed. Setup remains the owner of the host baseline, and this
-stage never installs it, publishes a binding, or claims another context's
-resources.
+stage never installs it, creates a context's binding, or claims another
+context's resources; it only names a [tool area](contexts/controller-record.md#tool-areas)
+on the binding that exists.
 
 A failure this stage meets in an adapter it shares with setup (the tool
 catalog, its publisher metadata, transport, acquisition or trust, or the host's

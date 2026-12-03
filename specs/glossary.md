@@ -68,6 +68,14 @@ its modifier wherever two of its senses can meet; elsewhere context decides. A n
   `network.interfaceMatches` matches an ethernet interface to a NIC, never
   "binds" it, since KubeVirt's interface binding is another thing
   ([machines](api/machines.md#network-configuration)).
+- **Preparation**: qualified wherever its senses meet. An *attempt
+  preparation* is the bounded record a running attempt publishes before it may
+  change the host ([operation records](state-reconciliation.md#operation-records));
+  a *preparation* operation is an apply whose plan holds only a preparation scope, such as disk
+  discovery, which the apply after it follows
+  ([selecting apply targets](state-reconciliation.md#selecting-apply-targets));
+  *host preparation* is the work a Machine needs before the blocks that depend
+  on it ([host preparation relation](state-reconciliation.md#host-preparation-relation)).
 - **Registration**: bare, as in "refuses before registration", the lifecycle
   operation's registration, which freezes its plan and records the operation; a
   refusal before it emits no receipt
