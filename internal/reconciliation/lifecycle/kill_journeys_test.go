@@ -88,7 +88,8 @@ func (w historyRefused) ReadHistory(context.Context, string, string, func(Contex
 
 // Each check the harness gained fails when its defect is planted: a history
 // page that does not read, an effect the live run sent with no attempt
-// recorded for it, and a cancellation whose cleanup writes still land.
+// recorded for it, a cancellation whose cleanup writes still land, and each
+// dead end the exit mode refuses.
 func TestTheKillHarnessFailsEachPlantedDefect(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -129,5 +130,85 @@ func TestTheKillHarnessFailsEachPlantedDefect(t *testing.T) {
 	err := journey.invoke(invocation, rig.harness.service, journey.run)
 	if at < 0 || err == nil || invocation.Err() == nil || !points.fired || len(points.keys) <= at+1 {
 		t.Fatalf("a cancellation at %d returned %v, cancelled %v, and wrote %v after it", at, err, invocation.Err(), points.keys[min(at+1, len(points.keys)):])
+	}
+
+	plantedExitDeadEnds(t)
+}
+
+// plantedExits is a store whose status offers fixed steps over a fixed rest
+// and state, and whose steps succeed unless planted to refuse; it records
+// every step it was asked to run.
+type plantedExits struct {
+	offered  []string
+	rest     string
+	refusals map[string]error
+	asked    int
+	ran      []string
+}
+
+func (p *plantedExits) world() killExits {
+	return killExits{
+		steps: func() ([]string, error) {
+			p.asked++
+			return p.offered, nil
+		},
+		rest:  func() string { return p.rest },
+		state: func() killState { return killState{rest: p.rest} },
+		invoke: func(step killStep) error {
+			p.ran = append(p.ran, step.text)
+			return p.refusals[step.text]
+		},
+		invariants: func() []string { return nil },
+	}
+}
+
+// Each rule the exit mode follows fails when its defect is planted: exits that
+// never settle, a refusal whose remedy names no command the harness runs or
+// one that is refused too, and status that offers no step over an operation
+// still running short of the end; each control beside it passes.
+func plantedExitDeadEnds(t *testing.T) {
+	t.Helper()
+	journey := killJourney{name: "planted", bound: 1, retry: reconciliation.Apply}
+	end := killState{rest: "applied"}
+	apply, destroy := "bootwright apply --context lab", "bootwright destroy --context lab"
+	abandoning := destroy + " --authorize abandon=c"
+	failsWith := func(failures []string, prefix string) bool {
+		return len(failures) == 1 && strings.HasPrefix(failures[0], prefix)
+	}
+
+	unsettled := &plantedExits{offered: []string{apply}, rest: "incomplete apply failed"}
+	failures, _ := killFollowExits(unsettled.world(), journey, end)
+	if !failsWith(failures, "3 exits status names leave") || len(unsettled.ran) != journey.bound+2 {
+		t.Fatalf("exits that never settle reported %q after running %q", failures, unsettled.ran)
+	}
+
+	for name, row := range map[string]struct {
+		remedy   string
+		refused  []string
+		ran      []string
+		deadEnds bool
+	}{
+		"a remedy that names no command":     {remedy: "restore the host of c", ran: []string{destroy}, deadEnds: true},
+		"a remedy whose command is refused":  {remedy: "repeat " + abandoning, refused: []string{abandoning}, ran: []string{destroy, abandoning}, deadEnds: true},
+		"a remedy whose command is admitted": {remedy: "repeat " + abandoning, ran: []string{destroy, abandoning}},
+	} {
+		refusals := map[string]error{destroy: testRefusal.Fail("the host of c refused", row.remedy)}
+		for _, command := range row.refused {
+			refusals[command] = testRefusal.Fail("the host of c refused again", "restore the host of c")
+		}
+		refusing := &plantedExits{offered: []string{destroy}, rest: "incomplete apply failed", refusals: refusals}
+		step, _, _ := killParseStep(destroy)
+		failures := killRunStep(refusing.world(), step)
+		if failsWith(failures, "the offered \""+destroy+"\" refuses, and no remedy it names is admitted") != row.deadEnds || !slices.Equal(refusing.ran, row.ran) {
+			t.Fatalf("%s reported %q after running %q", name, failures, refusing.ran)
+		}
+	}
+
+	for rest, deadEnds := range map[string]bool{"incomplete apply running": true, "removed": false} {
+		silent := &plantedExits{rest: rest}
+		failures, _ := killFollowExits(silent.world(), journey, end)
+		if failsWith(failures, "status offers no step over the "+rest) != deadEnds || silent.asked != 1 || len(silent.ran) != 0 {
+			t.Fatalf("status offering no step over %s reported %q after %d reads and running %q", rest, failures, silent.asked, silent.ran)
+		}
 	}
 }

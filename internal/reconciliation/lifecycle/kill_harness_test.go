@@ -1590,7 +1590,7 @@ func killEvaluate(ctx context.Context, journey killJourney, mode killMode, rig *
 	outcome.needed = journey.bound + 1
 	state := killStateOf(snapshot.workspace, snapshot.binder, snapshot.host)
 	if mode == killModeExit {
-		failures, needed := killFollowExits(ctx, service, journey, snapshot, end, pristine)
+		failures, needed := killFollowExits(killExitsOf(ctx, service, snapshot, pristine), journey, end)
 		outcome.failures, outcome.needed = append(outcome.failures, failures...), needed
 	}
 	for retry := 0; mode != killModeExit && retry <= journey.bound; retry++ {
@@ -1642,23 +1642,23 @@ func killReadable(ctx context.Context, service Service) []string {
 // offers no step over a running operation that is not the end state is a
 // dead end; one that offers none over a context at rest leaves the operator's
 // own retry, which the kill mode judges.
-func killFollowExits(ctx context.Context, service Service, journey killJourney, snapshot *killSnapshot, end killState, pristine []byte) ([]string, int) {
+func killFollowExits(world killExits, journey killJourney, end killState) ([]string, int) {
 	var failures []string
 	own := true
 	for round := 0; ; round++ {
-		state := killStateOf(snapshot.workspace, snapshot.binder, snapshot.host)
-		rest := killRest(snapshot.workspace)
+		state := world.state()
+		rest := world.rest()
 		if state == end && own {
 			if round > journey.bound {
 				failures = append(failures, fmt.Sprintf("the exits status names need %d rounds, past the bound %d", round, journey.bound))
 			}
 			return failures, round
 		}
-		status, err := service.Status(ctx, StatusRequest{ContextName: testContextName})
+		offered, err := world.steps()
 		if err != nil {
 			return append(failures, "status fails before its exit: "+err.Error()), 0
 		}
-		step, problem := killChooseExit(status.NextSteps, journey)
+		step, problem := killChooseExit(offered, journey)
 		switch {
 		case problem != "":
 			return append(failures, problem), 0
@@ -1669,14 +1669,42 @@ func killFollowExits(ctx context.Context, service Service, journey killJourney, 
 		case round == journey.bound+2 && own:
 			return append(failures, fmt.Sprintf("%d exits status names leave %+v, not %+v", round, state, end)), 0
 		case round == journey.bound+2:
-			return append(failures, fmt.Sprintf("%d exits status names leave %s, still offering %q", round, rest, status.NextSteps)), 0
+			return append(failures, fmt.Sprintf("%d exits status names leave %s, still offering %q", round, rest, offered)), 0
 		}
 		own = own && step.retries(journey)
-		failures = append(failures, killRunStep(ctx, service, snapshot, *step)...)
-		failures = append(failures, killInvariants(snapshot, pristine)...)
+		failures = append(failures, killRunStep(world, *step)...)
+		failures = append(failures, world.invariants()...)
 		if len(failures) != 0 {
 			return failures, 0
 		}
+	}
+}
+
+// killExits is what following the exits reads and runs: the steps status
+// offers, whether and how the context rests, its state, a step run as offered
+// and the invariants after it.
+type killExits struct {
+	steps      func() ([]string, error)
+	rest       func() string
+	state      func() killState
+	invoke     func(killStep) error
+	invariants func() []string
+}
+
+// killExitsOf follows the exits over a killed store through the service.
+func killExitsOf(ctx context.Context, service Service, snapshot *killSnapshot, pristine []byte) killExits {
+	return killExits{
+		steps: func() ([]string, error) {
+			status, err := service.Status(ctx, StatusRequest{ContextName: testContextName})
+			if err != nil {
+				return nil, err
+			}
+			return status.NextSteps, nil
+		},
+		rest:       func() string { return killRest(snapshot.workspace) },
+		state:      func() killState { return killStateOf(snapshot.workspace, snapshot.binder, snapshot.host) },
+		invoke:     func(step killStep) error { return killInvokeStep(ctx, service, step) },
+		invariants: func() []string { return killInvariants(snapshot, pristine) },
 	}
 }
 
@@ -1712,11 +1740,11 @@ var killRemedyCommand = regexp.MustCompile(`bootwright (?:apply|destroy)(?: --[a
 // nothing durable was refused, which is a dead end unless one of its remedies
 // names a command the harness runs that is admitted: one that succeeds or
 // changes what the context holds.
-func killRunStep(ctx context.Context, service Service, snapshot *killSnapshot, step killStep) []string {
+func killRunStep(world killExits, step killStep) []string {
 	admitted := func(step killStep) (bool, error) {
-		before := killStateOf(snapshot.workspace, snapshot.binder, snapshot.host)
-		err := killInvokeStep(ctx, service, step)
-		return err == nil || killStateOf(snapshot.workspace, snapshot.binder, snapshot.host) != before, err
+		before := world.state()
+		err := world.invoke(step)
+		return err == nil || world.state() != before, err
 	}
 	ran, err := admitted(step)
 	if ran {
