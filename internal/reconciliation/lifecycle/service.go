@@ -305,7 +305,7 @@ func (s Service) preview(ctx context.Context, decision decider, view View, previ
 			"destroy --dry-run accepts no stage selection",
 			"repeat "+contextCommand(view.Identity().Name, "destroy --dry-run")+" without "+strings.Join(given, " and "))
 	}
-	if err := s.refuseInapplicableRelaxations(view.Identity().Name, decided); err != nil {
+	if err := s.refuseInapplicableRelaxations(view.Identity().Name, decided, finalizedRelaxations(marked)); err != nil {
 		return nil, operationPlan{}, basis{}, err
 	}
 	if err := s.acknowledgedReleases(view.Identity().Name, decided); err != nil {

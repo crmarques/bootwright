@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -135,7 +136,7 @@ func TestRetirementAndKeptEvidenceReadBackAsTheRequests(t *testing.T) {
 // The declared stops are a copy a caller cannot edit.
 func TestTheDeclaredStopsAreACopy(t *testing.T) {
 	first := Stops()
-	if !slices.Equal(first, stops) {
+	if !reflect.DeepEqual(first, stops) {
 		t.Fatalf("stops = %+v", first)
 	}
 	first[0].Code = "edited"

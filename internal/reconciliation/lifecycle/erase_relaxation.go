@@ -137,7 +137,14 @@ func abandonedRemoval(ctx context.Context, capability Capability, block reconcil
 	return abandoned, Abandon, nil
 }
 
-func (s Service) refuseInapplicableRelaxations(contextName string, decided operationPlan) error {
+func finalizedRelaxations(marked operationPlan) map[string]string {
+	if !marked.finalize {
+		return nil
+	}
+	return frozenRelaxations(marked.plan)
+}
+
+func (s Service) refuseInapplicableRelaxations(contextName string, decided operationPlan, finalized map[string]string) error {
 	methods := s.relaxing.methods
 	if len(methods) == 0 {
 		return nil
@@ -147,7 +154,7 @@ func (s Service) refuseInapplicableRelaxations(contextName string, decided opera
 		held = frozenRelaxations(decided.plan)
 	}
 	for _, machine := range slices.Sorted(maps.Keys(methods)) {
-		if held[machine] == methods[machine] {
+		if held[machine] == methods[machine] || finalized[machine] == methods[machine] {
 			continue
 		}
 		others := maps.Clone(methods)

@@ -2551,6 +2551,113 @@ that issued it: the `bindings` of the apply that froze it, or the `bindings`
 and `rebound` of the removal or restore whose rebind issued it, so every
 later reader and removal finds the new binding by the rule above.
 
+## Dead ends
+
+A stop either names a working exit or is one of the two kinds below.
+
+### Accepted terminals
+
+A stop whose Recovery is `abandon-context` leaves records that cannot continue
+as they are, so restoring them from a backup or deleting the context is its
+only exit. The table lists every such stop of the
+[stop catalog](cli/stops.md); it is generated from the composed catalog and
+held equal to it by `TestTheDeadEndTablesAreTheCatalogs`, so a new stop of that
+Recovery fails the build until it is listed here. A state with no working exit
+that is not a row here is a defect.
+
+| Stop | The standing it leaves | Its exit |
+| --- | --- | --- |
+| `apply.records-missing` | a completed apply records no completion for blocks it froze, so nothing proves its input applied | take back its frozen plan with destroy, or delete the context with bootwright context delete --name <context> --purge |
+| `ceph.proof-mismatch` | the proof of an earlier Ceph block names another request, operation or host set than the block that reads it | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `ceph.records-missing` | a Ceph block holds no original apply, identity or proof that its operation needs, or holds an ambiguous one | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `ceph.retirement-refused` | a physical Ceph host holds no disk-erasure authority that covers every selected disk, so its retirement took nothing back | automatic retirement needs every selected data, DB and WAL disk in a hardware.dataDisks entry of each Machine, as originally applied, with a non-retain onRemoval; without it only bootwright context delete --name <context> --purge --allow-orphans remains, which abandons what the context owns |
+| `destroy.records-missing` | a completed destroy records no completion for blocks it froze, so nothing proves their effects removed | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `discovery.records-missing` | the records a disk discovery builds on hold no inventory, proof or identity the block names | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `engine.binding-lost` | a Secret binding the operation froze is lost, so its material cannot be lent again | delete the context with bootwright context delete --name <context> --purge --allow-orphans, which abandons what it named |
+| `engine.records-contradict` | an incomplete operation holds records that contradict what it started | read the records with bootwright status --context <context>, then delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `engine.records-damaged` | the context's operation records do not form the lineage or removal the operation needs | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `engine.unindexed-records` | the context holds operation records or evidence its index names no operation for | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `erase.evidence-mismatch` | an erase receipt or waiver names another machine, MAC set or preparation than the records froze | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `erase.records-missing` | the original apply or removal records the physical erase rests on are missing or do not prove it | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `firewall.records-missing` | the host firewall block names no apply its evidence came from | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `install.records-missing` | the apply records no longer prove the installation, publication or discovery a later step depends on | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `libvirt.records-missing` | the applied revision places no libvirt profile under a machine whose evidence it holds | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `operations.plan-mismatch` | the frozen plan the context holds is not the plan its operation recorded | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `operations.record-invalid` | an operation record of the context, or the record this build was to write, is malformed, over its bound or not valid | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `operations.record-missing` | an operation the context names has no durable record to read | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+
+### Defect stops
+
+A stop whose Recovery is `none` has no Bootwright command that recovers it:
+the operator reports a defect of Bootwright, or acts outside Bootwright as its
+remedy names. It is never an accepted terminal. The table is generated and
+held the same way.
+
+| Stop | What stopped |
+| --- | --- |
+| `addon.addition-undecodable` | an add-on instance added to a completed apply froze a request this build cannot read, so nothing was added |
+| `addon.facts-unavailable` | the add-on capability was built without the cluster facts its plan reads, so nothing was planned |
+| `artifact.context-invalid` | the context identity the managed artifact servers are derived under is not usable, so nothing was planned |
+| `baremetal.request-invalid` | a plan reached the physical Machine capability without compiled state, or a request it composed breaks its bounds or its shape, so no adapter ran |
+| `baremetal.unconfigured` | the physical Machine capability runs without its adapter |
+| `ceph.request-invalid` | a Ceph request, its frozen identity or its planning state breaks its bounds or its shape, so no adapter ran |
+| `ceph.unconfigured` | a Ceph capability runs without an adapter, a proof reader or a bound Secret it needs |
+| `clients.evidence-unencodable` | the controller prerequisites evidence cannot be written within its bounds after the stage ran |
+| `clients.plan-defect` | the controller prerequisites capability is planned without compiled desired state or without the Machine its block names, so nothing ran |
+| `clients.publication-missing` | the controller prerequisites block runs without the stage capability that publishes its clients, so nothing ran |
+| `clusterobjects.identity-unavailable` | the apply that owns the cluster objects named no ownership identity, so no adapter ran |
+| `clusterobjects.operation-unsupported` | a cluster object run was asked for an operation other than apply or observe, so no adapter ran |
+| `destroy.inverse-unstated` | a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, or nothing to take back beside steps it leaves with, so nothing was registered |
+| `destroy.machines-left-running` | a warning that a destroy started Machines for a hosted removal and completed without stopping them again |
+| `discovery.records-conflict` | more than one owned disk inventory competes for one Machine |
+| `discovery.records-mismatch` | a recorded disk inventory or attempt names another Machine, request or execution than the block froze |
+| `discovery.request-invalid` | the frozen disk discovery request names something its adapter cannot run, so no adapter ran |
+| `discovery.unconfigured` | disk discovery runs without compiled state or one of the readers and sources it depends on |
+| `engine.produced-name-invalid` | a block offered produced material under an invalid or repeated name, so custody kept none of it |
+| `engine.request-defect` | a capability declared or requested something the engine refuses to compose |
+| `erase.unconfigured` | the physical erase capability runs without compiled state or a collaborator it needs |
+| `firewall.request-invalid` | the host firewall request a plan composed breaks its bounds or its shape, so no adapter ran |
+| `firewall.unconfigured` | the host firewall capability runs without its adapter |
+| `hardware.desired-state-missing` | the machine hardware capability was asked to plan without compiled desired state |
+| `hardware.removal-evidence-unencoded` | the evidence of the machine hardware removal could not be encoded |
+| `hardware.request-mismatch` | the frozen machine hardware request names another Machine than its block, so no adapter ran |
+| `hardware.unconfigured` | the machine hardware capability runs without its adapter |
+| `install.unconfigured` | the installation capability runs without a compiled state, reader or adapter it needs |
+| `kubevirt.access-uncustodied` | the access of a host cluster was asked for outside an operation that holds its custody, so none was lent |
+| `kubevirt.evidence-unencodable` | evidence or a pin the KubeVirt capability composed cannot be encoded |
+| `kubevirt.ownership-unavailable` | the operation that owns a KubeVirt machine's VirtualMachine is not known to its run, so no adapter ran |
+| `kubevirt.plan-without-state` | the KubeVirt capability was asked to plan without compiled desired state |
+| `kubevirt.unconfigured` | the KubeVirt capability runs without its adapter, so nothing ran |
+| `libvirt.request-invalid` | a plan reached the libvirt capability without compiled state, or a request it composed breaks its shape or its bounds, so no adapter ran |
+| `libvirt.unconfigured` | a libvirt capability runs without its adapter |
+| `logs.truncated` | a warning: an attempt's retained output was cut short at its bound, so it holds less than the adapter printed |
+| `mirror.evidence-unencodable` | the mirror's removal evidence could not be encoded |
+| `mirror.planning-input-missing` | the mirror capability was built without an input its plan reads, so it planned nothing |
+| `mirror.unconfigured` | the mirror capability runs without an adapter or helper it needs, so no adapter ran |
+| `openshift.adapter-unconfigured` | the OpenShift cluster capability runs without an adapter or reader it needs, so nothing began |
+| `openshift.plan-state-missing` | an OpenShift cluster capability was asked to plan without the compiled desired state |
+| `openshift.request-invalid` | the frozen request of an OpenShift cluster block breaks its bounds or its shape, so no adapter ran |
+| `operations.defect` | the operation store was driven against a precondition its contract states, so the call recorded nothing |
+| `oshostname.request-invalid` | the provided OS hostname request is invalid, so no adapter ran |
+| `osregistration.request-invalid` | the provided registration request is invalid, so no adapter ran |
+| `ostime.request-invalid` | the provided time synchronization request is invalid, so no adapter ran |
+| `osupdate.request-invalid` | the provided OS update request is invalid, so no adapter ran |
+| `plan.capability-defect` | a capability planned a block it may not plan |
+| `plan.capability-missing` | no lifecycle capability of this build plans the selected state |
+| `prepare.unsupported` | this executable registers no preparation for the requested owner |
+| `records.evidence-unreadable` | the evidence an adapter returned is empty, unbounded or not the one shape its capability declares |
+| `records.plan-invalid` | a lifecycle plan, lineage or block breaks the shape or the bounds a plan holds, so nothing ran |
+| `records.request-unwritable` | a request a plan composed cannot be frozen into its canonical bytes, so nothing ran |
+| `records.state-unrecognized` | a lifecycle record, number or identity holds a value this build does not recognize |
+| `runner.request-invalid` | the frozen adapter request names something the runner refuses to run, so no adapter ran |
+| `runner.unsupported-platform` | lifecycle adapters run only on Linux on amd64 |
+| `service.password-file-failed` | the password file a service authenticates its clients with could not be derived from its credential |
+| `service.request-invalid` | the plan input a managed service is derived from is not usable, so nothing was planned |
+| `service.unconfigured` | the managed service capability runs without an adapter or a certificate check it needs |
+| `storage.health` | a warning: a read-only Ceph observation reported a health check naming a pool or filesystem |
+| `storage.not-ready` | a warning: a read-only Ceph observation completed with checks that kept the block from ready |
+| `substrate.shadowed-route` | a warning: a libvirt host apply admitted a main-table route broader than a managed network's |
+
 ## Staged destroy
 
 `destroy --stage <floor>` takes back one stage, `substrates`, `machines`,

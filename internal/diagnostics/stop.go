@@ -81,6 +81,8 @@ type Stop struct {
 	Remedy              string
 	LocalRemovalFailure bool
 	RetryBoundary       string
+	Exits               []Exit
+	Variable            bool
 }
 
 func (s Stop) Fail(message, remediation string) error {

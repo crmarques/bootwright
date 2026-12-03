@@ -78,7 +78,7 @@ func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextNa
 		return nil, err
 	}
 	// If finalization leads to a new flow, guard even its bookkeeping writes.
-	finalized := decided.finalize
+	finalized, marked := decided.finalize, decided
 	if decided.finalize {
 		s.startCheck, err = s.startAfterFinalization(ctx, identity, verb, selection, scope, decided)
 		if err != nil {
@@ -91,7 +91,7 @@ func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextNa
 			return nil, err
 		}
 	}
-	if err := s.refuseInapplicableRelaxations(name, decided); err != nil {
+	if err := s.refuseInapplicableRelaxations(name, decided, finalizedRelaxations(marked)); err != nil {
 		return nil, err
 	}
 	// Recover abandoned registration without starting an operation.

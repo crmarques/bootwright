@@ -49,6 +49,24 @@ attribute, such as a role task that failed without naming a declared reason.
 A row's Recovery names the first step its Remedy asks. Every value of a catalog
 column is defined here.
 
+An engine stop also declares its typed exits, in order, each of a closed kind:
+`repeat`, `run` (naming the command it starts), `observe`, `staged-destroy`,
+`destroy`, `abandon`, `unregistered`, `wait`, `registering-build`,
+`fix-target`, `change-input`, `authorize`, `delete-context` or `defect`. Its
+Recovery is the projection of its first exit: `run`, `observe`,
+`staged-destroy` and `destroy` project `other-verb`, `abandon` and
+`unregistered` project `authorize`, `fix-target` projects `fix-then-repeat`,
+`delete-context` projects `abandon-context` and `defect` projects `none`; every
+other kind projects the Recovery of its name. A stop that changes nothing and
+whose only exit repeats the same command has a cause that moves by itself
+(concurrency, interrupt, deadline, environment or target), so no exit set
+returns to the same stop (`TestEveryStopExitIsAdmitted`). A raise site replaces
+an engine stop's declared Remedy only when the stop is a variable row
+(`TestOnlyAVariableStopTakesARaiseSiteRemedy`). The
+[accepted terminals](../state-reconciliation.md#accepted-terminals) and
+[defect stops](../state-reconciliation.md#defect-stops) tables list every
+`abandon-context` and `none` row.
+
 When a stop fires inside an apply or
 destroy attempt, the attempt records the cautious join that
 [attempt outcomes](../state-reconciliation.md#attempt-outcomes) defines: a

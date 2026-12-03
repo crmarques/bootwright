@@ -1733,6 +1733,11 @@ func killRunStep(world killExits, step killStep) []string {
 		return err == nil || world.state() != before, err
 	}
 	ran, err := admitted(step)
+	for _, diagnostic := range diagnostics.Of(err) {
+		if diagnostic.Code == authorizeUnneeded.Code || diagnostic.Code == authorizeMissing.Code {
+			return []string{fmt.Sprintf("the offered %q refuses %s, so it does not carry exactly the tokens its own plan requires", step.text, diagnostic.Code)}
+		}
+	}
 	if ran {
 		return nil
 	}

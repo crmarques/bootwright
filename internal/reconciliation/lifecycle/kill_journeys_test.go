@@ -204,6 +204,14 @@ func plantedExitDeadEnds(t *testing.T) {
 		}
 	}
 
+	unneeded := &plantedExits{offered: []string{abandoning}, rest: "incomplete destroy failed", refusals: map[string]error{
+		abandoning: authorizeUnneeded.Fail("--authorize abandon=c names Machine/c, which holds no step this destroy can leave in place", "repeat "+destroy+" without --authorize abandon=c"),
+	}}
+	step, _, _ := killParseStep(abandoning)
+	if failures := killRunStep(unneeded.world(), step); !failsWith(failures, "the offered \""+abandoning+"\" refuses authorize.unneeded") {
+		t.Fatalf("an offered command its own plan refuses as authorize.unneeded reported %q", failures)
+	}
+
 	for rest, deadEnds := range map[string]bool{"incomplete apply running": true, "removed": false} {
 		silent := &plantedExits{rest: rest}
 		failures, _ := killFollowExits(silent.world(), journey, end)

@@ -3,6 +3,7 @@ package power
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -84,7 +85,7 @@ func TestTheRegisteredMachineRefusalAndTheDeclaredStopsAreFixed(t *testing.T) {
 		t.Fatalf("refusal = %s", got)
 	}
 	first := Stops()
-	if !slices.Equal(first, stops) {
+	if !reflect.DeepEqual(first, stops) {
 		t.Fatalf("stops = %+v", first)
 	}
 	first[0].Code = "edited"
