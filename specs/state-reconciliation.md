@@ -2962,8 +2962,10 @@ failure to that removal target (its [confinement](cli/stops.md) is
 `target`). Admission then holds back that failure's domain: every block
 that waits on it in the frozen graph, every block that holds one of its
 exclusive keys, and every block on one of the Machines it names (its
-Machine dependencies, the hosts it runs on and the nodes it binds); an
-inverse whose Machines cannot be read is held back too. A pending inverse
+direct Machine dependencies, the hosts it runs on and the nodes it binds); an
+inverse whose Machines cannot be read is held back too. A block that reaches
+a Machine only through a dependency that is no Machine, or that shares only a
+throttle with the failure, is outside that domain. A pending inverse
 outside every such domain starts only after its frozen prerequisites are
 done and all the existing phase gates, exclusive claims and throttles admit
 it. An unclassified or shared failure, an

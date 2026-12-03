@@ -290,3 +290,53 @@ func TestKeepGoingHoldsBackOnlyTheConfinedFailuresDomain(t *testing.T) {
 		t.Fatalf("the unrelated worker-c did not run after the confined failure: %v", h.capability.destroys)
 	}
 }
+
+type hostedRemoval struct {
+	*refusingRemoval
+	hosts      map[string][]string
+	unreadable string
+}
+
+func (h *hostedRemoval) HostMachines(block reconciliation.Block) ([]string, error) {
+	if block.ID == h.unreadable {
+		return nil, errors.New("the host Machines cannot be read")
+	}
+	return h.hosts[block.ID], nil
+}
+
+func keepGoingPastAHostedFailure(t *testing.T, unreadable string) []string {
+	t.Helper()
+	h := scheduled(t, 1, definition("provider"), dependent("worker-a", "provider"), dependent("worker-b", "provider"), dependent("worker-c", "provider"))
+	h.service.capabilities = testResolver{capability: &hostedRemoval{
+		refusingRemoval: &refusingRemoval{testCapability: h.capability, outcome: reconciliation.OutcomeFailed, failure: targetLocalRemoval.Fail("the provider refused this guest's removal", "")},
+		hosts:           map[string][]string{"worker-a": {"host-1"}, "worker-b": {"host-1"}, "worker-c": {"host-2"}},
+		unreadable:      unreadable,
+	}}
+	completeApply(t, h)
+	h.capability.destroys = nil
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true}); err == nil {
+		t.Fatal("a keep-going removal past a confined failure completed")
+	}
+	return h.capability.destroys
+}
+
+// Keep-going holds back a removal on a Machine the confined failure runs on,
+// while a removal on another Machine proceeds.
+func TestKeepGoingHoldsBackARemovalOnTheConfinedFailuresMachine(t *testing.T) {
+	t.Parallel()
+	destroys := keepGoingPastAHostedFailure(t, "")
+	failed := slices.Index(destroys, "worker-a")
+	if failed < 0 || slices.Contains(destroys[failed+1:], "worker-b") || !slices.Contains(destroys, "worker-c") {
+		t.Fatalf("removals after a confined failure on host-1 = %v", destroys)
+	}
+}
+
+// A confined failure whose Machines cannot be read stops admission, since
+// its domain is unknown.
+func TestKeepGoingStopsAdmissionWhenTheConfinedFailuresMachinesAreUnreadable(t *testing.T) {
+	t.Parallel()
+	destroys := keepGoingPastAHostedFailure(t, "worker-a")
+	if failed := slices.Index(destroys, "worker-a"); failed < 0 || len(destroys[failed+1:]) != 0 {
+		t.Fatalf("removals after a confined failure with unreadable Machines = %v", destroys)
+	}
+}
