@@ -222,7 +222,7 @@ func plantOperationLog(t *testing.T, store *Store, id string, modified time.Time
 }
 
 // A registration removes the oldest operation log directories, by when each
-// last changed, until fewer than maxOperationLogs remain and they hold at most
+// last changed, until fewer than operationstore.MaxOperationLogs remain and they hold at most
 // half the context log bound, and never the logs of the operation the index
 // named or of the one registering.
 func TestOperationLogRetentionKeepsCurrentWithinCountAndBytes(t *testing.T) {
@@ -235,25 +235,25 @@ func TestOperationLogRetentionKeepsCurrentWithinCountAndBytes(t *testing.T) {
 		if err := os.Chtimes(filepath.Join(contextLogsPath(store, "example"), operationLogs, current), base.Add(-time.Hour), base.Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}
-		for index := range maxOperationLogs + 6 {
+		for index := range operationstore.MaxOperationLogs + 6 {
 			plantOperationLog(t, store, fmt.Sprintf("op-%032x", index+1), base.Add(time.Duration(index)*time.Second), 0)
 		}
 		registered := fmt.Sprintf("op-%032x", 0xc1)
 		registerOperation(t, store, registered)
 		held := heldNamesOf(t, filepath.Join(contextLogsPath(store, "example"), operationLogs))
-		if len(held) != maxOperationLogs || !slices.Contains(held, current) || !slices.Contains(held, registered) || slices.Contains(held, fmt.Sprintf("op-%032x", 8)) {
-			t.Fatalf("retention kept %d directories %v, want %d with the current and the registering operation and no planted one older than the newest %d", len(held), held, maxOperationLogs, maxOperationLogs-2)
+		if len(held) != operationstore.MaxOperationLogs || !slices.Contains(held, current) || !slices.Contains(held, registered) || slices.Contains(held, fmt.Sprintf("op-%032x", 8)) {
+			t.Fatalf("retention kept %d directories %v, want %d with the current and the registering operation and no planted one older than the newest %d", len(held), held, operationstore.MaxOperationLogs, operationstore.MaxOperationLogs-2)
 		}
 	})
 	t.Run("bytes", func(t *testing.T) {
 		store, _ := lifecycleFixture(t)
 		base := time.Now().Add(-time.Hour)
 		large, small := fmt.Sprintf("op-%032x", 1), fmt.Sprintf("op-%032x", 2)
-		plantOperationLog(t, store, large, base, retainedLogBytes+1)
+		plantOperationLog(t, store, large, base, operationstore.RetainedLogBytes+1)
 		plantOperationLog(t, store, small, base.Add(time.Second), 1)
 		registerOperation(t, store, fmt.Sprintf("op-%032x", 3))
 		if held := heldNamesOf(t, filepath.Join(contextLogsPath(store, "example"), operationLogs)); slices.Contains(held, large) || !slices.Contains(held, small) {
-			t.Fatalf("retention over %d bytes kept %v, want the oldest removed and the rest kept", retainedLogBytes+2, held)
+			t.Fatalf("retention over %d bytes kept %v, want the oldest removed and the rest kept", operationstore.RetainedLogBytes+2, held)
 		}
 	})
 }

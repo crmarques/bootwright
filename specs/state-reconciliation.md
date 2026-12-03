@@ -2021,7 +2021,10 @@ and failing to create, append to or finalize one is the fault; retained
 adapter output is not a required log. The invocation meeting it admits
 nothing further, requests cancellation of what is in flight, appends nothing
 more to the failed log, records the flag under the boundary cancellation
-does not reach, and returns `engine.log-unmaintained`.
+does not reach, and returns `engine.log-unmaintained`, which names the
+errno class of the write, never its text, and that apply and destroy are
+refused while the log tree is not writable
+(`TestALogFaultNamesItsCauseAndTheCanceledSteps`).
 
 Restoration is proved, never assumed. While the faulted operation is the
 context's current one, exactly these invocations restore it: any later

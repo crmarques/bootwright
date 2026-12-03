@@ -3019,7 +3019,7 @@ func TestRequiredLogFaultStopsTheOperation(t *testing.T) {
 	if code := firstCode(err); code != "engine.log-unmaintained" {
 		t.Fatalf("log fault = %q (%v)", code, err)
 	}
-	if remedy := diagnostics.Of(err)[0].Remediation; remedy != "restore /var/log/bootwright/contexts/lab before repeating the operation" {
+	if remedy := diagnostics.Of(err)[0].Remediation; remedy != "make /var/log/bootwright/contexts/lab writable before repeating the operation" {
 		t.Fatalf("the log fault names the remedy %q, want the context's log directory", remedy)
 	}
 	if len(h.capability.applies) != 0 {
@@ -3042,6 +3042,42 @@ func TestRequiredLogFaultStopsTheOperation(t *testing.T) {
 	}
 	if record, _ := durableOperation(t, h); record.LogFault || len(h.capability.applies) != 1 {
 		t.Fatalf("restoration left fault=%t after applies=%v", record.LogFault, h.capability.applies)
+	}
+}
+
+// The log fault names the errno class of the write and, without echoing the
+// error's own text, says the invocation canceled what was in flight and that
+// apply and destroy stay refused until the tree is writable; the exit it names
+// is admitted once the tree is.
+func TestALogFaultNamesItsCauseAndTheCanceledSteps(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		cause error
+		want  string
+	}{
+		"no room":   {&os.PathError{Op: "write", Path: "/var/log/private-path", Err: syscall.ENOSPC}, "the filesystem had no room (no space left on device)"},
+		"read-only": {&os.PathError{Op: "write", Path: "/var/log/private-path", Err: syscall.EROFS}, "the filesystem is read-only"},
+		"device":    {&os.PathError{Op: "write", Path: "/var/log/private-path", Err: syscall.EIO}, "the device reported an error (input/output error)"},
+		"no class":  {errors.New("private-path exploded"), "the write failed for a cause of no known class"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, "artifact-server-lab")
+			operationLog := "append " + path.Join("op-"+strings.Repeat("01", 16), "operation.jsonl")
+			h.workspace.logArea.fail[operationLog] = test.cause
+			_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
+			reported := diagnostics.Of(err)
+			if len(reported) == 0 || reported[0].Code != "engine.log-unmaintained" || !strings.Contains(reported[0].Message, ": "+test.want+";") ||
+				!strings.Contains(reported[0].Message, "canceled the steps in flight and recorded them unknown") ||
+				!strings.Contains(reported[0].Message, "apply and destroy are refused while /var/log/bootwright/contexts/lab is not writable") ||
+				strings.Contains(reported[0].Message, "private-path") {
+				t.Fatalf("the log fault reported %+v, want %q", reported, test.want)
+			}
+			delete(h.workspace.logArea.fail, operationLog)
+			if result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
+				t.Fatalf("the repeat after the tree was writable = %+v (%v)", result, err)
+			}
+		})
 	}
 }
 

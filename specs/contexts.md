@@ -637,7 +637,7 @@ Secrets limits additionally bound their trees.
 | Entries in one context's lifecycle operation area, and in its SSH-trust area | 8192 | `MaxEntries` in `internal/reconciliation/operationstore/records.go` |
 | Bytes in one context's lifecycle operation area, and in its SSH-trust area | 64 MiB | `MaxBytes` in `internal/reconciliation/operationstore/records.go` |
 | Bytes in one lifecycle attempt log | 128 KiB | `AttemptLogBytes` in `internal/reconciliation/operationstore/logs.go` |
-| Operation log directories one context's [log area](#log-root) keeps | 64 | `maxOperationLogs` in `internal/workspace/contextfs/logs_linux_amd64.go` |
+| Operation log directories the [log area](#log-root) keeps | fewer than 64 | `MaxOperationLogs` in `internal/reconciliation/operationstore/logs.go` |
 | Bytes one context's operation log area holds before an attempt's retained output is cut short | 256 MiB | `MaxContextLogBytes` in `internal/reconciliation/operationstore/logs.go` |
 | One lifecycle adapter invocation whose request states no deadline | 2 hours | `invocationTimeout` in `internal/reconciliation/ansiblerunner/process_linux_amd64.go` |
 | The longest deadline an add-on, networking or Ceph request derives, refusing more; a mirror fill caps at it; the runner clamps none | 6 hours | `MaxDeadline` in `internal/reconciliation/lifecycle/invocation.go` |

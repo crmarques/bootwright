@@ -260,7 +260,7 @@ func (s *session) resolve(ctx context.Context, view View, store OperationStore, 
 	}
 	if !found {
 		return notFound("operation "+s.operation+" of context "+s.name+" has no retained log",
-			"the log root keeps the newest 64 operations' logs; run bootwright status --context "+s.name+" for its durable records")
+			"the log root keeps fewer than "+strconv.Itoa(operationstore.MaxOperationLogs)+" operations' logs, the newest first, within "+strconv.Itoa(operationstore.RetainedLogBytes>>20)+" MiB; run bootwright status --context "+s.name+" for its durable records")
 	}
 	s.log = &tracked{file: log, path: operationstore.OperationLogPath(s.operation)}
 	return nil

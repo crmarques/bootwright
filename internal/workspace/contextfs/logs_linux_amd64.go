@@ -30,8 +30,6 @@ const (
 	operationLogs      = "operations"
 	currentLink        = "current"
 	currentStagePrefix = ".current-"
-	maxOperationLogs   = 64
-	retainedLogBytes   = 128 << 20
 )
 
 var errUnsafeLogEntry = errors.New("a log root entry is not this store's own")
@@ -214,8 +212,8 @@ func (a *operationLogArea) Retain(ctx context.Context, keep []string) {
 }
 
 // retainOperationLogs removes the oldest log directories but keep, by
-// modification time then name, until fewer than maxOperationLogs remain
-// within retainedLogBytes; one holding what this store never creates is left.
+// modification time then name, until fewer than operationstore.MaxOperationLogs remain
+// within operationstore.RetainedLogBytes; one holding what this store never creates is left.
 func (s *Store) retainOperationLogs(ctx context.Context, operations *directory, keep []string) error {
 	names, err := kernel.DirectoryNames(operations, maxOperationEntries)
 	if err != nil {
@@ -240,7 +238,7 @@ func (s *Store) retainOperationLogs(ctx context.Context, operations *directory, 
 	})
 	remaining, removed := len(logs), false
 	for _, log := range logs {
-		if remaining < maxOperationLogs && total <= retainedLogBytes {
+		if remaining < operationstore.MaxOperationLogs && total <= operationstore.RetainedLogBytes {
 			break
 		}
 		if slices.Contains(keep, log.name) {

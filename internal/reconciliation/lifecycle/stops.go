@@ -298,7 +298,7 @@ var (
 		Meaning: "this build was wired without a part the command needs, so nothing ran", Remedy: "repeat the command; a repeated failure is a Bootwright defect to report"}
 	engineLogUnmaintained = diagnostics.Stop{Code: "engine.log-unmaintained", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseEnvironment, Fault: diagnostics.FaultStorage, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a required private operation log could not be maintained", Remedy: "restore the context's private log tree under /var/log/bootwright before repeating the operation"}
+		Meaning: "a required private operation log could not be maintained, so the invocation canceled the steps in flight and recorded them unknown, and apply and destroy are refused while the log tree is not writable", Remedy: "make the context's private log tree under /var/log/bootwright writable before repeating the operation"}
 	engineProducedNameInvalid = diagnostics.Stop{Code: "engine.produced-name-invalid", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a block offered produced material under an invalid or repeated name, so custody kept none of it", Remedy: "report the message as a defect"}

@@ -17,6 +17,8 @@ import (
 const (
 	MaxLogBytes           = 8 << 20
 	AttemptLogBytes       = 128 << 10
+	MaxOperationLogs      = 64
+	RetainedLogBytes      = 128 << 20
 	truncationMarkerBytes = 64
 	logTailBytes          = 32 << 10
 	// MaxAdapterOutputBytes bounds one run's retained output. It stays below

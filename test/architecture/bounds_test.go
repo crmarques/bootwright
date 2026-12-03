@@ -47,7 +47,7 @@ func documentedBounds() []documentedBound {
 		bundles          = "internal/workspace/contextfs/controller_records.go"
 		setupRuns        = "internal/workspace/contextfs/setup_runs_linux_amd64.go"
 		boundedRuns      = "internal/workspace/contextfs/runs_linux_amd64.go"
-		logRoot          = "internal/workspace/contextfs/logs_linux_amd64.go"
+		logs             = "internal/reconciliation/operationstore/logs.go"
 		logRootSpec      = "specs/contexts/log-root.md"
 		operations       = "internal/reconciliation/operationstore/records.go"
 		invocations      = "internal/reconciliation/operationstore/invocations.go"
@@ -95,9 +95,9 @@ func documentedBounds() []documentedBound {
 		{contexts, "and must still keep %s entries free", operations, "ReservedEntries", nil, false},
 		{contexts, "| Bytes in one context's lifecycle operation area, and in its SSH-trust area | %s |", operations, "MaxBytes", nil, true},
 		{contexts, "| Bytes in one lifecycle attempt log | %s |", "internal/reconciliation/operationstore/logs.go", "AttemptLogBytes", nil, true},
-		{contexts, "| Operation log directories one context's [log area](#log-root) keeps | %s |", logRoot, "maxOperationLogs", nil, false},
-		{logRootSpec, "fewer than %s remain", logRoot, "maxOperationLogs", nil, false},
-		{logRootSpec, "they hold at most %s.", logRoot, "retainedLogBytes", nil, true},
+		{contexts, "| Operation log directories the [log area](#log-root) keeps | fewer than %s |", logs, "MaxOperationLogs", nil, false},
+		{logRootSpec, "fewer than %s remain", logs, "MaxOperationLogs", nil, false},
+		{logRootSpec, "they hold at most %s.", logs, "RetainedLogBytes", nil, true},
 		{contexts, "| Bytes one context's operation log area holds before an attempt's retained output is cut short | %s |", "internal/reconciliation/operationstore/logs.go", "MaxContextLogBytes", nil, true},
 		{logRootSpec, "area holds %s, measured", "internal/reconciliation/operationstore/logs.go", "MaxContextLogBytes", nil, true},
 		{contexts, "fresh apply needs %s of them free", operations, "ReservedBytes", nil, true},

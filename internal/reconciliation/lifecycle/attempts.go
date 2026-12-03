@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"syscall"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
@@ -930,8 +931,24 @@ func logFault(err error, directory string) error {
 		tree = path.Dir(path.Dir(directory))
 	}
 	return engineLogUnmaintained.Fail(
-		"a required private operation log could not be maintained",
-		"restore "+tree+" before repeating the operation")
+		"a required private operation log could not be maintained: "+logFaultCause(err)+"; the invocation canceled the steps in flight and recorded them unknown, and apply and destroy are refused while "+tree+" is not writable",
+		"make "+tree+" writable before repeating the operation")
+}
+
+func logFaultCause(err error) string {
+	var errno syscall.Errno
+	if !errors.As(err, &errno) {
+		return "the write failed for a cause of no known class"
+	}
+	switch errno {
+	case syscall.ENOSPC, syscall.EDQUOT, syscall.EFBIG:
+		return "the filesystem had no room (" + errno.Error() + ")"
+	case syscall.EROFS:
+		return "the filesystem is read-only"
+	case syscall.EIO:
+		return "the device reported an error (" + errno.Error() + ")"
+	}
+	return "the filesystem refused the write (" + errno.Error() + ")"
 }
 
 func retiresOffline(capability Capability) bool {

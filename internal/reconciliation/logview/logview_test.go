@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 func blockOrder(f *fixture) []string {
@@ -144,11 +146,23 @@ func TestNoCurrentOperationIsNotFound(t *testing.T) {
 	}
 }
 
+// The remedy names both bounds the log root retains under, from the constants
+// its retention applies.
+func TestAMissingOperationLogNamesBothRetentionBounds(t *testing.T) {
+	f := newFixture(t, "dns")
+	_, err := f.service(nil).Show(f.ctx, Selection{Context: "lab"})
+	reported := diagnostics.Of(err)
+	want := "the log root keeps fewer than " + strconv.Itoa(operationstore.MaxOperationLogs) + " operations' logs, the newest first, within " + strconv.Itoa(operationstore.RetainedLogBytes>>20) + " MiB; run bootwright status --context lab"
+	if len(reported) != 1 || !strings.Contains(reported[0].Remediation, want) || !strings.Contains(reported[0].Remediation, "128 MiB") || !strings.Contains(reported[0].Remediation, "fewer than 64") {
+		t.Fatalf("an operation without its log = %#v, want %q", reported, want)
+	}
+}
+
 func TestSelectedOperationWithoutItsLogIsNotFound(t *testing.T) {
 	f := newFixture(t, "dns")
 	_, err := f.service(nil).Show(f.ctx, Selection{Context: "lab"})
 	reported := diagnostics.Of(err)
-	if len(reported) != 1 || reported[0].Code != "logs.not-found" || !strings.Contains(reported[0].Message, "has no retained log") || !strings.Contains(reported[0].Remediation, "newest 64") {
+	if len(reported) != 1 || reported[0].Code != "logs.not-found" || !strings.Contains(reported[0].Message, "has no retained log") || !strings.Contains(reported[0].Remediation, "fewer than 64 operations' logs") {
 		t.Fatalf("an operation without its log = %#v", reported)
 	}
 	other := "op-" + strings.Repeat("9", 32)
