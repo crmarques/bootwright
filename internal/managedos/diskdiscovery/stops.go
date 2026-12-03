@@ -54,19 +54,23 @@ var (
 		Meaning: "the disk discovery adapter ended without proving its inventory and the cleanup of its boot", Remedy: "repeat the operation, which converges the discovery boot"}
 )
 
-func AwaitsInventory(scope reconciliation.PreparationScope, catalog api.Catalog, err error) bool {
+func AwaitsInventory(_ reconciliation.PreparationScope, catalog api.Catalog, err error) bool {
 	failure, ok := err.(*diagnostics.Failure)
 	return ok && len(failure.Diagnostics) != 0 && !slices.ContainsFunc(failure.Diagnostics, func(diagnostic diagnostics.Diagnostic) bool {
-		return diagnostic.Code != discoveryInventoryMissing.Code && !pendingTarget(scope, catalog, diagnostic.Object)
+		return diagnostic.Code != discoveryInventoryMissing.Code && !pendingIdentity(catalog, diagnostic)
 	})
 }
 
-func pendingTarget(scope reconciliation.PreparationScope, catalog api.Catalog, object *diagnostics.ObjectIdentity) bool {
-	if object == nil || object.Kind != string(api.Machine) || !slices.Contains(scope.Targets, object.Name) {
+func pendingIdentity(catalog api.Catalog, diagnostic diagnostics.Diagnostic) bool {
+	if diagnostic.Object == nil || diagnostic.Object.Kind != string(api.Machine) {
 		return false
 	}
-	target, found := catalog.Find(api.Machine, object.Name)
-	return found && machine.LinuxPreflightPending(target)
+	pending, found := catalog.Find(api.Machine, diagnostic.Object.Name)
+	if !found || !machine.LinuxPreflightPending(pending) {
+		return false
+	}
+	reason, _ := machine.AgentRootDeviceRefusal(catalog, pending)
+	return reason != "" && diagnostic.Message == reason
 }
 
 var stops = []diagnostics.Stop{discoveryUnconfigured, discoveryRequestInvalid, discoveryUnsupported, discoveryMachineInstalled, discoveryPrerequisitesMissing, discoveryRefinementRefused, discoveryRecordsMissing, discoveryRecordsMismatch, discoveryRecordsConflict, discoveryInventoryMissing, discoveryInventoryStale, discoveryRootUnprovable, discoveryEvidenceMismatch, discoveryIncomplete}

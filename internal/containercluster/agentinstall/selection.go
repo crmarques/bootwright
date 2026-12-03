@@ -52,6 +52,9 @@ func Refusals(catalog api.Catalog) []lifecycle.Refusal {
 }
 
 func pendingNode(catalog api.Catalog, cluster api.Object, reason string) string {
+	if _, remaining, _ := refusedClusterWith(catalog, cluster, true); remaining != "" {
+		return ""
+	}
 	for _, node := range cluster.Spec().Get("nodes").Items() {
 		bound, found := catalog.Find(api.Machine, node.Get("machineRef").Text())
 		if refused, _ := machine.AgentRootDeviceRefusal(catalog, bound); found && machine.LinuxPreflightPending(bound) && refused == reason {
@@ -67,7 +70,11 @@ func pendingNode(catalog api.Catalog, cluster api.Object, reason string) string 
 // derivation give the one remedy the refusal table states. The field is the
 // refused declaration's path when one endpoint field is what it refuses.
 func refusedCluster(catalog api.Catalog, cluster api.Object) (field, reason, remediation string) {
-	reason, remediation = unsupportedReason(catalog, cluster)
+	return refusedClusterWith(catalog, cluster, false)
+}
+
+func refusedClusterWith(catalog api.Catalog, cluster api.Object, admitPending bool) (field, reason, remediation string) {
+	reason, remediation = unsupportedReason(catalog, cluster, admitPending)
 	if reason == "" {
 		field, reason, remediation = unusedEndpointField(cluster)
 	}
@@ -122,7 +129,7 @@ func unusedEndpointField(cluster api.Object) (field, reason, remediation string)
 // the derivation can never disagree about what this contract installs. The
 // remediation is empty when correcting the cluster itself is the remedy, and
 // names the bound Machine when that Machine is what an operator changes.
-func unsupportedReason(catalog api.Catalog, cluster api.Object) (reason, remediation string) {
+func unsupportedReason(catalog api.Catalog, cluster api.Object, admitPending bool) (reason, remediation string) {
 	spec := cluster.Spec()
 	if spec.Get("distribution", "type").Text() != "openshift" {
 		return "this executable installs no OKD cluster", ""
@@ -189,7 +196,7 @@ func unsupportedReason(catalog api.Catalog, cluster api.Object) (reason, remedia
 				return reason, remedy
 			}
 		}
-		if _, reason, remediation := installerRootDeviceHints(catalog, bound, target.RootDeviceHints); reason != "" {
+		if _, reason, remediation := installerRootDeviceHints(catalog, bound, target.RootDeviceHints, admitPending); reason != "" {
 			return reason, remediation
 		}
 	}
@@ -426,8 +433,12 @@ const maxInstallerRootDeviceGigabytes = 1<<53 - 1
 // WWN later. A hint the agent installer or the frozen request cannot carry refuses
 // instead, naming the bound Machine, because that is what an operator changes.
 // A virtual node declares no root disk: its hint is the derived /dev/vda.
-func installerRootDeviceHints(catalog api.Catalog, bound api.Object, hints substrate.RootDeviceHints) (rendered map[string]any, reason, remediation string) {
-	if reason, remedy := machine.AgentRootDeviceRefusal(catalog, bound); reason != "" {
+func installerRootDeviceHints(catalog api.Catalog, bound api.Object, hints substrate.RootDeviceHints, admitPending bool) (rendered map[string]any, reason, remediation string) {
+	refusal := machine.AgentRootDeviceRefusal
+	if admitPending {
+		refusal = machine.AgentRootDeviceRefusalAdmittingPending
+	}
+	if reason, remedy := refusal(catalog, bound); reason != "" {
 		return nil, reason, remedy
 	}
 	if substrate.VirtualArm(substrate.MachineArm(catalog, bound)) {
@@ -485,7 +496,7 @@ func nodeProjections(catalog api.Catalog, cluster api.Object, contextName, contr
 		if err != nil {
 			return nil, err
 		}
-		hints, reason, remediation := installerRootDeviceHints(catalog, bound, target.RootDeviceHints)
+		hints, reason, remediation := installerRootDeviceHints(catalog, bound, target.RootDeviceHints, false)
 		if reason != "" {
 			return nil, openshiftSelectionUnsupported.Fail(reason, remediation)
 		}

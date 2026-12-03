@@ -753,6 +753,10 @@ func AgentRootDeviceRefusal(c api.Catalog, o api.Object) (string, string) {
 	return agentRootDeviceRefusal(c, o, false)
 }
 
+func AgentRootDeviceRefusalAdmittingPending(c api.Catalog, o api.Object) (string, string) {
+	return agentRootDeviceRefusal(c, o, true)
+}
+
 func LinuxPreflightPending(o api.Object) bool {
 	root := substrate.MachineRootDisk(o)
 	return substrate.MachineLinuxPreflight(o).Present() && !root.Has("wwn") && !root.Has("serialNumber") && !root.Has("sizeBytes")

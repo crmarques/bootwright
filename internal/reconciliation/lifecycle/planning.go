@@ -883,7 +883,9 @@ func (s Service) unsupportedRefusals(state *compilation.State, scope *reconcilia
 		definition, _ := s.preparationDefinition(scope.Kind)
 		refused := Unsupported(preparationResolver{CapabilityResolver: s.capabilities, bindings: s.planningBindings(scope)}, state, definition.Bearing)
 		if scope.PreparePrerequisites {
-			refused = slices.DeleteFunc(refused, func(refusal Refusal) bool { return s.awaitsPreparation(scope, state, pendingFailure(refusal)) })
+			refused = slices.DeleteFunc(refused, func(refusal Refusal) bool {
+				return refusal.Pending != "" && s.awaitsPreparation(scope, state, pendingFailure(refusal))
+			})
 		}
 		return refused
 	}

@@ -1719,11 +1719,13 @@ placing that step's object on the controller or on a Machine that needs no
 installation
 (`TestAPreparationClosureHoldingAnInstallOrDataLossRefusesBeforeRegistration`,
 `TestAPreparationNeedingAnInstalledHostsServerRefusesWithItsExit`). A
-capability's refusal that is wholly the inventory the targets supply, the
-missing inventory or a target [Agent node](#agent-node-inventory) whose root
-identity is pending, is set aside unless the closure needs that capability's
-steps, while the full apply still refuses it
-(`TestAPendingAgentNodePreparesItsInventory`); any other refusal of a
+capability's refusal that is wholly the inventory discovery supplies, the
+missing inventory or the pending root identities of
+[Agent nodes](#agent-node-inventory) when a cluster has no other refusal, is
+set aside unless the closure needs that capability's steps, whichever pending
+nodes the preparation targets, while the full apply still refuses it
+(`TestAPendingAgentNodePreparesItsInventory`,
+`TestAPendingAgentNodeMasksNoOtherClusterRefusal`); any other refusal of a
 capability refuses the preparation as it refuses the full apply
 (`TestAPreparationRefusesWhatTheFullApplyRefuses`). The command finishes at inventory and does not plan or start installation.
 Both entry points use the same request derivation, runner and native procedure.
