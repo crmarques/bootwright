@@ -1,0 +1,51 @@
+//go:build linux && amd64
+
+package main
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+)
+
+// Over the frozen environment-ha plan each kept-host refusal names the take-back
+// the exit search computes, as a dry-run with its step count and impact: the
+// add-ons floor the clusters floor of the clusters its add-ons belong to, and
+// the machines floor, whose Ceph hosts it would partly delete (B1895), both
+// commands in order. A refusal no smaller seed resolves names none.
+func TestEveryKeptHostRefusalNamesTheComputedExit(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	found := false
+	for _, input := range plannedCorpus(t) {
+		if input.name != "env-ha-shape" {
+			continue
+		}
+		found = true
+		for name, test := range map[string]struct {
+			floor    reconciliation.Stage
+			clusters []string
+			want     string
+		}{
+			"the add-ons floor": {floor: reconciliation.StageAddOns,
+				want: "; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --stage clusters --clusters ocp-east,ocp-west (6 steps, impact none)"},
+			"one cluster's add-ons": {floor: reconciliation.StageAddOns, clusters: []string{"ocp-east"},
+				want: "; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --stage clusters --clusters ocp-east (3 steps, impact none)"},
+			"the machines floor (B1895)": {floor: reconciliation.StageMachines,
+				want: "; or take back in two steps: first bootwright destroy --dry-run --context corpus --stage clusters (37 steps, impact erase: its removal plan cannot be read without the context's records), then bootwright destroy --dry-run --context corpus --stage machines"},
+		} {
+			kept := lifecycle.ContractStagedScope(context.Background(), resolver, input.plan.Plan, test.floor, test.clusters, true)
+			reported := diagnostics.Of(kept.Refusal)
+			if len(reported) != 1 || !strings.HasSuffix(reported[0].Remediation, test.want) {
+				t.Errorf("%s returned %+v, want the remedy to end %q", name, reported, test.want)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the planning corpus plans no env-ha-shape")
+	}
+}

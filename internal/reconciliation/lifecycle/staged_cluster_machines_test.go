@@ -111,3 +111,38 @@ func TestOneClustersTakeBackRefusesARunningOrConvergedNode(t *testing.T) {
 	}
 	before.require(t, converged.h)
 }
+
+// WP4.7: the clusters floor refuses a booted installation on kept physical
+// nodes, and its remedy names the computed exit, the machines floor of the
+// same cluster, with the releases it makes.
+func TestAKeptPhysicalNodeRefusalNamesTheClustersOwnTakeBack(t *testing.T) {
+	t.Parallel()
+	cluster := physicalClusterHarness(t, false)
+	completeApply(t, cluster.h)
+	_, err := clusterDestroy(cluster.h, reconciliation.StageClusters, "edge")
+	want := "; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context lab --stage machines --clusters edge (5 steps, impact release: releases Machine/node-1, releases Machine/node-2)"
+	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.HasSuffix(reported[0].Remediation, want) {
+		t.Fatalf("destroy --stage clusters --clusters edge returned %v", reported)
+	}
+}
+
+// Candidates rank by impact before step count, then a narrowed seed before
+// an unnarrowed one of the same size.
+func TestTheExitSearchRanksByImpactBeforeSize(t *testing.T) {
+	t.Parallel()
+	exits := []takeBackExit{
+		{seed: stagedFloor{stage: reconciliation.StageClusters}, scope: []string{"a"}, impact: impactErase},
+		{seed: stagedFloor{stage: reconciliation.StageMachines}, scope: []string{"a", "b", "c"}, impact: impactRelease},
+		{seed: stagedFloor{stage: reconciliation.StageAddOns}, scope: []string{"a", "b"}},
+		{seed: stagedFloor{stage: reconciliation.StageAddOns, clusters: []string{"x"}}, scope: []string{"a", "b"}},
+	}
+	slices.SortStableFunc(exits, exitOrder)
+	var got []string
+	for _, exit := range exits {
+		got = append(got, exit.seed.named()+" "+exit.impact.String())
+	}
+	want := []string{"the add-ons stage of cluster x none", "the add-ons stage none", "the machines stage release", "the clusters stage erase"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the exits rank %v, want %v", got, want)
+	}
+}

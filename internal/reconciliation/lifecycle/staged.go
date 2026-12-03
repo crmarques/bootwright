@@ -60,9 +60,9 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 		decided, err = d.widen(ctx, store, decided, operation, frozen, states)
 		return decided, true, err
 	}
-	ids, answered, err := d.planner.stagedScope(ctx, name, d.floor, live)
+	ids, answered, err := d.planner.takeBackScope(ctx, name, d.floor, live)
 	if err != nil {
-		return operationPlan{}, true, err
+		return operationPlan{}, true, d.planner.exitFrom(ctx, name, d.floor, live, err)
 	}
 	if len(ids) == 0 {
 		return settledDestroy(ctx, store, operationPlan{noop: true, keeps: true, verb: reconciliation.Destroy, operation: operation, plan: frozen, states: states}), true, nil
@@ -209,7 +209,7 @@ func keptOf(live reconciliation.Plan, scope []string) []string {
 	return kept
 }
 
-func (s Service) stagedScope(ctx context.Context, name string, floor stagedFloor, held liveState) ([]string, keptAnswer, error) {
+func (s Service) takeBackScope(ctx context.Context, name string, floor stagedFloor, held liveState) ([]string, keptAnswer, error) {
 	live, states := held.scope.owned, held.states
 	if err := refuseClusters(name, floor, held); err != nil {
 		return nil, keptAnswer{}, err

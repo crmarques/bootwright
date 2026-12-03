@@ -2735,7 +2735,16 @@ set, its own scope with what every staged destroy it `replaces` took back.
   such a Machine, as a Ceph host step on a converged node, refuses
   `destroy.stage-keeps-host` naming it
   (`TestOneClustersTakeBackReleasesTheNodesOnlyItOwns`,
-  `TestOneClustersTakeBackRefusesARunningOrConvergedNode`). The closure
+  `TestOneClustersTakeBackRefusesARunningOrConvergedNode`).
+- **Exits.** A `destroy.stage-keeps-host` refusal also names the least harmful
+  take-back the records admit: the engine plans each floor, alone and narrowed
+  to the clusters the refused seeds belong to, keeps those whose scope holds
+  every refused seed, and ranks them by impact (none, release, erase, read
+  from each candidate's removal plan), then by step count, printing the
+  `--dry-run` command, the count and the impacts. When none holds them all, a
+  higher floor of the same clusters that is admitted is named first, then the
+  refused command (B1895). The real destroy proves everything again
+  (`TestAKeptPhysicalNodeRefusalNamesTheClustersOwnTakeBack`). The closure
   and every proof above then hold unchanged. A scoped step only unnamed
   clusters own, such as an add-on of a kept OpenShift cluster consuming a
   named Ceph cluster, refuses `destroy.stage-other-cluster`, naming it and the

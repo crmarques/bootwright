@@ -109,13 +109,13 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 	held := liveState{scope: removalScope{owned: applied}, states: states, whole: applied}
 	var kept []StagedKept
 	for _, floor := range reconciliation.Floors() {
-		scope, answer, err := s.stagedScope(ctx, "corpus", stagedFloor{stage: floor}, held)
+		scope, answer, err := s.takeBackScope(ctx, "corpus", stagedFloor{stage: floor}, held)
 		kept = append(kept, StagedKept{Floor: floor, Scope: scope, Hosts: answer.hosts, Blanks: answer.blanks, Online: answer.online, Power: answer.power, Refusal: err})
 	}
 	return facts, kept, nil
 }
 
-func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, floor reconciliation.Stage, clusters []string) StagedKept {
+func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, floor reconciliation.Stage, clusters []string, exits bool) StagedKept {
 	s := Service{capabilities: capabilities}
 	states := map[string]reconciliation.BlockState{}
 	for _, block := range applied.Blocks {
@@ -123,7 +123,11 @@ func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, a
 	}
 	member := lineageMember{operation: operationstore.Operation{ID: "corpus", Verb: reconciliation.Apply, State: reconciliation.OperationDone}, plan: applied, states: states}
 	held := liveState{chain: lineage{member}, scope: removalScope{owned: applied}, states: states, whole: applied}
-	scope, answer, err := s.stagedScope(ctx, "corpus", stagedFloor{stage: floor, clusters: clusters}, held)
+	seed := stagedFloor{stage: floor, clusters: clusters}
+	scope, answer, err := s.takeBackScope(ctx, "corpus", seed, held)
+	if err != nil && exits {
+		err = s.exitFrom(ctx, "corpus", seed, held, err)
+	}
 	return StagedKept{Floor: floor, Scope: scope, Hosts: answer.hosts, Blanks: answer.blanks, Online: answer.online, Power: answer.power, Refusal: err}
 }
 

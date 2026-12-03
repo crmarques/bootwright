@@ -761,7 +761,8 @@ type decisionPlanner interface {
 	freshDestroy(context.Context, string, operationstore.Executable, string, removalScope, bool) (operationPlan, error)
 	computePhases(reconciliation.Plan) removalPhases
 	entryTargets(context.Context, View, operationPlan) ([]reconciliation.Block, error)
-	stagedScope(context.Context, string, stagedFloor, liveState) ([]string, keptAnswer, error)
+	takeBackScope(context.Context, string, stagedFloor, liveState) ([]string, keptAnswer, error)
+	exitFrom(context.Context, string, stagedFloor, liveState, error) error
 	keptChanges(string, reconciliation.Plan, reconciliation.Plan) ([]reconciliation.BlockChange, string)
 	addedSecrets(reconciliation.Plan, capabilityBinding) (capabilityBinding, error)
 	automaticScope(context.Context, View, reconciliation.Selection) (*reconciliation.PreparationScope, []string, error)
