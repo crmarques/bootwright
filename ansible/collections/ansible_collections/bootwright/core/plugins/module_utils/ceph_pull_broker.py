@@ -320,12 +320,13 @@ class RegistryConnection(http.client.HTTPSConnection):
         self.label = label or connect_authority(host, self.port)
         self.cancelled = threading.Event()
         self.ownership = threading.Lock()
+        self.connecting = False
 
     def publish(self, sock, previous=None):
-        """Hand a socket to close(); a connection already closed closes it here instead."""
+        """Hand a connecting socket to close(); a connection already closed closes it here instead."""
         with self.ownership:
             if not self.cancelled.is_set():
-                self.sock = sock
+                self.sock, self.connecting = sock, True
                 return sock
             if self.sock is previous:
                 self.sock = None
@@ -334,6 +335,7 @@ class RegistryConnection(http.client.HTTPSConnection):
 
     def withdraw(self, sock):
         with self.ownership:
+            self.connecting = False
             if self.sock is sock:
                 self.sock = None
         if sock is not None:
@@ -362,6 +364,8 @@ class RegistryConnection(http.client.HTTPSConnection):
                 sock.do_handshake()
                 # The share bounds only connect and handshake; request I/O keeps the remaining budget.
                 sock.settimeout(max(0.01, deadline - time.monotonic()))
+                with self.ownership:
+                    self.connecting = False
                 return
             except OSError as error:
                 last = error
@@ -378,12 +382,16 @@ class RegistryConnection(http.client.HTTPSConnection):
         raise BrokerError("registry connection unavailable")
 
     def close(self):
+        """Only a connect in flight is shut down: http.client closes the connection itself
+        before a Connection: close answer's body is read, which its response still holds."""
         with self.ownership:
             self.cancelled.set()
             sock, self.sock = self.sock, None
+            interrupt, self.connecting = self.connecting, False
         if sock is not None:
-            with contextlib.suppress(OSError):
-                sock.shutdown(socket.SHUT_RDWR)
+            if interrupt:
+                with contextlib.suppress(OSError):
+                    sock.shutdown(socket.SHUT_RDWR)
             sock.close()
         super().close()
 

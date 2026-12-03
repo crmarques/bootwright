@@ -593,7 +593,7 @@ def test_numeric_connection_pins_address_and_preserves_tls_name(monkeypatch):
     connection._context = TLS()
     connection.connect()
     connection.close()
-    assert calls == [("8.8.8.8", 443), "handshake", "shutdown"]
+    assert calls == [("8.8.8.8", 443), "handshake"]
 
 
 def test_connect_splits_budget_so_a_black_holed_first_address_falls_back(monkeypatch):
@@ -1409,4 +1409,38 @@ def test_a_close_from_another_thread_interrupts_a_blocked_handshake():
     finally:
         for peer in accepted:
             peer.close()
+        listener.close()
+
+
+@pytest.mark.parametrize("closing", [False, True], ids=["keep-alive", "connection-close"])
+def test_a_response_that_closes_the_connection_is_read_whole(tmp_path, closing):
+    """http.client closes the connection before the body of a Connection: close answer is read, so close() may shut down only a connect."""
+    identity = tmp_path / "identity"
+    identity.mkdir(mode=0o700)
+    server = broker.certificate(str(identity), str(identity / "native-certs"), REGISTRY, openssl)
+    server.verify_mode = ssl.CERT_NONE
+    ca = (identity / "ca.crt").read_text(encoding="ascii")
+    body = b"x" * 200000
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def answer():
+        raw, unused = listener.accept()
+        with server.wrap_socket(raw, server_side=True) as tls:
+            request = b""
+            while b"\r\n\r\n" not in request:
+                request += tls.recv(4096)
+            head = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n" % len(body) + (b"Connection: close\r\n" if closing else b"")
+            tls.sendall(head + b"\r\n" + body)
+            time.sleep(0.5)
+
+    worker = threading.Thread(target=answer)
+    worker.start()
+    connection = broker.RegistryConnection(REGISTRY, addresses=loopback(("127.0.0.1", listener.getsockname()[1])),
+                                           deadline=time.monotonic() + 20, port=443, context=broker.bundle_context(ca), timeout=10)
+    try:
+        connection.request("GET", "/v2/", headers={"Accept-Encoding": "identity"})
+        assert connection.getresponse().read() == body
+    finally:
+        connection.close()
+        worker.join(timeout=10)
         listener.close()
