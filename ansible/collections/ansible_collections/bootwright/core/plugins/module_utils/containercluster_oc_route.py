@@ -44,8 +44,17 @@ def routes(sources):
         mirrors = entry.get("mirrors") or [] if isinstance(entry, dict) else []
         if not isinstance(source, str) or not source or not all(isinstance(mirror, str) and mirror for mirror in mirrors):
             raise Refusal("an image digest source is malformed")
-        result.append((source.rstrip("/"), [mirror.rstrip("/") for mirror in mirrors], entry.get("sourcePolicy") == NEVER))
+        result.append((normal(source.rstrip("/")), [mirror.rstrip("/") for mirror in mirrors], entry.get("sourcePolicy") == NEVER))
     return result
+
+
+def normal(reference):
+    """A reference with its registry host in lower case and no default :443, as a registry resolves it."""
+    host, separator, rest = reference.partition("/")
+    host = host.lower()
+    if host.endswith(":443"):
+        host = host[:-len(":443")]
+    return host + separator + rest
 
 
 def split(reference):
@@ -60,14 +69,15 @@ def split(reference):
 
 def matching(text, table):
     """The rows whose source is the repository text names, or a namespace of it, most specific first."""
-    repository, unused = split(text)
+    repository, unused = split(normal(text))
     rows = [row for row in table if repository == row[0] or repository.startswith(row[0] + "/")]
     return sorted(rows, key=lambda row: len(row[0]), reverse=True)
 
 
 def names_mapped(argument, table):
     """Whether an argument, or a value it carries, names a mapped source anywhere."""
-    return any(row[0] in argument for row in table)
+    text = argument.lower().replace(":443/", "/")
+    return any(row[0].lower() in text for row in table)
 
 
 def alternatives(reference, table):
@@ -75,7 +85,7 @@ def alternatives(reference, table):
     rows = matching(reference, table)
     if not rows:
         return [reference]
-    repository, suffix = split(reference)
+    repository, suffix = split(normal(reference))
     result = []
     for source, mirrors, unused in rows:
         for mirror in mirrors:
@@ -123,9 +133,11 @@ def shape(arguments):
 def attempts(arguments, table):
     """Every argument vector to try in order, the client path excluded."""
     arguments = secured(arguments)
+    known = shape(arguments)
+    if known is None and arguments[:2] == ["adm", "release"] and any(never for unused, unused_mirrors, never in table):
+        raise Refusal("oc adm release is called in a shape this build does not route while a source must never be contacted")
     if not any(names_mapped(argument, table) for argument in arguments):
         return [arguments + ["--insecure=false"]]
-    known = shape(arguments)
     if known is None:
         words = []
         for argument in arguments[:3]:

@@ -1478,7 +1478,10 @@ knows the call shapes the qualified installers make (`oc adm release info` of
 the release, with or without `--image-for`, and `oc image extract` of one
 component) and refuses, before `oc` runs, any other call that names a mapped
 source, so an installer that adds a call shape fails its build rather than
-reaching a source. An image no entry maps is read as named.
+reaching a source; while any entry says `NeverContactSource` it refuses every
+other `oc adm release` call, whatever it names. A registry host matches in any
+letter case and with or without its default port 443. An image no entry maps
+is read as named.
 
 The wrapper and the bundles are removed when the build ends, whatever its
 outcome. No pull secret, private key or captured credential enters an

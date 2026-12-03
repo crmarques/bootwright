@@ -365,11 +365,16 @@ def test_every_release_read_goes_to_the_mirrors_in_order_and_never_to_a_mapped_s
     ["adm", "release", "info", "--image-for=installer", "--idms-file=/tmp/idms", RELEASE, REGISTRY_CONFIG],
     ["image", "extract", "--path=/a:/b", "--confirm", "--from=" + COMPONENT, "registry.example.test/other@sha256:" + "f" * 64],
     ["adm", "release", "info", RELEASE, COMPONENT],
-], ids=["image-info", "release-extract", "idms-file", "source-in-a-flag", "two-references"])
+    ["image", "info", "QUAY.IO/openshift-release-dev/ocp-release@sha256:" + "d" * 64],
+    ["image", "info", "quay.io:443/openshift-release-dev/ocp-release@sha256:" + "d" * 64],
+    ["image", "extract", "--path=/a:/b", "--from=Quay.io:443/openshift-release-dev/ocp-v4.0-art-dev@sha256:" + "e" * 64,
+     "registry.example.test/other@sha256:" + "f" * 64],
+], ids=["image-info", "release-extract", "idms-file", "source-in-a-flag", "two-references", "upper-case-host", "default-port",
+        "spelled-source-in-a-flag"])
 def test_an_unknown_call_naming_a_mapped_source_refuses_and_runs_nothing(tmp_path, arguments):
     finished, calls = routed(tmp_path, EXACT)(arguments)
     assert finished.returncode == 2 and calls == []
-    assert "names a mapped source" in finished.stderr and "quay.io" not in finished.stderr
+    assert ("names a mapped source" in finished.stderr or "a shape this build does not route" in finished.stderr) and "quay" not in finished.stderr.lower()
 
 
 def test_a_source_that_allows_contact_is_read_after_its_mirrors(tmp_path):
@@ -456,3 +461,33 @@ def test_the_pinned_oc_through_the_wrapper_never_dials_a_mapped_source_past_a_fa
     assert "quay.io:443" in unwrapped
     assert finished.returncode != 0
     assert wrapped == ["first.mirror.test:5000", "second.mirror.test:443"]
+
+
+@pytest.mark.parametrize("spelling", ["QUAY.IO", "quay.io:443", "Quay.Io:443"])
+def test_a_source_spelled_with_another_case_or_its_default_port_is_still_read_from_the_mirrors(tmp_path, spelling):
+    call = routed(tmp_path, EXACT, ("first.example.test:5000",))
+    for name, arguments in CALL_SHAPES["4.21"].items():
+        spelled = [spelling + argument[len("quay.io"):] if argument.startswith("quay.io/") else argument for argument in arguments]
+        finished, calls = call(spelled)
+        assert finished.returncode == 0 and len(calls) == 2, name
+        assert not any("quay" in argument.lower() for argv in calls for argument in argv), name
+        assert any(argument.startswith("second.example.test/mirror/") for argument in calls[1]), name
+
+
+@pytest.mark.parametrize("arguments", [
+    ["adm", "release", "extract", "--command=oc", "--to=/tmp/out", "registry.example.test/other@sha256:" + "f" * 64],
+    ["adm", "release", "extract", "--tools", "--to=/tmp/out", RELEASE],
+    ["adm", "release", "info", "--commits", "registry.example.test/other@sha256:" + "f" * 64],
+    ["adm", "release", "mirror", "--from=registry.example.test/other@sha256:" + "f" * 64, "--to=registry.example.test/copy"],
+], ids=["extract-command", "extract-tools", "info-commits", "mirror"])
+def test_an_unknown_release_call_refuses_whatever_it_names_while_a_source_is_never_contacted(tmp_path, arguments):
+    finished, calls = routed(tmp_path, EXACT)(arguments)
+    assert finished.returncode == 2 and calls == []
+    assert "oc adm release is called in a shape this build does not route" in finished.stderr
+
+
+def test_an_unknown_release_call_naming_no_source_runs_when_every_source_may_be_contacted(tmp_path):
+    sources = [dict(entry, sourcePolicy="AllowContactSource") for entry in EXACT]
+    arguments = ["adm", "release", "info", "--commits", "registry.example.test/other@sha256:" + "f" * 64]
+    finished, calls = routed(tmp_path, sources)(arguments)
+    assert finished.returncode == 0 and calls == [arguments + ["--insecure=false"]]
