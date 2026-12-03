@@ -19576,3 +19576,16 @@ written before the command, and the skill index tells an agent to write an asked
 command binary first; the gap itself is the parked [B2010](backlog.md#b2010)
 (finding K16-F01). **Exit evidence:** `make docs-check` with
 `TestDocsAskRulesCoverEveryEffectfulCommand` unchanged.
+
+## X878 — Prompt for enrollment passwords in machine discover
+
+**Item:** B2018 (defect). **Owner:** CLI.
+**Date:** 2026-12-02. **Authority:** explicit owner request.
+
+`machine discover --stage controller` plans the same enrollments as apply but
+was not classified as taking enrollment input, so it opened no terminal for
+the [bootstrap passwords](../api/machines.md#managed-lifecycle-enrollment)
+and refused `machine.enrollment` after confirmation for an `askPassword`
+bootstrap. Every lifecycle operation command now takes that input, as apply,
+destroy and `machine enroll` already did. The delivering commit records the
+gate results. No live run was performed.

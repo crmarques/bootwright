@@ -792,7 +792,8 @@ registration, apply progress or attempts, Bootwright collects the bootstrap
 passwords of the enrollments and hardware claims the invocation can start or
 must resolve. It then uses the pinned login for a read-only check on each
 enrollment. A selection that starts none of a Machine's blocks asks for none
-of its passwords. Within
+of its passwords. Every lifecycle operation command, `machine discover`
+included, collects them (`TestEveryLifecycleOperationTakesEnrollmentInput`). Within
 the invocation it prompts once per bootstrap user for SSH and once for remote
 sudo where needed, reusing each prompted password across the Machines that
 select that method. At the sudo prompt, Enter reuses that user's prompted SSH

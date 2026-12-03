@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -300,5 +301,31 @@ func TestOnlyAStandardInputMediaURLIsMarkedForTheBoundary(t *testing.T) {
 		if code, _, _, record := runRecorded(args); code != 2 || record.calls != 0 {
 			t.Errorf("%v: code=%d calls=%d, want a usage error", args, code, record.calls)
 		}
+	}
+}
+
+func TestEveryLifecycleOperationTakesEnrollmentInput(t *testing.T) {
+	invocations := map[string][]string{
+		"apply":            {"apply", "--context", "lab"},
+		"destroy":          {"destroy", "--context", "lab"},
+		"machine enroll":   {"machine", "enroll", "--context", "lab", "--name", "host"},
+		"machine discover": {"machine", "discover", "--context", "lab", "--name", "node", "--stage", "controller"},
+	}
+	for _, spec := range commandCatalog() {
+		if !spec.operation {
+			continue
+		}
+		args, listed := invocations[spec.path]
+		if !listed {
+			t.Fatalf("lifecycle operation %q has no enrollment-input case", spec.path)
+		}
+		t.Run(spec.path, func(t *testing.T) {
+			if class := ClassifyInvocation(args); !class.RequiresRoot || !class.EnrollmentInput {
+				t.Fatalf("%q can start an enrollment without its password prompt: %+v", spec.path, class)
+			}
+			if ClassifyInvocation(append(slices.Clone(args), "--dry-run")).EnrollmentInput {
+				t.Fatalf("%q --dry-run takes enrollment input", spec.path)
+			}
+		})
 	}
 }
