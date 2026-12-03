@@ -475,7 +475,7 @@ func statedLineage(ctx context.Context, store recordReader, source string) (line
 	return lineageOf(ctx, store, lineageMember{operation: applied, plan: plan, states: states})
 }
 
-func removalAttempts(ctx context.Context, store recordReader, operation operationstore.Operation, plan *reconciliation.Plan, block string, through int) ([]string, error) {
+func removalAttempts(ctx context.Context, store recordReader, operation operationstore.Operation, plan *reconciliation.Plan, block string, through int) ([]RemovalAttempt, error) {
 	if operation.Verb != reconciliation.Destroy {
 		return nil, nil
 	}
@@ -491,10 +491,10 @@ func removalAttempts(ctx context.Context, store recordReader, operation operatio
 		plan = &read
 	}
 	members = append(members, lineageMember{operation: operation, plan: *plan})
-	var codes []string
+	var attempts []RemovalAttempt
 	for index, member := range members {
 		frozen, found := member.plan.Block(block)
-		if !found || TakesNothingBack(frozen) {
+		if !found || TakesNothingBack(frozen) || frozen.Relaxation == EraseRetain {
 			continue
 		}
 		record, err := store.Block(ctx, member.operation.ID, block)
@@ -513,14 +513,18 @@ func removalAttempts(ctx context.Context, store recordReader, operation operatio
 			if settled.Effect == reconciliation.EffectNoEffect {
 				continue
 			}
-			code := ""
-			if settled.Failure != nil {
-				code = settled.Failure.Code
+			attempted, err := store.Attempt(ctx, member.operation.ID, block, number)
+			if err != nil {
+				return nil, err
 			}
-			codes = append(codes, code)
+			attempt := RemovalAttempt{Prepared: len(attempted.Preparation) != 0}
+			if settled.Failure != nil {
+				attempt.Code = settled.Failure.Code
+			}
+			attempts = append(attempts, attempt)
 		}
 	}
-	return codes, nil
+	return attempts, nil
 }
 
 func replacedChain(ctx context.Context, store recordReader, operation operationstore.Operation) (lineage, error) {

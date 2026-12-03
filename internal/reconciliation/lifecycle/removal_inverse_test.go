@@ -174,7 +174,9 @@ type recordedCapability struct {
 
 func (c *recordedCapability) NothingRecorded(block reconciliation.Block, records RemovalRecords) bool {
 	c.read = append(c.read, records)
-	if c.attemptsDecide && slices.ContainsFunc(records.RemovalAttempts, func(code string) bool { return code != unbootedErase.Code }) {
+	if c.attemptsDecide && slices.ContainsFunc(records.RemovalAttempts, func(attempt RemovalAttempt) bool {
+		return attempt.Prepared || attempt.Code != unbootedErase.Code && attempt.Code != runningMachine.Code
+	}) {
 		return false
 	}
 	return c.nothing[block.ID] && records.State == reconciliation.BlockDone
@@ -294,6 +296,8 @@ func TestARecordedAnswerThatMovedRefusesBeforeAnyEffect(t *testing.T) {
 var (
 	unbootedErase = diagnostics.Stop{Code: "erase.install-unbooted", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRepeat, Meaning: "nothing was erased", Remedy: "repeat the destroy"}
+	runningMachine = diagnostics.Stop{Code: "erase.machine-running", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Meaning: "no media was inserted", Remedy: "stop the machine"}
 	partialErase = diagnostics.Stop{Code: "erase.worker-failed", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Meaning: "no target is proved erased", Remedy: "repeat the destroy"}
 )
@@ -341,6 +345,27 @@ func TestARunTimeRefusalOfAFrozenEffectIsReplacedByARemovalThatTakesNothingBack(
 	}
 }
 
+// An attempt refused before it acted, such as one over a running machine,
+// leaves the replacement free to take nothing back.
+func TestAReplacedRemovalsRefusalBeforeAnyEffectLetsTheReplacementTakeNothingBack(t *testing.T) {
+	t.Parallel()
+	h, recorded, registered := refusedAtRun(t, runningMachine)
+	result, err := destroy(h)
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("the repeated destroy = %+v, %v (%v)", result, diagnostics.Of(err), err)
+	}
+	replacement, _ := durableOperation(t, h)
+	plan := frozenPlan(t, h, replacement.ID)
+	if service, _ := plan.Block("service"); replacement.ID == registered.ID || !TakesNothingBack(service) {
+		t.Fatalf("the replacement %s froze service %+v, want nothing to take back", replacement.ID, service.BlockDefinition)
+	}
+	if !slices.ContainsFunc(recorded.read, func(read RemovalRecords) bool {
+		return slices.Contains(read.RemovalAttempts, RemovalAttempt{Code: runningMachine.Code})
+	}) {
+		t.Fatal("the replacement read no record of the refused attempt")
+	}
+}
+
 // An attempt of a replaced removal that may have acted keeps the effect in
 // the replacement's plan, and the replacement's attempt is told of it.
 func TestAReplacedRemovalsAttemptKeepsItsEffectInTheReplacement(t *testing.T) {
@@ -355,15 +380,17 @@ func TestAReplacedRemovalsAttemptKeepsItsEffectInTheReplacement(t *testing.T) {
 	if service, _ := plan.Block("service"); replacement.ID == registered.ID || TakesNothingBack(service) {
 		t.Fatalf("the replacement %s froze service %+v, want its effect taken back", replacement.ID, service.BlockDefinition)
 	}
-	if !slices.ContainsFunc(recorded.read, func(read RemovalRecords) bool { return slices.Contains(read.RemovalAttempts, partialErase.Code) }) {
-		var all [][]string
+	if !slices.ContainsFunc(recorded.read, func(read RemovalRecords) bool {
+		return slices.Contains(read.RemovalAttempts, RemovalAttempt{Code: partialErase.Code})
+	}) {
+		var all [][]RemovalAttempt
 		for _, read := range recorded.read {
 			all = append(all, read.RemovalAttempts)
 		}
-		t.Fatalf("the records of service named %q, want the replaced removal's attempt", all)
+		t.Fatalf("the records of service named %+v, want the replaced removal's attempt", all)
 	}
 	told := slices.IndexFunc(h.capability.executions, func(execution Execution) bool {
-		return execution.Operation == replacement.ID && execution.Block.ID == "service" && slices.Contains(execution.EarlierRemovalAttempts, partialErase.Code)
+		return execution.Operation == replacement.ID && execution.Block.ID == "service" && slices.Contains(execution.EarlierRemovalAttempts, RemovalAttempt{Code: partialErase.Code})
 	})
 	if told < 0 {
 		t.Fatal("the replacement's attempt of service was not told of the replaced removal's attempt")

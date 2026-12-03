@@ -229,14 +229,18 @@ func TestAnEraseAnEarlierRemovalAttemptedIsStillPlannedAndRun(t *testing.T) {
 	_, execution := eraseDestroyExecution(t)
 	install := refusedInstall(t, "install.foreign-installation")
 	capability := New(&fakeRunner{})
+	refused := func(code string) lifecycle.RemovalAttempt { return lifecycle.RemovalAttempt{Code: code} }
 	for name, test := range map[string]struct {
-		attempts []string
+		attempts []lifecycle.RemovalAttempt
 		nothing  bool
 	}{
-		"no earlier attempt":                  {nil, true},
-		"only the refusal of an unbooted one": {[]string{"erase.install-unbooted"}, true},
-		"an attempt that may have written":    {[]string{"erase.install-unbooted", ""}, false},
-		"a refused erase run":                 {[]string{"erase.controller-deadline"}, false},
+		"no earlier attempt":                         {nil, true},
+		"only the refusal of an unbooted one":        {[]lifecycle.RemovalAttempt{refused("erase.install-unbooted")}, true},
+		"a running machine the erase never booted":   {[]lifecycle.RemovalAttempt{refused("erase.machine-running"), refused("erase.image-build-failed")}, true},
+		"an attempt that may have written":           {[]lifecycle.RemovalAttempt{refused("erase.install-unbooted"), refused("")}, false},
+		"a refused erase run":                        {[]lifecycle.RemovalAttempt{refused("erase.controller-deadline")}, false},
+		"a target proof after the recorded receipt":  {[]lifecycle.RemovalAttempt{{Code: "erase.target-mismatch", Prepared: true}}, false},
+		"an unanswered controller after the receipt": {[]lifecycle.RemovalAttempt{{Code: "erase.controller-unanswered", Prepared: true}}, false},
 	} {
 		records := lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Dependents: []lifecycle.BlockEvidence{install}, RemovalAttempts: test.attempts}
 		if got := capability.NothingRecorded(execution.Block, records); got != test.nothing {
@@ -245,13 +249,33 @@ func TestAnEraseAnEarlierRemovalAttemptedIsStillPlannedAndRun(t *testing.T) {
 	}
 	runner := &fakeRunner{}
 	capability = New(runner).WithIdentities(&pinReader{pinned: true, identity: machineref.HardwareIdentity{UUID: "example-system"}})
-	execution.OriginalRemovalDependents, execution.EarlierRemovalAttempts = []lifecycle.BlockEvidence{install}, []string{""}
+	execution.OriginalRemovalDependents, execution.EarlierRemovalAttempts = []lifecycle.BlockEvidence{install}, []lifecycle.RemovalAttempt{refused("")}
 	_, err := capability.Destroy(context.Background(), execution)
 	if len(runner.requests) != 1 || runner.requests[0].Operation != "destroy" {
 		t.Fatalf("the erase a replaced removal attempted made %d runner requests (%v), want it run again", len(runner.requests), diagnostics.Of(err))
 	}
-	execution.EarlierRemovalAttempts = []string{"erase.install-unbooted"}
-	if _, err := capability.Destroy(context.Background(), execution); len(diagnostics.Of(err)) == 0 || diagnostics.Of(err)[0].Code != "erase.install-unbooted" || len(runner.requests) != 1 {
-		t.Fatalf("an erase only ever refused as unbooted = %v after %d runner requests", diagnostics.Of(err), len(runner.requests))
+	for _, earlier := range [][]lifecycle.RemovalAttempt{{refused("erase.install-unbooted")}, {refused("erase.machine-running")}} {
+		execution.EarlierRemovalAttempts = earlier
+		if _, err := capability.Destroy(context.Background(), execution); len(diagnostics.Of(err)) == 0 || diagnostics.Of(err)[0].Code != "erase.install-unbooted" || len(runner.requests) != 1 {
+			t.Fatalf("an erase only ever refused before it booted (%v) = %v after %d runner requests", earlier, diagnostics.Of(err), len(runner.requests))
+		}
+	}
+}
+
+func TestEveryRefusalBeforeEraseIsAnEraseStopRaisedBeforeItsWorkerBoots(t *testing.T) {
+	codes := map[string]bool{}
+	for _, stop := range Stops() {
+		codes[stop.Code] = true
+	}
+	for _, code := range refusedBeforeErase {
+		if !codes[code] {
+			t.Fatalf("%s is no physical erase stop", code)
+		}
+	}
+	for _, code := range []string{"erase.controller-refused", "erase.controller-deadline", "erase.poweroff-unproved", "erase.worker-failed", "erase.worker-unreachable",
+		"erase.foreign-worker", "erase.receipt-timeout", "erase.custody-mismatch", "erase.receipt-incomplete", "erase.evidence-mismatch", ""} {
+		if RefusedBeforeErase(code) {
+			t.Fatalf("%q reads as a refusal before the erase worker booted", code)
+		}
 	}
 }

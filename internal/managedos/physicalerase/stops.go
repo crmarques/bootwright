@@ -77,4 +77,10 @@ var stops = []diagnostics.Stop{stopUnconfigured, stopCustodyUnavailable, stopRec
 	stopControllerUnanswered, stopControllerRefused, stopControllerDeadline, stopPowerOffUnproved, stopWorkerFailed, stopWorkerUnreachable, stopForeignWorker, stopReceiptTimeout,
 	stopCustodyMismatch, stopBootMediaMismatch, stopImageBuildFailed, stopInstallNetwork, stopInstallUnbooted, stopRelaxationInapplicable}
 
+var refusedBeforeErase = []string{stopUnconfigured.Code, stopCustodyUnavailable.Code, stopRecordsMissing.Code, stopMachineRunning.Code,
+	stopTargetMismatch.Code, stopControllerUnanswered.Code, stopBootMediaMismatch.Code, stopImageBuildFailed.Code, stopInstallNetwork.Code,
+	stopInstallUnbooted.Code}
+
+func RefusedBeforeErase(code string) bool { return slices.Contains(refusedBeforeErase, code) }
+
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

@@ -345,8 +345,10 @@ func installationStarted(execution lifecycle.Execution, request EraseRequest) (b
 	return false, stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "restore the original apply records before continuing removal")
 }
 
-func eraseAttempted(codes []string) bool {
-	return slices.ContainsFunc(codes, func(code string) bool { return code != stopInstallUnbooted.Code })
+func eraseAttempted(attempts []lifecycle.RemovalAttempt) bool {
+	return slices.ContainsFunc(attempts, func(attempt lifecycle.RemovalAttempt) bool {
+		return attempt.Prepared || !RefusedBeforeErase(attempt.Code)
+	})
 }
 
 func refusedBeforeBoot(original lifecycle.BlockEvidence) bool {

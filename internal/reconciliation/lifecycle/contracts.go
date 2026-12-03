@@ -305,7 +305,12 @@ type RemovalRecords struct {
 	Previous        json.RawMessage
 	Dependents      []BlockEvidence
 	Preparations    []json.RawMessage
-	RemovalAttempts []string
+	RemovalAttempts []RemovalAttempt
+}
+
+type RemovalAttempt struct {
+	Code     string
+	Prepared bool
 }
 
 type KeptHostRemoval interface {
@@ -822,7 +827,7 @@ type Execution struct {
 	// Original transitive descendants include positive Pending records, never siblings.
 	OriginalRemovalDependents []BlockEvidence
 	RemovalPreparations       []json.RawMessage
-	EarlierRemovalAttempts    []string
+	EarlierRemovalAttempts    []RemovalAttempt
 	// Only effectful destroy attempts receive this immutable receipt write port.
 	PrepareRemoval func(context.Context, json.RawMessage) error
 	// LocateTool answers where the controller stage installed one executable,

@@ -2085,7 +2085,7 @@ not. A removal covers exactly that set and nothing the operation never started.
 A failed physical installation's erase step is still covered, but when every
 attempt of that installation refused before its installer booted, it wrote
 nothing to the disks and the step freezes nothing to erase
-([opt-in physical logical overwrite](#opt-in-physical-logical-overwrite)).
+([unbooted installations](#unbooted-installations)).
 Ownership therefore does not move as an unproved block is resolved, because
 resolution leaves it `done` or `failed` and the set already held both. An
 incomplete apply that started no block, which is one still `running` or
@@ -3540,24 +3540,6 @@ impact and one `logical-overwrite <deviceName>` or `metadata-clear <deviceName>`
 impact per target, `serial:<serialNumber>` standing for the `deviceName` of a
 target without one, unless a [removal-time relaxation](#removal-time-relaxation)
 changes them. It never chooses disks from authorization or discovery.
-An original installation block proved never to have booted its installer is
-retained without booting or writing disks: one never attempted, or one whose
-every attempt failed with a stop raised only before any installer image is
-inserted (`install.foreign-installation`, `install.source-changed` and the
-`preboot.*` refusals of a target that answered), each attempt's code read from
-its records. The removal plan freezes that proof as the policy step's
-`nothing` ([frozen inverse](#frozen-requests-and-contract-guards)), which then
-consumes no `data-loss`, and its removal records retention, never an erase
-receipt. A failed attempt that recorded no code or another one, or an
-unanswered pre-boot read, counts as booted, and so does any installation whose
-erase this removal or one it replaces attempted with an outcome other than
-`erase.install-unbooted` or a proved no-effect: those disks may already be
-written, so the erase is planned and run, never reported as nothing erased.
-Missing original records refuse rather than imply that no installer booted. A
-removal an earlier build planned with an erase over such an installation, never
-attempted, refuses that erase with `erase.install-unbooted` before any effect,
-and the repeated destroy replaces the failed removal with one that erases
-nothing.
 The original system UUID, exact complete physical MAC set, any declared WWN, serial and size
 must agree immediately before media insertion and in the RAM worker. Missing
 identity is unknown. The worker then
@@ -3624,6 +3606,29 @@ controller phases cap their entire discovery/retry/poll sequence; together with
 the 900-second build and 900-second RAM startup allowance they fit within the
 two-hour controller margin, keeping the invocation within six hours. Exhaustion
 leaves a partial or unknown result and retains the claim.
+
+#### Unbooted installations
+
+An original installation block proved never to have booted its installer is
+retained without booting or writing disks: one never attempted, or one whose
+every attempt failed with a stop raised only before any installer image is
+inserted (`install.foreign-installation`, `install.source-changed` and the
+`preboot.*` refusals of a target that answered). The removal plan freezes that
+proof as the policy step's `nothing`
+([frozen inverse](#frozen-requests-and-contract-guards)), which then
+consumes no `data-loss`, and its removal records retention, never an erase
+receipt. A failed attempt that recorded no code or another one, or an
+unanswered pre-boot read, counts as booted, and so does any installation whose
+erase this removal or one it replaces attempted, unless that attempt proved no
+effect, ran under the `retain` waiver, or recorded no erase receipt and stopped
+with a stop raised before the erase image is inserted, by Go, the image build or
+start phase's target proof (`physicalerase.RefusedBeforeErase`): its disks
+may be written, so the erase is planned and run, and never reported as
+skipped.
+Missing original records refuse; they never imply no installer booted. A
+removal an earlier build froze with an erase over such an installation, no
+attempt having begun it, refuses it with `erase.install-unbooted` before any
+effect; the repeated destroy replaces it with one erasing nothing.
 
 #### Erase image
 
