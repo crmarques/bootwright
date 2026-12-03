@@ -269,55 +269,65 @@ func decodeUnder(data []byte, maximum int, target any, running *Executable) erro
 	case errors.Is(err, canonicaljson.ErrTrailing):
 		return recordError("lifecycle record contains trailing data")
 	case err != nil:
-		if _, operation := target.(*Operation); operation {
-			return operationDecodeError(data, "lifecycle record is malformed or unsupported", running)
-		}
-		if build, ok := recordBuild(data); ok {
-			named := buildName(build)
-			if running != nil && *running != (Executable{}) && build.Executable == *running && !build.Modified {
-				return recordError("lifecycle record is malformed or unsupported; it names " + named + ", this executable")
-			}
-			return operationsRecordOtherBuild.Fail("lifecycle record is malformed or unsupported; "+named+" wrote it",
-				"continue or remove this operation with "+named+", which reads the record")
-		}
-		return recordError("lifecycle record is malformed or unsupported")
+		return unsupportedRecord(data, "lifecycle record is malformed or unsupported", target, running)
 	}
 	canonical, err := encode(target, maximum)
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(canonical, data) {
-		if operation, ok := target.(*Operation); ok {
-			message := "lifecycle record is not canonical"
-			if operation.Contracts == nil {
-				message += "; operation execution contracts are missing"
-			}
-			return operationDecodeError(data, message, running)
-		}
-		return recordError("lifecycle record is not canonical")
+		return unsupportedRecord(data, "lifecycle record is not canonical", target, running)
+	}
+	if versionMoved(target) {
+		return unsupportedRecord(data, "lifecycle record version is unsupported", target, running)
 	}
 	return nil
 }
 
-// An unreadable operation cannot direct the operator back to status, which
-// needs the same record. Its unambiguous registering identity is a recovery
-// hint only: no other format is read or adopted.
-func operationDecodeError(data []byte, message string, running *Executable) error {
-	remedy := "use the Bootwright build that registered this operation to inspect and remove it; if that build also refuses, delete the context with bootwright context delete --name <context> --purge --allow-orphans, which abandons what it owns"
+func versionMoved(target any) bool {
+	switch record := target.(type) {
+	case *Index:
+		return record.Version != IndexVersion
+	case *Operation:
+		return record.Version != OperationVersion
+	case *BlockRecord:
+		return record.Version != BlockRecordVersion
+	case *Attempt:
+		return record.Version != AttemptVersion
+	case *invocationHistory:
+		return record.Version != InvocationLedgerVersion
+	case *Suspension:
+		return record.Version != SuspensionVersion
+	}
+	return false
+}
+
+// An unreadable record cannot direct the operator back to status, which needs
+// the same record. Its unambiguous writer is a recovery hint only: no other
+// format is read or adopted.
+func unsupportedRecord(data []byte, message string, target any, running *Executable) error {
+	writer, identified := recordWriter(data, target)
+	if !identified {
+		return operationsRecordUnsupported.Fail(message, "")
+	}
+	named := buildName(writer)
+	if running != nil && *running != (Executable{}) && writer.Executable == *running && !writer.Modified {
+		return operationsRecordUnsupported.Fail(message+"; it names "+named+", this executable", "")
+	}
+	return operationsRecordUnsupported.Fail(message+"; "+named+" wrote it", "continue or remove this operation with "+named+", which reads the record")
+}
+
+func recordWriter(data []byte, target any) (Build, bool) {
+	if _, operation := target.(*Operation); !operation {
+		return recordBuild(data)
+	}
 	var executable Executable
 	raw, found := recordMember(data, "executable")
-	if found && canonicaljson.Decode(raw, &executable, canonicaljson.Bare) == nil &&
-		executable != (Executable{}) && len(executable.Version) <= maxIdentifier && len(executable.Commit) <= maxIdentifier {
-		named := buildName(Build{Executable: executable})
-		message += "; it names " + named + " as its registering build"
-		if running != nil && executable == *running {
-			message += ", this executable"
-			remedy = "report this refusal with the unreadable record, then delete the context with bootwright context delete --name <context> --purge --allow-orphans, which abandons what it owns"
-		} else {
-			remedy = "inspect and remove this operation with " + named + ", then delete its context before using this build"
-		}
+	if !found || canonicaljson.Decode(raw, &executable, canonicaljson.Bare) != nil ||
+		executable == (Executable{}) || len(executable.Version) > maxIdentifier || len(executable.Commit) > maxIdentifier {
+		return Build{}, false
 	}
-	return operationsRecordUnreadable.Fail(message, remedy)
+	return Build{Executable: executable}, true
 }
 
 func validateIndex(index Index) error {

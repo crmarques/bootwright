@@ -407,7 +407,7 @@ func TestOnlyTheCurrentOperationRecordVersionReads(t *testing.T) {
 		data := bytes.Replace(area.files[target], []byte(`"previousPublished":"",`), nil, 1)
 		area.files[target] = data
 		_, err := New(area, area.logs, fixedClock()).ReadOperation(ctx, current.ID)
-		if !refusedAs(err, "operations.record-unreadable") {
+		if !refusedAs(err, "operations.record-unsupported") {
 			t.Fatalf("record without its publication field: %+v", diagnostics.Of(err))
 		}
 	})
@@ -440,8 +440,12 @@ func TestOnlyTheCurrentOperationRecordVersionReads(t *testing.T) {
 			}
 			area.files[target] = append(data, '\n')
 			_, err = New(area, area.logs, fixedClock()).ReadOperation(ctx, current.ID)
-			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "operations.record-invalid" {
-				t.Fatalf("the record read back (%v)", err)
+			want := "operations.record-invalid"
+			if name == "a later version" || name == "an unsupported version" {
+				want = "operations.record-unsupported"
+			}
+			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != want {
+				t.Fatalf("the record read back (%v), want %s", err, want)
 			}
 		})
 	}
@@ -973,7 +977,7 @@ func refusedAsRecord(err error) bool {
 func TestAnAttemptRecordWithoutABuildRefuses(t *testing.T) {
 	data := []byte(`{"version":1,"block":"alpha","number":1,"resolution":0,"phase":"observed","outcome":"changed","effect":"completed","evidence":{"postcondition":true},"started":"2026-09-11T12:00:01Z","updated":"2026-09-11T12:00:02Z"}` + "\n")
 	var record Attempt
-	if err := decode(data, MaxAttemptBytes, &record); err == nil || !refusedAsRecord(err) {
+	if err := decode(data, MaxAttemptBytes, &record); !refusedAs(err, "operations.record-unsupported") {
 		t.Fatalf("the record decodes as %+v (%v), want a refusal", record, err)
 	}
 }

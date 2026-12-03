@@ -60,9 +60,6 @@ func ClassifyInvocation(args []string) InvocationClass {
 	if rules.localInput != nil && rules.localInput(flags) {
 		return classification
 	}
-	if unavailableSelection(path, flags) != "" {
-		return classification
-	}
 	ambient := contextFreeAcquisition(path, flags)
 	if rules.rootless != nil && rules.rootless(flags) {
 		classification.AmbientRoute = ambient
@@ -77,16 +74,6 @@ func ClassifyInvocation(args []string) InvocationClass {
 	classification.SSHPassword = boolValue(flags, "ssh-ask-password")
 	classification.EnrollmentInput = rules.enrollmentInput && !classification.JSON && !dryRunSelected(flags)
 	return classification
-}
-
-// unavailableSelection names the part of an available command's selection
-// that this build does not run, so the invocation is refused as unavailable
-// before any privilege, context or observation.
-func unavailableSelection(path string, flags *pflag.FlagSet) string {
-	if unavailable := specFor(path).classify.unavailable; unavailable != nil {
-		return unavailable(flags)
-	}
-	return ""
 }
 
 // contextFreeAcquisition decides from an admitted invocation's parsed flags

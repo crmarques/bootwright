@@ -590,10 +590,11 @@ Its logs lie outside the store, under the
 operation holds, written only by `cluster sign-on suspend` and `resume` under
 the exclusive lease; it moves no block state and no apply reads it.
 
-`index.json` names at most one current operation. An index the closed decoder or
-its validation refuses, such as one of another version, is unreadable evidence: every lifecycle command refuses
-`operations.record-invalid`, and the exit is `context delete --purge`, or
-`--purge --allow-orphans` as the abandoning fallback.
+`index.json` names at most one current operation. An index that fails closed
+decoding, is noncanonical or is of another version is unreadable evidence: every
+lifecycle command refuses `operations.record-unsupported`, one its validation
+refuses `operations.record-invalid`, and the exit is `context delete --purge`,
+or `--purge --allow-orphans` as the abandoning fallback.
 Every other
 operation directory is kept for audit and never named by the index: a
 completed operation, one a removal superseded, and the unreferenced directory
@@ -684,13 +685,14 @@ when it is absent, so adding one does not move its record's version. A member
 whose omission would mean anything else is required; the [development policy](project.md#design-priorities-and-non-goals)
 keeps its version fixed without promising older records remain readable. An optional member
 is compatible one way only: a build that does not know it decodes records
-closed and refuses one that carries it as malformed or unsupported, so that
+closed and refuses one that carries it as unsupported, so that
 build cannot continue or remove an operation a build that writes the member has
-worked. Such a refusal of an attempt or resolution record names the build its own `build` member names,
-when exactly one member is spelled `build` in any case and it holds a valid
-build in its canonical encoding, with the remedy to continue or remove the
-operation with that build; when that build is the unmodified running
-executable, the refusal says the record names it and offers no such remedy.
+worked. Such a refusal names the writer: an operation by its `executable`
+member, an attempt or resolution by its `build` member, each only when exactly
+one member is spelled so in any case and it holds a valid identity in its
+canonical encoding, with the remedy to continue or remove the operation with
+that build; when that build is the unmodified running executable, the refusal
+says the record names it and offers no such remedy.
 
 ### Reading operation history
 
@@ -811,7 +813,7 @@ pre-decode bounds, trailing line feed and failure words. Each record names its v
 (attempts and resolutions) and `InvocationLedgerVersion`; the sign-on
 suspension names its string `SuspensionVersion`. A registration writes no other
 operation version; a record that decodes closed and canonical but carries any
-other version refuses `operations.record-invalid` as unsupported. `plan.json`
+other version refuses `operations.record-unsupported`. `plan.json`
 has no version member: a read rebuilds it through `NewPlan` and refuses
 `operations.plan-other-build` unless the rebuilt digest equals the stored one.
 Every read of a frozen plan holds it to its
@@ -825,21 +827,22 @@ rather than overwriting durable evidence. An exclusively created record is
 staged and then renamed without replacement, so its name appears only with
 complete, synchronized bytes.
 
-An operation record that fails closed decoding, as one carrying an unknown
-member does, or is noncanonical refuses `operations.record-unreadable`; one with
-trailing data after the record refuses `operations.record-invalid`. A refusal
-of the first kind
-names its registering executable when its
-`executable` member is uniquely and exactly spelled, canonical and bounded.
-That identity is a recovery hint only; it admits no other format or evidence.
-The remedy names that build for inspection and removal, followed by context
-deletion before using the current build. If it names the running executable,
-the remedy is a defect report with the unreadable record, then the context's
+A record that fails closed decoding, as one carrying an unknown member does, is
+noncanonical or carries another version refuses `operations.record-unsupported`,
+whatever its kind. It names its writer when one is identified, as an optional
+member's refusal does above. That identity is a recovery hint only; it admits no
+other format or evidence. The remedy names that build for inspection and
+removal. If it names the running executable, or no identity is available, the
+remedy is a defect report with the unreadable record, then the context's
 deletion with `--allow-orphans`, since Bootwright supports no
-[restore](contexts.md#format-and-restore-boundary) of its records. An
-unavailable or ambiguous identity names the registering build and that
-deletion generically. None of these refusals
-sends the operator back to `status`, which needs the same unreadable record.
+[restore](contexts.md#format-and-restore-boundary) of its records. None of these
+refusals sends the operator back to `status`, which needs the same unreadable
+record.
+
+A record with trailing data after it, over its bound or failing validation
+refuses `operations.record-invalid`, with context deletion as its exit.
+`operations.plan-other-build` is not a decode failure: it reports a frozen plan
+whose rebuilt digest differs.
 
 ## Record schemas
 
@@ -2784,7 +2787,7 @@ that is not a row here is a defect.
 | `install.records-missing` | the apply records no longer prove the installation, publication or discovery a later step depends on | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `libvirt.records-missing` | the applied revision places no libvirt profile under a machine whose evidence it holds | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `operations.plan-mismatch` | the frozen plan the context holds is not the plan its operation recorded | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
-| `operations.record-invalid` | an operation record of the context, or the record this build was to write, is malformed, over its bound or not valid | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `operations.record-invalid` | an operation record of the context, or the record this build was to write, carries trailing data, is over its bound or is not valid | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `operations.record-missing` | an operation the context names has no durable record to read | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 
 ### Defect stops

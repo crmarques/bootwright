@@ -1070,7 +1070,7 @@ contract covers therefore continues the failed or unknown step with no
 `install` between. An unknown step is observed first: when that leaves it
 failed, the same `apply` retries it and goes on with the steps after it.
 Otherwise the command stops with `engine.other-build`, `ceph.other-build`,
-`operations.plan-other-build` or `operations.record-other-build`, naming the
+`operations.plan-other-build` or `operations.record-unsupported`, naming the
 build that registered the operation; `bootwright explain --code <code>` prints
 its remedy. Keep that build's executable until its operations are complete,
 because where a started step's contract moved only that build can continue or

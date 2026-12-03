@@ -239,9 +239,6 @@ func (r *Runner) run(ctx context.Context, args []string) int {
 	if present := specFor(path).present; present != nil {
 		return present(r, root, command, path)
 	}
-	if selection := unavailableSelection(path, command.Flags()); selection != "" {
-		return r.unavailableSelection(path, selection, selectedStructured(command))
-	}
 	return r.execute(ctx, command, path)
 }
 
@@ -404,14 +401,6 @@ func (r *Runner) unavailable(path string, exitCode int, jsonMode bool) int {
 		return 1
 	}
 	return exitCode
-}
-
-func (r *Runner) unavailableSelection(path, selection string, jsonMode bool) int {
-	d := diagnostic{Severity: "error", Code: "cli.not-implemented", Message: "bootwright " + selection + " is not implemented", Remediation: "run bootwright " + path + " without that selection"}
-	if err := writeDiagnostics(r.config.Out, r.config.ErrOut, path, []diagnostic{d}, 1, jsonMode, nil); err != nil {
-		return 1
-	}
-	return 1
 }
 
 func (r *Runner) failure(command *cobra.Command, path, code, message string, exitCode int, jsonMode bool) int {

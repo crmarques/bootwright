@@ -6,8 +6,8 @@
 
   Run the lifecycle
   COMMAND   PURPOSE
-  apply     Apply the complete selected lifecycle unit
-  destroy   Destroy the complete selected lifecycle unit
+  apply     Create or continue what the selected desired state declares
+  destroy   Remove or continue removing what this context owns
 
   Inspect and troubleshoot
   COMMAND   PURPOSE

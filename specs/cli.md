@@ -58,10 +58,7 @@ Every invocation admitted by that boundary follows this precedence:
 3. honor an explicit help request;
 4. validate supplied operands and flags, including cardinality, enums, formats
    and flag relationships, and identify missing required inputs;
-5. show help for an incomplete command;
-6. decide whether the resolved use case, or the part of its selection that
-   [`apply --dry-run --stage`](cli/commands.md#flag-relationships-and-safeguards)
-   names, is available.
+5. show help for an incomplete command.
 
 Explicit help therefore outranks required-value, enum, cardinality, and
 relationship validation only after the raw bounds and command/flag syntax are
@@ -827,7 +824,7 @@ and `abandon=` tokens relax only what the [erase
 relaxation](state-reconciliation.md#erase-relaxation) and the
 [abandoned removal](state-reconciliation.md#abandoned-removal) state.
 
-The add-on journey runs these commands in order: `catalog add-ons list` and `add-ons info
+The add-on journey runs these commands in order: `catalog add-ons list` and `catalog add-ons info
 --name <package>` choose a package and give its binding skeleton, `validate`
 admits the binding, `apply --dry-run` previews the `add-ons` stage, `apply` installs it
 (`apply --until <cluster>.<package>` pauses after one
