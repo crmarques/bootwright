@@ -29,6 +29,8 @@ var installerNetworks = map[string]installation.Installation{
 	"vlan-over-bond": {Address: "198.51.100.20", Prefix: 24, Hostname: "metal-1.example.test", Gateway: "198.51.100.1",
 		Nameservers: []string{"192.0.2.1", "192.0.2.2"}, Interface: "bond0.120", InterfaceType: "vlan", VLANBase: "bond0", VLANID: 120,
 		BondPorts: []string{"enp1s0", "enp2s0"}, BondOptions: []string{"mode=active-backup", "miimon=100"}},
+	"vlan-over-bond-plus-names": {Address: "192.0.2.10", Prefix: 24, Hostname: "metal-01", Interface: "+v120", InterfaceType: "vlan",
+		VLANBase: "bond+0", VLANID: 120, BondPorts: []string{"-p1", "p.2"}, BondOptions: []string{"mode=active-backup"}},
 	"vlan-long-name": {Address: "192.0.2.10", Prefix: 26, Hostname: "metal-01", Interface: "mgmt", InterfaceType: "vlan",
 		VLANBase: "enp200s0f0np0", VLANID: 4094},
 }

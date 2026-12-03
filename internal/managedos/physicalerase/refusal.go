@@ -83,7 +83,7 @@ func eraseRefusals(contextName, continuation, machine, endpoint, address, custod
 			stop+again+repeats),
 		eraseWorkerUnreachable: refused(stopWorkerUnreachable, "the controller did not reach the RAM erase worker of "+identity+" at "+address+
 			" within 20 minutes of the wait's start, or for 10 minutes after its last answer, so no target is proved erased",
-			"check that the controller reaches "+address+" on port 22 (the address "+identity+" was installed with) and look at its BMC console; then "+
+			"check that the controller reaches "+address+" on port 22 (the address "+identity+" was installed with) and look at its BMC console, which shows whether the erase image raised its install network; then "+
 				stop+again+repeats+retain),
 		eraseForeignWorker: refused(stopForeignWorker, "the host answering at "+address+" for "+identity+" is not this removal's RAM erase worker: it belongs to another request or removal attempt, or it answered with another host key, as the installed system does when the machine did not boot its erase media, so its receipt was not accepted",
 			"look at the BMC console and boot order of "+identity+" to see what booted; "+stop+again+repeats+retain),

@@ -17,7 +17,8 @@ RAM = "/run/bootwright-erase"
 # The installer runtime keeps python3 but not coreutils' base64 (Lorax
 # runtime-cleanup.tmpl), so the %pre decodes its payload with python3.
 DECODE = "/usr/bin/python3 -I -c 'import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.buffer.read().strip(),validate=True))'"
-INTERFACE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
+# The API's interface name (LexicalIfname): IFNAMSIZ characters of [A-Za-z0-9_.+-], never "." or "..".
+INTERFACE = re.compile(r"(?!\.\.?$)[A-Za-z0-9_.+-]{1,15}")
 HOSTNAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 # The installer's own bond option grammar: a name of [a-z0-9_] and a value with
 # no whitespace, quote, backslash, semicolon, equals sign or hash, the options

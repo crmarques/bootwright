@@ -46,7 +46,7 @@ var (
 		Meaning: "the RAM erase worker stopped without a complete receipt, so no target is proved erased", Remedy: "stop the machine, then repeat the destroy"}
 	stopWorkerUnreachable = diagnostics.Stop{Code: "erase.worker-unreachable", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseEnvironment, Fault: diagnostics.FaultUnreachable, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "the controller did not reach the RAM erase worker within its wait, so no target is proved erased", Remedy: "check that the controller reaches the worker's address, then repeat the destroy"}
+		Meaning: "the controller did not reach the RAM erase worker within its wait, so no target is proved erased", Remedy: "check that the controller reaches the worker's address, then repeat the destroy; when the worker never answers because the erase image's network did not come up, release the machine without erasing its disks"}
 	stopForeignWorker = diagnostics.Stop{Code: "erase.foreign-worker", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the host answering at the worker's address is not this removal's RAM erase worker, so its receipt was not accepted", Remedy: "look at the BMC console and boot order, then repeat the destroy"}

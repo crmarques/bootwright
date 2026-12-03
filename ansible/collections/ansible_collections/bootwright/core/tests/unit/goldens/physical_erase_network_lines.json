@@ -61,6 +61,20 @@
       ]
     },
     {
+      "name": "vlan-over-bond-plus-names",
+      "line": "network --bootproto=static --device=bond+0 --bondslaves=-p1,p.2 --bondopts=mode=active-backup --vlanid=120 --interfacename=+v120 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate",
+      "profiles": {
+        "bootwright-erase-port--p1.nmconnection": "[connection]\nid=bootwright-erase-port--p1\nuuid=41538a7f-bab5-57c9-8144-def4eb405922\ntype=ethernet\ninterface-name=-p1\nautoconnect=true\nautoconnect-priority=100\nmaster=bond+0\nslave-type=bond\n",
+        "bootwright-erase-port-p.2.nmconnection": "[connection]\nid=bootwright-erase-port-p.2\nuuid=4938e403-056d-5049-bf40-08aca5f59d78\ntype=ethernet\ninterface-name=p.2\nautoconnect=true\nautoconnect-priority=100\nmaster=bond+0\nslave-type=bond\n",
+        "bootwright-erase-bond+0.nmconnection": "[connection]\nid=bootwright-erase-bond+0\nuuid=0ae31a53-f8fa-5ba1-a0b9-c7406f83dc7a\ntype=bond\ninterface-name=bond+0\nautoconnect=true\nautoconnect-priority=100\nautoconnect-slaves=1\n\n[bond]\nmode=active-backup\n\n[ipv4]\nmethod=disabled\n\n[ipv6]\nmethod=disabled\n",
+        "bootwright-erase-+v120.nmconnection": "[connection]\nid=bootwright-erase-+v120\nuuid=8490b1c4-ab6a-5296-8412-91d3319fae84\ntype=vlan\ninterface-name=+v120\nautoconnect=true\nautoconnect-priority=100\n\n[vlan]\nid=120\nparent=bond+0\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-bond+0",
+        "bootwright-erase-+v120"
+      ]
+    },
+    {
       "name": "vlan-long-name",
       "line": "network --bootproto=static --device=enp200s0f0np0 --vlanid=4094 --interfacename=mgmt --ip=192.0.2.10 --netmask=255.255.255.192 --hostname=metal-01 --onboot=on --activate",
       "profiles": {

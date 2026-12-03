@@ -85,7 +85,7 @@ class NetworkProfileTests(unittest.TestCase):
     def test_every_line_the_installer_writes_renders_its_profiles(self):
         vectors = json.loads(NETWORK_LINES.read_text(encoding="utf-8"))["carried"]
         self.assertEqual({vector["name"] for vector in vectors},
-                         {"ethernet", "bond-layer3+4", "bond-arp-targets", "vlan", "vlan-over-bond", "vlan-long-name"})
+                         {"ethernet", "bond-layer3+4", "bond-arp-targets", "vlan", "vlan-over-bond", "vlan-over-bond-plus-names", "vlan-long-name"})
         for vector in vectors:
             with self.subTest(line=vector["line"]):
                 profiles, activation = boot.network_profiles(vector["line"])
@@ -117,6 +117,7 @@ class NetworkProfileTests(unittest.TestCase):
         bond = static.replace("eno1", "bond0") + " --bondslaves=eno1,eno2 --bondopts="
         for line in (
             "", "network --bootproto=dhcp --device=eno1", static + "\n" + static, static.replace("eno1", "eno:1"),
+            static.replace("eno1", "."), static.replace("eno1", ".."), static.replace("eno1", "a" * 16),
             static.replace("--ip=192.0.2.10", "--ip=2001:db8::1"), static.replace("255.255.255.0", "255.0.255.0"),
             static + " --mtu=9000", static + " --gateway", static + " --gateway=", static + " --activate=yes",
             static + " --hostname=again", static.replace("metal-01", "metal_01"), static.replace("--hostname=metal-01", ""),
