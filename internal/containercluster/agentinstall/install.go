@@ -166,8 +166,6 @@ func installImpacts(verb reconciliation.Verb, request InstallRequest) []string {
 	return slices.Compact(impacts)
 }
 
-// installMediaReservations holds the context's one-install key unless every
-// node pulls the release payload from the image mirror this context manages.
 func installMediaReservations(request InstallRequest, managedMirror bool) []string {
 	keys := controllerMediaKeys(request)
 	if !managedMirror {

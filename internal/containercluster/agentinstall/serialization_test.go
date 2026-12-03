@@ -162,6 +162,21 @@ func TestInstallationsOnTheManagedMirrorShareNoKey(t *testing.T) {
 	}
 }
 
+func TestHostWithoutPort(t *testing.T) {
+	for hostPort, want := range map[string]string{
+		"mirror.example.test:5000": "mirror.example.test",
+		"203.0.113.20:5000":        "203.0.113.20",
+		"[2001:db8::20]:5000":      "2001:db8::20",
+		"2001:db8::20":             "2001:db8::20",
+		"[2001:db8::20]":           "[2001:db8::20]",
+		"mirror.example.test":      "mirror.example.test",
+	} {
+		if got := hostWithoutPort(hostPort); got != want {
+			t.Errorf("hostWithoutPort(%q) = %q, want %q", hostPort, got, want)
+		}
+	}
+}
+
 func TestTheBypassListReadsAsTheNodesClientsReadIt(t *testing.T) {
 	for _, entry := range []struct {
 		noProxy, host string
@@ -177,6 +192,11 @@ func TestTheBypassListReadsAsTheNodesClientsReadIt(t *testing.T) {
 		{"ample.test", "mirror.example.test:5000", false},
 		{"198.51.100.0/24,.cluster.example.test", "203.0.113.20:5000", false},
 		{"203.0.113.20", "mirror.example.test:5000", false},
+		{"2001:db8::20", "2001:db8::20", true},
+		{"2001:db8::/32", "[2001:db8::20]", true},
+		{"mirror.example.test", "mirror.example.test", true},
+		{"mirror.example.test", "mirror.example.test:5000", true},
+		{"203.0.113.20", "203.0.113.21:5000", false},
 	} {
 		if got := bypassed(entry.noProxy, entry.host); got != entry.bypassed {
 			t.Errorf("bypassed(%q, %q) = %v", entry.noProxy, entry.host, got)

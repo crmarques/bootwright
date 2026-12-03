@@ -1,7 +1,6 @@
 package agentinstall
 
 import (
-	"net"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -133,10 +132,6 @@ func MirroredRelease(catalog api.Catalog, cluster api.Object) (digest string, ok
 	return digest, true
 }
 
-// pullsFromTheManagedMirror reports whether every node of one installation
-// pulls its release payload from the image mirror this context manages and
-// fills, never contacting the source, and not through an installation proxy.
-// It reads the requests planning derived, never a host.
 func pullsFromTheManagedMirror(media MediaRequest, needs Requirements) bool {
 	if needs.MirroredRelease == "" || media.RegistryMirror == nil || !releaseOnlyFrom(media.InstallConfig, media.RegistryMirror.Host) {
 		return false
@@ -144,9 +139,6 @@ func pullsFromTheManagedMirror(media MediaRequest, needs Requirements) bool {
 	return media.InstallProxy == nil || bypassed(media.InstallProxy.NoProxy, media.RegistryMirror.Host)
 }
 
-// releaseOnlyFrom reports whether every release repository maps to the mirror
-// host alone and never contacts its source, so no authored source sends a
-// release pull elsewhere.
 func releaseOnlyFrom(config map[string]any, host string) bool {
 	sources, _ := config["imageDigestSources"].([]any)
 	for _, repository := range releaseRepositories["openshift"] {
@@ -175,15 +167,8 @@ func releaseOnlyFrom(config map[string]any, host string) bool {
 	return true
 }
 
-// bypassed reads an installer bypass list the way the nodes' clients do: an
-// address or a prefix holding it, a domain and its subdomains, or a leading
-// dot for subdomains alone.
 func bypassed(noProxy, hostPort string) bool {
-	host := hostPort
-	if name, _, err := net.SplitHostPort(hostPort); err == nil {
-		host = name
-	}
-	host = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"))
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(hostWithoutPort(hostPort), "["), "]"))
 	address, literal := netip.ParseAddr(host)
 	for _, entry := range strings.Split(noProxy, ",") {
 		entry = strings.ToLower(strings.TrimSpace(entry))
@@ -207,6 +192,16 @@ func bypassed(noProxy, hostPort string) bool {
 		}
 	}
 	return false
+}
+
+func hostWithoutPort(hostPort string) string {
+	if endpoint, err := netip.ParseAddrPort(hostPort); err == nil {
+		return endpoint.Addr().String()
+	}
+	if cut := strings.LastIndexByte(hostPort, ':'); cut >= 0 && !strings.Contains(hostPort[:cut], ":") {
+		return hostPort[:cut]
+	}
+	return hostPort
 }
 
 func trustBundleRefs(catalog api.Catalog, cluster api.Object) []string {
