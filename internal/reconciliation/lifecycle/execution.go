@@ -91,7 +91,7 @@ func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextNa
 			return nil, err
 		}
 	}
-	if err := s.refuseInapplicableRelaxations(name, decided, finalizedRelaxations(marked)); err != nil {
+	if err := s.refuseUnneededTokens(name, decided, marked); err != nil {
 		return nil, err
 	}
 	// Recover abandoned registration without starting an operation.
@@ -102,9 +102,6 @@ func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextNa
 		return settled(identity, operationPlan{verb: verb}, RecoveredRelease), nil
 	}
 	if decided.noop {
-		if err := s.acknowledgedReleases(name, decided); err != nil {
-			return nil, err
-		}
 		return s.finishSettled(ctx, name, decided, identity, finalized, stranded)
 	}
 

@@ -264,8 +264,15 @@ func unregisteredFlags(plan reconciliation.Plan) []string {
 	return []string{"--unregistered", strings.Join(slices.Sorted(maps.Keys(names)), ",")}
 }
 
+func (s Service) refuseUnneededTokens(contextName string, decided, marked operationPlan) error {
+	if err := s.refuseInapplicableRelaxations(contextName, decided, finalizedRelaxations(marked)); err != nil || !decided.unclaimed && !decided.noop {
+		return err
+	}
+	return s.acknowledgedReleases(contextName, decided)
+}
+
 func (s Service) acknowledgedReleases(contextName string, decided operationPlan) error {
-	if len(s.relaxing.unregistered) == 0 || decided.verb != reconciliation.Destroy || decided.noop && !decided.keeps || decided.unclaimed || decided.finalize {
+	if len(s.relaxing.unregistered) == 0 || decided.verb != reconciliation.Destroy || decided.finalize {
 		return nil
 	}
 	var frozen map[string]bool
