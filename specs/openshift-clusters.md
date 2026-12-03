@@ -1219,9 +1219,13 @@ it also blanks each node's root disk, its own inverse effect frozen as
 and KubeVirt nodes, through their root reset ([libvirt](substrates.md#machine-realization),
 [KubeVirt](substrates.md#kubevirt-machine-realization)). The
 work area's marks are then expected and read nowhere. Otherwise a recorded
-boot refuses `destroy.stage-keeps-host` naming why: a physical node refuses,
-since no step of a context blanks a physical node's disks
-(`TestAStagedDestroyBlanksTheRootDisksOfVirtualNodesAnInstallationBooted`). The
+boot refuses `destroy.stage-keeps-host` naming why: a kept physical node
+refuses, since no step of a context blanks a physical node's disks
+(`TestAStagedDestroyBlanksTheRootDisksOfVirtualNodesAnInstallationBooted`). A
+node the scope releases, as `--stage machines --clusters <c>` releases the
+nodes only that cluster owns, needs no blank: the installation is taken back
+as the whole destroy takes it back, and the node leaves with its installed
+disks (D293, `TestOneClustersTakeBackReleasesTheNodesOnlyItOwns`). The
 restoring apply then installs on the kept nodes under its own identity,
 reading no earlier boot, after proving them off, a blank root disk falling
 through to the inserted media

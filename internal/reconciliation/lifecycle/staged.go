@@ -215,6 +215,9 @@ func (s Service) stagedScope(ctx context.Context, name string, floor stagedFloor
 		return nil, keptAnswer{}, err
 	}
 	scope := s.closure(live, floor)
+	if err := s.landsOnOwnedMachine(name, floor, live, scope); err != nil {
+		return nil, keptAnswer{}, err
+	}
 	if foreign, wider := s.foreignClusters(live, floor, scope); len(foreign) != 0 {
 		return nil, keptAnswer{}, destroyStageOtherCluster.Fail(
 			"these steps of clusters a staged destroy from "+floor.named()+" does not name depend on what it takes back: "+strings.Join(foreign, ", "),
@@ -252,6 +255,28 @@ func (s Service) stagedScope(ctx context.Context, name string, floor stagedFloor
 	}
 	answered, err := s.keptHosts(ctx, name, floor, live, held.whole, scope, s.unstartedWith(held, floor, scope), held.scope.records)
 	return scope, answered, err
+}
+
+func (s Service) landsOnOwnedMachine(name string, floor stagedFloor, live reconciliation.Plan, scope []string) error {
+	for _, machine := range live.Blocks {
+		if !floor.ownsMachine(machine) {
+			continue
+		}
+		for _, block := range live.Blocks {
+			if block.Kind == string(api.Machine) && block.Object == machine.Object || slices.Contains(scope, block.ID) {
+				continue
+			}
+			placed, err := s.placement(live, block)
+			if err != nil {
+				return err
+			}
+			if slices.Contains(placed, machine.Object) {
+				return destroyStageKeepsHost.Fail("the step "+block.ID+", which "+floor.named()+" keeps, lands on Machine/"+machine.Object+", which only the named clusters own and this staged destroy would release",
+					"take back from the clusters stage with "+contextCommand(name, "destroy --dry-run", floor.at(reconciliation.StageClusters).flags()...)+", or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
+			}
+		}
+	}
+	return nil
 }
 
 func (s Service) unstartedWith(held liveState, floor stagedFloor, scope []string) []string {
@@ -825,7 +850,7 @@ func refuseTrimmed(name string, operation operationstore.Operation) error {
 
 func (s Service) withFloor(floor string, clusters []string, relaxations map[string]string) (Service, error) {
 	if floor == "" && len(clusters) != 0 {
-		return s, engineInputInvalid.Fail("--clusters narrows only a staged destroy", "repeat with --stage clusters or --stage add-ons, or destroy without --clusters")
+		return s, engineInputInvalid.Fail("--clusters narrows only a staged destroy", "repeat with --stage machines, --stage clusters or --stage add-ons, or destroy without --clusters")
 	}
 	if floor == "" {
 		return s, nil
@@ -834,7 +859,7 @@ func (s Service) withFloor(floor string, clusters []string, relaxations map[stri
 		return s, engineInputInvalid.Fail("--stage "+floor+" is no stage a destroy takes back from", "name one of substrates, machines, clusters or add-ons, or destroy without --stage")
 	}
 	if len(clusters) != 0 && !reconciliation.NarrowsToClusters(reconciliation.Stage(floor)) {
-		return s, engineInputInvalid.Fail("--clusters narrows only the clusters or add-ons floor, and the "+floor+" stage holds steps no cluster owns", "repeat with --stage clusters or --stage add-ons, or without --clusters")
+		return s, engineInputInvalid.Fail("--clusters narrows only the machines, clusters or add-ons floor, and the "+floor+" stage holds steps no cluster owns", "repeat with --stage machines, --stage clusters or --stage add-ons, or without --clusters")
 	}
 	for _, cluster := range clusters {
 		if !reconciliation.ValidSegment(cluster) {

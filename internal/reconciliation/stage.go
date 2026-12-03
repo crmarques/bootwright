@@ -31,7 +31,9 @@ func Floors() []Stage { return Stages()[2:] }
 
 func ValidFloor(value Stage) bool { return slices.Contains(Floors(), value) }
 
-func NarrowsToClusters(floor Stage) bool { return floor == StageClusters || floor == StageAddOns }
+func NarrowsToClusters(floor Stage) bool {
+	return floor == StageMachines || floor == StageClusters || floor == StageAddOns
+}
 
 func (s Stage) AtOrAbove(floor Stage) bool {
 	return slices.Index(Stages(), s) >= slices.Index(Stages(), floor)

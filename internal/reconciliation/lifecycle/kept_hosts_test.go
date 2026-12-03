@@ -85,7 +85,7 @@ func (c *keptNodeInstall) KeptHostsRefusal(_ reconciliation.Block, records Remov
 	switch {
 	case c.refuse != "":
 		return RefusedOnKeptHosts(c.refuse)
-	case len(records.Preparations) != 0 && fate != HostsBlanked:
+	case len(records.Preparations) != 0 && fate == HostsKept:
 		return RefusedOnKeptHosts("its installation recorded a boot")
 	}
 	return AdmittedOnKeptHosts()

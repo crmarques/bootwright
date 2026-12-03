@@ -157,7 +157,7 @@ func TestANarrowedStagedDestroyRefusesAnUnknownCluster(t *testing.T) {
 		!strings.Contains(reported[0].Remediation, "destroy --dry-run --context "+testContextName+" --stage clusters --clusters b") {
 		t.Fatalf("--stage add-ons --clusters b returned %v %+v", err, reported)
 	}
-	for _, floor := range []reconciliation.Stage{"", reconciliation.StageMachines} {
+	for _, floor := range []reconciliation.Stage{"", reconciliation.StageSubstrates} {
 		if _, err := clusterDestroy(h, floor, "a"); firstCode(err) != engineInputInvalid.Code {
 			t.Fatalf("--stage %q --clusters a returned %v", floor, err)
 		}

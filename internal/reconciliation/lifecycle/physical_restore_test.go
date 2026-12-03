@@ -219,8 +219,8 @@ type releasedNodeInstall struct {
 	kept   int
 }
 
-func (c *releasedNodeInstall) KeptHostsRefusal(reconciliation.Block, RemovalRecords, HostFate) KeptHostAnswer {
-	if c.booted {
+func (c *releasedNodeInstall) KeptHostsRefusal(_ reconciliation.Block, _ RemovalRecords, fate HostFate) KeptHostAnswer {
+	if c.booted && fate == HostsKept {
 		return RefusedOnKeptHosts("its installation recorded a boot")
 	}
 	return AdmittedOnKeptHosts()
@@ -237,10 +237,10 @@ func agentInstall() reconciliation.BlockDefinition {
 	return install
 }
 
-// M1: an installation that answers lifecycle.KeptHostRemoval on a released
-// Machine is planned as the whole destroy plans it: before a boot it is
-// taken back with no kept host and no kept power target, and after a boot it
-// still refuses, since no step blanks a physical node's disks.
+// M1, OD18: an installation that answers lifecycle.KeptHostRemoval on a
+// released Machine is planned as the whole destroy plans it, before and after
+// a boot: taken back with no kept host and no kept power target, the node
+// released with what its disks hold, as D293 releases it.
 func TestAKeptHostRemovalOnAReleasedMachineIsPlannedAsTheWholeDestroyPlansIt(t *testing.T) {
 	t.Parallel()
 	for name, booted := range map[string]bool{"before a boot": false, "after a boot": true} {
@@ -250,17 +250,7 @@ func TestAKeptHostRemovalOnAReleasedMachineIsPlannedAsTheWholeDestroyPlansIt(t *
 			install := h.service.capabilities.(physicalResolver).install
 			completeApply(t, h)
 			install.booted = booted
-			before := untouchedOf(h)
 			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})
-			if booted {
-				reported := diagnostics.Of(err)
-				if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step agent-install runs on Machine/node") ||
-					!strings.Contains(reported[0].Message, "no step of this context blanks a node's disks") {
-					t.Fatalf("destroy --stage machines over a booted installation returned %v", reported)
-				}
-				before.require(t, h)
-				return
-			}
 			if err != nil {
 				t.Fatalf("destroy --stage machines: %+v", diagnostics.Of(err))
 			}

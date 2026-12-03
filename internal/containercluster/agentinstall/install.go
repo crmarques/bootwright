@@ -224,7 +224,7 @@ func (c InstallCapability) Removal(ctx context.Context, block reconciliation.Blo
 // KeptHostsRefusal admits it on kept nodes while its apply recorded no boot,
 // recorded before any node is handed the image, or where their roots are blanked.
 func (InstallCapability) KeptHostsRefusal(_ reconciliation.Block, records lifecycle.RemovalRecords, fate lifecycle.HostFate) lifecycle.KeptHostAnswer {
-	if len(records.Preparations) != 0 && fate != lifecycle.HostsBlanked {
+	if len(records.Preparations) != 0 && fate == lifecycle.HostsKept {
 		return lifecycle.RefusedOnKeptHosts("its installation recorded a boot, so a node may have been handed the image and hold the installed system on its disk")
 	}
 	return lifecycle.AdmittedOnKeptHosts()

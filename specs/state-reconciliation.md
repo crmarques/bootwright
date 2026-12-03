@@ -2724,10 +2724,18 @@ set, its own scope with what every staged destroy it `replaces` took back.
   (`lifecycle.DiskRereading`) must prove from its records that it did, or
   refuses, since nothing then proves the restore reads them again. Any other
   physical Machine is kept. Every frozen leaves-with names a scoped step.
-- **Clusters.** `--clusters <list>`, only with the `clusters` or `add-ons`
-  floor, keeps as seeds only the steps whose frozen cluster ownership names a
-  listed cluster; a step two clusters own, such as Ceph replication, is one
-  when either is named, since removing either end takes it back. The closure
+- **Clusters.** `--clusters <list>`, only with the `machines`, `clusters` or
+  `add-ons` floor, keeps as seeds only the steps whose frozen cluster
+  ownership names a listed cluster; a step two clusters own, such as Ceph
+  replication, is one when either is named, since removing either end takes
+  it back. At the `machines` floor it also seeds each Machine step whose
+  frozen owners are all listed, so the nodes only those clusters own are
+  released or deleted with their installation, which is taken back on
+  released nodes after a boot too (OD18, D293); a kept step that lands on
+  such a Machine, as a Ceph host step on a converged node, refuses
+  `destroy.stage-keeps-host` naming it
+  (`TestOneClustersTakeBackReleasesTheNodesOnlyItOwns`,
+  `TestOneClustersTakeBackRefusesARunningOrConvergedNode`). The closure
   and every proof above then hold unchanged. A scoped step only unnamed
   clusters own, such as an add-on of a kept OpenShift cluster consuming a
   named Ceph cluster, refuses `destroy.stage-other-cluster`, naming it and the

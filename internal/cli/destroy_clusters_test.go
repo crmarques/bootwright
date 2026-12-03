@@ -14,6 +14,7 @@ func TestDestroyClustersNarrowOnlyAClusterFloor(t *testing.T) {
 	for _, args := range [][]string{
 		{"--context", "lab", "destroy", "--stage", "clusters", "--clusters", "b,a"},
 		{"--context", "lab", "destroy", "--dry-run", "--stage", "add-ons", "--clusters", "b,a"},
+		{"--context", "lab", "destroy", "--stage", "machines", "--clusters", "b,a"},
 	} {
 		_, _, errOut, record := runRecorded(args)
 		var clusters []string
@@ -29,7 +30,6 @@ func TestDestroyClustersNarrowOnlyAClusterFloor(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"destroy", "--clusters", "a"},
-		{"destroy", "--stage", "machines", "--clusters", "a"},
 		{"destroy", "--dry-run", "--stage", "substrates", "--clusters", "a"},
 		{"destroy", "--stage", "clusters", "--clusters", ","},
 		{"destroy", "--stage", "clusters", "--clusters", "A"},

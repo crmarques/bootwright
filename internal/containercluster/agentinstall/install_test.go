@@ -198,7 +198,7 @@ func TestInstallDestroyPlanDescribesOnlyRelease(t *testing.T) {
 }
 
 // B1860: the installation is taken back on nodes that stay only while its
-// apply recorded no boot; its kept removal ejects as its removal does and
+// apply recorded no boot, or on nodes the take-back blanks or releases (OD18); its kept removal ejects as its removal does and
 // retains no cluster, since no node was handed the image. The media's removal
 // never refuses it, because its installation's answer decides.
 func TestAnInstallationIsTakenBackOnKeptNodesOnlyBeforeItRecordedABoot(t *testing.T) {
@@ -214,6 +214,9 @@ func TestAnInstallationIsTakenBackOnKeptNodesOnlyBeforeItRecordedABoot(t *testin
 	}
 	if refusal := install.KeptHostsRefusal(block, booted, lifecycle.HostsBlanked).Refusal(); refusal != "" {
 		t.Fatalf("an installation that recorded a boot on nodes whose root disks are blanked refuses %q", refusal)
+	}
+	if refusal := install.KeptHostsRefusal(block, booted, lifecycle.HostsReleased).Refusal(); refusal != "" {
+		t.Fatalf("an installation that recorded a boot on nodes the staged destroy releases refuses %q", refusal)
 	}
 	removal, err := install.Removal(ctx, block)
 	if err != nil {

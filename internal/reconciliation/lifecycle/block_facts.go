@@ -115,6 +115,18 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 	return facts, kept, nil
 }
 
+func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, floor reconciliation.Stage, clusters []string) StagedKept {
+	s := Service{capabilities: capabilities}
+	states := map[string]reconciliation.BlockState{}
+	for _, block := range applied.Blocks {
+		states[block.ID] = reconciliation.BlockDone
+	}
+	member := lineageMember{operation: operationstore.Operation{ID: "corpus", Verb: reconciliation.Apply, State: reconciliation.OperationDone}, plan: applied, states: states}
+	held := liveState{chain: lineage{member}, scope: removalScope{owned: applied}, states: states, whole: applied}
+	scope, answer, err := s.stagedScope(ctx, "corpus", stagedFloor{stage: floor, clusters: clusters}, held)
+	return StagedKept{Floor: floor, Scope: scope, Hosts: answer.hosts, Blanks: answer.blanks, Online: answer.online, Power: answer.power, Refusal: err}
+}
+
 func (s Service) removalFacts(bindings []CapabilityBinding, block reconciliation.Block, fact *BlockFacts) error {
 	capability := s.capabilityOf(block)
 	fact.PowerTarget = managedPowerTarget(bindings, block)
