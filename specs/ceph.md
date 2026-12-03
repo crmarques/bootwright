@@ -1590,7 +1590,8 @@ relaxed removal, or its waived retention matched by the original policy's
 targets and MAC set, retires the host, because retirement proves the cluster
 no longer uses the disks, not that they are blank. A waived host keeps every
 byte of its disks no earlier removal's erase overwrote, and a waived root
-keeps its installed OS and Ceph host state on the same terms, since the host's native cleanup runs only for a root the policy retains.
+keeps its installed OS and Ceph host state on the same terms, since the
+host's native cleanup runs only for a root the policy retains.
 A stopped host, a released claim, or a pending disposition proves no erasure.
 
 When the original core cluster block is positively unstarted, the terminal
