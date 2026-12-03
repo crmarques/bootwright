@@ -3526,6 +3526,9 @@ unchanged input performs before it reports; `status` never clears it.
 - Human plan, confirmation, progress, status, and refusal views derive from the
   same immutable plan and registry.
 
+The [safety rules](safety-rules.md) catalog states each rule here with its
+risk, proof, stop, exit and the test that holds it.
+
 Not yet met: a libvirt domain, an emulated BMC unit, a managed-service unit
 and an artifact-server path derive their identity from the context and Machine
 names, so an object an abandoned context of the same name left reads as this
