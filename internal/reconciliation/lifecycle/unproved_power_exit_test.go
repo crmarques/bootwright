@@ -292,3 +292,32 @@ func requirePurgeAdmitted(t *testing.T, evidence []byte) {
 		t.Fatalf("the orphan-acknowledged purge over the refused destroy = %+v (%+v)", result, diagnostics.Of(err))
 	}
 }
+
+type namedTransaction struct {
+	Transaction
+	name string
+}
+
+func (t namedTransaction) Identity() ContextIdentity { return ContextIdentity{Name: t.name} }
+
+// The repeat a removal stop names is the destroy the operator ran: the staged
+// floor and the authorization tokens its plan consumes, never a bare destroy,
+// which would decide a fresh whole destroy that takes the kept Machines back.
+func TestAStagedRemovalStopNamesTheStagedRepeat(t *testing.T) {
+	t.Parallel()
+	plan, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{destructive("alpha")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := invocation{tx: namedTransaction{name: "lab"}, plan: plan, floor: stagedFloor{stage: reconciliation.StageClusters}}
+	if got, want := run.destroyRepeat(), "bootwright destroy --context lab --stage clusters --authorize "+unfixed; got != want {
+		t.Fatalf("a staged removal stop repeats %q, want %q", got, want)
+	}
+	stop := run.unprovedStop("cannot prove a safe stop for Machine/node-1", "node-1")
+	if remedy := diagnostics.Of(stop)[0].Remediation; !strings.Contains(remedy, "then repeat bootwright destroy --context lab --stage clusters --authorize "+unfixed+"; ") {
+		t.Fatalf("the stop names %q", remedy)
+	}
+	if got := (invocation{tx: namedTransaction{name: "lab"}, plan: plan}).destroyRepeat(); got != "bootwright destroy --context lab --authorize "+unfixed {
+		t.Fatalf("a whole removal stop repeats %q", got)
+	}
+}

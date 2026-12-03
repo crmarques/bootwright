@@ -397,7 +397,7 @@ func (run invocation) destroyRepeat() string {
 	if run.repeat != "" {
 		return run.repeat
 	}
-	return contextCommand(run.tx.Identity().Name, string(reconciliation.Destroy))
+	return contextCommand(run.tx.Identity().Name, string(reconciliation.Destroy), invocationFlags(run.floor, reconciliation.Selection{}, authorizingUnfixed(run.plan))...)
 }
 
 func (run invocation) unprovedStop(message, machine string) error {
