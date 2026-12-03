@@ -3281,10 +3281,11 @@ names, so an object an abandoned context of the same name left reads as this
 context's own; tracked as [B568](milestones/backlog.md#b568).
 
 Lost-reply adoption is the one case where a record and a shape together prove
-an object: a Ceph placement rule, profile, pool, image, filesystem, subvolume
+an object: a Ceph placement rule, profile, image, filesystem, subvolume
 or export whose create lost its reply is adopted only beside the attempt record
 written before the create and only at exactly the frozen shape
-([storage resources](ceph.md#resources-readiness-and-access)). That
+([storage resources](ceph.md#resources-readiness-and-access)); a Ceph pool
+that lost its create reply is [never adopted](ceph.md#evidence-pools-images-cephfs). That
 proof holds only because Bootwright is the one writer of such objects: one
 block per native name, under the cluster's
 [claims](ceph.md#claims-and-throttle); a writer outside Bootwright on a managed
@@ -3604,7 +3605,17 @@ real-hardware qualification before it is called supported; firmware identity, ho
 from passing unit tests.
 
 Omitting the opt-in physical erase policy retains the machine and its installed
-system. Offline erase follows its separate safety contract below.
+system. Offline erase follows its separate
+[safety contract](#opt-in-physical-logical-overwrite). A fresh physical
+apply starts with the Machine proved off, so the
+[install marker](managed-os.md#replay) of an installation another store left
+on its disk cannot be read before the boot: the `data-loss` authorization its
+installation consumes is the only guard against overwriting it. Two online writes
+to a physical disk are outside these offline proofs, because each runs on a
+host that is up: the [bounded owned clear](ceph.md#devices-and-destructive-ownership)
+of an interrupted OSD creation and the
+[erase-free cleanup](ceph.md#a-never-used-cluster-on-kept-hosts) zap of a kept
+host; each follows the device identity and ownership proofs stated there.
 
 An erase recognises the root disk under the
 [disk action rules](api/machines.md#data-disks-and-disk-actions) at three points,
@@ -3627,7 +3638,7 @@ pair, and that of a root declared by serial number is a target without
 `deviceName`. A root whose WWN is unknown keeps the serial number and size
 comparison.
 
-### Opt-in physical logical overwrite
+## Opt-in physical logical overwrite
 
 The erase policy is an explicit removal policy derived from the `onRemoval` of
 `Machine.spec.hardware.rootDisk` and each `hardware.dataDisks[]` entry
@@ -3723,7 +3734,7 @@ the 900-second build and 900-second RAM startup allowance they fit within the
 two-hour controller margin, keeping the invocation within six hours. Exhaustion
 leaves a partial or unknown result and retains the claim.
 
-#### Unbooted installations
+### Unbooted installations
 
 An installation proved never to have booted its installer is retained without
 booting or writing disks: never attempted, or every attempt failed with a stop
@@ -3745,7 +3756,7 @@ with one erasing nothing. A lost-outcome `erase.install-unbooted` attempt counts
 as possibly written, so the next attempt runs the frozen erase under its
 data-loss authorization.
 
-#### Erase image
+### Erase image
 
 The private image contains only network configuration and a nonreturning
 Anaconda `%pre` which launches a dedicated RAM service. The service masks and
@@ -3790,7 +3801,7 @@ unlocks the root entry with `chpasswd -e`, because the
 [Lorax runtime cleanup](https://github.com/weldr/lorax/blob/rhel9-branch/share/templates.d/99-generic/runtime-cleanup.tmpl)
 removes `base64` and `usermod`.
 
-#### Erase cancellation and refusals
+### Erase cancellation and refusals
 
 Cancellation never means erase finished. An authenticated partial status resumes
 only while the independent RAM worker service is active. A stopped or failed
@@ -3839,7 +3850,7 @@ and the private erase publication directory, for the operator to remove the
 image its record names and then that custody by hand before the destroy runs
 again.
 
-#### Erase methods and coverage
+### Erase methods and coverage
 
 Each method writes zero over its regions and independently reads them back
 after flush through direct I/O:
@@ -3864,7 +3875,7 @@ byte counts equal to that method's coverage: the size for `logicalOverwrite`,
 the merged region total for `metadataClear`. Go and the worker compute the
 same regions and refuse any other count.
 
-#### Removal-time relaxation
+### Removal-time relaxation
 
 An [erase relaxation](#erase-relaxation) of one Machine,
 `erase=<machine>:metadataClear` or `erase=<machine>:retain`, applies to all its
@@ -3908,7 +3919,7 @@ retention never reads as a never-started installation's retention, and
 [physical Ceph retirement](ceph.md#devices-and-destructive-ownership) accepts
 it.
 
-#### Device-mapper holder release
+### Device-mapper holder release
 
 Before the exclusive opens, the worker proves every target's identity
 through a read-only descriptor and then releases a device-mapper stack over

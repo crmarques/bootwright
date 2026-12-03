@@ -1769,12 +1769,13 @@ A placement policy and a pool each write their attempt record
 `osd pool create`) before the native create, and record the native rule or pool
 ID after it. An erasure-coded pool proves that no profile and no rule of its
 name exist before it writes its attempt record, and sets its profile without
-`--force`. A retry adopts a same-name rule,
-profile or pool only with that record and the frozen shape: the rule's steps,
-the stored profile as exactly the passed keys plus the plugin's frozen
-defaults, and the pool's type, rule and PG count. Anything else refuses before
-an effect: `foreign-rule` for a policy, `foreign-profile`, `foreign-rule` or
-`native-output` for an erasure-coded pool, and `pool-identity` for a pool. This adoption, like each adoption on an attempt
+`--force`. A retry adopts a same-name rule or
+profile only with that record and the frozen shape: the rule's steps, the
+stored profile as exactly the passed keys plus the plugin's frozen defaults.
+A pool without its recorded ID, even after a lost create reply, is never
+adopted and refuses `pool-identity`.
+Else: `foreign-rule` for a policy, `foreign-profile`, `foreign-rule` or
+`native-output` for an erasure-coded pool. This adoption, like each adoption on an attempt
 record and a frozen shape below, trusts the one writer of that native name:
 the one block of the cluster that creates it, which planning proves and
 [claims](#claims-and-throttle) serialize where several blocks write one

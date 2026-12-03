@@ -224,7 +224,8 @@ func TestEveryCorpusPlanMatchesItsGolden(t *testing.T) {
 }
 
 // The golden moves on a removed edge, a changed phase, stops-first set,
-// survivor refusal, impact, group and request, and a changed content digest
+// survivor refusal, impact, group, retained effect, removal consumption and
+// request, and a changed content digest
 // moves only its implementation's header line.
 func TestTheCorpusPlanGoldenShowsEachPlantedChange(t *testing.T) {
 	t.Parallel()
@@ -283,6 +284,24 @@ func TestTheCorpusPlanGoldenShowsEachPlantedChange(t *testing.T) {
 	plan.Blocks[edged].Impacts = append(slices.Clone(plan.Blocks[edged].Impacts), "planted-impact")
 	if lines := changed(plan, removal); len(lines) == 0 {
 		t.Error("a planted impact leaves the golden unchanged")
+	}
+	retained := slices.IndexFunc(removal.Plan.Blocks, func(block reconciliation.Block) bool { return block.Inverse != nil && len(block.Inverse.Retains) != 0 })
+	if retained < 0 {
+		t.Fatal("env-ha-shape freezes no retaining removal")
+	}
+	inverted := removal
+	inverted.Plan.Blocks = slices.Clone(removal.Plan.Blocks)
+	inverse := *inverted.Plan.Blocks[retained].Inverse
+	inverse.Retains = append(slices.Clone(inverse.Retains), "planted")
+	inverted.Plan.Blocks[retained].Inverse = &inverse
+	if lines := changed(input.plan.Plan, inverted); len(lines) == 0 {
+		t.Error("a planted retained effect leaves the golden unchanged")
+	}
+	consumed := removal
+	consumed.Plan.Blocks = slices.Clone(removal.Plan.Blocks)
+	consumed.Plan.Blocks[retained].Consumes = append(slices.Clone(consumed.Plan.Blocks[retained].Consumes), "planted")
+	if lines := changed(input.plan.Plan, consumed); len(lines) == 0 {
+		t.Error("a planted removal consumption leaves the golden unchanged")
 	}
 	grouped := removal
 	grouped.Plan.Blocks = slices.Clone(removal.Plan.Blocks)

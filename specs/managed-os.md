@@ -743,10 +743,10 @@ inverse dependencies remove that publication only after every installation
 consumer has been removed, and before the artifact server is removed.
 The installed system leaves
 the host with the Machine's disks, so this block consumes no authorization of
-its own on removal. Destroy changes no virtual-media trust setting: a virtual-media
-trust an interrupted attempt left set, a certificate imported or verification
-turned off, is settled by the next apply's eject, which converges to the
-frozen target rather than undoing its own writes.
+its own on removal. Destroy ejects media only on a vSphere or KubeVirt
+Machine, settling the frozen post-boot trust; a libvirt or bare-metal removal
+contacts no BMC, so media or trust an interrupted attempt left waits for the
+next apply's eject, which converges to the frozen target.
 A registering installation uses the [pre-stop phase](state-reconciliation.md#quiescence-before-removal).
 If an apply preparation proves the install marker, destroy starts the identified
 Machine, reads its marker through the identity channel, and unregisters its
@@ -2522,6 +2522,21 @@ the update reboots the host; the registration block holds no exclusive key.
 `TestProvidedRegistrationFollowsTheHostnameAndPrecedesTheUpdate` and
 `TestProvidedTimeFollowsTheHostnameAndRegistrationAndPrecedesEveryMachineConsumer`
 hold them.
+
+## Provided host removal
+
+A provided Machine's operating system is never Bootwright's: the host outlives
+every context, and no record holds what it was before the apply. Each provided
+block's removal therefore retains its effect on the host instead of guessing a
+before-state: the hostname, the registration with its CA and repository files,
+the time synchronization with any chrony package it installed, the updates
+with their release lock or package policy and receipts, and the firewalld a
+[firewall preparation](#host-firewall-requirements) installed and started. A
+provided Ceph tiebreaker also keeps its record directories through a whole
+destroy ([its removal](ceph.md#a-provided-tiebreakers-removal)), which a kept
+host's teardown removes, and its frozen retains sentence names a Machine
+removal or erase a provided Machine never has. What stays is the host owner's
+to remove.
 
 ## Provided OS updates
 

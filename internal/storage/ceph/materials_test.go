@@ -370,3 +370,18 @@ func TestAnObservationNoOperationRecordsDeclaresAndTakesOverNoOutput(t *testing.
 		})
 	}
 }
+
+// A pool whose create reply was lost is never adopted, so the pool-identity
+// remedy names that case and the exits that work: delete the empty pool this
+// operation created and apply again, or take back the context.
+func TestThePoolIdentityRemedyNamesTheLostReplyAndItsExit(t *testing.T) {
+	d := diagnostics.Of(adapterRefusals()["pool-identity"])
+	if len(d) != 1 {
+		t.Fatalf("pool-identity is %+v", d)
+	}
+	for _, step := range []string{"lost its create reply", "never adopted", "ceph osd pool rm <pool> <pool> --yes-i-really-really-mean-it", "mon_allow_pool_delete", "bootwright apply --context <context>", "bootwright destroy --context <context>"} {
+		if !strings.Contains(d[0].Message+" "+d[0].Remediation, step) {
+			t.Errorf("the pool-identity refusal omits %q: %+v", step, d[0])
+		}
+	}
+}
