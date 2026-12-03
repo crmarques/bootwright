@@ -137,6 +137,18 @@
         expand_argument_vars: false
       changed_when: true
 
+    # The extractor runs under the elevated process's private creation mask, so
+    # what it created is not what the serving workers, group root, can read.
+    - name: Set the extracted tree's modes for the serving process
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/chmod
+          - --recursive
+          - u=rwX,g=rX,o=
+          - '{{ managedos_package_tree_staging }}'
+        expand_argument_vars: false
+      changed_when: true
+
     - name: Verify the extracted tree has its complete marker
       ansible.builtin.stat:
         path: '{{ managedos_package_tree_staging }}/.treeinfo'

@@ -20,6 +20,7 @@ import stat
 from types import SimpleNamespace
 
 import pytest
+import yaml
 from ansible.template import Templar
 from ansible_collections.bootwright.core.plugins.module_utils import hosted_area
 from ansible_collections.bootwright.core.plugins.module_utils.package_tree import observe
@@ -43,6 +44,20 @@ def private_directories():
     os.umask(previous)
 
 
+def symbolic(spec, path):
+    """The mode GNU chmod gives path for a spec of u=, g= and o= clauses over r, w, x and X."""
+    current = path.stat().st_mode
+    mode = 0
+    for clause in spec.split(","):
+        who, letters = clause.split("=")
+        shift = {"u": 6, "g": 3, "o": 0}[who]
+        bits = 0
+        for letter in letters:
+            bits |= {"r": 4, "w": 2, "x": 1}.get(letter, 1 if letter == "X" and (path.is_dir() or current & 0o111) else 0)
+        mode |= bits << shift
+    return mode
+
+
 class Interrupted(Exception):
     pass
 
@@ -61,7 +76,7 @@ class Host:
         self.source = self.local("/var/lib/bootwright/media/" + MEDIA)
         self.source.parent.mkdir(parents=True)
         self.source.write_bytes(SOURCE)
-        self.extracts, self.kill, self.evidence, self.proofs = 0, False, [], []
+        self.extracts, self.kill, self.evidence, self.proofs, self.modes = 0, False, [], [], None
         self.values = role_tasks.role_defaults(ROLE)
         self.values.update({"bootwright_os_tree_digest": "1" * 64, "bootwright_os_tree_material": {},
                             "bootwright_os_tree_request": {
@@ -126,6 +141,7 @@ class Host:
             return {"changed": False, "stat": self.stat(args)}
         if key.endswith("copy"):
             self.local(args["dest"]).write_text(args["content"])
+            self.local(args["dest"]).chmod(int(args["mode"], 8))
             return {"changed": True}
         if key.endswith("file"):
             return self.file(args)
@@ -137,6 +153,11 @@ class Host:
             self.stage.mkdir(parents=True, exist_ok=True)
             (self.stage / ".treeinfo").write_text("complete")
             (self.stage / "Packages").mkdir()
+        elif argv[0].endswith("chmod"):
+            assert argv[1] == "--recursive", argv
+            self.modes = argv[2]
+            for path in [self.local(argv[-1]), *self.local(argv[-1]).rglob("*")]:
+                path.chmod(symbolic(self.modes, path))
         elif argv[0].endswith("mv"):
             os.rename(self.local(argv[-2]), self.local(argv[-1]))
         elif argv[0].endswith("rmdir"):
@@ -482,3 +503,30 @@ def test_a_context_named_with_digits_and_dashes_publishes_in_normal_form(tmp_pat
     assert host.completed()[-1]["evidence"]["postcondition"]
     host.run("destroy.yml")
     assert not host.tree.exists()
+
+
+# The extractor runs under the elevated process's private creation mask
+# (audit 010 WP1.18), so its files arrive 0600 and its directories 0700, which
+# the serving workers, group root, cannot read: the modes are set explicitly.
+def served_tree_modes(host):
+    return {str(path.relative_to(host.tree)): stat.S_IMODE(path.lstat().st_mode)
+            for path in [host.tree, *sorted(host.tree.rglob("*"))]}
+
+
+def test_the_published_tree_is_readable_by_group_root_and_by_no_other_account(tmp_path, monkeypatch):
+    host = Host(tmp_path, monkeypatch)
+    host.run("apply.yml")
+    assert host.modes == "u=rwX,g=rX,o="
+    modes = served_tree_modes(host)
+    assert modes[".treeinfo"] == 0o640 and modes["Packages"] == 0o750 and modes["."] == 0o750
+    assert all(mode & 0o040 and not mode & 0o007 for mode in modes.values()), modes
+
+
+def test_the_extracted_tree_modes_are_set_between_the_extraction_and_the_label_and_move():
+    tasks = list(role_tasks.flatten(yaml.safe_load((ROLE / "tasks" / "apply.yml").read_text())))
+    commands = [(index, task["ansible.builtin.command"]["argv"]) for index, task in enumerate(tasks)
+                if isinstance(task.get("ansible.builtin.command"), dict)]
+    where = {argv[0].rsplit("/", 1)[-1]: index for index, argv in commands}
+    assert where["xorriso"] < where["chmod"] < where["chcon"] < where["mv"], where
+    argv = dict(commands)[where["chmod"]]
+    assert argv == ["/usr/bin/chmod", "--recursive", "u=rwX,g=rX,o=", "{{ managedos_package_tree_staging }}"]

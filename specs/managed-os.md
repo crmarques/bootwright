@@ -3144,7 +3144,11 @@ the tree path; installation waits carry no tree claim.
 copied from the frozen DVD with its `.treeinfo` and repositories intact.
 Extraction uses `os/<profile>/tree.staging`; the source pin is proved before
 extraction, and `.bootwright-tree-identity` contains its SHA-256 before an
-atomic rename publishes the tree. A complete matching tree is reused.
+atomic rename publishes the tree. The extractor starts under the elevated
+process's private creation mask, so an explicit `chmod --recursive
+u=rwX,g=rX,o=` of the staged tree follows the extraction and precedes its label
+and rename, leaving the files only root and the group-root serving workers can
+read ([security](security.md#filesystem-and-artifact-safety)). A complete matching tree is reused.
 Incomplete staging or a tree without a complete marker is this owner's
 partial effect and is cleared before extraction. A different nonempty source
 identity is drift and stays unknown during apply resolution. Consumers read
