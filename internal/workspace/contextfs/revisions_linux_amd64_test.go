@@ -362,7 +362,7 @@ func TestAProtectedContextAtTheRevisionBoundRefusesTheUpdate(t *testing.T) {
 	if len(reported) != 1 || reported[0].Code != "context.state" || reported[0].Message != "retained revision count exceeds its limit" {
 		t.Fatalf("an update at the revision bound reported %#v", reported)
 	}
-	requireOnlyFreeingExits(t, replaceInput(store, record, sources), record.Name)
+	requireRemedy(t, replaceInput(store, record, sources), []string{"bootwright destroy --context example", "then repeat the update", "if the destroy cannot run, delete the context with bootwright context delete --name example --purge"}, []string{"--allow-orphans"})
 	entries, err := os.ReadDir(revisionDirectory(store, record))
 	if err != nil || len(entries) != maxRevisions {
 		t.Fatalf("the refused update left %d revisions (%v)", len(entries), err)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 // The counts CapacityUsage reports are the ones admission compares: a ledger
@@ -79,5 +81,51 @@ func TestCapacityUsageAgreesWithAdmission(t *testing.T) {
 	}
 	if err := store.Claim(ctx, "op-"+strings.Repeat("ef", 16), plan); !AtTheBound(err) {
 		t.Fatalf("a claim beyond the retained-operation bound = %v", err)
+	}
+}
+
+// RoomFor answers what a claim of the same verb would be told at each of the
+// three bounds admission checks, at the last count that fits and one past it.
+func TestRoomForAgreesWithAdmission(t *testing.T) {
+	ctx := context.Background()
+	apply, removal := reconciliation.Plan{Verb: reconciliation.Apply}, reconciliation.Plan{Verb: reconciliation.Destroy}
+	for _, row := range []struct {
+		name string
+		plan reconciliation.Plan
+		fill func(area *memoryArea, extra int)
+	}{
+		{"an apply and the operation directories", apply, func(area *memoryArea, extra int) {
+			for index := range MaxOperations - AdmissionOperations(apply) + extra {
+				area.directories["slot-"+FormatIndex(index)] = true
+			}
+		}},
+		{"a removal and the operation directories", removal, func(area *memoryArea, extra int) {
+			for index := range MaxOperations - AdmissionOperations(removal) + extra {
+				area.directories["slot-"+FormatIndex(index)] = true
+			}
+		}},
+		{"an apply and the area's bytes", apply, func(area *memoryArea, extra int) {
+			area.files["filled/output"] = make([]byte, MaxBytes-AdmissionBytes(apply, 0)+int64(extra))
+		}},
+		{"an apply and the area's entries", apply, func(area *memoryArea, extra int) {
+			for index := range MaxEntries - AdmissionEntries(apply) - 1 + extra {
+				area.files["filled/record-"+FormatIndex(index)] = nil
+			}
+		}},
+	} {
+		for extra, want := range map[int]bool{0: true, 1: false} {
+			t.Run(row.name, func(t *testing.T) {
+				store, area := newStore(t)
+				row.fill(area, extra)
+				room, err := store.RoomFor(ctx, row.plan.Verb)
+				if err != nil || room != want {
+					t.Fatalf("room with %d past the last fit = %t (%v), want %t", extra, room, err, want)
+				}
+				claimed := store.Claim(ctx, "op-"+strings.Repeat("cd", 16), row.plan)
+				if (claimed == nil) != want {
+					t.Fatalf("a claim with %d past the last fit = %v, want admitted %t", extra, claimed, want)
+				}
+			})
+		}
 	}
 }

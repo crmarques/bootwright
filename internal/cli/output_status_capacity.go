@@ -18,17 +18,6 @@ type statusCapacityRow struct {
 	Limit    int64  `json:"limit"`
 }
 
-var capacityHeadings = map[string]string{
-	"applyInvocations":   "Apply invocations",
-	"invocationReceipts": "Invocation receipts",
-	"invocationBytes":    "Invocation history bytes",
-	"selections":         "Desired selections",
-	"revisions":          "Input revisions",
-	"operations":         "Retained operations",
-	"operationEntries":   "Operation area entries",
-	"operationBytes":     "Operation area bytes",
-}
-
 func displayStatusCapacity(capacity *lifecycle.Capacity) *statusCapacity {
 	if capacity == nil {
 		return nil
@@ -47,7 +36,7 @@ func writeStatusCapacity(text *display, capacity *lifecycle.Capacity) {
 	text.section("Capacity")
 	fields := make([]field, 0, len(capacity.Rows))
 	for _, row := range capacity.Rows {
-		fields = append(fields, field{Label: capacityHeadings[row.Resource], Value: strconv.FormatInt(row.Used, 10) + " of " + strconv.FormatInt(row.Limit, 10)})
+		fields = append(fields, field{Label: row.Label, Value: strconv.FormatInt(row.Used, 10) + " of " + strconv.FormatInt(row.Limit, 10)})
 	}
 	text.fields(fields...)
 	if len(capacity.Warnings) != 0 {

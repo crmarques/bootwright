@@ -30,8 +30,8 @@
     Desired selections        4000 of 4096
     Input revisions           2 of 4096
     Retained operations       4 of 1024
-    Operation area entries    36 of 8192
-    Operation area bytes      80000 of 67108864
+    Operation area entries    36 of 7160
+    Operation area bytes      80000 of 50331648
     Apply invocations are at 82 percent of their limit (210 of 256); the refusal at the limit
     names the exit
     Desired selections are at 97 percent of their limit (4000 of 4096); the refusal at the

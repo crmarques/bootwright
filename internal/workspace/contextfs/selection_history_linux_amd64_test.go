@@ -298,7 +298,7 @@ func TestSelectionReceiptCapacityLeavesLifecycleAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectRefusal(t, replaceInput(store, record, changedSources(sources, "full")), "context example has reached its desired selection history limit")
-	requireOnlyFreeingExits(t, replaceInput(store, record, changedSources(sources, "full")), "example")
+	requireRemedy(t, replaceInput(store, record, changedSources(sources, "full")), []string{"bootwright context delete --name example --purge", "bootwright context init --name example"}, []string{"destroy --context", "--allow-orphans"})
 	entries, err := os.ReadDir(revisionDirectory(store, record))
 	if err != nil || !slices.EqualFunc(entries, []string{record.Revision}, func(entry os.DirEntry, name string) bool { return entry.Name() == name }) {
 		t.Fatalf("capacity refusal allocated input: %v %v", entries, err)
@@ -312,21 +312,59 @@ func TestSelectionReceiptCapacityLeavesLifecycleAvailable(t *testing.T) {
 	}
 }
 
-func requireOnlyFreeingExits(t *testing.T, err error, name string) {
+func requireRemedy(t *testing.T, err error, want, unwanted []string) {
 	t.Helper()
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 {
 		t.Fatalf("want one diagnostic, got %#v", reported)
 	}
 	remedy := reported[0].Remediation
-	for _, want := range []string{"bootwright context delete --name " + name + " --purge", "--allow-orphans", "bootwright context init"} {
-		if !strings.Contains(remedy, want) {
-			t.Fatalf("the remedy %q does not name %q", remedy, want)
+	for _, fragment := range want {
+		if !strings.Contains(remedy, fragment) {
+			t.Fatalf("the remedy %q does not name %q", remedy, fragment)
 		}
 	}
-	for _, offered := range []string{"Continue or destroy", "continue or destroy"} {
-		if strings.Contains(remedy, offered) {
-			t.Fatalf("the remedy %q offers %q, which frees nothing", remedy, offered)
+	for _, fragment := range unwanted {
+		if strings.Contains(remedy, fragment) {
+			t.Fatalf("the remedy %q names %q", remedy, fragment)
 		}
+	}
+}
+
+// The selection bound is freed only by deleting the context, so each remedy
+// leads with the deletion that fits its evidence: a plain one over pristine
+// evidence, the destroy that takes back what protected evidence owns before
+// it, and the orphan acknowledgement, with its warning, only over evidence
+// that cannot be read.
+func TestTheSelectionLimitNamesOnlyExitsThatFreeIt(t *testing.T) {
+	t.Parallel()
+	purge := "bootwright context delete --name example --purge"
+	recreate := "bootwright context init --name example"
+	for name, row := range map[string]struct {
+		evidence string
+		want     []string
+		unwanted []string
+	}{
+		"pristine":  {pristineMutation, []string{purge, recreate}, []string{"destroy", "--allow-orphans", "Continue or destroy"}},
+		"protected": {`{"version":1,"operation":"applied","ownership":"retained"}` + "\n", []string{"bootwright destroy --context example", purge, recreate}, []string{"--allow-orphans"}},
+		"unread":    {"{", []string{purge + " --allow-orphans", "<new-name>", "never use example for a context again"}, []string{"destroy"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tx := &transaction{evidence: map[string][]byte{"example": []byte(row.evidence)}}
+			remedy := tx.selectionExit(t.Context(), nil, "example")
+			for _, fragment := range row.want {
+				if !strings.Contains(remedy, fragment) {
+					t.Fatalf("the remedy %q does not name %q", remedy, fragment)
+				}
+			}
+			for _, fragment := range row.unwanted {
+				if strings.Contains(remedy, fragment) {
+					t.Fatalf("the remedy %q names %q", remedy, fragment)
+				}
+			}
+			if name == "protected" && strings.Index(remedy, "destroy") > strings.Index(remedy, "delete") {
+				t.Fatalf("the remedy %q does not take back what the context owns before deleting it", remedy)
+			}
+		})
 	}
 }

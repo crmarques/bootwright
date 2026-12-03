@@ -611,6 +611,7 @@ type OperationStore interface {
 	ApplyInvocations(context.Context) ([]operationstore.ApplyInvocation, error)
 	ApplyInvocationRoom(context.Context, string) (bool, error)
 	CapacityUsage(context.Context) (operationstore.Capacity, error)
+	RoomFor(context.Context, reconciliation.Verb) (bool, error)
 	AdmitApplyInvocation(context.Context, operationstore.ApplyInvocation, operationstore.Operation, reconciliation.Plan, bool) (int, error)
 	FinishApplyInvocation(context.Context, int, operationstore.InvocationOutcome) error
 	Index(context.Context) (operationstore.Index, error)

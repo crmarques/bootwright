@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
@@ -67,7 +68,7 @@ func (t *transaction) SelectedInputs(ctx context.Context, name string) (desireds
 func (t *transaction) checkSelectionCapacity(ctx context.Context, dir *directory, prior contexts.Record) error {
 	if prior.SelectionSequence >= contexts.MaxSelectionReceipts {
 		return contexts.StateErrorWithRemediation("context "+prior.Name+" has reached its desired selection history limit",
-			"inspect bootwright status --context "+prior.Name+" --history; no apply or destroy frees a selection. "+inputCapacityExit(prior.Name))
+			"inspect bootwright status --context "+prior.Name+" --history; no apply or destroy frees a selection. "+t.selectionExit(ctx, dir, prior.Name))
 	}
 	if prior.SelectionSequence == 0 {
 		return selectedBeforeHistory(prior)
@@ -75,9 +76,22 @@ func (t *transaction) checkSelectionCapacity(ctx context.Context, dir *directory
 	return proveSelectionHead(ctx, dir, prior)
 }
 
-func inputCapacityExit(name string) string {
-	return "Delete the context with bootwright context delete --name " + name + " --purge, adding --allow-orphans when it still owns objects," +
-		" then create it again with bootwright context init from its original configuration and input, under another name when --allow-orphans was needed"
+func (t *transaction) selectionExit(ctx context.Context, dir *directory, name string) string {
+	data, loaded := t.evidence[name]
+	if !loaded {
+		data, _ = readMutation(ctx, dir)
+	}
+	recreate := "bootwright context init --name " + name + " from its original configuration and input"
+	deletion := "bootwright context delete --name " + name + " --purge"
+	evidence, readable := reconciliation.ReadEvidence(data)
+	switch {
+	case !readable:
+		return "Abandon the context with " + deletion + " --allow-orphans, which cannot list what it may still own, then create it again under another name with bootwright context init --name <new-name> from its original configuration and input; " +
+			"remove the abandoned objects by hand and never use " + name + " for a context again, on this controller or on another that shares a provider host, because that name reads them as its own"
+	case evidence != reconciliation.PristineEvidence():
+		return "Take back what the context owns with bootwright destroy --context " + name + ", which frees no selection, then delete the context with " + deletion + ", then create it again with " + recreate
+	}
+	return "Delete the context with " + deletion + ", then create it again with " + recreate
 }
 
 func proveSelectionHead(ctx context.Context, dir *directory, record contexts.Record) error {

@@ -16,14 +16,14 @@ func capacityStatus(rows []lifecycle.CapacityRow, warnings []string) *lifecycle.
 
 func capacityRows(applyInvocations, selections, operations int64) []lifecycle.CapacityRow {
 	return []lifecycle.CapacityRow{
-		{Resource: "applyInvocations", Unit: "count", Used: applyInvocations, Limit: 256},
-		{Resource: "invocationReceipts", Unit: "count", Used: applyInvocations, Limit: 4096},
-		{Resource: "invocationBytes", Unit: "bytes", Used: applyInvocations * 400, Limit: 2 << 20},
-		{Resource: "selections", Unit: "count", Used: selections, Limit: 4096},
-		{Resource: "revisions", Unit: "count", Used: 2, Limit: 4096},
-		{Resource: "operations", Unit: "count", Used: operations, Limit: 1024},
-		{Resource: "operationEntries", Unit: "count", Used: operations * 9, Limit: 8192},
-		{Resource: "operationBytes", Unit: "bytes", Used: operations * 20000, Limit: 64 << 20},
+		{Resource: "applyInvocations", Label: "Apply invocations", Unit: "count", Used: applyInvocations, Limit: 256},
+		{Resource: "invocationReceipts", Label: "Invocation receipts", Unit: "count", Used: applyInvocations, Limit: 4096},
+		{Resource: "invocationBytes", Label: "Invocation history bytes", Unit: "bytes", Used: applyInvocations * 400, Limit: 2 << 20},
+		{Resource: "selections", Label: "Desired selections", Unit: "count", Used: selections, Limit: 4096},
+		{Resource: "revisions", Label: "Input revisions", Unit: "count", Used: 2, Limit: 4096},
+		{Resource: "operations", Label: "Retained operations", Unit: "count", Used: operations, Limit: 1024},
+		{Resource: "operationEntries", Label: "Operation area entries", Unit: "count", Used: operations * 9, Limit: 7160},
+		{Resource: "operationBytes", Label: "Operation area bytes", Unit: "bytes", Used: operations * 20000, Limit: 48 << 20},
 	}
 }
 

@@ -30,5 +30,5 @@
     Desired selections        2 of 4096
     Input revisions           2 of 4096
     Retained operations       4 of 1024
-    Operation area entries    36 of 8192
-    Operation area bytes      80000 of 67108864
+    Operation area entries    36 of 7160
+    Operation area bytes      80000 of 50331648

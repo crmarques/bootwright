@@ -1,6 +1,10 @@
 package operationstore
 
-import "context"
+import (
+	"context"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+)
 
 type Capacity struct {
 	InvocationReceipts int
@@ -25,4 +29,20 @@ func (s *Store) CapacityUsage(ctx context.Context) (Capacity, error) {
 	}
 	return Capacity{InvocationReceipts: len(history.Receipts), InvocationBytes: len(ledger),
 		Operations: len(claimed), Entries: entries, Bytes: size}, nil
+}
+
+func (s *Store) RoomFor(ctx context.Context, verb reconciliation.Verb) (bool, error) {
+	plan := reconciliation.Plan{Verb: verb}
+	claimed, err := s.Claimed(ctx)
+	if err != nil {
+		return false, err
+	}
+	err = admitOperations(len(claimed), plan)
+	if err == nil {
+		err = s.admit(ctx, "", plan, "", "", 0)
+	}
+	if AtTheBound(err) {
+		return false, nil
+	}
+	return err == nil, err
 }

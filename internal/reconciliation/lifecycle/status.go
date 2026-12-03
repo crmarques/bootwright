@@ -447,8 +447,8 @@ func (s Service) ledgerRoom(ctx context.Context, store OperationStore, continued
 }
 
 func (s Service) operationRoom(ctx context.Context, store OperationStore) bool {
-	claimed, err := store.Claimed(ctx)
-	return err != nil || len(claimed)+operationstore.AdmissionOperations(reconciliation.Plan{Verb: reconciliation.Apply}) <= operationstore.MaxOperations
+	room, err := store.RoomFor(ctx, reconciliation.Apply)
+	return room || err != nil
 }
 
 func (s Service) idleOffer(ctx context.Context, view View, store OperationStore, unindexed []string) []string {
@@ -461,7 +461,7 @@ func (s Service) idleOffer(ctx context.Context, view View, store OperationStore,
 
 func (s Service) boundSteps(ctx context.Context, view View, store OperationStore) []string {
 	evidence, readable := reconciliation.ReadEvidence(view.Evidence())
-	if readable {
+	if readable && removalRoom(ctx, store) {
 		removal := contextCommand(view.Identity().Name, string(reconciliation.Destroy))
 		if s.setupGates(ctx, view) {
 			removal = setupStep

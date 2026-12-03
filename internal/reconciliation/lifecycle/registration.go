@@ -228,7 +228,7 @@ func remedied(reported diagnostics.Diagnostic, remediation string) error {
 func retainedExit(ctx context.Context, view View, store OperationStore, verb reconciliation.Verb) string {
 	evidence, readable := reconciliation.ReadEvidence(view.Evidence())
 	name := view.Identity().Name
-	if readable && verb == reconciliation.Apply {
+	if readable && verb == reconciliation.Apply && removalRoom(ctx, store) {
 		if evidence != reconciliation.PristineEvidence() {
 			return "remove what the context owns with bootwright destroy --context " + name + ", then repeat the apply"
 		}
@@ -237,6 +237,11 @@ func retainedExit(ctx context.Context, view View, store OperationStore, verb rec
 		}
 	}
 	return recreation(view)
+}
+
+func removalRoom(ctx context.Context, store OperationStore) bool {
+	room, err := store.RoomFor(ctx, reconciliation.Destroy)
+	return room || err != nil
 }
 
 func ledgerExit(view View) string {
