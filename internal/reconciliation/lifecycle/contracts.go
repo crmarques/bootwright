@@ -485,9 +485,9 @@ const (
 	Unproved = "unproved"
 )
 
-// Quiescence is one block's answer. Reason says what is in use in the
-// operator's terms, and Stop is the exact command that ends it, so a refusal
-// names the way forward rather than only the obstacle.
+// Quiescence is one block's answer. Reason says what is in use, Stop is the
+// command that ends it, and Refusal is the catalog stop of a refusal by design,
+// reported when every finding of the gate names it.
 type Quiescence struct {
 	State   string
 	Reason  string
@@ -495,6 +495,7 @@ type Quiescence struct {
 	Remedy  string
 	Refused bool
 	Repeats bool
+	Refusal diagnostics.Stop
 }
 
 // Settled reports the one state that admits removal.

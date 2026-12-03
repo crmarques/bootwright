@@ -599,7 +599,7 @@ func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecyc
 					if !errors.As(err, &refused) {
 						return lifecycle.Quiescence{State: lifecycle.Unproved}, err
 					}
-					return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: "physical retirement requires every host's original erase policy and a terminal verified erase receipt", Refused: true, Repeats: true}, nil
+					return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: "physical retirement requires every host's original erase policy and a terminal verified erase receipt", Refused: true, Repeats: true, Refusal: cephHostsSurvive}, nil
 				}
 				return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: pendingPhysicalReason}, nil
 			}
@@ -608,10 +608,10 @@ func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecyc
 	}
 	if r, err := DecodeRequest(probe.Block.Request); err == nil {
 		if waived := waivedRootErases(r); len(waived) != 0 {
-			return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "this cluster's state stays on the roots of " + strings.Join(waived, ", ") + ", whose erase the API selects, unless this destroy erases them", Remedy: "repeat the destroy with those Machines and without --authorize " + strings.Join(waivers(waived), " or --authorize ") + ", so each root erase runs and the cluster retires with its hosts", Refused: true}, nil
+			return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "this cluster's state stays on the roots of " + strings.Join(waived, ", ") + ", whose erase the API selects, unless this destroy erases them", Remedy: "repeat the destroy with those Machines and without --authorize " + strings.Join(waivers(waived), " or --authorize ") + ", so each root erase runs and the cluster retires with its hosts", Refused: true, Refusal: cephHostsSurvive}, nil
 		}
 	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
+	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
 }
 
 func waivedRootErases(r Request) []string {

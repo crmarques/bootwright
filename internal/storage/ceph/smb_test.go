@@ -581,7 +581,7 @@ func TestSMBBlockStaysUnprovedWhenOnlyEligibleHostsRetire(t *testing.T) {
 		t.Fatalf("host machines = %v (%v)", machines, err)
 	}
 	q, err := NewSMB(nil).Quiescent(context.Background(), lifecycle.Probe{Block: e.Block})
-	if err != nil || q.State != lifecycle.Unproved || q.Reason != survivingReason || q.Remedy != survivingRemedy {
+	if err != nil || q.State != lifecycle.Unproved || q.Reason != survivingReason || q.Remedy != survivingRemedy || q.Refusal.Code != cephHostsSurvive.Code {
 		t.Fatalf("surviving quiescence = %+v (%v)", q, err)
 	}
 }

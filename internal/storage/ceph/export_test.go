@@ -498,7 +498,7 @@ func TestAPhysicalConsumerRetiresOnlyWithTheErasePolicyAndItsLeavingHosts(t *tes
 		t.Fatal("a physical consumer retired while its hosts survive", err)
 	}
 	probe.ApplyProved, probe.RetiredWithHosts = execution.ApplyProved, false
-	if quiet, err := consumerCapability.Quiescent(context.Background(), probe); err != nil || quiet.State != lifecycle.Unproved || quiet.Reason != survivingReason {
+	if quiet, err := consumerCapability.Quiescent(context.Background(), probe); err != nil || quiet.State != lifecycle.Unproved || quiet.Reason != survivingReason || quiet.Refusal.Code != cephHostsSurvive.Code {
 		t.Fatal("a physical consumer was quiescent while its hosts survive", quiet, err)
 	}
 }

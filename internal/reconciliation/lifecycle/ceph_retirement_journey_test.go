@@ -377,8 +377,8 @@ func TestACephClusterWhoseHostsSurviveNamesItsOwnRemedy(t *testing.T) {
 		machines.mutex.Unlock()
 		_, err := journey.Service.Destroy(context.Background(), destroy)
 		reported := diagnostics.Of(err)
-		if len(reported) == 0 || reported[0].Code != "destroy.in-use" || !strings.Contains(reported[0].Message, "B491") {
-			t.Fatalf("the destroy with surviving hosts (running %t) = %+v (%v), want lifecycle.live naming B491", running, reported, err)
+		if len(reported) != 1 || reported[0].Code != "ceph.hosts-survive" || !strings.Contains(reported[0].Message, "B491") {
+			t.Fatalf("the destroy with surviving hosts (running %t) = %+v (%v), want ceph.hosts-survive naming B491", running, reported, err)
 		}
 		remedy := reported[0].Remediation
 		if !strings.Contains(remedy, "same destroy as every Bootwright-owned virtual host Machine") || strings.Count(remedy, "B491") != 1 || strings.Contains(remedy, "stop what is running") || strings.Contains(remedy, "machine stop") {

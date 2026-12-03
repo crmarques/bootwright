@@ -681,7 +681,7 @@ func (SignOnCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (l
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
 		}
 	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
+	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
 }
 
 func (SignOnCapability) Claimed(catalog api.Catalog) []string { return ofKind(catalog, api.CephSignOn) }

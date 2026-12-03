@@ -148,7 +148,7 @@ func TestAClusterWhoseSelectedRootEraseIsWaivedNamesTheErase(t *testing.T) {
 	r.Hosts[0].RetainRoot = false
 	quiescence, err := New(api.CephCluster, nil).Quiescent(context.Background(), lifecycle.Probe{Block: tiebreakerExecution(t, r).Block})
 	waiver := "--authorize erase=" + r.Hosts[0].Machine + ":retain"
-	if err != nil || !quiescence.Refused || !strings.Contains(quiescence.Remedy, "without "+waiver) || strings.Contains(quiescence.Remedy, "B491") {
+	if err != nil || !quiescence.Refused || quiescence.Refusal.Code != cephHostsSurvive.Code || !strings.Contains(quiescence.Remedy, "without "+waiver) || strings.Contains(quiescence.Remedy, "B491") {
 		t.Fatalf("a cluster whose root erase is waived = %+v (%v), want the remedy to name %s", quiescence, err, waiver)
 	}
 }

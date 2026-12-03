@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/fanout"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -365,7 +366,8 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 
 type gateFindings struct {
 	live, unread, refused, stops, remedies []string
-	generic, bare, unproved                bool
+	generic, bare, unproved, mixed         bool
+	byDesign                               diagnostics.Stop
 }
 
 func (g *gateFindings) empty() bool {
@@ -387,6 +389,12 @@ func (g *gateFindings) add(block reconciliation.Block, state Quiescence, exact s
 		g.refused = append(g.refused, named)
 	}
 	g.unproved = g.unproved || unanswered
+	switch {
+	case state.State == Live || unanswered || state.Refusal.Code == "" || g.byDesign.Code != "" && g.byDesign.Code != state.Refusal.Code:
+		g.mixed = true
+	default:
+		g.byDesign = state.Refusal
+	}
 	switch {
 	case state.Remedy != "":
 		remedy := state.Remedy
@@ -435,7 +443,11 @@ func (g *gateFindings) refusal(contextName, exact string) error {
 	if len(g.refused) != 0 {
 		found = append(found, "refused: "+strings.Join(g.refused, ", "))
 	}
-	return destroyInUse.Fail("this removal would take back state that is "+strings.Join(found, "; "), strings.Join(named, "; "))
+	stop := destroyInUse
+	if !g.mixed && g.byDesign.Code != "" {
+		stop = g.byDesign
+	}
+	return stop.Fail("this removal would take back state that is "+strings.Join(found, "; "), strings.Join(named, "; "))
 }
 
 func (s Service) probeQuiescent(ctx context.Context, store OperationStore, contextName string, plan reconciliation.Plan, stage *operationstore.Stage, phases removalPhases, material stepMaterial, held lineage, launch prerequisites.PythonLaunch, block reconciliation.Block) (Quiescence, error) {

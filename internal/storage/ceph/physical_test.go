@@ -152,7 +152,7 @@ func TestPhysicalCephCannotUseVirtualHostRetirement(t *testing.T) {
 	}
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: string(api.CephCluster), Object: "example", Request: data}}
 	q, err := (Capability{}).Quiescent(context.Background(), lifecycle.Probe{Block: block, RetiredWithHosts: true})
-	if err != nil || q.State != lifecycle.Unproved || !strings.Contains(q.Reason, "B491") {
+	if err != nil || q.State != lifecycle.Unproved || q.Refusal.Code != cephHostsSurvive.Code || !strings.Contains(q.Reason, "B491") {
 		t.Fatalf("physical claim release counted as retirement: %+v %v", q, err)
 	}
 }

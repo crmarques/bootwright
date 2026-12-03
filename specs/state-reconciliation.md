@@ -3518,7 +3518,13 @@ deletion left if it never answers, in the gate and in a stop group alike
 `TestARemovalGateOverASilentProviderHostNamesTheDeletionExit`,
 `TestAStopGroupNeverAsksToStopAnUnprovedMachine`). A capability that read the
 target and refuses its removal by design keeps its own remedy alone
-(`TestARemovalGateOverATargetRefusedByDesignKeepsOnlyItsOwnRemedy`). Each Machine inverse revalidates its target
+(`TestARemovalGateOverATargetRefusedByDesignKeepsOnlyItsOwnRemedy`). When
+every finding is such a refusal and each names the same stop of its
+capability's catalog, the gate reports that stop in place of
+`destroy.in-use`, with the same message and remedy, as
+[`ceph.hosts-survive`](cli/stops.md) for a Ceph cluster whose hosts outlive
+the destroy; any other finding keeps `destroy.in-use`
+(`TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop`). Each Machine inverse revalidates its target
 just before removing it.
 
 Not yet met: a managed service, the artifact server or an installation

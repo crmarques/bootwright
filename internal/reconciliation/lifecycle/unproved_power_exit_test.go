@@ -130,13 +130,14 @@ type unreadRemedying struct {
 	machine string
 	refused bool
 	repeats bool
+	refusal diagnostics.Stop
 }
 
 func (c unreadRemedying) Quiescent(ctx context.Context, probe Probe) (Quiescence, error) {
 	if probe.Block.ID != c.machine {
 		return c.testCapability.Quiescent(ctx, probe)
 	}
-	return Quiescence{State: Unproved, Reason: "neither its hypervisor nor its controller answered", Remedy: "restore the provider host", Refused: c.refused, Repeats: c.repeats}, nil
+	return Quiescence{State: Unproved, Reason: "neither its hypervisor nor its controller answered", Remedy: "restore the provider host", Refused: c.refused, Repeats: c.repeats, Refusal: c.refusal}, nil
 }
 
 // A target whose capability supplies its own remedy keeps it first, and the
@@ -193,6 +194,56 @@ func TestARemovalGateOverATargetRefusedByDesignKeepsOnlyItsOwnRemedy(t *testing.
 				t.Fatalf("the removal over a refused target says %q", message)
 			}
 		})
+	}
+}
+
+// A gate whose every finding is a refusal by design that names its capability's
+// own stop reports that stop, the one the capability's catalog promises, with
+// the same message and remedy; any other finding keeps destroy.in-use.
+func TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop(t *testing.T) {
+	t.Parallel()
+	survive := diagnostics.Stop{Code: "test.hosts-survive", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Meaning: "a synthetic capability refuses by design", Remedy: "remove it with its hosts"}
+	ctx := context.Background()
+	h := newHarness(t, "artifact-server-lab", "rhel-01")
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.capability.consumes = map[string][]string{"rhel-01": {reconciliation.AuthorizationDataLoss}}
+	h.service.capabilities = testResolver{capability: unreadRemedying{testCapability: h.capability, machine: "rhel-01", refused: true, refusal: survive}}
+	_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: "lab", Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != survive.Code || reported[0].Remediation != "restore the provider host" || !strings.Contains(reported[0].Message, "refused: ArtifactServer/rhel-01") {
+		t.Fatalf("the removal refused by one capability stop reported %+v, want %s with the capability's remedy", reported, survive.Code)
+	}
+	if len(h.capability.destroys) != 0 {
+		t.Fatalf("the refused removal destroyed %v", h.capability.destroys)
+	}
+
+	block := func(object string) reconciliation.Block {
+		return reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: "ArtifactServer", Object: object}}
+	}
+	refused := Quiescence{State: Unproved, Reason: "refused by design", Remedy: "remove it with its hosts", Refused: true, Refusal: survive}
+	other := survive
+	other.Code = "test.other-refusal"
+	for name, second := range map[string]Quiescence{
+		"a refusal naming no stop":    {State: Unproved, Reason: "refused by design", Remedy: "remove it with its hosts", Refused: true},
+		"a refusal naming other stop": {State: Unproved, Reason: "refused by design", Remedy: "remove it with its hosts", Refused: true, Refusal: other},
+		"a live target":               {State: Live, Reason: "running", Stop: "bootwright machine stop --context lab --name b"},
+		"an unread target":            {State: Unproved, Reason: "silent"},
+	} {
+		var found gateFindings
+		found.add(block("a"), refused, "bootwright destroy --context lab")
+		found.add(block("b"), second, "bootwright destroy --context lab")
+		if reported := diagnostics.Of(found.refusal("lab", "bootwright destroy --context lab")); len(reported) != 1 || reported[0].Code != destroyInUse.Code {
+			t.Fatalf("a gate with a refusal by %s and %s reported %+v, want %s", survive.Code, name, reported, destroyInUse.Code)
+		}
+	}
+	var same gateFindings
+	same.add(block("a"), refused, "bootwright destroy --context lab")
+	same.add(block("b"), refused, "bootwright destroy --context lab")
+	if reported := diagnostics.Of(same.refusal("lab", "bootwright destroy --context lab")); len(reported) != 1 || reported[0].Code != survive.Code || reported[0].Remediation != "remove it with its hosts" {
+		t.Fatalf("a gate refused twice by %s reported %+v", survive.Code, reported)
 	}
 }
 

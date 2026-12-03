@@ -2618,7 +2618,7 @@ again over the frozen request. The block's suspension operations are
 evidence is `ceph-signon-suspension-v1`, closed `version`, `request`, `state`
 (`prepared` or `suspended`), `changed` and `baseline`. The block retires
 offline with its cluster's hosts; while the hosts survive its removal refuses
-`ceph-hosts-survive` ([B491](milestones/m2.md#b491)), and destroy leaves the
+[`ceph.hosts-survive`](cli/stops.md) ([B491](milestones/m2.md#b491)), and destroy leaves the
 dashboard's single sign-on setting to whole-cluster retirement. A sign-on
 added after its cluster's apply is a [sign-on addition](#sign-on-addition).
 
@@ -3103,8 +3103,10 @@ domain and disks, including every OSD disk. The hosts' stop proof stands in
 for client quiescence only when no declared consumer of the cluster survives
 the removal; the [CephConsumer](ceph-resources.md#cephconsumer) record
 states that condition and its refusal for a consuming container cluster. A
-surviving host refuses [`ceph.hosts-survive`](cli/stops.md) with no effect
-(`TestACephClusterWhoseHostsSurviveNamesItsOwnRemedy`), and a bare-metal one retires only
+surviving host refuses [`ceph.hosts-survive`](cli/stops.md) with no effect at
+the removal's quiescence gate
+(`TestACephClusterWhoseHostsSurviveNamesItsOwnRemedy`,
+`TestASurvivingInstalledHostStillRefusesTheConsumerAndReplication`), and a bare-metal one retires only
 through the erase-backed
 [physical retirement](#devices-and-destructive-ownership). Every Ceph
 host-bound step, the cluster, its resources, hosts, consumers, replication,

@@ -571,7 +571,7 @@ func (SMBCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (life
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
 		}
 	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
+	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
 }
 
 func (SMBCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
