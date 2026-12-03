@@ -1248,6 +1248,144 @@ only the diagnostic code `runtime.tool` and the `controller.outdated-client`
 warnings, which text output writes on standard error and a structured result
 carries in its envelope's `diagnostics`.
 
+## History results
+
+`status --history` reports recorded evidence only: it opens no frozen input
+blob, reads no adapter log, opens no secret and runs no host probe. Its
+result replaces the ordinary `status` fields in the
+[result registry](#json-output). The order of the rows, the links the walk
+follows and the refusals belong to
+[reading operation history](../state-reconciliation.md#reading-operation-history);
+this section owns the shape of each row. A member a table calls optional is
+omitted when it has no value; every other member is always written, an empty
+array or string when there is nothing to say. `--history-cursor` requires
+`--history`.
+
+### History object
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `context` | string | always |
+| `selectedRevision` | string | always; empty when the context has no input |
+| `currentOperation` | string | when the index names a current operation |
+| `coverage` | string | always; `linked-records-only` |
+| `operations` | array of [linked operation](#linked-operation) rows | always |
+| `desiredSelections` | object, [desired selections](#desired-selections) | always |
+| `applyInvocations` | array of [apply invocation](#apply-invocation) rows, in sequence order | always |
+| `applyInvocationLimit` | number, `operationstore.MaxApplyInvocations` | always |
+
+### Desired selections
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `coverage` | string, `selection-receipts` or `no-input` | always; `no-input` when the context has recorded no selection |
+| `used` | number of receipts the context holds | always |
+| `limit` | number, `contexts.MaxSelectionReceipts` | always |
+| `selections` | array of [desired selection](#desired-selection) rows, newest first | always |
+| `nextCursor` | string, the value of `--history-cursor` | when older receipts remain |
+
+A page holds the latest 64 receipts (`contexts.SelectionPageSize`). The
+cursor resumes at the next older sequence for the same recorded directory
+identity and committed selection head; a cursor that is malformed or whose
+selection has changed refuses `context.state` and names the restart without a
+cursor. The text result prints the cursor as the command to repeat.
+
+### Desired selection
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `sequence` | number, the receipt's position | always |
+| `previous` | string, the revision the selection replaced | always; empty on the first receipt |
+| `revision` | string, the revision it chose | always |
+| `recorded` | string, UTC RFC 3339 time | always |
+| `hasLinkedOperation` | boolean, whether a listed operation froze `revision` | always |
+| `networkDescriptionsReplaced` | number of replaced `Network.spec.description` values, or `null` when no comparison was recorded | always |
+
+### Apply invocation
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `sequence` | number, the receipt's position in the ledger | always |
+| `selectedRevision` | string, the revision selected when it was admitted | always |
+| `entryPoint` | string, `apply` or `prepare` | always |
+| `stages` | array of the `--stage` names | when stages were selected |
+| `until` | string, the `--until` add-on instance | when one was named |
+| `clusters` | array of cluster names | when clusters were selected |
+| `machines` | array of Machine names | when Machines were selected |
+| `preparation` | object, [invocation preparation](#invocation-preparation) | when `entryPoint` is `prepare` |
+| `outcome` | string, an [invocation outcome](#invocation-outcomes) | always |
+| `started` | string, UTC RFC 3339 time of admission | always |
+| `finished` | string, UTC RFC 3339 time of the terminal publication | unless the outcome is `outcome-unrecorded` |
+| `operations` | array of operation ids the invocation registered, continued or attempted | always |
+
+### Invocation preparation
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `command` | string, the preparing command | always |
+| `targets` | array of target names | always |
+| `preparePrerequisites` | boolean | always |
+
+### Linked operation
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `id` | string, the operation id | always |
+| `verb` | string, `apply` or `destroy` | always |
+| `state` | string: `running`, `paused`, `failed`, `unknown` or `done` | always |
+| `frozenRevision` | string, the revision the operation froze | always |
+| `created` | string, UTC RFC 3339 time | always |
+| `updated` | string, UTC RFC 3339 time | always |
+| `previousPublished` | string, the operation the index published before it | always; empty on the first registration |
+| `blocks` | array of [block history](#block-history) rows | always |
+
+### Block history
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `id` | string, the block id | always |
+| `state` | string: `pending`, `running`, `failed`, `unknown` or `done` | always |
+| `attempts` | array of [attempt](#attempt) rows, attempts and resolutions as numbered | always |
+
+### Attempt
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `number` | number, the attempt's number | always |
+| `resolution` | number, the resolution observation's number | on a resolution row |
+| `duringRemoval` | boolean, `true` | when a destroy made the observation |
+| `applyInvocation` | number, the sequence of the invocation that ran it | when one is recorded |
+| `phase` | string: `running`, `observed` or `start-uncommitted` | always |
+| `outcome` | string: `changed`, `unchanged`, `failed`, `canceled`, `unknown` or `abandoned` | when `phase` is `observed` |
+| `effect` | string: `no-effect`, `partial`, `completed`, `inconclusive` or `unknown` | when `phase` is `observed` |
+| `started` | string, UTC RFC 3339 time | always |
+| `updated` | string, UTC RFC 3339 time | always |
+
+`running` is a record published before its effect; `observed` holds the
+durable outcome; `start-uncommitted` is a `running` record published ahead of
+its block cursor, which proves only an interrupted start before the effect.
+
+### Coverage values
+
+| Value | Where | Meaning |
+| --- | --- | --- |
+| `linked-records-only` | `coverage` | The operations are those the walk reaches by links from the current operation; no native field is observed. |
+| `selection-receipts` | `desiredSelections.coverage` | The page lists recorded receipts. |
+| `no-input` | `desiredSelections.coverage` | No input was ever selected. |
+
+### Invocation outcomes
+
+The text result prints each outcome as written.
+
+| Outcome | Meaning |
+| --- | --- |
+| `outcome-unrecorded` | The receipt was admitted and no terminal publication exists, so nothing proves the call ended. |
+| `succeeded` | The call ended with its operation done. |
+| `paused` | The call ended with its operation paused. |
+| `failed` | The call returned an error that was not a cancellation, with its operation not unknown. |
+| `canceled` | An interrupt, cancellation or deadline ended the call. |
+| `unknown` | The call ended with its operation unknown, or with no done operation to prove. |
+
 ## Diagnostic taxonomy and order
 
 Diagnostic codes are stable machine identifiers. A code is registered in
