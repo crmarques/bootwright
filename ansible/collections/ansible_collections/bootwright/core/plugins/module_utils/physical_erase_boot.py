@@ -7,6 +7,7 @@ import inspect
 import ipaddress
 import json
 import re
+import uuid
 from ansible_collections.bootwright.core.plugins.module_utils import physical_erase_runtime
 from ansible_collections.bootwright.core.plugins.module_utils import physical_erase_worker
 from ansible_collections.bootwright.core.plugins.module_utils import bounded_process
@@ -18,13 +19,20 @@ RAM = "/run/bootwright-erase"
 DECODE = "/usr/bin/python3 -I -c 'import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.buffer.read().strip(),validate=True))'"
 INTERFACE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
 HOSTNAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
-BOND_OPTION = re.compile(r"[a-z][a-z0-9_]{0,31}=[A-Za-z0-9_.-]{1,64}")
+# The installer's own bond option grammar: a name of [a-z0-9_] and a value with
+# no whitespace, quote, backslash, semicolon, equals sign or hash, the options
+# separated by semicolons once a value holds a comma.
+BOND_NAME = re.compile(r"[a-z0-9_]{1,64}")
+BOND_VALUE = re.compile(r"[^\s;=\"'\\#]{1,1024}")
+PROFILES = "/etc/NetworkManager/system-connections"
+PROFILE_NAMESPACE = uuid.UUID("5a2f6f0e-3b1d-4c55-9f0e-8b7c3c1d2e40")
 NETWORK_FLAGS = {"activate"}
 NETWORK_FIELDS = {"bootproto", "device", "bondslaves", "bondopts", "vlanid", "interfacename", "ip", "netmask",
                   "hostname", "onboot", "gateway", "nameserver"}
 
 
 def kickstart(network, request, private_key, authorized_key):
+    profiles, activation = network_profiles(network)
     files = {
         "physical_erase_worker.py": inspect.getsource(physical_erase_worker),
         "bounded_process.py": inspect.getsource(bounded_process),
@@ -48,6 +56,17 @@ def kickstart(network, request, private_key, authorized_key):
         encoded = base64.b64encode(data.encode()).decode()
         lines.append(DECODE + " > " + RAM + "/" + name + " <<'BOOTWRIGHT_ERASE_DATA'")
         lines.extend((encoded, "BOOTWRIGHT_ERASE_DATA"))
+    # Anaconda applies the Kickstart network only after %pre returns, and this
+    # %pre never returns, so it raises the install network itself: the same
+    # interface, bond with every option, VLAN and address as NetworkManager
+    # profiles, written private, loaded and activated in order. A network that
+    # does not come up fails closed before any erase starts.
+    for name, data in profiles.items():
+        encoded = base64.b64encode(data.encode()).decode()
+        lines.append(DECODE + " > " + PROFILES + "/" + name + " <<'BOOTWRIGHT_ERASE_DATA'")
+        lines.extend((encoded, "BOOTWRIGHT_ERASE_DATA"))
+    lines.extend(("systemctl start NetworkManager.service", "nmcli connection reload"))
+    lines.extend("nmcli --wait 120 connection up id " + name for name in activation)
     lines.extend(
         (
             "cat > /run/systemd/system/bootwright-erase-sshd.service <<'BOOTWRIGHT_ERASE_SSH_UNIT'",
@@ -101,43 +120,65 @@ def network_fields(network):
     return fields
 
 
-def network_arguments(network):
-    """The dracut arguments that raise the frozen install network before Anaconda starts.
+def profile(name, kind, interface, sections, connection=()):
+    """One NetworkManager keyfile; its UUID follows from its name, so a rebuild renders the same bytes."""
+    lines = ["[connection]", "id=" + name, "uuid=" + str(uuid.uuid5(PROFILE_NAMESPACE, name)), "type=" + kind,
+             "interface-name=" + interface, "autoconnect=true", "autoconnect-priority=100"]
+    lines.extend(key + "=" + value for key, value in connection)
+    for section, values in sections:
+        lines.extend(("", "[" + section + "]"))
+        lines.extend(key + "=" + value for key, value in values)
+    return "\n".join(lines) + "\n"
 
-    Anaconda applies Kickstart network only after %pre returns, and the erase
-    %pre never returns; dracut's own Kickstart reader drops a VLAN. So the
-    erase image carries the same interface, bond, VLAN and address as kernel
-    arguments the initramfs network applies before the installer starts. The
-    worker resolves no name, so the line's resolvers are not carried.
+
+def network_profiles(network):
+    """The NetworkManager profiles that raise the frozen install network, and the order to activate them.
+
+    The worker resolves no name, so the line's resolvers are not carried; the
+    host name is not needed to answer the controller either.
     """
     fields = network_fields(network)
     try:
         address = ipaddress.IPv4Address(fields["ip"])
-        mask = ipaddress.IPv4Network("0.0.0.0/" + fields["netmask"]).netmask
+        prefix = ipaddress.IPv4Network("0.0.0.0/" + fields["netmask"]).prefixlen
         gateway = str(ipaddress.IPv4Address(fields["gateway"])) if "gateway" in fields else ""
     except ValueError:
         raise physical_erase_worker.Refusal("install-network") from None
-    device, hostname = fields["device"], fields["hostname"]
-    if not INTERFACE.fullmatch(device) or not HOSTNAME.fullmatch(hostname):
+    device = fields["device"]
+    if not INTERFACE.fullmatch(device) or not HOSTNAME.fullmatch(fields["hostname"]):
         raise physical_erase_worker.Refusal("install-network")
-    arguments, interface = [], device
+    addressed = [("ipv4", [("method", "manual"), ("address1", str(address) + "/" + str(prefix) + ("," + gateway if gateway else ""))]),
+                 ("ipv6", [("method", "disabled")])]
+    unaddressed = [("ipv4", [("method", "disabled")]), ("ipv6", [("method", "disabled")])]
+    vlan = "vlanid" in fields or "interfacename" in fields
+    if vlan:
+        identifier = fields.get("vlanid", "")
+        if not INTERFACE.fullmatch(fields.get("interfacename", "")) or not re.fullmatch("[1-9][0-9]{0,3}", identifier) or int(identifier) > 4094:
+            raise physical_erase_worker.Refusal("install-network")
+    profiles, activation = {}, []
+    base = "bootwright-erase-" + device
     if "bondslaves" in fields or "bondopts" in fields:
-        ports, options = fields.get("bondslaves", "").split(","), fields.get("bondopts", "").split(",")
-        if (len(set(ports)) != len(ports) or not all(INTERFACE.fullmatch(port) for port in ports)
-                or not all(BOND_OPTION.fullmatch(option) for option in options) or not options[0].startswith("mode=")):
+        ports = fields.get("bondslaves", "").split(",")
+        text = fields.get("bondopts", "")
+        options = [option.partition("=") for option in text.split(";" if ";" in text else ",")]
+        if (len(set(ports)) != len(ports) or not all(INTERFACE.fullmatch(port) for port in ports) or device in ports
+                or not options or options[0][0] != "mode" or len({name for name, unused, unused_value in options}) != len(options)
+                or not all(separator and BOND_NAME.fullmatch(name) and BOND_VALUE.fullmatch(value) for name, separator, value in options)):
             raise physical_erase_worker.Refusal("install-network")
-        arguments.append("bond=" + device + ":" + ",".join(ports) + ":" + ",".join(options))
-    if "vlanid" in fields or "interfacename" in fields:
-        vlan = fields.get("vlanid", "")
-        if not INTERFACE.fullmatch(fields.get("interfacename", "")) or not re.fullmatch("[1-9][0-9]{0,3}", vlan) or int(vlan) > 4094:
+        for port in ports:
+            profiles["bootwright-erase-port-" + port + ".nmconnection"] = profile(
+                "bootwright-erase-port-" + port, "ethernet", port, [], [("master", device), ("slave-type", "bond")])
+        profiles[base + ".nmconnection"] = profile(
+            base, "bond", device, [("bond", [(name, value) for name, unused, value in options])] + (unaddressed if vlan else addressed),
+            [("autoconnect-slaves", "1")])
+    else:
+        profiles[base + ".nmconnection"] = profile(base, "ethernet", device, unaddressed if vlan else addressed)
+    activation.append(base)
+    if vlan:
+        name = "bootwright-erase-" + fields["interfacename"]
+        if fields["interfacename"] == device:
             raise physical_erase_worker.Refusal("install-network")
-        # The initramfs reads a VLAN's ID from its name's trailing number, never
-        # from --vlanid, so the image names the VLAN <device>.<id>, or
-        # vlan<id> when that is longer than an interface name may be.
-        interface = device + "." + fields["vlanid"]
-        if len(interface) > 15:
-            interface = "vlan" + fields["vlanid"]
-        arguments.append("vlan=" + interface + ":" + device)
-    arguments.append("ip=" + ":".join((str(address), "", gateway, str(mask), hostname, interface, "none")))
-    arguments.append("rd.neednet=1")
-    return arguments
+        profiles[name + ".nmconnection"] = profile(
+            name, "vlan", fields["interfacename"], [("vlan", [("id", fields["vlanid"]), ("parent", device)])] + addressed)
+        activation.append(name)
+    return profiles, activation

@@ -418,7 +418,7 @@ class Controller:
 
     def build(self):
         state = self.load()
-        network = boot.network_arguments(self.request["network"])
+        boot.network_profiles(self.request["network"])
         source = MEDIA / self.request["install"]["bootMedia"]["name"]
         if source.parent != MEDIA:
             raise worker.Refusal("media-identity")
@@ -446,7 +446,7 @@ class Controller:
                 "rd.live.overlay.overlayfs=1",
                 "inst.zram=0",
                 "systemd.zram=0",
-            ] + network
+            ]
             # Lorax passes this absolute path unchanged to its subprocesses.
             # Refer to our still-held FD, so neither mkksiso nor xorriso can
             # re-open a replaced operator pathname after verification.

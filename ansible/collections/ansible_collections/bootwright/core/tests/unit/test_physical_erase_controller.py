@@ -139,7 +139,10 @@ class ControllerTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 Path(observed[0]).read_bytes()
             self.assertEqual(cmdlines[0][0], "ifname=eno1:52:54:00:00:00:01")
-            self.assertEqual(cmdlines[0][-3:], ["vlan=eno1.20:eno1", "ip=192.0.2.10:::255.255.255.0:metal-01:eno1.20:none", "rd.neednet=1"])
+            # The %pre raises the install network from its profiles, so the
+            # image carries no network argument and strips the media's own.
+            self.assertFalse([argument for argument in cmdlines[0] if argument.split("=", 1)[0] in ("ip", "bond", "vlan", "rd.neednet")])
+            self.assertTrue({"ip", "bond", "vlan", "rd.neednet"} <= set(removed[0]))
             # systemd's zram generator swaps on every installer boot unless
             # systemd.zram=0, and any active swap refuses the worker; the
             # media's quiet and rhgb would hide the boot on the console.
@@ -147,14 +150,14 @@ class ControllerTests(unittest.TestCase):
             self.assertTrue({"systemd.zram", "inst.zram", "quiet", "rhgb"} <= set(removed[0]))
             self.assertTrue(runtime_required_flags() <= set(cmdlines[0]))
 
-    def test_an_install_network_the_boot_arguments_cannot_carry_refuses_before_the_image_changes(self):
+    def test_an_install_network_the_installer_never_writes_refuses_before_the_image_changes(self):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
             (work / "erase.iso").write_bytes(b"earlier image")
             instance = controller.Controller.__new__(controller.Controller)
             instance.root = work
             instance.request = {"network": "network --bootproto=static --device=bond0 --bondslaves=eno1 "
-                                           "--bondopts=mode=active-backup;arp_ip_target=192.0.2.1,192.0.2.2 --ip=192.0.2.10 "
+                                           "--bondopts=miimon=100,mode=active-backup --ip=192.0.2.10 "
                                            "--netmask=255.255.255.0 --hostname=metal-01",
                                 "install": {"bootMedia": {"name": "boot"}}}
             instance.load = lambda: {"token": "a" * 64}

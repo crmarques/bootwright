@@ -1,92 +1,76 @@
 {
   "carried": [
     {
-      "line": "network --bootproto=static --device=bond0 --bondslaves=enp1s0,enp2s0 --bondopts=mode=active-backup,miimon=100 --vlanid=120 --interfacename=bond0.120 --ip=198.51.100.20 --netmask=255.255.255.0 --hostname=metal-1.example.test --onboot=on --activate --gateway=198.51.100.1 --nameserver=192.0.2.1,192.0.2.2\n",
-      "arguments": [
-        "bond=bond0:enp1s0,enp2s0:mode=active-backup,miimon=100",
-        "vlan=bond0.120:bond0",
-        "ip=198.51.100.20::198.51.100.1:255.255.255.0:metal-1.example.test:bond0.120:none",
-        "rd.neednet=1"
+      "name": "ethernet",
+      "line": "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate",
+      "profiles": {
+        "bootwright-erase-eno1.nmconnection": "[connection]\nid=bootwright-erase-eno1\nuuid=41f77b28-e552-5b78-9e6a-a9ae12a00759\ntype=ethernet\ninterface-name=eno1\nautoconnect=true\nautoconnect-priority=100\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-eno1"
       ]
     },
     {
-      "line": "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate\n",
-      "arguments": [
-        "ip=192.0.2.10:::255.255.255.0:metal-01:eno1:none",
-        "rd.neednet=1"
+      "name": "bond-layer3+4",
+      "line": "network --bootproto=static --device=bond0 --bondslaves=eno1,eno2 --bondopts=mode=802.3ad,lacp_rate=fast,miimon=100,xmit_hash_policy=layer3+4 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate --gateway=192.0.2.1 --nameserver=192.0.2.53",
+      "profiles": {
+        "bootwright-erase-port-eno1.nmconnection": "[connection]\nid=bootwright-erase-port-eno1\nuuid=75020bc9-67d9-5718-802f-fc2174d011e9\ntype=ethernet\ninterface-name=eno1\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-port-eno2.nmconnection": "[connection]\nid=bootwright-erase-port-eno2\nuuid=594ca3a0-e891-5e9f-8c5a-f70871058b99\ntype=ethernet\ninterface-name=eno2\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-bond0.nmconnection": "[connection]\nid=bootwright-erase-bond0\nuuid=10eb2ebb-2041-587c-9aba-3ec1bb819ddb\ntype=bond\ninterface-name=bond0\nautoconnect=true\nautoconnect-priority=100\nautoconnect-slaves=1\n\n[bond]\nmode=802.3ad\nlacp_rate=fast\nmiimon=100\nxmit_hash_policy=layer3+4\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24,192.0.2.1\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-bond0"
       ]
     },
     {
-      "line": "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1,eno2 --bondopts=mode=802.3ad --gateway=192.0.2.1",
-      "arguments": [
-        "bond=bond0:eno1,eno2:mode=802.3ad",
-        "ip=192.0.2.10::192.0.2.1:255.255.255.0:metal-01:bond0:none",
-        "rd.neednet=1"
+      "name": "bond-arp-targets",
+      "line": "network --bootproto=static --device=bond0 --bondslaves=eno1,eno2 --bondopts=mode=active-backup;arp_interval=1000;arp_ip_target=192.0.2.1,192.0.2.2 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate --gateway=192.0.2.1",
+      "profiles": {
+        "bootwright-erase-port-eno1.nmconnection": "[connection]\nid=bootwright-erase-port-eno1\nuuid=75020bc9-67d9-5718-802f-fc2174d011e9\ntype=ethernet\ninterface-name=eno1\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-port-eno2.nmconnection": "[connection]\nid=bootwright-erase-port-eno2\nuuid=594ca3a0-e891-5e9f-8c5a-f70871058b99\ntype=ethernet\ninterface-name=eno2\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-bond0.nmconnection": "[connection]\nid=bootwright-erase-bond0\nuuid=10eb2ebb-2041-587c-9aba-3ec1bb819ddb\ntype=bond\ninterface-name=bond0\nautoconnect=true\nautoconnect-priority=100\nautoconnect-slaves=1\n\n[bond]\nmode=active-backup\narp_interval=1000\narp_ip_target=192.0.2.1,192.0.2.2\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24,192.0.2.1\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-bond0"
       ]
     },
     {
-      "line": "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=20 --interfacename=eno1.20",
-      "arguments": [
-        "vlan=eno1.20:eno1",
-        "ip=192.0.2.10:::255.255.255.0:metal-01:eno1.20:none",
-        "rd.neednet=1"
+      "name": "vlan",
+      "line": "network --bootproto=static --device=eno1 --vlanid=20 --interfacename=eno1.20 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate",
+      "profiles": {
+        "bootwright-erase-eno1.nmconnection": "[connection]\nid=bootwright-erase-eno1\nuuid=41f77b28-e552-5b78-9e6a-a9ae12a00759\ntype=ethernet\ninterface-name=eno1\nautoconnect=true\nautoconnect-priority=100\n\n[ipv4]\nmethod=disabled\n\n[ipv6]\nmethod=disabled\n",
+        "bootwright-erase-eno1.20.nmconnection": "[connection]\nid=bootwright-erase-eno1.20\nuuid=6df7fab7-b15e-558b-9192-86002cc2f4f4\ntype=vlan\ninterface-name=eno1.20\nautoconnect=true\nautoconnect-priority=100\n\n[vlan]\nid=20\nparent=eno1\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-eno1",
+        "bootwright-erase-eno1.20"
       ]
     },
     {
-      "line": "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=active-backup --vlanid=120 --interfacename=mgmt",
-      "arguments": [
-        "bond=bond0:eno1:mode=active-backup",
-        "vlan=bond0.120:bond0",
-        "ip=192.0.2.10:::255.255.255.0:metal-01:bond0.120:none",
-        "rd.neednet=1"
+      "name": "vlan-over-bond",
+      "line": "network --bootproto=static --device=bond0 --bondslaves=enp1s0,enp2s0 --bondopts=mode=active-backup,miimon=100 --vlanid=120 --interfacename=bond0.120 --ip=198.51.100.20 --netmask=255.255.255.0 --hostname=metal-1.example.test --onboot=on --activate --gateway=198.51.100.1 --nameserver=192.0.2.1,192.0.2.2",
+      "profiles": {
+        "bootwright-erase-port-enp1s0.nmconnection": "[connection]\nid=bootwright-erase-port-enp1s0\nuuid=0a91df5a-1f4d-5fa2-b463-57950e8c58e2\ntype=ethernet\ninterface-name=enp1s0\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-port-enp2s0.nmconnection": "[connection]\nid=bootwright-erase-port-enp2s0\nuuid=afc41495-7a9d-5940-9388-03cbb4dd206d\ntype=ethernet\ninterface-name=enp2s0\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-bond0.nmconnection": "[connection]\nid=bootwright-erase-bond0\nuuid=10eb2ebb-2041-587c-9aba-3ec1bb819ddb\ntype=bond\ninterface-name=bond0\nautoconnect=true\nautoconnect-priority=100\nautoconnect-slaves=1\n\n[bond]\nmode=active-backup\nmiimon=100\n\n[ipv4]\nmethod=disabled\n\n[ipv6]\nmethod=disabled\n",
+        "bootwright-erase-bond0.120.nmconnection": "[connection]\nid=bootwright-erase-bond0.120\nuuid=9727917c-3dda-5c09-83a7-a89baa7b8e78\ntype=vlan\ninterface-name=bond0.120\nautoconnect=true\nautoconnect-priority=100\n\n[vlan]\nid=120\nparent=bond0\n\n[ipv4]\nmethod=manual\naddress1=198.51.100.20/24,198.51.100.1\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-bond0",
+        "bootwright-erase-bond0.120"
       ]
     },
     {
-      "line": "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=120 --interfacename=net2",
-      "arguments": [
-        "vlan=eno1.120:eno1",
-        "ip=192.0.2.10:::255.255.255.0:metal-01:eno1.120:none",
-        "rd.neednet=1"
-      ]
-    },
-    {
-      "line": "network --bootproto=static --device=enp200s0f0np0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=4094 --interfacename=enp200s0f0np0.4",
-      "arguments": [
-        "vlan=vlan4094:enp200s0f0np0",
-        "ip=192.0.2.10:::255.255.255.0:metal-01:vlan4094:none",
-        "rd.neednet=1"
+      "name": "vlan-long-name",
+      "line": "network --bootproto=static --device=enp200s0f0np0 --vlanid=4094 --interfacename=mgmt --ip=192.0.2.10 --netmask=255.255.255.192 --hostname=metal-01 --onboot=on --activate",
+      "profiles": {
+        "bootwright-erase-enp200s0f0np0.nmconnection": "[connection]\nid=bootwright-erase-enp200s0f0np0\nuuid=018440d5-4d96-5c45-a20a-953d50af5d18\ntype=ethernet\ninterface-name=enp200s0f0np0\nautoconnect=true\nautoconnect-priority=100\n\n[ipv4]\nmethod=disabled\n\n[ipv6]\nmethod=disabled\n",
+        "bootwright-erase-mgmt.nmconnection": "[connection]\nid=bootwright-erase-mgmt\nuuid=a3d4c7be-303f-5a52-9ea2-1586f4eb1ec5\ntype=vlan\ninterface-name=mgmt\nautoconnect=true\nautoconnect-priority=100\n\n[vlan]\nid=4094\nparent=enp200s0f0np0\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/26\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-enp200s0f0np0",
+        "bootwright-erase-mgmt"
       ]
     }
-  ],
-  "refused": [
-    "",
-    "network --bootproto=dhcp --device=eno1",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01\nnetwork --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01",
-    "network --bootproto=static --device=eno:1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01",
-    "network --bootproto=static --device=eno1 --ip=2001:db8::1 --netmask=255.255.255.0 --hostname=metal-01",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.0.255.0 --hostname=metal-01",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --mtu=9000",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --gateway",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --gateway=",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --activate=yes",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --hostname=again",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal_01",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 ",
-    "network --bootproto=static --device=eno1234567890123 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01",
-    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1,eno1 --bondopts=mode=active-backup",
-    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=miimon=100,mode=active-backup",
-    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=802.3ad;xmit_hash_policy=layer3+4",
-    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=802.3ad,xmit_hash_policy=layer3+4",
-    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=active-backup;arp_ip_target=192.0.2.1,192.0.2.2",
-    "network --bootproto=static --device=bond0 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bondslaves=eno1 --bondopts=mode=active-backup,primary=a:b",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=0 --interfacename=eno1.0",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=4095 --interfacename=eno1.4095",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=020 --interfacename=eno1.20",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --vlanid=20",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --interfacename=eno1.20",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.010 --netmask=255.255.255.0 --hostname=metal-01",
-    "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --gateway=192.0.2.256",
-    "network  --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --bootproto=static",
-    "kickstart --bootproto=static"
   ]
 }

@@ -531,6 +531,8 @@ func automationIdentities() map[string]automationFormat {
 		"/run/systemd/system/bootwright-erase.service":      eraseRuntime,
 		"bootwright-erase-sshd.service":                     eraseRuntime,
 		"bootwright-erase.service":                          eraseRuntime,
+		"bootwright-erase-":                                 eraseRuntime,
+		"bootwright-erase-port-":                            eraseRuntime,
 
 		"//github.com/crmarques/bootwright": {class: formatDocumentation, reason: "the collection's repository URL in galaxy.yml"},
 		"bootwright-lab-rhel-01":            {class: formatDocumentation, reason: "a domain name in guest_agent_read's EXAMPLES"},

@@ -99,7 +99,6 @@ binding Machine physical-erase-v1 physical-erase
   HostCoverage
   Hosts
   RecordedRemoval
-  RemovalPrerequisites
   RemovalRelaxer
   SecretClassifier
   SecretReferencer

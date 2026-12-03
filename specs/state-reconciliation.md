@@ -1877,9 +1877,9 @@ are never refused this way; a continuation's preview shows each unmet
 prerequisite of its blocks as a `plan.removal-unavailable` warning, never
 stored. The prerequisites are physical Ceph retirement's
 [erase coverage](ceph.md#devices-and-destructive-ownership) of every selected
-data, DB and WAL disk, and a physical erase whose install network the
-[erase image](managed-os.md#physical-removal) cannot raise, over the whole
-network line. A consumer that would outlive a destroy stays the
+data, DB and WAL disk; the [erase image](managed-os.md#physical-removal)
+raises every network line the installer writes, so a physical erase's install
+network is none. A consumer that would outlive a destroy stays the
 `plan.consumer-outlives-destroy` warning, because it names a working exit.
 
 ### Unusable bound material
@@ -3965,14 +3965,22 @@ build. The boot media's frozen size and SHA-256 remain mandatory. Source review 
 not qualify an image build or physical machine.
 
 Anaconda applies Kickstart network only after `%pre` returns, which the erase
-`%pre` never does, so the image's boot arguments carry the frozen install
-network line as dracut `bond=`, `vlan=` and `ip=` arguments with
-`rd.neednet=1`, and the initramfs raises the install interface, its bond and
-VLAN and the static address before the installer starts. The initramfs reads a
-VLAN's ID from its name, so the image names it `<device>.<id>`, or `vlan<id>`
-beyond 15 characters. A line those arguments cannot carry, such as a bond
-option holding a comma or colon, refuses `install-network-unsupported` before
-the build. The
+`%pre` never does, so the `%pre` raises the frozen install network line itself.
+The erase controller automation renders that line, unchanged in the frozen
+request, into NetworkManager keyfiles: one per bond port, the bond with every
+option the line names, a VLAN under the line's interface name, and the static
+address and gateway on the interface that carries them, IPv6 off. The `%pre`
+writes them private under `/etc/NetworkManager/system-connections`, starts
+NetworkManager, reloads its profiles and activates the bond or base interface,
+then the VLAN, each with `nmcli --wait 120`; a network that does not come up
+fails the `%pre` closed before any erase starts. The image carries no network
+boot argument and strips the media's own `ip`, `bond`, `vlan` and
+`rd.neednet`. Every line the installer writes is carried, a bond option such as
+`xmit_hash_policy=layer3+4` or a comma-valued `arp_ip_target` included
+(`TestEraseNetworkVectorsAreTheInstallersOwnLines` and
+`test_every_line_the_installer_writes_renders_its_profiles` share the
+vectors); a frozen line the installer never writes refuses
+`install-network-unsupported` before the build. The
 `%pre` and the RAM service run only shell builtins and commands the installer
 runtime keeps: it decodes the payload with the runtime's `python3`, and
 unlocks the root entry with `chpasswd -e`, because the

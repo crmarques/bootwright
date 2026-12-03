@@ -84,7 +84,7 @@ func TestPhysicalEraseNamesEachRefusalWithItsCauseAndTheDestroyRemedy(t *testing
 		eraseCustodyDrift:       {"differs from what its removal recorded", "inspect " + custody + " on the execution host", "under " + request.Install.Private.Path + " ", "remove " + custody + " whole", destroy},
 		eraseBootMediaMismatch:  {"no longer matches its size and SHA-256", "bootwright catalog media add", destroy},
 		eraseImageBuildFailed:   {"could not be built", destroy},
-		eraseInstallNetwork:     {"cannot carry", retain},
+		eraseInstallNetwork:     {"is not a line the installer writes", retain},
 	} {
 		t.Run(reason, func(t *testing.T) {
 			runner := &eraseRefusingRunner{reason: reason}
