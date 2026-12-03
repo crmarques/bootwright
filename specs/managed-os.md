@@ -1854,9 +1854,12 @@ replaying both El Torito boot records: the top-level `.discinfo`, `.treeinfo`,
 and `pxeboot`. The installer second stage `images/install.img` must be present
 and is removed, with every package repository and other entry. It then builds
 one private image from that copy through Lorax's documented `mkksiso --add`
-directory merge. Only the qualified patched initramfs members enter those
-directories; the existing BIOS and EFI boot configuration updates and signed
-boot components are retained. No private
+directory merge. That build runs in its own mount namespace with private
+propagation: Lorax loop-mounts the EFI boot image it rebuilds beneath the
+private scratch, and the mount ends with the build, even a killed one, so it
+never stops the scratch removal. Only the qualified patched initramfs members
+enter those directories; the existing BIOS and EFI boot configuration updates
+and signed boot components are retained. No private
 payload or mutable patched component is shared between machines or operations.
 Construction and publication run concurrently within the runner's concurrency
 limit when their filesystem budgets fit. A brief exclusive admission lock

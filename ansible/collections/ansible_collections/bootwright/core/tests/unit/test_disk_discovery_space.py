@@ -36,7 +36,8 @@ def test_lorax_adds_only_the_patched_initrds_to_the_boot_tree(tmp_path, monkeypa
                             "-rm_r", "/images/install.img", "/BaseOS", "--"]
             Path(boot_tree).write_bytes(b"boot tree only")
             return b""
-        assert argv[0] == "/usr/bin/mkksiso"
+        # Lorax's EFI loop mount must end with the build, even a killed one.
+        assert argv[:6] == ["/usr/bin/unshare", "--mount", "--propagation", "private", "--", "/usr/bin/mkksiso"]
         assert argv[-2] == boot_tree
         added = [Path(argv[index + 1]) for index, arg in enumerate(argv) if arg == "--add"]
         assert {path.name for path in added} == {"images", "isolinux"}
@@ -64,6 +65,18 @@ def test_lorax_adds_only_the_patched_initrds_to_the_boot_tree(tmp_path, monkeypa
     assert len(commands) == 2
     assert not (tmp_path / "patched.iso").exists()
     assert not (tmp_path / "media-work").exists()
+
+
+@pytest.mark.parametrize("argv, tool", (
+    ([*media.CONTAINED, "/usr/bin/mkksiso", "in.iso", "out.iso"], "mkksiso"),
+    (["/usr/bin/xorriso", "-indev", "in.iso"], "xorriso"),
+    (["/usr/bin/unshare", "--mount", "/usr/bin/mkksiso"], "unknown"),
+))
+def test_a_failed_native_command_names_the_tool_it_contains(monkeypatch, argv, tool):
+    monkeypatch.setattr(media.bounded_process, "run", lambda *args, **kwargs: SimpleNamespace(code=2, stdout=b""))
+    with pytest.raises(media.CommandFailure) as failure:
+        media.native(argv)
+    assert (failure.value.tool, failure.value.code) == (tool, 2)
 
 
 def test_same_filesystem_publication_transfers_without_copying(tmp_path, monkeypatch):

@@ -3932,7 +3932,9 @@ documents the stage2 RAM copy. Installer isolation follows the
 and [synchronous pre-script execution](https://github.com/rhinstaller/anaconda/blob/rhel-9/pyanaconda/kickstart.py),
 also present in the
 [RHEL 10 implementation](https://github.com/rhinstaller/anaconda/blob/rhel-10/pyanaconda/kickstart.py).
-The boot media's frozen size and SHA-256 remain mandatory. Source review does
+The image build runs `mkksiso` in its own mount namespace with private
+propagation, so the EFI boot image Lorax rebuilds and mounts never outlives the
+build. The boot media's frozen size and SHA-256 remain mandatory. Source review does
 not qualify an image build or physical machine.
 
 Anaconda applies Kickstart network only after `%pre` returns, which the erase

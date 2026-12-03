@@ -34,6 +34,10 @@ BOOT_TREE = {"/": frozenset((".discinfo", ".treeinfo", "EFI", "images", "isolinu
 MAX_REMOVED = 64
 # The fixed native tools a failure may name; any other is reported as unknown.
 TOOLS = ("xorriso", "lsinitrd", "mkksiso", "ssh-keygen", "unsquashfs", "debugfs", "readelf", "chcon")
+# Lorax loop-mounts its rebuilt EFI image beneath TMPDIR, the private scratch.
+# A private mount namespace ends that mount with the build, even a killed one,
+# so no mount outlives it to block the scratch removal.
+CONTAINED = ("/usr/bin/unshare", "--mount", "--propagation", "private", "--")
 
 
 class CommandFailure(ValueError):
@@ -57,7 +61,8 @@ def native(argv, timeout=60, limit=65536, temporary=None):
         environment["TMPDIR"] = str(temporary)
     result = bounded_process.run(argv, timeout=timeout, limit=limit, environment=environment, capture_stderr=False)
     if result.code:
-        raise CommandFailure(Path(argv[0]).name, result.code)
+        command = argv[len(CONTAINED):] if tuple(argv[:len(CONTAINED)]) == CONTAINED else argv
+        raise CommandFailure(Path(command[0]).name, result.code)
     return result.stdout
 
 
@@ -178,6 +183,7 @@ def remaster(held, root, payload, source_profile):
         # EFI configuration in one supported --add operation. No intermediate ISO.
         native(
             [
+                *CONTAINED,
                 "/usr/bin/mkksiso",
                 "--cmdline", " ".join(boot.ARGUMENTS),
                 "--rm-args",

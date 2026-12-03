@@ -451,8 +451,11 @@ class Controller:
             # Refer to our still-held FD, so neither mkksiso nor xorriso can
             # re-open a replaced operator pathname after verification.
             held = "/proc/" + str(os.getpid()) + "/fd/" + str(descriptor)
+            # Lorax loop-mounts its rebuilt EFI image. A private mount
+            # namespace ends that mount with the build, even a killed one.
             native(
                 [
+                    "/usr/bin/unshare", "--mount", "--propagation", "private", "--",
                     "/usr/bin/mkksiso",
                     "--ks",
                     str(self.root / "ks.cfg"),

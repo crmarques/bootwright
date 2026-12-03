@@ -101,6 +101,8 @@ class ControllerTests(unittest.TestCase):
             observed, cmdlines, removed = [], [], []
 
             def build(argv, **unused):
+                # Lorax's EFI loop mount must end with the build, even a killed one.
+                self.assertEqual(argv[:6], ["/usr/bin/unshare", "--mount", "--propagation", "private", "--", "/usr/bin/mkksiso"])
                 held = argv[-2]
                 observed.append(held)
                 cmdlines.append(argv[argv.index("--cmdline") + 1].split())
