@@ -184,7 +184,7 @@ func TestSMBPrepareRefusesAnotherMachineSet(t *testing.T) {
 			changed.Machines = machines
 			runner := &recordingRunner{}
 			got, err := NewSMB(runner).Apply(context.Background(), smbExecution(t, changed, "pw"))
-			refusedStop(t, err, cephProofMismatch, "CephSMBResource smb-docs froze another Machine set or host keys than the creation proof of CephCluster example", "restore the original apply evidence")
+			refusedStop(t, err, cephProofMismatch, "CephSMBResource smb-docs froze another Machine set or host keys than the creation proof of CephCluster example", "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine")
 			if got.Outcome != reconciliation.OutcomeFailed || runner.calls != 0 {
 				t.Fatalf("apply = %+v, calls %d", got, runner.calls)
 			}

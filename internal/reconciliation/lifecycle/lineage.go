@@ -22,7 +22,7 @@ type lineage []lineageMember
 
 func lineageOf(ctx context.Context, store recordReader, head lineageMember) (lineage, error) {
 	if head.operation.Verb != reconciliation.Apply {
-		return nil, engineRecordsDamaged.Fail("the operation "+head.operation.ID+" heads a lineage and is no apply", "restore the context store")
+		return nil, engineRecordsDamaged.Fail("the operation "+head.operation.ID+" heads a lineage and is no apply", "")
 	}
 	chain := lineage{head}
 	seen := map[string]bool{head.operation.ID: true}
@@ -30,9 +30,9 @@ func lineageOf(ctx context.Context, store recordReader, head lineageMember) (lin
 	for id := head.operation.Predecessor; id != ""; {
 		switch {
 		case seen[id]:
-			return nil, engineRecordsDamaged.Fail("the applies this operation adds to name one another in a cycle", "restore the context store")
+			return nil, engineRecordsDamaged.Fail("the applies this operation adds to name one another in a cycle", "")
 		case len(seen) >= operationstore.MaxOperations:
-			return nil, engineRecordsDamaged.Fail("the applies this operation adds to exceed the operations a context retains", "restore the context store")
+			return nil, engineRecordsDamaged.Fail("the applies this operation adds to exceed the operations a context retains", "")
 		}
 		seen[id] = true
 		if restores != "" {
@@ -47,7 +47,7 @@ func lineageOf(ctx context.Context, store recordReader, head lineageMember) (lin
 			return nil, err
 		}
 		if record.Verb != reconciliation.Apply {
-			return nil, engineRecordsDamaged.Fail("the operation this apply adds to is no apply", "restore the context store")
+			return nil, engineRecordsDamaged.Fail("the operation this apply adds to is no apply", "")
 		}
 		plan, err := store.ReadPlan(ctx, id)
 		if err != nil {
@@ -70,7 +70,7 @@ func restoredMember(ctx context.Context, store recordReader, id, predecessor str
 		return lineageMember{}, err
 	}
 	if !trimmed(record) || record.Source != predecessor {
-		return lineageMember{}, engineRecordsDamaged.Fail("the operation the apply after "+predecessor+" restores is no completed staged destroy of it", "restore the context store")
+		return lineageMember{}, engineRecordsDamaged.Fail("the operation the apply after "+predecessor+" restores is no completed staged destroy of it", "")
 	}
 	return lineageMember{operation: record, plan: reconciliation.Plan{Verb: reconciliation.Destroy}, states: map[string]reconciliation.BlockState{}, takenBack: slices.Clone(record.Stage.TakenBack)}, nil
 }
@@ -134,13 +134,13 @@ func (o owners) of(block string) (lineageMember, reconciliation.Block, bool) {
 func (o owners) routed(block string) (lineageMember, error) {
 	switch len(o.chain) {
 	case 0:
-		return lineageMember{}, engineRecordsDamaged.Fail("the operation names no apply to route the block "+block+" to", "restore the context store")
+		return lineageMember{}, engineRecordsDamaged.Fail("the operation names no apply to route the block "+block+" to", "")
 	case 1:
 		return o.chain[0], nil
 	}
 	owner, _, held := o.of(block)
 	if !held {
-		return lineageMember{}, engineRecordsDamaged.Fail("no apply of the lineage of "+o.chain.head().operation.ID+" holds the block "+block, "restore the context store")
+		return lineageMember{}, engineRecordsDamaged.Fail("no apply of the lineage of "+o.chain.head().operation.ID+" holds the block "+block, "")
 	}
 	return owner, nil
 }
@@ -342,7 +342,7 @@ func sourceLineage(ctx context.Context, store recordReader, source string) (line
 }
 
 func notAnApply() error {
-	return engineRecordsDamaged.Fail("the operation this removal takes back is no apply", "restore the context store")
+	return engineRecordsDamaged.Fail("the operation this removal takes back is no apply", "")
 }
 
 func appliedView(ctx context.Context, store recordReader, applied operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState) (reconciliation.Plan, map[string]reconciliation.BlockState, error) {
@@ -532,7 +532,7 @@ func replacedChain(ctx context.Context, store recordReader, operation operations
 	seen := map[string]bool{operation.ID: true}
 	for id := operation.Replaces; id != ""; {
 		if seen[id] || len(seen) > operationstore.MaxOperations {
-			return nil, engineRecordsDamaged.Fail("the removals this operation replaces name one another in a cycle or exceed the operations a context retains", "restore the context store")
+			return nil, engineRecordsDamaged.Fail("the removals this operation replaces name one another in a cycle or exceed the operations a context retains", "")
 		}
 		seen[id] = true
 		record, err := store.ReadOperation(ctx, id)
@@ -540,7 +540,7 @@ func replacedChain(ctx context.Context, store recordReader, operation operations
 			return nil, err
 		}
 		if record.Verb != reconciliation.Destroy || record.Source != operation.Source {
-			return nil, engineRecordsDamaged.Fail("the operation this removal replaces is no removal of the same apply", "restore the context store")
+			return nil, engineRecordsDamaged.Fail("the operation this removal replaces is no removal of the same apply", "")
 		}
 		plan, err := store.ReadPlan(ctx, id)
 		if err != nil {

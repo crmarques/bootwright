@@ -18,7 +18,7 @@ var (
 		Meaning: "a cluster object run was asked for an operation other than apply or observe, so no adapter ran", Remedy: "report the message as a defect"}
 	clusterobjectsPlacementUnbound = diagnostics.Stop{Code: "clusterobjects.placement-unbound", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "the Secret a placement copies into the cluster is not bound to the operation, so no adapter ran", Remedy: "restore its Secret binding or apply the export producer first"}
+		Meaning: "the Secret a placement copies into the cluster is not bound to the operation, so no adapter ran", Remedy: "declare the Secret in the selected input so the apply binds it, or apply the export producer first"}
 	clusterobjectsPlacementUnmapped = diagnostics.Stop{Code: "clusterobjects.placement-unmapped", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a Secret placement does not map exactly the parts of the Secret it copies, so no adapter ran", Remedy: "correct the package part mapping"}

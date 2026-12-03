@@ -54,7 +54,7 @@ func unremovable(applied operationstore.Operation, cause error) error {
 	if reported := diagnostics.Of(cause); len(reported) != 0 {
 		message += ": " + reported[0].Message
 	}
-	return engineRecordsDamaged.Fail(message, "restore the context store")
+	return engineRecordsDamaged.Fail(message, "")
 }
 
 func replacementOf(ctx context.Context, store recordReader, removal operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (removalScope, error) {
@@ -153,7 +153,7 @@ func readDeferredSource(ctx context.Context, store OperationStore, removal opera
 		return lineageMember{}, err
 	}
 	damaged := func(id string) error {
-		return engineRecordsDamaged.Fail("the original apply has no consistent deferred proof for "+id, "restore the context store")
+		return engineRecordsDamaged.Fail("the original apply has no consistent deferred proof for "+id, "")
 	}
 	for _, block := range unprovedBlocks(plan, states) {
 		if _, held := slices.BinarySearch(removal.DeferredSourceProofs, block); !held {

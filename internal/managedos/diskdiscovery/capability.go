@@ -360,7 +360,7 @@ func (c Capability) completedInventory(ctx context.Context, input lifecycle.Plan
 		inventory, found = report, true
 	}
 	if stale && !found {
-		return inventory, false, discoveryInventoryStale.Fail("Machine/"+r.Identity.Object+" has a completed inventory from a different discovery request", "restore the recorded discovery settings, or review bootwright destroy --dry-run --context "+input.Context.Name+" and remove the context's current lifecycle ownership before discovering again")
+		return inventory, false, discoveryInventoryStale.Fail("Machine/"+r.Identity.Object+" has a completed inventory from a different discovery request", "declare the recorded discovery settings again, or review bootwright destroy --dry-run --context "+input.Context.Name+" and remove the context's current lifecycle ownership before discovering again")
 	}
 	return inventory, found, nil
 }
@@ -557,7 +557,7 @@ func frozenCompletion(block reconciliation.Block) error {
 	if !lifecycle.TakesNothingBack(block) {
 		return nil
 	}
-	return discoveryRecordsMismatch.Fail("the removal plan froze that the discovery boot of "+block.Object+" completed and cleaned up, and its apply evidence no longer proves it", "restore the original apply records before continuing removal")
+	return discoveryRecordsMismatch.Fail("the removal plan froze that the discovery boot of "+block.Object+" completed and cleaned up, and its apply evidence no longer proves it", "")
 }
 
 func (Capability) NothingRecorded(block reconciliation.Block, records lifecycle.RemovalRecords) bool {

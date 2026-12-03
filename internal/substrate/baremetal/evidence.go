@@ -69,7 +69,7 @@ func ValidatePresence(data []byte, request Request, digest string) error {
 		return baremetalAddressesUndeclared.Fail("the machine request declares no hardware address to prove it by", "")
 	}
 	if request.RootVolumeRef != nil && (evidence.RootVolume == nil || !request.RootVolumeRef.Matches(*evidence.RootVolume)) || request.RootVolumeRef == nil && evidence.RootVolume != nil {
-		return baremetalInventoryMismatch.Fail("the machine proof does not identify the requested logical root volume", "restore the original machine proof")
+		return baremetalInventoryMismatch.Fail("the machine proof does not identify the requested logical root volume", "")
 	}
 	return nil
 }

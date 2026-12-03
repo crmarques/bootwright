@@ -258,7 +258,7 @@ func (d decider) completedRestore(ctx context.Context, view View, store recordRe
 		return err
 	}
 	if !trimmed(removal) {
-		return engineRecordsDamaged.Fail("the operation the restoring preparation "+operation.ID+" restores is no completed staged destroy", "restore the context store")
+		return engineRecordsDamaged.Fail("the operation the restoring preparation "+operation.ID+" restores is no completed staged destroy", "")
 	}
 	restorable := append(slices.Clone(removal.Stage.TakenBack), chain.unstarted()...)
 	var unknown []string

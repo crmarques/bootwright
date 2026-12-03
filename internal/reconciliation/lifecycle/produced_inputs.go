@@ -184,7 +184,7 @@ func (s Service) prepareProducedExecution(ctx context.Context, tx Transaction, s
 			return nil, err
 		}
 		if len(chain) == 0 {
-			return nil, engineRecordsDamaged.Fail("the removal names no apply to borrow produced inputs from", "restore the context store")
+			return nil, engineRecordsDamaged.Fail("the removal names no apply to borrow produced inputs from", "")
 		}
 		held = chain.owners()
 		definitions, removing = held.removalLending(plan, operation.Stage)

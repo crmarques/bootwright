@@ -29,7 +29,7 @@ func ProvedPackageTree(proofs []lifecycle.BlockEvidence, profile string) (TreeRe
 		selected = &request
 	}
 	if selected == nil {
-		return TreeRequest{}, installRecordsMissing.Fail("package acquisition has no original apply DVD publication", "restore the retained apply evidence; do not substitute another media source")
+		return TreeRequest{}, installRecordsMissing.Fail("package acquisition has no original apply DVD publication", "")
 	}
 	return *selected, nil
 }

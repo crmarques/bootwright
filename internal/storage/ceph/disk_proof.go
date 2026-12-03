@@ -35,7 +35,7 @@ func proveDisks(e lifecycle.Execution, r Request, readers DependencyProofs) erro
 				}
 			}
 			if !matched {
-				return cephRecordsMissing.Fail("Ceph data disk lacks its original apply's owned libvirt volume proof", "restore the original apply evidence; device path and size alone cannot authorize an OSD")
+				return cephRecordsMissing.Fail("Ceph data disk lacks its original apply's owned libvirt volume proof", "")
 			}
 		}
 	}

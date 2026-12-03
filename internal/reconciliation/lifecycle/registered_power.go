@@ -43,7 +43,7 @@ func (s Service) startClusterNodes(ctx context.Context, capability Capability, e
 		}
 		return nil
 	}
-	return engineRecordsDamaged.Fail("the added block lacks its cluster's original installation proof", "restore the context's apply records")
+	return engineRecordsDamaged.Fail("the added block lacks its cluster's original installation proof", "")
 }
 
 func (s Service) machinePower(run invocation, execution Execution) func(context.Context, string, bool) error {
@@ -67,7 +67,7 @@ func (s Service) machinePower(run invocation, execution Execution) func(context.
 			}
 			return s.options.DriveMachine(ctx, run.machineExecution(execution, proof.Block.ID), proof, on)
 		}
-		return engineRecordsDamaged.Fail("no proved managed Machine/"+name+" is available for this power transition", "restore its original apply evidence")
+		return engineRecordsDamaged.Fail("no proved managed Machine/"+name+" is available for this power transition", "")
 	}
 }
 
@@ -81,7 +81,7 @@ func (s Service) drivePredecessor(ctx context.Context, run invocation, execution
 	}
 	binding := ownBinding(owner)
 	if binding == "" {
-		return engineRecordsDamaged.Fail("the Machine's apply holds no binding for its management credential", "restore its original Secret binding")
+		return engineRecordsDamaged.Fail("the Machine's apply holds no binding for its management credential", "")
 	}
 	chain, err := appliedLineage(ctx, run.store, run.operation)
 	if err != nil {
@@ -118,7 +118,7 @@ func (s Service) machineStopped(run invocation, execution Execution) func(contex
 			}
 			return state.Settled(), err
 		}
-		return false, engineRecordsDamaged.Fail("the original apply lacks the managed Machine/"+name+" for the power check", "restore its apply records")
+		return false, engineRecordsDamaged.Fail("the original apply lacks the managed Machine/"+name+" for the power check", "")
 	}
 }
 
@@ -152,7 +152,7 @@ func (s Service) containedRemoval(ctx context.Context, run invocation, execution
 	slices.Sort(hosts)
 	hosts = slices.Compact(hosts)
 	if len(hosts) == 0 || run.clusterStarts == nil {
-		return engineRecordsDamaged.Fail("the original apply of block "+execution.Block.ID+" does not record the node Machines of the host cluster its hosted Machines run on", "restore its apply records")
+		return engineRecordsDamaged.Fail("the original apply of block "+execution.Block.ID+" does not record the node Machines of the host cluster its hosted Machines run on", "")
 	}
 	bindings := s.capabilities.Bindings()
 	hosts = slices.DeleteFunc(hosts, func(host string) bool {
@@ -199,7 +199,7 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 	}
 	member, original, held := chain.owners().of(id)
 	if !held {
-		return engineRecordsDamaged.Fail("the original apply does not identify Machine/"+block.Object, "restore its original apply records")
+		return engineRecordsDamaged.Fail("the original apply does not identify Machine/"+block.Object, "")
 	}
 	owner := member.operation.ID
 	execution := Execution{Operation: base.Operation, Context: base.Context, Incarnation: base.Incarnation, Attempt: base.Attempt, Block: block,

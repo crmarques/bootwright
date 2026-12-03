@@ -122,7 +122,7 @@ func applyRecordsOf(ctx context.Context, store recordReader, operation operation
 		return RemovalRecords{}, err
 	}
 	if len(held) == 0 {
-		return RemovalRecords{}, engineRecordsDamaged.Fail("the removal names no apply whose records decide its inverse", "restore the context store")
+		return RemovalRecords{}, engineRecordsDamaged.Fail("the removal names no apply whose records decide its inverse", "")
 	}
 	owner, err := held.routed(block)
 	if err != nil {

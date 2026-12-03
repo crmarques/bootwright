@@ -131,7 +131,7 @@ func (s Service) resetTargets(ctx context.Context, store recordReader, operation
 	for _, machine := range frozenBlanked(block) {
 		target, found := s.resetTargetOf(operation, owned, machine)
 		if !found {
-			return nil, engineRecordsDamaged.Fail("the removal blanks the root disk of Machine/"+machine+", which no kept step of its lineage can reset", "restore the context store")
+			return nil, engineRecordsDamaged.Fail("the removal blanks the root disk of Machine/"+machine+", which no kept step of its lineage can reset", "")
 		}
 		if refusal := target.port.RootResetRefusal(target.original); refusal != "" {
 			return nil, destroyInverseMoved.Fail("the removal plan froze that the step "+block.ID+" blanks the root disk of Machine/"+machine+", and now Machine/"+machine+" "+refusal,

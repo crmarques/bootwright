@@ -123,7 +123,7 @@ func orphanRefusal(name string) error {
 	return UnsafeDeleteWithRemediation("context "+name+" still owns realized objects; deleting it would orphan them",
 		"review them with bootwright status --context "+name+" and bootwright diff --context "+name+
 			", which also lists what the selected input no longer declares, then remove them with bootwright destroy --context "+name+
-			", or abandon them with bootwright context delete --name "+name+" --purge --allow-orphans")
+			"; where that destroy refuses over damaged records, abandon them with bootwright context delete --name "+name+" --purge --allow-orphans")
 }
 
 func AddedInput(apply string) string {

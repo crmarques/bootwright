@@ -46,7 +46,7 @@ func (c Capability) removeInstallation(ctx context.Context, e lifecycle.Executio
 		return c.mutate(ctx, e, "destroy")
 	}
 	if r.Identity.Object != e.Block.Object {
-		return failed, installRecordsMissing.Fail("the subscription removal names a different Machine from its recorded block", "restore the owning apply records")
+		return failed, installRecordsMissing.Fail("the subscription removal names a different Machine from its recorded block", "")
 	}
 	if e.PowerMachine == nil || e.PrepareRemoval == nil || lifecycle.ReadOnlyRun(e) {
 		return failed, installUnconfigured.Fail("this installation removal lacks registered power control or release receipt custody", "repeat the destroy with the qualified lifecycle runtime")

@@ -96,7 +96,7 @@ func relaxedRequest(request EraseRequest, relaxation string) (EraseRequest, erro
 		request.Targets = effectiveTargets(request, relaxation)
 		return request, nil
 	}
-	return EraseRequest{}, stopRecordsMissing.Fail("physical erase block carries the relaxation "+relaxation+", which this build does not perform", "restore the original removal records")
+	return EraseRequest{}, stopRecordsMissing.Fail("physical erase block carries the relaxation "+relaxation+", which this build does not perform", "")
 }
 
 func eraseMACs(request EraseRequest) []string {

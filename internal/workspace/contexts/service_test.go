@@ -1426,7 +1426,7 @@ func TestOrdinaryConfirmationNamesTheObjectsADeletionAbandons(t *testing.T) {
 	_, err := service(t, r, sourceFixture("/synthetic/input")).Delete(context.Background(), contexts.DeleteRequest{Name: "example", Purge: true})
 	requireCode(t, err, "context.unsafe-delete")
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "context example still owns realized objects; deleting it would orphan them" ||
-		reported[0].Remediation != "review them with bootwright status --context example and bootwright diff --context example, which also lists what the selected input no longer declares, then remove them with bootwright destroy --context example, or abandon them with bootwright context delete --name example --purge --allow-orphans" {
+		reported[0].Remediation != "review them with bootwright status --context example and bootwright diff --context example, which also lists what the selected input no longer declares, then remove them with bootwright destroy --context example; where that destroy refuses over damaged records, abandon them with bootwright context delete --name example --purge --allow-orphans" {
 		t.Fatalf("the refusal = %#v", reported)
 	}
 	got, err := service(t, r, sourceFixture("/synthetic/input")).Delete(context.Background(), contexts.DeleteRequest{Name: "example", Purge: true, AllowOrphans: true})

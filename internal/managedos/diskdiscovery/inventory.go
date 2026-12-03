@@ -96,7 +96,7 @@ func (c Capability) ProveRoot(e lifecycle.Execution, r installation.Request) err
 		return nil
 	}
 	refused := func() error {
-		return discoveryRecordsMissing.Fail("the frozen root has no matching completed inventory dependency", "restore the original discovery proof before continuing installation")
+		return discoveryRecordsMissing.Fail("the frozen root has no matching completed inventory dependency", "")
 	}
 	dependencies := e.ApplyProved
 	if len(dependencies) == 0 {

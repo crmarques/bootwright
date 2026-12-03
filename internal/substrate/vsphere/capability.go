@@ -96,14 +96,14 @@ func (c MachineCapability) prepare(ctx context.Context, e lifecycle.Execution) (
 		return Request{}, err
 	}
 	if r.Identity.Context != e.Context || r.Identity.Block != e.Block.ID || r.Identity.Object != e.Block.Object || !r.TLSVerify || r.Owner == "" {
-		return Request{}, invalid("the frozen VM request does not belong to this context and block", "restore the original verified request")
+		return Request{}, invalid("the frozen VM request does not belong to this context and block", "report the message as a defect")
 	}
 	return r, nil
 }
 
 func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, operation string, r Request) (lifecycle.RunResult, error) {
 	if e.ApplyOperation == "" || operation != "observe" && e.ApplyRegistered == "" {
-		return lifecycle.RunResult{}, unproved.Fail("the original VM creation operation is unavailable", "restore the original operation record")
+		return lifecycle.RunResult{}, unproved.Fail("the original VM creation operation is unavailable", "")
 	}
 	data, err := r.Canonical()
 	if err != nil {
@@ -131,7 +131,7 @@ func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, opera
 			return lifecycle.RunResult{}, err
 		}
 		if held.Owned && held.Owner != r.Owner+":"+e.ApplyOperation {
-			return lifecycle.RunResult{}, unproved.Fail("the VM receipt belongs to another operation", "restore the original VM receipt")
+			return lifecycle.RunResult{}, unproved.Fail("the VM receipt belongs to another operation", "")
 		}
 		values["pinned"] = string(e.PreviousEvidence)
 	}
@@ -214,7 +214,7 @@ func reportRetainedHome(ctx context.Context, e lifecycle.Execution, data []byte)
 		return nil
 	}
 	if !validVMHome(observed.VMHome) {
-		return unproved.Fail("the destroy receipt does not identify the retained VM configuration", "restore the original VM receipt")
+		return unproved.Fail("the destroy receipt does not identify the retained VM configuration", "")
 	}
 	path := strconv.QuoteToASCII(observed.VMHome)
 	if e.Progress != nil {
@@ -240,7 +240,7 @@ func (c MachineCapability) Observe(ctx context.Context, e lifecycle.Execution) (
 
 func (c MachineCapability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	if len(e.PreviousEvidence) == 0 {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, unproved.Fail("removal observation requires the original VM and disk receipts", "restore the original Machine apply record")
+		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, unproved.Fail("removal observation requires the original VM and disk receipts", "")
 	}
 	observed, err := lifecycle.ObserveBlock(ctx, c.mutation(), e, reconciliation.Destroy)
 	if err == nil && observed.Effect == reconciliation.EffectCompleted && e.Resolution > 0 && e.Operation != e.ApplyOperation {

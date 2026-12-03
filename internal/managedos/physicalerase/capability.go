@@ -301,7 +301,7 @@ func frozenUnstarted(block reconciliation.Block, request EraseRequest, started b
 	if !started || !lifecycle.TakesNothingBack(block) {
 		return nil
 	}
-	return stopRecordsMissing.Fail("the removal plan froze that the installation of "+request.Install.Identity.Object+" never booted its installer, and its original apply records now show it did", "restore the original apply records before continuing removal")
+	return stopRecordsMissing.Fail("the removal plan froze that the installation of "+request.Install.Identity.Object+" never booted its installer, and its original apply records now show it did", "")
 }
 
 func frozenUnbooted(execution lifecycle.Execution, request EraseRequest) error {
@@ -329,7 +329,7 @@ func installationStarted(execution lifecycle.Execution, request EraseRequest) (b
 		}
 		return !refusedBeforeBoot(original), nil
 	}
-	return false, stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "restore the original apply records before continuing removal")
+	return false, stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "")
 }
 
 func eraseAttempted(attempts []lifecycle.RemovalAttempt) bool {
@@ -361,7 +361,7 @@ func installedRootWWN(execution lifecycle.Execution, request EraseRequest) (stri
 		}
 		return installation.RecordedRootWWN(original, request.Install, request.InstallDigest)
 	}
-	return "", stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "restore the original apply records before continuing removal")
+	return "", stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "")
 }
 
 func (Capability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
@@ -405,7 +405,7 @@ func (c Capability) identity(execution lifecycle.Execution, request EraseRequest
 		return nil, err
 	}
 	if !found || pin.UUID == "" {
-		return nil, stopRecordsMissing.Fail("physical erase requires the original system UUID proof", "restore the original apply records")
+		return nil, stopRecordsMissing.Fail("physical erase requires the original system UUID proof", "")
 	}
 	return pin.PinValues(""), nil
 }
@@ -423,7 +423,7 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, requ
 	}
 	install := request.Install
 	if install.Target.Hardware == nil {
-		return lifecycle.RunResult{}, stopRecordsMissing.Fail("physical erase has no frozen physical hardware", "restore the original apply records")
+		return lifecycle.RunResult{}, stopRecordsMissing.Fail("physical erase has no frozen physical hardware", "")
 	}
 	recorded, err := installedRootWWN(execution, request)
 	if err != nil {
@@ -502,7 +502,7 @@ func eraseLineage(data json.RawMessage, request EraseRequest, execution lifecycl
 	}
 	uuid, err := base64.StdEncoding.DecodeString(encodedUUID)
 	if err != nil || len(uuid) == 0 || !strings.EqualFold(strings.TrimSpace(proof.UUID), strings.TrimSpace(string(uuid))) {
-		return stopEvidenceMismatch.Fail("physical erase receipt has another original machine UUID", "restore the original apply and removal records")
+		return stopEvidenceMismatch.Fail("physical erase receipt has another original machine UUID", "")
 	}
 	prefix := execution.Operation + "/" + execution.Block.ID + "/"
 	number, found := strings.CutPrefix(proof.OriginalAttempt, prefix)
@@ -526,7 +526,7 @@ func eraseLineage(data json.RawMessage, request EraseRequest, execution lifecycl
 			return err
 		}
 		if canonicaljson.Prove(canonical, stored, canonicaljson.Bare) != nil {
-			return stopEvidenceMismatch.Fail("physical erase receipt differs from its durable removal preparation", "restore the original removal records")
+			return stopEvidenceMismatch.Fail("physical erase receipt differs from its durable removal preparation", "")
 		}
 	}
 	return nil

@@ -64,16 +64,16 @@ var (
 		Meaning: "an operation is due its finalization, which no decision may skip", Remedy: "repeat the command, which finalizes that operation before it decides"}
 	engineRecordsContradict = diagnostics.Stop{Code: "engine.records-contradict", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "an incomplete operation holds records that contradict what it started", Remedy: "read the records with bootwright status --context <context>, then delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
+		Meaning: "an incomplete operation holds records that contradict what it started", Remedy: "read the records with bootwright status --context <context>, then delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	engineOtherVerbIncomplete = diagnostics.Stop{Code: "engine.other-verb-incomplete", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "an incomplete operation of the other verb must be continued before another operation", Remedy: "continue or replace the incomplete operation the message names"}
 	applyRecordsMissing = diagnostics.Stop{Code: "apply.records-missing", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "a completed apply records no completion for blocks it froze, so nothing proves its input applied", Remedy: "take back its frozen plan with destroy, or delete the context with context delete --purge"}
+		Meaning: "a completed apply records no completion for blocks it froze, so nothing proves its input applied", Remedy: "take back its frozen plan with destroy, or delete the context with bootwright context delete --name <context> --purge"}
 	destroyRecordsMissing = diagnostics.Stop{Code: "destroy.records-missing", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "a completed destroy records no completion for blocks it froze, so nothing proves their effects removed", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
+		Meaning: "a completed destroy records no completion for blocks it froze, so nothing proves their effects removed", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	applyInputChanged = diagnostics.Stop{Code: "apply.input-changed", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "the desired state changed after the apply completed, and it is no addition to it", Remedy: "take back what the context owns with destroy, then apply the changed input"}
@@ -121,7 +121,7 @@ var (
 		Meaning: "the selected state holds no single Environment naming its controller Machine", Remedy: "repair the input with validate"}
 	engineUnindexedRecords = diagnostics.Stop{Code: "engine.unindexed-records", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "the context holds operation records or evidence its index names no operation for", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
+		Meaning: "the context holds operation records or evidence its index names no operation for", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	engineRequestDefect = diagnostics.Stop{Code: "engine.request-defect", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a capability declared or requested something the engine refuses to compose", Remedy: "report the message as a defect"}
@@ -142,7 +142,7 @@ var (
 		Meaning: "the context's input is no longer the revision the operation froze", Remedy: "restore the exact input revision the operation froze"}
 	engineBindingLost = diagnostics.Stop{Code: "engine.binding-lost", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "a Secret binding the operation froze is lost, so its material cannot be lent again", Remedy: "delete the context with context delete --purge --allow-orphans, which abandons what it named"}
+		Meaning: "a Secret binding the operation froze is lost, so its material cannot be lent again", Remedy: "delete the context with bootwright context delete --name <context> --purge --allow-orphans, which abandons what it named"}
 	authorizeUnneeded = diagnostics.Stop{Code: "authorize.unneeded", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "--authorize names a token the plan does not require or a relaxation that changes nothing, or an --unregistered that acknowledges nothing", Remedy: "repeat the command without that --authorize"}
@@ -196,7 +196,7 @@ var (
 		Meaning: "the apply could not confirm publication of its invocation outcome", Remedy: "review status and lifecycle history before taking further action"}
 	engineRecordsDamaged = diagnostics.Stop{Code: "engine.records-damaged", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "the context's operation records do not form the lineage or removal the operation needs", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
+		Meaning: "the context's operation records do not form the lineage or removal the operation needs", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	applyProducedInputMissing = diagnostics.Stop{Code: "apply.produced-input-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a block borrows an output its producer has not proved, or no longer offers", Remedy: "complete the producer block, then repeat the operation"}
@@ -267,8 +267,8 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "an administrator credential update names an external cluster, whose credentials its own administrator keeps", Remedy: "update the credentials through the external cluster's administrator"}
 	engineCredentialCustody = diagnostics.Stop{Code: "engine.credential-custody-unproved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "the custody of a cluster administrator credential is missing, unproved or invalid, so its update changed nothing", Remedy: "restore the original credential custody"}
+		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryOtherVerb,
+		Meaning: "the custody of a cluster administrator credential is missing, unproved or invalid, so its update changed nothing", Remedy: "leave the credential as it is: Bootwright supports no restore of its custody, so only taking back the cluster with bootwright destroy --context <context> and applying again issues a new one"}
 	engineCredentialPending = diagnostics.Stop{Code: "engine.credential-update-pending", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "an administrator credential update was left pending, so custody holds no credential proved current", Remedy: "finish the retained update with bootwright cluster update-admin-creds --context <context>"}
@@ -358,7 +358,7 @@ var (
 		Meaning: "a sign-on suspend or resume names a cluster no apply of the context gave a single sign-on", Remedy: "bootwright cluster info --context <context> --name <cluster> shows the cluster's sign-on"}
 	engineSignOnSuspensionDamaged = diagnostics.Stop{Code: "engine.sign-on-suspension-damaged", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryOtherVerb,
-		Meaning: "the context's sign-on suspension record is unreadable or names another block or request, so nothing ran", Remedy: "take back the apply that holds the record with bootwright destroy --context <context>, which leaves the record with its operation, then apply again"}
+		Meaning: "the context's sign-on suspension record is unreadable or names another block or request, so nothing ran", Remedy: "run bootwright destroy --context <context>, which takes back the Ceph cluster with its data and leaves the damaged record with its operation, then apply again"}
 	engineSignOnMoved = diagnostics.Stop{Code: "engine.sign-on-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the context's operation, input or sign-on suspension changed while a suspend or resume was decided, so nothing ran", Remedy: "repeat the command against the current context"}

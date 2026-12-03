@@ -15,17 +15,17 @@ func ProvedSubvolume(proofs []lifecycle.BlockEvidence, name string) (path, files
 			continue
 		}
 		if found {
-			return "", "", "", cephRecordsMissing.Fail("CephSubvolume "+name+" has ambiguous creation proofs", "restore the original apply evidence")
+			return "", "", "", cephRecordsMissing.Fail("CephSubvolume "+name+" has ambiguous creation proofs", "")
 		}
 		found = true
 		r, err := DecodeRequest(proof.Block.Request)
 		if err != nil || r.Action != "subvolume" || r.Subvolume == nil || r.Subvolume.Name != name {
-			return "", "", "", cephProofMismatch.Fail("the creation proof of CephSubvolume "+name+" names another request", "restore the original apply evidence")
+			return "", "", "", cephProofMismatch.Fail("the creation proof of CephSubvolume "+name+" names another request", "")
 		}
 		e, err := decodeEvidence(proof.Evidence)
 		r.Owner, r.FSID = e.Owner, FSIDFor(e.Owner, r.Cluster)
 		if state, _ := EvaluateEvidence(proof.Evidence, r, proof.Block.RequestDigest, false); err != nil || state != reconciliation.EffectCompleted {
-			return "", "", "", cephProofMismatch.Fail("the creation proof of CephSubvolume "+name+" does not prove a ready subvolume at its reported path", "restore the original apply evidence")
+			return "", "", "", cephProofMismatch.Fail("the creation proof of CephSubvolume "+name+" does not prove a ready subvolume at its reported path", "")
 		}
 		path, filesystem, group = e.Resource.Path, r.Subvolume.Filesystem, r.Subvolume.Group
 	}
@@ -50,7 +50,7 @@ func provedClusterProof(proofs []lifecycle.BlockEvidence, cluster string) (lifec
 			continue
 		}
 		if found != nil {
-			return lifecycle.BlockEvidence{}, cephRecordsMissing.Fail("CephCluster "+cluster+" has ambiguous cluster creation proofs", "restore the original apply evidence")
+			return lifecycle.BlockEvidence{}, cephRecordsMissing.Fail("CephCluster "+cluster+" has ambiguous cluster creation proofs", "")
 		}
 		found = &proofs[i]
 	}
@@ -61,26 +61,25 @@ func provedClusterProof(proofs []lifecycle.BlockEvidence, cluster string) (lifec
 }
 
 func ProvedCluster(proofs []lifecycle.BlockEvidence, cluster, owner string) (ProvedClusterScope, error) {
-	const restore = "restore the original apply evidence"
 	proof, err := provedClusterProof(proofs, cluster)
 	if err != nil {
 		return ProvedClusterScope{}, err
 	}
 	r, err := DecodeRequest(proof.Block.Request)
 	if err != nil || r.Action != "cluster" || r.Cluster != cluster {
-		return ProvedClusterScope{}, cephProofMismatch.Fail("the creation proof of CephCluster "+cluster+" names another request", restore)
+		return ProvedClusterScope{}, cephProofMismatch.Fail("the creation proof of CephCluster "+cluster+" names another request", "")
 	}
 	e, err := decodeEvidence(proof.Evidence)
 	if err == nil && e.Owner != owner {
-		return ProvedClusterScope{}, cephProofMismatch.Fail("the creation proof of CephCluster "+cluster+" belongs to another operation", restore)
+		return ProvedClusterScope{}, cephProofMismatch.Fail("the creation proof of CephCluster "+cluster+" belongs to another operation", "")
 	}
 	r.Owner, r.FSID = owner, FSIDFor(owner, cluster)
 	if state, _ := EvaluateEvidence(proof.Evidence, r, proof.Block.RequestDigest, false); err != nil || owner == "" || state != reconciliation.EffectCompleted {
-		return ProvedClusterScope{}, cephProofMismatch.Fail("the creation proof of CephCluster "+cluster+" does not prove a ready cluster", restore)
+		return ProvedClusterScope{}, cephProofMismatch.Fail("the creation proof of CephCluster "+cluster+" does not prove a ready cluster", "")
 	}
 	at := slices.IndexFunc(r.Hosts, func(h Host) bool { return h.Name == r.Bootstrap })
 	if at < 0 {
-		return ProvedClusterScope{}, cephProofMismatch.Fail("the creation proof of CephCluster "+cluster+" names no bootstrap host among its hosts", restore)
+		return ProvedClusterScope{}, cephProofMismatch.Fail("the creation proof of CephCluster "+cluster+" names no bootstrap host among its hosts", "")
 	}
 	authored := slices.Clone(r.Auxiliary)
 	if r.Image, err = ProvedImage(proofs, cluster, r.Image); err != nil {

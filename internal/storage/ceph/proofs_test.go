@@ -51,7 +51,7 @@ func TestProvedSubvolumeDecodesOnlyOwnerEvidence(t *testing.T) {
 		provedFails(t, cephRecordsMissing, []lifecycle.BlockEvidence{ignored}, lacks, lacksRemedy)
 	}
 	provedFails(t, cephRecordsMissing, nil, lacks, lacksRemedy)
-	const restore = "restore the original apply evidence"
+	const restore = "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"
 	provedFails(t, cephProofMismatch, []lifecycle.BlockEvidence{subvolumeProof(t, "docs", "csi", "/srv/docs")}, "the creation proof of CephSubvolume docs does not prove a ready subvolume at its reported path", restore)
 	provedFails(t, cephRecordsMissing, []lifecycle.BlockEvidence{valid, valid}, "CephSubvolume docs has ambiguous creation proofs", restore)
 	provedFails(t, cephProofMismatch, []lifecycle.BlockEvidence{subvolumeProof(t, "notes", "csi", "/volumes/csi/notes/"+subvolumeID)}, "the creation proof of CephSubvolume docs names another request", restore)
@@ -78,7 +78,7 @@ func TestProvedClusterDecodesOnlyTheCoreClusterEvidence(t *testing.T) {
 		scope.Bootstrap.Name != "node-1" || len(scope.Machines) != 3 || scope.Scope.Cluster != "example" || len(scope.Scope.Hosts) != 3 || len(scope.Authored) != 0 {
 		t.Fatalf("the proved scope is %+v", scope)
 	}
-	const restore = "restore the original apply evidence"
+	const restore = "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"
 	const lacks, lacksRemedy = "CephCluster example lacks its applied cluster creation proof", "apply CephCluster example first; an SMB resource takes its cluster's FSID, bootstrap host and images only from that proof"
 	fails := func(stop diagnostics.Stop, proofs []lifecycle.BlockEvidence, owner, message, remedy string) {
 		t.Helper()

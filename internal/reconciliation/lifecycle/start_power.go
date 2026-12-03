@@ -430,7 +430,7 @@ func (s Service) readStartPower(ctx context.Context, target startTarget, launch 
 	defer clearMaterial(material)
 	if len(target.references) != 0 && probe.ApplyOperation != "" {
 		if target.binding == "" {
-			return Quiescence{}, startPowerRefused.Fail("the owning apply has no credential binding for Machine/"+probe.Block.Object, "restore the recorded binding")
+			return Quiescence{}, startPowerRefused.Fail("the owning apply has no credential binding for Machine/"+probe.Block.Object, "")
 		}
 		bound, err := s.binder.Reopen(ctx, custody.BindingRequest{ContextName: probe.Context, BindingID: target.binding})
 		if err != nil {

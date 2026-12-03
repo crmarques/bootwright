@@ -200,7 +200,7 @@ func provedDependencies(ctx context.Context, store OperationStore, operation ope
 			}
 			owner, prerequisite, found := owned.of(id)
 			if !found {
-				return BlockEvidence{}, applyPrerequisiteLost.Fail("no apply of the lineage of "+operation.ID+" holds the prerequisite "+id, "restore the context store")
+				return BlockEvidence{}, applyPrerequisiteLost.Fail("no apply of the lineage of "+operation.ID+" holds the prerequisite "+id, "")
 			}
 			return blockEvidence(ctx, store, owner.operation.ID, prerequisite, operation.Verb)
 		},

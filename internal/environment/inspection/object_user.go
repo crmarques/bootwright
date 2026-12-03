@@ -23,20 +23,20 @@ func (s Service) revealObjectUser(ctx context.Context, selected string, catalog 
 		gatewayName := s.storage.ObjectUserGateway(user)
 		gateway, exists := catalog.Find(gatewayKind, gatewayName)
 		if !exists || gateway.Spec().Get("clusterRef").Text() != entry.Name {
-			return failure("access.unavailable", "the object user's gateway does not belong to the selected cluster", "restore the context's original storage graph")
+			return failure("access.unavailable", "the object user's gateway does not belong to the selected cluster", "")
 		}
 		proved, err := s.storage.ObjectUserProved(ctx, selected, catalog, user)
 		if err != nil {
 			return err
 		}
 		if !proved {
-			return failure("access.unavailable", "the original apply does not prove "+string(user.Kind())+" "+user.Name()+" in this cluster and gateway", "restore the original storage scope before requesting its credentials")
+			return failure("access.unavailable", "the original apply does not prove "+string(user.Kind())+" "+user.Name()+" in this cluster and gateway", "")
 		}
 		read, found, err := s.custody.ObjectUserCredentials(ctx, selected, user.Name())
 		if err != nil {
 			read.Material.Clear()
 			if errors.Is(err, ErrObjectUserMaterial) {
-				return failure("secret.store.corrupt", "this context holds invalid S3 material for "+string(user.Kind())+" "+user.Name(), "restore the original context custody before continuing")
+				return failure("secret.store.corrupt", "this context holds invalid S3 material for "+string(user.Kind())+" "+user.Name(), "")
 			}
 			return err
 		}

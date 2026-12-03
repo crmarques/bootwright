@@ -81,7 +81,7 @@ func (s Service) retirementStopGroups(decided operationPlan, skip map[string]boo
 			groups = append(groups, group)
 		}
 		if !group.before[block.ID] {
-			return nil, engineRecordsDamaged.Fail("Machine/"+block.Object+" does not follow its online retirement", "restore the context's original removal records")
+			return nil, engineRecordsDamaged.Fail("Machine/"+block.Object+" does not follow its online retirement", "")
 		}
 		group.machines = append(group.machines, block)
 		skip[block.ID] = true
@@ -129,7 +129,7 @@ func (s Service) recordedMachinePower(ctx context.Context, run invocation, execu
 	}
 	member, original, held := chain.owners().of(block.ID)
 	if !held || original.Implementation != block.Implementation || original.RequestDigest != block.RequestDigest || original.Object != block.Object || original.Kind != block.Kind {
-		return BlockEvidence{}, Quiescence{}, engineRecordsDamaged.Fail("the original apply does not identify Machine/"+block.Object, "restore its original apply records")
+		return BlockEvidence{}, Quiescence{}, engineRecordsDamaged.Fail("the original apply does not identify Machine/"+block.Object, "")
 	}
 	capability, _ := s.capabilities.Resolve(original.Kind, original.Implementation)
 	reader, ok := capability.(MachineStartPower)
@@ -174,7 +174,7 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 			return run.unprovedStop("cannot prove a safe stop for Machine/"+block.Object+" ("+state.Reason+")", block.Object)
 		}
 		if proof.State != reconciliation.BlockDone || len(proof.Evidence) == 0 || s.options.DriveMachine == nil {
-			return destroyInUse.Fail("cannot prove a safe stop for Machine/"+block.Object+" ("+state.Reason+")", "restore its original identity and native power access, then repeat "+run.destroyRepeat())
+			return destroyInUse.Fail("cannot prove a safe stop for Machine/"+block.Object+" ("+state.Reason+")", "")
 		}
 		live = append(live, proof)
 	}
@@ -304,7 +304,7 @@ func (s Service) proveKeptPower(ctx context.Context, store recordReader, name st
 			member, original, found := owned.of(target.Block)
 			reader, reads := s.capabilityOf(original).(MachineStartPower)
 			if !found || original.Kind != string(api.Machine) || original.Object != target.Machine || !reads {
-				return engineRecordsDamaged.Fail("the staged destroy keeps Machine/"+target.Machine+", which no step of its lineage can read the power of", "restore the context store")
+				return engineRecordsDamaged.Fail("the staged destroy keeps Machine/"+target.Machine+", which no step of its lineage can read the power of", "")
 			}
 			event := ProgressEvent{Phase: CheckPhase, Block: "kept-power-" + target.Block, Position: index + 1, Total: len(stage.KeptPower),
 				Description: "prove the kept Machine/" + target.Machine + " is " + powerWord(target.Power) + ", changing nothing", Status: "running"}

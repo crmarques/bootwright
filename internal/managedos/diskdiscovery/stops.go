@@ -30,7 +30,7 @@ var (
 		Meaning: "a change after preparation reaches beyond the disk-selection fields that may follow it", Remedy: "keep prepared ownership unchanged and update only the disk-selection fields"}
 	discoveryRecordsMissing = diagnostics.Stop{Code: "discovery.records-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "the records a disk discovery builds on hold no inventory, proof or identity the block names", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
+		Meaning: "the records a disk discovery builds on hold no inventory, proof or identity the block names", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	discoveryRecordsMismatch = diagnostics.Stop{Code: "discovery.records-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a recorded disk inventory or attempt names another Machine, request or execution than the block froze", Remedy: "retain the original inventory and resolve its ownership before preparing another"}
@@ -42,7 +42,7 @@ var (
 		Meaning: "the Machine has no completed disk discovery for its current policy and media", Remedy: "run bootwright machine discover --context <context> --name <machine> with --stage controller"}
 	discoveryInventoryStale = diagnostics.Stop{Code: "discovery.inventory-stale", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
-		Meaning: "an owned inventory belongs to a different discovery request", Remedy: "restore the recorded discovery settings or review removal of the current lifecycle ownership before discovering again"}
+		Meaning: "an owned inventory belongs to a different discovery request", Remedy: "declare the recorded discovery settings again or review removal of the current lifecycle ownership before discovering again"}
 	discoveryRootUnprovable = diagnostics.Stop{Code: "discovery.root-unprovable", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the recorded inventory cannot prove the protected disks and exactly one eligible root", Remedy: "inspect the recorded inventory and correct the protected storage claim or root match named by the refusal, then update the context"}

@@ -197,5 +197,5 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 }
 
 func damagedHistory(reason string) error {
-	return engineRecordsDamaged.Fail("lifecycle history cannot be read because "+reason, "restore the context store")
+	return engineRecordsDamaged.Fail("lifecycle history cannot be read because "+reason, "")
 }

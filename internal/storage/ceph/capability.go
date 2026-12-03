@@ -456,7 +456,7 @@ func (c Capability) prepare(ctx context.Context, e lifecycle.Execution) (Request
 			return Request{}, err
 		}
 		if filesystem != r.NFSExport.Filesystem || group != r.NFSExport.Group {
-			return Request{}, cephProofMismatch.Fail("the creation proof of CephSubvolume "+r.NFSExport.Subvolume+" names another filesystem or group than CephNFSExport "+r.NFSExport.Name+" froze", "restore the original apply evidence")
+			return Request{}, cephProofMismatch.Fail("the creation proof of CephSubvolume "+r.NFSExport.Subvolume+" names another filesystem or group than CephNFSExport "+r.NFSExport.Name+" froze", "")
 		}
 		r.NFSExport.SubvolumePath = path
 	}
@@ -466,7 +466,7 @@ func (c Capability) prepare(ctx context.Context, e lifecycle.Execution) (Request
 			return Request{}, err
 		}
 		if filesystem != r.Client.Filesystem || group != r.Client.Group {
-			return Request{}, cephProofMismatch.Fail("the creation proof of CephSubvolume "+r.Client.Subvolume+" names another filesystem or group than CephClient "+r.Client.Name+" froze", "restore the original apply evidence")
+			return Request{}, cephProofMismatch.Fail("the creation proof of CephSubvolume "+r.Client.Subvolume+" names another filesystem or group than CephClient "+r.Client.Name+" froze", "")
 		}
 		client := *r.Client
 		client.SubvolumePath = path

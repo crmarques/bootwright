@@ -9,7 +9,7 @@
   ],
   "refusal": {
     "message": "context example still owns realized objects; deleting it would orphan them",
-    "remediation": "review them with bootwright status --context example and bootwright diff --context example, which also lists what the selected input no longer declares, then remove them with bootwright destroy --context example, or abandon them with bootwright context delete --name example --purge --allow-orphans"
+    "remediation": "review them with bootwright status --context example and bootwright diff --context example, which also lists what the selected input no longer declares, then remove them with bootwright destroy --context example; where that destroy refuses over damaged records, abandon them with bootwright context delete --name example --purge --allow-orphans"
   },
   "released": [
     "bmc:192.0.2.1:8000/1",

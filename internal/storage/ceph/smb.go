@@ -417,7 +417,7 @@ func (c SMBCapability) prepare(ctx context.Context, e lifecycle.Execution) (SMBR
 		return SMBRequest{}, ProvedClusterScope{}, err
 	}
 	if !slices.Equal(r.Machines, scope.Machines) || !slices.Equal(r.HostSecretRefs, hostSecretRefs(scope.Scope.Hosts)) {
-		return SMBRequest{}, ProvedClusterScope{}, cephProofMismatch.Fail("CephSMBResource "+r.Object+" froze another Machine set or host keys than the creation proof of CephCluster "+r.Cluster, "restore the original apply evidence")
+		return SMBRequest{}, ProvedClusterScope{}, cephProofMismatch.Fail("CephSMBResource "+r.Object+" froze another Machine set or host keys than the creation proof of CephCluster "+r.Cluster, "")
 	}
 	if r.Service != nil && len(r.Images) == 0 {
 		return SMBRequest{}, ProvedClusterScope{}, cephRecordsMissing.Fail("CephSMBResource "+r.Object+" froze no samba image", "")
@@ -426,7 +426,7 @@ func (c SMBCapability) prepare(ctx context.Context, e lifecycle.Execution) (SMBR
 		authored := slices.IndexFunc(scope.Authored, func(a AuxiliaryReference) bool { return a.Name == image.Name })
 		completed := slices.IndexFunc(scope.Scope.Auxiliary, func(a AuxiliaryReference) bool { return a.Name == image.Name })
 		if authored < 0 || completed < 0 || scope.Authored[authored].Image != image.Image {
-			return SMBRequest{}, ProvedClusterScope{}, cephProofMismatch.Fail("CephSMBResource "+r.Object+" froze a samba image its CephCluster's settings did not freeze", "restore the original apply evidence")
+			return SMBRequest{}, ProvedClusterScope{}, cephProofMismatch.Fail("CephSMBResource "+r.Object+" froze a samba image its CephCluster's settings did not freeze", "")
 		}
 		r.Images[i].Image = scope.Scope.Auxiliary[completed].Image
 	}

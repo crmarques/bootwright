@@ -23,7 +23,7 @@ func DriveRegistered(ctx context.Context, runner Runner, lender RegisteredLender
 	}
 	physical := substrate.PhysicalController(frozen.Arm)
 	if !pin.Present() || physical && strings.TrimSpace(host.UUID) == "" && len(host.MACs) == 0 {
-		return powerIdentityChanged.Fail("the power transition lacks its original Machine identity or its controller host proof", "restore the original Machine proof and controller host access")
+		return powerIdentityChanged.Fail("the power transition lacks its original Machine identity or its controller host proof", "")
 	}
 	canonical, err := frozen.Canonical()
 	if err != nil {

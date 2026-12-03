@@ -34,7 +34,7 @@ func ProvedHostKey(proofs []lifecycle.BlockEvidence, machine, address string) (t
 		selected = &key
 	}
 	if selected == nil {
-		return trust.HostKey{}, installRecordsMissing.Fail("dependent access requires its original apply's installed host-key proof", "restore the original apply records; a fresh guest key cannot replace the proved identity")
+		return trust.HostKey{}, installRecordsMissing.Fail("dependent access requires its original apply's installed host-key proof", "")
 	}
 	return *selected, nil
 }

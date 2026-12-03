@@ -213,7 +213,7 @@ func validateEraseReceipt(receipt *EraseReceipt, request EraseRequest, digest st
 		return stopReceiptIncomplete.Fail("physical erase has no complete original-attempt receipt", "continue the same removal to reprove the target and read back every erased byte")
 	}
 	if !slices.Equal(receipt.MACs, eraseMACs(request)) {
-		return stopEvidenceMismatch.Fail("physical erase receipt has another complete MAC set", "restore the original operation records")
+		return stopEvidenceMismatch.Fail("physical erase receipt has another complete MAC set", "")
 	}
 	for index, target := range request.Targets {
 		result := receipt.Targets[index]
@@ -252,7 +252,7 @@ func PhysicalEraseProof(applied reconciliation.Block, removed lifecycle.BlockEvi
 	}
 	if removed.Block.Relaxation == lifecycle.EraseRetain {
 		if !waivedRetention(removed.Evidence, applied.RequestDigest) {
-			return EraseReceipt{}, false, stopEvidenceMismatch.Fail("physical erase waiver evidence does not prove this removal", "restore the original removal records")
+			return EraseReceipt{}, false, stopEvidenceMismatch.Fail("physical erase waiver evidence does not prove this removal", "")
 		}
 		return waivedProof(request, applied.RequestDigest), true, nil
 	}
@@ -268,7 +268,7 @@ func PhysicalEraseProof(applied reconciliation.Block, removed lifecycle.BlockEvi
 		return EraseReceipt{}, false, err
 	}
 	if strings.TrimSpace(originalUUID) == "" || !strings.EqualFold(strings.TrimSpace(proof.Receipt.UUID), strings.TrimSpace(originalUUID)) {
-		return EraseReceipt{}, false, stopEvidenceMismatch.Fail("physical erase receipt has another original machine UUID", "restore the original apply and removal records")
+		return EraseReceipt{}, false, stopEvidenceMismatch.Fail("physical erase receipt has another original machine UUID", "")
 	}
 	return *proof.Receipt, true, nil
 }

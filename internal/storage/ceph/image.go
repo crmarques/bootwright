@@ -447,7 +447,7 @@ func provedResolution(proofs []lifecycle.BlockEvidence, cluster string) (ImageRe
 		found, request, resolved = true, r, evidence
 	}
 	if !found {
-		return ImageRequest{}, ImageEvidence{}, cephRecordsMissing.Fail("Ceph lacks its original apply's image resolution proof", "restore the original apply evidence; the image is resolved once and never again for the same operation")
+		return ImageRequest{}, ImageEvidence{}, cephRecordsMissing.Fail("Ceph lacks its original apply's image resolution proof", "")
 	}
 	return request, resolved, nil
 }

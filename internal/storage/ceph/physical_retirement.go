@@ -167,7 +167,7 @@ func physicalRetirementRequest(catalog api.Catalog, cluster Request) PhysicalRet
 }
 
 func physicalPolicyFailure() error {
-	return cephRequestInvalid.Fail("the physical Ceph retirement policy is incomplete or inconsistent", "restore the original apply and removal records")
+	return cephRequestInvalid.Fail("the physical Ceph retirement policy is incomplete or inconsistent", "")
 }
 
 func (r PhysicalRetirementRequest) authorized() error {

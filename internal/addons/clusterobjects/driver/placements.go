@@ -21,7 +21,7 @@ func placementMaterials(placements []co.SecretPlacement, material map[string]sec
 		}
 		source, ok := material[name]
 		if !ok {
-			return nil, nil, clusterobjectsPlacementUnbound.Fail("placement source "+name+" is not bound for placement", "restore its Secret binding or apply the export producer first")
+			return nil, nil, clusterobjectsPlacementUnbound.Fail("placement source "+name+" is not bound for placement", "")
 		}
 		mapped := []secrets.Part{}
 		for _, key := range keys {

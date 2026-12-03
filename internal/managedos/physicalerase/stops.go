@@ -15,10 +15,10 @@ var (
 		Meaning: "a physical erase was asked to run without durable removal receipt custody, so nothing began", Remedy: "continue the original destroy through the lifecycle engine"}
 	stopRecordsMissing = diagnostics.Stop{Code: "erase.records-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "the original apply or removal records the physical erase rests on are missing or do not prove it", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
+		Meaning: "the original apply or removal records the physical erase rests on are missing or do not prove it", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	stopEvidenceMismatch = diagnostics.Stop{Code: "erase.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "an erase receipt or waiver names another machine, MAC set or preparation than the records froze", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
+		Meaning: "an erase receipt or waiver names another machine, MAC set or preparation than the records froze", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	stopReceiptIncomplete = diagnostics.Stop{Code: "erase.receipt-incomplete", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the erase evidence does not prove every byte its method erases or the withdrawal of its custody", Remedy: "continue the same removal"}

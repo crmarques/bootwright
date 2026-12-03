@@ -459,7 +459,7 @@ func RecordedRootWWN(proof lifecycle.BlockEvidence, request Request, digest stri
 		return "", err
 	}
 	if !evidence.Postcondition || evidence.Absent {
-		return "", installRecordsMissing.Fail("the installation's apply record proves no completed installation", "restore the original apply records")
+		return "", installRecordsMissing.Fail("the installation's apply record proves no completed installation", "")
 	}
 	return evidence.RootWWN, nil
 }

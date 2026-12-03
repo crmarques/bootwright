@@ -227,7 +227,7 @@ func (s AdminCredentialService) reopenLogins(ctx context.Context, name string, l
 			continue
 		}
 		if login.pinned = versions[login.binding][login.login.Secret]; login.pinned == "" {
-			return materials, engineCredentialCustody.Fail("the Secret bound as the "+login.login.Name+" administrator password is not held by its binding", "restore the original credential custody")
+			return materials, engineCredentialCustody.Fail("the Secret bound as the "+login.login.Name+" administrator password is not held by its binding", "")
 		}
 	}
 	return materials, nil
@@ -474,7 +474,7 @@ func bindingIssuer(ctx context.Context, store recordReader, applied operationsto
 			return store.ReadOperation(ctx, member.operation.ID)
 		}
 	}
-	return operationstore.Operation{}, engineCredentialCustody.Fail("no operation record names the binding "+binding+" that presents the administrator password", "restore the original credential custody")
+	return operationstore.Operation{}, engineCredentialCustody.Fail("no operation record names the binding "+binding+" that presents the administrator password", "")
 }
 
 func (s AdminCredentialService) sharedSecret(ctx context.Context, store recordReader, operation operationstore.Operation, owner reconciliation.Block, secret string) (bool, error) {
@@ -572,10 +572,10 @@ func (s AdminCredentialService) updatePassword(ctx context.Context, tx Transacti
 		return err
 	}
 	if !activeFound && !login.updater.AdminCredentialMayBeMissing(login.login) {
-		return engineCredentialCustody.Fail("the original administrator credential is missing", "restore the original credential custody")
+		return engineCredentialCustody.Fail("the original administrator credential is missing", "")
 	}
 	if active.Unproved || active.Identity != "" && active.Identity != identity {
-		return engineCredentialCustody.Fail("the administrator credential's custody is unproved", "restore the original credential custody")
+		return engineCredentialCustody.Fail("the administrator credential's custody is unproved", "")
 	}
 	pending, found, err := read(pendingEntry(login.login))
 	defer pending.Material.Clear()
@@ -583,7 +583,7 @@ func (s AdminCredentialService) updatePassword(ctx context.Context, tx Transacti
 		return err
 	}
 	if pending.Unproved || pending.Identity != "" && pending.Identity != identity {
-		return engineCredentialCustody.Fail("the pending administrator credential is unproved", "restore the original credential custody")
+		return engineCredentialCustody.Fail("the pending administrator credential is unproved", "")
 	}
 	previous := credentialDigest(active.Material)
 	var update adminUpdate
@@ -591,19 +591,19 @@ func (s AdminCredentialService) updatePassword(ctx context.Context, tx Transacti
 		bytes, _ := pending.Material.Part(secrets.ValuePart)
 		if len(bytes) > 16384 {
 			clear(bytes)
-			return engineCredentialCustody.Fail("the pending administrator credential is oversized", "restore the original credential custody")
+			return engineCredentialCustody.Fail("the pending administrator credential is oversized", "")
 		}
 		err = canonicaljson.DecodeClosed(bytes, &update)
 		clear(bytes)
 		if err != nil || !s.validAdminUpdate(update) {
-			return engineCredentialCustody.Fail("the pending administrator credential is invalid", "restore the context's credential custody")
+			return engineCredentialCustody.Fail("the pending administrator credential is invalid", "")
 		}
 		if update.Previous != previous {
 			password, _ := active.Material.Part(secrets.ValuePart)
 			completed := string(password) == update.Password
 			clear(password)
 			if !completed {
-				return engineCredentialMoved.Fail("the active credential changed during its pending update", "restore the original credential custody before retrying")
+				return engineCredentialMoved.Fail("the active credential changed during its pending update", "")
 			}
 			found = false
 		}
@@ -672,7 +672,7 @@ func (s AdminCredentialService) activeLogin(ctx context.Context, tx Transaction,
 		value, ok := material[login.login.Secret].Part(secrets.ValuePart)
 		if !ok || len(value) == 0 {
 			clear(value)
-			return active{}, engineCredentialCustody.Fail("the Secret bound as the "+login.login.Name+" administrator password holds no value", "restore the original credential custody")
+			return active{}, engineCredentialCustody.Fail("the Secret bound as the "+login.login.Name+" administrator password holds no value", "")
 		}
 		return active{password: value, found: true}, nil
 	}
@@ -682,17 +682,17 @@ func (s AdminCredentialService) activeLogin(ctx context.Context, tx Transaction,
 		return current, err
 	}
 	if !found && !login.updater.AdminCredentialMayBeMissing(login.login) {
-		return current, engineCredentialCustody.Fail("the original "+login.login.Name+" login is missing", "restore the original credential custody")
+		return current, engineCredentialCustody.Fail("the original "+login.login.Name+" login is missing", "")
 	}
 	if read.Unproved || read.Identity != "" && read.Identity != identity {
-		return current, engineCredentialCustody.Fail("the "+login.login.Name+" login's custody is unproved", "restore the original credential custody")
+		return current, engineCredentialCustody.Fail("the "+login.login.Name+" login's custody is unproved", "")
 	}
 	value, _ := read.Material.Part(secrets.ValuePart)
 	logins, ok := decodeLogins(value)
 	clear(value)
 	entry, listed := logins[login.login.Name]
 	if !ok || !listed {
-		return current, engineCredentialCustody.Fail("the custodied "+login.login.Name+" login is invalid", "restore the original credential custody")
+		return current, engineCredentialCustody.Fail("the custodied "+login.login.Name+" login is invalid", "")
 	}
 	current.password, current.user = []byte(entry.Password), entry.User
 	return current, nil
@@ -705,7 +705,7 @@ func (s AdminCredentialService) retainedLogin(ctx context.Context, tx Transactio
 		return loginUpdate{}, err
 	}
 	if pending.Unproved || pending.Identity != "" && pending.Identity != identity {
-		return loginUpdate{}, engineCredentialCustody.Fail("the pending "+login.login.Name+" credential is unproved", "restore the original credential custody")
+		return loginUpdate{}, engineCredentialCustody.Fail("the pending "+login.login.Name+" credential is unproved", "")
 	}
 	previous := digestOfValue(current.password)
 	var update loginUpdate
@@ -714,13 +714,13 @@ func (s AdminCredentialService) retainedLogin(ctx context.Context, tx Transactio
 		err = decodeLoginUpdate(bytes, &update)
 		clear(bytes)
 		if err != nil {
-			return loginUpdate{}, engineCredentialCustody.Fail("the pending "+login.login.Name+" credential is invalid", "restore the context's credential custody")
+			return loginUpdate{}, engineCredentialCustody.Fail("the pending "+login.login.Name+" credential is invalid", "")
 		}
 		if update.Previous == previous {
 			return update, nil
 		}
 		if string(current.password) != update.Password {
-			return loginUpdate{}, engineCredentialMoved.Fail("the active "+login.login.Name+" credential changed during its pending update", "restore the original credential custody before retrying")
+			return loginUpdate{}, engineCredentialMoved.Fail("the active "+login.login.Name+" credential changed during its pending update", "")
 		}
 	}
 	guard, err := login.updater.PrepareAdminCredential(ctx, execution, login.login)
@@ -845,7 +845,7 @@ func (s AdminCredentialService) publishLogin(ctx context.Context, tx Transaction
 	logins, ok := decodeLogins(value)
 	clear(value)
 	if !found || !ok {
-		return engineCredentialCustody.Fail("the custodied "+login.login.Name+" login is invalid", "restore the original credential custody")
+		return engineCredentialCustody.Fail("the custodied "+login.login.Name+" login is invalid", "")
 	}
 	logins[login.login.Name] = monitoringEntry{Password: update.Password, User: update.User}
 	encoded, err := json.Marshal(logins)
@@ -876,7 +876,7 @@ func (s AdminCredentialService) publishBound(ctx context.Context, tx Transaction
 		}
 	}
 	if errors.Is(err, custody.ErrCredentialMoved) {
-		return engineCredentialMoved.Fail("Secret "+login.login.Secret+" changed after its binding pinned the "+login.login.Name+" administrator password", "restore the original credential custody before retrying")
+		return engineCredentialMoved.Fail("Secret "+login.login.Secret+" changed after its binding pinned the "+login.login.Name+" administrator password", "")
 	}
 	if err != nil {
 		return err
@@ -888,7 +888,7 @@ func (s AdminCredentialService) publishBound(ctx context.Context, tx Transaction
 	}
 	replaced := slices.Index(record.Bindings, login.binding)
 	if replaced < 0 {
-		return engineCredentialCustody.Fail("no operation record names the binding of the "+login.login.Name+" administrator password", "restore the original credential custody")
+		return engineCredentialCustody.Fail("no operation record names the binding of the "+login.login.Name+" administrator password", "")
 	}
 	record.Bindings = slices.Clone(record.Bindings)
 	record.Bindings[replaced] = issued.ID
@@ -983,7 +983,7 @@ func (s AdminCredentialService) adminCredentialExecution(ctx context.Context, tx
 	}
 	execution.LendProduced = func(inner context.Context, input ProducedInput) (secrets.Material, error) {
 		if input.Kind != login.block.Kind || input.Object != login.block.Object {
-			return secrets.Material{}, engineRequestDefect.Fail("credential update requested unrelated produced access", "restore the original credential custody")
+			return secrets.Material{}, engineRequestDefect.Fail("credential update requested unrelated produced access", "")
 		}
 		held, found, err := s.adminProduced(inner, tx, login.block.ID, input.Output)
 		if err != nil || !found || held.Unproved {
@@ -991,7 +991,7 @@ func (s AdminCredentialService) adminCredentialExecution(ctx context.Context, tx
 			if err != nil {
 				return secrets.Material{}, err
 			}
-			return secrets.Material{}, engineCredentialCustody.Fail("the cluster's original administrator access is unavailable", "restore its original credential custody")
+			return secrets.Material{}, engineCredentialCustody.Fail("the cluster's original administrator access is unavailable", "")
 		}
 		return held.Material, nil
 	}

@@ -20,6 +20,7 @@ import (
 var (
 	decisionTokenPattern = regexp.MustCompile(`\bO?D[0-9]+\b|\bM[0-9]+[a-e]?\b|\bX[0-9]+\b|\bB[0-9]+(?:\.[0-9]+|\s+clause\b)`)
 	backupRestorePattern = regexp.MustCompile(`(?i)\brestor\w*\b[^.;]*\bbackup\b|\bbackup\b[^.;]*\brestor\w*\b`)
+	recordRestorePattern = regexp.MustCompile(`(?i)\brestor\w*\s+(the|its)\s+((original|recorded|retained|owning|context)\b|(\w+\s+){0,2}(store|records?|evidence|proofs?|custody|binding|keyring|receipts?)\b)`)
 	vendorReleasePattern = regexp.MustCompile(`(?i)\bIBM(?: Storage Ceph)?\s+v?[0-9]+(?:\.[0-9]+)+|\btech(?:nology)?\s+preview\b|\bpinned release\b|\bv?[0-9]+\.[0-9]+\.[0-9]+-[0-9]+(?:\.el[0-9]+(?:cp)?)?\b`)
 )
 
@@ -254,6 +255,40 @@ func TestNoOperatorStringOffersABackupRestore(t *testing.T) {
 		"delete the context with context delete --purge; a backup is never read": false,
 	} {
 		if got := backupRestorePattern.MatchString(text); got != refused {
+			t.Errorf("%q refused %t, want %t", text, got, refused)
+		}
+	}
+}
+
+// TestNoOperatorStringOffersARecordRestore holds every Go product string,
+// runtime remedies passed to Stop.Fail included, to the restore boundary:
+// Bootwright restores no store, record, evidence, proof, custody, binding or
+// keyring, so no remedy may ask the operator to restore one.
+func TestNoOperatorStringOffersARecordRestore(t *testing.T) {
+	literals := operatorStrings(t)
+	requireOperatorStringScanned(t, literals, "internal/reconciliation/lifecycle/lineage.go")
+	for _, literal := range literals {
+		if !strings.HasSuffix(literal.path, ".go") {
+			continue
+		}
+		if match := recordRestorePattern.FindString(literal.text); match != "" {
+			t.Errorf("%s:%d: product string %q asks for %q, which Bootwright does not support; name a supported exit or pass no remedy to use the catalog's", literal.path, literal.line, literal.text, match)
+		}
+	}
+	for text, refused := range map[string]bool{
+		"restore the context store":                                         true,
+		"restore the original apply records before continuing removal":      true,
+		"restore the original Machine proof before continuing installation": true,
+		"restore the original credential custody":                           true,
+		"restore its original Secret binding":                               true,
+		"restore the recorded binding":                                      true,
+		"restore the original apply evidence":                               true,
+		"restore the context's keyring, then repeat the operation":          true,
+		"restore access to their power state and repeat the command":        false,
+		"restore the resource to its declared state outside Bootwright":     false,
+		"declare the recorded discovery settings again":                     false,
+	} {
+		if got := recordRestorePattern.MatchString(text); got != refused {
 			t.Errorf("%q refused %t, want %t", text, got, refused)
 		}
 	}

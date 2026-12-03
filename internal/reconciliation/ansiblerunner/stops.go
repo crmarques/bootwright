@@ -87,7 +87,7 @@ var (
 		Meaning: "another lifecycle adapter, or processes it left, still holds the job lock this run needs", Remedy: "wait for the adapter the message names to end and repeat the command"}
 	runnerMaterialUnprepared = diagnostics.Stop{Code: "runner.material-unprepared", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "the bound Secret material the run lends could not be prepared, so no adapter ran", Remedy: "restore the context's keyring, then repeat the operation"}
+		Meaning: "the bound Secret material the run lends could not be prepared, so no adapter ran", Remedy: "repair access to the context's keyring, then repeat the operation; a keyring that is lost or damaged leaves only bootwright context delete --name <context> --purge --allow-orphans"}
 	runnerInvocationEnded = diagnostics.Stop{Code: "runner.invocation-ended", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "a run was asked of an invocation that had already ended, so no adapter ran", Remedy: "repeat the operation"}

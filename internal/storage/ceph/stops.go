@@ -15,13 +15,16 @@ var (
 		Meaning: "a Ceph capability runs without an adapter, a proof reader or a bound Secret it needs", Remedy: "report the message as a defect"}
 	cephRecordsMissing = diagnostics.Stop{Code: "ceph.records-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "a Ceph block holds no original apply, identity or proof that its operation needs, or holds an ambiguous one", Remedy: "delete the context with context delete --purge, adding --allow-orphans unless its evidence is pristine"}
+		Meaning: "a Ceph block holds no original apply, identity or proof that its operation needs, or holds an ambiguous one", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
+	cephSignOnSuspensionDamaged = diagnostics.Stop{Code: "ceph.sign-on-suspension-damaged", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryOtherVerb,
+		Meaning: "the sign-on suspension record holds no before-state this build recorded, so nothing ran", Remedy: "run bootwright destroy --context <context>, which takes back the Ceph cluster with its data and leaves the damaged record with its operation, then apply again"}
 	cephEvidenceMismatch = diagnostics.Stop{Code: "ceph.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the evidence a Ceph block holds names another request or does not prove what the block froze", Remedy: "repeat the operation, which observes the Ceph state again"}
 	cephProofMismatch = diagnostics.Stop{Code: "ceph.proof-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "the proof of an earlier Ceph block names another request, operation or host set than the block that reads it", Remedy: "restore the original apply evidence"}
+		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
+		Meaning: "the proof of an earlier Ceph block names another request, operation or host set than the block that reads it", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	cephOtherBuild = diagnostics.Stop{Code: "ceph.other-build", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
 		Meaning: "a Ceph block froze values this build does not derive or read, so no adapter ran", Remedy: "destroy it with the build that applied it, then apply with this build"}
@@ -152,7 +155,7 @@ var (
 const partialClusterRemedy = "if cephadm was still converging the cluster's services, wait until it has finished, then apply again, which passes once it observes the cluster ready with every host stage complete; if that apply refuses partial-cluster again, waiting cannot clear it, so take back the cluster with its hosts with bootwright destroy --context <context>, then apply; a staged destroy that keeps the hosts refuses while the cluster step is unknown"
 
 var stops = []diagnostics.Stop{
-	cephRequestInvalid, cephUnconfigured, cephRecordsMissing, cephEvidenceMismatch, cephProofMismatch, cephOtherBuild, cephHostKeyInvalid, cephDisksShared, cephFipsUnproved,
+	cephRequestInvalid, cephUnconfigured, cephRecordsMissing, cephSignOnSuspensionDamaged, cephEvidenceMismatch, cephProofMismatch, cephOtherBuild, cephHostKeyInvalid, cephDisksShared, cephFipsUnproved,
 	cephUnsupportedRelease, cephLicenseUnaccepted, cephImageInvalid, cephUnsupportedProfile, cephUnsupportedTopology, cephUnsupportedService, cephUnsupportedDisk, cephUnsupportedPool,
 	cephPackageSourceUnsupported, cephBudgetExceeded, cephRetirementRefused, cephHostsSurvive, cephSecretInvalid, cephStretchIntent, cephSSHPolicyExcluded, cephSSHPolicyUnreadable,
 	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,

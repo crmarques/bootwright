@@ -420,7 +420,7 @@ func SignOnOwner(proofs []lifecycle.BlockEvidence, cluster string) (string, erro
 		return "", err
 	}
 	if proof.Operation == "" {
-		return "", cephRecordsMissing.Fail("the creation proof of CephCluster "+cluster+" names no operation", "restore the original apply evidence")
+		return "", cephRecordsMissing.Fail("the creation proof of CephCluster "+cluster+" names no operation", "")
 	}
 	return proof.Operation, nil
 }
@@ -433,7 +433,7 @@ func gatewayCertificate(proofs []lifecycle.BlockEvidence, cluster string) (strin
 		}
 		e, err := decodeEvidence(proof.Evidence)
 		if err != nil || !e.Ready || !e.Endpoint.Reachable || !ValidImageDigest("sha256:"+e.Endpoint.CertificateSHA256) {
-			return "", cephProofMismatch.Fail("the apply proof of CephCluster "+cluster+"'s management gateway does not prove the certificate it serves", "restore the original apply evidence")
+			return "", cephProofMismatch.Fail("the apply proof of CephCluster "+cluster+"'s management gateway does not prove the certificate it serves", "")
 		}
 		return e.Endpoint.CertificateSHA256, nil
 	}
@@ -455,12 +455,12 @@ func (c SignOnCapability) prepare(ctx context.Context, e lifecycle.Execution) (S
 		return SignOnRequest{}, Request{}, err
 	}
 	if !slices.Equal(r.Machines, scope.Machines) || !slices.Equal(r.HostSecretRefs, hostSecretRefs(scope.Scope.Hosts)) {
-		return SignOnRequest{}, Request{}, cephProofMismatch.Fail("CephSignOn "+r.Object+" froze another Machine set or host keys than the creation proof of CephCluster "+r.Cluster, "restore the original apply evidence")
+		return SignOnRequest{}, Request{}, cephProofMismatch.Fail("CephSignOn "+r.Object+" froze another Machine set or host keys than the creation proof of CephCluster "+r.Cluster, "")
 	}
 	authored := slices.IndexFunc(scope.Authored, func(a AuxiliaryReference) bool { return a.Name == signOnImage })
 	completed := slices.IndexFunc(scope.Scope.Auxiliary, func(a AuxiliaryReference) bool { return a.Name == signOnImage })
 	if authored < 0 || completed < 0 || scope.Authored[authored].Image != r.Image {
-		return SignOnRequest{}, Request{}, cephProofMismatch.Fail("CephSignOn "+r.Object+" froze an oauth2-proxy image its CephCluster's settings did not freeze", "restore the original apply evidence")
+		return SignOnRequest{}, Request{}, cephProofMismatch.Fail("CephSignOn "+r.Object+" froze an oauth2-proxy image its CephCluster's settings did not freeze", "")
 	}
 	if err := bindPhysicalHosts(scope.Scope.Hosts, e, c.proofs); err != nil {
 		return SignOnRequest{}, Request{}, err

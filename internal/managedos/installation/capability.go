@@ -803,10 +803,10 @@ func (c Capability) pinValues(execution lifecycle.Execution, request Request) (m
 		return nil, err
 	}
 	if substrate.PortPinned(request.Target.Substrate) && (!pinned || pin.UUID == "" || pin.Serial == "") {
-		return nil, installRecordsMissing.Fail("the virtual Machine has no complete durable identity", "restore the original Machine proof before continuing installation")
+		return nil, installRecordsMissing.Fail("the virtual Machine has no complete durable identity", "")
 	}
 	if request.linuxDiscoveredWWN() && (!pinned || !validInstallerUUID(strings.ToLower(strings.TrimSpace(pin.UUID)))) {
-		return nil, installRecordsMissing.Fail("the Linux-discovered disk has no durable Machine UUID to check in the installer", "restore the original Machine proof before continuing installation")
+		return nil, installRecordsMissing.Fail("the Linux-discovered disk has no durable Machine UUID to check in the installer", "")
 	}
 	if !pinned && (request.Target.Hardware == nil || request.Target.Hardware.RootVolumeRef == nil) {
 		return nil, nil

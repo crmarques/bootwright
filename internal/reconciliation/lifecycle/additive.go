@@ -369,7 +369,7 @@ func (s Service) prerequisitesRefusal(ctx context.Context, view View, operation 
 		for _, id := range block.Prerequisites {
 			owner, _, held := owned.of(id)
 			if !held {
-				return applyPrerequisiteLost.Fail("no apply of the lineage of "+operation.ID+" holds the prerequisite "+id, "restore the context store")
+				return applyPrerequisiteLost.Fail("no apply of the lineage of "+operation.ID+" holds the prerequisite "+id, "")
 			}
 			if state := owner.states[id]; state != reconciliation.BlockDone {
 				if state == "" {

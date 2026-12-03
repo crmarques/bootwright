@@ -487,7 +487,7 @@ func TestSMBRequestsCarryTheFrozenSambaDigests(t *testing.T) {
 		foreign := r
 		foreign.Images = []SMBImage{want[0], {Name: "samba_metrics", Image: PinnedRegistry + "/synthetic/other:synthetic-1"}}
 		_, _, err = NewSMB(nil).prepare(context.Background(), smbExecution(t, foreign, "pw"))
-		refusedStop(t, err, cephProofMismatch, "CephSMBResource "+name+" froze a samba image its CephCluster's settings did not freeze", "restore the original apply evidence")
+		refusedStop(t, err, cephProofMismatch, "CephSMBResource "+name+" froze a samba image its CephCluster's settings did not freeze", "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine")
 	}
 	for _, name := range []string{"smb-users", "smb-join"} {
 		if r := builtSMB(t, catalog, base, name); len(r.Images) != 0 {

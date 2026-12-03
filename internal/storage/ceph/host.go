@@ -806,7 +806,7 @@ func preparedHostProof(proofs []lifecycle.BlockEvidence, cluster, machineName st
 		found, request = &evidence, r
 	}
 	if found == nil {
-		return HostRequest{}, HostEvidence{}, cephRecordsMissing.Fail("Ceph lacks its original apply's host preparation proof", "restore the original apply evidence; each host is prepared before the cluster block runs")
+		return HostRequest{}, HostEvidence{}, cephRecordsMissing.Fail("Ceph lacks its original apply's host preparation proof", "")
 	}
 	return request, *found, nil
 }

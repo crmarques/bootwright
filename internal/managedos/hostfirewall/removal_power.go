@@ -19,7 +19,7 @@ func removalReceipt(e lifecycle.Execution) (json.RawMessage, error) {
 		}
 		proof, err := decodeFirewallEvidence(receipt, e.Block.RequestDigest)
 		if err != nil || !proof.Absent || !proof.Postcondition || r.Direct || firewallEffect(proof, r, nil, true) != reconciliation.EffectCompleted {
-			return nil, firewallEvidenceMismatch.Fail("the stored firewall removal receipt does not prove its services absent", "restore the original removal evidence")
+			return nil, firewallEvidenceMismatch.Fail("the stored firewall removal receipt does not prove its services absent", "")
 		}
 		saved = receipt
 	}

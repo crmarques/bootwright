@@ -90,7 +90,7 @@ func validateOwned(data []byte, r Request, digest string, expected phase) error 
 	if e.phase() != expected || expected != ready && e.Power != "poweredOff" || e.Retiring && e.Postcondition || e.Absent || !e.Owned ||
 		owner != r.Owner || !ok || operation == "" || !instanceUUID.MatchString(e.InstanceUUID) ||
 		!vmReference.MatchString(e.MoRef) || !slices.Contains([]string{"poweredOff", "poweredOn", "suspended"}, e.Power) {
-		return unproved.Fail("the VM identity, ownership marker and power state were not proved", "read the vCenter response and restore the original Machine")
+		return unproved.Fail("the VM identity, ownership marker and power state were not proved", "")
 	}
 	names := map[string]bool{"root": true}
 	for _, disk := range r.DataDisks {
@@ -157,7 +157,7 @@ func PinnedIdentity(name string, records []lifecycle.BlockEvidence) (machine.Har
 		}
 		e, _ := decode(record.Evidence, record.Block.RequestDigest)
 		if r.Identity.Object != name || r.Identity.Block != record.Block.ID || record.Operation == "" || e.Owner != r.Owner+":"+record.Operation {
-			return machine.HardwareIdentity{}, false, unproved.Fail("the VM receipt belongs to a different operation or Machine", "restore the original operation record")
+			return machine.HardwareIdentity{}, false, unproved.Fail("the VM receipt belongs to a different operation or Machine", "")
 		}
 		serial, _ := json.Marshal(pin{Disks: e.Disks, StagingDatastoreRef: e.StagingDatastoreRef, MoRef: e.MoRef, InstanceUUID: e.InstanceUUID, Owner: e.Owner})
 		return machine.HardwareIdentity{UUID: e.VCenterUUID, Serial: string(serial)}, true, nil

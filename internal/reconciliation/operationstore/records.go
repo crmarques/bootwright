@@ -298,7 +298,7 @@ func decodeUnder(data []byte, maximum int, target any, running *Executable) erro
 // needs the same record. Its unambiguous registering identity is a recovery
 // hint only: no other format is read or adopted.
 func operationDecodeError(data []byte, message string, running *Executable) error {
-	remedy := "use the Bootwright build that registered this operation to inspect and remove it; if that build also refuses, delete the context with context delete --purge --allow-orphans, which abandons what it owns"
+	remedy := "use the Bootwright build that registered this operation to inspect and remove it; if that build also refuses, delete the context with bootwright context delete --name <context> --purge --allow-orphans, which abandons what it owns"
 	var executable Executable
 	raw, found := recordMember(data, "executable")
 	if found && canonicaljson.Decode(raw, &executable, canonicaljson.Bare) == nil &&
@@ -307,7 +307,7 @@ func operationDecodeError(data []byte, message string, running *Executable) erro
 		message += "; it names " + named + " as its registering build"
 		if running != nil && executable == *running {
 			message += ", this executable"
-			remedy = "report this refusal with the unreadable record, then delete the context with context delete --purge --allow-orphans, which abandons what it owns"
+			remedy = "report this refusal with the unreadable record, then delete the context with bootwright context delete --name <context> --purge --allow-orphans, which abandons what it owns"
 		} else {
 			remedy = "inspect and remove this operation with " + named + ", then delete its context before using this build"
 		}

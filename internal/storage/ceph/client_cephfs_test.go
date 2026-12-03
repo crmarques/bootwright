@@ -209,7 +209,7 @@ func TestClientPrepareBindsTheProvedSubvolumePath(t *testing.T) {
 	altered.Client.Caps["mds"] = "allow rw"
 	_, err = New(api.CephClient, nil).identity(context.Background(), cephfsClientExecution(t, altered))
 	refusedStop(t, err, cephOtherBuild, "CephClient writer froze capability grants this build does not derive", "destroy it with the build that applied it, then apply with this build")
-	const other, otherRemedy = "the creation proof of CephSubvolume docs names another filesystem or group than CephClient writer froze", "restore the original apply evidence"
+	const other, otherRemedy = "the creation proof of CephSubvolume docs names another filesystem or group than CephClient writer froze", "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"
 	e = cephfsClientExecution(t, r)
 	e.ApplyProved = append(e.ApplyProved, subvolumeProof(t, "docs", "other", "/volumes/other/docs/"+subvolumeID))
 	_, err = New(api.CephClient, nil).prepare(context.Background(), e)

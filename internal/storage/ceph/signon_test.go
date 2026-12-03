@@ -366,7 +366,7 @@ func TestSignOnRefusesWithoutTheGatewaysCertificateProof(t *testing.T) {
 	_, e = signOnRun(t, "apply-original")
 	e.ApplyProved[2] = signOnGatewayProof(t, "apply-original", false)
 	_, _, err = NewSignOn(nil).prepare(context.Background(), e)
-	refusedStop(t, err, cephProofMismatch, "the apply proof of CephCluster example's management gateway does not prove the certificate it serves", "restore the original apply evidence")
+	refusedStop(t, err, cephProofMismatch, "the apply proof of CephCluster example's management gateway does not prove the certificate it serves", "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine")
 }
 
 func TestSignOnApplyLendsItsLeavesAndProvesSignOn(t *testing.T) {
