@@ -64,34 +64,6 @@ func (h *harness) reconfigure(edit func(*TestConfig)) {
 
 type testOption func(*TestConfig)
 
-func withCapabilities(capabilities CapabilityResolver) testOption {
-	return func(c *TestConfig) { c.Capabilities = capabilities }
-}
-
-func withCompiler(compiler Compiler) testOption {
-	return func(c *TestConfig) { c.Compiler = compiler }
-}
-
-func withBinder(binder SecretBinder) testOption {
-	return func(c *TestConfig) { c.Binder = binder }
-}
-
-func withAutomation(automation AutomationIdentity) testOption {
-	return func(c *TestConfig) { c.Automation = automation }
-}
-
-func withGuard(guard ExecutionGuard) testOption {
-	return func(c *TestConfig) { c.Guard = guard }
-}
-
-func withWorkspace(workspace Workspace) testOption {
-	return func(c *TestConfig) { c.Workspace = workspace }
-}
-
-func withOptions(edit func(*Options)) testOption {
-	return func(c *TestConfig) { edit(&c.Options) }
-}
-
 func TestReconfiguredRefusesAServiceHoldingPerInvocationState(t *testing.T) {
 	t.Parallel()
 	for name, service := range map[string]Service{

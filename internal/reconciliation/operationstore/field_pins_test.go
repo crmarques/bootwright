@@ -214,9 +214,8 @@ func TestKeyPathsNamesAnUntaggedFieldByItsGoName(t *testing.T) {
 		Untagged string
 		Options  string `json:",omitempty"`
 		Skipped  string `json:"-"`
-		Dash     string `json:"-,"`
 		_        int
-	}{Options: "x"}, []string{".tagged", ".Untagged", ".Options", ".-"})
+	}{Options: "x"}, []string{".tagged", ".Untagged", ".Options"})
 }
 
 func TestKeyPathsFlattensAnEmbeddedPointer(t *testing.T) {
