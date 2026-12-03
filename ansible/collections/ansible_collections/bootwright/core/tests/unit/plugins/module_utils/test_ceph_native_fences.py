@@ -94,3 +94,45 @@ def test_a_retry_after_proved_absent_row_repeats_its_document_once_a_read_proves
     assert getattr(native, phase)() == {"changed": True}
     assert len(effects) == 2 and effects[1] == effects[0]
     assert {name: native.markers.read(name) for name in attempts} == attempts
+
+
+def test_an_observe_complete_call_home_acceptance_still_needed_refuses_and_never_accepts(native, call_home):  # pylint: disable=redefined-outer-name
+    state, effects = call_home
+    state.update(flag=True, enabled=True)
+    native.markers.records[ceph_native.fence("call_home")[0]] = dict(native.configuration_intent(), step="call_home")
+    native.accept_call_home = lambda: pytest.fail("an attempted acceptance was repeated")
+    with pytest.raises(ceph_native.Refusal, match="^" + ceph_native.FENCES["call_home"][3] + "$"):
+        native.configure_call_home(True)
+    assert effects == [] and native.markers.writes == []
+
+
+def test_the_retry_after_proved_absent_route_sets_its_proxy_once_after_reading_it_absent(native, private):  # pylint: disable=redefined-outer-name
+    state, calls = fixtures.proxied_configuration(native, private)
+    intent = dict(native.configuration_intent(), step="call_home_proxy")
+    native.markers.records[ceph_native.fence("call_home_proxy")[0]] = intent
+    assert state["proxy"] is None
+    assert native.configure_call_home_route(True) == (True, True)
+    assert fixtures.route_effects(calls) == [("config", "set", "mgr", "mgr/call_home_agent/proxy", fixtures.CALL_HOME_PROXY)]
+    assert native.markers.read(ceph_native.fence("call_home_proxy")[1]) == intent
+    assert native.configure_call_home_route(True) == (True, False) and len(fixtures.route_effects(calls)) == 1
+
+
+def test_the_retry_after_proved_absent_license_accepts_again_only_while_it_reads_unaccepted(native):  # pylint: disable=redefined-outer-name
+    state, unused, events = finalization.enrollment(native)
+    assert finalization.finish_enrollment(native) == {"changed": True} and events.count("accept-license") == 1
+    assert finalization.finish_enrollment(native) == {"changed": False} and events.count("accept-license") == 1
+    state["accepted"] = False
+    assert finalization.finish_enrollment(native) == {"changed": True} and events.count("accept-license") == 2 and state["accepted"]
+
+
+def test_an_observe_complete_bootstrap_attempted_without_a_proved_seed_refuses_and_never_runs_again(native, private):  # pylint: disable=redefined-outer-name
+    fixtures.prepared_bootstrap(native, private)
+    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.daemons = lambda: []
+    native.prove_bootstrap_absence = lambda: None
+    native.markers.records[ceph_native.fence("bootstrap")[0]] = native.recovery_scope()
+    native.command = lambda *args, **kwargs: pytest.fail("an attempted bootstrap ran again")
+    with pytest.raises(ceph_native.Refusal, match="^" + ceph_native.FENCES["bootstrap"][3] + "$"):
+        native.tunnel_bootstrap(fixtures.ssh_material(private))
+    with pytest.raises(ceph_native.Refusal, match="^" + ceph_native.FENCES["bootstrap"][3] + "$"):
+        native.bootstrap_state()
