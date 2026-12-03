@@ -1478,6 +1478,36 @@ NATIVE_COMMANDS = {
 FENCED_DECLARATIONS = ("Worker.enroll", "Worker.services")
 
 
+# The fence-settlement table: each fence's attempt and completion record stems ({} stands for the host or the service key) and how a repeat
+# settles an attempt whose completion is missing. observe-complete never repeats the effect: an observed effect completes it and anything
+# else refuses the row's reason. reissue-idempotent repeats an effect that only sets values while its result is missing. retry-after-proved-absent
+# repeats only after a read proves the effect absent.
+RECORD = ".json"
+SETTLES = ("observe-complete", "reissue-idempotent", "retry-after-proved-absent")
+FENCES = {
+    "bootstrap": ("bootstrap-attempt", "", "observe-complete", "partial-cluster"),
+    "ssh_identity_key": ("tunnel-config-attempt-ssh_identity_key", "tunnel-config-complete-ssh_identity_key", "observe-complete",
+                         "partial-cluster"),
+    "ssh_identity_pub": ("tunnel-config-attempt-ssh_identity_pub", "tunnel-config-complete-ssh_identity_pub", "observe-complete",
+                         "partial-cluster"),
+    "ssh_config": ("tunnel-config-attempt-ssh_config", "tunnel-config-complete-ssh_config", "observe-complete", "partial-cluster"),
+    "ssh_user": ("tunnel-config-attempt-ssh_user", "tunnel-config-complete-ssh_user", "observe-complete", "partial-cluster"),
+    "call_home_initialize": ("tunnel-config-attempt-call_home_initialize", "tunnel-config-complete-call_home_initialize",
+                             "reissue-idempotent", "partial-cluster"),
+    "call_home": ("tunnel-config-attempt-call_home", "tunnel-config-complete-call_home", "observe-complete", "partial-cluster"),
+    "call_home_proxy": ("tunnel-config-attempt-call_home_proxy", "tunnel-config-complete-call_home_proxy", "retry-after-proved-absent",
+                        "call-home-drift"),
+    "enrollment": ("enrollment-{}-attempt", "enrollment-{}-complete", "retry-after-proved-absent", "not-ready"),
+    "license": ("", "", "retry-after-proved-absent", "not-ready"),
+    "service": ("service-{}-attempt", "service-{}-complete", "retry-after-proved-absent", "not-ready"),
+}
+
+
+def fence(row, name=""):
+    """The attempt and completion record names of one fence row."""
+    return tuple(stem.format(name) + RECORD if stem else "" for stem in FENCES[row][:2])
+
+
 def native_command(argv):
     """A command line's table entry: its program basename and the longest declared words found first among its arguments, or the
     basename alone. A failure's diagnostic names these words, never an argument."""

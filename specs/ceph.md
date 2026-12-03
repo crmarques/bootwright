@@ -958,6 +958,13 @@ owned state is unchanged; other owned differences converge only through
 qualified transitions.
 Command success alone proves neither ownership nor readiness.
 
+A repeat that finds a fence attempted but not completed settles by its class in
+`ceph_native.FENCES`: observe-complete (bootstrap, cephadm SSH settings, Call
+Home acceptance) goes on only from the observed effect, else refuses
+`partial-cluster`; reissue-idempotent (Call Home initialization) repeats the
+enable; retry-after-proved-absent (Call Home route, enrollment, license,
+service documents) repeats once a read proves the effect absent.
+
 Bootstrap runs as the cluster's one longer native call, under its own launcher
 and worker budget, because cephadm restarts the manager several times before it
 returns; the cluster block's deadline counts that call and both readiness

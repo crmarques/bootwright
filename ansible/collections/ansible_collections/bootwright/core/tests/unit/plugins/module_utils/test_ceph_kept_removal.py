@@ -727,3 +727,31 @@ def test_the_usage_check_is_a_core_phase_with_an_effect_and_names_closed_reasons
     assert {"kept-foreign-client", "kept-user-data", "kept-unread"} <= set(ceph_core.CLUSTER_REASONS)
     with pytest.raises(ceph_native.Refusal, match="^request$"):
         kept.KeptUsage(SimpleNamespace(request=request(), host={"name": "node-5"}))
+
+
+LATER_FENCES = (ceph_native.fence("ssh_identity_key")[1], ceph_native.fence("call_home_initialize")[0], ceph_native.fence("enrollment", "node-1")[1],
+                ceph_native.fence("service", "mon")[1])
+
+
+@pytest.mark.parametrize("later", [False, True])
+def test_an_attempt_fence_written_last_is_proved_unused_by_the_same_reads_as_one_with_later_fences(usage, later):  # pylint: disable=redefined-outer-name
+    usage.markers.records[ceph_native.fence("bootstrap")[0]] = {"synthetic": "attempt"}
+    if later:
+        usage.markers.records.update({name: {"synthetic": "later"} for name in LATER_FENCES})
+    assert check(usage) == {"unused": True}
+    assert usage.reads == [("auth", "ls"), ("df",)]
+    usage.markers.records.pop(kept.UNUSED)
+    usage.entities.append("client.app")
+    with pytest.raises(ceph_native.Refusal, match="^kept-foreign-client$"):
+        check(usage)
+    assert usage.markers.read(kept.UNUSED) is None
+
+
+@pytest.mark.parametrize("later", [False, True])
+def test_an_attempt_fence_with_no_monitor_on_the_host_passes_without_a_read(usage, later):  # pylint: disable=redefined-outer-name
+    usage.markers.records[ceph_native.fence("bootstrap")[0]] = {"synthetic": "attempt"}
+    if later:
+        usage.markers.records.update({name: {"synthetic": "later"} for name in LATER_FENCES})
+    usage.daemons = []
+    assert check(usage) == {"unused": True}
+    assert usage.reads == [] and usage.markers.read(kept.UNUSED) is None
