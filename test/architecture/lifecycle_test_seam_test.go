@@ -13,41 +13,64 @@ import (
 	"testing"
 )
 
-// lifecycleSeamExceptions is, by lifecycle test file, how many statements
-// still write a private field of lifecycle.Service. A test builds its Service
-// through NewForTest, or reconfigures it, in seam_test.go; the count only
-// falls: a file above its entry fails, a file more than a tenth below it fails
+// lifecycleSeamExceptions is, by lifecycle test file, how many statements and
+// literals still set a private field of lifecycle.Service. A test builds its
+// Service through NewForTest, or reconfigures it, in seam_test.go, the one file
+// the rule does not read. The count only falls: a file above its entry fails,
+// a file whose entry exceeds its count by more than a tenth of the entry fails
 // until the entry is lowered, a file at zero loses its entry, and a file not
 // listed must hold none.
 var lifecycleSeamExceptions = map[string]int{
-	"keep_going_test.go":       4,
-	"registration_test.go":     12,
-	"restore_test.go":          8,
-	"staged_destroy_test.go":   5,
-	"staged_widening_test.go":  6,
-	"transitions_spec_test.go": 3,
+	"controller_precursor_test.go": 1,
+	"erase_relaxation_test.go":     1,
+	"keep_going_test.go":           6,
+	"key_roles_test.go":            1,
+	"registered_power_test.go":     1,
+	"registration_test.go":         12,
+	"restore_test.go":              8,
+	"scheduler_liveness_test.go":   1,
+	"scheduler_test.go":            4,
+	"scheduler_throttle_test.go":   1,
+	"stage_tail_export_test.go":    1,
+	"staged_destroy_test.go":       5,
+	"staged_widening_test.go":      6,
+	"transitions_spec_test.go":     3,
 }
 
-// lifecycleSeamWrites counts the statements of one file that assign, op-assign
-// or step a selector chain through a Service value into one of its private
-// fields. A Service value is a field of the package's structs typed Service, a
-// parameter, result or variable declared Service, or a name defined from one, or a variable named service.
-func lifecycleSeamWrites(syntax *ast.File, fields, private map[string]bool) int {
+// lifecycleServiceShape is what the rule reads of lifecycle.Service: the names
+// of its unexported fields, the names of the package's struct fields typed
+// Service, and the methods that return a Service.
+type lifecycleServiceShape struct {
+	private, fields, returning map[string]bool
+}
+
+// lifecycleSeamWrites counts the statements and composite literals of one file
+// that set a private field of Service: an assignment, op-assignment or step of
+// a selector chain through a Service value, and a Service literal keyed by one.
+// A Service value is a struct field typed Service, a parameter, result or
+// variable declared Service, a name defined from one (an address of one, a
+// Service literal, a call of a method returning Service, a range over a
+// literal slice or map of them), or a variable named service. A Service
+// reached through any other route, such as a range over a variable, is not
+// seen.
+func lifecycleSeamWrites(syntax *ast.File, shape lifecycleServiceShape) int {
 	count := 0
 	for _, declaration := range syntax.Decls {
-		names := lifecycleServiceNames(declaration, fields)
+		names := lifecycleServiceNames(declaration, shape)
 		ast.Inspect(declaration, func(node ast.Node) bool {
 			var targets []ast.Expr
-			switch statement := node.(type) {
+			switch node := node.(type) {
 			case *ast.AssignStmt:
-				if statement.Tok != token.DEFINE {
-					targets = statement.Lhs
+				if node.Tok != token.DEFINE {
+					targets = node.Lhs
 				}
 			case *ast.IncDecStmt:
-				targets = []ast.Expr{statement.X}
+				targets = []ast.Expr{node.X}
+			case *ast.CompositeLit:
+				count += lifecycleServiceLiterals(node, shape.private)
 			}
 			for _, target := range targets {
-				if lifecycleWritesPrivateField(target, names, fields, private) {
+				if lifecycleWritesPrivateField(target, names, shape) {
 					count++
 				}
 			}
@@ -55,6 +78,48 @@ func lifecycleSeamWrites(syntax *ast.File, fields, private map[string]bool) int 
 		})
 	}
 	return count
+}
+
+// lifecycleServiceLiterals counts the Service literals keyed by a private
+// field that one composite literal is or directly holds with its type elided.
+func lifecycleServiceLiterals(literal *ast.CompositeLit, private map[string]bool) int {
+	keyed := func(candidate *ast.CompositeLit) int {
+		for _, element := range candidate.Elts {
+			if pair, ok := element.(*ast.KeyValueExpr); ok {
+				if key, ok := pair.Key.(*ast.Ident); ok && private[key.Name] {
+					return 1
+				}
+			}
+		}
+		return 0
+	}
+	if lifecycleIsServiceType(literal.Type) {
+		return keyed(literal)
+	}
+	if !lifecycleHoldsServices(literal.Type) {
+		return 0
+	}
+	count := 0
+	for _, element := range literal.Elts {
+		if pair, ok := element.(*ast.KeyValueExpr); ok {
+			element = pair.Value
+		}
+		if inner, ok := element.(*ast.CompositeLit); ok && inner.Type == nil {
+			count += keyed(inner)
+		}
+	}
+	return count
+}
+
+// lifecycleHoldsServices says whether a type is a slice, array or map of Service.
+func lifecycleHoldsServices(expression ast.Expr) bool {
+	switch node := expression.(type) {
+	case *ast.ArrayType:
+		return lifecycleIsServiceType(node.Elt)
+	case *ast.MapType:
+		return lifecycleIsServiceType(node.Value)
+	}
+	return false
 }
 
 func lifecycleChain(expression ast.Expr) []string {
@@ -80,10 +145,10 @@ func lifecycleChain(expression ast.Expr) []string {
 	}
 }
 
-func lifecycleWritesPrivateField(target ast.Expr, names, fields, private map[string]bool) bool {
+func lifecycleWritesPrivateField(target ast.Expr, names map[string]bool, shape lifecycleServiceShape) bool {
 	chain := lifecycleChain(target)
 	for index := 0; index+1 < len(chain); index++ {
-		if private[chain[index+1]] && ((index == 0 && names[chain[0]]) || (index > 0 && fields[chain[index]])) {
+		if shape.private[chain[index+1]] && ((index == 0 && names[chain[0]]) || (index > 0 && shape.fields[chain[index]])) {
 			return true
 		}
 	}
@@ -99,20 +164,31 @@ func lifecycleIsServiceType(expression ast.Expr) bool {
 }
 
 // lifecycleServiceNames are the identifiers one declaration holds as a Service.
-func lifecycleServiceNames(declaration ast.Decl, fields map[string]bool) map[string]bool {
+func lifecycleServiceNames(declaration ast.Decl, shape lifecycleServiceShape) map[string]bool {
 	names := map[string]bool{"service": true}
 	add := func(list []*ast.Ident) {
 		for _, name := range list {
 			names[name.Name] = true
 		}
 	}
-	definesService := func(value ast.Expr) bool {
+	var definesService func(ast.Expr) bool
+	definesService = func(value ast.Expr) bool {
 		switch value := value.(type) {
+		case *ast.UnaryExpr:
+			return value.Op == token.AND && definesService(value.X)
+		case *ast.ParenExpr:
+			return definesService(value.X)
+		case *ast.CompositeLit:
+			return lifecycleIsServiceType(value.Type)
 		case *ast.CallExpr:
-			callee, ok := value.Fun.(*ast.Ident)
-			return ok && (callee.Name == "New" || callee.Name == "NewForTest")
+			switch callee := value.Fun.(type) {
+			case *ast.Ident:
+				return callee.Name == "New" || callee.Name == "NewForTest"
+			case *ast.SelectorExpr:
+				return shape.returning[callee.Sel.Name]
+			}
 		case *ast.SelectorExpr:
-			return fields[value.Sel.Name]
+			return shape.fields[value.Sel.Name]
 		case *ast.Ident:
 			return names[value.Name]
 		}
@@ -127,6 +203,12 @@ func lifecycleServiceNames(declaration ast.Decl, fields map[string]bool) map[str
 		case *ast.ValueSpec:
 			if node.Type != nil && lifecycleIsServiceType(node.Type) {
 				add(node.Names)
+			} else if node.Type == nil && len(node.Names) == len(node.Values) {
+				for index, value := range node.Values {
+					if definesService(value) {
+						names[node.Names[index].Name] = true
+					}
+				}
 			}
 		case *ast.AssignStmt:
 			if node.Tok == token.DEFINE && len(node.Lhs) == len(node.Rhs) {
@@ -136,41 +218,51 @@ func lifecycleServiceNames(declaration ast.Decl, fields map[string]bool) map[str
 					}
 				}
 			}
+		case *ast.RangeStmt:
+			if literal, ok := node.X.(*ast.CompositeLit); ok && lifecycleHoldsServices(literal.Type) {
+				if element, ok := node.Value.(*ast.Ident); ok {
+					names[element.Name] = true
+				}
+			}
 		}
 		return true
 	})
 	return names
 }
 
-// lifecycleServiceShape reads the field names of Service from service.go and
-// the names of the package's struct fields typed Service from every file.
-func lifecycleServiceShape(t *testing.T, files map[string]*ast.File) (fields, private map[string]bool) {
-	t.Helper()
-	fields, private = map[string]bool{}, map[string]bool{}
+// lifecycleReadShape reads the unexported field names of Service from
+// service.go, the struct fields typed Service and the methods returning one,
+// from every file.
+func lifecycleReadShape(files map[string]*ast.File) lifecycleServiceShape {
+	shape := lifecycleServiceShape{private: map[string]bool{}, fields: map[string]bool{}, returning: map[string]bool{}}
 	for name, syntax := range files {
 		ast.Inspect(syntax, func(node ast.Node) bool {
-			spec, ok := node.(*ast.TypeSpec)
-			if !ok {
-				return true
-			}
-			structure, ok := spec.Type.(*ast.StructType)
-			if !ok {
-				return true
-			}
-			for _, field := range structure.Fields.List {
-				for _, fieldName := range field.Names {
-					if lifecycleIsServiceType(field.Type) {
-						fields[fieldName.Name] = true
+			switch node := node.(type) {
+			case *ast.TypeSpec:
+				structure, ok := node.Type.(*ast.StructType)
+				if !ok {
+					return true
+				}
+				for _, field := range structure.Fields.List {
+					for _, fieldName := range field.Names {
+						if lifecycleIsServiceType(field.Type) {
+							shape.fields[fieldName.Name] = true
+						}
+						if name == "service.go" && node.Name.Name == "Service" && !fieldName.IsExported() {
+							shape.private[fieldName.Name] = true
+						}
 					}
-					if name == "service.go" && spec.Name.Name == "Service" && !fieldName.IsExported() {
-						private[fieldName.Name] = true
-					}
+				}
+			case *ast.FuncDecl:
+				if node.Recv != nil && len(node.Recv.List) == 1 && lifecycleIsServiceType(node.Recv.List[0].Type) &&
+					node.Type.Results != nil && len(node.Type.Results.List) == 1 && lifecycleIsServiceType(node.Type.Results.List[0].Type) {
+					shape.returning[node.Name.Name] = true
 				}
 			}
 			return true
 		})
 	}
-	return fields, private
+	return shape
 }
 
 func lifecycleSeamViolations(counts, exceptions map[string]int) []string {
@@ -189,7 +281,7 @@ func lifecycleSeamViolations(counts, exceptions map[string]int) []string {
 			violations = append(violations, fmt.Sprintf("%s writes a private field of lifecycle.Service %d times, above its %d-write exception; migrate the writes, never widen it", file, count, entry))
 		case entry > 0 && count == 0:
 			violations = append(violations, fmt.Sprintf("%s writes no private field of lifecycle.Service; remove its exception", file))
-		case entry > 0 && entry*10 > count*11:
+		case entry > 0 && entry-count > entry/10:
 			violations = append(violations, fmt.Sprintf("%s writes a private field of lifecycle.Service %d times, more than a tenth below its %d-write exception; lower it to %d", file, count, entry, count))
 		}
 	}
@@ -230,14 +322,14 @@ func lifecycleTestFiles(t *testing.T) map[string]*ast.File {
 
 func TestLifecycleTestsWritePrivateServiceFieldsOnlyThroughTheSeam(t *testing.T) {
 	files := lifecycleTestFiles(t)
-	fields, private := lifecycleServiceShape(t, files)
-	if !private["options"] || !fields["service"] {
-		t.Fatalf("the Service shape reads private fields %v and Service-typed fields %v", private, fields)
+	shape := lifecycleReadShape(files)
+	if !shape.private["options"] || !shape.fields["service"] || !shape.returning["reconfigured"] {
+		t.Fatalf("the Service shape reads private fields %v, Service-typed fields %v and methods returning one %v", shape.private, shape.fields, shape.returning)
 	}
 	counts := map[string]int{}
 	for name, syntax := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			counts[name] = lifecycleSeamWrites(syntax, fields, private)
+		if strings.HasSuffix(name, "_test.go") && name != "seam_test.go" {
+			counts[name] = lifecycleSeamWrites(syntax, shape)
 		}
 	}
 	for _, violation := range lifecycleSeamViolations(counts, lifecycleSeamExceptions) {
@@ -260,20 +352,35 @@ func plant(h *harness, local Service) {
 	mine := h.service
 	mine.binder = nil
 	h.reconfigure(func(c *TestConfig) { c.Options.Lock = nil })
+	alias := &h.service
+	alias.capabilities = nil
+	var bare = h.service
+	bare.guard = nil
+	relaxed := h.service.relaxingFor()
+	relaxed.options.Lock = nil
+	for _, each := range []Service{{}} {
+		each.host = nil
+	}
+	_ = Service{capabilities: nil}
+	_ = []Service{{options: Options{}}, {}}
+	_ = Service{}
 }
 `
 	syntax, err := parser.ParseFile(token.NewFileSet(), "planted_test.go", planted, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields := map[string]bool{"service": true}
-	private := map[string]bool{"options": true, "capabilities": true, "guard": true, "binder": true, "workspace": true}
-	got := lifecycleSeamWrites(syntax, fields, private)
-	if got != 5 {
-		t.Fatalf("the planted file holds 5 private writes, the rule counts %d", got)
+	shape := lifecycleServiceShape{
+		fields:    map[string]bool{"service": true},
+		private:   map[string]bool{"options": true, "capabilities": true, "guard": true, "binder": true, "workspace": true, "host": true},
+		returning: map[string]bool{"relaxingFor": true},
+	}
+	got := lifecycleSeamWrites(syntax, shape)
+	if got != 11 {
+		t.Fatalf("the planted file holds 11 private writes, the rule counts %d", got)
 	}
 	violations := lifecycleSeamViolations(map[string]int{"planted_test.go": got}, nil)
-	if len(violations) != 1 || !strings.Contains(violations[0], "planted_test.go writes a private field of lifecycle.Service 5 times") {
+	if len(violations) != 1 || !strings.Contains(violations[0], "planted_test.go writes a private field of lifecycle.Service 11 times") {
 		t.Fatalf("violations = %q", violations)
 	}
 }
@@ -287,11 +394,13 @@ func TestLifecycleSeamViolations(t *testing.T) {
 	}{
 		{"no writes", map[string]int{"a_test.go": 0}, nil, nil},
 		{"within its exception", map[string]int{"a_test.go": 10}, map[string]int{"a_test.go": 10}, nil},
-		{"a tenth below", map[string]int{"a_test.go": 10}, map[string]int{"a_test.go": 11}, nil},
+		{"a tenth below", map[string]int{"a_test.go": 9}, map[string]int{"a_test.go": 10}, nil},
 		{"above its exception", map[string]int{"a_test.go": 11}, map[string]int{"a_test.go": 10},
 			[]string{"a_test.go writes a private field of lifecycle.Service 11 times, above its 10-write exception; migrate the writes, never widen it"}},
-		{"more than a tenth below", map[string]int{"a_test.go": 9}, map[string]int{"a_test.go": 12},
-			[]string{"a_test.go writes a private field of lifecycle.Service 9 times, more than a tenth below its 12-write exception; lower it to 9"}},
+		{"more than a tenth below", map[string]int{"a_test.go": 8}, map[string]int{"a_test.go": 10},
+			[]string{"a_test.go writes a private field of lifecycle.Service 8 times, more than a tenth below its 10-write exception; lower it to 8"}},
+		{"a small entry falls at once", map[string]int{"a_test.go": 2}, map[string]int{"a_test.go": 3},
+			[]string{"a_test.go writes a private field of lifecycle.Service 2 times, more than a tenth below its 3-write exception; lower it to 2"}},
 		{"at zero", map[string]int{"a_test.go": 0}, map[string]int{"a_test.go": 1},
 			[]string{"a_test.go writes no private field of lifecycle.Service; remove its exception"}},
 		{"a missing file", map[string]int{}, map[string]int{"gone_test.go": 1},

@@ -21,10 +21,10 @@ const lifecycleDirectory = "../../internal/reconciliation/lifecycle"
 func lifecycleFileClasses() map[string]string {
 	return map[string]string{
 		"admin_credential_run.go": "executor", "admin_credentials.go": "executor", "sign_on.go": "executor", "admin_password.go": "reader",
-		"additive.go": "planner", "compile_cache.go": "planner", "graph.go": "planner", "refusals_template.go": "planner", "reservations_plan.go": "planner", "apply_scope.go": "planner", "authorization.go": "planner", "authorization_grammar.go": "planner", "erase_relaxation.go": "planner", "erase_relaxation_grammar.go": "planner", "claims.go": "planner", "commands.go": "planner",
-		"contradictions.go": "planner", "decision.go": "planner", "lineage.go": "planner", "lineage_removal.go": "planner",
+		"additive.go": "planner", "apply_scope.go": "planner", "authorization.go": "planner", "authorization_grammar.go": "planner", "erase_relaxation.go": "planner", "erase_relaxation_grammar.go": "planner", "claims.go": "planner", "commands.go": "planner", "compile_cache.go": "planner",
+		"contradictions.go": "planner", "decision.go": "planner", "graph.go": "planner", "lineage.go": "planner", "lineage_removal.go": "planner",
 		"operation_plan.go": "planner", "other_build.go": "planner", "planning.go": "planner", "presentation.go": "planner",
-		"block_facts.go": "planner", "removal_inverse.go": "planner", "removal_phases.go": "planner", "removal_plan.go": "planner", "removal_recorded.go": "planner", "reservations.go": "planner", "secret_references.go": "planner",
+		"block_facts.go": "planner", "refusals_template.go": "planner", "removal_inverse.go": "planner", "removal_phases.go": "planner", "removal_plan.go": "planner", "removal_recorded.go": "planner", "reservations.go": "planner", "reservations_plan.go": "planner", "secret_references.go": "planner",
 		"stage_tails.go": "planner", "edge_origins.go": "planner", "preparation_closure.go": "planner", "kept_contracts.go": "planner", "restore.go": "planner", "staged.go": "planner", "staged_floor.go": "planner", "exit_search.go": "planner", "staged_completion.go": "executor", "target_owners.go": "planner", "transitions.go": "planner",
 		"access_tool.go": "reader", "apply_start.go": "executor", "destroy_start.go": "executor", "attempts.go": "executor", "evidence.go": "executor", "executor.go": "executor", "frozenbinding.go": "executor", "presenting.go": "executor",
 		"installed_placement.go": "executor", "invocation.go": "executor", "invocations.go": "executor", "logging.go": "executor", "mutation.go": "executor", "online_gates.go": "executor", "produced.go": "executor",
