@@ -117,18 +117,39 @@ const (
 // killLedger names every kill point whose store fails the harness today, by
 // "<journey>/<operation> <target>#<occurrence>" with the operation identity
 // elided, prefixed by "<mode> " in every mode but a kill, and the backlog
-// item (B<n>) that repairs it, or "owed" until the item recording a defect
-// the harness found is allocated. It is exact: a failing point missing from
-// it, an entry naming a point no journey reaches, and an entry whose point
-// now passes all fail, so it only shrinks.
+// item (B<n>) that repairs it, or "owed:<key>" until the item recording a
+// defect the harness found is allocated; killOwed pins those keys. It is
+// exact: a failing point missing from it, an entry naming a point no journey
+// reaches, and an entry whose point now passes all fail, so it only shrinks.
 func killLedger() map[string]string {
 	return map[string]string{
-		// An abandoning destroy killed as it records its operation done leaves
-		// it running; status offers its continuation with the frozen
-		// --authorize abandon=c, which finalizes it and then refuses
-		// authorize.unneeded, because c is already abandoned.
-		"exit abandon/replace <op>/operation.json#1": "owed",
+		// A staged destroy that keeps its Machine running, killed before it
+		// publishes its trimmed evidence, leaves status offering a whole
+		// destroy, which refuses destroy.in-use for the Machine it kept
+		// running on purpose; its remedy repeats the same destroy, and status
+		// does not offer the --stage clusters repeat.
+		"exit staged-kept-online/publish evidence#2": "owed:kept-online-whole-destroy",
+		// A rebind continuation stopped after its custody issued the new
+		// binding and before its resume transaction recorded it leaves that
+		// binding named by no operation; a continuation releases only what a
+		// fresh transition issued, so the retry issues another and the orphan
+		// stays until the next fresh transition collects it.
+		"rebind-continuation/append <op>/operation.jsonl#1":        "owed:rebind-continuation-orphan-binding",
+		"rebind-continuation/publish evidence#1":                   "owed:rebind-continuation-orphan-binding",
+		"rebind-continuation/replace <op>/operation.json#1":        "owed:rebind-continuation-orphan-binding",
+		"cancel rebind-continuation/append <op>/operation.jsonl#1": "owed:rebind-continuation-orphan-binding",
+		"cancel rebind-continuation/publish evidence#1":            "owed:rebind-continuation-orphan-binding",
+		"cancel rebind-continuation/replace <op>/operation.json#1": "owed:rebind-continuation-orphan-binding",
+		"fault rebind-continuation/append <op>/operation.jsonl#1":  "owed:rebind-continuation-orphan-binding",
+		"fault rebind-continuation/publish evidence#1":             "owed:rebind-continuation-orphan-binding",
+		"fault rebind-continuation/replace <op>/operation.json#1":  "owed:rebind-continuation-orphan-binding",
 	}
+}
+
+// killOwed is every placeholder the ledger names for a defect whose backlog
+// item is not yet allocated, so a new one fails until it is reviewed here.
+func killOwed() []string {
+	return []string{"owed:kept-online-whole-destroy", "owed:rebind-continuation-orphan-binding"}
 }
 
 // killHost is the host every block of a journey acts on. Blocks run on their
@@ -261,7 +282,8 @@ func (h *killHost) effect(ctx context.Context, execution Execution, verb reconci
 		h.realized[block] = verb == reconciliation.Apply
 		delete(h.partial, block)
 		if verb == reconciliation.Destroy {
-			// A deleted Machine takes the mark on its root disk with it.
+			// A deleted Machine is a deleted VM, whose root disk and the mark
+			// a reset left on it go with it.
 			delete(h.marks, execution.Block.Object)
 		}
 	}
@@ -426,6 +448,9 @@ type killRig struct {
 	harness *harness
 	host    *killHost
 	nodes   bool
+	// wrap is the capability a journey acts through instead of the host
+	// itself, built again over every host a kill snapshots.
+	wrap func(*killHost) Capability
 }
 
 // killNodes is the host acting as a virtual node Machine and an installation
@@ -495,6 +520,9 @@ func (n killNodes) ObserveRootDisk(_ context.Context, reset RootReset) (reconcil
 }
 
 func (r *killRig) resolver(host *killHost) CapabilityResolver {
+	if r.wrap != nil {
+		return testResolver{capability: r.wrap(host)}
+	}
 	if !r.nodes {
 		return killResolverOf(host)
 	}
@@ -635,10 +663,18 @@ func killCloneWorkspace(w *testWorkspace, live *memoryArea, files map[string][]b
 func killCloneBinder(b *testBinder) *testBinder {
 	material := make(map[string]secrets.Material, len(b.material))
 	maps.Copy(material, b.material)
+	var pins map[string]map[string]string
+	if b.pins != nil {
+		pins = make(map[string]map[string]string, len(b.pins))
+		for binding, pinned := range b.pins {
+			pins[binding] = maps.Clone(pinned)
+		}
+	}
 	return &testBinder{
 		bound: slices.Clone(b.bound), released: slices.Clone(b.released), issued: b.issued, material: material,
 		bindErr: b.bindErr, releaseErr: b.releaseErr, bindingsErr: b.bindingsErr,
 		produced: maps.Clone(b.produced), journal: slices.Clone(b.journal), produceErr: b.produceErr, withdrawErr: b.withdrawErr,
+		versions: maps.Clone(b.versions), pins: pins, versionMaterial: b.versionMaterial, rebinds: slices.Clone(b.rebinds),
 	}
 }
 
@@ -803,7 +839,7 @@ func killInvokeAt(ctx context.Context, service Service, verb reconciliation.Verb
 func (j killJourney) invoke(ctx context.Context, service Service, verb reconciliation.Verb) error {
 	floor := j.floor
 	if verb == reconciliation.Destroy {
-		request := DestroyRequest{ContextName: testContextName, Floor: string(floor), KeepGoing: j.keepGoing, Relaxations: maps.Clone(j.relaxations), SkipConfirmation: true}
+		request := DestroyRequest{ContextName: testContextName, Floor: string(floor), KeepGoing: j.keepGoing, Relaxations: maps.Clone(j.relaxations), Authorizations: slices.Clone(j.authorizations), SkipConfirmation: true}
 		if resolver, kept := service.capabilities.(keptResolver); kept && slices.ContainsFunc(slices.Collect(maps.Values(resolver)), func(capability Capability) bool {
 			_, nodes := capability.(killNodes)
 			return nodes
@@ -813,7 +849,17 @@ func (j killJourney) invoke(ctx context.Context, service Service, verb reconcili
 		_, err := service.Destroy(ctx, request)
 		return err
 	}
-	_, err := service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	request := ApplyRequest{ContextName: testContextName, SkipConfirmation: true}
+	for _, secret := range j.rebinds {
+		request.Authorizations = append(request.Authorizations, RebindAuthorization+secret)
+	}
+	_, err := service.Apply(ctx, request)
+	if len(j.rebinds) != 0 && firstCode(err) == authorizeRebindInvalid.Code {
+		// A rebind already recorded, or an apply that settles, refuses the
+		// token before anything, and its remedy repeats the apply without it.
+		request.Authorizations = nil
+		_, err = service.Apply(ctx, request)
+	}
 	return err
 }
 
@@ -1096,6 +1142,10 @@ type killJourney struct {
 	// --authorize abandon= and erase= relaxations, by Machine.
 	keepGoing   bool
 	relaxations map[string]string
+	// authorizations are the destroy's other --authorize tokens, and rebinds
+	// the Secrets each apply names with --authorize rebind=.
+	authorizations []string
+	rebinds        []string
 	// fails is a run that stops on a refusal the host makes once, which its
 	// finish then completes.
 	fails bool
@@ -1317,7 +1367,7 @@ func killJourneys() []killJourney {
 		{name: "automatic-preparation-installation", bound: killBoundFreshApply, start: automatic, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "automatic-preparation-removal", bound: killBoundSupersede, start: automatic, run: reconciliation.Apply, retry: reconciliation.Destroy, finish: reconciliation.Destroy},
 		{name: "preparation-installation", bound: killBoundFreshApply, start: prepared, run: reconciliation.Apply, retry: reconciliation.Apply},
-	}, killFlowJourneys()...)
+	}, slices.Concat(killFlowJourneys(), killEngineJourneys())...)
 }
 
 // killRemovalResolution is every write of a removal's resolution of one
@@ -1381,35 +1431,59 @@ func TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry(t *testin
 	ctx := context.Background()
 	pristine := killPristine(t)
 	ledger := killLedger()
-	named := regexp.MustCompile(`^(B[0-9]+|owed)$`)
+	named := regexp.MustCompile(`^(B[0-9]+|owed:[a-z0-9-]+)$`)
+	owed := map[string]bool{}
 	for reference, reason := range ledger {
-		if !named.MatchString(reason) {
+		switch {
+		case !named.MatchString(reason):
 			t.Errorf("ledger entry %s names %q, which is not a backlog item", reference, reason)
+		case strings.HasPrefix(reason, "owed:") && !slices.Contains(killOwed(), reason):
+			t.Errorf("ledger entry %s names %s, which killOwed does not list: review it and add it there", reference, reason)
+		}
+		owed[reason] = true
+	}
+	for _, reason := range killOwed() {
+		if !owed[reason] {
+			t.Errorf("killOwed lists %s, which no ledger entry names: remove it", reason)
 		}
 	}
+	journeys := killJourneys()
+	var mutex sync.Mutex
 	reached := map[string]bool{}
-	var listed strings.Builder
+	listed := make([]string, len(journeys))
 	swept := 0
-	for _, journey := range killJourneys() {
-		t.Run(journey.name, func(t *testing.T) {
-			swept++
-			outcomes, keys := killJourneyOutcomes(ctx, t, journey, pristine)
-			killCheckJourney(t, journey, outcomes, ledger, reached)
-			listed.WriteString(journey.name + "\n")
-			for _, key := range keys {
-				listed.WriteString("  " + key + "\n")
-			}
-		})
-	}
-	// The kill points are a reviewed list: a new durable write changes it, so
-	// it fails here until the list is reviewed and rewritten with -update.
-	if !t.Failed() && swept == len(killJourneys()) {
-		matchesTextGolden(t, "kill-points", []byte(listed.String()))
-	}
-	for _, reference := range slices.Sorted(maps.Keys(ledger)) {
-		if swept == len(killJourneys()) && !reached[reference] {
-			t.Errorf("ledger entry %s names a point no journey reaches: remove it", reference)
+	// The parallel journeys end before the cleanup runs.
+	t.Cleanup(func() {
+		if swept != len(journeys) {
+			return
 		}
+		// The kill points are a reviewed list: a new durable write changes it,
+		// so it fails here until the list is reviewed and rewritten with
+		// -update.
+		if !t.Failed() {
+			matchesTextGolden(t, "kill-points", []byte(strings.Join(listed, "")))
+		}
+		for _, reference := range slices.Sorted(maps.Keys(ledger)) {
+			if !reached[reference] {
+				t.Errorf("ledger entry %s names a point no journey reaches: remove it", reference)
+			}
+		}
+	})
+	for index, journey := range journeys {
+		t.Run(journey.name, func(t *testing.T) {
+			t.Parallel()
+			outcomes, keys := killJourneyOutcomes(ctx, t, journey, pristine)
+			var list strings.Builder
+			list.WriteString(journey.name + "\n")
+			for _, key := range keys {
+				list.WriteString("  " + key + "\n")
+			}
+			mutex.Lock()
+			defer mutex.Unlock()
+			swept++
+			listed[index] = list.String()
+			killCheckJourney(t, journey, outcomes, ledger, reached)
+		})
 	}
 }
 
@@ -1515,15 +1589,13 @@ func killEvaluate(ctx context.Context, journey killJourney, mode killMode, rig *
 	}
 	outcome.needed = journey.bound + 1
 	state := killStateOf(snapshot.workspace, snapshot.binder, snapshot.host)
-	converges := true
-	for retry := 0; retry <= journey.bound; retry++ {
+	if mode == killModeExit {
+		failures, needed := killFollowExits(ctx, service, journey, snapshot, end, pristine)
+		outcome.failures, outcome.needed = append(outcome.failures, failures...), needed
+	}
+	for retry := 0; mode != killModeExit && retry <= journey.bound; retry++ {
 		if retry != 0 {
-			if mode == killModeExit {
-				failures, retried := killRunExit(ctx, service, journey)
-				outcome.failures, converges = append(outcome.failures, failures...), converges && retried
-			} else {
-				_ = journey.invoke(ctx, service, journey.retry)
-			}
+			_ = journey.invoke(ctx, service, journey.retry)
 			outcome.failures = append(outcome.failures, killInvariants(snapshot, pristine)...)
 			state = killStateOf(snapshot.workspace, snapshot.binder, snapshot.host)
 		}
@@ -1531,13 +1603,8 @@ func killEvaluate(ctx context.Context, journey killJourney, mode killMode, rig *
 			outcome.needed = retry
 			break
 		}
-		if !converges {
-			// An exit that is not the retry proves no bound.
-			outcome.needed = 0
-			break
-		}
 	}
-	if outcome.needed > journey.bound {
+	if mode != killModeExit && outcome.needed > journey.bound {
 		outcome.failures = append(outcome.failures, fmt.Sprintf("%d %s invocations leave %+v, not %+v", journey.bound, journey.retry, state, end))
 	}
 	outcome.failures = append(outcome.failures, killReadable(ctx, service)...)
@@ -1564,17 +1631,58 @@ func killReadable(ctx context.Context, service Service) []string {
 	return failures
 }
 
-// killRunExit runs the exit status offers exactly as offered: its floor,
-// clusters and tokens, preferring the journey's own retry, then its verb. The
-// exit must be admitted unless the host must be put right first. It retries
-// the journey only when it is the journey's own retry, so only then is it held
-// to the journey's end state; status that offers no apply or destroy leaves
-// the operator's own retry as the exit, which the kill mode judges.
-func killRunExit(ctx context.Context, service Service, journey killJourney) ([]string, bool) {
-	status, err := service.Status(ctx, StatusRequest{ContextName: testContextName})
-	if err != nil {
-		return []string{"status fails before its exit: " + err.Error()}, false
+// killFollowExits follows the exits status names, as an operator who reads
+// only status does, from what a kill left. Each round runs the step status
+// offers exactly as offered: its floor, clusters and tokens, preferring the
+// journey's own retry, then its verb. A refused step is a dead end unless a
+// remedy it names is a command the harness runs and that command is
+// admitted. While every step it ran was the journey's own retry, the end state
+// must come within the journey's bound, which it then proves. Otherwise the
+// rounds must leave no operation running and no step offered. Status that
+// offers no step over a running operation that is not the end state is a
+// dead end; one that offers none over a context at rest leaves the operator's
+// own retry, which the kill mode judges.
+func killFollowExits(ctx context.Context, service Service, journey killJourney, snapshot *killSnapshot, end killState, pristine []byte) ([]string, int) {
+	var failures []string
+	own := true
+	for round := 0; ; round++ {
+		state := killStateOf(snapshot.workspace, snapshot.binder, snapshot.host)
+		rest := killRest(snapshot.workspace)
+		if state == end && own {
+			if round > journey.bound {
+				failures = append(failures, fmt.Sprintf("the exits status names need %d rounds, past the bound %d", round, journey.bound))
+			}
+			return failures, round
+		}
+		status, err := service.Status(ctx, StatusRequest{ContextName: testContextName})
+		if err != nil {
+			return append(failures, "status fails before its exit: "+err.Error()), 0
+		}
+		step, problem := killChooseExit(status.NextSteps, journey)
+		switch {
+		case problem != "":
+			return append(failures, problem), 0
+		case step == nil && strings.HasPrefix(rest, "incomplete") && state != end:
+			return append(failures, fmt.Sprintf("status offers no step over the %s it leaves", rest)), 0
+		case step == nil:
+			return failures, 0
+		case round == journey.bound+2 && own:
+			return append(failures, fmt.Sprintf("%d exits status names leave %+v, not %+v", round, state, end)), 0
+		case round == journey.bound+2:
+			return append(failures, fmt.Sprintf("%d exits status names leave %s, still offering %q", round, rest, status.NextSteps)), 0
+		}
+		own = own && step.retries(journey)
+		failures = append(failures, killRunStep(ctx, service, snapshot, *step)...)
+		failures = append(failures, killInvariants(snapshot, pristine)...)
+		if len(failures) != 0 {
+			return failures, 0
+		}
 	}
+}
+
+// killChooseExit picks the apply or destroy among status's steps that is the
+// journey's own retry, else one of its verb, else the first.
+func killChooseExit(steps []string, journey killJourney) (*killStep, string) {
 	var chosen *killStep
 	rank := func(step killStep) int {
 		switch {
@@ -1585,36 +1693,61 @@ func killRunExit(ctx context.Context, service Service, journey killJourney) ([]s
 		}
 		return 0
 	}
-	for _, step := range status.NextSteps {
+	for _, step := range steps {
 		parsed, ok, problem := killParseStep(step)
 		switch {
 		case problem != "":
-			return []string{problem}, false
+			return nil, problem
 		case ok && (chosen == nil || rank(parsed) > rank(*chosen)):
 			chosen = &parsed
 		}
 	}
-	if chosen == nil {
-		return nil, false
+	return chosen, ""
+}
+
+// killRemedyCommand finds the apply and destroy commands a remedy names.
+var killRemedyCommand = regexp.MustCompile(`bootwright (?:apply|destroy)(?: --[a-z-]+(?: [^\s,;]+)?)*`)
+
+// killRunStep runs one step. A step that returns an error and changes
+// nothing durable was refused, which is a dead end unless one of its remedies
+// names a command the harness runs that is admitted: one that succeeds or
+// changes what the context holds.
+func killRunStep(ctx context.Context, service Service, snapshot *killSnapshot, step killStep) []string {
+	admitted := func(step killStep) (bool, error) {
+		before := killStateOf(snapshot.workspace, snapshot.binder, snapshot.host)
+		err := killInvokeStep(ctx, service, step)
+		return err == nil || killStateOf(snapshot.workspace, snapshot.binder, snapshot.host) != before, err
 	}
-	if chosen.verb == reconciliation.Destroy {
-		_, err = service.Destroy(ctx, DestroyRequest{
-			ContextName: testContextName, Floor: string(chosen.floor), Clusters: chosen.clusters, KeepGoing: chosen.keepGoing,
-			Authorizations: chosen.authorizations, Relaxations: chosen.relaxations, Unregistered: chosen.unregistered, SkipConfirmation: true,
+	ran, err := admitted(step)
+	if ran {
+		return nil
+	}
+	for _, diagnostic := range diagnostics.Of(err) {
+		for _, command := range killRemedyCommand.FindAllString(diagnostic.Remediation, -1) {
+			remedy, ok, problem := killParseStep(strings.TrimRight(command, "."))
+			if problem != "" || !ok || remedy.text == step.text {
+				continue
+			}
+			if ran, _ := admitted(remedy); ran {
+				return nil
+			}
+		}
+	}
+	return []string{fmt.Sprintf("the offered %q refuses, and no remedy it names is admitted: %+v", step.text, diagnostics.Of(err))}
+}
+
+func killInvokeStep(ctx context.Context, service Service, step killStep) error {
+	if step.verb == reconciliation.Destroy {
+		_, err := service.Destroy(ctx, DestroyRequest{
+			ContextName: testContextName, Floor: string(step.floor), Clusters: step.clusters, KeepGoing: step.keepGoing,
+			Authorizations: step.authorizations, Relaxations: step.relaxations, Unregistered: step.unregistered, SkipConfirmation: true,
 		})
-	} else {
-		_, err = service.Apply(ctx, ApplyRequest{
-			ContextName: testContextName, Stages: chosen.stages, Clusters: chosen.clusters, Authorizations: chosen.authorizations, SkipConfirmation: true,
-		})
+		return err
 	}
-	// A host the operator must put right first, such as a Machine to stop,
-	// names its own fix, so only a refusal of anything else is a dead end.
-	if err != nil && slices.ContainsFunc(diagnostics.Of(err), func(d diagnostics.Diagnostic) bool {
-		return refusedBeforeEffect(d.Code) && (d.Cause != diagnostics.CauseTarget || d.Recovery != diagnostics.RecoveryFixThenRepeat)
-	}) {
-		return []string{fmt.Sprintf("the offered %q refuses: %+v", chosen.text, diagnostics.Of(err))}, false
-	}
-	return nil, chosen.retries(journey)
+	_, err := service.Apply(ctx, ApplyRequest{
+		ContextName: testContextName, Stages: step.stages, Clusters: step.clusters, Authorizations: step.authorizations, SkipConfirmation: true,
+	})
+	return err
 }
 
 // retries reports whether the step is the journey's own retry: its verb at its

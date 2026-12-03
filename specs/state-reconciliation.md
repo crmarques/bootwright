@@ -728,7 +728,11 @@ History reads at every interrupted publication boundary:
 `TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry` reads the
 history page at every durable write of every journey, whether the process is
 killed there, the invocation is cancelled there, or that one write fails and
-the invocation continues, and again after the retry or the exit status names.
+the invocation continues, and again after the retry or the exits status names.
+Following the exits status names from a killed store reaches the uninterrupted
+end within the journey's bound, or leaves no operation running and no step
+offered; a step that refuses passes only when a command its remedy names is
+admitted.
 Its kill points are a reviewed list, and every operation-store function that
 makes a durable write names the kill points that judge it, so a new durable
 write with none fails `TestEveryDurableWriteHasAKillPoint`.
