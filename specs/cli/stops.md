@@ -18,14 +18,19 @@ fires inside it. A stop's remedy follows the [remediation rule](output.md#json-o
 `TestEveryLifecycleDiagnosticIsBuiltFromADeclaredStop` counts them in a ledger
 that only shrinks.
 
-A stop may also explicitly attest that a failed removal is confined to its
-target (`diagnostics.Stop.LocalRemovalFailure`). Only a stop of certainty
+A stop may also declare how far a failed removal reaches
+(`diagnostics.Stop.Confinement`, with the reason it holds): `none`, `target`
+or `target-access`. Every stop of certainty `none` and cause `target` raised
+at the block, adapter-run or removal-phase level declares one, so each such
+stop is reviewed rather than left unclassified. Only a stop of certainty
 `none` and cause `target`, whose firing changed nothing outside its target and
-leaves no shared state in doubt, attests it.
+leaves no shared state in doubt, declares `target`. `target-access` marks a
+refusal of a Machine's own access, which a keep-going destroy may defer
+([keep-going removal](../state-reconciliation.md#keep-going-removal)).
 [Removal admission](../state-reconciliation.md#keep-going-removal)
 uses that attestation after the failure is recorded. Other stop metadata
 cannot establish that independent work may continue. These stops, and no
-other, attest it:
+other, declare `target`:
 
 - `erase.machine-running`
 - `firewall.foreign-service`

@@ -16,7 +16,7 @@ func (c completedFixture) WithDetail(detail string) error {
 	if detail == "" {
 		return c.fallback
 	}
-	return diagnostics.Stop{Code: "firewall.foreign-service", Certainty: diagnostics.CertaintyNone, LocalRemovalFailure: true}.
+	return diagnostics.Stop{Code: "firewall.foreign-service", Certainty: diagnostics.CertaintyNone, Confinement: diagnostics.ConfinementTarget}.
 		Fail("the machine reports "+detail, "run it again")
 }
 
@@ -25,7 +25,7 @@ func TestARefusalTheDetailCompletesTakesTheDetailInItsMessage(t *testing.T) {
 	rendered := refusalDetail(named, "9.6")
 	refusal, ok := rendered.(*diagnostics.Failure)
 	if !ok || len(refusal.Diagnostics) != 1 || refusal.Diagnostics[0].Message != "the machine reports 9.6" ||
-		refusal.Diagnostics[0].Remediation != "run it again" || !refusal.LocalRemovalFailure {
+		refusal.Diagnostics[0].Remediation != "run it again" || refusal.Confinement != diagnostics.ConfinementTarget {
 		t.Fatalf("completed refusal = %#v", rendered)
 	}
 	if reported := diagnostics.Of(refusalDetail(named, "")); len(reported) != 1 || reported[0].Message != "the machine reports unknown" {

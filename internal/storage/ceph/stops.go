@@ -32,7 +32,7 @@ var (
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the SSH host key a Ceph host delivered or its Secret pins is not one usable entry", Remedy: "bind the host's key through its access.ssh.knownHostsRef, then repeat the operation"}
 	cephDisksShared = diagnostics.Stop{Code: "ceph.disks-shared", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryChangeInput,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "physical Ceph hosts report one disk identity, so an OSD service would claim a disk shared by hosts", Remedy: "select independently owned local disks"}
 	cephFipsUnproved = diagnostics.Stop{Code: "ceph.fips-unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
@@ -71,7 +71,7 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryAbandonContext,
 		Meaning: "a physical Ceph host holds no disk-erasure authority that covers every selected disk, so its retirement took nothing back", Remedy: "automatic retirement needs every selected data, DB and WAL disk in a hardware.dataDisks entry of each Machine, as originally applied, with a non-retain onRemoval; without it only bootwright context delete --name <context> --purge --allow-orphans remains, which abandons what the context owns"}
 	cephHostsSurvive = diagnostics.Stop{Code: "ceph.hosts-survive", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a Ceph cluster, or a resource, consumer, replication, SMB service or sign-on of it, would be removed while hosts that outlive the destroy still run it: Bootwright-owned virtual hosts, physical hosts whose original erase policy and verified erase receipt are missing, or a destroy that waives a root erase the API selects", Remedy: "remove the cluster in the same destroy as every Bootwright-owned virtual host Machine it runs on; for physical hosts, supply the original erase policy of every host and its terminal verified erase receipt; for a waived root erase, repeat without that --authorize erase=<machine>:retain"}
 	cephSecretInvalid = diagnostics.Stop{Code: "ceph.secret-invalid", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
@@ -101,7 +101,7 @@ var (
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the cluster or its hosts lack a state the operation needs before it may continue", Remedy: "restore the state the message names, then apply again"}
 	cephPreconditionUnmet = diagnostics.Stop{Code: "ceph.precondition-unmet", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a Ceph host lacks a state the block reads before its first effect, so the block changed nothing", Remedy: "restore the state the message names, then apply again"}
 	cephReadinessTimeout = diagnostics.Stop{Code: "ceph.readiness-timeout", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseDeadline, Recovery: diagnostics.RecoveryRepeat,
@@ -115,7 +115,7 @@ var (
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "an OSD disk this operation prepared or cleared did not prove its state", Remedy: "inspect the disk with wipefs --no-act and lvmdevices, then apply again"}
 	cephCryptsetupMissing = diagnostics.Stop{Code: "ceph.cryptsetup-missing", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a Ceph host that runs an encrypted OSD service lacks /usr/sbin/cryptsetup, which no Bootwright step installs yet, so its preparation refused before any package or OSD effect",
 		Remedy:  "install the cryptsetup package on that host by hand from its own repositories, then continue the apply or apply again"}
 	cephPackageUnproved = diagnostics.Stop{Code: "ceph.package-unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,

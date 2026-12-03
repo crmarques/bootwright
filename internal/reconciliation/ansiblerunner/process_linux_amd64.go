@@ -556,7 +556,7 @@ func refusalNative(named error, native *adapterprotocol.NativeError) error {
 
 func keepSignals(named error, rewritten *diagnostics.Failure) error {
 	if original, plain := named.(*diagnostics.Failure); plain {
-		rewritten.LocalRemovalFailure = original.LocalRemovalFailure
+		rewritten.Confinement = original.Confinement
 		rewritten.RetryBoundary = original.RetryBoundary
 		return rewritten
 	}

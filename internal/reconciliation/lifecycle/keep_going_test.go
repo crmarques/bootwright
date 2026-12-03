@@ -28,7 +28,7 @@ func (r *refusingRemoval) Destroy(ctx context.Context, execution Execution) (Res
 }
 
 var targetLocalRemoval = diagnostics.Stop{
-	Code: "test.removal-local", Cause: diagnostics.CauseTarget, Certainty: diagnostics.CertaintyNone, LocalRemovalFailure: true,
+	Code: "test.removal-local", Cause: diagnostics.CauseTarget, Certainty: diagnostics.CertaintyNone, Confinement: diagnostics.ConfinementTarget,
 }
 
 func TestDestroyKeepGoingContinuesAnIndependentRemovalAndRetriesWhatRemains(t *testing.T) {
@@ -261,5 +261,32 @@ func TestDeferredEnrollmentProtectsItsNativePowerTarget(t *testing.T) {
 	group := service.deferMachineStops(plan, skip)
 	if group == nil || len(group.machines) != 1 || group.machines[0].ID != independent.ID || !skip["machine"] {
 		t.Fatalf("group = %+v, excluded = %v", group, skip)
+	}
+}
+
+// Keep-going holds back only a confined failure's domain: a removal sharing
+// its exclusive key waits, while an unrelated removal proceeds.
+func TestKeepGoingHoldsBackOnlyTheConfinedFailuresDomain(t *testing.T) {
+	t.Parallel()
+	sharing := func(id string) reconciliation.BlockDefinition {
+		value := dependent(id, "provider")
+		value.Exclusive = []string{"shared-pool"}
+		return value
+	}
+	h := scheduled(t, 1, definition("provider"), sharing("worker-a"), sharing("worker-b"), dependent("worker-c", "provider"))
+	h.service.capabilities = testResolver{capability: &refusingRemoval{
+		testCapability: h.capability, outcome: reconciliation.OutcomeFailed, failure: targetLocalRemoval.Fail("the provider refused this guest's removal", ""),
+	}}
+	completeApply(t, h)
+	result, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true})
+	if err == nil || result == nil || result.Receipt.State != "failed" {
+		t.Fatalf("keep-going removal = %+v, %v", result, err)
+	}
+	failed := slices.Index(h.capability.destroys, "worker-a")
+	if failed < 0 || !slices.Contains(h.capability.destroys, "worker-c") || slices.Index(h.capability.destroys, "worker-b") > failed {
+		t.Fatalf("removals after a confined failure of worker-a = %v", h.capability.destroys)
+	}
+	if !slices.Contains(h.capability.destroys[failed+1:], "worker-c") {
+		t.Fatalf("the unrelated worker-c did not run after the confined failure: %v", h.capability.destroys)
 	}
 }

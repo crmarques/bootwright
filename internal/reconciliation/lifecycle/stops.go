@@ -59,7 +59,7 @@ var (
 		Meaning: "a new apply or destroy could not prove every managed machine powered off or absent", Remedy: "stop the named machines or restore access to their power state and repeat the command; for a machine that can never answer again, the orphan-acknowledged context deletion",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyInUse = diagnostics.Stop{Code: "destroy.in-use", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning:  "a removal would take back state that is still in use, that it could not prove idle, or that its capability refuses by design, so it takes back nothing at that boundary",
 		Remedy:   "stop what the message names as in use, or restore access to what it could not read, then repeat the destroy; for a target that can never answer again, the orphan-acknowledged context deletion",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
@@ -69,7 +69,7 @@ var (
 		Remedy:   "run the destroy as an operator who administers the named Machine, or abandon a Machine that is gone",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyConsumerSurvives = diagnostics.Stop{Code: "destroy.consumer-survives", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a removal would retire what a consumer that outlives it still uses",
 		Remedy:  survivingConsumerRemedy,
 		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
@@ -218,7 +218,7 @@ var (
 		Meaning: "a step a staged destroy would take back runs on a Machine it keeps, which nothing yet takes such a step back from, so nothing was registered", Remedy: "repeat with the stage or the item the message names, or destroy without --stage",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyKeptHostStopped = diagnostics.Stop{Code: "destroy.kept-host-stopped", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a staged destroy takes back steps on a kept Machine while it runs, and that Machine was not proved running, so it took back nothing", Remedy: "start the Machine the message names, then repeat the destroy; for a Machine that can never answer again, the orphan-acknowledged context deletion",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyStageOtherCluster = diagnostics.Stop{Code: "destroy.stage-other-cluster", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
@@ -274,7 +274,7 @@ var (
 		Meaning: "an observation left a frozen effect partly realized or a removal's postcondition unreadable, so the block is failed and retried", Remedy: "repeat the operation, which retries the block",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
 	destroyPostconditionUnknown = diagnostics.Stop{Code: "destroy.postcondition-unknown", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a retried removal read its target again and still could not tell its postcondition, so it performed no effect", Remedy: "restore the target the removal reads, then repeat the destroy",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyRootResetUnproved = diagnostics.Stop{Code: "destroy.root-reset-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
@@ -382,7 +382,7 @@ var (
 		Meaning: "the controller runtime for this build is not prepared on this host and could not be rebuilt, so nothing ran", Remedy: "run bootwright install",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineClientNotInstalled = diagnostics.Stop{Code: "engine.client-not-installed", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a controller client the work needs is not installed by the context's controller stage, so nothing ran", Remedy: "apply the context's controller stage, then repeat the command",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineWiringMissing = diagnostics.Stop{Code: "engine.wiring-missing", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
@@ -438,15 +438,15 @@ var (
 		Meaning: "a warning that a destroy started Machines for a hosted removal and completed without stopping them again", Remedy: "stop the Machines the message names before a new apply or destroy",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	storageHealth = diagnostics.Stop{Code: "storage.health", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a read-only Ceph observation reported a health check naming a pool or filesystem", Remedy: "resolve the health check through the Ceph cluster",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	storageNotReady = diagnostics.Stop{Code: "storage.not-ready", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a read-only Ceph observation completed with checks that kept the block from ready", Remedy: "resolve the checks the message names through the Ceph cluster",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	substrateShadowedRoute = diagnostics.Stop{Code: "substrate.shadowed-route", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a libvirt host apply admitted a main-table route broader than a managed network's", Remedy: "narrow the route the message names on the libvirt host",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	controllerOutdatedClient = diagnostics.Stop{Code: "controller.outdated-client", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,

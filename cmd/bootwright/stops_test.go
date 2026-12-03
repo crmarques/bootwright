@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestEveryCatalogedStopIsComposedAndExplained(t *testing.T) {
 		t.Fatal(err)
 	}
 	head, catalog, _ := strings.Cut(string(data), "\n## Catalog\n")
-	_, attesting, _ := strings.Cut(head, "and no\nother, attest it:\n")
+	_, attesting, _ := strings.Cut(head, "and no\nother, declare `target`:\n")
 	attesting, _, _ = strings.Cut(attesting, "\n`TestEveryCatalogedStopIsComposedAndExplained`")
 	confining := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(attesting), "\n") {
@@ -85,11 +86,20 @@ func TestEveryCatalogedStopIsComposedAndExplained(t *testing.T) {
 				t.Errorf("stop %s uses %q, which the stop vocabulary does not define", stop.Code, value)
 			}
 		}
-		if stop.LocalRemovalFailure != confining[stop.Code] {
-			t.Errorf("stop %s confines a failed removal: declared %t, catalog %t", stop.Code, stop.LocalRemovalFailure, confining[stop.Code])
+		if (stop.Confinement == diagnostics.ConfinementTarget) != confining[stop.Code] {
+			t.Errorf("stop %s confines a failed removal: declared %q, catalog %t", stop.Code, stop.Confinement, confining[stop.Code])
 		}
-		if stop.LocalRemovalFailure && (stop.Certainty != diagnostics.CertaintyNone || stop.Cause != diagnostics.CauseTarget) {
+		if stop.Confinement == diagnostics.ConfinementTarget && (stop.Certainty != diagnostics.CertaintyNone || stop.Cause != diagnostics.CauseTarget) {
 			t.Errorf("stop %s confines a failed removal with certainty %s and cause %s", stop.Code, stop.Certainty, stop.Cause)
+		}
+		removalRaisable := stop.Certainty == diagnostics.CertaintyNone && stop.Cause == diagnostics.CauseTarget &&
+			slices.Contains([]diagnostics.StopLevel{diagnostics.LevelBlock, diagnostics.LevelAdapterRun, diagnostics.LevelRemoval}, stop.Level)
+		if removalRaisable && stop.Confinement == "" {
+			t.Errorf("stop %s may fail a removal and declares no confinement", stop.Code)
+		}
+		if !slices.Contains([]diagnostics.Confinement{"", diagnostics.ConfinementNone, diagnostics.ConfinementTarget, diagnostics.ConfinementTargetAccess}, stop.Confinement) ||
+			(stop.Confinement != "" && stop.Confinement != diagnostics.ConfinementNone) != (stop.ConfinementReason != "") {
+			t.Errorf("stop %s declares confinement %q with reason %q", stop.Code, stop.Confinement, stop.ConfinementReason)
 		}
 		if (stop.RetryBoundary != "") != retrying[stop.Code] {
 			t.Errorf("stop %s is a retry boundary: declared %q, catalog %t", stop.Code, stop.RetryBoundary, retrying[stop.Code])

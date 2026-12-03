@@ -41,13 +41,13 @@ var (
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "the host key type a request froze is not the one the bound Secret or this build delivers", Remedy: "take the context back with bootwright destroy --context <context>, then plan and apply it again"}
 	installForeignInstallation = diagnostics.Stop{Code: "install.foreign-installation", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryChangeInput,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the machine answered with another installation's marker, so no installer was booted", Remedy: "verify the declared Machine and its management controller"}
 	installSourceChanged = diagnostics.Stop{Code: "install.source-changed", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "an image or package tree no longer has the size and digest the operation froze, so nothing was published", Remedy: "take the context back with bootwright destroy --context <context> and import the image again"}
 	installArtifactServerNotApplied = diagnostics.Stop{Code: "install.artifact-server-not-applied", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the artifact server that serves the package tree is not applied on this host, so nothing was published", Remedy: "apply the artifact server, then repeat this apply"}
 	installGuestPolicyUnmet = diagnostics.Stop{Code: "install.guest-policy-unmet", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,

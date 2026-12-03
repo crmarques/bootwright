@@ -62,6 +62,7 @@ type scheduler struct {
 	causes        map[string]error
 	keepGoing     bool
 	stopAdmission bool
+	fenced        map[string]bool
 	results       chan step
 	// observeOnly admits resolutions and nothing else. A removal uses it to
 	// prove the outcome of the effects it is about to take back, which is
@@ -330,9 +331,43 @@ func (c *scheduler) throttleAvailable(block reconciliation.Block) bool {
 	return block.Throttle == "" || c.throttled[block.Throttle] < c.throttle
 }
 
+func (c *scheduler) fence(id string) bool {
+	block, found := c.plan.Block(id)
+	machines, err := c.service.namedMachines(c.plan, block)
+	if !found || err != nil {
+		return false
+	}
+	if c.fenced == nil {
+		c.fenced = map[string]bool{}
+	}
+	for _, key := range block.Exclusive {
+		c.fenced["key:"+key] = true
+	}
+	for _, machine := range machines {
+		c.fenced["machine:"+machine] = true
+	}
+	return true
+}
+
+func (c *scheduler) outsideFences(block reconciliation.Block) bool {
+	if len(c.fenced) == 0 {
+		return true
+	}
+	machines, err := c.service.namedMachines(c.plan, block)
+	if err != nil {
+		return false
+	}
+	for _, key := range block.Exclusive {
+		if c.fenced["key:"+key] {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(machines, func(machine string) bool { return c.fenced["machine:"+machine] })
+}
+
 // free reports whether the throttle and every exclusive resource admit the block.
 func (c *scheduler) free(block reconciliation.Block) bool {
-	if !c.throttleAvailable(block) {
+	if !c.throttleAvailable(block) || !c.outsideFences(block) {
 		return false
 	}
 	for _, key := range block.Exclusive {
@@ -443,8 +478,8 @@ func (c *scheduler) settle(finished step) {
 	c.states[finished.block] = finished.state
 	c.settleLease(finished)
 	c.warn(finished)
-	if c.keepGoing && c.worked[finished.block] && finished.state == reconciliation.BlockFailed && !localRemovalFailure(finished.err) {
-		c.stopAdmission = true
+	if c.keepGoing && c.worked[finished.block] && finished.state == reconciliation.BlockFailed {
+		c.stopAdmission = !localRemovalFailure(finished.err) || !c.fence(finished.block) || c.stopAdmission
 	}
 	if finished.unstarted {
 		c.unstarted[finished.block] = true
@@ -560,7 +595,7 @@ func environmentFault(err error) (diagnostics.Stop, string, bool) {
 
 func localRemovalFailure(err error) bool {
 	failure, ok := err.(*diagnostics.Failure)
-	if !ok || failure.Usage || !failure.LocalRemovalFailure || len(failure.Diagnostics) != 1 {
+	if !ok || diagnostics.ConfinementOf(err) != diagnostics.ConfinementTarget {
 		return false
 	}
 	stop := failure.Diagnostics[0]

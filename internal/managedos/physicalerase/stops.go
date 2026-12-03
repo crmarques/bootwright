@@ -24,10 +24,10 @@ var (
 		Meaning: "the erase evidence does not prove every byte its method erases or the withdrawal of its custody", Remedy: "continue the same removal"}
 	stopMachineRunning = diagnostics.Stop{Code: "erase.machine-running", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		LocalRemovalFailure: true,
-		Meaning:             "the machine is running, so the offline erase inserted no media into it and did not boot it", Remedy: "stop the machine, then repeat the destroy"}
+		Confinement: diagnostics.ConfinementTarget, ConfinementReason: "no media was inserted and the Machine was not booted, so nothing outside it changed",
+		Meaning: "the machine is running, so the offline erase inserted no media into it and did not boot it", Remedy: "stop the machine, then repeat the destroy"}
 	stopTargetMismatch = diagnostics.Stop{Code: "erase.target-mismatch", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the controller answers as another system, or the machine reports other hardware, than the apply proved, so the erase stopped before it acted", Remedy: "correct the controller or the hardware, then repeat the destroy"}
 	stopControllerUnanswered = diagnostics.Stop{Code: "erase.controller-unanswered", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseEnvironment, Fault: diagnostics.FaultUnreachable, Recovery: diagnostics.RecoveryFixThenRepeat,

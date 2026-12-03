@@ -32,7 +32,7 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the controller stage selects no oc client for the release the mirror host copies", Remedy: "set the cluster's release version to one this build installs"}
 	mirrorSkopeoMissing = diagnostics.Stop{Code: "mirror.skopeo-missing", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the mirror host has no working skopeo, so its images were not copied", Remedy: "install the skopeo package on the mirror host, then repeat the apply"}
 	mirrorDigestMismatch = diagnostics.Stop{Code: "mirror.digest-mismatch", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,

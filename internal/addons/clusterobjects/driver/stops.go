@@ -8,7 +8,7 @@ import (
 
 var (
 	clusterobjectsRuntimeUnavailable = diagnostics.Stop{Code: "clusterobjects.runtime-unavailable", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the cluster object runtime or the custody of the cluster's produced input is not available, so no adapter ran", Remedy: "apply the controller and cluster stages first"}
 	clusterobjectsIdentityUnavailable = diagnostics.Stop{Code: "clusterobjects.identity-unavailable", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,

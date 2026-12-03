@@ -11,7 +11,7 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the power request names a verb or context the command does not take, so nothing was sent", Remedy: "repeat the command with a supported verb and context"}
 	powerIdentityChanged = diagnostics.Stop{Code: "power.identity-changed", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the management controller answers as another system than the one the context's apply proved, so no power request was sent", Remedy: "correct the Machine's BMC or provider, or take back and apply the context again"}
 	powerEvidenceMismatch = diagnostics.Stop{Code: "power.evidence-mismatch", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,

@@ -2957,17 +2957,24 @@ and updated current contract evidence under the development policy.
 
 With `destroy --keep-going`, a durably recorded failed attempt permits
 further admission only when its declared stop explicitly confines the
-failure to that removal target. A pending inverse starts only after its
-frozen prerequisites are done and all the existing phase gates, exclusive
-claims and throttles admit it. An unclassified or shared failure, an
+failure to that removal target (its [confinement](cli/stops.md) is
+`target`). Admission then holds back that failure's domain: every block
+that waits on it in the frozen graph, every block that holds one of its
+exclusive keys, and every block on one of the Machines it names (its
+Machine dependencies, the hosts it runs on and the nodes it binds); an
+inverse whose Machines cannot be read is held back too. A pending inverse
+outside every such domain starts only after its frozen prerequisites are
+done and all the existing phase gates, exclusive claims and throttles admit
+it. An unclassified or shared failure, an
 unstarted attempt, a required log or records fault, an unproved effect or
 cancellation still closes admission and drains in-flight work. The policy
 belongs to the invocation. All unfinished removals remain owned and only
 complete removal enters normal finalization.
 
 An incomplete source apply's enrollment can stay unproved when its
-read-only removal observation reports a refusal of that Machine's own access,
-`machine.enrollment` or `machine.enrollment-sudo-tty`.
+read-only removal observation reports a refusal of that Machine's own access:
+a stop whose confinement is `target-access`, such as `machine.enrollment` and
+`machine.enrollment-sudo-tty`.
 With `--keep-going`, the enrollment and everything its inverse holds back
 remain pending while independent steps can run. This applies when the
 enrollment has no inverse prerequisites, the removal has no pre-stop,

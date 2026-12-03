@@ -36,13 +36,13 @@ var (
 		Meaning: "a listener presented a different certificate than the operation bound", Remedy: "restore the certificate the operation bound, then repeat the operation",
 		RetryBoundary: "the listener is read once the run that bound its certificate has journaled every effect, and a repeat converges the same service"}
 	serviceForeignListener = diagnostics.Stop{Code: "service.foreign-listener", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "something other than the service already holds a socket the service binds, so its unit was not started", Remedy: "stop what listens there, or choose another bind address"}
 	serviceContainerRuntimeMissing = diagnostics.Stop{Code: "service.container-runtime-missing", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the placement host has no working container runtime, so nothing was pulled, published or started", Remedy: "install podman on the placement host, then repeat the operation"}
 	serviceBindAddressUnassigned = diagnostics.Stop{Code: "service.bind-address-unassigned", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the placement host holds no local address the service binds, so nothing was pulled, published or started", Remedy: "restore the declared address on the placement host, then repeat the operation"}
 	serviceListenerFailed = diagnostics.Stop{Code: "service.listener-failed", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,

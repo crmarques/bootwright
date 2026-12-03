@@ -38,7 +38,7 @@ var (
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the proof of the host cluster a Machine is realized on is not recorded for the operation, so no adapter ran", Remedy: "run the apply again so the provider's proof precedes its Machines"}
 	kubevirtHostChanged = diagnostics.Stop{Code: "kubevirt.host-changed", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the host cluster a provider now reaches is not the one its VirtualMachine was realized on, so no adapter ran", Remedy: "restore the host cluster the Machine was realized on, or destroy and apply again"}
 	kubevirtOutcomeUnusable = diagnostics.Stop{Code: "kubevirt.outcome-unusable", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,

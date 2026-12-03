@@ -28,16 +28,18 @@ var (
 )
 
 var enrollment = diagnostics.Stop{Code: "machine.enrollment", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
-	Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
-	Meaning: "a provided Machine's enrollment could not verify a credential, account, or grant",
-	Remedy:  "inspect the named Machine's first-access declaration and retry with its authorized administrator"}
+	Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat, Confinement: diagnostics.ConfinementTargetAccess,
+	ConfinementReason: "a refused enrollment proves only that its Machine's access is not granted, and nothing ran on the Machine",
+	Meaning:           "a provided Machine's enrollment could not verify a credential, account, or grant",
+	Remedy:            "inspect the named Machine's first-access declaration and retry with its authorized administrator"}
 
 func EnrollmentRefused(reason, remedy string) error { return enrollment.Fail(reason, remedy) }
 
 var enrollmentSudoTTY = diagnostics.Stop{Code: "machine.enrollment-sudo-tty", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-	Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-	Meaning: "remote sudo requires a terminal and did not start the enrollment command",
-	Remedy:  "have the host administrator authorize sudo without a terminal for this account, then repeat the operation"}
+	Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Confinement: diagnostics.ConfinementTargetAccess,
+	ConfinementReason: "sudo refused to start the enrollment command, so only the access to its Machine is in doubt",
+	Meaning:           "remote sudo requires a terminal and did not start the enrollment command",
+	Remedy:            "have the host administrator authorize sudo without a terminal for this account, then repeat the operation"}
 
 func EnrollmentSudoTTYRefused(machine, user string) error {
 	return enrollmentSudoTTY.Fail("Machine/"+machine+" remote sudo requires a terminal for "+user+" (requiretty)", "")
@@ -51,12 +53,6 @@ func EnrollmentSudoTTYUnavailable(machine, user string) error {
 func IsEnrollmentSudoTTY(err error) bool {
 	failure, ok := err.(*diagnostics.Failure)
 	return ok && !failure.Usage && len(failure.Diagnostics) == 1 && failure.Diagnostics[0].Code == enrollmentSudoTTY.Code
-}
-
-func IsEnrollmentRefusal(err error) bool {
-	failure, ok := err.(*diagnostics.Failure)
-	return ok && !failure.Usage && len(failure.Diagnostics) == 1 &&
-		(failure.Diagnostics[0].Code == enrollment.Code || failure.Diagnostics[0].Code == enrollmentSudoTTY.Code)
 }
 
 var stops = []diagnostics.Stop{enrollment, enrollmentSudoTTY, machinePlacementNoAccess, machinePlacementAuthUnsupported, machinePlacementKeyMissing, machinePlacementHostKeyMissing,

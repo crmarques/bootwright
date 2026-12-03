@@ -9,7 +9,6 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/fanout"
-	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -120,7 +119,7 @@ func canDeferSourceProof(decided operationPlan, member lineageMember, settled me
 			return false
 		}
 		block, found := decided.plan.Block(id)
-		if !found || len(block.Dependencies) != 0 || !machine.IsEnrollmentRefusal(settled.causes[id]) {
+		if !found || len(block.Dependencies) != 0 || diagnostics.ConfinementOf(settled.causes[id]) != diagnostics.ConfinementTargetAccess {
 			return false
 		}
 	}

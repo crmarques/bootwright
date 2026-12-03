@@ -13,7 +13,7 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the hosted DVD that pins the Machine's RHEL minor cannot be lent to the Machine over verified TLS, so nothing ran", Remedy: "correct the MachineInstallProfile or its artifact server as the message says, then repeat the command"}
 	pinSourceChanged = diagnostics.Stop{Code: "osupdate.pin-source-changed", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the hosted DVD publication differs from the one the provided OS update froze, so no adapter ran", Remedy: "restore the frozen hosted DVD publication, or take the context back and apply it again"}
 	updateUnproved = diagnostics.Stop{Code: "osupdate.unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,

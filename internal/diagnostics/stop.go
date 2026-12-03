@@ -70,26 +70,35 @@ const (
 	RecoveryNone             Recovery = "none"
 )
 
+type Confinement string
+
+const (
+	ConfinementNone         Confinement = "none"
+	ConfinementTarget       Confinement = "target"
+	ConfinementTargetAccess Confinement = "target-access"
+)
+
 type Stop struct {
-	Code                string
-	Level               StopLevel
-	Certainty           Certainty
-	Cause               Cause
-	Fault               Fault
-	Recovery            Recovery
-	Meaning             string
-	Remedy              string
-	LocalRemovalFailure bool
-	RetryBoundary       string
-	Exits               []Exit
-	Variable            bool
+	Code              string
+	Level             StopLevel
+	Certainty         Certainty
+	Cause             Cause
+	Fault             Fault
+	Recovery          Recovery
+	Meaning           string
+	Remedy            string
+	Confinement       Confinement
+	ConfinementReason string
+	RetryBoundary     string
+	Exits             []Exit
+	Variable          bool
 }
 
 func (s Stop) Fail(message, remediation string) error {
 	if remediation == "" {
 		remediation = s.Remedy
 	}
-	return &Failure{LocalRemovalFailure: s.LocalRemovalFailure, RetryBoundary: s.RetryBoundary != "", Diagnostics: []Diagnostic{{Severity: "error", Code: s.Code, Message: message, Remediation: remediation, Cause: s.Cause, Recovery: s.Recovery, Certainty: s.Certainty}}}
+	return &Failure{Confinement: s.Confinement, RetryBoundary: s.RetryBoundary != "", Diagnostics: []Diagnostic{{Severity: "error", Code: s.Code, Message: message, Remediation: remediation, Cause: s.Cause, Recovery: s.Recovery, Certainty: s.Certainty}}}
 }
 
 func Unproved(err error) bool {
@@ -99,6 +108,14 @@ func Unproved(err error) bool {
 		}
 	}
 	return false
+}
+
+func ConfinementOf(err error) Confinement {
+	failure, ok := err.(*Failure)
+	if !ok || failure.Usage || len(failure.Diagnostics) != 1 || failure.Confinement == "" {
+		return ConfinementNone
+	}
+	return failure.Confinement
 }
 
 func OnlyRetryBoundaries(err error) bool {
