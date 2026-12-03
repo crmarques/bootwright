@@ -181,7 +181,7 @@ func (s AdminCredentialService) UpdateAdminCredentials(ctx context.Context, requ
 			return err
 		}
 		if current.operation.ID != basis.operation.ID || tx.Identity().Revision != basis.revision || !slices.EqualFunc(current.logins, basis.logins, loginBasis.same) {
-			return engineCredentialMoved.Fail("the cluster's credential update basis changed", "repeat the credential update against the current context")
+			return engineCredentialMoved.Fail("the cluster's credential update basis changed", "")
 		}
 		return s.execution.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
 			for _, login := range basis.logins {
@@ -294,7 +294,7 @@ func (s AdminCredentialService) prepareBound(ctx context.Context, name string, l
 
 func (s AdminCredentialService) credentialBasis(ctx context.Context, view View, name string, requested []string) (credentialBasis, error) {
 	refuse := func() (credentialBasis, error) {
-		return credentialBasis{}, engineCredentialUnapplied.Fail("administrator credential updates require a completed apply for cluster "+name, "complete the cluster's apply before updating its credentials")
+		return credentialBasis{}, engineCredentialUnapplied.Fail("administrator credential updates require a completed apply for cluster "+name, "")
 	}
 	state, report, err := s.compiler.Compile(ctx, view.Inputs())
 	if err != nil {
@@ -313,10 +313,10 @@ func (s AdminCredentialService) credentialBasis(ctx context.Context, view View, 
 		}
 	}
 	if !found {
-		return credentialBasis{}, engineCredentialClusterUnknown.Fail("the context selects no cluster named "+name, "bootwright cluster info lists the selected clusters")
+		return credentialBasis{}, engineCredentialClusterUnknown.Fail("the context selects no cluster named "+name, "")
 	}
 	if cluster.Spec().Get("management").Text() == "external" {
-		return credentialBasis{}, engineCredentialExternal.Fail("administrator credential updates do not apply to external "+string(cluster.Kind())+" "+name, "update the credentials through the external cluster's administrator")
+		return credentialBasis{}, engineCredentialExternal.Fail("administrator credential updates do not apply to external "+string(cluster.Kind())+" "+name, "")
 	}
 	store := s.store(view)
 	index, err := store.Index(ctx)
@@ -617,11 +617,11 @@ func (s AdminCredentialService) updatePassword(ctx context.Context, tx Transacti
 		data, _ := guard.Part(secrets.ValuePart)
 		defer clear(data)
 		if err := json.Unmarshal(data, &update); err != nil {
-			return engineCredentialPreparationInvalid.Fail("the administrator credential preparation was invalid", "check the cluster's original administrator account")
+			return engineCredentialPreparationInvalid.Fail("the administrator credential preparation was invalid", "")
 		}
 		update.Previous = previous
 		if !s.validAdminUpdate(update) {
-			return engineCredentialPreparationInvalid.Fail("the administrator credential preparation was invalid", "check the cluster's original administrator account")
+			return engineCredentialPreparationInvalid.Fail("the administrator credential preparation was invalid", "")
 		}
 		data, err = json.Marshal(update)
 		if err != nil {
@@ -738,7 +738,7 @@ func (s AdminCredentialService) retainedLogin(ctx context.Context, tx Transactio
 	update.Password = string(password)
 	clear(password)
 	if !validLoginUpdate(update) || update.Password == string(current.password) {
-		return loginUpdate{}, engineCredentialPreparationInvalid.Fail("the "+login.login.Name+" credential preparation was invalid", "check the cluster's original administrator account")
+		return loginUpdate{}, engineCredentialPreparationInvalid.Fail("the "+login.login.Name+" credential preparation was invalid", "")
 	}
 	data, err := json.Marshal(update)
 	if err != nil {

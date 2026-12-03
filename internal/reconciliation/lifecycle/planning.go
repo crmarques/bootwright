@@ -91,7 +91,7 @@ func compileWith(ctx context.Context, compiler Compiler, sources desiredstate.So
 		return nil, err
 	}
 	if state == nil || report == nil {
-		return nil, planInputUncompilable.Fail("the frozen desired state could not be compiled", "repair the input with validate and import it again")
+		return nil, planInputUncompilable.Fail("the frozen desired state could not be compiled", "")
 	}
 	return state, nil
 }
@@ -705,7 +705,7 @@ func socketConflict(conflict infrastructureservices.SocketConflict, host string)
 	return planSocketConflict.Fail(
 		"this context's "+conflict.First.Kind+" "+conflict.First.Service+" at "+conflict.FirstSocket+" and "+
 			conflict.Second.Kind+" "+conflict.Second.Service+" at "+conflict.SecondSocket+" cannot both listen on "+host,
-		"give one of them another bind address or port")
+		"")
 }
 
 // templateDelimiters open a Jinja expression, statement and comment. No request
@@ -912,7 +912,7 @@ func controllerMachine(state *compilation.State) (string, error) {
 func ControllerMachine(catalog api.Catalog) (string, error) {
 	environments := catalog.OfKind(api.Environment)
 	if len(environments) != 1 {
-		return "", planEnvironmentInvalid.Fail("the selected state does not contain exactly one Environment", "repair the input with validate")
+		return "", planEnvironmentInvalid.Fail("the selected state does not contain exactly one Environment", "")
 	}
 	name := environments[0].Spec().Get("controller", "machineRef").Text()
 	if name == "" {

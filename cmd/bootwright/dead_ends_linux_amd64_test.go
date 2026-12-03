@@ -63,7 +63,12 @@ func TestTheDeadEndTablesAreTheCatalogs(t *testing.T) {
 func deadEndTable(header string, recovery diagnostics.Recovery) string {
 	columns := strings.Count(header, "|") - 1
 	rows := []string{header, "|" + strings.Repeat(" --- |", columns)}
-	stops := slices.DeleteFunc(stopCatalog(), func(stop diagnostics.Stop) bool { return stop.Recovery != recovery })
+	stops := slices.DeleteFunc(stopCatalog(), func(stop diagnostics.Stop) bool {
+		if recovery == diagnostics.RecoveryAbandonContext {
+			return !stop.Terminal()
+		}
+		return stop.Recovered() != recovery
+	})
 	slices.SortFunc(stops, func(a, b diagnostics.Stop) int { return strings.Compare(a.Code, b.Code) })
 	for _, stop := range stops {
 		row := "| `" + stop.Code + "` | " + stop.Meaning + " |"

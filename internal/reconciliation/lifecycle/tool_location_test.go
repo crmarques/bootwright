@@ -167,7 +167,7 @@ func TestALookupWithoutAnAnsweringControllerStageRefuses(t *testing.T) {
 				})
 			},
 			code:        "engine.other-build",
-			remediation: "install the executable that registered this operation",
+			remediation: "repeat the command with the build that registered the operation",
 		},
 	}
 	for name, tc := range cases {

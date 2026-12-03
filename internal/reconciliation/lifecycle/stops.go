@@ -75,8 +75,8 @@ var (
 		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineFinalizationDue = diagnostics.Stop{Code: "engine.finalization-due", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyOwed,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
-		Meaning: "an operation is due its finalization, which no decision may skip", Remedy: "repeat the command, which finalizes that operation before it decides",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
+		Meaning: "an operation is due its finalization, which no decision may skip", Remedy: "report this as a defect, and repeat the command, which finalizes that operation before it decides",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitDefect}}}
 	engineRecordsContradict = diagnostics.Stop{Code: "engine.records-contradict", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
 		Meaning: "an incomplete operation holds records that contradict what it started", Remedy: "read the records with bootwright status --context <context>, then delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine",
@@ -120,7 +120,7 @@ var (
 	applyTargetOwnershipMissing = diagnostics.Stop{Code: "apply.target-ownership-missing", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a cluster selection over a frozen plan that records no cluster ownership for one of its blocks", Remedy: "continue the recorded apply by stage, or destroy it and review a fresh apply with --clusters",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	applyTargetUnknown = diagnostics.Stop{Code: "apply.target-unknown", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a selected target has no block in the plan", Remedy: "inspect the context with status and select a target with planned work",
@@ -136,7 +136,7 @@ var (
 	planInputUncompilable = diagnostics.Stop{Code: "plan.input-uncompilable", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the context's frozen desired state could not be compiled", Remedy: "repair the input with validate and import it again",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	planCapabilityMissing = diagnostics.Stop{Code: "plan.capability-missing", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryNone,
 		Meaning: "no lifecycle capability of this build plans the selected state", Remedy: "use a build that carries the capability; report it if this build should",
@@ -171,8 +171,8 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}}
 	destroyInverseUnstated = diagnostics.Stop{Code: "destroy.inverse-unstated", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
-		Meaning: "a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, or nothing to take back beside steps it leaves with, so nothing was registered", Remedy: "report the message as a defect",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
+		Meaning: "a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, or nothing to take back beside steps it leaves with, so nothing was registered", Remedy: "report this message as a defect of the build that planned the removal",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	enginePlanMoved = diagnostics.Stop{Code: "engine.plan-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the context changed between the plan and the transition, so nothing was registered", Remedy: "repeat the command to plan from what the context holds now",
@@ -291,8 +291,8 @@ var (
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	engineBorrowedSSH = diagnostics.Stop{Code: "engine.borrowed-ssh", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a lifecycle operation was given borrowed SSH credentials, which it never uses", Remedy: "remove the --ssh flags and author each Machine's own access",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+		Meaning: "a lifecycle operation was given borrowed SSH credentials, which it never uses", Remedy: "remove the SSH override flags and declare Machine access, or use machine enroll for a single-Machine first-access key",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitRun, Verb: "machine enroll"}}}
 	engineConfirmationRequired = diagnostics.Stop{Code: "engine.confirmation-required", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryAuthorize,
 		Meaning: "the operation needs a confirmation the invocation cannot ask for", Remedy: "repeat the command on a terminal, or with --yes once the plan is reviewed",
@@ -304,7 +304,7 @@ var (
 	engineCredentialMoved = diagnostics.Stop{Code: "engine.credential-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "a cluster administrator credential changed while its update was decided or pending", Remedy: "repeat the credential update against the current context",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
 	engineFinalizationIncomplete = diagnostics.Stop{Code: "engine.finalization-incomplete", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyOwed,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "an operation's effects are complete and its finalization is not", Remedy: "repeat the command, which finishes the finalization",
@@ -336,11 +336,11 @@ var (
 	engineCredentialUnapplied = diagnostics.Stop{Code: "engine.credential-unapplied", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "an administrator credential update names a cluster no completed apply installed and proved", Remedy: "complete the cluster's apply before updating its credentials",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "apply"}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "apply"}}}
 	engineCredentialClusterUnknown = diagnostics.Stop{Code: "engine.credential-cluster-unknown", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "an administrator credential update names a cluster the context does not select", Remedy: "bootwright cluster info --context <context> lists the selected clusters",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	engineCredentialLoginInapplicable = diagnostics.Stop{Code: "engine.credential-login-inapplicable", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a credential update names a login the cluster does not have", Remedy: "bootwright cluster info --context <context> --name <cluster> shows its logins",
@@ -348,7 +348,7 @@ var (
 	engineCredentialExternal = diagnostics.Stop{Code: "engine.credential-external-cluster", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "an administrator credential update names an external cluster, whose credentials its own administrator keeps", Remedy: "update the credentials through the external cluster's administrator",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	engineCredentialCustody = diagnostics.Stop{Code: "engine.credential-custody-unproved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "the custody of a cluster administrator credential is missing, unproved or invalid, so its update changed nothing", Remedy: "leave the credential as it is: Bootwright supports no restore of its custody, so only bootwright destroy --context <context>, which takes back the entire context and not only this cluster, followed by a new apply issues a new one",
@@ -368,7 +368,7 @@ var (
 	engineControllerUnprepared = diagnostics.Stop{Code: "engine.controller-unprepared", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseEnvironment, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "this host has no completed controller setup, so nothing ran", Remedy: "run bootwright install",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineControllerUnbound = diagnostics.Stop{Code: "engine.controller-unbound", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the context is not bound to the controller host it runs on, so nothing ran", Remedy: "run bootwright install to record the controller binding and host evidence",
@@ -380,7 +380,7 @@ var (
 	engineRuntimeUnprepared = diagnostics.Stop{Code: "engine.runtime-unprepared", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseEnvironment, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the controller runtime for this build is not prepared on this host and could not be rebuilt, so nothing ran", Remedy: "run bootwright install",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineClientNotInstalled = diagnostics.Stop{Code: "engine.client-not-installed", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a controller client the work needs is not installed by the context's controller stage, so nothing ran", Remedy: "apply the context's controller stage, then repeat the command",
@@ -416,7 +416,7 @@ var (
 	planSocketConflict = diagnostics.Stop{Code: "plan.socket-conflict", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "two services of the context would listen on one socket of a host", Remedy: "give one of them another bind address or port",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	planTemplateValue = diagnostics.Stop{Code: "plan.template-value", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a planned request holds a template delimiter or a key ansible-core reserves, which no adapter may take as data", Remedy: "remove it from the desired-state values, import them, then plan again",
@@ -456,15 +456,15 @@ var (
 	engineSignOnUnapplied = diagnostics.Stop{Code: "engine.sign-on-unapplied", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "a sign-on suspend or resume names a cluster whose sign-on no completed current apply realized", Remedy: "complete the cluster's apply before suspending or resuming its sign-on",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "apply"}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "apply"}}}
 	engineSignOnClusterUnknown = diagnostics.Stop{Code: "engine.sign-on-cluster-unknown", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a sign-on suspend or resume names a cluster the context does not select", Remedy: "bootwright cluster info --context <context> lists the selected clusters",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	engineSignOnExternal = diagnostics.Stop{Code: "engine.sign-on-external-cluster", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a sign-on suspend or resume names an external cluster, whose sign-on its own administrator keeps", Remedy: "change the sign-on through the external cluster's administrator",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	engineSignOnAbsent = diagnostics.Stop{Code: "engine.sign-on-absent", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a sign-on suspend or resume names a cluster no apply of the context gave a single sign-on", Remedy: "bootwright cluster info --context <context> --name <cluster> shows the cluster's sign-on",

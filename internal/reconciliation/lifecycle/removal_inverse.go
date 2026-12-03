@@ -77,12 +77,12 @@ func (s Service) freezeInverse(plan reconciliation.Plan) (reconciliation.Plan, e
 	if len(unstated) != 0 {
 		return reconciliation.Plan{}, destroyInverseUnstated.Fail(
 			"these removal steps state no effect, nothing they keep, no step they leave with and no reason they have nothing to take back: "+strings.Join(unstated, ", "),
-			"report this message as a defect of the build that planned the removal")
+			"")
 	}
 	if len(contradicted) != 0 {
 		return reconciliation.Plan{}, destroyInverseUnstated.Fail(
 			"these removal steps state they have nothing to take back while their effect leaves with the steps that remove their hosts: "+strings.Join(contradicted, ", "),
-			"report this message as a defect of the build that planned the removal")
+			"")
 	}
 	return reconciliation.NewPlan(reconciliation.Destroy, definitions)
 }

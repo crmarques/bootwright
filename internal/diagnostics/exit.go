@@ -54,5 +54,8 @@ func (s Stop) Recovered() Recovery {
 }
 
 func (s Stop) Terminal() bool {
-	return len(s.Exits) != 0 && !slices.ContainsFunc(s.Exits, func(exit Exit) bool { return exit.Kind != ExitDeleteContext })
+	if len(s.Exits) == 0 {
+		return s.Recovery == RecoveryAbandonContext
+	}
+	return !slices.ContainsFunc(s.Exits, func(exit Exit) bool { return exit.Kind != ExitDeleteContext })
 }

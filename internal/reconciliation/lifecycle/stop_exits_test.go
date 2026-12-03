@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,7 +43,9 @@ func TestEveryStopExitIsAdmitted(t *testing.T) {
 }
 
 // A raise site replaces its stop's declared remedy only when the stop is a
-// variable row, and every variable row has a raise site that fills it.
+// variable row and the site's remedy differs from the row's; a site that would
+// repeat the row passes none. Every variable row has a raise site that fills
+// it with another remedy.
 func TestOnlyAVariableStopTakesARaiseSiteRemedy(t *testing.T) {
 	declared := map[string]diagnostics.Stop{}
 	names := map[string]string{}
@@ -106,8 +109,15 @@ func TestOnlyAVariableStopTakesARaiseSiteRemedy(t *testing.T) {
 			if !ok || names[receiver.Name] == "" {
 				return true
 			}
-			if remedy, isLiteral := call.Args[1].(*ast.BasicLit); isLiteral && remedy.Value == `""` {
-				return true
+			if remedy, isLiteral := call.Args[1].(*ast.BasicLit); isLiteral {
+				value, err := strconv.Unquote(remedy.Value)
+				if err != nil || value == "" {
+					return true
+				}
+				if value == declared[names[receiver.Name]].Remedy {
+					t.Errorf("%s passes %s its own catalog remedy; pass none", files.Position(call.Pos()), names[receiver.Name])
+					return true
+				}
 			}
 			filled[names[receiver.Name]] = true
 			if !declared[names[receiver.Name]].Variable {

@@ -134,7 +134,7 @@ func (s Service) recordedMachinePower(ctx context.Context, run invocation, execu
 	capability, _ := s.capabilities.Resolve(original.Kind, original.Implementation)
 	reader, ok := capability.(MachineStartPower)
 	if !ok {
-		return BlockEvidence{}, Quiescence{}, engineOtherBuild.Fail("this build cannot read native power for Machine/"+block.Object, "use a build with its original substrate implementation")
+		return BlockEvidence{}, Quiescence{}, engineOtherBuild.Fail("this build cannot read native power for Machine/"+block.Object, "")
 	}
 	owner := member.operation.ID
 	proof, err := blockEvidence(ctx, run.store, owner, original, reconciliation.Apply)

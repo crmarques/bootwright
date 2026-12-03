@@ -453,3 +453,31 @@ func TestPreviewRefusalNamesTheActualDestroyDryRun(t *testing.T) {
 		t.Fatalf("preview refusal = %+v", reported)
 	}
 }
+
+// A finalizing continuation admits a relaxation only when its operation froze
+// that same method for that same Machine; any other stays unneeded.
+func TestAFinalizedOperationAdmitsExactlyTheRelaxationsItFroze(t *testing.T) {
+	t.Parallel()
+	frozen := reconciliation.Plan{Blocks: []reconciliation.Block{{BlockDefinition: reconciliation.BlockDefinition{ID: "erase-c", Object: "c", Relaxation: Abandon}}}}
+	marked := operationPlan{verb: reconciliation.Destroy, finalize: true, plan: frozen}
+	finalized := finalizedRelaxations(marked)
+	if unmarked := finalizedRelaxations(operationPlan{verb: reconciliation.Destroy, plan: frozen}); unmarked != nil {
+		t.Fatalf("an operation that does not finalize admitted %v", unmarked)
+	}
+	for _, check := range []struct {
+		name    string
+		methods map[string]string
+		refused bool
+	}{
+		{"the frozen abandonment", map[string]string{"c": Abandon}, false},
+		{"another method for the frozen Machine", map[string]string{"c": "retain"}, true},
+		{"the frozen abandonment beside another Machine", map[string]string{"c": Abandon, "d": Abandon}, true},
+	} {
+		service := Service{relaxing: eraseRelaxing{command: "destroy", methods: check.methods}}
+		err := service.refuseInapplicableRelaxations("lab", operationPlan{verb: reconciliation.Destroy, finalize: true}, finalized)
+		refused := slices.ContainsFunc(diagnostics.Of(err), func(entry diagnostics.Diagnostic) bool { return entry.Code == authorizeUnneeded.Code })
+		if refused != check.refused || err != nil && !refused {
+			t.Errorf("%s: %v", check.name, err)
+		}
+	}
+}

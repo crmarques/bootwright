@@ -2559,17 +2559,16 @@ A stop either names a working exit or is one of the two kinds below.
 
 ### Accepted terminals
 
-A stop whose Recovery is `abandon-context` leaves records that cannot continue
-as they are, so restoring them from a backup or deleting the context is its
-only exit. The table lists every such stop of the
-[stop catalog](cli/stops.md); it is generated from the composed catalog and
-held equal to it by `TestTheDeadEndTablesAreTheCatalogs`, so a new stop of that
-Recovery fails the build until it is listed here. A state with no working exit
+A stop whose every exit deletes the context leaves records that cannot
+continue as they are, so deleting the context is its only exit. The table
+lists every such stop of the [stop catalog](cli/stops.md); it is generated
+from the composed catalog and held equal to it by
+`TestTheDeadEndTablesAreTheCatalogs`, so a new such stop fails the build until
+it is listed here. A state with no working exit
 that is not a row here is a defect.
 
 | Stop | The standing it leaves | Its exit |
 | --- | --- | --- |
-| `apply.records-missing` | a completed apply records no completion for blocks it froze, so nothing proves its input applied | take back its frozen plan with destroy, or delete the context with bootwright context delete --name <context> --purge |
 | `ceph.proof-mismatch` | the proof of an earlier Ceph block names another request, operation or host set than the block that reads it | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `ceph.records-missing` | a Ceph block holds no original apply, identity or proof that its operation needs, or holds an ambiguous one | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `ceph.retirement-refused` | a physical Ceph host holds no disk-erasure authority that covers every selected disk, so its retirement took nothing back | automatic retirement needs every selected data, DB and WAL disk in a hardware.dataDisks entry of each Machine, as originally applied, with a non-retain onRemoval; without it only bootwright context delete --name <context> --purge --allow-orphans remains, which abandons what the context owns |

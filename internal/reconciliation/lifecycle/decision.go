@@ -232,7 +232,7 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 	case transitionFinalize:
 		return operationPlan{}, engineFinalizationDue.Fail(
 			"the "+string(operation.Verb)+" "+operation.ID+" is due its finalization, which no decision over its record may skip",
-			"report this as a defect, and repeat the command, which finalizes that operation before it decides")
+			"")
 	case transitionReplaceRemoval:
 		return d.supersede(ctx, view, store, operation, frozen, states, attempts)
 	case transitionRefuse:
@@ -542,7 +542,7 @@ func checkTargets(contextName string, plan reconciliation.Plan, selection reconc
 		for _, block := range plan.Blocks {
 			if len(block.ClusterOwners) == 0 && clusterChild(block.BlockDefinition) {
 				return applyTargetOwnershipMissing.Fail("the frozen plan lacks cluster ownership for "+block.ID,
-					"continue the recorded apply by stage, or destroy it and review a fresh apply with --clusters")
+					"")
 			}
 		}
 	}

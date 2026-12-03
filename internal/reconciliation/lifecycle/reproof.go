@@ -234,7 +234,7 @@ func (s Service) closureRefusal(ctx context.Context, view View, operation operat
 // and admitUnbound admits that context instead, once the host is proved.
 func verifyHostBinding(view prerequisites.StorageView, identity ContextIdentity, host evidence.InstalledHostIdentity, unbound string, admitUnbound bool) error {
 	if !view.Exists || !view.Prepared {
-		return engineControllerUnprepared.Fail("this host has no completed controller setup", "run bootwright install")
+		return engineControllerUnprepared.Fail("this host has no completed controller setup", "")
 	}
 	if !view.Initialized {
 		if admitUnbound {

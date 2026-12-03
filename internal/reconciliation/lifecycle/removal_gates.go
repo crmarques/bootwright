@@ -454,7 +454,7 @@ func (s Service) probeQuiescent(ctx context.Context, store OperationStore, conte
 	if !ok {
 		return Quiescence{}, engineOtherBuild.Fail(
 			"this executable does not offer the implementation this block froze",
-			"install the executable that registered this operation")
+			"")
 	}
 	applyOperation, err := held.ownerFor(block.ID)
 	if err != nil {

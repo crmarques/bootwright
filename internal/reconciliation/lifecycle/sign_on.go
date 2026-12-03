@@ -245,7 +245,7 @@ func signOnCommand(suspend bool, contextName, cluster string) string {
 func (s SignOnService) signOnBasis(ctx context.Context, view View, store OperationStore, name string) (signOnBasis, error) {
 	unapplied := func() (signOnBasis, error) {
 		return signOnBasis{}, engineSignOnUnapplied.Fail("a sign-on suspend or resume requires a completed current apply whose sign-on of cluster "+name+" is done",
-			"complete the cluster's apply before suspending or resuming its sign-on")
+			"")
 	}
 	state, report, err := s.compiler.Compile(ctx, view.Inputs())
 	if err != nil {
@@ -264,11 +264,11 @@ func (s SignOnService) signOnBasis(ctx context.Context, view View, store Operati
 		}
 	}
 	if !found {
-		return signOnBasis{}, engineSignOnClusterUnknown.Fail("the context selects no cluster named "+name, "bootwright cluster info lists the selected clusters")
+		return signOnBasis{}, engineSignOnClusterUnknown.Fail("the context selects no cluster named "+name, "")
 	}
 	if cluster.Spec().Get("management").Text() == "external" {
 		return signOnBasis{}, engineSignOnExternal.Fail("a sign-on suspend or resume does not apply to external "+string(cluster.Kind())+" "+name,
-			"change the sign-on through the external cluster's administrator")
+			"")
 	}
 	index, err := store.Index(ctx)
 	if err != nil {

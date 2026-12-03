@@ -51,7 +51,7 @@ func (s Service) proveContracts(plan reconciliation.Plan, held map[string]string
 }
 
 func contractFailure(format string, args ...any) error {
-	return engineOtherBuild.Fail(fmt.Sprintf(format, args...), "use the executable that registered the operation")
+	return engineOtherBuild.Fail(fmt.Sprintf(format, args...), "")
 }
 
 func contractMessage(err error) string {

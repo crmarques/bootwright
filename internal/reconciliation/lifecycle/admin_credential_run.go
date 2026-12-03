@@ -29,7 +29,7 @@ func PrepareAdminCredential(ctx context.Context, a AdminCredentialCall, e Execut
 		return secrets.Material{}, err
 	}
 	if !AdminCredentialProved(result.Evidence, e.Block.RequestDigest) {
-		return secrets.Material{}, engineCredentialPreparationInvalid.Fail("the administrator credential preparation was not proved", "check the cluster's original administrator account")
+		return secrets.Material{}, engineCredentialPreparationInvalid.Fail("the administrator credential preparation was not proved", "")
 	}
 	for _, output := range result.Produced {
 		if output.Name == "guard" {

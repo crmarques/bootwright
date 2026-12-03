@@ -47,3 +47,20 @@ func TestEveryFailureInAJoinedErrorCountsTowardsItsCertainty(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAStopWhoseEveryExitDeletesTheContextIsTerminal(t *testing.T) {
+	for _, check := range []struct {
+		name     string
+		stop     Stop
+		terminal bool
+	}{
+		{"only the context deletion", Stop{Exits: []Exit{{Kind: ExitDeleteContext}}}, true},
+		{"a destroy beside the context deletion", Stop{Exits: []Exit{{Kind: ExitDeleteContext}, {Kind: ExitDestroy}}}, false},
+		{"an undeclared exit under abandon-context", Stop{Recovery: RecoveryAbandonContext}, true},
+		{"an undeclared exit under repeat", Stop{Recovery: RecoveryRepeat}, false},
+	} {
+		if check.stop.Terminal() != check.terminal {
+			t.Errorf("%s: terminal %t", check.name, check.stop.Terminal())
+		}
+	}
+}

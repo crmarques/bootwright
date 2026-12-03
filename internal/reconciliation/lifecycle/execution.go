@@ -207,5 +207,5 @@ func (s Service) withParallelism(value int) (Service, error) {
 // BorrowedSSHRefusal keeps preview and execution on the same access contract.
 func BorrowedSSHRefusal() error {
 	return engineBorrowedSSH.Fail("borrowed SSH credentials are unsupported for lifecycle operations",
-		"remove the SSH override flags and declare Machine access, or use machine enroll for a single-Machine first-access key")
+		"")
 }
