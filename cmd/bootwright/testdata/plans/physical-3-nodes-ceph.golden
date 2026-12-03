@@ -262,7 +262,7 @@ block ceph-client-rbd-canary
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 7af6eb91045cbbbb
   consumes data-loss
@@ -270,7 +270,7 @@ block ceph-policy-ssd-hosts
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request b4a5bf55a8d2bfc4
   consumes data-loss
@@ -278,14 +278,14 @@ block ceph-rbd-rbd-disk
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 93486d7d5413b086
   consumes data-loss
   impact remove Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request 4bfbe080cd8a1cf8
   consumes data-loss
@@ -293,7 +293,7 @@ block ceph-subvolume-docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request a774ec604014c4c3
   consumes data-loss
@@ -302,7 +302,7 @@ block ceph-filesystem-files
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request bcd97bdc94552187
   consumes data-loss
@@ -311,7 +311,7 @@ block ceph-pool-rbd-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 6468405ce87a155b
   consumes data-loss
@@ -320,7 +320,7 @@ block ceph-pool-cephfs-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request e284b49329efeb2f
   consumes data-loss
@@ -329,7 +329,7 @@ block ceph-pool-cephfs-metadata
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d7fbbbef630c0926
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -338,7 +338,7 @@ block ceph-cluster-ceph-lab
   impact remove Ceph cluster ceph-lab
   throttle ceph/ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  needs host-released
+  needs root-gone
 block ceph-host-ceph-lab-metal-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request e0a97350eaa63909
   exclusive ceph-host/metal-01

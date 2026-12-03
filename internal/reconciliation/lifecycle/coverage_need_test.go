@@ -210,30 +210,86 @@ func TestAnUnchangedReplacementRetiresTheReopenedStepWithItsHostAgain(t *testing
 	}
 }
 
-// An abandonment of a Machine whose root the removal keeps refuses while a
-// step that cannot be abandoned and that its host's release retires still
-// takes back what it placed there; the destroy without it is admitted, and
-// a removal that erases the root, or keeps no root because it covers
-// nothing, as a provided Machine's does, admits the abandonment.
+// An abandonment of a Machine whose root the removal keeps, by a data-only
+// or waived erase or by no erase at all, refuses before registration while a
+// step that cannot be abandoned still reaches that Machine: one its host's
+// release retires, or one that runs its own removal there because its host's
+// coverage misses its need. The destroy the remedy names is admitted, and so
+// is the abandonment once the removal takes the root.
 func TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses(t *testing.T) {
 	t.Parallel()
-	h, covers, _ := coverageHarness(t, reconciliation.CoverageDataDisks, reconciliation.NeedHostReleased)
-	completeApply(t, h)
-	abandon := map[string]string{"rhel-01": Abandon}
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: abandon})
-	if firstCode(err) != "destroy.abandon-unsafe" {
-		t.Fatalf("an unsafe abandonment = %v", diagnostics.Of(err))
+	for name, test := range map[string]struct {
+		coverage, need string
+		refuses        bool
+	}{
+		"a released host over a data-only erase":   {reconciliation.CoverageDataDisks, reconciliation.NeedHostReleased, true},
+		"an online removal over a data-only erase": {reconciliation.CoverageDataDisks, reconciliation.NeedRootGone, true},
+		"a released host with no erase":            {"", reconciliation.NeedHostReleased, true},
+		"an online removal with no erase":          {"", reconciliation.NeedRootGone, true},
+		"a released host over a root erase":        {reconciliation.CoverageRootErased, reconciliation.NeedHostReleased, false},
+		"a root step over a root erase":            {reconciliation.CoverageRootErased, reconciliation.NeedRootGone, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _, _ := coverageHarness(t, test.coverage, test.need)
+			completeApply(t, h)
+			abandon := map[string]string{"rhel-01": Abandon}
+			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: abandon})
+			if !test.refuses {
+				if err != nil {
+					t.Fatalf("an abandonment beside a taken root refused: %v", diagnostics.Of(err))
+				}
+				return
+			}
+			if firstCode(err) != "destroy.abandon-unsafe" {
+				t.Fatalf("an unsafe abandonment = %v", diagnostics.Of(err))
+			}
+			if reported := diagnostics.Of(err)[0]; !strings.Contains(reported.Message, "storage") || !strings.Contains(reported.Remediation, "without --authorize abandon=rhel-01") {
+				t.Fatalf("refusal = %+v, want the step and the exit named", reported)
+			}
+			if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy}); err != nil {
+				t.Fatalf("the destroy the remedy names refused: %v", diagnostics.Of(err))
+			}
+		})
 	}
-	if reported := diagnostics.Of(err)[0]; !strings.Contains(reported.Message, "storage") || !strings.Contains(reported.Remediation, "without --authorize abandon=rhel-01") {
-		t.Fatalf("refusal = %+v, want the step and the exit named", reported)
+}
+
+// retainingStep is a step that releases its host only where its own request
+// keeps the host's root, as a Ceph step whose root the API selects for erase.
+type retainingStep struct {
+	needingStep
+	retains bool
+}
+
+func (s retainingStep) ReleasesRetainedRoots(reconciliation.Block) (bool, error) {
+	return s.retains, nil
+}
+
+// A step whose release covers only roots it keeps needs its host's root gone
+// where its request names a root for erase, so a waived or data-only erase no
+// longer retires it, while a root erase still does.
+func TestAStepReleasingOnlyKeptRootsNeedsAnErasedRootGone(t *testing.T) {
+	t.Parallel()
+	applied, err := reconciliation.NewPlan(reconciliation.Apply, hostedDefinitions())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy}); err != nil {
-		t.Fatalf("the destroy the remedy names refused: %v", diagnostics.Of(err))
-	}
-	for _, coverage := range []string{reconciliation.CoverageRootErased, ""} {
-		*covers = coverage
-		if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: abandon}); err != nil {
-			t.Fatalf("an abandonment beside coverage %q refused: %v", coverage, diagnostics.Of(err))
+	for _, retains := range []bool{true, false} {
+		for _, coverage := range []string{reconciliation.CoverageRootErased, reconciliation.CoverageDataDisks, reconciliation.CoverageWaived} {
+			c := &retiringTestCapability{onlineTestCapability: &onlineTestCapability{testCapability: &testCapability{}}, hosts: map[string][]string{"storage": {"rhel-01"}}}
+			covers, needs := coverage, reconciliation.NeedHostReleased
+			resolver := coverageResolver(c, &covers, &needs)
+			resolver[CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}] = retainingStep{needingStep{c, &needs}, retains}
+			preview, err := RemovalPreview(context.Background(), resolver, applied, nil)
+			if err != nil {
+				t.Fatal(diagnostics.Of(err))
+			}
+			retires := retains || reconciliation.RootGone(coverage)
+			if got := preview.LeavesWith["storage"]; retires != (len(got) != 0) {
+				t.Fatalf("retains %t over %s leaves with %v, want retired %t", retains, coverage, got, retires)
+			}
+			if storage, _ := preview.Plan.Block("storage"); !retains && (storage.Inverse == nil || storage.Inverse.Needs != reconciliation.NeedRootGone) {
+				t.Fatalf("a step erasing its root froze %+v, want needs root-gone", storage.Inverse)
+			}
 		}
 	}
 }

@@ -289,6 +289,13 @@ func (p plannedCapability) RetirementNeed() string {
 	return ""
 }
 
+func (p plannedCapability) ReleasesRetainedRoots(block reconciliation.Block) (bool, error) {
+	if retained, ok := p.Capability.(RetainedRootRelease); ok {
+		return retained.ReleasesRetainedRoots(block)
+	}
+	return true, nil
+}
+
 func (p plannedCapability) RequiresOnlineRemoval(block reconciliation.Block) bool {
 	online, ok := p.Capability.(OnlineRemoval)
 	return ok && online.RequiresOnlineRemoval(block)

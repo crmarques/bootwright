@@ -813,6 +813,15 @@ func preparedHostProof(proofs []lifecycle.BlockEvidence, cluster, machineName st
 
 func (HostCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
 
+func (HostCapability) ReleasesRetainedRoots(block reconciliation.Block) (bool, error) {
+	r, err := DecodeHostRequest(block.Request)
+	if err != nil {
+		return false, err
+	}
+	host, _ := r.target()
+	return !erasedRoot(host), nil
+}
+
 func (HostCapability) HostMachines(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeHostRequest(block.Request)
 	if err != nil {

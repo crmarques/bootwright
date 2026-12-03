@@ -165,31 +165,36 @@ func leavesWithList(ids []string) string {
 }
 
 func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases removalPhases) error {
-	abandoned, kept, gone := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	abandoned, gone := map[string]bool{}, map[string]bool{}
 	for _, block := range plan.Blocks {
 		abandoned[block.Object] = abandoned[block.Object] || block.Relaxation == Abandon
-		covers := phases.covers[block.ID]
-		kept[block.Object] = kept[block.Object] || covers != "" && !reconciliation.RootGone(covers)
-		gone[block.Object] = gone[block.Object] || reconciliation.RootGone(covers)
+		gone[block.Object] = gone[block.Object] || reconciliation.RootGone(phases.covers[block.ID])
 	}
 	for _, machine := range slices.Sorted(maps.Keys(abandoned)) {
-		if !abandoned[machine] || !kept[machine] || gone[machine] {
+		if !abandoned[machine] || gone[machine] {
 			continue
 		}
 		var unsafe []string
 		for _, block := range plan.Blocks {
-			if block.Relaxation == Abandon || phases.needs[block.ID] != reconciliation.NeedHostReleased {
-				continue
-			}
-			if slices.Contains(s.hostsOf(block), machine) {
+			if block.Relaxation != Abandon && s.reachesAbandoned(block, machine, phases) {
 				unsafe = append(unsafe, block.ID)
 			}
 		}
 		if len(unsafe) != 0 {
 			return destroyAbandonUnsafe.Fail(
-				"--authorize "+relaxationToken(machine, Abandon)+" leaves Machine/"+machine+" in place, and this destroy keeps its root disk while these steps, which cannot be abandoned, take back online what they placed on it: "+strings.Join(unsafe, ", "),
+				"--authorize "+relaxationToken(machine, Abandon)+" leaves Machine/"+machine+" in place, and this destroy keeps its root disk while these steps, which cannot be abandoned, still reach it to take back what they placed there: "+strings.Join(unsafe, ", "),
 				"repeat the destroy without --authorize "+relaxationToken(machine, Abandon)+" once Machine/"+machine+" can boot")
 		}
 	}
 	return nil
+}
+
+func (s Service) reachesAbandoned(block reconciliation.Block, machine string, phases removalPhases) bool {
+	if len(block.Impacts) == 0 || !slices.Contains(s.witnessHosts(block), machine) {
+		return false
+	}
+	if index := slices.IndexFunc(phases.survives[block.ID], func(survivor reconciliation.Survivor) bool { return survivor.Machine == machine }); index >= 0 {
+		return phases.survives[block.ID][index].RemovedBy == block.ID
+	}
+	return !phases.retired[block.ID] || phases.needs[block.ID] == reconciliation.NeedHostReleased
 }

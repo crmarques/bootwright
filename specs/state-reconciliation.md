@@ -1663,7 +1663,7 @@ rule, and the engine step that reads it.
 | Facet | Ports | Rule | Read by |
 | --- | --- | --- | --- |
 | Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). | planning, before the graph freezes |
-| Host relations | `Hosts` (every capability), `HostBound`, `RetirementNeed`, `SurvivorCleanup`, `NodeBound`, `HostedConsumer`, `HostRetirement`, `OfflineRetirement` | A block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
+| Host relations | `Hosts` (every capability), `HostBound`, `RetirementNeed`, `RetainedRootRelease`, `SurvivorCleanup`, `NodeBound`, `HostedConsumer`, `HostRetirement`, `OfflineRetirement` | A block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
 | Machine power | `MachineStartPower`, `PowerContainment`, `QuiescenceProber`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Removal phase | `OnlineRemoval`, `OnlineRetirement`, `PreStopRemoval`, `RemovalPrerequisites` | A removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostRemoval`, `OnlineKeptHosts`, `KeptHostsContract`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
@@ -2774,10 +2774,14 @@ stays on its host, and once the context is deleted no record names it.
 
 An abandonment of a Machine whose root this destroy keeps, by a data-only or
 waived erase or none, refuses `destroy.abandon-unsafe` before registration
-while a step that is not abandoned and whose
-[need](#retirement-need-and-host-coverage) is its host's release still takes
-back online what it placed on that root, such as a Ceph host's retained-root
-cleanup, naming those steps; the remedy is the destroy without the abandonment
+while a step that is not abandoned still reaches that Machine to take back
+what it placed there, naming those steps: one its host's release retires
+([need](#retirement-need-and-host-coverage) `host-released`), such as a Ceph
+host's retained-root cleanup; one that runs its own removal there, such as a
+host firewall whose `root-gone` need the kept root misses; or one whose
+removal cleans that Machine as a survivor, such as a stretch cluster's
+tiebreaker cleanup. A step that only retains or leaves its effects there
+does not count (`TestAnAbandonedSurvivorRefusesOnlyWhereAStepStillCleansIt`). The remedy is the destroy without the abandonment
 once the Machine can boot
 (`TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses`).
 A token naming a Machine that holds no step this destroy can abandon refuses
@@ -3639,20 +3643,24 @@ Machine block bound in `reconciliation.ManagedMachineFamily` for it; provided wh
 the host's hardware claim, bound in `reconciliation.HardwareClaimFamily`, or
 when the step's `HostBound` answer leaves it out of the hosts that must leave
 with it, as each Ceph step does for a tiebreaker its request marks provided;
-otherwise its role is unknown. A host-bound step retires with its hosts only
-when it has an installed host and every host that is not provided has a
-witness as below, so a host of unknown role, such as an installed host a
-narrowed destroy keeps, holds the step to its own removal. A provided host
-survives the destroy and needs no witness.
+otherwise its role is unknown. A host its `HostBound` answer names that its
+`Hosts` answer omits is unknown too. A host-bound step retires with its hosts
+only when some host is not provided and every such host, installed or
+unknown, has a witness as below, so an installed host a narrowed destroy
+keeps holds the step to its own removal and is never a survivor. A provided
+host survives the destroy and needs no witness
+(`TestAnInstalledOrUnreportedHostNeedsAWitness`).
 
-Each host-bound step's provided hosts are frozen as the step's `survivors`,
-each with the step that removes the step's effects there or none, meaning
-they are left on the host: a step that runs its own removal removes them; a
-step that leaves with its installed hosts leaves them, unless its capability
-declares that its own removal cleans that host
-(`lifecycle.SurvivorCleanup`), as a stretch cluster's core block does for
-its [provided tiebreaker](ceph.md#a-provided-tiebreakers-removal)
-(`TestAProvidedHostSurvivesAndNeedsNoWitness`). The preview and the destroy
+Each step's provided hosts, and only those, are frozen as the step's
+`survivors`, each with the step that removes the step's effects there or
+none, meaning they are left on the host: a step that runs its own removal
+removes them; a step that leaves with its other hosts leaves them, unless
+its own removal, or that of a later step it leads to, declares that it
+cleans that host (`lifecycle.SurvivorCleanup`), as a stretch cluster's core
+block does for its
+[provided tiebreaker](ceph.md#a-provided-tiebreakers-removal)
+(`TestAProvidedHostSurvivesAndNeedsNoWitness`,
+`TestALaterCleanerRemovesARetiredStepsEffectsOnASurvivor`). The preview and the destroy
 result list each step's survivors, so the operator sees what a destroy
 leaves on a host it does not remove. A continuation whose build computes
 another survivor set or another answer for what is left refuses
@@ -3675,7 +3683,12 @@ effect that lives on the root (the managed host firewall, disk discovery); or
 plan holds for it (`lifecycle.HostRetirement`), for an effect whose service
 answer releases the host (every Ceph host-bound step, sign-on included,
 whose [physical retirement](ceph.md#devices-and-destructive-ownership)
-accepts erased, cleared or waived OSD disks). A host-bound step with no known
+accepts erased, cleared or waived OSD disks). A step that declares
+`host-released` but whose release covers only the roots its request keeps
+(`lifecycle.RetainedRootRelease`), as a Ceph step whose request names a
+physical host's root for erase, needs `root-gone` for that block, so waiving
+that erase keeps it from retiring with its host
+(`TestAStepReleasingOnlyKeptRootsNeedsAnErasedRootGone`). A host-bound step with no known
 need never retires with its hosts, and a contract test fails a binding that
 declares none (`TestEveryHostBoundCapabilityDeclaresItsRetirementNeed`). A
 step whose need is not met takes back its own effect: the host firewall of a

@@ -380,6 +380,10 @@ type RetirementNeed interface {
 	RetirementNeed() string
 }
 
+type RetainedRootRelease interface {
+	ReleasesRetainedRoots(reconciliation.Block) (bool, error)
+}
+
 type HostCoverage interface {
 	Coverage(reconciliation.Block) string
 }

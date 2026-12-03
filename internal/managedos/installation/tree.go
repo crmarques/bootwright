@@ -332,6 +332,13 @@ func (TreeCapability) Unresolved(verb reconciliation.Verb, block reconciliation.
 	return lifecycle.Drifted(verb, "the shared package tree", lifecycle.PlacedOn(request.Placement), installEvidenceInvalid.Fail("the tree identity differs from the frozen media source", ""))
 }
 
-func (TreeCapability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
-	return []capability.HostUse{}, nil
+func (TreeCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	request, err := DecodeTreeRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	if request.Placement.Local() || request.Placement.Machine == "" {
+		return []capability.HostUse{}, nil
+	}
+	return []capability.HostUse{{Machine: request.Placement.Machine, Use: capability.Placed}}, nil
 }

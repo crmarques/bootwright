@@ -86,7 +86,7 @@ func (s Service) preStopRemoval(plan reconciliation.Plan, boundary *removalPhase
 func (s Service) hostsDeferred(block reconciliation.Block, plan reconciliation.Plan, deferred map[string]bool) bool {
 	installed, claimed := s.hostRoles(plan)
 	survives := s.survivingHosts(block, installed, claimed)
-	hosts := slices.DeleteFunc(s.hostsOf(block), func(machine string) bool { return survives[machine] })
+	hosts := slices.DeleteFunc(s.witnessHosts(block), func(machine string) bool { return survives[machine] })
 	return machinesDeferred(hosts, plan, deferred)
 }
 
@@ -137,20 +137,22 @@ func (s Service) survivingHosts(block reconciliation.Block, installed, claimed m
 
 func (s Service) survivorFacts(plan reconciliation.Plan, leavesWith map[string][]string) map[string][]reconciliation.Survivor {
 	installed, claimed := s.hostRoles(plan)
+	before, cleans := reachBefore(plan), map[string][]string{}
+	for _, block := range plan.Blocks {
+		if cleaner, declares := s.capabilityOf(block).(SurvivorCleanup); declares {
+			cleans[block.ID], _ = cleaner.CleansSurvivors(block)
+		}
+	}
 	survives := map[string][]reconciliation.Survivor{}
 	for _, block := range plan.Blocks {
 		provided := s.survivingHosts(block, installed, claimed)
-		var cleans []string
-		if cleaner, declares := s.capabilityOf(block).(SurvivorCleanup); declares {
-			cleans, _ = cleaner.CleansSurvivors(block)
-		}
 		for _, machine := range s.hostsOf(block) {
 			if !provided[machine] {
 				continue
 			}
 			survivor := reconciliation.Survivor{Machine: machine, RemovedBy: block.ID}
-			if len(leavesWith[block.ID]) != 0 && !slices.Contains(cleans, machine) {
-				survivor.RemovedBy = ""
+			if len(leavesWith[block.ID]) != 0 && !slices.Contains(cleans[block.ID], machine) {
+				survivor.RemovedBy = laterCleaner(plan, block.ID, machine, before, cleans)
 			}
 			survives[block.ID] = append(survives[block.ID], survivor)
 		}
@@ -193,7 +195,7 @@ func (s Service) deferral(plan reconciliation.Plan, retired map[string]bool) rem
 	return boundary
 }
 
-func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][][]string) (map[string]bool, map[string][]string, map[string][]SurvivingConsumer, map[string][]string) {
+func reachBefore(plan reconciliation.Plan) map[string]map[string]bool {
 	before := map[string]map[string]bool{}
 	for _, block := range plan.Blocks {
 		reach := map[string]bool{}
@@ -205,6 +207,11 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 		}
 		before[block.ID] = reach
 	}
+	return before
+}
+
+func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][][]string) (map[string]bool, map[string][]string, map[string][]SurvivingConsumer, map[string][]string) {
+	before := reachBefore(plan)
 	meets := func(block, after reconciliation.Block, need, machine string) bool {
 		if !before[block.ID][after.ID] || s.recordsNothing(block) {
 			return false
@@ -229,7 +236,7 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 		if !bound {
 			continue
 		}
-		perHost := hostWitnesses(plan, block, s.hostsOf(block), s.survivingHosts(block, installed, claimed), proofs != nil, func(candidate reconciliation.Block, machine string) bool {
+		perHost := hostWitnesses(plan, block, s.witnessHosts(block), s.survivingHosts(block, installed, claimed), proofs != nil, func(candidate reconciliation.Block, machine string) bool {
 			return meets(candidate, block, need, machine)
 		})
 		retired[block.ID] = len(perHost) != 0
@@ -294,19 +301,25 @@ func (s Service) coverageFacts(plan reconciliation.Plan) (map[string]string, map
 		if leaving, err := bound.HostMachines(block); err != nil || len(leaving) == 0 {
 			continue
 		}
-		if need := retirementNeed(capability); reconciliation.KnownNeed(need) {
+		if need := retirementNeed(capability, block); reconciliation.KnownNeed(need) {
 			needs[block.ID] = need
 		}
 	}
 	return covers, needs
 }
 
-func retirementNeed(capability Capability) string {
+func retirementNeed(capability Capability, block reconciliation.Block) string {
 	declared, declares := capability.(RetirementNeed)
 	if !declares {
 		return ""
 	}
-	return declared.RetirementNeed()
+	need := declared.RetirementNeed()
+	if retained, scoped := capability.(RetainedRootRelease); scoped && need == reconciliation.NeedHostReleased {
+		if releases, err := retained.ReleasesRetainedRoots(block); err != nil || !releases {
+			return reconciliation.NeedRootGone
+		}
+	}
+	return need
 }
 
 func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, before map[string]map[string]bool) (map[string][]string, map[string][]SurvivingConsumer) {
@@ -531,8 +544,21 @@ func (s Service) boundNeed(block reconciliation.Block) (string, bool) {
 	if leaving, err := bound.HostMachines(block); err != nil || len(leaving) == 0 {
 		return "", false
 	}
-	need := retirementNeed(capability)
+	need := retirementNeed(capability, block)
 	return need, len(s.hostsOf(block)) != 0 && reconciliation.KnownNeed(need)
+}
+
+func (s Service) witnessHosts(block reconciliation.Block) []string {
+	machines := s.hostsOf(block)
+	if bound, binds := s.capabilityOf(block).(HostBound); binds {
+		leaving, _ := bound.HostMachines(block)
+		for _, machine := range leaving {
+			if !slices.Contains(machines, machine) {
+				machines = append(machines, machine)
+			}
+		}
+	}
+	return machines
 }
 
 func hostWitnesses(plan reconciliation.Plan, block reconciliation.Block, machines []string, survives map[string]bool, all bool, meets func(reconciliation.Block, string) bool) [][]string {
@@ -556,4 +582,13 @@ func hostWitnesses(plan reconciliation.Plan, block reconciliation.Block, machine
 		perHost = append(perHost, witnesses)
 	}
 	return perHost
+}
+
+func laterCleaner(plan reconciliation.Plan, id, machine string, before map[string]map[string]bool, cleans map[string][]string) string {
+	for _, later := range plan.Blocks {
+		if before[later.ID][id] && slices.Contains(cleans[later.ID], machine) {
+			return later.ID
+		}
+	}
+	return ""
 }

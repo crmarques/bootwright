@@ -201,6 +201,7 @@ binding CephCluster storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -223,6 +224,7 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -245,6 +247,7 @@ binding CephPool storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -267,6 +270,7 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -289,6 +293,7 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -311,6 +316,7 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -333,6 +339,7 @@ binding CephClient storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -355,6 +362,7 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -377,6 +385,7 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -399,6 +408,7 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -421,6 +431,7 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -443,6 +454,7 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   OnlineRetirement
   Projector
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer
@@ -480,6 +492,7 @@ binding CephCluster storage-ceph-host-v1 storage-host
   KeyRoleReferencer
   OnlineKeptHosts
   RemovalPreparationCarrier
+  RetainedRootRelease
   RetirementNeed
   SecretClassifier
   SecretReferencer

@@ -76,6 +76,16 @@ func hostMachines(r Request, provided bool) []string {
 
 func (Capability) RetirementNeed() string { return reconciliation.NeedHostReleased }
 
+func (Capability) ReleasesRetainedRoots(block reconciliation.Block) (bool, error) {
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return false, err
+	}
+	return !slices.ContainsFunc(r.Hosts, erasedRoot), nil
+}
+
+func erasedRoot(host Host) bool { return host.Physical && !host.Provided && !host.RetainRoot }
+
 func (c Capability) HostMachines(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeRequest(block.Request)
 	if err != nil {

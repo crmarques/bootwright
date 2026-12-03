@@ -54,8 +54,8 @@ func relaxationsThatChange(block reconciliation.Block) []string {
 
 // TestEveryExampleRemovalStepStatesItsInverse is the step-pairing guard: every
 // example's apply plan, removed whole through this build's composition, plainly
-// and under each erase relaxation and abandonment its capabilities offer (no
-// example yet plans an abandonable block, so that arm runs only once one does),
+// and under each erase relaxation and abandonment its capabilities offer (an
+// abandonment may instead refuse destroy.abandon-unsafe naming its exit),
 // freezes a removal whose every step states an effect, what it keeps, the steps
 // it leaves with or why it has nothing to take back, and whose frozen
 // leaves-with answer is the one the removal phases compute from it. An arm
@@ -68,6 +68,9 @@ func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 		applied := planned.plan.Plan
 		for arm, relaxations := range removalArms(resolver, applied) {
 			preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, relaxations)
+			if refused := diagnostics.Of(err); arm == lifecycle.Abandon && len(refused) == 1 && refused[0].Code == "destroy.abandon-unsafe" && refused[0].Remediation != "" {
+				continue
+			}
 			if err != nil {
 				t.Errorf("%s: the %s removal refuses: %v", planned.name, arm, diagnostics.Of(err))
 				continue
@@ -94,7 +97,7 @@ func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 	if retired == 0 {
 		t.Fatal("no example removal freezes a step that leaves with its hosts, so the guard compares nothing")
 	}
-	for _, arm := range []string{"plain", lifecycle.EraseRetain, lifecycle.EraseMetadataClear} {
+	for _, arm := range []string{"plain", lifecycle.EraseRetain, lifecycle.EraseMetadataClear, lifecycle.Abandon} {
 		if !exercised[arm] {
 			t.Errorf("no example plans its removal under %s", arm)
 		}

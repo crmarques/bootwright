@@ -105,3 +105,33 @@ func TestOnlyTheClusterBlockCleansItsProvidedTiebreaker(t *testing.T) {
 		t.Fatalf("a pool block cleans %v (%v), want none", cleans, err)
 	}
 }
+
+func TestAnSMBStepListensOnAProvidedTiebreakerItMustLeaveWith(t *testing.T) {
+	smb := smbShareRequest(t)
+	smb.Machines = append(slices.Clone(smb.Machines), "tie")
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: mustCanonical(t, smb)}}
+	got, err := NewSMB(nil).Hosts(block)
+	requireHosts(t, got, err, usesOf(capability.Listens, smb.Machines...))
+	if leaving, err := NewSMB(nil).HostMachines(block); err != nil || !slices.Contains(leaving, "tie") {
+		t.Fatalf("the SMB step leaves with %v (%v); its provided host's role comes from the plan's hardware claim", leaving, err)
+	}
+}
+
+func TestOnlyACephStepThatKeepsEveryPhysicalRootReleasesItsHosts(t *testing.T) {
+	r := providedStretchRequest(t)
+	for i := range r.Hosts {
+		if !r.Hosts[i].Provided {
+			r.Hosts[i].Physical, r.Hosts[i].RetainRoot = true, true
+		}
+	}
+	if releases, err := New(api.CephCluster, nil).ReleasesRetainedRoots(tiebreakerExecution(t, r).Block); err != nil || !releases {
+		t.Fatalf("a cluster keeping every root releases %t (%v)", releases, err)
+	}
+	r.Hosts[0].RetainRoot = false
+	if releases, err := New(api.CephCluster, nil).ReleasesRetainedRoots(tiebreakerExecution(t, r).Block); err != nil || releases {
+		t.Fatalf("a cluster erasing one root releases %t (%v), want root-gone", releases, err)
+	}
+	if _, err := New(api.CephCluster, nil).ReleasesRetainedRoots(reconciliation.Block{}); err == nil {
+		t.Fatal("an undecodable request answered a release")
+	}
+}
