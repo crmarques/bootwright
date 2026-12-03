@@ -456,9 +456,16 @@ remedy to run `status --context <context>` and repeat the command it names
 (`TestMissingBoundServingMaterialNamesItsSecret`).
 `tls.minVersion` selects the exact protocol floor the server enforces.
 
-**Readiness.** `startedAfterFiles` proves the container started no earlier than
-the unit, nginx configuration and, for HTTPS only, certificate and key were
-published. Missing or unreadable metadata proves no completion; an otherwise
+**Readiness.** `startedAfterFiles` proves the container started from the unit,
+nginx configuration and, for HTTPS only, certificate and key the host now
+holds: the unit carries, as the container label `run-content-sha256`, one
+SHA-256 over its own definition without that line and each such file's
+SHA-256 by path, and the label of the running container must equal that digest
+of the files now present. No start time is compared, so a host clock stepped
+back changes nothing. A libvirt Machine's
+[emulated BMC](substrates.md#machine-realization) restarts by the same rule
+over its unit, configuration, password file and TLS files
+(`test_a_replay_over_a_controller_started_from_its_files_restarts_nothing`). A missing label, file or unreadable answer proves no completion; an otherwise
 present service reports partial realization, and a contradictory completion
 claim refuses. Removal ignores freshness. Every listener also proves: the
 socket accepts a connection at the declared address and port; an HTTPS listener
@@ -477,10 +484,11 @@ managed host may run.
 **Replay.** An apply whose frozen request already matches the live host reports
 `completed` with the same completion evidence and no change. The differences it
 converges are the configuration, the unit definition and any serving material,
-each published again when its bytes differ; a running service that started
-before any of them was last published, or whose start cannot be read, which is
-restarted, because the service reads only what it started with, while one that
-started after them all is not; and any owned unit, container or content root
+each published again when its bytes differ; a running service whose label
+names other content, or whose label cannot be read, which is restarted,
+because the service reads only what it started with, while one started from
+them all is not, whatever the file times (`test_a_replay_over_a_service_started_from_its_files_restarts_nothing`);
+a service an earlier build started carries no label and restarts once; and any owned unit, container or content root
 that is missing, which is created again. An apply stopped between publishing a
 file and restarting the service is therefore completed by its next attempt.
 Everything it owns carries the context in its name, so a same-name object
@@ -516,7 +524,7 @@ listener does not answer, or presents another certificate, is therefore this
 context's own service not yet ready rather than an unproved effect, so a fresh
 `destroy` that resolves an incomplete apply's block through this observation
 goes on to remove it. Presence evidence claiming the postcondition without the
-unit active, the content root present and its start after its files
+unit active, the content root present and its started content current
 contradicts itself and stays unknown, and absence evidence reporting that start
 proves no absence.
 A removal's resolution reads the same observation for what the
@@ -858,15 +866,15 @@ with its cause as [an unproved listener](#managed-artifact-serving) is.
 
 **Replay, inverse and unknown resolution.** Each follows the
 [artifact server's](#managed-artifact-serving) rules above, and live state
-matches the frozen request in full only while the running container started no
-earlier than the last modification of every file it runs from: its daemon
-configuration and its unit definition, and a registry's certificate, key and
-password file. A service that started before one of
-them was last published, or whose start or files cannot be read, runs what the
+matches the frozen request in full only while the running container's label
+names the content of every file it runs from, by the artifact server's rule:
+its daemon configuration and its unit definition, and a registry's
+certificate, key and password file. A service whose label names other
+content, or whose label or files cannot be read, runs what the
 frozen request no longer describes, so its presence proves no postcondition: an
 apply does not complete on it, and an observation reads it as a positive partial
 realization, which the next attempt converges by restarting it. A removal's
-resolution does not read the start.
+resolution does not read the label.
 
 ## Managed registry
 

@@ -238,6 +238,7 @@ class Interpreter:
     def templar(self, low: dict, high: dict) -> Templar:
         """Variables as a task sees them: block and task vars, then the host's facts and registers, then include and loop variables."""
         merged = {**low, **self.variables, **high}
+        merged.setdefault("ansible_search_path", [str(self.role)])
         merged["vars"] = dict(merged)
         return Templar(loader=LOADER, variables=merged)
 

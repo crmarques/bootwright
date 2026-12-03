@@ -290,11 +290,19 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/proxy-squid/egress/config/squid.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-proxy-squid-egress.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "aef45c40abb2afaa9f5b6a830fca12da125e1ad0e243d9d3e67757ddbb867973"
+            "sha256": "80ce9700fd7590c6cb0ae896df4b478377f25b80e0bafa24cf60728d663ecaba"
           },
           "module": "ansible.builtin.template"
         },
@@ -767,11 +775,19 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/proxy-squid/egress/config/squid.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-proxy-squid-egress.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "aef45c40abb2afaa9f5b6a830fca12da125e1ad0e243d9d3e67757ddbb867973"
+            "sha256": "80ce9700fd7590c6cb0ae896df4b478377f25b80e0bafa24cf60728d663ecaba"
           },
           "module": "ansible.builtin.template"
         },
@@ -862,27 +878,13 @@
         },
         {
           "arguments": {
-            "get_checksum": false,
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-proxy-squid-egress.container"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/proxy-squid/egress/config/squid.conf"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
             "argv": [
               "/usr/bin/podman",
               "inspect",
               "--type",
               "container",
               "--format",
-              "{{.State.StartedAt.UnixNano}}",
+              "{{index .Config.Labels \"run-content-sha256\"}}",
               "bootwright-lab-rhel-proxy-squid-egress"
             ]
           },
@@ -1312,11 +1314,19 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/proxy-squid/egress/config/squid.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-proxy-squid-egress.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "aef45c40abb2afaa9f5b6a830fca12da125e1ad0e243d9d3e67757ddbb867973"
+            "sha256": "80ce9700fd7590c6cb0ae896df4b478377f25b80e0bafa24cf60728d663ecaba"
           },
           "module": "ansible.builtin.template"
         },

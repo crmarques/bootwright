@@ -11,10 +11,11 @@ import ipaddress
 import os
 import socket
 import ssl
+import stat
 import struct
 import time
 
-from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, host_sockets
+from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, host_sockets, unit_content
 
 SYSTEMCTL = "/usr/bin/systemctl"
 PODMAN = "/usr/bin/podman"
@@ -123,38 +124,43 @@ def container_present(runner, name):
     return code == 0
 
 
-def container_started(runner, name):
-    """Report when the container last started, in nanoseconds, or None when that cannot be read."""
-    code, output = podman(runner, ["inspect", "--type", "container", "--format", "{{.State.StartedAt.UnixNano}}", name])
+def container_content(runner, name):
+    """Report the content digest the container was started with, or None when that cannot be read."""
+    code, output = podman(runner, ["inspect", "--type", "container", "--format",
+                                   '{{index .Config.Labels "%s"}}' % unit_content.LABEL, name])
     if code != 0 or not output:
         return None
-    try:
-        return int(output.splitlines()[0].strip())
-    except ValueError:
-        return None
+    return output.splitlines()[0].strip()
 
 
-def started_after(runner, name, paths):
-    """Whether the container started no earlier than every file it runs from was last written.
+def read_regular(path):
+    """The bytes of a regular file, read without following a link."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(descriptor, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise OSError("not a regular file")
+        return stream.read()
 
-    A daemon keeps what it read at its start, so a file published after that
-    start is one the service does not run. A start or a file that cannot be
-    read proves nothing, and the file is read as the apply's stat reads it,
-    without following a link.
+
+def started_after(runner, name, unit_path, paths):
+    """Whether the running container started from the unit and files now on the host.
+
+    A daemon keeps what it read at its start, so a file published since is one
+    the service does not run. The container's content label names what it
+    started from; a label or a file that cannot be read proves nothing. No
+    start time is compared, so a host clock stepped back changes nothing.
     """
-    if not all(os.path.isabs(path) for path in paths):
+    if not all(os.path.isabs(path) for path in [unit_path] + list(paths)):
         raise ValueError("path")
-    started = container_started(runner, name)
+    started = container_content(runner, name)
     if started is None:
         return False
-    for path in paths:
-        try:
-            modified = os.lstat(path).st_mtime_ns
-        except OSError:
-            return False
-        if modified > started:
-            return False
-    return True
+    try:
+        unit = read_regular(unit_path).decode("utf-8")
+        files = {path: hashlib.sha256(read_regular(path)).hexdigest() for path in paths}
+    except (OSError, UnicodeDecodeError):
+        return False
+    return started == unit_content.content_digest(unit, files)
 
 
 def observe(runner, request, runs_from=()):
@@ -170,7 +176,7 @@ def observe(runner, request, runs_from=()):
         "container": container_image(runner, request["unit"]),
         "containerPresent": container_present(runner, request["unit"]),
         "contentRoot": os.path.isdir(request["contentRoot"]),
-        "startedAfterFiles": started_after(runner, request["unit"], [unit_path] + list(runs_from)),
+        "startedAfterFiles": started_after(runner, request["unit"], unit_path, runs_from),
     }
 
 

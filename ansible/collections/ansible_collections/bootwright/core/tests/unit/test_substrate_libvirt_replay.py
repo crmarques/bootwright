@@ -12,7 +12,9 @@ apply rewrote the authentication file and restarted the controller on every
 replay. The apply keeps the published hash while checkpw still verifies the
 password with it. That restart had also completed any earlier apply stopped
 between publishing a file and restarting, so the controller now restarts
-whenever a file it runs from is newer than its start.
+whenever the content its container started from, which the unit carries as a
+label, is not the content the host now holds. No start time is compared, so a
+host clock stepped back restarts nothing.
 
 Rendering the role's task files needs Ansible's controller (DataLoader and
 Templar), which ansible-test does not offer to unit tests under
@@ -22,12 +24,14 @@ tests/unit/plugins, so these checks live here.
 from __future__ import annotations
 
 import base64
+import hashlib
 import pathlib
 import subprocess
 import sys
 
 import pytest
 from ansible.template import Templar, trust_as_template
+from ansible_collections.bootwright.core.plugins.module_utils import unit_content
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 
 ROLES = pathlib.Path(__file__).resolve().parents[2] / "roles"
@@ -422,14 +426,18 @@ def test_a_published_file_that_verifies_nothing_is_replaced_by_a_fresh_hash(mate
 # The machine's running controller.
 
 # podman inspect executes its --format template over the container's inspect
-# data, whose State.StartedAt is a time.Time (InspectContainerState in
+# data, whose Config.Labels is a map of strings (InspectContainerConfig in
 # libpod/define/container_inspect.go, https://github.com/containers/podman), so
-# .State.StartedAt.UnixNano prints the start in nanoseconds since the epoch.
-# This synthetic timestamp tests sub-second precision without host provenance.
+# the index template prints the label's value, and nothing for a container
+# without it. ansible.builtin.stat reports mtime as the float seconds of
+# os.stat's st_mtime and, with checksum_algorithm sha256, the file's SHA-256 as
+# checksum. This synthetic start tests a file time later than it, as a host
+# clock stepped back leaves it, without host provenance.
 STARTED = 1700000000123456789
-EARLIER, LATER = STARTED / 1e9 - 3600, STARTED / 1e9 + 60
-RUNNING = {"changed": False, "rc": 0, "stdout": str(STARTED)}
+LATER = STARTED / 1e9 + 3600
+LABEL_FORMAT = '{{index .Config.Labels "run-content-sha256"}}'
 NO_CONTAINER = {"changed": False, "rc": 125, "stdout": ""}
+NO_LABEL = {"changed": False, "rc": 0, "stdout": ""}
 
 
 def destination(task):
@@ -439,28 +447,39 @@ def destination(task):
 
 
 def controller_steps(tasks):
-    """The tasks that observe the controller's files and start, and restart it."""
+    """The tasks that measure the controller's files, name its content, read the content it started from, and restart it."""
     restart = only(tasks, lambda task: argv_of(task)[:2] == ["/usr/bin/systemctl", "restart"], "restarts the controller")
-    files = only(tasks, lambda task: "ansible.builtin.stat" in task and reading(restart, task), "observes its files")
+    files = only(tasks, lambda task: (task.get("ansible.builtin.stat") or {}).get("get_checksum") is True, "measures its files")
+    content = only(tasks, lambda task: "substrate_libvirt_machine_content" in (task.get("ansible.builtin.set_fact") or {}),
+                   "names its content")
     started = only(tasks, lambda task: argv_of(task)[:2] == ["/usr/bin/podman", "inspect"] and reading(restart, task),
-                   "reads its start")
+                   "reads the content it started from")
     publishers = {file: publisher(tasks, file) for file in ("conf.py", "htpasswd", "tls.crt", "tls.key", "unit")}
-    assert all(in_order(tasks, publishing, files, restart) for publishing in publishers.values())
-    assert in_order(tasks, started, restart)
-    return restart, files, started, publishers
+    assert all(in_order(tasks, publishing, files, content, publishers["unit"], restart)
+               for file, publishing in publishers.items() if file != "unit")
+    assert in_order(tasks, files, content, publishers["unit"], started, restart)
+    return restart, files, content, started, publishers
+
+
+def measured(paths, newer):
+    """What the stat loop answers over the files: each one's digest, a newer content's for `newer`, and a time later than any start."""
+    return [{"item": path, "stat": dict(REGULAR, mtime=LATER, checksum=hashlib.sha256(
+        (path + ("new" if paths[path] in newer else "")).encode()).hexdigest())} for path in paths]
 
 
 def controller_attempt(material, newer=(), changed=(), start=None, unit="active"):
     """Whether an apply over the controller restarts it, and the outcome it publishes.
 
     Every step reports no change unless `changed` names its file; `newer`
-    names the files published after the controller started, which podman
-    answers `start` for. The files observed are the ones the role publishes,
-    and the start read is the container's the unit runs.
+    names the files whose content was published since the controller started,
+    and podman answers `start` for its label, by default the content it
+    started from. Every file time is later than the start, as a host clock
+    stepped back leaves it.
     """
     tasks = load(MACHINE, "apply.yml")
-    restart, files, started, publishers = controller_steps(tasks)
+    restart, files, content, started, publishers = controller_steps(tasks)
     variables = machine_scope(material)
+    variables["ansible_search_path"] = [str(ROLES / MACHINE)]
     variables.update({task["register"]: {"changed": False} for task in tasks if task.get("register")})
     variables["substrate_libvirt_machine_before"] = {
         "observation": {"controller": IMAGE, "disks": [], "domain": "bootwright-lab-rhel-01", "unit": unit},
@@ -468,22 +487,24 @@ def controller_attempt(material, newer=(), changed=(), start=None, unit="active"
     templar = Templar(loader=LOADER, variables=variables)
     paths = {Templar(loader=LOADER, variables=dict(variables, item={"name": file})).template(destination(task)): file
              for file, task in publishers.items()}
-    observed = templar.template(files["loop"])
-    assert sorted(observed) == sorted(paths)
+    others = {path: file for path, file in paths.items() if file != "unit"}
+    assert sorted(templar.template(files["loop"])) == sorted(others)
     unit_file = templar.template(trust_as_template((ROLES / MACHINE / "templates" / "unit.container.j2").read_text()))
     assert templar.template(started["ansible.builtin.command"]["argv"]) == [
-        "/usr/bin/podman", "inspect", "--type", "container", "--format", "{{.State.StartedAt.UnixNano}}", UNIT,
+        "/usr/bin/podman", "inspect", "--type", "container", "--format", LABEL_FORMAT, UNIT,
     ]
     assert "ContainerName=%s" % UNIT in unit_file.splitlines()
+    assert "Label=run-content-sha256=" in unit_file.splitlines()
     for file in changed:
         variables[publishers[file]["register"]] = {"changed": True}
-    if runs(variables, files):
-        variables[files["register"]] = {"changed": False, "results": [
-            {"item": path, "stat": dict(REGULAR, mtime=LATER if paths[path] in newer else EARLIER)} for path in observed
-        ]}
-        variables[started["register"]] = RUNNING if start is None else start
+    variables[files["register"]] = {"changed": False, "results": measured(others, newer)}
+    variables.update(Templar(loader=LOADER, variables=variables).template(content["ansible.builtin.set_fact"]))
+    earlier = unit_file + ("Network=earlier\n" if "unit" in newer else "")
+    running = unit_content.content_digest(earlier, {item["item"]: item["stat"]["checksum"] for item in measured(others, ())})
+    if runs(variables, started):
+        variables[started["register"]] = {"changed": False, "rc": 0, "stdout": running} if start is None else start
     else:
-        variables[files["register"]] = variables[started["register"]] = SKIPPED
+        variables[started["register"]] = SKIPPED
     restarted = runs(variables, restart)
     variables[restart["register"]] = {"changed": True} if restarted else SKIPPED
     completion = only(
@@ -495,7 +516,9 @@ def controller_attempt(material, newer=(), changed=(), start=None, unit="active"
     return restarted, outcome
 
 
-def test_a_replay_over_a_controller_started_after_its_files_restarts_nothing(material):
+# Every file time is later than the start, so a replay that compared them
+# would restart the controller on every apply: the content decides.
+def test_a_replay_over_a_controller_started_from_its_files_restarts_nothing(material):
     assert controller_attempt(material) == (False, "unchanged")
 
 
@@ -518,10 +541,18 @@ def test_an_interrupted_rotation_restarts_the_controller_on_the_hash_it_kept(mat
 @pytest.mark.parametrize("attempt", [
     {"changed": ("conf.py",)},
     {"start": NO_CONTAINER},
-    {"start": {"changed": False, "rc": 0, "stdout": "not a time"}},
-], ids=["a file this attempt changed", "no container", "an unreadable start"])
+    {"start": NO_LABEL},
+    {"start": {"changed": False, "rc": 0, "stdout": "<no value>"}},
+], ids=["a file this attempt changed", "no container", "no label", "podman's missing value"])
 def test_a_controller_not_proved_to_run_its_files_is_restarted(material, attempt):
     assert controller_attempt(material, **attempt) == (True, "changed")
+
+
+# The restart starts the container from the unit the attempt published, so the
+# container then carries the label the next attempt reads.
+def test_a_controller_an_earlier_build_started_restarts_once_and_carries_the_label(material):
+    assert controller_attempt(material, start=NO_LABEL) == (True, "changed")
+    assert controller_attempt(material) == (False, "unchanged")
 
 
 def test_a_controller_that_is_not_running_is_started_rather_than_restarted(material):

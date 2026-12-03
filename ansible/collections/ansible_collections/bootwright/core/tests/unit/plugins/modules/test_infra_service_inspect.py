@@ -1,23 +1,25 @@
-"""The managed-service inspection compares the start with the files its task names.
+"""The managed-service inspection compares the content a container started from with the files its task names.
 
 The comparison itself is tested over infra_service.observe in
 tests/unit/plugins/module_utils/test_infra_service.py. These cases run the
 module as a task would, so a role's runs_from reaches that comparison and a
-configuration published after the start is not read as the one the service
+configuration published since the start is not read as the one the service
 runs.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import pathlib
 import socket
 
 import pytest
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.testing import patch_module_args
 
-from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, host_sockets, infra_service
+from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, host_sockets, infra_service, unit_content
 from ansible_collections.bootwright.core.plugins.modules import infra_service_inspect as inspect
 
 UNIT = "bootwright-lab-proxy-egress"
@@ -25,13 +27,15 @@ IMAGE = "registry.example/service@sha256:" + "0" * 64
 
 # systemctl show --value prints the value alone (systemctl(1), --value), and
 # podman inspect executes its --format template over the container's inspect
-# data, whose State.StartedAt is a time.Time (InspectContainerState in
-# libpod/define/container_inspect.go, https://github.com/containers/podman):
-# for a container started at 2026-09-30 11:38:20.675992231 -03, podman 5.8.4
-# printed this start, as tests/unit/test_substrate_libvirt_replay.py records.
+# data, whose Config.Labels is a map of strings (InspectContainerConfig in
+# libpod/define/container_inspect.go, https://github.com/containers/podman), so
+# the index template prints the label's value. STARTED is a start podman 5.8.4
+# printed as .State.StartedAt.UnixNano, as
+# tests/unit/test_substrate_libvirt_replay.py records.
+LABEL_FORMAT = '{{index .Config.Labels "run-content-sha256"}}'
 STARTED = 1790779100675992231
-MINUTE = 60 * 10**9
 HOUR = 3600 * 10**9
+STARTED_FROM = {}
 
 
 def host(_module, argv, check_rc=False, environ_update=None, handle_exceptions=True):
@@ -45,8 +49,8 @@ def host(_module, argv, check_rc=False, environ_update=None, handle_exceptions=T
         template = argv[argv.index("--format") + 1]
         if template == "{{.ImageName}}":
             return 0, IMAGE + "\n", ""
-        if template == "{{.State.StartedAt.UnixNano}}":
-            return 0, str(STARTED) + "\n", ""
+        if template == LABEL_FORMAT:
+            return 0, STARTED_FROM.get("label", "") + "\n", ""
     raise AssertionError("unexpected command %r" % (argv,))
 
 
@@ -66,15 +70,20 @@ def service_files(tmp_path, monkeypatch):
 
 
 # An apply stopped between publishing the configuration and restarting leaves
-# the daemon on the file it read at its start, so the container is older than
-# the file the role names.
-@pytest.mark.parametrize("written, started_after", [
-    (STARTED + MINUTE, False),
-    (STARTED - HOUR, True),
-], ids=["published after the start", "published before the start"])
-def test_the_module_compares_the_start_with_the_files_its_task_names(service, capsys, written, started_after):
+# the daemon on the file it read at its start, so the container started from
+# other content than the file the role names. File times later than the start,
+# as a host clock stepped back leaves them, decide nothing.
+@pytest.mark.parametrize("published, started_after", [
+    ("published again\n", False),
+    ("published\n", True),
+], ids=["published since the start", "unchanged since the start"])
+def test_the_module_compares_the_start_with_the_files_its_task_names(service, capsys, published, started_after):
     request, configuration = service
-    os.utime(configuration, ns=(written, written))
+    unit = pathlib.Path(infra_service.UNIT_DIRECTORY) / (UNIT + ".container")
+    STARTED_FROM["label"] = unit_content.content_digest(
+        unit.read_text(), {str(configuration): hashlib.sha256(configuration.read_bytes()).hexdigest()})
+    configuration.write_text(published)
+    os.utime(configuration, ns=(STARTED + HOUR, STARTED + HOUR))
     result = run({"request": request, "runs_from": [str(configuration)]}, capsys)
     assert result["changed"] is False
     assert result["observation"] == {

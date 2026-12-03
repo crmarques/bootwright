@@ -345,11 +345,35 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/config/nginx.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls/server.crt"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls/server.key"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-artifact-server-media.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "a744c5ad04a52ec16f573ad015b2e23cb8bd893dc43049b66294a3f272a583b5"
+            "sha256": "65291a04206cb6d870a9feb9849fe7de1f0ce45f15ea9896e6428344c5701957"
           },
           "module": "ansible.builtin.template"
         },
@@ -896,11 +920,35 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/config/nginx.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls/server.crt"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls/server.key"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-artifact-server-media.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "a744c5ad04a52ec16f573ad015b2e23cb8bd893dc43049b66294a3f272a583b5"
+            "sha256": "65291a04206cb6d870a9feb9849fe7de1f0ce45f15ea9896e6428344c5701957"
           },
           "module": "ansible.builtin.template"
         },
@@ -1001,41 +1049,13 @@
         },
         {
           "arguments": {
-            "get_checksum": false,
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-artifact-server-media.container"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/config/nginx.conf"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls/server.crt"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls/server.key"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
             "argv": [
               "/usr/bin/podman",
               "inspect",
               "--type",
               "container",
               "--format",
-              "{{.State.StartedAt.UnixNano}}",
+              "{{index .Config.Labels \"run-content-sha256\"}}",
               "bootwright-lab-rhel-artifact-server-media"
             ]
           },
@@ -1539,11 +1559,35 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/config/nginx.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls/server.crt"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls/server.key"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-artifact-server-media.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "a744c5ad04a52ec16f573ad015b2e23cb8bd893dc43049b66294a3f272a583b5"
+            "sha256": "65291a04206cb6d870a9feb9849fe7de1f0ce45f15ea9896e6428344c5701957"
           },
           "module": "ansible.builtin.template"
         },

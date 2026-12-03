@@ -1,4 +1,4 @@
-"""A running managed service restarts whenever a file it runs from is newer than its start.
+"""A running managed service restarts whenever it started from other content than the host holds.
 
 A managed NTP, DNS or proxy service's daemon reads its configuration, and the
 artifact server its serving material as well, once when its container starts,
@@ -7,7 +7,10 @@ own, so publishing one replaces the host's file while the daemon keeps the one
 it read. The roles restarted a running service only when this attempt reported
 one of those files changed, so an attempt stopped between publishing a file and
 restarting left the service on the earlier one, and the next attempt, finding
-the published file unchanged, never restarted it.
+the published file unchanged, never restarted it. The unit's container carries
+the digest of the content it started from as a label, and a running service
+whose label is not the digest of the files now on the host restarts; no start
+time is compared, so a host clock stepped back restarts nothing.
 
 Rendering the role's task files needs Ansible's controller (DataLoader and
 Templar), which ansible-test does not offer to unit tests under
@@ -16,11 +19,12 @@ tests/unit/plugins, so these checks live here.
 
 from __future__ import annotations
 
+import hashlib
 import pathlib
 
 import pytest
 from ansible.template import Templar, trust_as_template
-from ansible_collections.bootwright.core.plugins.module_utils.infra_service import UNIT_DIRECTORY
+from ansible_collections.bootwright.core.plugins.module_utils import unit_content
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 from ansible_collections.bootwright.core.tests.unit.test_managed_service_role import entry_variables, load_tasks, shared_variables
 
@@ -74,19 +78,19 @@ CLIENT = {"clientUsername": "/run/bootwright/material/clientUsername", "clientPa
           "passwordFile": "/run/bootwright/material/passwordFile"}
 
 # podman inspect executes its --format template over the container's inspect
-# data, whose State.StartedAt is a time.Time (InspectContainerState in
+# data, whose Config.Labels is a map of strings (InspectContainerConfig in
 # libpod/define/container_inspect.go, https://github.com/containers/podman), so
-# .State.StartedAt.UnixNano prints the start in nanoseconds since the epoch.
-# This is what podman 5.8.4 printed for a container started at 2026-09-30
-# 11:38:20.675992231 -03, the observation test_substrate_libvirt_replay.py
-# records, and the command module registers it without the newline. podman
-# exits 125 when the error is podman's own, such as no container of that name
-# (docs/source/markdown/podman.1.md, "Exit Codes"). ansible.builtin.stat
-# reports mtime as the float seconds of os.stat's st_mtime.
+# the index template prints the label's value, and nothing for a container
+# without it. podman exits 125 when the error is podman's own, such as no
+# container of that name (docs/source/markdown/podman.1.md, "Exit Codes").
+# ansible.builtin.stat reports mtime as the float seconds of os.stat's st_mtime
+# and, with checksum_algorithm sha256, the file's SHA-256 as checksum. STARTED
+# is a start podman 5.8.4 printed as .State.StartedAt.UnixNano.
 STARTED = 1790779100675992231
-EARLIER, LATER = STARTED / 1e9 - 3600, STARTED / 1e9 + 60
-RUNNING = {"changed": False, "rc": 0, "stdout": str(STARTED)}
+LATER = STARTED / 1e9 + 3600
+LABEL_FORMAT = '{{index .Config.Labels "run-content-sha256"}}'
 NO_CONTAINER = {"changed": False, "rc": 125, "stdout": ""}
+NO_LABEL = {"changed": False, "rc": 0, "stdout": ""}
 SKIPPED = {"changed": False, "skipped": True}
 
 
@@ -182,33 +186,45 @@ def destination(task):
 
 
 def service_steps(tasks, role):
-    """The tasks that observe the service's files and start, start it, restart it and publish the completion."""
+    """The tasks that measure the service's files, name its content, read the content it started from, start it, restart it and publish the completion."""
     restart = only(tasks, lambda task: argv_of(task)[:2] == ["/usr/bin/systemctl", "restart"], "restarts the service")
     start = only(tasks, lambda task: argv_of(task)[:2] == ["/usr/bin/systemctl", "start"], "starts the service")
-    files = only(tasks, lambda task: "ansible.builtin.stat" in task and reading(restart, task), "observes its files")
+    files = only(tasks, lambda task: (task.get("ansible.builtin.stat") or {}).get("get_checksum") is True, "measures its files")
+    content = only(tasks, lambda task: "infra_managed_service_content" in (task.get("ansible.builtin.set_fact") or {}),
+                   "names its content")
     started = only(tasks, lambda task: argv_of(task)[:2] == ["/usr/bin/podman", "inspect"] and reading(restart, task),
-                   "reads its start")
+                   "reads the content it started from")
     shared = shared_variables(SERVICES[role]["role"])
     before = only(tasks, lambda task: action(task, "_inspect") is not None and reading(start, task, shared), "observes the unit")
     completion = only(tasks, lambda task: (action(task, "_protocol") or {}).get("phase") == "completed",
                       "publishes the completion")
     published = publishers(tasks, role)
-    assert all(in_order(tasks, publishing, before, files, restart) for publishing in published.values())
-    assert in_order(tasks, before, started, start, restart)
-    return restart, start, files, started, before, completion, published
+    assert all(in_order(tasks, publishing, files, content, published["unit"], before, restart)
+               for file, publishing in published.items() if file != "unit")
+    assert in_order(tasks, files, content, published["unit"], before, started, start, restart)
+    return restart, start, files, content, started, before, completion, published
+
+
+def measured(paths, newer):
+    """What the stat loop answers over the files: each one's digest, a newer content's for `newer`, and a time later than any start."""
+    return [{"item": path, "stat": {"exists": True, "isreg": True, "mtime": LATER,
+                                    "checksum": hashlib.sha256((path + ("new" if paths[path] in newer else "")).encode()).hexdigest()}}
+            for path in paths]
 
 
 def attempt(role, newer=(), changed=(), start=None, unit="active", tls=True):
     """Whether an apply over the service restarts it, and the outcome it publishes.
 
     Every step reports no change unless `changed` names its file; `newer`
-    names the files published after the service started, which podman answers
-    `start` for. The files observed are the ones the role publishes in this
-    scope, and the start read is the container's the unit runs.
+    names the files whose content was published since the service started,
+    and podman answers `start` for its label, by default the content it
+    started from. Every file time is later than the start, as a host clock
+    stepped back leaves it.
     """
     tasks = load(role)
-    restart, starting, files, started, before, completion, published = service_steps(tasks, role)
+    restart, starting, files, content, started, before, completion, published = service_steps(tasks, role)
     variables = scope(role, tls)
+    variables["ansible_search_path"] = [str(ROLES / SERVICES[role]["role"])]
     variables.update({task["register"]: {"changed": False} for task in tasks if task.get("register")})
     variables[before["register"]] = {"observation": {"unit": unit}}
     templar = Templar(loader=LOADER, variables=variables)
@@ -216,21 +232,22 @@ def attempt(role, newer=(), changed=(), start=None, unit="active", tls=True):
     unit_template = templar.template(published["unit"]["ansible.builtin.template"]["src"])
     unit_file = templar.template(trust_as_template((ROLES / SERVICES[role]["role"] / "templates" / unit_template).read_text()))
     assert "ContainerName=%s" % SERVICES[role]["unit"] in unit_file.splitlines()
+    assert "Label=run-content-sha256=" in unit_file.splitlines()
     assert templar.template(started["ansible.builtin.command"]["argv"]) == [
-        "/usr/bin/podman", "inspect", "--type", "container", "--format", "{{.State.StartedAt.UnixNano}}", SERVICES[role]["unit"],
+        "/usr/bin/podman", "inspect", "--type", "container", "--format", LABEL_FORMAT, SERVICES[role]["unit"],
     ]
     for file in changed:
         variables[published[file]["register"]] = {"changed": True}
-    if runs(variables, files):
-        observed = templar.template(files["loop"])
-        assert sorted(observed) == sorted(paths)
-        variables[files["register"]] = {"changed": False, "results": [
-            {"item": path, "stat": {"exists": True, "isreg": True, "mtime": LATER if paths[path] in newer else EARLIER}}
-            for path in observed
-        ]}
-        variables[started["register"]] = RUNNING if start is None else start
+    others = {path: file for path, file in paths.items() if file != "unit"}
+    assert sorted(templar.template(files["loop"])) == sorted(others)
+    variables[files["register"]] = {"changed": False, "results": measured(others, newer)}
+    variables.update(Templar(loader=LOADER, variables=variables).template(content["ansible.builtin.set_fact"]))
+    earlier = unit_file + ("Network=earlier\n" if "unit" in newer else "")
+    running = unit_content.content_digest(earlier, {item["item"]: item["stat"]["checksum"] for item in measured(others, ())})
+    if runs(variables, started):
+        variables[started["register"]] = {"changed": False, "rc": 0, "stdout": running} if start is None else start
     else:
-        variables[files["register"]] = variables[started["register"]] = SKIPPED
+        variables[started["register"]] = SKIPPED
     assert runs(variables, starting) is (unit != "active")
     restarted = runs(variables, restart)
     variables[restart["register"]] = {"changed": True} if restarted else SKIPPED
@@ -238,8 +255,10 @@ def attempt(role, newer=(), changed=(), start=None, unit="active", tls=True):
     return restarted, outcome
 
 
+# Every file time is later than the start, so a replay that compared them
+# would restart: the content decides.
 @pytest.mark.parametrize("role", SERVICES)
-def test_a_replay_over_a_service_started_after_its_files_restarts_nothing(role):
+def test_a_replay_over_a_service_started_from_its_files_restarts_nothing(role):
     assert attempt(role) == (False, "unchanged")
 
 
@@ -255,10 +274,19 @@ def test_a_file_published_but_not_applied_restarts_the_service(role, file):
 @pytest.mark.parametrize("attempted", [
     {"changed": ("configuration",)},
     {"start": NO_CONTAINER},
-    {"start": {"changed": False, "rc": 0, "stdout": "not a time"}},
-], ids=["a file this attempt changed", "no container", "an unreadable start"])
+    {"start": NO_LABEL},
+    {"start": {"changed": False, "rc": 0, "stdout": "<no value>"}},
+], ids=["a file this attempt changed", "no container", "no label", "podman's missing value"])
 def test_a_service_not_proved_to_run_its_files_is_restarted(role, attempted):
     assert attempt(role, **attempted) == (True, "changed")
+
+
+# The restart starts the container from the unit the attempt published, so the
+# container then carries the label the next attempt reads.
+@pytest.mark.parametrize("role", SERVICES)
+def test_a_service_an_earlier_build_started_restarts_once_and_carries_the_label(role):
+    assert attempt(role, start=NO_LABEL) == (True, "changed")
+    assert attempt(role) == (False, "unchanged")
 
 
 @pytest.mark.parametrize("role", SERVICES)
@@ -289,16 +317,15 @@ def published_inspections(role):
     return found
 
 
-# A managed network service's completion and its observation publish the start
-# compared with every file the apply restarts over, the unit definition the
-# inspection always compares included, so an unknown outcome is not resolved
-# complete while the service runs an earlier file.
+# A managed network service's completion and its observation publish the
+# content compared over every file the apply names the content by, the unit
+# definition the inspection always compares included, so an unknown outcome is
+# not resolved complete while the service runs an earlier file.
 @pytest.mark.parametrize("role", [role for role in SERVICES if role != SERVER])
-def test_every_published_observation_compares_the_start_with_the_files_the_apply_restarts_over(role):
+def test_every_published_observation_compares_the_content_the_apply_names(role):
     files = service_steps(load(role), role)[2]
     templar = Templar(loader=LOADER, variables=scope(role, tls=True))
-    restarted_over = sorted(templar.template(files["loop"]))
-    unit = UNIT_DIRECTORY + SERVICES[role]["unit"] + ".container"
+    named = sorted(templar.template(files["loop"]))
     for inspection in published_inspections(role):
         compared = templar.template(action(inspection, "_inspect").get("runs_from", []))
-        assert sorted(compared + [unit]) == restarted_over
+        assert sorted(compared) == named

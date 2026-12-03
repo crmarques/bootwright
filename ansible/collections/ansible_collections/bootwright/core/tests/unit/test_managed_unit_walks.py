@@ -201,7 +201,8 @@ class Walk:
     def answer(self, module, arguments):
         changed = self.host["changed"]
         if module == "ansible.builtin.stat":
-            return {"changed": False, "stat": {"exists": True, "isreg": True, "mtime": EARLIER}}
+            return {"changed": False, "stat": {"exists": True, "isreg": True, "mtime": EARLIER,
+                                               "checksum": hashlib.sha256(arguments["path"].encode()).hexdigest()}}
         if module == "ansible.builtin.command":
             return self.command(arguments["argv"])
         if module == "bootwright.core.image_acquire":
@@ -212,7 +213,7 @@ class Walk:
         if argv[:2] == ["/usr/bin/podman", "--version"]:
             return {"rc": self.host["podman"], "stdout": "podman version 5.8.4" if self.host["podman"] == 0 else ""}
         if argv[:2] == ["/usr/bin/podman", "inspect"]:
-            return {"rc": 0, "stdout": str(STARTED)}
+            return {"rc": 0, "stdout": self.interpreter.variables.get("infra_managed_service_content", "")}
         if argv[:2] == ["/usr/bin/systemctl", "show"]:
             return {"rc": 0, "stdout": self.host["listed"]}
         return {"rc": 0, "stdout": "", "stderr": "", "changed": True}

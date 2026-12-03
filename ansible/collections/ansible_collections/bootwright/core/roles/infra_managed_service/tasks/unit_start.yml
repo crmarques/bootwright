@@ -1,28 +1,25 @@
 ---
-# Starts one managed unit, or restarts it when a file it runs from changed
-# since it started. Every role running a managed container unit starts it
+# Starts one managed unit, or restarts it when it runs other content than the
+# host now holds. Every role running a managed container unit starts it
 # through this file, keyed by infra_managed_service_start (unit, service,
-# active, runs_from, published) alone: `runs_from` is every file the daemon
-# reads at its start, its unit definition included, and `published` whether
-# this attempt published any of them again.
+# active, content, published) alone: `content` is the digest of every file the
+# daemon reads at its start, its unit definition included, which the unit
+# carries as its container's label, and `published` whether this attempt
+# published any of those files again.
 #
 # A running service keeps what it started with: its unit takes effect at a
 # start and its configuration is mounted on its own, so publishing one replaces
 # the host's file while the daemon keeps the one it read. An attempt stopped
 # between publishing and restarting leaves the service on the earlier files
 # while the next attempt finds the published ones unchanged, so a running
-# service restarts whenever a file it runs from is newer than its start.
-- name: Observe the files the service runs from
-  ansible.builtin.stat:
-    path: '{{ item }}'
-    get_checksum: false
-  loop: '{{ infra_managed_service_start.runs_from }}'
-  register: infra_managed_service_runs_from_files
-  when: infra_managed_service_start.active
+# service restarts whenever the content its container was started with is not
+# the content the host now holds. No start time is compared, so a host clock
+# stepped back restarts nothing.
 
-# A start that cannot be read proves nothing, so the service then restarts.
-# The format is podman's own template, handed to it as a literal.
-- name: Observe when the running service started
+# A label that cannot be read proves nothing, so the service then restarts,
+# and its restart starts it with the label. The format is podman's own
+# template, handed to it as a literal.
+- name: Observe the content the running service started from
   ansible.builtin.command:
     argv:
       - /usr/bin/podman
@@ -30,7 +27,7 @@
       - --type
       - container
       - --format
-      - "{{ '{{.State.StartedAt.UnixNano}}' }}"
+      - "{{ '{{index .Config.Labels \"run-content-sha256\"}}' }}"
       - '{{ infra_managed_service_start.unit }}'
   register: infra_managed_service_started
   when: infra_managed_service_start.active
@@ -46,7 +43,7 @@
   when: not infra_managed_service_start.active
   changed_when: not infra_managed_service_start.active
 
-- name: Restart the managed service when a file it runs from changed since it started
+- name: Restart the managed service when it started from other content
   ansible.builtin.command:
     argv:
       - /usr/bin/systemctl
@@ -56,6 +53,6 @@
   when:
     - infra_managed_service_start.active
     - infra_managed_service_start.published
-      or (infra_managed_service_started.stdout | default('') | trim | int)
-      < (infra_managed_service_runs_from_files.results | map(attribute='stat.mtime') | max) * 1000000000
+      or infra_managed_service_started.rc | default(1) != 0
+      or (infra_managed_service_started.stdout | default('') | trim) != infra_managed_service_start.content
   changed_when: true

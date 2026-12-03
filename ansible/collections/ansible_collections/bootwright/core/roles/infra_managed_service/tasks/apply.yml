@@ -313,6 +313,24 @@
     mode: '0644'
   register: infra_managed_service_configuration
 
+# The unit carries, as a container label, one digest of its own definition and
+# of every file it runs from, so the content a running container started from
+# is read back from the container itself, never from the order of its start
+# and the files' times.
+- name: Measure the files the service runs from besides its unit
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    get_checksum: true
+    checksum_algorithm: sha256
+  loop: '{{ infra_managed_service_runs_from }}'
+  register: infra_managed_service_runs_from_files
+
+- name: Name the content the service runs from
+  ansible.builtin.set_fact:
+    infra_managed_service_content: >-
+      {{ lookup('ansible.builtin.template', infra_managed_service_implementation.unit_template)
+         | bootwright.core.run_content_digest(infra_managed_service_runs_from_files.results) }}
+
 - name: Publish the container unit definition
   ansible.builtin.template:
     src: '{{ infra_managed_service_implementation.unit_template }}'
@@ -350,15 +368,14 @@
     request: '{{ bootwright_managed_service_request }}'
   register: infra_managed_service_before
 
-- name: Start the service, or restart it on a file newer than its start
+- name: Start the service, or restart it when it runs other content
   ansible.builtin.include_tasks: unit_start.yml
   vars:
     infra_managed_service_start:
       unit: '{{ bootwright_managed_service_request.unit }}'
       service: '{{ infra_managed_service_service }}'
       active: "{{ infra_managed_service_before.observation.unit == 'active' }}"
-      runs_from: >-
-        {{ infra_managed_service_runs_from + [infra_managed_service_unit_path] }}
+      content: '{{ infra_managed_service_content }}'
       published: >-
         {{ infra_managed_service_configuration is changed or infra_managed_service_unit is changed
            or infra_managed_service_certificate is changed or infra_managed_service_key is changed

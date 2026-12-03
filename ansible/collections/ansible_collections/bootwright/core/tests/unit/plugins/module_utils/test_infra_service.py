@@ -1,18 +1,19 @@
 """The probe packets are built and read here, so they are tested without sockets.
 
 The observation is read over the answers systemctl and podman give, faked below,
-and over real files whose modification times the tests set.
+and over real files whose content and modification times the tests set.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import socket
 import struct
 
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import infra_service
+from ansible_collections.bootwright.core.plugins.module_utils import infra_service, unit_content
 from ansible_collections.bootwright.core.plugins.module_utils.infra_service import (
     PODMAN,
     SYSTEMCTL,
@@ -29,25 +30,25 @@ UNIT = "bootwright-lab-proxy-egress"
 IMAGE = "registry.example/service@sha256:" + "0" * 64
 
 # podman inspect executes its --format template over the container's inspect
-# data, whose ImageName is a string and whose State.StartedAt is a time.Time
-# (InspectContainerData and InspectContainerState in
+# data, whose ImageName is a string and whose Config.Labels is a map of strings
+# (InspectContainerData and InspectContainerConfig in
 # libpod/define/container_inspect.go, https://github.com/containers/podman), so
-# .State.StartedAt.UnixNano prints the start in nanoseconds since the epoch: for
-# a container started at 2026-09-30 11:38:20.675992231 -03, podman 5.8.4 printed
-# this, as tests/unit/test_substrate_libvirt_replay.py records. podman exits 125
-# when the error is podman's own, such as no container of that name
+# {{index .Config.Labels "run-content-sha256"}} prints the label's value, and
+# nothing for a container without it. podman exits 125 when the error is
+# podman's own, such as no container of that name
 # (docs/source/markdown/podman.1.md, "Exit Codes"). systemctl show --value
 # prints the value alone (systemctl(1), --value), which systemd 258 printed as
 # "active" and a newline for a running unit on the host these tests were written
 # on.
+LABEL_FORMAT = '{{index .Config.Labels "run-content-sha256"}}'
 STARTED = 1790779100675992231
 MINUTE, HOUR = 60 * 10**9, 3600 * 10**9
 
 
 class Host:
-    """systemctl and podman on a host running the service's container."""
+    """systemctl and podman on a host running the service's container, started with the content `label` names."""
 
-    def __init__(self, start=(0, str(STARTED) + "\n", "")):
+    def __init__(self, start=(0, "", "")):
         self.start = start
 
     def __call__(self, argv, check_rc=False, environ_update=None, handle_exceptions=True):
@@ -61,9 +62,15 @@ class Host:
             template = argv[argv.index("--format") + 1]
             if template == "{{.ImageName}}":
                 return 0, IMAGE + "\n", ""
-            if template == "{{.State.StartedAt.UnixNano}}":
+            if template == LABEL_FORMAT:
                 return self.start
         raise AssertionError("unexpected command %r" % (argv,))
+
+
+def started_from(files, *names):
+    """A host whose container started from the named files as they are now: the unit and those besides it."""
+    others = {str(files[name]): hashlib.sha256(files[name].read_bytes()).hexdigest() for name in names}
+    return Host((0, unit_content.content_digest(files["unit"].read_text(), others) + "\n", ""))
 
 
 @pytest.fixture(name="service")
@@ -73,8 +80,9 @@ def service_files(tmp_path, monkeypatch):
     root = tmp_path / "content"
     (root / "config").mkdir(parents=True)
     files = {"unit": tmp_path / (UNIT + ".container"), "configuration": root / "config" / "squid.conf"}
+    files["unit"].write_text("[Container]\nContainerName=%s\nLabel=run-content-sha256=\n" % UNIT)
+    files["configuration"].write_text("published\n")
     for path in files.values():
-        path.write_text("published\n")
         os.utime(path, ns=(STARTED - HOUR, STARTED - HOUR))
     return {"unit": UNIT, "contentRoot": str(root)}, files
 
@@ -83,45 +91,71 @@ def written(path, when):
     os.utime(path, ns=(when, when))
 
 
-def test_a_container_started_after_its_files_runs_them(service):
+def test_a_container_started_from_its_files_runs_them(service):
     request, files = service
-    assert observe(Host(), request, [str(files["configuration"])]) == {
+    host = started_from(files, "configuration")
+    assert observe(host, request, [str(files["configuration"])]) == {
         "unit": "active", "container": IMAGE, "containerPresent": True, "contentRoot": True, "startedAfterFiles": True,
     }
-    written(files["configuration"], STARTED)
-    assert observe(Host(), request, [str(files["configuration"])])["startedAfterFiles"] is True
+
+
+# A host clock stepped back after a publication leaves every file time later
+# than any start; the content the container started from still decides.
+def test_a_start_earlier_than_its_files_with_their_content_runs_them(service):
+    request, files = service
+    host = started_from(files, "configuration")
+    for path in files.values():
+        written(path, STARTED + HOUR)
+    assert observe(host, request, [str(files["configuration"])])["startedAfterFiles"] is True
 
 
 # An apply stopped between publishing a file and restarting leaves the daemon on
-# the file it read at its start, so the container is older than the file.
-@pytest.mark.parametrize("newer", ["configuration", "unit"])
-def test_a_container_older_than_a_file_it_runs_from_runs_an_earlier_one(service, newer):
+# the file it read at its start, so the container started from other content.
+@pytest.mark.parametrize("published", ["configuration", "unit"])
+def test_a_container_started_from_other_content_runs_an_earlier_one(service, published):
     request, files = service
-    written(files[newer], STARTED + MINUTE)
-    observation = observe(Host(), request, [str(files["configuration"])])
+    host = started_from(files, "configuration")
+    files[published].write_text(files[published].read_text() + "# published again\n")
+    written(files[published], STARTED - MINUTE)
+    observation = observe(host, request, [str(files["configuration"])])
     assert observation["startedAfterFiles"] is False
     assert (observation["unit"], observation["container"], observation["contentRoot"]) == ("active", IMAGE, True)
 
 
+def test_the_label_line_is_not_content_the_label_names(service):
+    request, files = service
+    host = started_from(files, "configuration")
+    files["unit"].write_text(files["unit"].read_text().replace("run-content-sha256=", "run-content-sha256=" + "a" * 64))
+    assert observe(host, request, [str(files["configuration"])])["startedAfterFiles"] is True
+
+
 def test_the_unit_definition_is_compared_when_no_other_file_is_named(service):
     request, files = service
-    written(files["unit"], STARTED + HOUR)
-    assert observe(Host(), request)["startedAfterFiles"] is False
+    host = started_from(files)
+    assert observe(host, request)["startedAfterFiles"] is True
+    files["unit"].write_text(files["unit"].read_text() + "Network=host\n")
+    assert observe(host, request)["startedAfterFiles"] is False
 
 
 @pytest.mark.parametrize("start", [
     (125, "", ""),
-    (0, "not a time\n", ""),
-], ids=["a podman error", "an unreadable start"])
-def test_a_start_that_cannot_be_read_proves_nothing(service, start):
+    (0, "", ""),
+    (0, "<no value>\n", ""),
+], ids=["a podman error", "no label", "podman's missing value"])
+def test_a_label_that_cannot_be_read_proves_nothing(service, start):
     request, files = service
     assert observe(Host(start), request, [str(files["configuration"])])["startedAfterFiles"] is False
 
 
-def test_a_file_that_cannot_be_read_proves_nothing(service):
+@pytest.mark.parametrize("fault", ["missing", "link"])
+def test_a_file_that_cannot_be_read_proves_nothing(service, fault):
     request, files = service
-    files["configuration"].unlink()
-    assert observe(Host(), request, [str(files["configuration"])])["startedAfterFiles"] is False
+    host = started_from(files, "configuration")
+    target = files["configuration"].with_name("elsewhere.conf")
+    files["configuration"].rename(target)
+    if fault == "link":
+        files["configuration"].symlink_to(target)
+    assert observe(host, request, [str(files["configuration"])])["startedAfterFiles"] is False
 
 
 @pytest.mark.parametrize("host", [Host(), Host((125, "", ""))], ids=["running", "a podman error"])
@@ -308,7 +342,7 @@ def test_a_host_without_podman_holds_no_container_and_observes_cleanly(service):
     request, _files = service
     assert infra_service.container_image(without_podman, UNIT) == ""
     assert infra_service.container_present(without_podman, UNIT) is False
-    assert infra_service.container_started(without_podman, UNIT) is None
+    assert infra_service.container_content(without_podman, UNIT) is None
     observation = observe(without_podman, request)
     assert (observation["container"], observation["containerPresent"], observation["startedAfterFiles"]) == ("", False, False)
 
@@ -468,7 +502,7 @@ def test_a_container_podman_says_is_gone_is_absent_without_an_image_read(service
             return 1, "", ""
         if argv[:2] == [SYSTEMCTL, "show"]:
             return 0, "inactive\n", ""
-        if argv[:2] == [PODMAN, "inspect"] and "{{.State.StartedAt.UnixNano}}" in argv:
+        if argv[:2] == [PODMAN, "inspect"] and LABEL_FORMAT in argv:
             return 125, "", ""
         raise AssertionError("unexpected command %r" % (argv,))
 

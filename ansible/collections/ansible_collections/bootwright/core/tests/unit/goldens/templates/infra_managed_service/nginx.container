@@ -6,6 +6,7 @@ Wants=network-online.target
 [Container]
 Image=registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 ContainerName=bootwright-lab-rhel-artifact-server-media
+Label=run-content-sha256=
 Network=host
 User=0
 Entrypoint=/usr/sbin/nginx

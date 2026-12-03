@@ -4,6 +4,7 @@ After=network-online.target libvirtd.service
 
 [Container]
 ContainerName=bootwright-lab-rhel-rhel-01-bmc
+Label=run-content-sha256=
 Image=registry.example.test/sushy-tools@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 Network=host
 User=0

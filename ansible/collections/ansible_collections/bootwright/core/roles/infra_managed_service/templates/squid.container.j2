@@ -14,6 +14,7 @@ Wants=network-online.target
 [Container]
 Image={{ bootwright_managed_service_request.image }}
 ContainerName={{ bootwright_managed_service_request.unit }}
+Label=run-content-sha256={{ infra_managed_service_content | default('') }}
 Network=host
 User=0
 Entrypoint=/usr/sbin/squid

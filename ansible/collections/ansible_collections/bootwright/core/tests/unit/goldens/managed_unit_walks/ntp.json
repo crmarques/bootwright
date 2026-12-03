@@ -286,11 +286,19 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time/config/chrony.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-ntp-server-chrony-time.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "0d6b4ef362fe7db7943b22fa8e98f7e2b6f0faa095bda89965a5ac54fcc88172"
+            "sha256": "1bc538fa0e196bbf60493bd1267ae8d9f1cf1ed41a41927912028ef2808de09c"
           },
           "module": "ansible.builtin.template"
         },
@@ -757,11 +765,19 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time/config/chrony.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-ntp-server-chrony-time.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "0d6b4ef362fe7db7943b22fa8e98f7e2b6f0faa095bda89965a5ac54fcc88172"
+            "sha256": "1bc538fa0e196bbf60493bd1267ae8d9f1cf1ed41a41927912028ef2808de09c"
           },
           "module": "ansible.builtin.template"
         },
@@ -850,27 +866,13 @@
         },
         {
           "arguments": {
-            "get_checksum": false,
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-ntp-server-chrony-time.container"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time/config/chrony.conf"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
             "argv": [
               "/usr/bin/podman",
               "inspect",
               "--type",
               "container",
               "--format",
-              "{{.State.StartedAt.UnixNano}}",
+              "{{index .Config.Labels \"run-content-sha256\"}}",
               "bootwright-lab-rhel-ntp-server-chrony-time"
             ]
           },
@@ -1294,11 +1296,19 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time/config/chrony.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-ntp-server-chrony-time.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "0d6b4ef362fe7db7943b22fa8e98f7e2b6f0faa095bda89965a5ac54fcc88172"
+            "sha256": "1bc538fa0e196bbf60493bd1267ae8d9f1cf1ed41a41927912028ef2808de09c"
           },
           "module": "ansible.builtin.template"
         },

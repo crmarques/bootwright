@@ -404,11 +404,43 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/auth/htpasswd"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/config/config.yml"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/tls/tls.crt"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/tls/tls.key"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-registry-mirror.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "065a2e65040d7ee72ff32ad225cec41678f640d41386fe7ec0d9ca5c8b41f20b"
+            "sha256": "dcd4b2e13dc1f2dea828d4d299be7eecf3f5c981a5166d85c4f4bb8a2270027d"
           },
           "module": "ansible.builtin.template"
         },
@@ -992,11 +1024,43 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/auth/htpasswd"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/config/config.yml"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/tls/tls.crt"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/tls/tls.key"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-registry-mirror.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "065a2e65040d7ee72ff32ad225cec41678f640d41386fe7ec0d9ca5c8b41f20b"
+            "sha256": "dcd4b2e13dc1f2dea828d4d299be7eecf3f5c981a5166d85c4f4bb8a2270027d"
           },
           "module": "ansible.builtin.template"
         },
@@ -1085,48 +1149,13 @@
         },
         {
           "arguments": {
-            "get_checksum": false,
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-registry-mirror.container"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/auth/htpasswd"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/config/config.yml"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/tls/tls.crt"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/tls/tls.key"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
             "argv": [
               "/usr/bin/podman",
               "inspect",
               "--type",
               "container",
               "--format",
-              "{{.State.StartedAt.UnixNano}}",
+              "{{index .Config.Labels \"run-content-sha256\"}}",
               "bootwright-lab-rhel-registry-mirror"
             ]
           },
@@ -1674,11 +1703,43 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/auth/htpasswd"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/config/config.yml"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/tls/tls.crt"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/tls/tls.key"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-registry-mirror.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "065a2e65040d7ee72ff32ad225cec41678f640d41386fe7ec0d9ca5c8b41f20b"
+            "sha256": "dcd4b2e13dc1f2dea828d4d299be7eecf3f5c981a5166d85c4f4bb8a2270027d"
           },
           "module": "ansible.builtin.template"
         },

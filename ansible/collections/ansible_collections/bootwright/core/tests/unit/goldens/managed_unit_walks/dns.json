@@ -296,11 +296,19 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns/config/dnsmasq.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-dns-server-dnsmasq-dns.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "7e319cb41beb7b01b58e6674e038f772b673f8c076e9f47cbd7d35fcf2cb283e"
+            "sha256": "efe868a9011fd4ed4917dfd01c2fb7a627f46362be777904f87778156c824ab0"
           },
           "module": "ansible.builtin.template"
         },
@@ -782,11 +790,19 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns/config/dnsmasq.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-dns-server-dnsmasq-dns.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "7e319cb41beb7b01b58e6674e038f772b673f8c076e9f47cbd7d35fcf2cb283e"
+            "sha256": "efe868a9011fd4ed4917dfd01c2fb7a627f46362be777904f87778156c824ab0"
           },
           "module": "ansible.builtin.template"
         },
@@ -880,27 +896,13 @@
         },
         {
           "arguments": {
-            "get_checksum": false,
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-dns-server-dnsmasq-dns.container"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
-            "get_checksum": false,
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns/config/dnsmasq.conf"
-          },
-          "module": "ansible.builtin.stat"
-        },
-        {
-          "arguments": {
             "argv": [
               "/usr/bin/podman",
               "inspect",
               "--type",
               "container",
               "--format",
-              "{{.State.StartedAt.UnixNano}}",
+              "{{index .Config.Labels \"run-content-sha256\"}}",
               "bootwright-lab-rhel-dns-server-dnsmasq-dns"
             ]
           },
@@ -1339,11 +1341,19 @@
         },
         {
           "arguments": {
+            "checksum_algorithm": "sha256",
+            "get_checksum": true,
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns/config/dnsmasq.conf"
+          },
+          "module": "ansible.builtin.stat"
+        },
+        {
+          "arguments": {
             "dest": "/etc/containers/systemd/bootwright-lab-rhel-dns-server-dnsmasq-dns.container",
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "7e319cb41beb7b01b58e6674e038f772b673f8c076e9f47cbd7d35fcf2cb283e"
+            "sha256": "efe868a9011fd4ed4917dfd01c2fb7a627f46362be777904f87778156c824ab0"
           },
           "module": "ansible.builtin.template"
         },

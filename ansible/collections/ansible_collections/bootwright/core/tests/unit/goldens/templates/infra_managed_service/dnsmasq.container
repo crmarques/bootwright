@@ -6,6 +6,7 @@ Wants=network-online.target
 [Container]
 Image=registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 ContainerName=bootwright-lab-rhel-dns-server-dnsmasq-dns
+Label=run-content-sha256=
 Network=host
 User=0
 Entrypoint=/usr/sbin/dnsmasq
