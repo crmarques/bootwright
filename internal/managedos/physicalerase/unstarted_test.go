@@ -1,10 +1,14 @@
 package physicalerase
 
 import (
+	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -113,5 +117,110 @@ func TestPhysicalEraseUnstartedCanRetainAnUnstartedNonErasingInstall(t *testing.
 	}
 	if ok, _ := PhysicalEraseUnstarted([]lifecycle.BlockEvidence{install, policy}, nil, install.Object); ok {
 		t.Fatal("unexpected destructive policy accepted")
+	}
+}
+
+// refusedInstall is the original installation of the erase fixture after one
+// failed attempt per code, each recording that code.
+func refusedInstall(t *testing.T, codes ...string) lifecycle.BlockEvidence {
+	t.Helper()
+	install, _ := originalPhysicalErase(t)
+	install.State, install.Attempts, install.FailureCodes = reconciliation.BlockFailed, len(codes), codes
+	return install
+}
+
+func TestAnInstallRefusedAsForeignPlansNoErase(t *testing.T) {
+	for _, code := range []string{"install.foreign-installation", "install.source-changed", "preboot.hardware-mismatch", "preboot.identity-mismatch",
+		"preboot.machine-running", "preboot.tpm-absent", "preboot.firmware-mismatch", "preboot.firmware-not-applied"} {
+		t.Run(code, func(t *testing.T) {
+			_, execution := eraseDestroyExecution(t)
+			install := refusedInstall(t, code, code)
+			runner := &fakeRunner{}
+			capability := New(runner)
+			block := execution.Block
+			if !capability.NothingRecorded(block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Dependents: []lifecycle.BlockEvidence{install}}) {
+				t.Fatal("an installation refused before its installer booted froze an erase")
+			}
+			removal, err := capability.NothingRemoval(context.Background(), block)
+			if err != nil || !strings.Contains(removal.Nothing, "never booted its installer") || len(removal.Impacts) != 0 || len(removal.Consumes) != 0 || len(removal.Groups) != 0 {
+				t.Fatalf("the frozen removal = %+v (%v), want nothing to erase without data-loss", removal, err)
+			}
+			block.Inverse = &reconciliation.Inverse{Nothing: removal.Nothing}
+			execution.Block, execution.OriginalRemovalDependents = block, []lifecycle.BlockEvidence{install}
+			result, err := capability.Destroy(context.Background(), execution)
+			if err != nil || result.Outcome != reconciliation.OutcomeUnchanged || len(runner.requests) != 0 {
+				t.Fatalf("the removal = %+v (%v) after %d runner requests, want nothing erased", result, err, len(runner.requests))
+			}
+			if observed, err := capability.ObserveRemoval(context.Background(), execution); err != nil || observed.Effect != reconciliation.EffectCompleted || len(runner.requests) != 0 {
+				t.Fatalf("the observation = %+v (%v) after %d runner requests", observed, err, len(runner.requests))
+			}
+		})
+	}
+}
+
+func TestAnInstallThatBootedInAnEarlierAttemptStillCountsAsStarted(t *testing.T) {
+	_, execution := eraseDestroyExecution(t)
+	install := refusedInstall(t, "install.no-outcome", "install.foreign-installation")
+	runner := &fakeRunner{}
+	capability := New(runner).WithIdentities(&pinReader{pinned: true, identity: machineref.HardwareIdentity{UUID: "example-system"}})
+	if capability.NothingRecorded(execution.Block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Dependents: []lifecycle.BlockEvidence{install}}) {
+		t.Fatal("an installation whose earlier attempt may have booted its installer froze no erase")
+	}
+	execution.OriginalRemovalDependents = []lifecycle.BlockEvidence{install}
+	_, err := capability.Destroy(context.Background(), execution)
+	if len(runner.requests) != 1 || runner.requests[0].Operation != "destroy" {
+		t.Fatalf("the frozen erase made %d runner requests (%v), want the erase run", len(runner.requests), err)
+	}
+}
+
+func TestAnUncodedFailedInstallStillCountsAsStarted(t *testing.T) {
+	_, execution := eraseDestroyExecution(t)
+	capability := New(&fakeRunner{})
+	unknown := refusedInstall(t, "install.foreign-installation")
+	unknown.State = reconciliation.BlockUnknown
+	missing := refusedInstall(t, "install.foreign-installation", "install.foreign-installation")
+	missing.FailureCodes = missing.FailureCodes[:1]
+	for name, install := range map[string]lifecycle.BlockEvidence{
+		"no code":                 refusedInstall(t, ""),
+		"a registration refusal":  refusedInstall(t, "install.registration-rejected"),
+		"an update refusal":       refusedInstall(t, "install.update-refused"),
+		"a FIPS refusal":          refusedInstall(t, "install.guest-policy-unmet"),
+		"an unanswered target":    refusedInstall(t, "preboot.target-unanswered"),
+		"an unknown block":        unknown,
+		"an attempt without code": missing,
+	} {
+		if capability.NothingRecorded(execution.Block, lifecycle.RemovalRecords{Dependents: []lifecycle.BlockEvidence{install}}) {
+			t.Fatalf("%s read as an installation that never booted its installer", name)
+		}
+	}
+}
+
+func TestAFrozenEraseOverAnUnbootedInstallRefusesWithTheReplacementExit(t *testing.T) {
+	request, execution := eraseDestroyExecution(t)
+	machine := request.Install.Identity.Object
+	execution.OriginalRemovalDependents = []lifecycle.BlockEvidence{refusedInstall(t, "install.foreign-installation")}
+	runner := &fakeRunner{}
+	capability := New(runner).WithIdentities(&pinReader{pinned: true, identity: machineref.HardwareIdentity{UUID: "example-system"}})
+	if !capability.DecidedAtRun() {
+		t.Fatal("a frozen erase whose records now prove nothing to erase is refused by the engine before the capability names its exit")
+	}
+	result, err := capability.Destroy(context.Background(), execution)
+	found := diagnostics.Of(err)
+	if len(found) != 1 || found[0].Code != "erase.install-unbooted" || result.Outcome != reconciliation.OutcomeFailed || len(runner.requests) != 0 {
+		t.Fatalf("the frozen erase = %+v, %+v after %d runner requests, want erase.install-unbooted before any effect", result, found, len(runner.requests))
+	}
+	text := found[0].Message + " " + found[0].Remediation
+	for _, part := range []string{"Machine/" + machine, "never booted its installer", "bootwright destroy --context lab again", "erases nothing"} {
+		if !strings.Contains(text, part) {
+			t.Fatalf("the refusal = %q, want %q", text, part)
+		}
+	}
+	runner.result = lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{"version":"physical-erase-v1","request":"` + execution.Block.RequestDigest + `","prepared":true,"removed":true,"retained":true}`)}
+	if observed, err := capability.ObserveRemoval(context.Background(), execution); err != nil || len(runner.requests) != 1 || runner.requests[0].Operation != "observe" {
+		t.Fatalf("the observation of a frozen erase = %+v (%v), want the erase observed as frozen", observed, err)
+	}
+	execution.Block.Relaxation = lifecycle.EraseRetain
+	if result, err := capability.Destroy(context.Background(), execution); err != nil || result.Outcome != reconciliation.OutcomeChanged || len(runner.requests) != 2 {
+		t.Fatalf("a frozen erase waived to retain = %+v (%v), want its custody withdrawn", result, err)
 	}
 }

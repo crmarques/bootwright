@@ -12,6 +12,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/canonicaljson"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -213,16 +214,20 @@ func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) 
 	if err != nil {
 		return lifecycle.Result{}, err
 	}
-	needed, err := installationStarted(execution, request)
+	started, err := installationStarted(execution, request)
 	if err != nil {
 		return lifecycle.Result{}, err
 	}
-	if err := frozenUnstarted(execution.Block, request, needed); err != nil {
+	if err := frozenUnstarted(execution.Block, request, started); err != nil {
 		return lifecycle.Result{}, err
 	}
-	if !needed {
+	if !started && lifecycle.TakesNothingBack(execution.Block) {
 		proof, _ := json.Marshal(EraseEvidence{Version: EraseImplementation, Request: execution.Block.RequestDigest, Prepared: true, Removed: true, Retained: true})
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: proof}, nil
+	}
+	if !started && execution.Block.Relaxation != lifecycle.EraseRetain {
+		err := frozenUnbooted(execution, request)
+		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
 	}
 	if execution.Block.Relaxation == lifecycle.EraseRetain {
 		return c.destroyWaived(ctx, execution, request)
@@ -246,14 +251,14 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	needed, err := installationStarted(execution, request)
+	started, err := installationStarted(execution, request)
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	if err := frozenUnstarted(execution.Block, request, needed); err != nil {
+	if err := frozenUnstarted(execution.Block, request, started); err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	if !needed {
+	if !started && lifecycle.TakesNothingBack(execution.Block) {
 		proof, _ := json.Marshal(EraseEvidence{Version: EraseImplementation, Request: execution.Block.RequestDigest, Prepared: true, Removed: true, Retained: true})
 		return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: proof}, nil
 	}
@@ -298,18 +303,30 @@ func (Capability) NothingRemoval(ctx context.Context, block reconciliation.Block
 	}
 	machine := request.Install.Identity.Object
 	return lifecycle.Removal{
-		Description: "erase nothing on the declared physical disks of " + machine + ", whose installation never started",
-		Nothing:     "the installation of " + machine + " never started, so it wrote nothing to the declared disks",
+		Description: "erase nothing on the declared physical disks of " + machine + ", whose installation never booted its installer",
+		Nothing:     "the installation of " + machine + " never booted its installer, so it wrote nothing to the declared disks",
 	}, ctx.Err()
 }
 
-func (Capability) DecidedAtRun() bool { return false }
+func (Capability) DecidedAtRun() bool { return true }
 
 func frozenUnstarted(block reconciliation.Block, request EraseRequest, started bool) error {
 	if !started || !lifecycle.TakesNothingBack(block) {
 		return nil
 	}
-	return stopRecordsMissing.Fail("the removal plan froze that the installation of "+request.Install.Identity.Object+" never started, and its original apply records now show it started", "restore the original apply records before continuing removal")
+	return stopRecordsMissing.Fail("the removal plan froze that the installation of "+request.Install.Identity.Object+" never booted its installer, and its original apply records now show it did", "restore the original apply records before continuing removal")
+}
+
+func frozenUnbooted(execution lifecycle.Execution, request EraseRequest) error {
+	machine := request.Install.Identity.Object
+	next := execution.Continuation
+	if next == "" {
+		next = "bootwright destroy --context " + execution.Context + " again"
+	}
+	failure := stopInstallUnbooted.Fail("the removal plan froze an erase of the declared physical disks of Machine/"+machine+", and its original apply records show its installation never booted its installer, so nothing was erased",
+		"run "+next+", which replaces this removal with one that erases nothing on the disks of Machine/"+machine).(*diagnostics.Failure)
+	failure.Diagnostics[0].Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Machine), Name: machine}
+	return failure
 }
 
 func installationStarted(execution lifecycle.Execution, request EraseRequest) (bool, error) {
@@ -323,9 +340,21 @@ func installationStarted(execution lifecycle.Execution, request EraseRequest) (b
 		if original.State == reconciliation.BlockPending && len(original.Evidence) == 0 {
 			return false, nil
 		}
-		return true, nil
+		return !refusedBeforeBoot(original), nil
 	}
 	return false, stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "restore the original apply records before continuing removal")
+}
+
+func refusedBeforeBoot(original lifecycle.BlockEvidence) bool {
+	if original.State != reconciliation.BlockFailed || original.Attempts < 1 || len(original.FailureCodes) != original.Attempts {
+		return false
+	}
+	for _, code := range original.FailureCodes {
+		if !installation.RefusedBeforeBoot(code) {
+			return false
+		}
+	}
+	return true
 }
 
 func installedRootWWN(execution lifecycle.Execution, request EraseRequest) (string, error) {

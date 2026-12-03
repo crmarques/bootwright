@@ -725,15 +725,14 @@ differences it converges are its own published content, an ejection it did
 not complete, the Machine's declared network, its registration and an update
 its record names unfinished, each performed again for a
 guest already holding that marker. A
-guest that
-answers with a different marker, or a powered-on guest with none, refuses:
+guest with a different marker, or a powered-on guest with none, refuses:
 there is no reinstall path, and a fresh installation requires the Machine's
 realization to be destroyed and applied again. A powered-off Machine with no
 marker installs unless its apply recorded the before-state of
-[Unknown resolution](#unknown-resolution), which boots its disk instead. A positively answered foreign marker publishes the typed
+[Unknown resolution](#unknown-resolution), which boots its disk instead. A positively answered foreign marker publishes the
 `foreign-installation` refusal for the Machine before any boot. The marker
-bytes remain private; the diagnostic names the refused installation and the
-supported declaration-correction path.
+bytes stay private; the diagnostic names the refused installation and the
+declaration-correction path, whose destroy erases no disk.
 
 ### Inverse
 

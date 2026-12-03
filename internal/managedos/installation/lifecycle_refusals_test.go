@@ -1,10 +1,12 @@
 package installation
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 func TestForeignInstallationRefusalNamesTheMachineAndSafeRecovery(t *testing.T) {
@@ -18,7 +20,28 @@ func TestForeignInstallationRefusalNamesTheMachineAndSafeRecovery(t *testing.T) 
 			t.Fatalf("message = %s", found[0].Message)
 		}
 	}
-	if !strings.Contains(found[0].Remediation, "does not replace another installation in place") || !strings.Contains(found[0].Remediation, "bootwright context update --name example") {
+	if !strings.Contains(found[0].Remediation, "does not replace another installation in place") || !strings.Contains(found[0].Remediation, "bootwright context update --name example") ||
+		!strings.Contains(found[0].Remediation, "bootwright destroy --context example, which erases nothing on its disks because no installer booted") {
 		t.Fatalf("remedy = %s", found[0].Remediation)
+	}
+}
+
+// Every stop that proves an attempt refused before its installer booted is one
+// this installation or its substrate's pre-boot proof raises, and the unknown
+// unanswered read is none of them.
+func TestEveryRefusalBeforeBootIsAStopOfTheInstallationOrItsPreBootProof(t *testing.T) {
+	known := map[string]bool{}
+	for _, stop := range slices.Concat(Stops(), substrate.Stops()) {
+		known[stop.Code] = true
+	}
+	for _, code := range refusedBeforeBoot {
+		if !known[code] {
+			t.Fatalf("%s is no stop of the installation or its pre-boot proof", code)
+		}
+	}
+	for _, code := range []string{"preboot.target-unanswered", "install.no-outcome", "install.registration-rejected", "install.update-refused", "install.guest-policy-unmet", ""} {
+		if RefusedBeforeBoot(code) {
+			t.Fatalf("%q reads as a refusal before boot", code)
+		}
 	}
 }

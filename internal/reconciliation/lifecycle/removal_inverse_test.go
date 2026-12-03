@@ -277,6 +277,39 @@ func TestARecordedAnswerThatMovedRefusesBeforeAnyEffect(t *testing.T) {
 	}
 }
 
+// A frozen effect the records now prove has nothing to take back reaches a
+// capability that decides at run, which refuses it; the removal ends failed and
+// the repeated destroy replaces it with one that takes nothing back.
+func TestARunTimeRefusalOfAFrozenEffectIsReplacedByARemovalThatTakesNothingBack(t *testing.T) {
+	t.Parallel()
+	h, recorded := recordedHarness(t, map[string]bool{})
+	recorded.decidedAtRun = true
+	frozen := pausedRemoval(t, h, reconciliation.AuthorizationDataLoss)
+	if service, _ := frozen.Block("service"); TakesNothingBack(service) {
+		t.Fatal("the removal froze nothing to take back before the records proved it")
+	}
+	registered, _ := durableOperation(t, h)
+	recorded.nothing = map[string]bool{"service": true}
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectNoEffect}}
+	h.capability.presenting = func(execution Execution) bool { return execution.Block.ID != "service" }
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); firstCode(err) != "engine.escaped" || !strings.Contains(diagnostics.Of(err)[0].Message, "block service") {
+		t.Fatalf("the continuation = %v (%v), want the capability's own refusal of the frozen effect", diagnostics.Of(err), err)
+	}
+	if failed, _ := durableOperation(t, h); failed.ID != registered.ID || failed.State != reconciliation.OperationFailed {
+		t.Fatalf("the refused removal = %+v, want %s failed", failed, registered.ID)
+	}
+	h.capability.presenting = nil
+	result, err := destroy(h)
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("the repeated destroy = %+v, %v (%v)", result, diagnostics.Of(err), err)
+	}
+	replacement, _ := durableOperation(t, h)
+	plan := frozenPlan(t, h, replacement.ID)
+	if service, _ := plan.Block("service"); replacement.ID == registered.ID || !TakesNothingBack(service) || len(service.Consumes) != 0 {
+		t.Fatalf("the replacement %s froze service %+v, want nothing to take back", replacement.ID, service.BlockDefinition)
+	}
+}
+
 func TestARelaxationOfAStepWithNothingToTakeBackIsUnneeded(t *testing.T) {
 	t.Parallel()
 	h, _ := recordedHarness(t, map[string]bool{"service": true})

@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"path"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -87,6 +89,30 @@ func TestEvidenceCarriesAFailedAttemptWithItsState(t *testing.T) {
 	}
 	if string(found[0].Evidence) != `{"ok":false}` {
 		t.Fatalf("proof = %q", found[0].Evidence)
+	}
+}
+
+// Each attempt of a block names the stop it recorded, in order, or nothing when
+// it recorded none, so a capability can tell how every attempt ended and not
+// only the last.
+func TestBlockEvidenceCarriesEachAttemptsStopCode(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t, "artifact-server-lab")
+	refused := diagnostics.Stop{Code: "test.refused-before-boot", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Meaning: "the target refused", Remedy: "correct the target"}
+	for _, failure := range []error{refused.Fail("the target refused before it booted", "correct the target"), errors.New("an undiagnosed failure")} {
+		h.capability.errorFor = map[string]error{"artifact-server-lab": failure}
+		if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
+			t.Fatal("a failing capability produced a successful apply")
+		}
+	}
+	found, err := h.service.Evidence(ctx, "lab", "ArtifactServer", "artifact-server-lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].Attempts != 2 || !slices.Equal(found[0].FailureCodes, []string{"test.refused-before-boot", ""}) {
+		t.Fatalf("evidence = %+v, want two attempts naming the refusal and then nothing", found)
 	}
 }
 

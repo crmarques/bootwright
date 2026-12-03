@@ -330,6 +330,7 @@ The physical erase capability's stops (`internal/managedos/physicalerase`).
 | `erase.boot-media-mismatch` | adapter-run | none | environment | - | fix-then-repeat | the installer image the apply pinned is missing from the media store or no longer matches, so no erase image was built | restore the image with bootwright catalog media add, then repeat the destroy |
 | `erase.image-build-failed` | adapter-run | none | build | - | fix-then-repeat | the erase image could not be built from its pinned installer image within its time bound, so the machine was not booted | check the execution host's free space and tools, then repeat the destroy |
 | `erase.install-network` | adapter-run | none | input | - | authorize | the install network names a bond option or VLAN that the erase image's boot arguments cannot carry, so the machine was not booted | release the machine without erasing its disks |
+| `erase.install-unbooted` | block | none | build | - | repeat | the removal plan froze an erase of a machine whose installation never booted its installer, so nothing was erased | repeat the destroy, which replaces the removal with one that erases nothing |
 | `erase.relaxation-inapplicable` | operation | none | input | - | fix-then-repeat | an erase relaxation names a block that is no removal erase, a method other than metadataClear or retain, or one that changes nothing, so nothing was registered | repeat the destroy without that --authorize |
 
 ## Mirror fill stops

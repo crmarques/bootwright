@@ -22,6 +22,7 @@ type BlockEvidence struct {
 	Verb           reconciliation.Verb
 	State          reconciliation.BlockState
 	Evidence       json.RawMessage
+	FailureCodes   []string
 }
 
 // Evidence reads current-operation facts without probing or writing. A missing
@@ -311,19 +312,31 @@ func blockEvidence(ctx context.Context, store recordReader, operation string, bl
 	if record.Attempts < 1 {
 		return evidence, nil
 	}
-	settled, err := store.Attempt(ctx, operation, block.ID, record.Attempts)
-	if err != nil {
-		return BlockEvidence{}, err
-	}
-	resolution, resolved, err := store.LastResolution(ctx, operation, block.ID, record.Attempts)
-	if err != nil {
-		return BlockEvidence{}, err
-	}
-	if resolved {
-		settled = resolution
+	var settled operationstore.Attempt
+	for number := 1; number <= record.Attempts; number++ {
+		if settled, err = settledAttempt(ctx, store, operation, block.ID, number); err != nil {
+			return BlockEvidence{}, err
+		}
+		code := ""
+		if settled.Failure != nil {
+			code = settled.Failure.Code
+		}
+		evidence.FailureCodes = append(evidence.FailureCodes, code)
 	}
 	if settled.Phase == "observed" {
 		evidence.Evidence = settled.Evidence
 	}
 	return evidence, nil
+}
+
+func settledAttempt(ctx context.Context, store recordReader, operation, block string, number int) (operationstore.Attempt, error) {
+	attempt, err := store.Attempt(ctx, operation, block, number)
+	if err != nil {
+		return operationstore.Attempt{}, err
+	}
+	resolution, resolved, err := store.LastResolution(ctx, operation, block, number)
+	if err != nil || !resolved {
+		return attempt, err
+	}
+	return resolution, nil
 }
