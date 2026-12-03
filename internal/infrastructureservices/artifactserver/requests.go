@@ -8,7 +8,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-const requestVersion = "artifact-server-nginx-v1"
+const RequestVersion = "artifact-server-nginx-v1"
 
 // Request is the complete frozen intent for one managed artifact server. Its
 // fields are declared in the canonical key order the plan digest requires, and
@@ -68,7 +68,7 @@ func (r Request) Canonical() ([]byte, error) {
 }
 
 func DecodeRequest(data []byte) (Request, error) {
-	return reconciliation.ThawVersion[Request](data, noun, requestVersion)
+	return reconciliation.ThawVersion[Request](data, noun, RequestVersion)
 }
 
 func (r Request) listener(name string) (Listener, bool) {

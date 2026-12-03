@@ -17,7 +17,7 @@ import (
 )
 
 const EraseImplementation = "physical-erase-v1"
-const eraseRequestVersion = "physical-erase-v1"
+const EraseRequestVersion = "physical-erase-v1"
 const eraseVariable = "bootwright_physical_erase"
 const eraseTargetsRemedy = "correct onRemoval and the disk identity of spec.hardware.rootDisk and spec.hardware.dataDisks"
 
@@ -55,7 +55,7 @@ func EraseBlockID(machine string) string {
 }
 
 func EraseContentDigest() string {
-	digest := sha256.Sum256([]byte(EraseImplementation + ":" + eraseRequestVersion + ":descriptor-diskseq-method-regions-readback-dm-release-by-number-parallel-paced-union-scan-receipt-v1" + ":" + substrate.RedfishMediaPolicy))
+	digest := sha256.Sum256([]byte(EraseImplementation + ":" + EraseRequestVersion + ":descriptor-diskseq-method-regions-readback-dm-release-by-number-parallel-paced-union-scan-receipt-v1" + ":" + substrate.RedfishMediaPolicy))
 	return hex.EncodeToString(digest[:])
 }
 
@@ -64,14 +64,14 @@ func (r EraseRequest) Canonical() ([]byte, error) { return reconciliation.Freeze
 func (r EraseRequest) SecretReferences() []string { return r.Install.SecretReferences() }
 
 func DecodeEraseRequest(data []byte) (EraseRequest, error) {
-	return reconciliation.ThawVersion[EraseRequest](data, "physical erase", eraseRequestVersion)
+	return reconciliation.ThawVersion[EraseRequest](data, "physical erase", EraseRequestVersion)
 }
 
 func IsErase(implementation string) bool { return implementation == EraseImplementation }
 
 func eraseRequest(machine api.Object, install installation.Request) (EraseRequest, error) {
 	declared := substrate.EraseTargets(machine)
-	request := EraseRequest{Version: eraseRequestVersion, Install: install, DeadlineSeconds: 14400}
+	request := EraseRequest{Version: EraseRequestVersion, Install: install, DeadlineSeconds: 14400}
 	var err error
 	request.InstallDigest, err = installation.RequestDigestOf(install)
 	if err != nil {

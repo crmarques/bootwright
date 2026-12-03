@@ -23,7 +23,7 @@ const (
 	DiscoveryFamily = "os-disk-discovery"
 )
 
-const requestVersion = "os-install-anaconda-v1"
+const RequestVersion = "os-install-anaconda-v1"
 
 // installationBudgets are the waits every installation this build plans
 // freezes. The installer takes minutes to write a disk; a physical server adds
@@ -152,7 +152,7 @@ func BlockID(machine string) string { return reconciliation.BlockIdentity("os-in
 func ContentDigest() string {
 	return reconciliation.ContentDigestOf(
 		"bootwright.managedos.install-anaconda-v1",
-		Implementation, requestVersion, kickstartVersion,
+		Implementation, RequestVersion, kickstartVersion,
 		consumerPrefix, privatePrefix, servedRoot, MarkerPath, HostKeyPath,
 		NetworkDocumentPath, NetworkMarkerPath, strconv.Itoa(networkCheckpointSeconds), provedDiskBoot, substrate.RedfishMediaPolicy, substrate.PhysicalBootProof,
 		"private-guestinfo-clone", "pinned-pushed-iso", "anaconda-home-partition-policy", "subscription-package-source", "explicit-repository-proxy-policy",

@@ -192,7 +192,7 @@ func TestAnAgentRootRefinementAcceptsOnlyTheRecordedSoleDisk(t *testing.T) {
 func TestTheExplicitInventoryAnswersBeforeAnAgentPreflight(t *testing.T) {
 	record := func(agent bool, serial string) lifecycle.BlockEvidence {
 		request := DiscoveryRequest{Identity: installation.Identity{Context: testContext, Object: agentNode, Block: InventoryBlockID(agentNode)}, Inventory: InventoryBoot,
-			BootMedia: installation.Media{SHA256: strings.Repeat("b", 64)}, Interfaces: []installation.Interface{{MACAddress: "52:54:00:9a:1b:01"}}, Version: discoveryVersion}
+			BootMedia: installation.Media{SHA256: strings.Repeat("b", 64)}, Interfaces: []installation.Interface{{MACAddress: "52:54:00:9a:1b:01"}}, Version: DiscoveryVersion}
 		if agent {
 			request.Identity.Block = DiscoveryBlockID(agentNode)
 			request.Agent = &AgentPreflight{Cluster: "edge"}
@@ -211,7 +211,7 @@ func TestTheExplicitInventoryAnswersBeforeAnAgentPreflight(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		evidence, err := json.Marshal(DiscoveryEvidence{Completed: true, Cleaned: true, Report: encoded, Request: digest, Version: discoveryVersion})
+		evidence, err := json.Marshal(DiscoveryEvidence{Completed: true, Cleaned: true, Report: encoded, Request: digest, Version: DiscoveryVersion})
 		if err != nil {
 			t.Fatal(err)
 		}

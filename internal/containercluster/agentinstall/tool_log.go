@@ -56,13 +56,13 @@ func InstallerLogForBlock(contextName string, block reconciliation.Block) (Insta
 	var placement installerLogPlacement
 	switch block.Implementation {
 	case MediaImplementation:
-		request, err := reconciliation.ThawVersion[MediaRequest](block.Request, "cluster media", mediaRequestVersion)
+		request, err := reconciliation.ThawVersion[MediaRequest](block.Request, "cluster media", MediaRequestVersion)
 		if err != nil {
 			return InstallerLog{}, false
 		}
 		placement = installerLogPlacement{Identity: request.Identity, Placement: request.Placement, WorkRoot: request.WorkRoot}
 	case InstallImplementation:
-		request, err := reconciliation.ThawVersion[InstallRequest](block.Request, "cluster install", installRequestVersion)
+		request, err := reconciliation.ThawVersion[InstallRequest](block.Request, "cluster install", InstallRequestVersion)
 		if err != nil {
 			return InstallerLog{}, false
 		}

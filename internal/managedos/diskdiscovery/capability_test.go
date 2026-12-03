@@ -51,7 +51,7 @@ func (r *inventoryRunner) Run(_ context.Context, request lifecycle.RunRequest) (
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.evidence, err = json.Marshal(DiscoveryEvidence{Version: discoveryVersion, Request: request.Digest, Completed: !r.unfinished, Cleaned: !r.unfinished, Report: wire})
+	r.evidence, err = json.Marshal(DiscoveryEvidence{Version: DiscoveryVersion, Request: request.Digest, Completed: !r.unfinished, Cleaned: !r.unfinished, Report: wire})
 	if err != nil {
 		r.t.Fatal(err)
 	}

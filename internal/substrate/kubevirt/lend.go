@@ -18,21 +18,21 @@ import (
 )
 
 const (
-	lendOperation   = "lend"
-	revokeOperation = lifecycle.RevokeOperation
-	lendSecretName  = "bootwright-kubevirt-lend-"
-	revokeDeadline  = substrate.KubeVirtLendBound
-	lendBound       = "lend-bound-secret"
-	lendVersion     = "substrate-access-kubevirt-v1"
-	lendEvidence    = "substrate-access-kubevirt-evidence-v1"
-	lendVariable    = "bootwright_substrate_kubevirt_lend"
-	lendOutput      = "kubeconfig"
-	lendDeadline    = substrate.KubeVirtLendBound
-	lendMinimum     = 10 * time.Minute
-	adminKubeconfig = "produced:host-kubeconfig"
-	lentKubeconfig  = "lent:host-kubeconfig"
-	clusterKind     = "OpenShiftCluster"
-	clusterOutput   = "kubeconfig"
+	lendOperation       = "lend"
+	revokeOperation     = lifecycle.RevokeOperation
+	lendSecretName      = "bootwright-kubevirt-lend-"
+	revokeDeadline      = substrate.KubeVirtLendBound
+	lendBound           = "lend-bound-secret"
+	LendVersion         = "substrate-access-kubevirt-v1"
+	LendEvidenceVersion = "substrate-access-kubevirt-evidence-v1"
+	lendVariable        = "bootwright_substrate_kubevirt_lend"
+	lendOutput          = "kubeconfig"
+	lendDeadline        = substrate.KubeVirtLendBound
+	lendMinimum         = 10 * time.Minute
+	adminKubeconfig     = "produced:host-kubeconfig"
+	lentKubeconfig      = "lent:host-kubeconfig"
+	clusterKind         = "OpenShiftCluster"
+	clusterOutput       = "kubeconfig"
 )
 
 type LendRequest struct {
@@ -71,7 +71,7 @@ func (l Lender) LendHostAccess(ctx context.Context, execution lifecycle.Executio
 		return secrets.Material{}, func() {}, kubevirtAccessUncustodied.Fail("the access of host cluster "+cluster+" cannot be lent outside an operation that holds its custody", "")
 	}
 	request := LendRequest{Cluster: cluster, ExpirationSeconds: expiresIn(deadline), Namespace: namespace, Secret: lendSecret(execution), ServiceAccount: substrate.HostAccount,
-		Sweep: lifecycle.Recorded(execution) && !lifecycle.ReadOnlyRun(execution), Version: lendVersion}
+		Sweep: lifecycle.Recorded(execution) && !lifecycle.ReadOnlyRun(execution), Version: LendVersion}
 	canonical, err := reconciliation.Freeze(request, "KubeVirt host access")
 	if err != nil {
 		return secrets.Material{}, func() {}, err
@@ -156,7 +156,7 @@ func validateLend(result lifecycle.RunResult, request LendRequest, digest, opera
 	switch {
 	case err != nil:
 		return err
-	case evidence.Request != digest || evidence.Version != lendEvidence || evidence.Secret != request.Secret:
+	case evidence.Request != digest || evidence.Version != LendEvidenceVersion || evidence.Secret != request.Secret:
 		return kubevirtEvidenceMismatch.Fail("the KubeVirt host access evidence names another request", "")
 	case operation == revokeOperation:
 		if !evidence.Postcondition || !origin(evidence.Server) {

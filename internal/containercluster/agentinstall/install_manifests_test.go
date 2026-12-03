@@ -31,7 +31,7 @@ func TestInstallNetworkManifestGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	matchesGolden(t, "install-network-manifest", data, false)
-	original := MediaRequest{Version: mediaRequestVersion, Manifests: manifests}
+	original := MediaRequest{Version: MediaRequestVersion, Manifests: manifests}
 	before, _ := original.Canonical()
 	original.Manifests = nil
 	after, _ := original.Canonical()

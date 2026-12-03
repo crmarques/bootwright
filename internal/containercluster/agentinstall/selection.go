@@ -298,7 +298,7 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine, cont
 		InstallConfig: install, Manifests: manifests, Placement: placement, PullSecretRef: pullSecret,
 		Release: release, SSHKeyRef: sshKey, TLSCertificateRef: certificate, Tool: tool,
 		TrustBundleRefs: trustBundleRefs(catalog, cluster),
-		Version:         mediaRequestVersion, WorkRoot: WorkRoot(contextName, name),
+		Version:         MediaRequestVersion, WorkRoot: WorkRoot(contextName, name),
 	}
 	for _, node := range nodes {
 		if ref := node.target.RootDeviceHints.VolumeRef; ref != nil {
@@ -314,7 +314,7 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine, cont
 		Budgets: installBudgets(len(nodes), enforcedArms(catalog, cluster), clusterArms(catalog, cluster)...), Endpoints: endpointNames(catalog, cluster),
 		Identity: identity(InstallBlockID(name)), Image: image, Nodes: frozenNodes(nodes),
 		Placement: placement, Release: release, Tool: tool,
-		Version: installRequestVersion, WorkRoot: WorkRoot(contextName, name),
+		Version: InstallRequestVersion, WorkRoot: WorkRoot(contextName, name),
 	}
 	if err := bindPushedMedia(mediaRequest, needs, &installRequest); err != nil {
 		return empty(err)

@@ -61,7 +61,7 @@ func requestFor(c api.Catalog, provider, m api.Object, controller, contextName s
 		return Request{}, invalid("vSphere Machines require an Anaconda ISO or template clone installer", "select a MachineInstallProfile on "+m.Identity())
 	}
 	media := substrate.VSphereMediaFor(provider, inv, contextName, m.Name())
-	r := Request{Identity: Identity{Context: contextName, Object: m.Name(), Block: reconciliation.BlockIdentity("machine-", m.Name())}, Version: requestVersion, Name: media.Name, Owner: media.Owner, Server: target.Controller.Endpoint, CredentialsRef: target.Controller.CredentialsRef, TrustBundleRef: target.Controller.TrustBundleRef, TLSVerify: true,
+	r := Request{Identity: Identity{Context: contextName, Object: m.Name(), Block: reconciliation.BlockIdentity("machine-", m.Name())}, Version: RequestVersion, Name: media.Name, Owner: media.Owner, Server: target.Controller.Endpoint, CredentialsRef: target.Controller.CredentialsRef, TrustBundleRef: target.Controller.TrustBundleRef, TLSVerify: true,
 		Datacenter: inv.Datacenter, ComputeCluster: inv.ComputeCluster, ResourcePool: inv.ResourcePool, Datastore: inv.Datastore, Folder: inv.Folder, TPM: profile.Has("tpm"),
 		StagingDatastore: media.Datastore, StagingFolder: media.Folder, Placement: placement, Provider: provider.Name(), DataDisks: []DataDisk{}, Interfaces: []Interface{}}
 	r.CPU, _ = profile.Get("cpu").Int64()

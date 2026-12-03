@@ -18,7 +18,7 @@ const RootResetMark = "bootwright.io/root-reset"
 const maxRootResetEvidence = 16 << 10
 
 func RootResetContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.substrate.kubevirt.machine-root-reset-v1", RootResetImplementation, machineRequestVersion,
+	return reconciliation.ContentDigestOf("bootwright.substrate.kubevirt.machine-root-reset-v1", RootResetImplementation, MachineRequestVersion,
 		"root-volume-deleted-by-uid", "template-recreates-blank", "uid-tested-mark", RootResetMark, "bound-new-volume", "kubeconfig-ref-only")
 }
 

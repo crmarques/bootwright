@@ -8,11 +8,11 @@ import (
 const (
 	Kind           = "Machine"
 	Implementation = "machine-vsphere-v1"
-	requestVersion = "machine-vsphere-v1"
+	RequestVersion = "machine-vsphere-v1"
 )
 
 func ContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.substrate.vsphere.machine-v1", Implementation, requestVersion,
+	return reconciliation.ContentDigestOf("bootwright.substrate.vsphere.machine-v1", Implementation, RequestVersion,
 		"verified-session+atomic-operation-owner+full-clone+efi+stable-disk-uuid+vmxnet3+vtpm+owned-vmdk-set")
 }
 

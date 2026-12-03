@@ -33,7 +33,7 @@ func (c Capability) WithInstalledHostKeys(hostKeys lifecycle.InstalledHostKey) C
 
 func port() managedservice.KindPort[Request] {
 	return managedservice.KindPort[Request]{
-		Kind: Kind, Implementation: Implementation, Variable: "bootwright_artifact_server", Version: requestVersion, Noun: noun,
+		Kind: Kind, Implementation: Implementation, Variable: "bootwright_artifact_server", Version: RequestVersion, Noun: noun,
 		Purpose: "serve artifacts", Subject: "artifact server", Reservation: serviceSlug, ContentDigest: ContentDigest(),
 		Steps: [][2]string{
 			{"pull-image", "acquire the pinned server image"},

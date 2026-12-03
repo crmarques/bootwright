@@ -130,7 +130,7 @@ func HostRequests(catalog api.Catalog, controllerMachine, contextName string) ([
 			Networks:      []Network{},
 			Placement:     placement,
 			StorageClass:  arm.Get("storageClassRef").Text(),
-			Version:       hostRequestVersion,
+			Version:       HostRequestVersion,
 		}
 		if request.HostCluster != "" {
 			request.ServiceAccount = substrate.HostAccount
@@ -251,7 +251,7 @@ func machineRequestFor(catalog api.Catalog, provider, machine api.Object, contro
 		Spread:           spreadOf(catalog, contextName, name),
 		StorageClass:     arm.Get("storageClassRef").Text(),
 		TemplateSnapshot: templateSnapshot(profile),
-		Version:          machineRequestVersion,
+		Version:          MachineRequestVersion,
 	}
 	if request.HostCluster != "" {
 		request.ServiceAccount = substrate.HostAccount

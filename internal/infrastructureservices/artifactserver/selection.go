@@ -95,7 +95,7 @@ func requestFor(catalog api.Catalog, server api.Object, controllerMachine, conte
 		Listeners:   listeners,
 		Placement:   placement,
 		Unit:        managedservice.UnitName(contextName, "artifacts", name),
-		Version:     requestVersion,
+		Version:     RequestVersion,
 	}
 	if request.BindAddress == "" {
 		return Request{}, refusal("api.required", "the managed artifact server has no effective bind address", "set spec.bindAddress on "+server.Identity())

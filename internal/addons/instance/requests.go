@@ -48,7 +48,7 @@ func (r Request) Canonical() ([]byte, error) {
 	return reconciliation.Freeze(r, "add-on instance")
 }
 func DecodeRequest(data []byte) (Request, error) {
-	request, err := reconciliation.ThawVersion[Request](data, "add-on instance", requestVersion)
+	request, err := reconciliation.ThawVersion[Request](data, "add-on instance", RequestVersion)
 	if err != nil {
 		return Request{}, err
 	}
@@ -75,7 +75,7 @@ func validDescriptor(value string) bool {
 	return err == nil && len(decoded) == sha256.Size && hex.EncodeToString(decoded) == value
 }
 func (r Request) validate() error {
-	if r.Version != requestVersion || !reconciliation.ValidSegment(r.Cluster) || !reconciliation.ValidSegment(r.Package) || !reconciliation.ValidSegment(r.Binding) || !reconciliation.ValidSegment(BlockID(r.Package, r.Cluster)) {
+	if r.Version != RequestVersion || !reconciliation.ValidSegment(r.Cluster) || !reconciliation.ValidSegment(r.Package) || !reconciliation.ValidSegment(r.Binding) || !reconciliation.ValidSegment(BlockID(r.Package, r.Cluster)) {
 		return fmt.Errorf("invalid add-on instance identity")
 	}
 	if r.Descriptor != "" && (!validDescriptor(r.Descriptor) || len(r.PlacementNamespaces) != 0 || len(r.Secrets) != 0) {

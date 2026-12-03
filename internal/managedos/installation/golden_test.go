@@ -185,7 +185,7 @@ func TestAPhysicalLiteralRequestReadsBackFromItsGolden(t *testing.T) {
 		},
 		TLSCertificateRef: "lab-artifacts-tls",
 		User:              installUser,
-		Version:           requestVersion,
+		Version:           RequestVersion,
 	}
 	request.Target.MachinePort = substrate.NewMachinePort(substrate.ArmBaremetal, substrate.Controller{
 		Endpoint: request.Target.Controller.Endpoint, TLSVerify: true, TrustBundleRef: "lab-bmc-ca", TLSVerification: "certificate"}, "")

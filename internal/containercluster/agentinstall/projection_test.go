@@ -726,7 +726,7 @@ func TestARootDeviceSizeTheFrozenInputCannotCarryRefuses(t *testing.T) {
 	if _, err := DecodeMediaRequest(frozen); err != nil {
 		t.Fatalf("decoding the largest size: %v", diagnostics.Of(err))
 	}
-	past := MediaRequest{Version: mediaRequestVersion, AgentConfig: map[string]any{"minSizeGigabytes": int64(9007199254740993)}}
+	past := MediaRequest{Version: MediaRequestVersion, AgentConfig: map[string]any{"minSizeGigabytes": int64(9007199254740993)}}
 	frozen, err = past.Canonical()
 	if err != nil {
 		t.Fatalf("freezing a size past the bound: %v", diagnostics.Of(err))

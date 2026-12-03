@@ -378,7 +378,7 @@ func discoveryEvidence(data json.RawMessage, digest string) (DiscoveryEvidence, 
 	if err != nil {
 		return e, diskselection.Report{}, err
 	}
-	if e.Version != discoveryVersion || e.Request != digest {
+	if e.Version != DiscoveryVersion || e.Request != digest {
 		return e, diskselection.Report{}, discoveryEvidenceMismatch.Fail("disk discovery evidence names another contract or request", "")
 	}
 	if len(e.Report) == 0 {

@@ -46,7 +46,7 @@ func TestAFrozenHostRequestOfThisVersionRoundTrips(t *testing.T) {
 		Provisioned: true,
 		Services:    ServiceUnits(),
 		URI:         "qemu:///system",
-		Version:     hostRequestVersion,
+		Version:     HostRequestVersion,
 	}
 	data, err := frozen.Canonical()
 	if err != nil {
@@ -68,7 +68,7 @@ func TestAFrozenHostRequestOfThisVersionRoundTrips(t *testing.T) {
 // A body carrying a key this shape does not declare refuses rather than being
 // read as a neighbouring shape.
 func TestAFrozenHostRequestWithAnUnknownKeyRefuses(t *testing.T) {
-	_, err := DecodeHostRequest([]byte(`{"daemon":"libvirtd.service","version":"` + hostRequestVersion + `"}`))
+	_, err := DecodeHostRequest([]byte(`{"daemon":"libvirtd.service","version":"` + HostRequestVersion + `"}`))
 	if err == nil {
 		t.Fatal("an unknown body was accepted")
 	}

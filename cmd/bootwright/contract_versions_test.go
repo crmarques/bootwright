@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/ansible"
+	"github.com/crmarques/bootwright/internal/addons/clusterobjects"
 	"github.com/crmarques/bootwright/internal/addons/clusterobjects/driver"
 	"github.com/crmarques/bootwright/internal/addons/instance"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
@@ -29,7 +30,9 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/mirrorfill"
 	"github.com/crmarques/bootwright/internal/machine/account"
+	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/machine/hardware"
+	"github.com/crmarques/bootwright/internal/machine/power"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
@@ -40,6 +43,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/providedupdate"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
+	"github.com/crmarques/bootwright/internal/substrate"
 	"github.com/crmarques/bootwright/internal/substrate/baremetal"
 	"github.com/crmarques/bootwright/internal/substrate/kubevirt"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
@@ -191,11 +195,11 @@ func validated(reason string) automationFormat {
 func automationFormats() map[string]automationFormat {
 	host, core := persistedBy(ceph.HostImplementation), persistedBy(ceph.Implementation)
 	formats := map[string]automationFormat{
-		"machine-vsphere-v1":                 {class: formatMirrored},
-		"addon-instance-request-v1":          {class: formatMirrored},
-		"ceph-export-request-v1":             {class: formatMirrored},
-		"ceph-export-evidence-v1":            {class: formatMirrored},
-		"cluster-network-request-v1":         {class: formatMirrored},
+		vsphere.RequestVersion:               {class: formatMirrored},
+		instance.RequestVersion:              {class: formatMirrored},
+		ceph.ConsumerVersion:                 {class: formatMirrored},
+		ceph.ConsumerEvidenceVersion:         {class: formatMirrored},
+		networking.RequestVersion:            {class: formatMirrored},
 		providedupdate.Version:               {class: formatMirrored},
 		providedupdate.EvidenceVersion:       {class: formatMirrored},
 		providedhostname.Version:             {class: formatMirrored},
@@ -204,7 +208,7 @@ func automationFormats() map[string]automationFormat {
 		providedregistration.EvidenceVersion: {class: formatMirrored},
 		providedtime.Version:                 {class: formatMirrored},
 		providedtime.EvidenceVersion:         {class: formatMirrored},
-		"cluster-objects-v1":                 {class: formatMirrored},
+		clusterobjects.Version:               {class: formatMirrored},
 		// The host block writes them; the core block's workers read them back
 		// for the manager account, the cephadm cache and the OSD identities.
 		"ceph-runtime-profile-v1":         persistedBy(ceph.HostImplementation, ceph.Implementation),
@@ -256,7 +260,7 @@ func automationFormats() map[string]automationFormat {
 
 		// The namespace of the ownership metadata a libvirt network, pool or
 		// domain carries, which a root disk reset also proves its domain by.
-		"https://bootwright.io/substrate/v1": {class: formatPersisted, kind: kindMark,
+		substrate.OwnershipNamespace: {class: formatPersisted, kind: kindMark,
 			implementations: []string{libvirt.HostImplementation, libvirt.MachineImplementation, libvirt.RootResetImplementation}},
 
 		"ceph-host-image-v1":                         transient("the image facts a contained probe prints and the same call reads back"),
@@ -276,56 +280,56 @@ func automationFormats() map[string]automationFormat {
 
 		"export-prerequisite-monitor-v2": transient("the MON v2 prerequisite refusal token, read from the result channel within one adapter run"),
 
-		"ceph-host-v1":                   {class: formatMirrored},
-		"ceph-host-evidence-v1":          {class: formatMirrored},
-		"ceph-monitoring-template-v1":    persistedBy(ceph.Implementation),
-		"ceph-core-v1":                   {class: formatMirrored},
-		"ceph-core-evidence-v1":          {class: formatMirrored},
-		"ceph-tiebreaker-evidence-v1":    {class: formatMirrored},
-		"ceph-kept-teardown-evidence-v1": {class: formatMirrored},
-		"ceph-managers-evidence-v1":      {class: formatMirrored},
-		"ceph-signon-suspension-v1":      {class: formatMirrored},
-		"ceph-host-reading-v1":           {class: formatMirrored},
-		"ceph-packages-v1":               {class: formatMirrored},
-		"ceph-image-v1":                  {class: formatMirrored},
-		"ceph-smb-v1":                    {class: formatMirrored},
-		"ceph-smb-evidence-v1":           {class: formatMirrored},
-		"os-package-tree-evidence-v1":    {class: formatMirrored},
-		"mirror-files-evidence-v1":       {class: formatMirrored},
-		"mirror-images-evidence-v1":      {class: formatMirrored},
-		"mirror-release-evidence-v1":     {class: formatMirrored},
-		"machine-hardware-evidence-v1":   {class: formatMirrored},
-		"ceph-replication-v1":            {class: formatMirrored},
-		"ceph-replication-evidence-v1":   {class: formatMirrored},
+		ceph.HostVersion:                  {class: formatMirrored},
+		ceph.HostEvidenceVersion:          {class: formatMirrored},
+		"ceph-monitoring-template-v1":     persistedBy(ceph.Implementation),
+		ceph.Version:                      {class: formatMirrored},
+		ceph.EvidenceVersion:              {class: formatMirrored},
+		ceph.TiebreakerEvidenceVersion:    {class: formatMirrored},
+		ceph.KeptTeardownVersion:          {class: formatMirrored},
+		ceph.ManagersEvidenceVersion:      {class: formatMirrored},
+		ceph.SignOnSuspensionVersion:      {class: formatMirrored},
+		ceph.HostReadingVersion:           {class: formatMirrored},
+		ceph.PackageVersion:               {class: formatMirrored},
+		ceph.ImageVersion:                 {class: formatMirrored},
+		ceph.SMBVersion:                   {class: formatMirrored},
+		ceph.SMBEvidenceVersion:           {class: formatMirrored},
+		installation.TreeEvidenceVersion:  {class: formatMirrored},
+		mirrorfill.FilesEvidenceVersion:   {class: formatMirrored},
+		mirrorfill.ImagesEvidenceVersion:  {class: formatMirrored},
+		mirrorfill.ReleaseEvidenceVersion: {class: formatMirrored},
+		hardware.EvidenceVersion:          {class: formatMirrored},
+		ceph.ReplicationVersion:           {class: formatMirrored},
+		ceph.ReplicationEvidenceVersion:   {class: formatMirrored},
 		// The request versions each role refuses unless its request names.
-		"substrate-host-libvirt-v1":  {class: formatMirrored},
-		"machine-libvirt-v1":         {class: formatMirrored},
-		"machine-baremetal-v1":       {class: formatMirrored},
-		"substrate-host-kubevirt-v1": {class: formatMirrored},
-		"machine-kubevirt-v1":        {class: formatMirrored},
+		libvirt.HostRequestVersion:     {class: formatMirrored},
+		libvirt.MachineRequestVersion:  {class: formatMirrored},
+		baremetal.RequestVersion:       {class: formatMirrored},
+		kubevirt.HostRequestVersion:    {class: formatMirrored},
+		kubevirt.MachineRequestVersion: {class: formatMirrored},
 		// The lend a hosted KubeVirt provider's runs take their access from:
 		// its request and evidence, which the host and machine digests pin.
-		"substrate-access-kubevirt-v1":          {class: formatMirrored},
-		"substrate-access-kubevirt-evidence-v1": {class: formatMirrored},
-		"os-package-tree-v1":                    {class: formatMirrored},
-		"mirror-files-v1":                       {class: formatMirrored},
-		"mirror-images-v1":                      {class: formatMirrored},
-		"mirror-release-v1":                     {class: formatMirrored},
-		"machine-hardware-v1":                   {class: formatMirrored},
-		"os-disk-discovery-v1":                  {class: formatMirrored},
-		"machine-disk-inventory-v1":             {class: formatMirrored},
-		"os-install-anaconda-v1":                {class: formatMirrored},
-		"physical-erase-v1":                     {class: formatMirrored},
-		"os-host-firewall-v1":                   {class: formatMirrored},
-		"os-host-firewall-evidence-v1":          {class: formatMirrored},
-		"cluster-media-agent-v1":                {class: formatMirrored},
-		"cluster-install-agent-v1":              {class: formatMirrored},
-		"artifact-server-nginx-v1":              {class: formatMirrored},
-		"managed-service-v1":                    {class: formatMirrored},
+		kubevirt.LendVersion:                 {class: formatMirrored},
+		kubevirt.LendEvidenceVersion:         {class: formatMirrored},
+		installation.TreeImplementation:      {class: formatMirrored},
+		mirrorfill.FilesImplementation:       {class: formatMirrored},
+		mirrorfill.ImagesImplementation:      {class: formatMirrored},
+		mirrorfill.ReleaseImplementation:     {class: formatMirrored},
+		hardware.Implementation:              {class: formatMirrored},
+		diskdiscovery.DiscoveryVersion:       {class: formatMirrored},
+		diskselection.Version:                {class: formatMirrored},
+		installation.RequestVersion:          {class: formatMirrored},
+		physicalerase.EraseRequestVersion:    {class: formatMirrored},
+		hostfirewall.FirewallImplementation:  {class: formatMirrored},
+		hostfirewall.FirewallEvidenceVersion: {class: formatMirrored},
+		agentinstall.MediaRequestVersion:     {class: formatMirrored},
+		agentinstall.InstallRequestVersion:   {class: formatMirrored},
+		artifactserver.RequestVersion:        {class: formatMirrored},
+		managedservice.RequestVersion:        {class: formatMirrored},
 		// Power is no plan block: each run binds its request to the power
 		// content digest these implementations feed, and nothing is retained.
-		"machine-power-v1":      {class: formatMirrored},
-		"machine-power-read-v1": {class: formatMirrored},
+		power.RequestVersion:     {class: formatMirrored},
+		power.ReadRequestVersion: {class: formatMirrored},
 
 		"controller-prerequisites-v1": {class: formatController, reason: "the controller stage's request, which setup applies and no plan block retains"},
 	}

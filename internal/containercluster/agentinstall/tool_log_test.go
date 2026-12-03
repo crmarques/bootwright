@@ -21,7 +21,7 @@ func TestInstallerLogIsSelectedByTheFrozenLocalBlock(t *testing.T) {
 	encode := func() {
 		t.Helper()
 		var err error
-		request := MediaRequest{Identity: placement.Identity, Placement: placement.Placement, WorkRoot: placement.WorkRoot, Version: mediaRequestVersion}
+		request := MediaRequest{Identity: placement.Identity, Placement: placement.Placement, WorkRoot: placement.WorkRoot, Version: MediaRequestVersion}
 		block.Request, err = request.Canonical()
 		if err != nil {
 			t.Fatal(err)
@@ -60,7 +60,7 @@ func TestInstallerLogWaitsUseTheSameFrozenPrivateFile(t *testing.T) {
 	request := InstallRequest{
 		Identity:  Identity{Block: InstallBlockID("demo"), Context: "lab", Cluster: "demo"},
 		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: "controller"},
-		WorkRoot:  work, Version: installRequestVersion,
+		WorkRoot:  work, Version: InstallRequestVersion,
 	}
 	data, err := request.Canonical()
 	if err != nil {

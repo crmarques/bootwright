@@ -60,6 +60,6 @@ func requestFor(catalog api.Catalog, machine api.Object, controllerMachine, cont
 		Identity:      Identity{Block: BlockID(name), Context: contextName, Object: name},
 		Placement:     placement,
 		Provider:      target.Provider,
-		Version:       requestVersion,
+		Version:       RequestVersion,
 	}, nil
 }

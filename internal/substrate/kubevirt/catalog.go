@@ -23,8 +23,8 @@ const (
 )
 
 const (
-	hostRequestVersion    = "substrate-host-kubevirt-v1"
-	machineRequestVersion = "machine-kubevirt-v1"
+	HostRequestVersion    = "substrate-host-kubevirt-v1"
+	MachineRequestVersion = "machine-kubevirt-v1"
 	hostEvidenceVersion   = "substrate-host-kubevirt-evidence-v1"
 	machineEvidence       = "machine-kubevirt-evidence-v1"
 )
@@ -62,13 +62,13 @@ func MachineBlockID(machine string) string { return reconciliation.BlockIdentity
 // this build implements: the request shape, the proof's checks and the
 // VirtualMachine the arm creates.
 func HostContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.substrate.kubevirt.host-v1", HostImplementation, hostRequestVersion, hostEvidenceVersion,
-		"access-reviews", "root-class-rwx", "kube-system-uid", "ingress-ca", lendVersion, lendEvidence, lendBound,
+	return reconciliation.ContentDigestOf("bootwright.substrate.kubevirt.host-v1", HostImplementation, HostRequestVersion, hostEvidenceVersion,
+		"access-reviews", "root-class-rwx", "kube-system-uid", "ingress-ca", LendVersion, LendEvidenceVersion, lendBound,
 		"root-class-first-set", "schedulable-kvm-node", "attachment-kind", "cdi-and-kube-system-present", "one-default-class", "published-template-snapshot-binding")
 }
 
 func MachineContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.substrate.kubevirt.machine-v1", MachineImplementation, machineRequestVersion, machineEvidence,
+	return reconciliation.ContentDigestOf("bootwright.substrate.kubevirt.machine-v1", MachineImplementation, MachineRequestVersion, machineEvidence,
 		"run-strategy-manual", "efi-no-secure-boot", "evict-live-migrate", "bridge-binding", "root-template-blank", "owner-annotation-mark",
-		lendVersion, lendEvidence, "spread-preferred-anti-affinity", lendBound, "pinned-snapshot-root")
+		LendVersion, LendEvidenceVersion, "spread-preferred-anti-affinity", lendBound, "pinned-snapshot-root")
 }

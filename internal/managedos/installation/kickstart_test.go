@@ -145,7 +145,7 @@ func TestTheRequestCarriesEveryPathTheIdentityOperationReads(t *testing.T) {
 	if request.MarkerPath != MarkerPath || request.HostKeyPath != HostKeyPath {
 		t.Fatalf("the request omits an identity path: %q %q", request.MarkerPath, request.HostKeyPath)
 	}
-	if request.Version != requestVersion {
+	if request.Version != RequestVersion {
 		t.Fatalf("the request version is not the frozen one: %q", request.Version)
 	}
 }

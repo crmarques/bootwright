@@ -151,11 +151,11 @@ func (r MachineRequest) Canonical() ([]byte, error) {
 }
 
 func DecodeHostRequest(data []byte) (HostRequest, error) {
-	return reconciliation.ThawVersion[HostRequest](data, "provider host", hostRequestVersion)
+	return reconciliation.ThawVersion[HostRequest](data, "provider host", HostRequestVersion)
 }
 
 func DecodeMachineRequest(data []byte) (MachineRequest, error) {
-	r, err := reconciliation.ThawVersion[MachineRequest](data, "machine", machineRequestVersion)
+	r, err := reconciliation.ThawVersion[MachineRequest](data, "machine", MachineRequestVersion)
 	if err != nil {
 		return r, err
 	}

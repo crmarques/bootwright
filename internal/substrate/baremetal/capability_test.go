@@ -215,9 +215,9 @@ func TestTheClaimReadsTheControllerThroughItsBundle(t *testing.T) {
 func TestAFrozenClaimOfAnotherVersionRefuses(t *testing.T) {
 	current := planOf(t, reconciliation.Apply).Definitions[0].Request
 	for _, version := range []string{"machine-baremetal-v0", "machine-baremetal-v2"} {
-		frozen := []byte(strings.Replace(string(current), `"version":"`+requestVersion+`"`, `"version":"`+version+`"`, 1))
+		frozen := []byte(strings.Replace(string(current), `"version":"`+RequestVersion+`"`, `"version":"`+version+`"`, 1))
 		if string(frozen) == string(current) {
-			t.Fatalf("the fixture claim does not carry %s", requestVersion)
+			t.Fatalf("the fixture claim does not carry %s", RequestVersion)
 		}
 		if _, err := DecodeRequest(frozen); err == nil {
 			t.Fatalf("a %s claim decoded", version)

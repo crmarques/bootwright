@@ -17,7 +17,7 @@ import (
 
 const DiscoveryImplementation = "os-disk-discovery-v1"
 const DiscoveryPreparation = "physical-disk-inventory"
-const discoveryVersion = "os-disk-discovery-v1"
+const DiscoveryVersion = "os-disk-discovery-v1"
 const discoveryVariable = "bootwright_disk_discovery"
 
 const InventoryAutomatic = "automatic"
@@ -62,14 +62,14 @@ func DiscoveryBlockID(name string) string {
 	return reconciliation.BlockIdentity("os-disk-discovery-", name)
 }
 func DiscoveryContentDigest() string {
-	h := sha256.Sum256([]byte(DiscoveryImplementation + ":" + discoveryVersion + ":bmc-drive-inventory-or-minimal-ram-boot-pinned-ssh-bmc-poweroff-agent-root-v1" + ":" + substrate.RedfishMediaPolicy + ":agent-preflight-per-machine-media-trust"))
+	h := sha256.Sum256([]byte(DiscoveryImplementation + ":" + DiscoveryVersion + ":bmc-drive-inventory-or-minimal-ram-boot-pinned-ssh-bmc-poweroff-agent-root-v1" + ":" + substrate.RedfishMediaPolicy + ":agent-preflight-per-machine-media-trust"))
 	return hex.EncodeToString(h[:])
 }
 func (r DiscoveryRequest) Canonical() ([]byte, error) {
 	return reconciliation.Freeze(r, "disk discovery")
 }
 func DecodeDiscoveryRequest(data []byte) (DiscoveryRequest, error) {
-	return reconciliation.ThawVersion[DiscoveryRequest](data, "disk discovery", discoveryVersion)
+	return reconciliation.ThawVersion[DiscoveryRequest](data, "disk discovery", DiscoveryVersion)
 }
 func (r DiscoveryRequest) SecretReferences() []string {
 	refs := []string{r.Controller.CredentialsRef, r.Controller.TrustBundleRef, r.Private.CertificateRef}
@@ -95,7 +95,7 @@ func discoveryRequest(catalog api.Catalog, m api.Object, input lifecycle.PlanInp
 	if err != nil {
 		return DiscoveryRequest{}, needs, err
 	}
-	r := DiscoveryRequest{Version: discoveryVersion, Placement: boot.Placement, Identity: boot.Identity, BootMedia: boot.BootMedia, Controller: boot.Target.Controller, MachinePort: boot.Target.MachinePort, Interfaces: boot.Target.Hardware.Interfaces, Inventory: discoveryInventory(m), Private: *boot.Private, DeadlineSeconds: 1800,
+	r := DiscoveryRequest{Version: DiscoveryVersion, Placement: boot.Placement, Identity: boot.Identity, BootMedia: boot.BootMedia, Controller: boot.Target.Controller, MachinePort: boot.Target.MachinePort, Interfaces: boot.Target.Hardware.Interfaces, Inventory: discoveryInventory(m), Private: *boot.Private, DeadlineSeconds: 1800,
 		SSH:     DiscoverySSH{Port: discoverySSHPort(m)},
 		Network: DiscoveryNetwork{Address: install.Address, Prefix: install.Prefix, Gateway: install.Gateway, Interface: install.Interface, Nameservers: install.Nameservers, Type: install.InterfaceType, VLANBase: install.VLANBase, VLANID: install.VLANID, BondPorts: install.BondPorts, BondOptions: install.BondOptions}}
 	r.Identity.Block = DiscoveryBlockID(m.Name())

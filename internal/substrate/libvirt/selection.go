@@ -108,7 +108,7 @@ func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine,
 		Services:        ServiceUnits(),
 		Trunks:          trunks,
 		URI:             uri,
-		Version:         hostRequestVersion,
+		Version:         HostRequestVersion,
 		VLANRefusalUnit: refusalUnit,
 	}, nil
 }
@@ -238,7 +238,7 @@ func machineRequestFor(catalog api.Catalog, provider, machine api.Object, placem
 		URI:        provider.Spec().Get("libvirt", "uri").Text(),
 		UUID:       uuid,
 		VCPU:       int(vcpu),
-		Version:    machineRequestVersion,
+		Version:    MachineRequestVersion,
 	}, nil
 }
 

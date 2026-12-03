@@ -55,8 +55,8 @@ func ServiceUnits() []string { return append([]string(nil), serviceUnits...) }
 const domainOff = "shut off"
 
 const (
-	hostRequestVersion    = "substrate-host-libvirt-v1"
-	machineRequestVersion = "machine-libvirt-v1"
+	HostRequestVersion    = "substrate-host-libvirt-v1"
+	MachineRequestVersion = "machine-libvirt-v1"
 )
 
 // HostBlockID and MachineBlockID name the blocks each capability contributes.
@@ -71,12 +71,12 @@ func MachineBlockID(machine string) string { return reconciliation.BlockIdentity
 // this build implements, so changing the request shape, the pinned emulator or
 // the host layout invalidates a frozen plan.
 func HostContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.host-v1", HostImplementation, hostRequestVersion,
+	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.host-v1", HostImplementation, HostRequestVersion,
 		strings.Join(hypervisorPackages, ","), substrate.ImagePrefix, substrate.Prefix, strings.Join(serviceUnits, ","), "bridge-use-claim", "vlan-refusal-v1", "nm-trunk-legs-v1", "routing-table-v1", "nm-unfrozen-connections-v1", "routing-ruleset-file-v1", "nm-carrier-policy-v1", "/etc/NetworkManager/conf.d")
 }
 
 func MachineContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.machine-v1", MachineImplementation, machineRequestVersion,
+	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.machine-v1", MachineImplementation, MachineRequestVersion,
 		emulatorImage, substrate.ImagePrefix, substrate.Prefix, "data-media-ssd-scsi-v1", "shared-bmc-claim", "attached-disk-evidence-v1", substrate.RedfishMediaPolicy)
 }
 

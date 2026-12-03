@@ -55,7 +55,7 @@ func (r Request) Canonical() ([]byte, error) {
 }
 
 func DecodeRequest(data []byte) (Request, error) {
-	return reconciliation.ThawVersion[Request](data, "machine", requestVersion)
+	return reconciliation.ThawVersion[Request](data, "machine", RequestVersion)
 }
 
 // ReservationKeys claim the one exclusive thing this block takes: the machine

@@ -339,7 +339,7 @@ func (r Request) Canonical() ([]byte, error) {
 }
 
 func DecodeRequest(data []byte) (Request, error) {
-	r, err := reconciliation.ThawVersion[Request](data, "installation", requestVersion)
+	r, err := reconciliation.ThawVersion[Request](data, "installation", RequestVersion)
 	if err != nil {
 		return Request{}, err
 	}

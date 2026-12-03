@@ -57,7 +57,7 @@ type Request struct {
 func (r Request) Canonical() ([]byte, error) { return reconciliation.Freeze(r, "machine") }
 
 func DecodeRequest(data []byte) (Request, error) {
-	return reconciliation.ThawVersion[Request](data, "machine", requestVersion)
+	return reconciliation.ThawVersion[Request](data, "machine", RequestVersion)
 }
 
 func (r Request) Controller() substrate.Controller {

@@ -16,7 +16,7 @@ const RootResetImplementation = "machine-libvirt-root-reset-v1"
 const RootResetMark = "root-reset.mark"
 
 func RootResetContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.machine-root-reset-v1", RootResetImplementation, machineRequestVersion,
+	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.machine-root-reset-v1", RootResetImplementation, MachineRequestVersion,
 		"blank-root-image-v1", RootResetMark)
 }
 

@@ -2618,6 +2618,15 @@ token with up to three words after it, in every automation file of the
 collection, to be classified with its reason: persisted, fixed, transient,
 validated (it only bounds what a request may carry), mirrored, controller or
 documentation; an automation file of an extension it does not read fails it.
+A mirrored version, and a persisted literal Go also declares, is keyed by that
+Go constant, not by a copy of its text, so a change made only on the Go side
+leaves the plugin's literal unclassified and fails
+(`TestEveryGoReadAutomationFormatIsKeyedByItsGoConstant`); a format only the
+automation reads keeps its string key under its contract golden.
+`TestEveryCollectionEvidenceGoldenDecodesStrictly` decodes every evidence
+record of the collection's goldens with the closed decoder of its
+implementation's evidence shape, and holds each golden that holds none to a
+reviewed exclusion with its reason.
 `TestEveryCephMarkerNameIsDeclared` holds the declared Ceph marker record
 names, each a proof identifier of the Ceph implementations whose sources carry
 it, to the quoted record names and name fragments those sources carry. The

@@ -276,7 +276,7 @@ func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controlle
 		Target:            target,
 		TLSCertificateRef: certificate,
 		User:              installUser,
-		Version:           requestVersion,
+		Version:           RequestVersion,
 	}
 	if request.FleetKeyRef == "" {
 		return Request{}, Requirements{}, refusal("api.required", "the Environment declares no fleet access key", "set spec.remoteMachinesAccessKey.keyRef")

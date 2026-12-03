@@ -102,11 +102,11 @@ func (r MachineRequest) Canonical() ([]byte, error) {
 }
 
 func DecodeHostRequest(data []byte) (HostRequest, error) {
-	return reconciliation.ThawVersion[HostRequest](data, "KubeVirt provider", hostRequestVersion)
+	return reconciliation.ThawVersion[HostRequest](data, "KubeVirt provider", HostRequestVersion)
 }
 
 func DecodeMachineRequest(data []byte) (MachineRequest, error) {
-	return reconciliation.ThawVersion[MachineRequest](data, "KubeVirt machine", machineRequestVersion)
+	return reconciliation.ThawVersion[MachineRequest](data, "KubeVirt machine", MachineRequestVersion)
 }
 
 // SecretReferences names every declaration a request's execution needs bound.

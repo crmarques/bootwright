@@ -138,7 +138,8 @@ capability's request, evidence, observation or ownership code:
 - `TestEveryAutomationVersionLiteralIsClassified` requires each new or renamed
   quoted version literal, and each token naming a `bootwright.io` key or a
   Bootwright host path, name prefix or mark, or capitalized `Bootwright` text,
-  to be classified with its reason; `TestEveryCephMarkerNameIsDeclared` (in
+  to be classified with its reason, a mirrored version keyed by its Go
+  constant; `TestEveryCephMarkerNameIsDeclared` (in
   `contract_markers_test.go`) requires each Ceph marker record name in
   `cephMarkerNames`. A removal reads its target's identity from the frozen
   request; a value it reads from the build in hand instead is a `fixed`

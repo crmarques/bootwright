@@ -199,7 +199,7 @@ func (r *lendingRunner) Run(ctx context.Context, run lifecycle.RunRequest) (life
 	if run.Operation == "revoke" {
 		granted = 0
 	}
-	evidence, _ := json.Marshal(LendEvidence{ExpirationSeconds: granted, Postcondition: true, Request: run.Digest, Secret: request.Secret, Server: "https://api.host.example.test:6443", Version: lendEvidence})
+	evidence, _ := json.Marshal(LendEvidence{ExpirationSeconds: granted, Postcondition: true, Request: run.Digest, Secret: request.Secret, Server: "https://api.host.example.test:6443", Version: LendEvidenceVersion})
 	result := lifecycle.RunResult{Outcome: "unchanged", Evidence: evidence}
 	if !r.lost && run.Operation == "lend" {
 		result.Produced = []lifecycle.Produced{{Name: "kubeconfig", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("token-kubeconfig")})}}
@@ -245,7 +245,7 @@ func TestALendHandsTheAdministratorKubeconfigToItsOwnRunAloneAndOutlivesTheConsu
 	if err := json.Unmarshal(run.Canonical, &request); err != nil || !strings.HasPrefix(request.Secret, lendSecretName) || len(request.Secret) != len(lendSecretName)+16 {
 		t.Fatalf("request %+v, %v", request, err)
 	}
-	if want := (LendRequest{Cluster: "host", ExpirationSeconds: 1800, Namespace: "guests", Secret: request.Secret, ServiceAccount: "bootwright-kubevirt", Version: lendVersion}); request != want {
+	if want := (LendRequest{Cluster: "host", ExpirationSeconds: 1800, Namespace: "guests", Secret: request.Secret, ServiceAccount: "bootwright-kubevirt", Version: LendVersion}); request != want {
 		t.Fatalf("request %+v", request)
 	}
 	if run.Operation != "lend" || len(run.Outputs) != 1 || len(run.Materials) != 1 || run.Materials[0].Secret != adminKubeconfig || strings.Contains(string(run.Canonical), adminCanary) {

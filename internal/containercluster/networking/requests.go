@@ -41,7 +41,7 @@ func (r Request) Canonical() ([]byte, error) {
 	return reconciliation.Freeze(r, "cluster network")
 }
 func DecodeRequest(data []byte) (Request, error) {
-	r, err := reconciliation.ThawVersion[Request](data, "cluster network", requestVersion)
+	r, err := reconciliation.ThawVersion[Request](data, "cluster network", RequestVersion)
 	if err != nil {
 		return Request{}, err
 	}
@@ -49,7 +49,7 @@ func DecodeRequest(data []byte) (Request, error) {
 }
 func (r Request) Objects() (co.Program, error) { return co.ThawVersion(r.Program, co.Options{}) }
 func (r Request) validate() error {
-	if r.Version != requestVersion || !reconciliation.ValidSegment(r.Cluster) || !reconciliation.ValidSegment(BlockID(r.Cluster)) {
+	if r.Version != RequestVersion || !reconciliation.ValidSegment(r.Cluster) || !reconciliation.ValidSegment(BlockID(r.Cluster)) {
 		return fmt.Errorf("invalid cluster network identity")
 	}
 	if r.BudgetSeconds <= 0 || r.Deadline() > lifecycle.MaxDeadline {

@@ -44,7 +44,7 @@ func cloneRequest(catalog api.Catalog, m, profile api.Object, controller, contex
 	}
 	request := Request{Identity: Identity{Block: BlockID(m.Name()), Context: contextName, Object: m.Name(), Profile: profile.Name()},
 		Target: target, Placement: placement, FleetKeyRef: fleetKeyRef(catalog), HostKeyPath: HostKeyPath, MarkerPath: MarkerPath, User: installUser,
-		Budgets: installationBudgets, Version: requestVersion, InstallerArguments: []string{}}
+		Budgets: installationBudgets, Version: RequestVersion, InstallerArguments: []string{}}
 	if request.FleetKeyRef == "" {
 		return Request{}, Requirements{}, refusal("api.required", "the Environment declares no fleet access key", "set spec.remoteMachinesAccessKey.keyRef")
 	}

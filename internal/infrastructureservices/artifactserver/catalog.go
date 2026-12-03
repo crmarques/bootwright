@@ -26,7 +26,7 @@ func ContentDigest() string {
 	return reconciliation.ContentDigestOf(
 		"bootwright.infrastructureservices.artifact-server-v1",
 		Implementation,
-		requestVersion,
+		RequestVersion,
 		defaultImage,
 		managedservice.HostedRoot,
 		managedservice.ServicesArea,

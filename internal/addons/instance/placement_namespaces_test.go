@@ -185,7 +185,7 @@ func TestARequestOfAnotherVersionRefusesAtRetirement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := strings.Replace(string(data), `"version":"`+requestVersion+`"`, `"version":"addon-instance-request-v2"`, 1)
+	other := strings.Replace(string(data), `"version":"`+RequestVersion+`"`, `"version":"addon-instance-request-v2"`, 1)
 	if other == string(data) {
 		t.Fatal("the frozen request does not carry its version member")
 	}

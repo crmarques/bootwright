@@ -25,7 +25,7 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 	sha := strings.Repeat("b", 64)
 	root := inventoryDisk("EXAMPLE-RAID", "0x5000000000000001", 1<<30)
 	request := DiscoveryRequest{Agent: &AgentPreflight{Cluster: cluster, Root: root.DiskIdentity}, BootMedia: installation.Media{SHA256: sha},
-		Identity: installation.Identity{Context: testContext, Object: name, Block: DiscoveryBlockID(name)}, Inventory: InventoryBoot, Version: discoveryVersion,
+		Identity: installation.Identity{Context: testContext, Object: name, Block: DiscoveryBlockID(name)}, Inventory: InventoryBoot, Version: DiscoveryVersion,
 		Interfaces: []installation.Interface{{MACAddress: mac, Name: "eno1"}}}
 	wire, err := request.Canonical()
 	if err != nil {
@@ -92,7 +92,7 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 			report := diskselection.Report{Version: diskselection.Version, Source: diskselection.SourceLinux, Disks: slices.Clone([]diskselection.Disk{root}),
 				Binding: diskselection.Binding{Attempt: "attempt-000001", Context: e.Context, Incarnation: e.Incarnation, Operation: op, Machine: name,
 					UUID: uuid, MACs: []string{mac}, RequestDigest: record.Block.RequestDigest, MediaSHA256: sha, ToolDigest: record.Block.ContentDigest, Nonce: strings.Repeat("d", 64)}}
-			proof := DiscoveryEvidence{BootStartedAt: now.Unix() - 10, Cleaned: true, Completed: true, Version: discoveryVersion, Request: record.Block.RequestDigest}
+			proof := DiscoveryEvidence{BootStartedAt: now.Unix() - 10, Cleaned: true, Completed: true, Version: DiscoveryVersion, Request: record.Block.RequestDigest}
 			if tc.change != nil {
 				tc.change(&e, &record, &report, &proof)
 			}
@@ -176,7 +176,7 @@ func TestAgentDiscoveryPlansOnlyWithAPinnedImageAndNoProtectedDisks(t *testing.T
 
 func explicitInventory(t *testing.T, name string) lifecycle.BlockEvidence {
 	t.Helper()
-	request := DiscoveryRequest{Identity: installation.Identity{Context: testContext, Object: name, Block: InventoryBlockID(name)}, Inventory: InventoryBoot, Version: discoveryVersion}
+	request := DiscoveryRequest{Identity: installation.Identity{Context: testContext, Object: name, Block: InventoryBlockID(name)}, Inventory: InventoryBoot, Version: DiscoveryVersion}
 	wire, err := request.Canonical()
 	if err != nil {
 		t.Fatal(err)
@@ -189,8 +189,8 @@ func explicitInventory(t *testing.T, name string) lifecycle.BlockEvidence {
 // its proof expires, and an inventory read does not.
 func TestOnlyAnAgentPreflightLeasesItsProof(t *testing.T) {
 	for name, request := range map[string]DiscoveryRequest{
-		"agent":     {Agent: &AgentPreflight{Cluster: "edge"}, Version: discoveryVersion},
-		"inventory": {Version: discoveryVersion},
+		"agent":     {Agent: &AgentPreflight{Cluster: "edge"}, Version: DiscoveryVersion},
+		"inventory": {Version: DiscoveryVersion},
 	} {
 		wire, err := request.Canonical()
 		if err != nil {

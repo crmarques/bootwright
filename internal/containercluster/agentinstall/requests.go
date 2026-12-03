@@ -312,7 +312,7 @@ func (r InstallRequest) Canonical() ([]byte, error) {
 }
 
 func DecodeMediaRequest(data []byte) (MediaRequest, error) {
-	request, err := reconciliation.ThawVersion[MediaRequest](data, "cluster media", mediaRequestVersion)
+	request, err := reconciliation.ThawVersion[MediaRequest](data, "cluster media", MediaRequestVersion)
 	if err != nil {
 		return MediaRequest{}, err
 	}
@@ -332,7 +332,7 @@ func DecodeMediaRequest(data []byte) (MediaRequest, error) {
 }
 
 func DecodeInstallRequest(data []byte) (InstallRequest, error) {
-	request, err := reconciliation.ThawVersion[InstallRequest](data, "cluster install", installRequestVersion)
+	request, err := reconciliation.ThawVersion[InstallRequest](data, "cluster install", InstallRequestVersion)
 	if err != nil {
 		return InstallRequest{}, err
 	}

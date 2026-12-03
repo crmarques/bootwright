@@ -21,8 +21,8 @@ const (
 )
 
 const (
-	mediaRequestVersion   = "cluster-media-agent-v1"
-	installRequestVersion = "cluster-install-agent-v1"
+	MediaRequestVersion   = "cluster-media-agent-v1"
+	InstallRequestVersion = "cluster-install-agent-v1"
 )
 
 // mediaMargin is what a media run's deadline allows beyond its build budget:
@@ -98,12 +98,12 @@ func WorkRoot(contextName, cluster string) string {
 // layout invalidates a frozen plan.
 func MediaContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.containercluster.media-agent-v1",
-		MediaImplementation, mediaRequestVersion, consumerPrefix, ImageFile, HostedRoot, clustersArea, installerTool, rebuildRule, "native-proxy-endpoint-and-bypass", "linux-preflight-native-wwn")
+		MediaImplementation, MediaRequestVersion, consumerPrefix, ImageFile, HostedRoot, clustersArea, installerTool, rebuildRule, "native-proxy-endpoint-and-bypass", "linux-preflight-native-wwn")
 }
 
 func InstallContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.containercluster.install-agent-v1",
-		InstallImplementation, installRequestVersion, consumerPrefix, ImageFile, HostedRoot, clustersArea, installerTool, clientTool, hostAccessLend, hostAccessBound, bootRecord, insertRecord, substrate.RedfishMediaPolicy, substrate.PhysicalBootProof, "physical-root-and-release-proof", "linux-single-disk-preflight", "agent-preflight-per-machine-media-trust")
+		InstallImplementation, InstallRequestVersion, consumerPrefix, ImageFile, HostedRoot, clustersArea, installerTool, clientTool, hostAccessLend, hostAccessBound, bootRecord, insertRecord, substrate.RedfishMediaPolicy, substrate.PhysicalBootProof, "physical-root-and-release-proof", "linux-single-disk-preflight", "agent-preflight-per-machine-media-trust")
 }
 
 const (

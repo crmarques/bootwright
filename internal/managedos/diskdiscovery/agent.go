@@ -119,7 +119,7 @@ func agentBoot(catalog api.Catalog, m, cluster api.Object, input lifecycle.PlanI
 	}
 	r := DiscoveryRequest{
 		BootMedia: boot, DeadlineSeconds: 1800, Identity: installation.Identity{Block: DiscoveryBlockID(m.Name()), Context: input.Context.Name, Object: m.Name(), Profile: policy.Get("imageRef").Text()},
-		Inventory: InventoryBoot, MachinePort: target.MachinePort(""), Placement: placement, Private: publication, SSH: DiscoverySSH{Port: int(port)}, Version: discoveryVersion,
+		Inventory: InventoryBoot, MachinePort: target.MachinePort(""), Placement: placement, Private: publication, SSH: DiscoverySSH{Port: int(port)}, Version: DiscoveryVersion,
 		Controller: installation.Controller{Endpoint: controller.Endpoint, CredentialsRef: controller.CredentialsRef, TrustBundleRef: controller.TrustBundleRef,
 			TLSVerification: controller.TLSVerification, TLSVerify: controller.TLSVerify, VirtualMedia: installation.VirtualMedia{
 				Trust: controller.VirtualMedia.Trust, EnableVerification: controller.VirtualMedia.EnableVerification,

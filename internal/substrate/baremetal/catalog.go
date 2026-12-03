@@ -13,7 +13,7 @@ const Implementation = "machine-baremetal-v1"
 // resolves by kind and implementation together.
 const Kind = "Machine"
 
-const requestVersion = "machine-baremetal-v1"
+const RequestVersion = "machine-baremetal-v1"
 
 // BlockID names the block this capability contributes. A Machine has exactly
 // one provider, so the machine families of two substrates never collide.
@@ -25,7 +25,7 @@ func BlockID(machine string) string { return reconciliation.BlockIdentity("machi
 // silently applying to one.
 func ContentDigest() string {
 	return reconciliation.ContentDigestOf(
-		"bootwright.substrate.baremetal.machine-v1", Implementation, requestVersion,
+		"bootwright.substrate.baremetal.machine-v1", Implementation, RequestVersion,
 		"identity+exact-addresses+power+system-claim+every-mac-claim+logical-volume",
 	)
 }

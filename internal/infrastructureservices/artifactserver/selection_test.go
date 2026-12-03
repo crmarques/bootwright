@@ -114,7 +114,7 @@ func TestRequestCanonicalFormIsStableAndOrdered(t *testing.T) {
 	if _, err := DecodeRequest(append(slices.Clone(data), '{')); err == nil {
 		t.Fatal("trailing data decoded")
 	}
-	if _, err := DecodeRequest([]byte(strings.Replace(string(data), requestVersion, "artifact-server-v9", 1))); err == nil {
+	if _, err := DecodeRequest([]byte(strings.Replace(string(data), RequestVersion, "artifact-server-v9", 1))); err == nil {
 		t.Fatal("an unsupported request version decoded")
 	}
 }
@@ -173,7 +173,7 @@ func TestAnotherVersionOrAnEscalatingPlacementRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := strings.Replace(string(data), `"version":"`+requestVersion+`"`, `"version":"artifact-server-nginx-v0"`, 1)
+	other := strings.Replace(string(data), `"version":"`+RequestVersion+`"`, `"version":"artifact-server-nginx-v0"`, 1)
 	local := `"placement":{"connection":"local","machine":"controller"}`
 	escalating := strings.Replace(string(data), local, `"placement":{"connection":"local","machine":"controller","sudoPasswordRef":"controller-sudo"}`, 1)
 	if other == string(data) || escalating == string(data) {
