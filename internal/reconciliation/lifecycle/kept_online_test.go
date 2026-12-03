@@ -408,6 +408,24 @@ func TestAKeptHostThatMustRunAndCannotBeReadIsReportedUnreadable(t *testing.T) {
 	before.require(t, h)
 }
 
+// A kept Machine whose power cannot be read may never answer again, so the
+// refusal ends in the deletion the context guard admits.
+func TestAStagedDestroyOverAnUnreadKeptMachineNamesTheDeletionExit(t *testing.T) {
+	t.Parallel()
+	cluster := keptOnlineHarness(t, keptOnlineOptions{install: "node-2"})
+	h := cluster.h
+	cluster.failApply(t)
+	cluster.machine.mutex.Lock()
+	cluster.machine.unread["node-1"] = true
+	cluster.machine.mutex.Unlock()
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if firstCode(err) != destroyKeptHostStopped.Code || len(reported) == 0 || !strings.HasSuffix(reported[0].Remediation, "; "+unprovedPowerExit("lab")) {
+		t.Fatalf("destroy --stage clusters over an unreadable kept host returned %v", reported)
+	}
+	requirePurgeAdmitted(t, h.workspace.evidence)
+}
+
 // L-5: a never-used storage cluster taken back from its kept hosts is
 // restored by the next apply under a new owner, from which its FSID derives,
 // and that apply's preflight finds no cluster state of the old owner on any

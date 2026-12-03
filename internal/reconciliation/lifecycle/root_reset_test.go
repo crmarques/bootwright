@@ -336,6 +336,36 @@ func TestALostRootDiskResetIsResolvedByItsMark(t *testing.T) {
 	}
 }
 
+// A reset that cannot prove the second kept Machine's disk blank stops the
+// block as unproved, names that Machine and how many disks were proved, leaves
+// the first one's mark in place and the media in place, and names the repeat
+// that reads the marks again; the repeat completes.
+func TestAPartialRootResetOfTheSecondMachineStopsRootResetUnproved(t *testing.T) {
+	t.Parallel()
+	cluster, machine := blankingCluster(t)
+	h := cluster.h
+	completeApply(t, h)
+	machine.lose["node-2"] = "before"
+	_, err := blankingDestroy(h)
+	reported := diagnostics.Of(err)
+	if len(reported) != 2 || reported[0].Code != destroyRootResetUnproved.Code || reported[0].Certainty != diagnostics.CertaintyUnproved ||
+		!strings.Contains(reported[0].Message, "Machine/node-2") || !strings.Contains(reported[0].Message, "1 of 2") ||
+		!strings.HasPrefix(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName+" --stage clusters --authorize data-loss=") {
+		t.Fatalf("the destroy over a partial reset returned %+v", reported)
+	}
+	removal, _ := currentRecord(t, h)
+	if machine.marks["node-1"] != removal.ID+"/install" || machine.marks["node-2"] != "" || len(cluster.media.destroys) != 0 {
+		t.Fatalf("the partial reset left the marks %v and the media removals %v", machine.marks, cluster.media.destroys)
+	}
+	cluster.install.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
+	if _, err := blankingDestroy(h); err != nil {
+		t.Fatalf("the repeat the stop names: %+v", diagnostics.Of(err))
+	}
+	if after, _ := currentRecord(t, h); !trimmed(after) || !slices.Equal(cluster.media.destroys, []string{"media"}) {
+		t.Fatalf("the repeat left %+v and the media removals %v", after, cluster.media.destroys)
+	}
+}
+
 // A staged destroy continued under another build re-proves each kept
 // Machine's reset before any effect: a node Machine block whose contract this
 // build no longer supports refuses as another build's, a reset contract other

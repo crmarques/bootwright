@@ -160,7 +160,7 @@ var (
 		Meaning: "a step a staged destroy would take back runs on a Machine it keeps, which nothing yet takes such a step back from, so nothing was registered", Remedy: "repeat with the stage or the item the message names, or destroy without --stage"}
 	destroyKeptHostStopped = diagnostics.Stop{Code: "destroy.kept-host-stopped", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a staged destroy takes back steps on a kept Machine while it runs, and that Machine was not proved running, so it took back nothing", Remedy: "start the Machine the message names, then repeat the destroy"}
+		Meaning: "a staged destroy takes back steps on a kept Machine while it runs, and that Machine was not proved running, so it took back nothing", Remedy: "start the Machine the message names, then repeat the destroy; for a Machine that can never answer again, the orphan-acknowledged context deletion"}
 	destroyStageOtherCluster = diagnostics.Stop{Code: "destroy.stage-other-cluster", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a step of a cluster a staged destroy does not name depends on what it takes back, so nothing was registered", Remedy: "repeat naming the clusters the message names, or destroy without --clusters"}
@@ -203,6 +203,9 @@ var (
 	destroyPostconditionUnknown = diagnostics.Stop{Code: "destroy.postcondition-unknown", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a retried removal read its target again and still could not tell its postcondition, so it performed no effect", Remedy: "restore the target the removal reads, then repeat the destroy"}
+	destroyRootResetUnproved = diagnostics.Stop{Code: "destroy.root-reset-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
+		Meaning: "a staged destroy's removal reset the root disks of kept Machines and could not prove one of them blank, so some disks may already be blank", Remedy: "repeat the destroy, which reads each reset again by its mark"}
 	prepareRefused = diagnostics.Stop{Code: "prepare.refused", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a preparation cannot start or advance over the context's current operation or input", Remedy: "finish or take back the current operation, or restore the input the preparation recorded"}
@@ -357,7 +360,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, destroyInverseMoved, destroyInverseUnstated, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,
 	authorizeMissing, authorizeStale, authorizeRebindInvalid, destroyStageSelected,
 	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applyRestoreEmpty, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation,
-	engineInvocationOutcomeUnrecorded, engineRecordsDamaged, applyProducedInputMissing, engineRecaptureMismatch, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown,
+	engineInvocationOutcomeUnrecorded, engineRecordsDamaged, applyProducedInputMissing, engineRecaptureMismatch, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,
 	prepareRefused, prepareUnsupported,
 	engineBorrowedSSH, engineConfirmationRequired, engineInputInvalid, engineCredentialMoved, engineFinalizationIncomplete,
 	destroyReleaseIncomplete, destroyUnprovedEffects, engineOutcomeUnknown, authorizeRelaxationChanged, authorizeAbandonUnattended, diffContextMoved,

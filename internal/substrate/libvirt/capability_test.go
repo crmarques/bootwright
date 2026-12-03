@@ -827,7 +827,7 @@ func TestMachineQuiescenceAdmitsOnlyAShutOffDomain(t *testing.T) {
 			if state.Stop != "bootwright machine stop --context lab-b --name "+request.Identity.Object {
 				t.Fatalf("a machine that is not idle did not name the command that stops it: %q", state.Stop)
 			}
-			if name == "silent, unknown" && (state.Remedy != "restore libvirt, systemd and podman on the provider host, then repeat the destroy" ||
+			if name == "silent, unknown" && (state.Remedy != "restore libvirt, systemd and podman on the provider host" ||
 				!strings.Contains(state.Reason, "systemd and podman")) {
 				t.Fatalf("a machine nothing answered for names %+v", state)
 			}

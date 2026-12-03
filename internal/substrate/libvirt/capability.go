@@ -556,7 +556,7 @@ func silentHypervisor(power, stop string) lifecycle.Quiescence {
 		return lifecycle.Quiescence{State: lifecycle.Live, Reason: "its hypervisor did not answer and its emulated BMC reports it on", Stop: stop}
 	}
 	quiescence := unprovedStop("neither its hypervisor nor systemd and podman for its controller answered", stop)
-	quiescence.Remedy = "restore libvirt, systemd and podman on the provider host, then repeat the destroy"
+	quiescence.Remedy = "restore libvirt, systemd and podman on the provider host"
 	return quiescence
 }
 

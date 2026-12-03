@@ -121,6 +121,44 @@ func TestTheRemovalGateNeverAsksToStopAnUnprovedMachine(t *testing.T) {
 	requirePurgeAdmitted(t, h.workspace.evidence)
 }
 
+// unreadRemedying reports the machine block unproved with the remedy its
+// capability supplies for a hypervisor that stays silent.
+type unreadRemedying struct {
+	*testCapability
+	machine string
+}
+
+func (c unreadRemedying) Quiescent(ctx context.Context, probe Probe) (Quiescence, error) {
+	if probe.Block.ID != c.machine {
+		return c.testCapability.Quiescent(ctx, probe)
+	}
+	return Quiescence{State: Unproved, Reason: "neither its hypervisor nor its controller answered", Remedy: "restore the provider host"}, nil
+}
+
+// A target whose capability supplies its own remedy keeps it first, and the
+// deletion exit follows it, because a host that never answers again leaves
+// nothing else.
+func TestARemovalGateOverASilentProviderHostNamesTheDeletionExit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t, "artifact-server-lab", "rhel-01")
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.capability.consumes = map[string][]string{"rhel-01": {reconciliation.AuthorizationDataLoss}}
+	h.service.capabilities = testResolver{capability: unreadRemedying{testCapability: h.capability, machine: "rhel-01"}}
+	_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: "lab", Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	want := "restore the provider host; a Machine that can never answer again leaves only " + purgeExit
+	if len(reported) != 1 || reported[0].Code != "destroy.in-use" || reported[0].Remediation != want {
+		t.Fatalf("the removal over a silent provider host reported %+v, want the remedy %q", reported, want)
+	}
+	if len(h.capability.destroys) != 0 {
+		t.Fatalf("the refused removal destroyed %v", h.capability.destroys)
+	}
+	requirePurgeAdmitted(t, h.workspace.evidence)
+}
+
 // A destroy over a destroy proves its Machines stopped in a stop group; one
 // whose power cannot be read is not stopped and not told to stop: the remedy
 // names the access to restore, the destroy to repeat and the deletion left.

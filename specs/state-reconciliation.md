@@ -2440,15 +2440,22 @@ set, its own scope with what every staged destroy it `replaces` took back.
   positive running answer: an `off` one that runs refuses `destroy.in-use`
   with its stop command, an `on` one off or unreadable
   `destroy.kept-host-stopped`, naming `machine start` and any running `off` one, so a step taken back
-  there may derive its quiescence from them
+  there may derive its quiescence from them, and ending in the orphan-acknowledged deletion when a Machine
+  could not be read
   (`TestAKeptNodeThatIsOnRefusesEveryInvocationOfTheStagedDestroy`,
-  `TestAKeptHostThatMustRunRefusesWhileItIsOff`).
+  `TestAKeptHostThatMustRunRefusesWhileItIsOff`,
+  `TestAStagedDestroyOverAnUnreadKeptMachineNamesTheDeletionExit`).
   Every later decision reads the records again and refuses
   `destroy.inverse-moved` once they no longer admit a frozen `keptHosts`.
 - **Root reset.** A step with `blanks` then resets each root disk in its
   attempt through the block its holder froze, marked with the staged destroy
   and step; a resolution reads it removed only with every mark
-  (`TestALostRootDiskResetIsResolvedByItsMark`). An empty scope settles keeping everything,
+  (`TestALostRootDiskResetIsResolvedByItsMark`). A reset that cannot prove
+  a disk blank stops the block `unknown` with `destroy.root-reset-unproved`,
+  certainty `unproved`, naming the Machine and how many disks were proved;
+  keep-going does not continue past it, and the repeat reads each reset by
+  its mark (`TestAPartialRootResetOfTheSecondMachineStopsRootResetUnproved`).
+  An empty scope settles keeping everything,
   and refuses an `--unregistered` acknowledgement `authorize.unneeded`.
 - **Completion** releases no Secret binding and collects none on any path, and
   runs no context-wide release check at registration. In the transaction that
@@ -3306,9 +3313,11 @@ stopped in its stop groups before the first effect that needs it. It reports
 `destroy.in-use` with the stop commands of the targets read
 running (or the remedy a capability names when no stop settles its block),
 and makes no effect when any target is live or unproved; a target it could
-not read gets no stop command but the access to restore and the
-orphan-acknowledged deletion left if it never answers, in the gate and in a
-stop group alike (`TestTheRemovalGateNeverAsksToStopAnUnprovedMachine`,
+not read gets no stop command but the remedy its capability names or the
+access to restore, then the orphan-acknowledged deletion left if it never
+answers, in the gate and in a stop group alike
+(`TestTheRemovalGateNeverAsksToStopAnUnprovedMachine`,
+`TestARemovalGateOverASilentProviderHostNamesTheDeletionExit`,
 `TestAStopGroupNeverAsksToStopAnUnprovedMachine`). Each Machine inverse revalidates its target
 just before removing it.
 

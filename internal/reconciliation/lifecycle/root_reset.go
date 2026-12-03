@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -34,15 +35,16 @@ func (s Service) removeBlanking(ctx context.Context, run invocation, capability 
 	if err != nil || !result.Outcome.Settled() {
 		return result, err
 	}
-	changed, effect, err := s.rootDisks(ctx, run, execution, targets, true)
+	reset, err := s.rootDisks(ctx, run, execution, targets, true)
 	switch {
 	case err != nil:
 		result.Outcome = AttemptOutcome(err)
 		return result, err
-	case effect != reconciliation.EffectCompleted:
+	case reset.effect != reconciliation.EffectCompleted:
 		result.Outcome = reconciliation.OutcomeUnknown
-		return result, destroyPostconditionUnknown.Fail("a kept Machine's root disk was not proved blank after its reset", "")
-	case changed:
+		return result, destroyRootResetUnproved.Fail("the root disk of Machine/"+reset.stopped+" was not proved blank after its reset; "+strconv.Itoa(reset.reached)+" of "+strconv.Itoa(len(targets))+" kept Machines' root disks were proved blank",
+			"repeat "+contextCommand(run.tx.Identity().Name, string(reconciliation.Destroy), invocationFlags(frozenFloor(run.operation), reconciliation.Selection{}, authorizingUnfixed(run.plan))...)+", which reads each reset again by its mark")
+	case reset.changed:
 		result.Outcome = reconciliation.OutcomeChanged
 	}
 	return result, nil
@@ -66,45 +68,57 @@ func (s Service) observeBlanking(ctx context.Context, run invocation, capability
 	if err != nil || observed.Effect != reconciliation.EffectCompleted {
 		return observed, err
 	}
-	_, effect, err := s.rootDisks(ctx, run, execution, targets, false)
+	observation, err := s.rootDisks(ctx, run, execution, targets, false)
 	switch {
-	case err != nil || effect == reconciliation.EffectUnknown:
+	case err != nil || observation.effect == reconciliation.EffectUnknown:
 		observed.Effect = reconciliation.EffectUnknown
-	case effect != reconciliation.EffectCompleted:
+	case observation.effect != reconciliation.EffectCompleted:
 		observed.Effect = reconciliation.EffectPartial
 	}
 	return observed, err
 }
 
-func (s Service) rootDisks(ctx context.Context, run invocation, execution Execution, targets []resetTarget, reset bool) (bool, reconciliation.EffectState, error) {
-	combined, changed := reconciliation.EffectCompleted, false
+type rootDisksReading struct {
+	changed bool
+	effect  reconciliation.EffectState
+	reached int
+	stopped string
+}
+
+func (s Service) rootDisks(ctx context.Context, run invocation, execution Execution, targets []resetTarget, reset bool) (rootDisksReading, error) {
+	reading := rootDisksReading{effect: reconciliation.EffectCompleted}
 	for _, target := range targets {
 		request, err := s.rootReset(ctx, run, execution, target)
 		if err != nil {
-			return changed, reconciliation.EffectUnknown, err
+			reading.effect, reading.stopped = reconciliation.EffectUnknown, target.machine
+			return reading, err
 		}
 		effect, outcome := reconciliation.EffectUnknown, reconciliation.OutcomeUnchanged
 		if reset {
 			if execution.Log != nil {
 				if err := execution.Log(ctx, operationstore.LogRecord{Event: "root-reset", Block: execution.Block.ID, Detail: "Machine/" + target.machine}); err != nil {
-					return changed, reconciliation.EffectUnknown, err
+					reading.effect, reading.stopped = reconciliation.EffectUnknown, target.machine
+					return reading, err
 				}
 			}
 			outcome, effect, err = target.port.ResetRootDisk(ctx, request)
 		} else {
 			effect, err = target.port.ObserveRootDisk(ctx, request)
 		}
-		changed = changed || outcome == reconciliation.OutcomeChanged
+		reading.changed = reading.changed || outcome == reconciliation.OutcomeChanged
 		switch {
 		case err != nil:
-			return changed, reconciliation.EffectUnknown, err
+			reading.effect, reading.stopped = reconciliation.EffectUnknown, target.machine
+			return reading, err
 		case effect == reconciliation.EffectUnknown || reset && effect != reconciliation.EffectCompleted:
-			return changed, effect, nil
+			reading.effect, reading.stopped = effect, target.machine
+			return reading, nil
 		case effect != reconciliation.EffectCompleted:
-			combined = effect
+			reading.effect = effect
 		}
+		reading.reached++
 	}
-	return changed, combined, nil
+	return reading, nil
 }
 
 func (s Service) resetTargets(ctx context.Context, store recordReader, operation operationstore.Operation, block reconciliation.Block) ([]resetTarget, error) {

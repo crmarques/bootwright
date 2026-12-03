@@ -351,8 +351,8 @@ func TestHostBoundEffectStaysOnlineWhileAnyHostSurvives(t *testing.T) {
 			if firstCode(err) != "destroy.in-use" || len(h.capability.destroys) != 0 || !strings.Contains(diagnostics.Of(err)[0].Message, "its hosts outlive this removal") {
 				t.Fatalf("surviving host admitted retirement: %v (%v)", h.capability.destroys, err)
 			}
-			if remedy := diagnostics.Of(err)[0].Remediation; remedy != survivingHostRemedy {
-				t.Fatalf("surviving-host remedy = %q, want the capability's own %q", remedy, survivingHostRemedy)
+			if remedy := diagnostics.Of(err)[0].Remediation; remedy != survivingHostRemedy+"; "+unprovedPowerExit("lab") {
+				t.Fatalf("surviving-host remedy = %q, want the capability's own %q then the deletion exit", remedy, survivingHostRemedy)
 			}
 			if flagged := retiredProbes(capability); len(capability.probed) == 0 || flagged["storage"] {
 				t.Fatalf("surviving host probed storage as retired: %+v", capability.probed)

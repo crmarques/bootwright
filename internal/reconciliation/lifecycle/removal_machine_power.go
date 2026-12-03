@@ -284,6 +284,7 @@ func (s Service) proveKeptPower(ctx context.Context, store recordReader, name st
 	}
 	owned := held.owners()
 	var blocked, stops, stopped, unreadable []string
+	unproved := false
 	err = s.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
 		for index, target := range stage.KeptPower {
 			if target.Power == operationstore.Reachable {
@@ -316,10 +317,12 @@ func (s Service) proveKeptPower(ctx context.Context, store recordReader, name st
 			}
 			if !proved && target.Power == operationstore.PoweredOn {
 				unreadable = append(unreadable, "Machine/"+target.Machine+" ("+state.Reason+")")
+				unproved = true
 				continue
 			}
 			if !proved {
 				blocked = append(blocked, "Machine/"+target.Machine+" ("+state.Reason+")")
+				unproved = unproved || state.State != Live
 				if state.Stop != "" && !slices.Contains(stops, state.Stop) {
 					stops = append(stops, state.Stop)
 				}
@@ -336,7 +339,11 @@ func (s Service) proveKeptPower(ctx context.Context, store recordReader, name st
 		off = "stop them with " + strings.Join(stops, ", then ")
 	}
 	if len(stopped) == 0 && len(unreadable) == 0 {
-		return destroyInUse.Fail("the staged destroy takes back steps on kept Machines that must stay powered off: "+strings.Join(blocked, ", "), off+", then repeat "+repeat)
+		remedy := off + ", then repeat " + repeat
+		if unproved {
+			remedy += "; " + unprovedPowerExit(name)
+		}
+		return destroyInUse.Fail("the staged destroy takes back steps on kept Machines that must stay powered off: "+strings.Join(blocked, ", "), remedy)
 	}
 	var found, remedies []string
 	if len(stopped) != 0 {
@@ -355,8 +362,11 @@ func (s Service) proveKeptPower(ctx context.Context, store recordReader, name st
 		found = append(found, "these kept Machines that must stay powered off were not proved off: "+strings.Join(blocked, ", "))
 		remedies = append(remedies, off)
 	}
-	return destroyKeptHostStopped.Fail("the staged destroy takes back steps on kept Machines in the power state each needs, and "+strings.Join(found, "; "),
-		strings.Join(remedies, ", ")+", then repeat "+repeat)
+	remedy := strings.Join(remedies, ", ") + ", then repeat " + repeat
+	if unproved {
+		remedy += "; " + unprovedPowerExit(name)
+	}
+	return destroyKeptHostStopped.Fail("the staged destroy takes back steps on kept Machines in the power state each needs, and "+strings.Join(found, "; "), remedy)
 }
 
 func (s Service) readKeptPower(ctx context.Context, store recordReader, name, owner string, original reconciliation.Block, reader MachineStartPower, launch prerequisites.PythonLaunch, material map[string]secrets.Material) (Quiescence, error) {
