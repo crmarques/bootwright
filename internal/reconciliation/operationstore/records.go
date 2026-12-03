@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -274,17 +275,17 @@ func decodeOwned(data []byte, maximum int, target any, running *Executable, owne
 	case errors.Is(err, canonicaljson.ErrTrailing):
 		return recordError("lifecycle record contains trailing data")
 	case err != nil:
-		return unsupportedRecord(data, "lifecycle record is malformed or unsupported", target, running, owner)
+		return unsupportedRecord(data, "lifecycle record is malformed or unsupported", target, running, owner, onlyUnknownMembers(data, target))
 	}
 	canonical, err := encode(target, maximum)
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(canonical, data) {
-		return unsupportedRecord(data, "lifecycle record is not canonical", target, running, owner)
+		return unsupportedRecord(data, "lifecycle record is not canonical", target, running, owner, false)
 	}
 	if _, moved := movedVersion(data, target); moved {
-		return unsupportedRecord(data, "lifecycle record version is unsupported", target, running, owner)
+		return unsupportedRecord(data, "lifecycle record version is unsupported", target, running, owner, false)
 	}
 	return nil
 }
@@ -336,14 +337,23 @@ func movedVersion(data []byte, target any) (string, bool) {
 
 const damagedRecordRemedy = "report the refusal with the unreadable record, then delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"
 
+const laterBuildRemedy = "if a later build wrote the record, continue or remove the operation with that build; otherwise " + damagedRecordRemedy
+
+func onlyUnknownMembers(data []byte, target any) bool {
+	return json.Unmarshal(data, reflect.New(reflect.TypeOf(target).Elem()).Interface()) == nil
+}
+
 // An unreadable record cannot direct the operator back to status, which needs
 // the same record. Its unambiguous writer, or else its operation's registering
 // build, is a recovery hint only: no other format is read or adopted.
-func unsupportedRecord(data []byte, message string, target any, running *Executable, owner func() (Build, bool)) error {
+func unsupportedRecord(data []byte, message string, target any, running *Executable, owner func() (Build, bool), unknown bool) error {
 	version, moved := movedVersion(data, target)
 	writes := "the build that writes " + version
+	damaged := damagedRecordRemedy
 	if moved {
 		message += "; it carries " + version
+	} else if unknown {
+		damaged = laterBuildRemedy
 	}
 	writer, identified := recordWriter(data, target)
 	registering := false
@@ -355,7 +365,7 @@ func unsupportedRecord(data []byte, message string, target any, running *Executa
 		if moved {
 			return operationsRecordUnsupported.Fail(message, "continue or remove the operation with "+writes)
 		}
-		return operationsRecordUnsupported.Fail(message, damagedRecordRemedy)
+		return operationsRecordUnsupported.Fail(message, damaged)
 	}
 	named := buildName(writer)
 	this := running != nil && *running != (Executable{}) && writer.Executable == *running && !writer.Modified
@@ -365,7 +375,7 @@ func unsupportedRecord(data []byte, message string, target any, running *Executa
 	case this && moved:
 		return operationsRecordUnsupported.Fail(message+"; its operation names "+named+", this executable, as its registering build", "continue or remove this operation with "+writes)
 	case this:
-		return operationsRecordUnsupported.Fail(message+"; its operation names "+named+", this executable, as its registering build", damagedRecordRemedy)
+		return operationsRecordUnsupported.Fail(message+"; its operation names "+named+", this executable, as its registering build", damaged)
 	case registering && moved:
 		return operationsRecordUnsupported.Fail(message+"; its operation names "+named+" as its registering build", "continue or remove this operation with "+named+", which registered it, or with "+writes)
 	case registering:

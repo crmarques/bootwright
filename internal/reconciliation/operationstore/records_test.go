@@ -155,11 +155,11 @@ func TestARecordWithAnUnknownMemberNamesTheBuildThatWroteIt(t *testing.T) {
 		"an unidentified build": {&Build{AutomationDigest: digest, ContentDigest: digest}, "", &Executable{},
 			plain + "; the build with automation digest " + digest + " wrote it",
 			"continue or remove this operation with the build with automation digest " + digest + ", which reads the record"},
-		"an invalid build":       {&Build{AutomationDigest: "x", ContentDigest: digest}, "", nil, plain, damagedRecordRemedy},
-		"no build":               {nil, "", nil, plain, damagedRecordRemedy},
-		"a case-variant member":  {nil, `"Build":{"automationDigest":"` + digest + `","contentDigest":"` + digest + `","executable":{"version":"v0.9.0","commit":"abc123"}},`, nil, plain, damagedRecordRemedy},
-		"a second build member":  {named, `"build":{"automationDigest":"` + digest + `","contentDigest":"` + digest + `","executable":{"version":"v0.8.0","commit":"abc"}},`, nil, plain, damagedRecordRemedy},
-		"a non-canonical member": {nil, `"build":{"contentDigest":"` + digest + `","automationDigest":"` + digest + `","executable":{"version":"v0.9.0","commit":"abc123"}},`, nil, plain, damagedRecordRemedy},
+		"an invalid build":       {&Build{AutomationDigest: "x", ContentDigest: digest}, "", nil, plain, laterBuildRemedy},
+		"no build":               {nil, "", nil, plain, laterBuildRemedy},
+		"a case-variant member":  {nil, `"Build":{"automationDigest":"` + digest + `","contentDigest":"` + digest + `","executable":{"version":"v0.9.0","commit":"abc123"}},`, nil, plain, laterBuildRemedy},
+		"a second build member":  {named, `"build":{"automationDigest":"` + digest + `","contentDigest":"` + digest + `","executable":{"version":"v0.8.0","commit":"abc"}},`, nil, plain, laterBuildRemedy},
+		"a non-canonical member": {nil, `"build":{"contentDigest":"` + digest + `","automationDigest":"` + digest + `","executable":{"version":"v0.9.0","commit":"abc123"}},`, nil, plain, laterBuildRemedy},
 	} {
 		var record Attempt
 		reported := diagnostics.Of(decodeUnder(written(tc.build, tc.member), MaxAttemptBytes, &record, tc.running))

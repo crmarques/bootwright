@@ -955,12 +955,16 @@ a sign-on suspension's refusal reaches the operator as
 with its message. The refusal names the writer identified as above and the
 version found when it moved. That identity is a recovery hint only; it admits no
 other format or evidence. The remedy names that build, or else the build that
-writes the version found. Damage at this build's own version (no writer
+writes the version found. A record at this build's own version with no writer
 identified, or the running executable named by the record or, at an unmoved
-version, as the operation's registering build) is remedied by a defect report
+version, as the operation's registering build, is remedied by a defect report
 with the unreadable record, then the context's deletion with `--purge`, adding
 `--allow-orphans` unless its evidence is pristine, since Bootwright supports no
-[restore](contexts.md#format-and-restore-boundary) of its records. None of these
+[restore](contexts.md#format-and-restore-boundary) of its records. When such a
+record decodes once its unknown members are ignored, a later build may have
+added an optional member, so the remedy first offers to continue or remove the
+operation with that build, if one wrote it, before the deletion; a record that is
+noncanonical or lacks a required member is damage. None of these
 refusals sends the operator back to `status`, which needs the same unreadable
 record.
 
