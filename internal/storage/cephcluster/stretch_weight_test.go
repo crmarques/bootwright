@@ -12,7 +12,7 @@ func sizedStretchCatalog(t *testing.T, sizes map[string]any, db bool) (api.Objec
 	_, catalog := stretchCatalog(t, func(spec api.Value) api.Value {
 		devices := m("data_devices", m("paths", api.StringList("/dev/disk/by-serial/DATA")))
 		if db {
-			devices = devices.With("db_devices", m("paths", api.StringList("/dev/disk/by-serial/DB")))
+			devices = devices.With("db_devices", m("paths", api.StringList("/dev/disk/by-serial/DB"))).With("wal_devices", m("paths", api.StringList("/dev/disk/by-serial/WAL")))
 		}
 		services := spec.Get("services").Items()
 		services[2] = services[2].With("spec", devices)
@@ -25,14 +25,27 @@ func sizedStretchCatalog(t *testing.T, sizes map[string]any, db bool) (api.Objec
 		if size, declared := sizes[name]; declared {
 			data = data.With("sizeBytes", v(size))
 		}
-		disks := []api.Value{data, m("serialNumber", "DB", "sizeBytes", 1<<30, "onRemoval", "logicalOverwrite")}
+		disks := []api.Value{data, m("serialNumber", "DB", "sizeBytes", 1<<30, "onRemoval", "logicalOverwrite"), m("serialNumber", "WAL", "sizeBytes", 1<<30, "onRemoval", "logicalOverwrite")}
 		if name == "b3" && db {
 			disks[1] = disks[1].With("sizeBytes", v(1<<40))
+			disks[2] = disks[2].With("sizeBytes", v(1<<40))
 		}
 		spec := machine.Spec().WithPath(m("install", m("profileRef", "rhel")), "os").WithPath(api.StringValue("rack"), "hardware", "providerRef").
 			WithPath(api.ListValue(disks...), "hardware", "dataDisks")
 		catalog = replace(catalog, machine.WithSpec(spec))
 	}
+	return find(t, catalog, api.CephCluster, "storage"), catalog
+}
+
+func splitDataSites(t *testing.T, catalog api.Catalog, siteB api.Value) (api.Object, api.Catalog) {
+	t.Helper()
+	cluster := find(t, catalog, api.CephCluster, "storage")
+	spec := cluster.Spec()
+	services := spec.Get("services").Items()
+	a := m("service_type", "osd", "service_id", "data-a", "placement", m("hosts", fqdns("a1", "a2", "a3")), "spec", m("data_devices", m("paths", api.StringList("/dev/disk/by-serial/DATA"))))
+	b := m("service_type", "osd", "service_id", "data-b", "placement", m("hosts", fqdns("b1", "b2", "b3")), "spec", m("data_devices", siteB))
+	services = append(services[:2], a, b)
+	catalog = normalizeCatalog(replace(catalog, cluster.WithSpec(spec.With("services", api.ListValue(services...)))))
 	return find(t, catalog, api.CephCluster, "storage"), catalog
 }
 
@@ -44,16 +57,23 @@ func TestStretchDataSitesDeclareEqualOSDCapacityAtAdmission(t *testing.T) {
 		name   string
 		sizes  map[string]any
 		db     bool
+		siteB  api.Value
 		field  string
 		reason []string
 	}{
-		{"equal sums", equal, false, "", nil},
-		{"db and wal are not counted", equal, true, "", nil},
-		{"unequal sums", unequal, false, "$.spec.topology.stretch.dataSites", []string{"site-a declares 3298534883328 bytes", "site-b declares 4398046511104"}},
-		{"an unsized data device", unsized, false, "$.spec.services[2].spec.data_devices", []string{"/dev/disk/by-serial/DATA of Machine machine-b3 declares no size"}},
+		{"equal sums", equal, false, api.Value{}, "", nil},
+		{"db and wal are not counted", equal, true, api.Value{}, "", nil},
+		{"unequal sums", unequal, false, api.Value{}, "$.spec.topology.stretch.dataSites", []string{"site-a declares 3298534883328 bytes", "site-b declares 4398046511104"}},
+		{"an unsized data device", unsized, false, api.Value{}, "$.spec.services[2].spec.data_devices", []string{"/dev/disk/by-serial/DATA of Machine machine-b3 declares no size"}},
+		{"per-site services by path", unequal, false, m("paths", api.StringList("/dev/disk/by-serial/DATA")), "$.spec.topology.stretch.dataSites", []string{"site-b declares 4398046511104"}},
+		{"a site selecting all devices", unequal, false, m("all", true), "", nil},
+		{"a site selecting by filter", unequal, false, m("rotational", false), "", nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cluster, catalog := sizedStretchCatalog(t, test.sizes, test.db)
+			if test.siteB.Present() {
+				cluster, catalog = splitDataSites(t, catalog, test.siteB)
+			}
 			issues := Validate(cluster, catalog)
 			weight := []api.Issue{}
 			for _, issue := range issues {

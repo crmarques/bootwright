@@ -18,6 +18,7 @@ import (
 	"maps"
 	"math/big"
 	"net"
+	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -25,6 +26,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"golang.org/x/crypto/ssh"
 
@@ -2069,14 +2071,64 @@ func TestEveryBindingThatReferencesSecretsProvesThem(t *testing.T) {
 		switch {
 		case proves && exempt:
 			t.Errorf("%s/%s both proves its bound material and declares it checks none", row.kind, row.implementation)
-		case exempt && !strings.Contains(exemption.NoMaterialRule(), "specs/"):
-			t.Errorf("%s/%s declares it checks no bound material without naming the spec that states it: %q", row.kind, row.implementation, exemption.NoMaterialRule())
+		case exempt && !specAnchorExists(t, exemption.NoMaterialRule()):
+			t.Errorf("%s/%s declares it checks no bound material without naming an existing spec section that states it: %q", row.kind, row.implementation, exemption.NoMaterialRule())
 		case !proves && !exempt:
 			t.Errorf("%s/%s references bound Secrets in example %s but neither proves their material before registration nor declares why it checks none", row.kind, row.implementation, row.example)
 		}
 	}
 	if checked == 0 {
 		t.Fatal("no contract example references a Secret")
+	}
+}
+
+var specAnchorCitation = regexp.MustCompile(`specs/([a-z0-9./-]+\.md)#([a-z0-9_-]+)`)
+
+func specAnchorExists(t *testing.T, text string) bool {
+	t.Helper()
+	cited := specAnchorCitation.FindStringSubmatch(text)
+	if cited == nil {
+		return false
+	}
+	page, err := os.ReadFile("../../specs/" + cited[1])
+	if err != nil {
+		return false
+	}
+	fenced := false
+	for _, line := range strings.Split(string(page), "\n") {
+		if strings.HasPrefix(line, "```") {
+			fenced = !fenced
+		}
+		if fenced || !strings.HasPrefix(line, "#") {
+			continue
+		}
+		var slug strings.Builder
+		for _, r := range strings.ToLower(strings.TrimSpace(strings.TrimLeft(line, "#"))) {
+			switch {
+			case unicode.IsLetter(r) || unicode.IsNumber(r) || r == '-' || r == '_':
+				slug.WriteRune(r)
+			case r == ' ':
+				slug.WriteRune('-')
+			}
+		}
+		if slug.String() == cited[2] {
+			return true
+		}
+	}
+	return false
+}
+
+func TestASpecAnchorCitationMustNameAnExistingSection(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"checks none (specs/secrets.md#bound-material-proof)":      true,
+		"checks none (specs/secrets.md#no-such-section)":           false,
+		"checks none (specs/no-such-page.md#bound-material-proof)": false,
+		"checks none (specs/secrets.md)":                           false,
+	} {
+		if got := specAnchorExists(t, text); got != want {
+			t.Errorf("specAnchorExists(%q) = %v, want %v", text, got, want)
+		}
 	}
 }
 

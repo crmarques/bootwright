@@ -36,7 +36,7 @@ func (a *admission) stretchWeight(ceph api.Value, sites []string) {
 				continue
 			}
 			m, sized := a.sizedHost(textOf(node, "machineRef"))
-			if !sized {
+			if !sized || !service.Get("spec", "data_devices").Has("paths") {
 				return
 			}
 			for _, path := range nativeDevicePaths(service.Get("spec", "data_devices")) {

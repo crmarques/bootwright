@@ -552,9 +552,9 @@ missing required field is `api.required`.
   `hardware.dataDisks[].sizeBytes` at both sites, refused `api.invariant` at
   `topology.stretch.dataSites` naming both sums, and a selected data device
   with no declared size refuses at its service's `spec.data_devices`; `db`
-  and `wal` devices are not counted, and any other OSD host or a path
-  other than a by-serial or WWN path leaves the equal-weight proof to the
-  cluster step; and
+  and `wal` devices are not counted, and any other OSD host, a path
+  other than a by-serial or WWN path or a non-path selector leaves the
+  equal-weight proof to the cluster step; and
 - on a stretch cluster, each `mgr`, `mds` and `rgw` service's resolved hosts
   reach both data sites and its `count` exceeds its hosts at either site;
   an `rgw` service has no ingress, one ingress whose hosts reach both data
