@@ -20202,3 +20202,31 @@ authored source maps it`; `fix(agentinstall): keep the mirror bypass read offlin
 and `TestTheBypassListReadsAsTheNodesClientsReadIt`; contract unchanged. **Open:** the
 owner's apply with two OpenShift clusters on the managed mirror ([B2057](m3.md#b2057)); it qualifies
 only where the proxy and `noProxy` and the authored image sources meet the rule.
+
+## X915 — Wait out an unhealthy OLM catalog and name failure causes
+
+**Items:** B2058 (defect), B2059 (diagnostics). **Owners:** Add-ons, with
+Managed OS. **Date:** 2026-12-03. **Authority:** explicit owner request.
+
+On prd, operation op-835daaf8 failed the NMState add-on of ocp-prd-02 with
+`ResolutionFailed`: the FDF add-on created its catalog in the same second the
+NMState add-on created its Subscription, the new catalog did not yet answer
+(`dial tcp …:50051: i/o timeout`), and OLM resolves every namespace against
+every catalog. `CatalogSourcesUnhealthy` read `False` meanwhile. Its FDF add-on stopped at the deadline with
+six `unknown` checks, and the Linux preflight of srv4020 stopped while building
+its discovery media with only "a filesystem or TLS socket operation failed".
+
+- B2058: a `ResolutionFailed` Subscription whose message is OLM's
+  catalog-read failure, or that also reports `CatalogSourcesUnhealthy`, now
+  waits within the attempt's deadline instead of failing at once
+  ([add-ons](../add-ons.md)). The Subscription resolved unaided five
+  minutes later.
+- B2059: an unanswered cluster object read carries the API server's status
+  reason into the check's last observation and a waiting read's refusal, and
+  a disk discovery operating system failure other than TLS names its errno
+  symbol
+  ([automatic root-disk discovery](../managed-os.md#automatic-root-disk-discovery)).
+
+The cause of the FDF checks' unanswered reads and of the srv4020 media
+failure is not established by this change. The delivering commit records the gate results.
+No live run was performed.

@@ -199,7 +199,13 @@ def test_a_condition_older_than_the_newest_of_its_object_is_stale_and_still_deci
 @pytest.mark.parametrize("stderr,answer", [
     ('error: the server doesn\'t have a resource type "NMState"\n', {"answered": True, "object": None}),
     ("error: the server doesn't have a resource type \"NMState\"\nerror: another\n", {"answered": False}),
-    ("Unable to connect to the server: EOF\n", {"answered": False})])
+    ("Unable to connect to the server: EOF\n", {"answered": False}),
+    ("Error from server (ServiceUnavailable): the server is currently unable to handle the request\n",
+     {"answered": False, "reason": "ServiceUnavailable"}),
+    ("E1203 10:00:00.000000 1 memcache.go:265] couldn't get current server API group list\n"
+     "Error from server (ServiceUnavailable): the server is currently unable to handle the request\n",
+     {"answered": False, "reason": "ServiceUnavailable"}),
+    ("Error from server (bad reason): text\n", {"answered": False})])
 def test_an_unserved_type_reads_as_absent_and_no_other_refusal_does(tmp_path, stderr, answer):
     oc = ScriptedOC(tmp_path, [{"stderr": stderr, "code": 1}])
     obj = {"apiVersion": "nmstate.io/v1", "kind": "NMState", "name": "nmstate", "namespace": "", "namespaced": False,
@@ -542,3 +548,16 @@ def test_action_failure_keeps_receipts_and_protocol_publishes_before_failure(obj
     monkeypatch.setattr(protocol, "emit", emitted.append)
     assert publisher.run()["failed"]
     assert emitted[0]["evidence"]["receipts"] == [receipt]
+
+
+def test_an_unanswered_check_names_the_server_reason_until_the_deadline(object_request):
+    check = {"statusPhase": {"apiVersion": "ocs.openshift.io/v1", "kind": "StorageCluster", "namespace": "openshift-storage",
+                             "name": "storage", "namespaced": True, "path": "status.phase", "values": ["Ready"]}}
+    object_request["program"]["steps"] = []
+    object_request["program"]["checks"] = [check]
+    object_request["deadline"] = 20
+    now = [0]
+    engine = Engine(object_request, lambda *_: {"answered": False, "reason": "ServiceUnavailable"},
+                    clock=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+    with pytest.raises(Refused, match=r"\Adeadline reached: check 0: unknown \(ServiceUnavailable\)\Z"):
+        engine.execute()

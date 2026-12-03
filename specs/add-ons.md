@@ -359,9 +359,16 @@ healthy pinned installation unknown or require removal. Bootwright never
 approves an upgrade plan. A Subscription reporting `ResolutionFailed` fails
 the attempt at once, naming its message, unless its pinned CSV is already
 installed and reports `Succeeded`; a newer upgrade's resolution failure does
-not invalidate that healthy pinned installation. That
-the condition is never transient on a Subscription of a ready catalog is an
-assumption, re-verified by [B1125](milestones/m4.md#b1125).
+not invalidate that healthy pinned installation. A failure is transient when
+its message is OLM's catalog-read failure (`error using catalogsource
+<namespace>/<name>: …`) or the same Subscription also reports
+`CatalogSourcesUnhealthy`: OLM resolves a namespace against every catalog, so
+one catalog it cannot read fails the resolution of Subscriptions that do not
+use it. The attempt then waits within its deadline and fails at the deadline
+naming the message
+(`test_resolution_failed_waits_while_a_catalog_source_is_unhealthy`). That
+any other resolution failure is permanent is an assumption, re-verified by
+[B1125](milestones/m4.md#b1125).
 
 The operator is installed when the Subscription's installed CSV is the
 `startingCSV` and that CSV reports `Succeeded`; the current CSV is reported,
@@ -431,7 +438,10 @@ changes whether the check holds
 (`test_a_condition_older_than_the_newest_of_its_object_is_stale_and_still_decides`,
 `TestObservationTable`). At the
 deadline the attempt fails, naming each unmet check and its last observation,
-and the next invocation retries. The authored `ClusterAddon` readiness API
+and the next invocation retries. A check whose read the API server did not
+answer is observed as `unknown`, followed by the server's status reason when
+`oc` named one, such as `unknown (ServiceUnavailable)`
+(`test_an_unanswered_check_names_the_server_reason_until_the_deadline`). The authored `ClusterAddon` readiness API
 keeps its three arms; `statusPhase` and failure conditions are program checks.
 
 Every native string that reaches evidence or a diagnostic (a condition reason

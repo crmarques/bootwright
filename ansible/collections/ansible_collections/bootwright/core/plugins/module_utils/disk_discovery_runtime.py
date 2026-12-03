@@ -129,7 +129,10 @@ def diagnostic(error, controller):
     phase = getattr(controller, "phase", "custody")
     if not isinstance(phase, str) or phase not in PHASES:
         phase = "custody"
-    return {"discovery_failure": code, "discovery_phase": phase}
+    result = {"discovery_failure": code, "discovery_phase": phase}
+    if code == "filesystem" and not isinstance(error, ssl.SSLError) and errno.errorcode.get(error.errno):
+        result["discovery_errno"] = errno.errorcode[error.errno]
+    return result
 
 
 # What the operator is told for each phase a failure stopped in.
@@ -260,7 +263,9 @@ def described(result):
     during = PHASES.get(phase, "adapter execution")
     if failure not in FAILURES:
         return "disk discovery stopped during %s: the adapter named a failure this collection has no description for" % during
-    return "disk discovery stopped during %s: %s" % (during, FAILURES[failure])
+    symbol = result.get("discovery_errno")
+    named = " (%s)" % symbol if isinstance(symbol, str) and symbol in errno.errorcode.values() else ""
+    return "disk discovery stopped during %s: %s%s" % (during, FAILURES[failure], named)
 
 
 def validate_arguments(arguments):

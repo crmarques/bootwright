@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 
 from ansible_collections.bootwright.core.plugins.module_utils import cluster_objects_model as model
@@ -62,6 +63,7 @@ class Engine:
         self.unproved = False
         self.snapshot = None
         self.projections = {}
+        self.unanswered = {}
 
     def pause(self, description):
         remaining = self.deadline - self.clock()
@@ -81,12 +83,18 @@ class Engine:
                 if self.snapshot is not None:
                     self.snapshot[key] = live
                 return live
+            reason = result.get("reason")
+            self.unanswered[key] = reason if isinstance(reason, str) and re.fullmatch(r"[A-Z][A-Za-z]{0,63}", reason) else ""
             if not wait:
                 self.unknown = self.unknown or self.snapshot is not None
                 if self.snapshot is not None:
                     self.snapshot[key] = False
                 return False
-            self.pause(model.label(obj) + " read unknown")
+            self.pause(model.label(obj) + " read " + self.unread(obj))
+
+    def unread(self, obj):
+        reason = self.unanswered.get(model.identity(obj))
+        return "unknown (" + reason + ")" if reason else "unknown"
 
     def keep_receipt(self, receipt):
         key = model.identity(receipt)
@@ -208,13 +216,15 @@ class Engine:
                 last = model.native(phase)
         if failed and not observe:
             raise Refused(model.label(value) + " " + last)
+        if live is False:
+            last = self.unread(value)
         return {"index": index, "satisfied": ready, "stale": stale, "lastObservation": last, "unknown": live is False}
 
     def csv(self, value, observe):
         subscription = olm_ref("Subscription", value["namespace"], value["subscription"])
         live = self.probe(subscription, ["spec.startingCSV", "status.installedCSV"])
         if not live:
-            return False, "absent" if live is None else "unknown"
+            return False, "absent" if live is None else self.unread(subscription)
         expected = value.get("csv") or live.get("spec", {}).get("startingCSV")
         installed = live.get("status", {}).get("installedCSV")
         if installed and self.chains.get((value["namespace"], value["subscription"])) == installed:
@@ -302,12 +312,19 @@ class Engine:
                 if chain and not succeeded:
                     self.unknown = True
                     return
-            for condition in ([] if succeeded or managed and installed == csv else live.get("status", {}).get("conditions") or []):
-                if condition.get("type") == "ResolutionFailed" and condition.get("status") == "True":
-                    if observe:
-                        self.unknown = True
-                        return
-                    raise Refused(model.label(obj) + " resolution failed: " + model.native(condition.get("message", "")))
+            conditions = [] if succeeded or managed and installed == csv else live.get("status", {}).get("conditions") or []
+            failed = next((c for c in conditions if c.get("type") == "ResolutionFailed" and c.get("status") == "True"), None)
+            if failed is not None:
+                if observe:
+                    self.unknown = True
+                    return
+                message = model.native(failed.get("message", ""))
+                reason = model.label(obj) + " resolution failed: " + message
+                if not (message.startswith("error using catalogsource ")
+                        or any(c.get("type") == "CatalogSourcesUnhealthy" and c.get("status") == "True" for c in conditions)):
+                    raise Refused(reason)
+                self.pause(reason + " while a catalog cannot be read")
+                continue
             plan_name = (live.get("status", {}).get("installPlanRef") or {}).get("name", "")
             if chain or gap:
                 approved = self.installed_plan(obj, live, csv)

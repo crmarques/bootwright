@@ -85,6 +85,17 @@ that branch.
   secrets from the CatalogSource `spec.secrets`; an OperatorGroup annotation
   `operatorframework.io/bundle-unpack-timeout` overrides the timeout, whose
   default was not read (R1:C15, confirmed).
+- `ResolutionFailed` is also transient: OLM resolves a namespace against
+  every catalog, so one catalog whose registry stops answering fails the
+  resolution of Subscriptions that never use it, naming that catalog
+  (`error using catalogsource <ns>/<name>: failed to list bundles … i/o
+  timeout`). A newly created catalog does this while it starts: on prd
+  ocp-prd-02 (2026-12-03, X915) one add-on created a CatalogSource in the same
+  second another created its Subscription; the catalog went `CONNECTING`,
+  then `TRANSIENT_FAILURE`, OLM replaced its first Service about two minutes
+  later, and the other Subscription resolved five minutes after creation.
+  `CatalogSourcesUnhealthy` read `False` throughout, so only the message names
+  the cause.
 - `CatalogSource.status.connectionState.lastObservedState` is `READY` when the
   catalog serves; `latestImageRegistryPoll` shows the last poll (R1:C13,
   confirmed).

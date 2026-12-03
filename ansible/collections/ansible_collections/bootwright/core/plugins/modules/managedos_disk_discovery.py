@@ -57,6 +57,10 @@ discovery_phase:
   description: Static execution phase at failure.
   returned: failure
   type: str
+discovery_errno:
+  description: The symbolic errno of an operating system failure, such as EACCES; never its text or path.
+  returned: failure of an operating system call
+  type: str
 """
 
 from ansible.module_utils.basic import AnsibleModule

@@ -1884,7 +1884,9 @@ receipts and active boot media remain under their existing ownership rules.
 Space and quota refusals name the capacity problem without exposing private
 paths. BMC boot refusals identify media
 insertion, boot selection or power-on and a bounded trust, privilege or fetch
-cause without exposing firmware text or private URLs.
+cause without exposing firmware text or private URLs. Any other operating
+system failure except TLS names its symbolic errno, such as `EACCES`, never its text or
+path (`test_a_filesystem_refusal_names_its_errno_symbol_and_never_its_text`).
 
 Selection and installation planning validate protected-disk constraints as well
 as the policy fingerprint. Inspect the completed report with

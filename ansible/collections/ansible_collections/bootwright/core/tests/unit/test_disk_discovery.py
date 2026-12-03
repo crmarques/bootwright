@@ -697,3 +697,24 @@ def test_agent_discovery_media_exception_keeps_management_verification(verificat
             controller.validate(request, digest, binding)
     else:
         controller.validate(request, digest, binding)
+
+
+@pytest.mark.parametrize("failure, named", [(errno.EACCES, " (EACCES)"), (errno.EBUSY, " (EBUSY)"), (None, "")])
+def test_a_filesystem_refusal_names_its_errno_symbol_and_never_its_text(failure, named):
+    from ansible_collections.bootwright.core.plugins.module_utils import disk_discovery_runtime as runtime
+
+    error = OSError(failure, "SECRET /var/lib/path") if failure else OSError("SECRET /var/lib/path")
+    result = runtime.diagnostic(error, SimpleNamespace(phase="media"))
+    assert result["discovery_failure"] == "filesystem" and result["discovery_phase"] == "media"
+    message = runtime.described(result)
+    assert message.endswith("a filesystem or TLS socket operation failed" + named)
+    assert "SECRET" not in message and "/var" not in message
+    assert runtime.described(dict(result, discovery_errno="SECRET /var/lib/path")).endswith("operation failed")
+
+
+def test_a_tls_refusal_names_no_errno_symbol():
+    import ssl
+    from ansible_collections.bootwright.core.plugins.module_utils import disk_discovery_runtime as runtime
+
+    result = runtime.diagnostic(ssl.SSLCertVerificationError(1, "certificate verify failed"), SimpleNamespace(phase="media"))
+    assert "discovery_errno" not in result and not runtime.described(result).endswith(")")

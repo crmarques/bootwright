@@ -148,7 +148,7 @@ def get(params):
     if code and not listing and UNSERVED_TYPE.fullmatch(error.strip()):
         return {"answered": True, "object": None}
     if code:
-        return {"answered": False}
+        return dict({"answered": False}, **status_reason(output, error))
     if not output.strip():
         return {"answered": True, "object": None}
     try:
@@ -180,6 +180,15 @@ def create(params):
         return {"accepted": True, "object": decode(output)}
     except (ValueError, TypeError):
         return {"accepted": False, "retryable": False}
+
+
+def status_reason(output, error):
+    for text in (error, output):
+        if len(text.encode("utf-8")) <= MAX_NATIVE_OUTPUT:
+            match = re.search(r"^Error from server \(([A-Z][A-Za-z]{0,63})\):", text, re.MULTILINE)
+            if match:
+                return {"reason": match.group(1)}
+    return {}
 
 
 def transient_status(output, error):

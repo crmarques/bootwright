@@ -251,3 +251,36 @@ def test_resolution_failed_is_not_ignored_without_healthy_pin(object_request, ph
     else:
         with pytest.raises(Refused, match="resolution failed"):
             engine.execute()
+
+
+@pytest.mark.parametrize("signal", ["condition", "message"])
+@pytest.mark.parametrize("recovers", [False, True])
+def test_resolution_failed_waits_while_a_catalog_source_is_unhealthy(object_request, recovers, signal):
+    obj = {"apiVersion": "operators.coreos.com/v1alpha1", "kind": "Subscription", "namespace": "operators",
+           "name": "sample", "namespaced": True, "desiredDigest": "d" * 64, "exact": ["spec"],
+           "body": {"metadata": {"name": "sample"}, "spec": {"source": "catalog", "sourceNamespace": "marketplace"}}}
+    failed = {"type": "ResolutionFailed", "status": "True", "message": "error using catalogsource marketplace/other: i/o timeout"}
+    unhealthy = {"type": "CatalogSourcesUnhealthy", "status": "True" if signal == "condition" else "False"}
+    permanent = dict(failed, message="constraints not satisfiable: no operators found in channel stable")
+    object_request["program"]["steps"] = [{"kind": "subscribe", "subscribe": {"object": obj, "csv": "sample.v1", "approval": "exact"}}]
+    now, reads = [0], []
+
+    def read(ref, selected):
+        live = owned(object_request, obj)
+        reads.append(ref["kind"])
+        healthy = recovers and reads.count("Subscription") > 2
+        live["status"] = {"conditions": [permanent] if healthy else [failed, unhealthy]}
+        return {"answered": True, "object": live}
+
+    object_request["deadline"] = 60
+    engine = Engine(object_request, read, lambda *_: pytest.fail("a failed resolution wrote"),
+                    clock=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+    with pytest.raises(Refused) as refused:
+        engine.execute()
+    message = str(refused.value)
+    if recovers:
+        assert message.endswith("resolution failed: constraints not satisfiable: no operators found in channel stable")
+        assert not message.startswith("deadline reached") and now[0] == 10
+    else:
+        assert "resolution failed: error using catalogsource marketplace/other" in message
+        assert message.startswith("deadline reached") and "catalog cannot be read" in message and now[0] == 60
