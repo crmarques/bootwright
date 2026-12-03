@@ -153,3 +153,19 @@ CEPH_TEST_POLICY = {
 def hermetic_ceph_ssh_policy(monkeypatch):
     from ansible_collections.bootwright.core.plugins.module_utils import ceph_ssh_policy
     monkeypatch.setattr(ceph_ssh_policy, "controller_policy", lambda: dict(CEPH_TEST_POLICY))
+
+
+@pytest.fixture(autouse=True)
+def declared_ceph_commands(monkeypatch):
+    """Record every native command a Ceph worker runs in any test: a cluster program's command that the native command table does not
+    declare fails the test that reached it, so the table covers every exercised call while a host still runs an undeclared one."""
+    from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
+    command = ceph_native.Worker.command
+
+    def recorded(self, argv, *args, **options):
+        entry = ceph_native.native_command(argv)
+        assert entry[0] not in ceph_native.NATIVE_COMMANDS or ceph_native.served_by(argv) is not None, (
+            "undeclared native command: " + " ".join(argv[:1] + [word for word in argv[1:] if not word.startswith("/")][:12]))
+        return command(self, argv, *args, **options)
+
+    monkeypatch.setattr(ceph_native.Worker, "command", recorded)

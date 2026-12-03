@@ -170,7 +170,7 @@ def failing_command(core_request, applied):
 
 def test_a_general_flow_refusal_names_only_the_image_and_package(core_request):
     detail = failing_command(core_request, ())
-    assert detail["coordinate"] == core_request["image"] + "; host package " + core_request["cephadm"]["packageVersion"]
+    assert detail["coordinate"] == core_request["image"] + "; host package " + core_request["cephadm"]["packageVersion"] + "; command ceph status"
     assert detail["cause"] == "synthetic native failure"
 
 
@@ -182,11 +182,11 @@ def test_a_foreign_client_refusal_keeps_its_named_reason():
 def test_a_refusal_after_a_matched_seam_names_the_applied_ids_in_order(core_request):
     detail = failing_command(core_request, {"ceph-call-home-opt-in", "ceph-bootstrap-without-license-flag"})
     assert detail["coordinate"] == (core_request["image"] + "; host package " + core_request["cephadm"]["packageVersion"]
-                                    + "; specializations ceph-bootstrap-without-license-flag,ceph-call-home-opt-in")
+                                    + "; command ceph status; specializations ceph-bootstrap-without-license-flag,ceph-call-home-opt-in")
 
 
 def test_the_applied_ids_are_truncated_before_the_image_and_package(core_request):
-    base = core_request["image"] + "; host package " + core_request["cephadm"]["packageVersion"]
+    base = core_request["image"] + "; host package " + core_request["cephadm"]["packageVersion"] + "; command ceph status"
     ids = ["spec-" + str(i).zfill(3) + "-" + "x" * 30 for i in range(40)]
     detail = failing_command(core_request, ids)
     coordinate = detail["coordinate"]
@@ -196,7 +196,8 @@ def test_the_applied_ids_are_truncated_before_the_image_and_package(core_request
     assert native_diagnostics.valid(detail)
     core_request["image"] = "registry.example.test/" + "r" * 600 + "@sha256:" + "a" * 64
     detail = failing_command(core_request, ids)
-    assert detail["coordinate"] == (core_request["image"] + "; host package " + core_request["cephadm"]["packageVersion"]).encode()[:512].decode()
+    assert detail["coordinate"] == (core_request["image"] + "; host package " + core_request["cephadm"]["packageVersion"]
+                                    + "; command ceph status").encode()[:512].decode()
 
 
 def test_native_count_preserves_candidate_hosts(core_request):

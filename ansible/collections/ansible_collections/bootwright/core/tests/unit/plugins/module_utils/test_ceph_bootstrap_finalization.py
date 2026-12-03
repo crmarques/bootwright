@@ -654,7 +654,7 @@ def succeeded(native):
 
 
 def general_failure(native, output, coordinate=None):
-    coordinate = coordinate or native.request["image"] + "; host package " + native.request["cephadm"]["packageVersion"]
+    coordinate = coordinate or native.request["image"] + "; host package " + native.request["cephadm"]["packageVersion"] + "; command cephadm bootstrap"
     return ceph_native.NativeFailure("native-command", coordinate, output.stderr, secrets=(b"",)).native_error
 
 
@@ -761,7 +761,7 @@ UNPROVED = {
 def test_an_unproved_seed_keeps_the_native_failure_not_the_proof_refusal(native, private, case):
     native.request["cephadm"]["packageVersion"] = TWENTY_TWO
     world, caught = failing_world(native, private, TWENTY_TWO, refused, **UNPROVED[case])
-    suffixed = native.request["image"] + "; host package " + TWENTY_TWO + "; specializations " + LICENSE_ID
+    suffixed = native.request["image"] + "; host package " + TWENTY_TWO + "; command cephadm bootstrap; specializations " + LICENSE_ID
     assert_kept_failure(native, private, world, caught, suffixed)
     assert world["proofs"] == 1 and native.selection.applied == {LICENSE_ID}
 
@@ -769,7 +769,7 @@ def test_an_unproved_seed_keeps_the_native_failure_not_the_proof_refusal(native,
 def test_a_build_without_the_license_call_keeps_the_failure(native, private):
     native.request["cephadm"]["packageVersion"] = TWENTY_ONE
     world, caught = failing_world(native, private, TWENTY_ONE, refused)
-    coordinate = native.request["image"] + "; host package " + TWENTY_ONE + "; specializations ceph-bootstrap-without-license-flag"
+    coordinate = native.request["image"] + "; host package " + TWENTY_ONE + "; command cephadm bootstrap; specializations ceph-bootstrap-without-license-flag"
     assert_kept_failure(native, private, world, caught, coordinate)
     assert world["proofs"] == 0 and LICENSE_ID not in native.selection.applied
     assert "--automatically-accept-license" not in world["runs"][0]

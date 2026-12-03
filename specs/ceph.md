@@ -1367,6 +1367,15 @@ as `registry-ownership`, is published as `unknown` with the token in the detail
 under the [refusal publication rule](#bootstrap-identity-and-continuation),
 held by `TestAnUnnamedRefusalTokenReachesTheOperatorInTheUnknownDetail`.
 
+A `native-command`, `native-timeout` or `native-output` failure of a native
+command carries the redacted `nativeError` projection, whose coordinate names
+the command by its label in the runner's native command table
+(`NATIVE_COMMANDS` in `ceph_native.py`): the program's basename and the
+command's declared leading words, never an argument, image or secret. A
+command no entry declares is labelled by its program's basename alone and still
+runs; the collection's unit tests fail on any cluster command they reach that
+the table does not declare.
+
 A token's stop depends on the block that raises it:
 
 - `package-license` refuses `ceph.license-unaccepted` (failed) from a host block
@@ -3326,7 +3335,8 @@ bounded. An unclaimed block runs beside the others because admission gives
 each native name it creates one owning block in the cluster (a pool's native
 name, including a name a gateway derives for a zone pool or `.rgw.root`, a
 policy's rule, an erasure-coded pool's derived rule and profile) and because
-every manager-served command it reaches survives a restart: a read repeats,
+every manager-served command it reaches (the native command table names
+which commands the manager serves) survives a restart: a read repeats,
 bounded by the manager wait, while a restarting manager cannot answer; an
 observation reads it as unfinished work; and a declaration (`orch apply`,
 `nfs export apply`, `smb apply`, `dashboard sso enable`) is made again,
@@ -3337,6 +3347,12 @@ file's exact inode and metadata and the FSID directory's device, inode and
 mode, refusing `cache-unproved` when any of them moved; the directory's owner
 is proved only when the hold starts, because cephadm, as root, reassigns it
 to each daemon it deploys, a sibling block's included.
+
+Whether a call repeats is its caller's declared choice, never the table's: an
+observation or probe reads a manager-served failure at once as unfinished
+work, and the core cluster block's two `orch apply` calls (host enrollment and
+service declaration), which declare under their own attempt and completion
+records, are the declared exception that bypasses `manager_declare`.
 
 A failure of a manager-served declaration is the command's own answer, and
 refuses, only when the available manager it was sent to still holds one manager

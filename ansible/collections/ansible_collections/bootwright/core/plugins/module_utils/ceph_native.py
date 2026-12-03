@@ -121,6 +121,8 @@ MANAGER_WAIT = 300
 MANAGER_INTERVAL = 5
 MANAGER_HORIZON = 480
 MANAGER_FAILURES = ("native-command", "native-timeout", "native-output")
+BOUNDED_CAUSES = {"timeout": "the command did not finish within its time bound", "output": "the command's output exceeded its byte bound",
+                  "command": "the command could not be started or stopped"}
 # The provider's serialized license record exceeds the MON's 64 KiB default config-key entry bound; the store refuses it
 # while acceptance still reports success.
 # util-linux draws lsblk's device tree in the NAME column: without it, JSON output is a flat list whose disks carry no
@@ -534,7 +536,10 @@ def bounded_command(argv, data=b"", timeout=60, limit=MAX_OUTPUT, environment=No
         code, output, stderr = bounded_process.run(argv, data, timeout, limit, environment=native_environment, session=COMMAND_SESSION,
                                                    cancel=cancel, observe=observe)
     except bounded_process.Failure as failure:
-        raise Refusal("native-" + failure.kind) from None
+        refused = Refusal("native-" + failure.kind)
+        from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics
+        refused.native_error = native_diagnostics.error_detail("command " + " ".join(native_command(argv)), BOUNDED_CAUSES.get(failure.kind, ""))
+        raise refused from None
     return code, NativeOutput(output, stderr)
 
 
@@ -1374,6 +1379,92 @@ def configuration_read(argv):
     return any(tuple(argv[index:index + 2]) in CONFIGURATION_READS for index in range(len(argv) - 1))
 
 
+# The native command table: for each cluster program, the leading words of each command it runs and what serves the command: `mgr`
+# (the active manager), `mon` (the MON quorum, or the daemon a `tell` names), `rados` (the OSDs, through a RADOS client) or `host`
+# (cephadm on this host). It owns which commands the manager serves and each command's diagnostic label, the program basename and
+# these words, never an operand. A command no entry matches is labelled with its program basename alone and still runs.
+NATIVE_COMMANDS = {
+    "ceph": {
+        ("auth", "add"): "mon", ("auth", "export"): "mon", ("auth", "get"): "mon", ("auth", "get-key"): "mon", ("auth", "ls"): "mon",
+        ("auth", "print-key"): "mon",
+        ("config", "dump"): "mon", ("config", "generate-minimal-conf"): "mon", ("config", "get"): "mon", ("config", "set"): "mon",
+        ("config", "show"): "mon", ("config", "show-with-defaults"): "mon",
+        ("config-key", "dump"): "mon", ("config-key", "get"): "mon", ("config-key", "ls"): "mon", ("config-key", "set"): "mon",
+        ("fs", "add_data_pool"): "mon", ("fs", "dump"): "mon", ("fs", "new"): "mon", ("fs", "set"): "mon",
+        ("fsid",): "mon", ("health", "detail"): "mon", ("quorum_status",): "mon", ("status",): "mon", ("tell",): "mon",
+        ("mgr", "dump"): "mon", ("mgr", "fail"): "mon", ("mgr", "module", "enable"): "mon", ("mgr", "module", "ls"): "mon",
+        ("mgr", "services"): "mon", ("mgr", "stat"): "mon",
+        ("mon", "dump"): "mon", ("mon", "enable_stretch_mode"): "mon", ("mon", "set", "election_strategy"): "mon",
+        ("mon", "set_location"): "mon",
+        ("osd", "crush", "add-bucket"): "mon", ("osd", "crush", "dump"): "mon", ("osd", "crush", "move"): "mon",
+        ("osd", "crush", "rule", "create-replicated"): "mon", ("osd", "crush", "rule", "dump"): "mon", ("osd", "crush", "rule", "ls"): "mon",
+        ("osd", "crush", "tree"): "mon", ("osd", "dump"): "mon", ("osd", "erasure-code-profile", "get"): "mon",
+        ("osd", "erasure-code-profile", "ls"): "mon", ("osd", "erasure-code-profile", "set"): "mon", ("osd", "getcrushmap"): "mon",
+        ("osd", "ls"): "mon", ("osd", "metadata"): "mon", ("osd", "pool", "application", "enable"): "mon", ("osd", "pool", "create"): "mon",
+        ("osd", "pool", "ls"): "mon", ("osd", "pool", "set"): "mon", ("osd", "pool", "set-quota"): "mon", ("osd", "purge-new"): "mon",
+        ("osd", "setcrushmap"): "mon", ("osd", "tree"): "mon",
+        ("cephadm", "get-ssh-config"): "mgr", ("cephadm", "get-user"): "mgr", ("cephadm", "set-priv-key"): "mgr",
+        ("cephadm", "set-pub-key"): "mgr", ("cephadm", "set-ssh-config"): "mgr", ("cephadm", "set-user"): "mgr",
+        ("dashboard", "ac-user-create"): "mgr", ("dashboard", "ac-user-set-password"): "mgr", ("dashboard", "ac-user-show"): "mgr",
+        ("dashboard", "create-self-signed-cert"): "mgr", ("dashboard", "get-grafana-api-password"): "mgr",
+        ("dashboard", "nvmeof-gateway-list"): "mgr", ("dashboard", "set-grafana-api-password"): "mgr",
+        ("dashboard", "set-ssl-certificate"): "mgr", ("dashboard", "set-ssl-certificate-key"): "mgr", ("dashboard", "sso", "disable"): "mgr",
+        ("dashboard", "sso", "enable"): "mgr", ("df",): "mgr",
+        ("fs", "subvolume", "create"): "mgr", ("fs", "subvolume", "getpath"): "mgr", ("fs", "subvolume", "info"): "mgr",
+        ("fs", "subvolume", "ls"): "mgr", ("fs", "subvolume", "metadata", "ls"): "mgr", ("fs", "subvolume", "metadata", "set"): "mgr",
+        ("fs", "subvolumegroup", "create"): "mgr", ("fs", "subvolumegroup", "info"): "mgr", ("fs", "subvolumegroup", "ls"): "mgr",
+        ("nfs", "cluster", "ls"): "mgr", ("nfs", "export", "apply"): "mgr", ("nfs", "export", "info"): "mgr",
+        ("nvmeof",): "mgr", ("nvmeof", "gateway", "info"): "mgr", ("nvmeof", "gateway", "listener_info"): "mgr",
+        ("nvmeof", "host", "add"): "mgr", ("nvmeof", "host", "list"): "mgr", ("nvmeof", "listener", "add"): "mgr",
+        ("nvmeof", "listener", "list"): "mgr", ("nvmeof", "namespace", "add"): "mgr", ("nvmeof", "namespace", "list"): "mgr",
+        ("nvmeof", "subsystem", "add"): "mgr", ("nvmeof", "subsystem", "list"): "mgr",
+        ("orch", "accept", "call-home-enabled"): "mgr", ("orch", "accept-license"): "mgr", ("orch", "alertmanager", "get-credentials"): "mgr",
+        ("orch", "alertmanager", "set-credentials"): "mgr", ("orch", "apply"): "mgr", ("orch", "certmgr", "cert", "get"): "mgr",
+        ("orch", "certmgr", "generate-certificates"): "mgr", ("orch", "client-keyring", "ls"): "mgr", ("orch", "client-keyring", "set"): "mgr",
+        ("orch", "daemon", "reconfig"): "mgr", ("orch", "daemon", "redeploy"): "mgr", ("orch", "enable-call-home"): "mgr",
+        ("orch", "host", "ls"): "mgr", ("orch", "ls"): "mgr", ("orch", "prometheus", "get-credentials"): "mgr",
+        ("orch", "prometheus", "set-credentials"): "mgr", ("orch", "ps"): "mgr", ("orch", "reconfig"): "mgr", ("orch", "redeploy"): "mgr",
+        ("orch", "rm"): "mgr", ("orch", "status"): "mgr",
+        ("smb", "apply"): "mgr", ("smb", "cluster", "ls"): "mgr", ("smb", "show"): "mgr",
+    },
+    "rbd": {
+        ("create",): "rados", ("info",): "rados", ("ls",): "rados", ("pool", "init"): "rados", ("mirror", "image", "enable"): "rados",
+        ("mirror", "image", "status"): "rados", ("mirror", "pool", "enable"): "rados", ("mirror", "pool", "info"): "rados",
+        ("mirror", "pool", "peer", "bootstrap", "create"): "rados", ("mirror", "pool", "peer", "bootstrap", "import"): "rados",
+    },
+    "radosgw-admin": {
+        ("bucket", "list"): "rados", ("bucket", "stats"): "rados", ("period", "get"): "rados", ("period", "update"): "rados",
+        ("realm", "create"): "rados", ("realm", "default"): "rados", ("realm", "get"): "rados", ("realm", "list"): "rados",
+        ("user", "create"): "rados", ("user", "info"): "rados", ("user", "list"): "rados",
+        ("zone", "create"): "rados", ("zone", "default"): "rados", ("zone", "get"): "rados", ("zone", "list"): "rados",
+        ("zone", "placement", "modify"): "rados", ("zonegroup", "add"): "rados", ("zonegroup", "create"): "rados",
+        ("zonegroup", "get"): "rados", ("zonegroup", "list"): "rados",
+    },
+    "cephadm": {("bootstrap",): "host", ("ceph-volume",): "host", ("check-host",): "host", ("rm-cluster",): "host"},
+}
+# The core cluster block's `orch apply` calls declare under their own attempt and completion records, so they are made directly; every
+# other `orch apply` reaches the manager through manager_declare.
+FENCED_DECLARATIONS = ("Worker.enroll", "Worker.services")
+
+
+def native_command(argv):
+    """A command line's table entry: its program basename and the longest declared words found first among its arguments, or the
+    basename alone. A failure's diagnostic names these words, never an argument."""
+    program = os.path.basename(argv[0]) if argv and isinstance(argv[0], str) else ""
+    entries = NATIVE_COMMANDS.get(program, {})
+    for start in range(1, len(argv)):
+        found = [words for words in entries if tuple(argv[start:start + len(words)]) == words]
+        if found:
+            return (program,) + max(found, key=len)
+    return (program,)
+
+
+def served_by(argv):
+    """What serves a command line by the table: mgr, mon, rados or host; None for a command no entry declares."""
+    entry = native_command(argv)
+    return NATIVE_COMMANDS.get(entry[0], {}).get(entry[1:])
+
+
 class Worker:
     """One native host boundary. The controller supplies only fixed phases."""
 
@@ -1411,10 +1502,13 @@ class Worker:
             from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime
             ceph_host_runtime.physical_hardware(self.host)
 
-    def native_coordinate(self):
-        """The selected image and package, then as many applied specialization ids as the public bound leaves room for."""
+    def native_coordinate(self, argv=None):
+        """The selected image and package, the command's table label where one ran, then as many applied specialization ids as the public
+        bound leaves room for."""
         from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics
         base = self.request["image"] + "; host package " + self.request["cephadm"]["packageVersion"]
+        if argv:
+            base += "; command " + " ".join(native_command(argv))
         room, kept = native_diagnostics.MAX_COORDINATE - len((base + "; specializations ").encode()), ""
         for name in sorted(self.selection.applied):
             candidate = kept + ("," if kept else "") + name
@@ -1430,13 +1524,16 @@ class Worker:
         code, output = self.run(argv, data=data, timeout=timeout, **options)
         if code != 0 and (recover is None or not recover(code, output)):
             cause = getattr(output, "stderr", b"") or (b"" if configuration_read(argv) else output)
-            raise NativeFailure("native-command", self.native_coordinate(), cause, secrets=(data,) + tuple(secrets))
+            raise NativeFailure("native-command", self.native_coordinate(argv), cause, secrets=(data,) + tuple(secrets))
         if not json_result:
             return output
         try:
             return json.loads(output)
         except (ValueError, UnicodeError):
-            raise Refusal("native-output") from None
+            refused = Refusal("native-output")
+            from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics
+            refused.native_error = native_diagnostics.error_detail(self.native_coordinate(argv), "the command's output is not JSON")
+            raise refused from None
 
     def host_preparation(self):
         """This host's own preparation markers, scoped by owner, FSID and host."""
@@ -1498,6 +1595,8 @@ class Worker:
             if type(error) in (Refusal, NativeFailure) and str(error) in MANAGER_FAILURES:
                 transient = ManagerRefusal(str(error))
                 transient.native_cause = error
+                if hasattr(error, "native_error"):
+                    transient.native_error = error.native_error
                 raise transient from None
             raise
 
