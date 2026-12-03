@@ -1,0 +1,14 @@
+apiVersion: bootwright.io/v1alpha1
+kind: NTPServer
+metadata:
+  name: rhel-fw-ntp
+
+spec:
+  management: managed
+  machineRef: rhel-fw
+  implementation: chrony
+  port: 123
+
+  endpoints:
+    - name: ip
+      addressRef: ip

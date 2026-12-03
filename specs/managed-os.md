@@ -2523,11 +2523,6 @@ the update reboots the host; the registration block holds no exclusive key.
 `TestProvidedTimeFollowsTheHostnameAndRegistrationAndPrecedesEveryMachineConsumer`
 hold them.
 
-Not yet met: no example plans `os-provided-registration` or `os-provided-update`,
-so the [reference-edge catalog](state-reconciliation.md#reference-edges) holds no
-row for the `Machine` from `machine-hardware` each requires; tracked as
-[B1786](milestones/m1.md#b1786).
-
 ## Provided OS updates
 
 ### Selection

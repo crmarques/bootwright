@@ -18,7 +18,6 @@ import (
 	"maps"
 	"math/big"
 	"net"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -36,7 +35,6 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
-	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
@@ -301,51 +299,9 @@ const cephSignOnCompletedFrom = "specs/ceph-resources.md, CephSignOn: a sign-on 
 
 const cephSMBCompletedFrom = "specs/ceph.md, SMB resources: an SMB request takes its owner, FSID, bootstrap host, cluster scope and resolved samba images from the original apply's core cluster and image proofs"
 
-// contractPlanRefusals are the contract examples the engine refuses to plan
-// whole today, each with the one code it refuses with. The suite freezes such
-// an example from the bindings that plan it, and a binding refusing with any
-// other code fails. lab-baremetal+discovery declares a Machine whose
-// installation waits for the inventory a discovery preparation records.
-var contractPlanRefusals = map[string]string{
-	"lab-baremetal+discovery": "discovery.inventory-missing",
-}
-
-// contractOverlays names each example the suite composes from a tracked
-// example and a synthetic overlay under testdata, for a kind no tracked example
-// declares yet.
-var contractOverlays = map[string][2]string{
-	"lab-baremetal+discovery":            {"lab-baremetal", filepath.Join("testdata", "capability-overlays", "disk-discovery")},
-	"lab-baremetal+erase":                {"lab-baremetal", filepath.Join("testdata", "capability-overlays", "physical-erase")},
-	"lab-rhel+provided-update":           {"lab-rhel", filepath.Join("testdata", "capability-overlays", "provided-update")},
-	"lab-rhel+provided-hostname":         {"lab-rhel", filepath.Join("testdata", "capability-overlays", "provided-hostname")},
-	"lab-rhel+provided-registration":     {"lab-rhel", filepath.Join("testdata", "capability-overlays", "provided-registration")},
-	"lab-rhel+provided-time":             {"lab-rhel", filepath.Join("testdata", "capability-overlays", "provided-time")},
-	"lab-rhel+firewall":                  {"lab-rhel", filepath.Join("testdata", "capability-overlays", "host-firewall")},
-	"lab-rhel+enrollment":                {"lab-rhel", filepath.Join("testdata", "capability-overlays", "machine-enrollment")},
-	"lab-rhel+registry":                  {"lab-rhel", filepath.Join("testdata", "capability-overlays", "managed-registry")},
-	"libvirt-3-nodes-ceph-object+user":   {"libvirt-3-nodes-ceph-object", filepath.Join("testdata", "capability-overlays", "ceph-object-user")},
-	"libvirt-3-nodes-ceph-object+bucket": {"libvirt-3-nodes-ceph-object", filepath.Join("testdata", "capability-overlays", "ceph-object-bucket")},
-}
-
 func contractSources(t *testing.T, name string) desiredstate.Sources {
 	t.Helper()
-	overlay, composed := contractOverlays[name]
-	if !composed {
-		return exampleDirectory(t, name)
-	}
-	example, err := filepath.Abs(examplePath(t, overlay[0]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	directory, err := filepath.Abs(overlay[1])
-	if err != nil {
-		t.Fatal(err)
-	}
-	sources, err := (inputfs.Reader{}).Read(context.Background(), []string{example, directory})
-	if err != nil {
-		t.Fatal(diagnostics.Of(err))
-	}
-	return sources
+	return corpusSources(t, name)
 }
 
 const cephCompletedFrom = "specs/ceph.md, Frozen release and trust: the cluster, pool and client requests take their owner, FSID and resolved image from the original apply"
@@ -505,18 +461,19 @@ func contractExampleOf(t *testing.T, resolver capabilityResolver, runner *contra
 		plans:   map[lifecycle.CapabilityBinding]lifecycle.CapabilityPlan{},
 	}
 	planned, err := lifecycle.PlanOffline(context.Background(), resolver, contractDoubleOptions(), identity, state, nil)
-	refused, listed := contractPlanRefusals[name]
+	refused := corpusRefusalCodes(t, name)
+	listed := len(refused) != 0
 	switch {
 	case err != nil && !listed:
 		t.Fatalf("%s: the engine refuses to plan it: %+v", name, diagnostics.Of(err))
-	case listed && !slices.Equal(refusalCodes(err), []string{refused}):
-		t.Fatalf("%s: contractPlanRefusals lists %s, and the engine answers %v", name, refused, refusalCodes(err))
+	case listed && !slices.Equal(refusalCodes(err), refused):
+		t.Fatalf("%s: the planning corpus lists %v, and the engine answers %v", name, refused, refusalCodes(err))
 	}
 	var definitions []reconciliation.BlockDefinition
 	for _, binding := range resolver.Bindings() {
 		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
 		contribution, err := capability.Plan(context.Background(), example.apply)
-		if listed && slices.Equal(refusalCodes(err), []string{refused}) {
+		if listed && slices.Equal(refusalCodes(err), refused) {
 			continue
 		}
 		if err != nil {

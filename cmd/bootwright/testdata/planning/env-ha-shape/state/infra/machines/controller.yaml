@@ -1,0 +1,30 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: controller
+spec:
+  os:
+    provided: {}
+
+  firewall:
+    management: managed
+
+  proxy:
+    proxyRef: "default"
+    noProxy:
+      - ".example.test"
+      - "10.0.0.0/8"
+      - "192.168.0.0/16"
+      - "172.16.0.0/12"
+
+  network:
+    addresses:
+      - name: fqdn
+        address: controller.example.test
+      - name: dns-alias
+        address: controller.example.test
+      - name: ip
+        address: 192.0.2.10
+
+  access:
+    local: {}

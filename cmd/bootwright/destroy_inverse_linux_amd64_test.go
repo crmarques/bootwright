@@ -46,15 +46,21 @@ func removalArms(resolver lifecycle.CapabilityResolver, applied reconciliation.P
 // example yet plans an abandonable block, so that arm runs only once one does),
 // freezes a removal whose every step states an effect, what it keeps, the steps
 // it leaves with or why it has nothing to take back, and whose frozen
-// leaves-with answer is the one the removal phases compute from it.
+// leaves-with answer is the one the removal phases compute from it. An input
+// whose Machines already erase as a relaxation asks is refused that
+// relaxation (erase.relaxation-inapplicable, specs/cli/stops.md) and skips
+// that arm.
 func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	retired, exercised := 0, map[string]bool{}
-	for _, planned := range plannedExamples(t) {
+	for _, planned := range plannedCorpus(t) {
 		applied := planned.plan.Plan
 		for arm, relaxations := range removalArms(resolver, applied) {
 			preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, relaxations)
+			if arm != "plain" && err != nil && !slices.ContainsFunc(refusalCodes(err), func(code string) bool { return code != "erase.relaxation-inapplicable" }) {
+				continue
+			}
 			if err != nil {
 				t.Errorf("%s: the %s removal refuses: %v", planned.name, arm, diagnostics.Of(err))
 				continue

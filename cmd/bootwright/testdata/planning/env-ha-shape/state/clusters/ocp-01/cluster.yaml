@@ -1,0 +1,81 @@
+apiVersion: bootwright.io/v1alpha1
+kind: OpenShiftCluster
+metadata:
+  name: "ocp-east"
+
+spec:
+  distribution:
+    type: openshift
+
+    release:
+      version: "4.22.22"
+
+  security:
+    fips:
+      enabled: true
+
+    diskEncryption:
+      unlock:
+        tpm2: {}
+
+  install:
+    platform:
+      baremetal:
+        provisioningNetwork: disabled
+
+    endpoints:
+      api:
+        address: "192.0.2.74"
+
+        source:
+          type: installer
+
+      api-int:
+        address: "192.0.2.74"
+
+        source:
+          type: installer
+
+      ingress:
+        address: "192.0.2.75"
+
+        source:
+          type: installer
+
+    agent:
+      redfishVirtualMedia:
+        artifactServerEndpoint:
+          serverRef: artifact-server
+          endpointRef: ip-https
+
+    pullSecretRef: openshift-pull-secret
+
+    registries:
+      credentials:
+        - registry: cp.icr.io
+          credentialsRef: ceph-registry-credentials
+
+    nodeSSH:
+      keyPairRef: ocp-east-cluster-admin-ssh-key
+
+  networking:
+    machineNetworkRefs:
+      - "example-machine-east"
+
+    clusterNetwork:
+      - cidr: "10.128.0.0/16"
+        hostPrefix: 23
+
+    serviceNetwork:
+      - 172.30.0.0/20
+
+  nodes:
+    - name: master-1
+      role: controlPlane
+      machineRef: "ocp-east-01"
+    - name: master-2
+      role: controlPlane
+      machineRef: "ocp-east-02"
+    - name: master-3
+      role: controlPlane
+      machineRef: "ocp-east-03"

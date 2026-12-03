@@ -1,0 +1,14 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Proxy
+metadata:
+  name: rhel-fw-proxy
+
+spec:
+  management: managed
+  machineRef: rhel-fw
+  implementation: squid
+  port: 3128
+
+  endpoints:
+    - name: ip
+      addressRef: ip

@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: ceph-public
+spec:
+  provided: true
+  description: "The Ceph public network, stretched across the data sites: host access, client traffic and the gateway VIPs. It carries the hosts' default route."
+  vlan: 200
+  mtu: 9000
+  sites:
+    - dc1
+    - dc2
+
+  ipv4:
+    cidr: 198.51.100.0/24
+    gateway: 198.51.100.1

@@ -1,0 +1,6 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-ldap-ca-bundle
+spec:
+  type: caBundle

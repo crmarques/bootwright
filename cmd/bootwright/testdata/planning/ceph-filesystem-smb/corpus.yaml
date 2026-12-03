@@ -1,0 +1,4 @@
+base: libvirt-6-nodes-ceph-services
+omit:
+  - storage/nfs-export.yaml
+  - storage/nfs-object-export.yaml

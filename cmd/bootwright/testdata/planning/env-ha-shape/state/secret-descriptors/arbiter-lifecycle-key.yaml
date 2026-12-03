@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-dc3-arbiter-lifecycle-key
+spec:
+  type: sshKeyPair
+
+  source:
+    generated:
+      keyType: rsa
+      comment: ceph-dc3-arbiter-lifecycle-key

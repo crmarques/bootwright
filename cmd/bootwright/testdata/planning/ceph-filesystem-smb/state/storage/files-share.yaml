@@ -1,0 +1,18 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephSMBResource
+metadata:
+  name: smb-files-root
+
+spec:
+  clusterRef: ceph-lab
+  smbClusterRef: files-smb
+  filesystemRef: files
+
+  native:
+    resource_type: ceph.smb.share
+    share_id: files-root
+    readonly: true
+
+    cephfs:
+      volume: files
+      path: /

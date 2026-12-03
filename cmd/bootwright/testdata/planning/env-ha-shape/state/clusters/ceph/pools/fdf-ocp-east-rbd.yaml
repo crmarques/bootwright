@@ -1,0 +1,9 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephPool
+metadata:
+  name: fdf-ocp-east-rbd
+spec:
+  clusterRef: ceph-shape
+  role: rbd
+  autoscale:
+    bulk: true

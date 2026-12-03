@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InfraProvider
+metadata:
+  name: bare-metal
+spec:
+  baremetal:
+    defaults:
+      bmc:
+        credentialsRef: ceph-bmc-credentials
+        virtualMedia:
+          tls:
+            trust: importCertificate
+            enableVerification: true
+
+  segments:
+    - name: ceph-network
+      taggedNetworkRefs:
+        - ceph-public
+        - ceph-cluster
+      mtu: 9000
+      baremetal: {}

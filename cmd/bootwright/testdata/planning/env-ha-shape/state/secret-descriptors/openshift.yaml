@@ -1,0 +1,37 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ocp-bmc-credentials
+spec:
+  type: usernamePassword
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: openshift-pull-secret
+spec:
+  type: dockerConfigJson
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ocp-east-cluster-admin-ssh-key
+spec:
+  type: sshKeyPair
+
+  source:
+    generated:
+      keyType: rsa
+      comment: ocp-east-cluster-admin
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ocp-west-cluster-admin-ssh-key
+spec:
+  type: sshKeyPair
+
+  source:
+    generated:
+      keyType: rsa
+      comment: ocp-west-cluster-admin

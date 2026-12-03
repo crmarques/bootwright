@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -42,47 +41,6 @@ func refusalCodes(err error) []string {
 	return codes
 }
 
-// plannedRefusals are the tracked examples, beside refusedExample, that the
-// engine refuses to plan today, each with the codes it refuses with. A listed
-// example that plans, or refuses with other codes, fails as stale.
-var plannedRefusals = map[string][]string{}
-
-// planCorpus plans each named state through the resolver and returns the
-// examples that plan, with one failure for each that refuses unlisted, each
-// listed refusal it does not raise and each listing no name reaches.
-func planCorpus(resolver lifecycle.CapabilityResolver, states map[string]*compilation.State, listed map[string][]string) ([]plannedExample, []string) {
-	var planned []plannedExample
-	var failures []string
-	for _, name := range slices.Sorted(maps.Keys(states)) {
-		state := states[name]
-		frozen, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{Name: name}, state, nil)
-		want, refuses := listed[name]
-		switch {
-		case err != nil && !refuses:
-			failures = append(failures, fmt.Sprintf("%s: the engine refuses to plan it: %v", name, diagnostics.Of(err)))
-		case err != nil && !slices.Equal(refusalCodes(err), want):
-			failures = append(failures, fmt.Sprintf("%s: the engine refuses it with %s, and plannedRefusals lists %s", name, strings.Join(refusalCodes(err), ","), strings.Join(want, ",")))
-		case err == nil && refuses:
-			failures = append(failures, fmt.Sprintf("%s: plannedRefusals lists %s, and the engine plans it", name, strings.Join(want, ",")))
-		}
-		if err != nil {
-			continue
-		}
-		blocks := make([]familyBlock, 0, len(frozen.Definitions))
-		for _, definition := range frozen.Definitions {
-			blocks = append(blocks, familyBlock{definition.Family, definition})
-		}
-		planned = append(planned, plannedExample{name: name, state: state, blocks: blocks, plan: frozen})
-	}
-	for name := range listed {
-		if _, found := states[name]; !found {
-			failures = append(failures, "plannedRefusals lists "+name+", which is no planned example")
-		}
-	}
-	slices.Sort(failures)
-	return planned, failures
-}
-
 // failingCapability is a production capability whose Plan errors.
 type failingCapability struct{ lifecycle.Capability }
 
@@ -103,28 +61,40 @@ func (r plantedResolver) Resolve(kind, implementation string) (lifecycle.Capabil
 	return capability, ok
 }
 
-// A capability whose Plan errors on an example fails the corpus that every
-// corpus proof reads, instead of dropping the capability's blocks; and a
-// listed refusal that no longer happens fails as stale.
+// A capability whose Plan errors on an input fails the corpus that every
+// corpus proof reads, instead of dropping the capability's blocks; a listed
+// code with another subject fails; and a listed refusal that no longer
+// happens fails as stale.
 func TestThePlanningCorpusFailsOnAPlantedCapabilityPlanError(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	state, _ := compileAcceptance(t, exampleDirectory(t, "lab-rhel"))
-	states := map[string]*compilation.State{"lab-rhel": state}
-	planned, failures := planCorpus(resolver, states, nil)
+	input := planningInput{name: "lab-rhel", sources: exampleDirectory(t, "lab-rhel")}
+	planned, failures := planCorpus(resolver, []planningInput{input})
 	if len(failures) != 0 || len(planned) != 1 || len(planned[0].blocks) == 0 {
-		t.Fatalf("lab-rhel plans %d examples with failures %v", len(planned), failures)
+		t.Fatalf("lab-rhel plans %d inputs with failures %v", len(planned), failures)
 	}
 	block := planned[0].plan.Plan.Blocks[0]
 	planted := plantedResolver{CapabilityResolver: resolver, kind: block.Kind, implementation: block.Implementation}
-	planned, failures = planCorpus(planted, states, nil)
-	if len(planned) != 0 || len(failures) != 1 || !strings.Contains(failures[0], "lab-rhel: the engine refuses to plan it") {
-		t.Fatalf("a planted %s Plan error leaves %d planned examples and failures %v", block.Implementation, len(planned), failures)
+	planned, failures = planCorpus(planted, []planningInput{input})
+	if len(planned) != 0 || len(failures) != 1 || !strings.Contains(failures[0], "lab-rhel: it is refused, and the corpus lists no refusal") {
+		t.Fatalf("a planted %s Plan error leaves %d planned inputs and failures %v", block.Implementation, len(planned), failures)
 	}
-	if _, failures = planCorpus(planted, states, map[string][]string{"lab-rhel": {"plan.other"}}); len(failures) != 1 || !strings.Contains(failures[0], "and plannedRefusals lists plan.other") {
+	_, failures = planCorpus(planted, []planningInput{{name: input.name, sources: input.sources, refuses: []corpusRefusal{{Code: "plan.other"}}}})
+	if len(failures) != 1 || !strings.Contains(failures[0], "and the corpus lists plan.other") {
 		t.Fatalf("a refusal with an unlisted code fails %v", failures)
 	}
-	if _, failures = planCorpus(resolver, states, map[string][]string{"lab-rhel": {"plan.other"}}); len(failures) != 1 || !strings.Contains(failures[0], "and the engine plans it") {
+	state, _ := compileAcceptance(t, input.sources)
+	_, err := lifecycle.PlanOffline(context.Background(), planted, offlineOptions(), lifecycle.ContextIdentity{Name: input.name}, state, nil)
+	code := refusalCodes(err)
+	if len(code) != 1 {
+		t.Fatalf("the planted Plan error refuses with %v", code)
+	}
+	_, failures = planCorpus(planted, []planningInput{{name: input.name, sources: input.sources, refuses: []corpusRefusal{{Code: code[0], Kind: "Machine", Name: "elsewhere"}}}})
+	if len(failures) != 1 || !strings.Contains(failures[0], "and the corpus lists "+code[0]+" | Machine | elsewhere") {
+		t.Fatalf("a listed code with another subject fails %v", failures)
+	}
+	_, failures = planCorpus(resolver, []planningInput{{name: input.name, sources: input.sources, refuses: []corpusRefusal{{Code: "plan.other"}}}})
+	if len(failures) != 1 || !strings.Contains(failures[0], "and the engine plans it") {
 		t.Fatalf("a stale listing fails %v", failures)
 	}
 }

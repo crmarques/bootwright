@@ -1,0 +1,81 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ceph-dc2-03
+spec:
+  site: dc2
+
+  hardware:
+    providerRef: bare-metal
+
+    bmc:
+      address: https://bmc-ceph-dc2-03.example.test/redfish/v1/Systems/1
+      tls:
+        verification: full
+        trustBundleRef: ceph-bmc-ca-bundle
+
+    nics:
+      - name: ens65f0
+        macAddress: 02:00:00:06:01:01
+        segmentRef: ceph-network
+      - name: ens65f1
+        macAddress: 02:00:00:06:01:02
+        segmentRef: ceph-network
+      - name: ens66f0
+        macAddress: 02:00:00:06:02:01
+        segmentRef: ceph-network
+      - name: ens66f1
+        macAddress: 02:00:00:06:02:02
+        segmentRef: ceph-network
+
+    rootDisk:
+      wwn: '0x6000000000000003'
+      serialNumber: SYNTHETIC-ROOT-3
+      sizeBytes: 53687091200
+
+    dataDisks:
+      - serialNumber: "EXAMPLE-CEPH-DC2-03-D01"
+        sizeBytes: 3840755982336
+        onRemoval: metadataClear
+      - serialNumber: "EXAMPLE-CEPH-DC2-03-D02"
+        sizeBytes: 3840755982336
+        onRemoval: metadataClear
+
+  os:
+    install:
+      profileRef: rhel-ceph-node
+      hostKeyRef: ceph-dc2-03-host-key
+
+  firewall:
+    management: managed
+    ssh:
+      allowedSources:
+        - machine:
+            machineRef: controller
+            addressRef: ip
+        - machine:
+            machineRef: ceph-dc1-01
+            addressRef: ssh
+        - machine:
+            machineRef: ceph-dc1-02
+            addressRef: ssh
+        - machine:
+            machineRef: ceph-dc2-01
+            addressRef: ssh
+        - machine:
+            machineRef: ceph-dc2-02
+            addressRef: ssh
+
+  network:
+    configRef: ceph-network
+    installAddressRef: ssh
+
+    addresses:
+      - name: fqdn
+        address: ceph-dc2-03.machines.example.test
+      - name: ssh
+        address: 198.51.100.23
+        interface: bond0.200
+      - name: cluster
+        address: 203.0.113.23
+        interface: bond0.201

@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephConsumer
+metadata:
+  name: fdf-ocp-east
+spec:
+  clusterRef: ceph-shape
+
+  dataFoundation:
+    rbdPoolRef: fdf-ocp-east-rbd
+    filesystemRef: cephfs
+    cephxKeyType: aes

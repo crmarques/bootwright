@@ -1,0 +1,29 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-shape-mgmt-gateway-tls
+spec:
+  type: tlsCertificate
+
+  source:
+    generated:
+      issuerRef: internal-ca
+      commonName: ceph-mgmt.ceph-shape.clusters.example.test
+      dnsNames:
+        - ceph-mgmt.ceph-shape.clusters.example.test
+      ipAddresses:
+        - 198.51.100.50
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-shape-rgw-default-tls
+spec:
+  type: tlsCertificate
+
+  source:
+    generated:
+      issuerRef: internal-ca
+      commonName: rgw-default.ceph-shape.clusters.example.test
+      dnsNames:
+        - rgw-default.ceph-shape.clusters.example.test

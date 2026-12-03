@@ -1,0 +1,68 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineInstallProfile
+metadata:
+  name: rhel-ceph-node
+spec:
+  os:
+    family: rhel
+    version: "9.8"
+    architecture: x86_64
+
+  installer:
+    anaconda:
+      imageRef: rhel-boot
+      redfishVirtualMedia:
+        artifactServerEndpoint:
+          serverRef: artifact-server
+          endpointRef: ip-https
+      packageSource:
+        subscription: {}
+
+  proxy:
+    direct: {}
+
+  subscription:
+    entitlementRef: rhel-satellite
+
+  updates:
+    policy: withinRelease
+
+  customizations:
+    localization:
+      language: en_US.UTF-8
+      formats: pt_BR.UTF-8
+      keyboard: br-abnt2
+      timezone: America/Sao_Paulo
+    packages:
+      installWeakDeps: false
+      excludeDocs: true
+      install:
+        - podman
+        - lvm2
+        - chrony
+        - firewalld
+        - nftables
+    repositories:
+      subscription:
+        enable:
+          - "rhel-9-for-x86_64-baseos-rpms"
+          - "rhel-9-for-x86_64-appstream-rpms"
+    services:
+      enabled:
+        - sshd
+        - chronyd
+        - firewalld
+      disabled:
+        - cockpit.socket
+        - kdump
+    security:
+      selinux:
+        mode: enforcing
+      firewall:
+        enabled: true
+      fips:
+        enabled: true
+      diskEncryption:
+        unlock:
+          tpm2: {}
+        recoveryPassphraseRef: rhel-luks-recovery

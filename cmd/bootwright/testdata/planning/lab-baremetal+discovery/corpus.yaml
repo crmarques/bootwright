@@ -1,0 +1,4 @@
+base: lab-baremetal
+refuses:
+  - code: discovery.inventory-missing
+    message: Machine/metal-discovery has no completed disk discovery for the current policy and media

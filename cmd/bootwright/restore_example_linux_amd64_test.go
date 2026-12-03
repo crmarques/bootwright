@@ -39,7 +39,7 @@ func floorScope(plan reconciliation.Plan, floor reconciliation.Stage) []string {
 func TestEveryExampleRestoresWhatEachFloorTakesBack(t *testing.T) {
 	t.Parallel()
 	restored := 0
-	for _, planned := range plannedExamples(t) {
+	for _, planned := range plannedCorpus(t) {
 		applied := planned.plan.Plan
 		done := map[string]reconciliation.BlockState{}
 		for _, block := range applied.Blocks {

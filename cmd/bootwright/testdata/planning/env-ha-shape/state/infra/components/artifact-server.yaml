@@ -1,0 +1,24 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ArtifactServer
+metadata:
+  name: artifact-server
+spec:
+  management: managed
+  machineRef: controller
+
+  tls:
+    secretRef: artifact-server-tls
+
+  listeners:
+    - name: https
+      protocol: https
+      port: 8443
+
+  endpoints:
+    - name: ip-https
+      listenerRef: https
+      addressRef: ip
+
+    - name: server-name-https
+      listenerRef: https
+      addressRef: dns-alias

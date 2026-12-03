@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: "example-machine-east"
+
+spec:
+  provided: true
+  vlan: 101
+  mtu: 1500
+
+  sites:
+    - "dc1"
+
+  ipv4:
+    cidr: "192.0.2.64/26"
+    gateway: "192.0.2.65"

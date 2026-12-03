@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephNFSExport
+metadata:
+  name: files-root
+
+spec:
+  clusterRef: ceph-lab
+  serviceID: shares
+  filesystemRef: files
+
+  native:
+    pseudo: /files-root
+    access_type: NONE
+    squash: root_squash
+
+    protocols:
+      - 4
+
+    fsal:
+      name: CEPH
+
+    clients:
+      - access_type: RW
+        squash: root_squash
+
+        addresses:
+          - 198.51.100.20

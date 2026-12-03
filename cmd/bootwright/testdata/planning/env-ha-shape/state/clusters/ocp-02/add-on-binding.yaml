@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ClusterAddonBinding
+metadata:
+  name: ocp-west-addons
+
+spec:
+  clusterRef: "ocp-west"
+
+  packages:
+    fdf:
+      cephConsumerRef: fdf-ocp-west
+      defaultStorageClass: false
+      multiCloudGateway: false
+
+      subscription:
+        catalogSource:
+          image: icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f
+          name: isf-data-foundation-catalog
+          priority: -110
+          securityContextConfig: restricted
+        channel: stable-4.22
+        source: isf-data-foundation-catalog
+        startingCSV: odf-operator.v4.22.8

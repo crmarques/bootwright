@@ -1,0 +1,87 @@
+apiVersion: bootwright.io/v1alpha1
+kind: NetworkConfig
+metadata:
+  name: "example-machine-west"
+
+spec:
+  dns:
+    - serverRef: default-01
+    - serverRef: default-02
+
+  nmstate:
+    interfaces:
+      - name: "eno1"
+        type: ethernet
+        state: up
+        mtu: 1500
+        controller: "bond0"
+        profile-name: "bond0-eno1"
+
+        ipv4:
+          enabled: false
+
+        ipv6:
+          enabled: false
+
+      - name: "eno2"
+        type: ethernet
+        state: up
+        mtu: 1500
+        controller: "bond0"
+        profile-name: "bond0-eno2"
+
+        ipv4:
+          enabled: false
+
+        ipv6:
+          enabled: false
+
+      - name: "bond0"
+        type: bond
+        state: up
+        mtu: 1500
+
+        link-aggregation:
+          mode: "active-backup"
+
+          options:
+            miimon: "100"
+
+          port:
+            - eno1
+            - eno2
+
+        ipv4:
+          enabled: false
+
+        ipv6:
+          enabled: false
+
+      - name: "bond0.102"
+        profile-name: vlan102
+        type: vlan
+        state: up
+        mtu: 1500
+
+        vlan:
+          base-iface: "bond0"
+          id: 102
+
+        ipv4:
+          enabled: true
+          dhcp: false
+
+        ipv6:
+          enabled: false
+
+    dns-resolver:
+      config:
+        search:
+          - "example.test"
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: "192.0.2.193"
+          next-hop-interface: "bond0.102"
+          table-id: 254

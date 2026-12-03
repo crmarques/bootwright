@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-shape-signon-client-secret
+spec:
+  type: token
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-shape-signon-cookie-secret
+spec:
+  type: token
+
+  source:
+    generated:
+      bytes: 24

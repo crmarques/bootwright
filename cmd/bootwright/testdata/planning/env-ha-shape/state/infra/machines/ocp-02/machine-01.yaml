@@ -1,0 +1,43 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: "ocp-west-01"
+
+spec:
+  site: "dc2"
+
+  hardware:
+    providerRef: openshift-bare-metal
+
+    bmc:
+      address: "https://west-bmc-01.example.test/redfish/v1/Systems/1"
+
+      tls:
+        verification: "full"
+        trustBundleRef: "example-ocp-bmc-ca"
+
+    nics:
+      - name: "eno1"
+        macAddress: "00:00:5e:00:53:07"
+        segmentRef: "example-machine-west"
+      - name: "eno2"
+        macAddress: "00:00:5e:00:53:08"
+        segmentRef: "example-machine-west"
+
+    rootDisk:
+      bootVolume: {}
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: "example-machine-west"
+    installAddressRef: ip
+
+    addresses:
+      - name: fqdn
+        address: "ocp-west-01.machines.example.test"
+
+      - name: ip
+        address: "192.0.2.213"
+        interface: "bond0.102"

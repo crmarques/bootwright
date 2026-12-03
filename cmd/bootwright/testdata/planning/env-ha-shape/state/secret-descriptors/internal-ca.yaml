@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: internal-ca
+spec:
+  type: caBundle
+
+  source:
+    generated:
+      commonName: env-ha-shape internal CA

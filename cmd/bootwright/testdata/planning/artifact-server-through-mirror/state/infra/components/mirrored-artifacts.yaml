@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ArtifactServer
+metadata:
+  name: mirrored-artifacts
+
+spec:
+  management: managed
+  machineRef: controller
+  retention: persistent
+
+  image:
+    public: quay.io/example/nginx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  listeners:
+    - name: http
+      protocol: http
+      port: 9080
+
+  endpoints:
+    - name: ip-http
+      listenerRef: http
+      addressRef: ip

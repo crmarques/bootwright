@@ -1,0 +1,378 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephCluster
+metadata:
+  name: ceph-shape
+spec:
+  management: managed
+
+  packageRepositoryProxy:
+    direct: {}
+
+  registryProxy:
+    direct: {}
+
+  managementGateway:
+    fqdn: ceph-mgmt.ceph-shape.clusters.example.test
+  distribution:
+    ibm:
+      callHome: enabled
+      packages:
+        source: vendor
+  release: "9.9.1.2"
+  packageVersion: "20.2.1-405.el9cp"
+  image:
+    base: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9
+    version: "v9.9.1-27200"
+  entitlementRef: ceph-entitlement
+  cephadm:
+    ansible:
+      packageVersion: "5.0.3-1.el9cp"
+    addressRef: ssh
+    clusterSSH:
+      user: bootwright
+      keyRef: ceph-shape-cephadm-ssh-key
+    bootstrap:
+      nodeRef: node-01
+  networks:
+    publicCIDRs:
+      - "198.51.100.0/24"
+      - "192.0.2.128/26"
+    clusterCIDRs:
+      - "203.0.113.0/24"
+  security:
+    fips:
+      enabled: true
+  images:
+    alertmanager:
+      base: cp.icr.io/cp/ibm-ceph/prometheus-alertmanager
+      version: v0.27.0
+    grafana:
+      base: cp.icr.io/cp/ibm-ceph/grafana-rhel10
+      version: 11.3.1
+    haproxy:
+      base: cp.icr.io/cp/ibm-ceph/haproxy-rhel10
+      version: 2.8.10
+    keepalived:
+      base: cp.icr.io/cp/ibm-ceph/keepalived-rhel10
+      version: 2.2.8
+    nginx:
+      base: cp.icr.io/cp/ibm-ceph/nginx-126-rhel10
+      version: 1.26.3
+    node_exporter:
+      base: cp.icr.io/cp/ibm-ceph/prometheus-node-exporter
+      version: v1.8.2
+    oauth2_proxy:
+      base: cp.icr.io/cp/ibm-ceph/oauth2-proxy-rhel10
+      version: v7.14.0
+    prometheus:
+      base: cp.icr.io/cp/ibm-ceph/prometheus
+      version: v2.55.1
+  topology:
+    stretch:
+      failureDomain: datacenter
+      dataSites:
+        - dc1
+        - dc2
+      tiebreaker:
+        node: node-07
+        site: dc3
+      ruleName: stretch-rule
+    nodes:
+      - name: node-01
+        machineRef: ceph-dc1-01
+        labels:
+          - _admin
+          - mon
+          - mgr
+          - osd
+          - mds
+          - rgw
+          - ingress
+          - prometheus
+          - grafana
+          - alertmanager
+        location:
+          datacenter: dc1
+      - name: node-02
+        machineRef: ceph-dc1-02
+        labels:
+          - _admin
+          - mon
+          - mgr
+          - osd
+          - mds
+          - rgw
+          - ingress
+          - prometheus
+          - grafana
+          - alertmanager
+        location:
+          datacenter: dc1
+      - name: node-03
+        machineRef: ceph-dc1-03
+        labels:
+          - osd
+          - mds
+          - rgw
+          - ingress
+        location:
+          datacenter: dc1
+      - name: node-04
+        machineRef: ceph-dc2-01
+        labels:
+          - _admin
+          - mon
+          - mgr
+          - osd
+          - mds
+          - rgw
+          - ingress
+          - prometheus
+          - grafana
+          - alertmanager
+        location:
+          datacenter: dc2
+      - name: node-05
+        machineRef: ceph-dc2-02
+        labels:
+          - _admin
+          - mon
+          - mgr
+          - osd
+          - mds
+          - rgw
+          - ingress
+          - prometheus
+          - grafana
+          - alertmanager
+        location:
+          datacenter: dc2
+      - name: node-06
+        machineRef: ceph-dc2-03
+        labels:
+          - osd
+          - mds
+          - rgw
+          - ingress
+        location:
+          datacenter: dc2
+      - name: node-07
+        machineRef: ceph-dc3-arbiter
+        labels:
+          - mon
+  services:
+    - service_type: mon
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+          - ceph-dc3-arbiter.machines.example.test
+    - service_type: mgr
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+    - service_type: osd
+      service_id: data-node-01
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+      spec:
+        data_devices:
+          paths:
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC1-01-D01
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC1-01-D02
+        encrypted: true
+        tpm2: true
+    - service_type: osd
+      service_id: data-node-02
+      placement:
+        hosts:
+          - ceph-dc1-02.machines.example.test
+      spec:
+        data_devices:
+          paths:
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC1-02-D01
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC1-02-D02
+        encrypted: true
+        tpm2: true
+    - service_type: osd
+      service_id: data-node-03
+      placement:
+        hosts:
+          - ceph-dc1-03.machines.example.test
+      spec:
+        data_devices:
+          paths:
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC1-03-D01
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC1-03-D02
+        encrypted: true
+        tpm2: true
+    - service_type: osd
+      service_id: data-node-04
+      placement:
+        hosts:
+          - ceph-dc2-01.machines.example.test
+      spec:
+        data_devices:
+          paths:
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC2-01-D01
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC2-01-D02
+        encrypted: true
+        tpm2: true
+    - service_type: osd
+      service_id: data-node-05
+      placement:
+        hosts:
+          - ceph-dc2-02.machines.example.test
+      spec:
+        data_devices:
+          paths:
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC2-02-D01
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC2-02-D02
+        encrypted: true
+        tpm2: true
+    - service_type: osd
+      service_id: data-node-06
+      placement:
+        hosts:
+          - ceph-dc2-03.machines.example.test
+      spec:
+        data_devices:
+          paths:
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC2-03-D01
+            - /dev/disk/by-serial/EXAMPLE-CEPH-DC2-03-D02
+        encrypted: true
+        tpm2: true
+    - service_type: prometheus
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+      spec:
+        retention_time: 30d
+        retention_size: 10GB
+    - service_type: grafana
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+      spec:
+        anonymous_access: false
+    - service_type: alertmanager
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+    - service_type: node-exporter
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc1-03.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+          - ceph-dc2-03.machines.example.test
+    - service_type: ceph-exporter
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc1-03.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+          - ceph-dc2-03.machines.example.test
+    - service_type: mds
+      service_id: cephfs
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc1-03.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+          - ceph-dc2-03.machines.example.test
+    - service_type: rgw
+      service_id: default
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc1-03.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+          - ceph-dc2-03.machines.example.test
+        count_per_host: 1
+      spec:
+        rgw_frontend_port: 8080
+    - service_type: ingress
+      service_id: rgw.default
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc1-03.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+          - ceph-dc2-03.machines.example.test
+      spec:
+        backend_service: rgw.default
+        virtual_ip: 198.51.100.51/24
+        frontend_port: 443
+        monitor_port: 1967
+        first_virtual_router_id: 52
+        ssl: true
+        virtual_interface_networks:
+          - "198.51.100.0/24"
+    - service_type: mgmt-gateway
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+      spec:
+        port: 9443
+        virtual_ip: 198.51.100.50
+    - service_type: ingress
+      service_id: mgmt-gateway
+      placement:
+        hosts:
+          - ceph-dc1-01.machines.example.test
+          - ceph-dc1-02.machines.example.test
+          - ceph-dc2-01.machines.example.test
+          - ceph-dc2-02.machines.example.test
+      spec:
+        backend_service: mgmt-gateway
+        virtual_ip: 198.51.100.50
+        keepalive_only: true
+        first_virtual_router_id: 51
+        virtual_interface_networks:
+          - "198.51.100.0/24"
+  serviceBindings:
+    - serviceRef: ingress.rgw.default
+      secrets:
+        - path: /spec/ssl_cert
+          secretRef: ceph-shape-rgw-default-tls
+        - path: /spec/ssl_key
+          secretRef: ceph-shape-rgw-default-tls
+    - serviceRef: grafana
+      secrets:
+        - path: /spec/initial_admin_password
+          secretRef: ceph-shape-grafana-admin
+    - serviceRef: mgmt-gateway
+      secrets:
+        - path: /spec/ssl_cert
+          secretRef: ceph-shape-mgmt-gateway-tls
+        - path: /spec/ssl_key
+          secretRef: ceph-shape-mgmt-gateway-tls

@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: ceph-dc3-arbiter-public
+spec:
+  provided: true
+  description: "The Ceph public subnet the arbiter ceph-dc3-arbiter stands on, off the stretched public network."
+  sites:
+    - dc3
+
+  ipv4:
+    cidr: 192.0.2.128/26

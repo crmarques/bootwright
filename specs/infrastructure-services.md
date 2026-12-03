@@ -1172,11 +1172,6 @@ build and installation wait for its release copy, which waits for the Registry
 and the controller stage
 (`TestAClusterUnderAManagedImageMirrorWaitsForItsReleaseCopy`).
 
-Not yet met: the reference-edge catalog names no row for an `ArtifactServer`
-that waits for the managed image mirror's `Registry` it pulls through, because
-its check refuses a row no example plans; tracked as
-[B1767](milestones/m1.md#b1767).
-
 **Trust.** Every consumer verifies the artifact mirror against the `caBundle`
 that issues the server's serving certificate, the
 `spec.source.generated.issuerRef` of its `tls.secretRef`, unless

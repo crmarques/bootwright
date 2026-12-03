@@ -1,0 +1,101 @@
+apiVersion: bootwright.io/v1alpha1
+kind: NetworkConfig
+metadata:
+  name: ceph-network
+spec:
+
+  dns:
+    - serverRef: default-01
+    - serverRef: default-02
+
+  nmstate:
+    interfaces:
+      - name: ens65f0
+        type: ethernet
+        controller: bond0
+        state: up
+        mtu: 9000
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+      - name: ens65f1
+        type: ethernet
+        controller: bond0
+        state: up
+        mtu: 9000
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+      - name: ens66f0
+        type: ethernet
+        controller: bond0
+        state: up
+        mtu: 9000
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+      - name: ens66f1
+        type: ethernet
+        controller: bond0
+        state: up
+        mtu: 9000
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+      - name: bond0
+        type: bond
+        state: up
+        mtu: 9000
+        link-aggregation:
+          mode: active-backup
+          options:
+            miimon: "100"
+          port:
+            - ens65f0
+            - ens65f1
+            - ens66f0
+            - ens66f1
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+      - name: bond0.200
+        profile-name: vlan200-public
+        type: vlan
+        state: up
+        mtu: 9000
+        vlan:
+          base-iface: bond0
+          id: 200
+        ipv4:
+          enabled: true
+          dhcp: false
+        ipv6:
+          enabled: false
+      - name: bond0.201
+        profile-name: vlan201-cluster
+        type: vlan
+        state: up
+        mtu: 9000
+        vlan:
+          base-iface: bond0
+          id: 201
+        ipv4:
+          enabled: true
+          dhcp: false
+        ipv6:
+          enabled: false
+    dns-resolver:
+      config:
+        search:
+          - example.test
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 198.51.100.1
+          next-hop-interface: bond0.200
+          table-id: 254

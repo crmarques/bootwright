@@ -1,0 +1,24 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephObjectGateway
+metadata:
+  name: rgw-default
+spec:
+  clusterRef: ceph-shape
+  serviceRef: rgw.default
+  realm: default
+  zoneGroup: default
+  zone: default
+
+  pools:
+    dataPoolRef: rgw-default
+
+  endpoint:
+    fqdn: rgw-default.ceph-shape.clusters.example.test
+
+  authentication:
+    ldap:
+      ldapServerRef: ceph-ldap
+    sts:
+      keyRef: ceph-shape-rgw-default-sts-key
+      oidcProviderRefs:
+        - ceph-oidc

@@ -1,0 +1,25 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InfraProvider
+metadata:
+  name: openshift-bare-metal
+spec:
+  baremetal:
+    defaults:
+      bmc:
+        credentialsRef: ocp-bmc-credentials
+        virtualMedia:
+          tls:
+            trust: "importCertificate"
+            enableVerification: true
+
+  segments:
+    - name: "example-machine-east"
+      mtu: 1500
+      taggedNetworkRefs:
+        - "example-machine-east"
+      baremetal: {}
+    - name: "example-machine-west"
+      mtu: 1500
+      taggedNetworkRefs:
+        - "example-machine-west"
+      baremetal: {}

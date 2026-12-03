@@ -1,0 +1,33 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephSignOn
+metadata:
+  name: ceph-shape-sso
+spec:
+  clusterRef: ceph-shape
+  oidcProviderRef: ceph-oidc
+  access:
+    allowedGroups:
+      - "/ceph-operators"
+
+  native:
+    service_type: oauth2-proxy
+    placement:
+      hosts:
+        - ceph-dc1-01.machines.example.test
+        - ceph-dc1-02.machines.example.test
+        - ceph-dc2-01.machines.example.test
+        - ceph-dc2-02.machines.example.test
+
+    spec:
+      client_id: "ceph"
+      provider_display_name: "Example SSO"
+      redirect_url: "https://ceph-mgmt.ceph-shape.clusters.example.test:9443/oauth2/callback"
+      allowlist_domains:
+        - ".example.test"
+
+  secrets:
+    - path: /spec/client_secret
+      secretRef: ceph-shape-signon-client-secret
+
+    - path: /spec/cookie_secret
+      secretRef: ceph-shape-signon-cookie-secret

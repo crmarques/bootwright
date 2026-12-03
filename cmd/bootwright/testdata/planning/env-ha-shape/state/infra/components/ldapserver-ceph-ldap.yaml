@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: LDAPServer
+metadata:
+  name: ceph-ldap
+spec:
+  management: external
+
+  urls:
+    - "ldaps://dc-01.example.test:636"
+    - "ldaps://dc-02.example.test:636"
+  trustBundleRef: ceph-ldap-ca-bundle
+  bindDN: "CN=svc ceph,OU=Service Accounts,DC=example,DC=test"
+  bindPasswordRef: ceph-ldap-bind-password
+
+  users:
+    baseDN: "OU=People,DC=example,DC=test"
+    nameAttribute: sAMAccountName
+    filter: "(memberOf=CN=ceph-object-users,OU=Groups,DC=example,DC=test)"
+
+  activeDirectory:
+    realm: "EXAMPLE.TEST"

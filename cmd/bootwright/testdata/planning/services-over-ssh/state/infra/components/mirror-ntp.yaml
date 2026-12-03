@@ -1,0 +1,14 @@
+apiVersion: bootwright.io/v1alpha1
+kind: NTPServer
+metadata:
+  name: mirror-ntp
+
+spec:
+  management: managed
+  machineRef: mirror
+  implementation: chrony
+  port: 123
+
+  endpoints:
+    - name: ip
+      addressRef: ip

@@ -256,6 +256,16 @@ func acceptanceKey(sources desiredstate.Sources) [sha256.Size]byte {
 // returns copies), and the report's slices are cloned for each caller.
 func compileAcceptance(t *testing.T, sources desiredstate.Sources) (*compilation.State, *compilation.Report) {
 	t.Helper()
+	state, report, err := compiledAcceptance(sources)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	return state, report
+}
+
+// compiledAcceptance is compileAcceptance's cached compilation, returning
+// admission's refusal instead of failing the caller.
+func compiledAcceptance(sources desiredstate.Sources) (*compilation.State, *compilation.Report, error) {
 	key := acceptanceKey(sources)
 	acceptanceCompilations.Lock()
 	if acceptanceCompilations.byContent == nil {
@@ -271,14 +281,14 @@ func compileAcceptance(t *testing.T, sources desiredstate.Sources) (*compilation
 		entry.state, entry.report, entry.err = wireCompiler().Compile(context.Background(), sources)
 	})
 	if entry.err != nil {
-		t.Fatal(diagnostics.Of(entry.err))
+		return nil, nil, entry.err
 	}
 	report := *entry.report
 	report.Diagnostics = slices.Clone(report.Diagnostics)
 	report.ExcludedContainerClusters = slices.Clone(report.ExcludedContainerClusters)
 	report.ExcludedStorageClusters = slices.Clone(report.ExcludedStorageClusters)
 	report.Advisories = slices.Clone(report.Advisories)
-	return entry.state, &report
+	return entry.state, &report, nil
 }
 
 func requireObject(t *testing.T, catalog api.Catalog, kind api.Kind, name string) api.Object {

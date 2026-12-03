@@ -1,0 +1,19 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephFilesystem
+metadata:
+  name: cephfs
+spec:
+  clusterRef: ceph-shape
+  metadataPoolRef: cephfs-metadata
+
+  dataPoolRefs:
+    - name: cephfs-data
+      default: true
+
+  subvolumeGroups:
+    - name: csi
+
+  mds:
+    activeCount: 1
+    standbyCountWanted: 1
+    standbyReplay: true
