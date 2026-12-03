@@ -802,22 +802,22 @@ sends the operator back to `status`, which needs the same unreadable record.
 
 | Durable state | Allowed lifecycle transition |
 | --- | --- |
-| no operation, or completed destroy | start a fresh apply; a `destroy` settles without effect, over no operation first releasing what an interrupted registration left |
-| no operation beside evidence or records no index accounts for | none: `apply` and `destroy` refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read |
-| completed destroy holding a block that is not `done` | none: `apply` and `destroy` refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read |
-| apply running | continue that exact apply, or start a fresh destroy of the blocks it started |
-| apply failed | continue that exact apply, or start a fresh destroy of the blocks it started |
-| apply failed, every block `done` | an `apply` finalizes it, recording it `done` and publishing its projection, or start a fresh destroy of its whole frozen plan |
-| apply paused | continue that exact apply under any stage selection, or start a fresh destroy of the blocks it started |
-| apply unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first |
-| apply done | start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge` |
-| destroy running | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first |
-| destroy paused | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first |
-| destroy failed | start a fresh destroy of what it has not removed |
+| no operation, or completed destroy | start a fresh apply; a `destroy`, with or without `--stage`, settles without effect, over no operation first releasing what an interrupted registration left |
+| no operation beside evidence or records no index accounts for | none: `apply` and `destroy`, with or without `--stage`, refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read |
+| completed destroy holding a block that is not `done` | none: `apply` and `destroy`, with or without `--stage`, refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read |
+| apply running | continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply failed | continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply failed, every block `done` | an `apply` finalizes it, recording it `done` and publishing its projection, or start a fresh destroy of its whole frozen plan; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply paused | continue that exact apply under any stage selection, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply done | start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| destroy running | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it |
+| destroy paused | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it; one paused on a source proof a keep-going destroy deferred admits the blocks it holds only once that proof reads positive, and an [abandoned removal](#abandoned-removal) ends it without that proof |
+| destroy failed | start a fresh destroy of what it has not removed; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it |
 | staged destroy done (trimmed) | `apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares nothing the staged destroy took back, or that declares a step no staged destroy took back, and then the preview and next action name `destroy`; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard reads `{none, retained}` as no mutation |
 | staged destroy running, paused, unknown or failed | the row of that destroy's state, at the stage and clusters it froze: `destroy --stage` at that stage with those clusters continues it, or replaces a failed one with a fresh staged destroy of what it has not removed; `destroy` without `--stage` replaces it with a fresh destroy of what the context still owns, and `destroy --stage` at an earlier stage, or naming more clusters or none, with a fresh staged destroy of what the context still owns, each [widening](#staged-destroy) it and resolving its unproved blocks first; at a later stage, or naming clusters that leave out one it froze, it refuses |
 | restoring apply running, paused, unknown or failed | the row of that apply's state: `apply` continues it; `destroy` starts a fresh destroy of what the context owns, the steps it started and every step it keeps; `destroy --stage` starts a fresh staged destroy of what the context owns, which also takes back the steps it never started |
-| destroy unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves them first |
+| destroy unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves them first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it |
 
 For an apply that names a predecessor, every fresh destroy these rows start also takes back the whole frozen plan of each predecessor ([removal over a lineage](#removal-over-a-lineage)).
 
@@ -1456,10 +1456,18 @@ scratch or retained effects.
 
 An operation is `paused` when execution stops because no block is startable,
 nothing is still running, no block is failed or unknown, and pending blocks
-remain. A pause is a
-successful, resumable stop, not an interruption: it needs no recovery, it
-allocates no new identity, and the next `apply` continues the same operation
-under whatever selection it is given. Cancellation is never a pause.
+remain. What holds those blocks back is not recorded, and is one of three
+things: an apply's stage selection or `--until`; a removal phase gate, such as
+a Machine still [in use](#quiescence-before-removal); or a source proof a
+[keep-going](#keep-going-removal) destroy deferred. A pause is a resumable
+stop, not an interruption: it needs no resolution, it allocates no new
+identity, and the next invocation of the same verb continues the same
+operation, an `apply` under whatever selection it is given. A destroy that
+pauses still ends with the stop that held its work, `destroy.in-use` or the
+deferred proof's refusal, and its continuation admits the held blocks only once
+that stop no longer holds: a deferred proof must read positive, or an
+[abandoned removal](#abandoned-removal) ends the operation without it.
+Cancellation is never a pause.
 
 #### Stopping after an add-on instance
 
@@ -1568,7 +1576,7 @@ external-version mechanism above. A missing, ambiguous, unsupported, or
 drifted implementation refuses before the affected side effect; continuation
 never re-resolves to a different implementation.
 
-### Dependency safety during recovery
+## Dependency safety during recovery
 
 A continuation executes its immutable saved plan through the current build's
 implementations only while their execution contracts still match. Planning is
