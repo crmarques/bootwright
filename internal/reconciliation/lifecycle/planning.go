@@ -285,7 +285,7 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
 		claimed.record(bound, contribution.Definitions)
-		if definitions, err = admitDefinitions(definitions, state, bound, contribution.Definitions, scope != nil && !closure, members, roots, targeted); err != nil {
+		if definitions, err = admitDefinitions(definitions, state, bound, contribution.Definitions, scope != nil && (!closure || targeted), members, roots, targeted); err != nil {
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
 		binding.reservations = append(binding.reservations, contribution.Reservations...)
@@ -298,18 +298,19 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 			}
 		}
 	}
+	owned := map[string]bool{}
 	if retain != nil {
-		var owned []string
-		if definitions, owned, err = retain(definitions); err != nil {
+		var ids []string
+		if definitions, ids, err = retain(definitions); err != nil {
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
-		for _, id := range owned {
-			roots[id] = true
+		for _, id := range ids {
+			roots[id], owned[id] = true, true
 		}
 	}
-	retry := s.preparationRetry(identity.Name, contextCommand(identity.Name, string(reconciliation.Apply)))
 	if closure {
-		if definitions, err = s.preparationClosure(definitions, roots, unplanned, ExternalTargets(state.Effective()), scope, retry); err != nil {
+		retry := s.preparationRetry(identity.Name, contextCommand(identity.Name, string(reconciliation.Apply)))
+		if definitions, err = s.preparationClosure(definitions, roots, owned, unplanned, ExternalTargets(state.Effective()), scope, retry); err != nil {
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
 	}
@@ -327,11 +328,6 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 	}
 	if err != nil {
 		return OfflinePlan{Plan: plan}, binding, err
-	}
-	if closure {
-		if err := refuseUnpreparable(plan, definitions, scope, retry); err != nil {
-			return OfflinePlan{}, capabilityBinding{}, err
-		}
 	}
 	if binding, err = s.bindPlannedClaims(state.Effective(), plan, binding, placed, contributed, roots != nil); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err

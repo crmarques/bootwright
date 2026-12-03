@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -14,7 +15,7 @@ type unplannedBinding struct {
 }
 
 // preparationClosure keeps every block the roots wait for in the full graph.
-func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition, roots map[string]bool, unplanned []unplannedBinding, external func(reconciliation.ObjectRef) bool, scope *reconciliation.PreparationScope, retry string) ([]reconciliation.BlockDefinition, error) {
+func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition, roots, owned map[string]bool, unplanned []unplannedBinding, external func(reconciliation.ObjectRef) bool, scope *reconciliation.PreparationScope, retry string) ([]reconciliation.BlockDefinition, error) {
 	graph := make([]reconciliation.BlockDefinition, len(definitions))
 	for index, definition := range definitions {
 		definition.Requires, definition.Dependencies = slices.Clone(definition.Requires), slices.Clone(definition.Dependencies)
@@ -42,23 +43,29 @@ func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition
 			controllers = append(controllers, definition.ID)
 		}
 	}
-	pending := slices.Sorted(func(yield func(string) bool) {
-		for id := range roots {
-			if !yield(id) {
-				return
-			}
-		}
-	})
+	type edge struct{ id, from string }
+	var pending []edge
+	for _, id := range slices.Sorted(maps.Keys(roots)) {
+		pending = append(pending, edge{id: id})
+	}
 	kept := map[string]bool{}
 	for len(pending) != 0 {
-		id := pending[len(pending)-1]
+		next := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		definition, found := byID[id]
-		if kept[id] || !found {
+		definition, found := byID[next.id]
+		if kept[next.id] || !found {
 			continue
 		}
-		kept[id] = true
-		pending = append(pending, definition.Dependencies...)
+		if err := unpreparable(definition, byID[next.from], owned, scope, retry); err != nil {
+			return nil, err
+		}
+		kept[next.id] = true
+		follow := func(ids ...string) {
+			for _, id := range ids {
+				pending = append(pending, edge{id: id, from: next.id})
+			}
+		}
+		follow(definition.Dependencies...)
 		for _, requirement := range definition.Requires {
 			ids, found := realized[reconciliation.ObjectRef{Kind: requirement.Kind, Object: requirement.Object, Family: requirement.Family}]
 			if !found && !external(reconciliation.ObjectRef{Kind: requirement.Kind, Object: requirement.Object}) {
@@ -66,11 +73,11 @@ func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition
 					return nil, unpreparableNeed(scope, definition, requirementOrigin(requirement)+", which cannot be planned before the preparation completes ("+firstMessage(failed.err)+")", retry)
 				}
 			}
-			pending = append(pending, ids...)
+			follow(ids...)
 		}
 		capability, _ := s.capabilities.Resolve(definition.Kind, definition.Implementation)
 		if independent, ok := capability.(ControllerIndependent); definition.Stage != reconciliation.StageController && (!ok || !independent.IndependentOfController(definition)) {
-			pending = append(pending, controllers...)
+			follow(controllers...)
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(definitions), func(definition reconciliation.BlockDefinition) bool { return !kept[definition.ID] }), nil
@@ -90,29 +97,19 @@ func unplannedFor(unplanned []unplannedBinding, requirement reconciliation.Objec
 	return nil
 }
 
-func refuseUnpreparable(plan reconciliation.Plan, definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, retry string) error {
-	for _, block := range plan.Blocks {
-		index := slices.IndexFunc(definitions, func(definition reconciliation.BlockDefinition) bool { return definition.ID == block.ID })
-		if index < 0 {
-			continue
-		}
-		what := ""
-		switch {
-		case definitions[index].Family == machine.InstallFamily:
-			what = "installs the operating system of"
-		case len(definitions[index].Consumes) != 0:
-			what = "consumes the data of"
-		default:
-			continue
-		}
-		for _, needing := range plan.Blocks {
-			if slices.Contains(needing.Dependencies, block.ID) {
-				return unpreparableNeed(scope, needing.BlockDefinition, "waits for block "+block.ID+", which "+what+" "+block.Kind+"/"+block.Object+", and a preparation neither installs nor consumes data", retry)
-			}
-		}
-		return prepareRefused.Fail("the preparation of "+strings.Join(scope.Targets, ", ")+" would run block "+block.ID+", which "+what+" "+block.Kind+"/"+block.Object, "prepare other targets, then run "+retry)
+func unpreparable(block, needing reconciliation.BlockDefinition, owned map[string]bool, scope *reconciliation.PreparationScope, retry string) error {
+	what := ""
+	switch {
+	case owned[block.ID] || needing.ID == "":
+		return nil
+	case block.Family == machine.InstallFamily:
+		what = "installs the operating system of"
+	case len(block.Consumes) != 0:
+		what = "consumes the data of"
+	default:
+		return nil
 	}
-	return nil
+	return unpreparableNeed(scope, needing, "waits for block "+block.ID+", which "+what+" "+block.Kind+"/"+block.Object+", and a preparation neither installs nor consumes data", retry)
 }
 
 func unpreparableNeed(scope *reconciliation.PreparationScope, needing reconciliation.BlockDefinition, needed, retry string) error {

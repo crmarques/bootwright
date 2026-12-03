@@ -140,3 +140,56 @@ type familyBindings struct {
 }
 
 func (r familyBindings) Bindings() []CapabilityBinding { return slices.Clone(r.bindings) }
+
+// A preparation after an apply whose lineage owns an installation keeps that
+// owned step beside its own and prepares: only a step the preparation would
+// add refuses.
+func TestAPreparationBesideAnOwnedInstallationPrepares(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	own := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}
+	host := CapabilityBinding{Kind: "ArtifactServer", Implementation: "host-v1", Family: machine.InstallFamily}
+	installed := stagedDefinition("host", reconciliation.StageMachines)
+	installed.Implementation = host.Implementation
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{installed, stagedDefinition("inventory", reconciliation.StageMachines)})
+	resolved := implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own, {Kind: host.Kind, Implementation: host.Implementation}}}}
+	h.service.capabilities = familyBindings{CapabilityResolver: resolved, bindings: []CapabilityBinding{own, host}}
+	h.service.options.Preparations = []PreparationDefinition{{
+		Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
+		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+		Advance:  func(context.Context, PreparationAdvance) error { return nil },
+	}}
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatalf("%v: %+v", err, diagnostics.Of(err))
+	}
+	h.capability.applies = nil
+	request := requestPreparation()
+	request.PreparePrerequisites = true
+	if _, err := h.service.Prepare(ctx, request); err != nil || len(h.capability.applies) != 0 {
+		t.Fatalf("the preparation beside an owned installation returned %+v and ran %v", diagnostics.Of(err), h.capability.applies)
+	}
+}
+
+// A target's own block that consumes data is a capability defect, so no root
+// of the closure installs or consumes data unless the lineage owns it.
+func TestAPreparationTargetConsumingDataIsADefect(t *testing.T) {
+	t.Parallel()
+	own := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}
+	inventory := stagedDefinition("inventory", reconciliation.StageMachines)
+	inventory.Consumes = []string{"data-loss"}
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{inventory})
+	h.service.capabilities = implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own}}}
+	h.service.options.Preparations = []PreparationDefinition{{
+		Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
+		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+		Advance:  func(context.Context, PreparationAdvance) error { return nil },
+	}}
+	request := requestPreparation()
+	request.PreparePrerequisites = true
+	_, err := h.service.Prepare(context.Background(), request)
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != planCapabilityDefect.Code || len(h.capability.applies) != 0 {
+		t.Fatalf("a consuming target returned %+v and ran %v", reported, h.capability.applies)
+	}
+}
