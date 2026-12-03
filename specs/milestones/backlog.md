@@ -10016,7 +10016,7 @@ same number above:
    blanks their disks, a declared physical erase, is in the scope; nothing is
    recorded as removed while it is still there.
 
-Revised by [D298](#d298): (19) makes taking back with `destroy --stage`, editing the input and applying again the supported way to change an object that exists, and the restoring apply refuses an edit no step carries out; (14) lets a staged destroy of one OpenShift cluster release its own bare-metal nodes, which delegated clause (8) refuses.
+Revised by [D298](#d298): (19) makes taking back with `destroy --stage`, editing the input and applying again the supported way to change an object that exists, and the restoring apply refuses an edit no step carries out; (14) lets a staged destroy of one OpenShift cluster release its own bare-metal nodes, where delegated clause (8) refuses physical OpenShift nodes after a boot unless a declared physical erase, the step that blanks their disks, is in the scope.
 
 ### D289
 

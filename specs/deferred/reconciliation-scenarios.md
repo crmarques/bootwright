@@ -15,8 +15,8 @@ supported way to change an object that exists
 
 The owner's direction of 2026-11-24 ([D288](../milestones/backlog.md#d288)) is
 that a later scenario, such as changing one attribute of a realized object and
-applying the change, builds on the step contract of the
-[staged destroy](../state-reconciliation.md#staged-destroy): each destroy step
+applying the change, builds on the [staged destroy](../state-reconciliation.md#staged-destroy)'s
+pairing of every apply step with one destroy step: each destroy step
 states its inverse, identity follows the creation of an effect, and an
 admission classifies the fresh plan against what the context owns and refuses
 by default.

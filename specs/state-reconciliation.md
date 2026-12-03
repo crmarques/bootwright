@@ -59,7 +59,7 @@ reported, not repaired.
 
 Not yet met: no field declares whether a step reads it, so an edit that
 changes only fields no step reads refuses as any changed input does, where it
-is to settle with no step; tracked as [B2086](milestones/m1.md#b2086).
+is to settle with no step; tracked as [B2141](milestones/m1.md#b2141).
 
 A verb whose work durable state already proves performs none of it and
 succeeds: an `apply` repeated over the unchanged input its completed apply
@@ -346,10 +346,12 @@ default:
   (`internal/reconciliation/lifecycle/decision.go`) holds the only path where
   a completed apply meets a changed input; a scenario adds its admission
   before the refusal.
-- **Admission ports.** An added object other than a Secret or an add-on
-  binding's new members counts as an addition only where a capability's
-  `AddedObjectsAdmitter` names it, and an added block only where its
-  capability implements `DeltaAdmitter`
+- **Admission ports.** An added Secret, an added `ClusterAddonBinding` and a
+  binding's new package members count as additions; any other added object
+  counts only where a capability's `AddedObjectsAdmitter` names it. An added
+  block is admitted only where its capability implements `DeltaAdmitter`,
+  `ApplyOnlyMaterial`, answering that the block reads bound material only in
+  its apply, and `SecretReferencer`
   (`internal/reconciliation/lifecycle/contracts.go`); without them the input
   is no addition and refuses.
 - **Lineage.** An admitted addition registers an apply whose plan holds only
