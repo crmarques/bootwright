@@ -20230,3 +20230,15 @@ its discovery media with only "a filesystem or TLS socket operation failed".
 The cause of the FDF checks' unanswered reads and of the srv4020 media
 failure is not established by this change. The delivering commit records the gate results.
 No live run was performed.
+
+## X916 — Keep generated keyring names out of push protection
+
+**Item:** B2060 (defect). **Owner:** Project tooling.
+**Date:** 2026-12-03. **Authority:** explicit owner request.
+
+GitHub push protection refused `git push` of main: the store corpus under
+`cmd/bootwright/testdata/stores` holds generated local keyring state whose key
+names, `key-` and 32 hex digits, match the legacy Mailgun API key pattern.
+None is a credential. `.github/secret_scanning.yml` now excludes that corpus
+from secret scanning, with its reason beside the path. The delivering commit
+records the gate results.
