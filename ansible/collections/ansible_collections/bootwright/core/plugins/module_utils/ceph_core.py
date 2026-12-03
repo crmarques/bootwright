@@ -109,7 +109,7 @@ CLUSTER_REASONS = (
     "stretch-intent", "stretch-interrupted", "stretch-location", "stretch-weight", "stretch-rule", "stretch-foreign", "stretch-pools",
     "stretch-drift", "tiebreaker-foreign", "tiebreaker-unreachable", "managers-running", "device-not-empty", "foreign-osd",
     "osd-partial", "osd-clear-failed", "osd-clear-unproved", "osd-orphan-booted", "osd-orphan-unproved", "osd-class-drift",
-    "kept-foreign-client", "kept-user-data", "kept-unread",
+    "kept-foreign-client", "kept-user-data", "kept-unread", "kept-no-store",
 )
 # The refusals an administrator login's module may publish, each one its Go caller names (loginRefusals in internal/storage/ceph).
 ADMIN_REASONS = (

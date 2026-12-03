@@ -153,7 +153,7 @@ class KeptUsage:
         """Pass for a host the claim never reached or one that never held a monitor. Otherwise refuse `kept-foreign-client` for any key
         outside the closed set, read on every attempt a monitor answers, and `kept-user-data` for any data in a pool but `.mgr`, read on
         every attempt; this cluster's pass record stands in only for a read that stopped daemons cannot answer. Before that record, a
-        monitor directory that holds no store, as a bootstrap that failed before capturing its outputs leaves, refuses `kept-unread`
+        monitor directory that holds no store, as a bootstrap that failed before capturing its outputs leaves, refuses `kept-no-store`
         without a read: no monitor can answer and no captured admin custody exists to ask one."""
         markers = self.worker.markers
         root = DATA_ROOT + "/" + self.request["fsid"]
@@ -163,7 +163,7 @@ class KeptUsage:
         recorded = markers.read(UNUSED)
         require(recorded in (None, self.record), "ownership")
         if recorded is None and not any(MONITOR_STORE in listing(root + "/" + name) for name in monitors):
-            raise Refusal("kept-unread")
+            raise Refusal("kept-no-store")
         entities = self.entities(recorded is not None)
         require(entities is None or all(self.entity_allowed(entry["entity"]) for entry in entities), "kept-foreign-client")
         pools = self.pools(recorded is not None, entities is None)

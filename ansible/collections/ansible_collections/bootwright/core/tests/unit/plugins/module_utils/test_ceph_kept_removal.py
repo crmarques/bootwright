@@ -687,11 +687,12 @@ def test_a_host_the_cluster_never_reached_or_never_held_a_monitor_on_passes_with
 
 
 @pytest.mark.parametrize("contents", [[], ["keyring", "config"]])
-def test_a_monitor_directory_without_a_store_refuses_unread_without_a_read(usage, contents):  # pylint: disable=redefined-outer-name
+def test_a_monitor_directory_without_a_store_refuses_no_store_without_a_read(usage, contents):  # pylint: disable=redefined-outer-name
     """B537, K22-F01: a bootstrap that failed before its outputs were captured leaves a monitor directory with no store; no monitor
-    can answer and no admin custody exists, so the check refuses `kept-unread`, not `ownership`, and reads nothing."""
+    can answer and no admin custody exists, so the check refuses `kept-no-store`, not `ownership` or `kept-unread`, whose remedy
+    starts a monitor, and reads nothing."""
     usage.stores = {"mon." + usage.host["name"]: contents}
-    with pytest.raises(ceph_native.Refusal, match="^kept-unread$"):
+    with pytest.raises(ceph_native.Refusal, match="^kept-no-store$"):
         check(usage)
     assert usage.reads == [] and usage.markers.read(kept.UNUSED) is None
 
@@ -744,7 +745,7 @@ def test_another_clusters_pass_record_refuses_ownership(usage):  # pylint: disab
 
 def test_the_usage_check_is_a_core_phase_with_an_effect_and_names_closed_reasons():
     assert "kept_unused" in ceph_native.CORE_PHASES and "kept_unused" not in ceph_native.CORE_READ_ONLY_PHASES
-    assert {"kept-foreign-client", "kept-user-data", "kept-unread"} <= set(ceph_core.CLUSTER_REASONS)
+    assert {"kept-foreign-client", "kept-user-data", "kept-unread", "kept-no-store"} <= set(ceph_core.CLUSTER_REASONS)
     with pytest.raises(ceph_native.Refusal, match="^request$"):
         kept.KeptUsage(SimpleNamespace(request=request(), host={"name": "node-5"}))
 

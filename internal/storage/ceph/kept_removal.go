@@ -229,6 +229,7 @@ func keptUsageRefusals(cluster string) map[string]error {
 		"kept-user-data":      cephBoundaryUnproved.Fail("a pool of Ceph cluster "+cluster+" other than .mgr holds objects or stored bytes, data written outside Bootwright, possibly through bootwright cluster rsh, so the cluster is not taken back while its hosts stay", whole),
 		"kept-unread": cephBoundaryUnproved.Fail("Ceph cluster "+cluster+" did not answer ceph auth ls or ceph df on its bootstrap host, so whether it was used is unknown and the cluster is not taken back while its hosts stay",
 			"start the cluster's monitor and manager on the bootstrap host and repeat the destroy, or "+whole),
+		"kept-no-store": cephBoundaryUnproved.Fail("the bootstrap host of Ceph cluster "+cluster+" holds a monitor directory with no monitor store, as a bootstrap that failed before capturing its outputs leaves, so no monitor can answer whether it was used and the cluster is not taken back while its hosts stay", whole),
 	}
 }
 

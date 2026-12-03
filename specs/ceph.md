@@ -3490,7 +3490,8 @@ is consumed; the preview names, per host, what goes and what stays.
   manager available; any other failed read refuses `kept-unread`. Before
   `kept-unused.json` exists, a host whose `mon.<id>` directories hold no
   `store.db`, as a bootstrap that failed before its outputs were captured
-  leaves, refuses `kept-unread` without a read, since no monitor can answer
+  leaves, refuses `kept-no-store` without a read, naming only the whole
+  destroy, since no monitor can answer or be started
   ([B537](milestones/backlog.md#b537) owns proving such a seed empty).
 - **Effect.** The cluster step's removal runs on every host: it stops and
   disables each manager of the FSID, reads them stopped in a second round,

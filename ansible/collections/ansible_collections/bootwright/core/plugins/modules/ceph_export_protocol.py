@@ -144,6 +144,7 @@ options:
       - kept-foreign-client
       - kept-user-data
       - kept-unread
+      - kept-no-store
       - gateway-dns
       - export-absent
       - export-incomplete

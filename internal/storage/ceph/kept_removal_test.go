@@ -237,3 +237,19 @@ func TestAKeptHostReleaseRemovesOnlyItsPreparationRecords(t *testing.T) {
 		t.Fatalf("the kept host release reads %+v (%v)", removal, err)
 	}
 }
+
+// B537, K22-F01: a monitor directory with no store cannot be started, so its
+// refusal names only the whole destroy, while an unread cluster also names
+// starting its monitor and manager.
+func TestANoStoreRefusalNamesOnlyTheWholeDestroy(t *testing.T) {
+	t.Parallel()
+	refusals := keptUsageRefusals("example")
+	noStore, unread := diagnostics.Of(refusals["kept-no-store"]), diagnostics.Of(refusals["kept-unread"])
+	if len(noStore) != 1 || strings.Contains(noStore[0].Remediation, "start the cluster's monitor") || !strings.HasPrefix(noStore[0].Remediation, "take back the whole context with bootwright destroy") ||
+		!strings.Contains(noStore[0].Message, "no monitor store") {
+		t.Fatalf("the no-store refusal reads %+v", noStore)
+	}
+	if len(unread) != 1 || !strings.HasPrefix(unread[0].Remediation, "start the cluster's monitor and manager") {
+		t.Fatalf("the unread refusal reads %+v", unread)
+	}
+}

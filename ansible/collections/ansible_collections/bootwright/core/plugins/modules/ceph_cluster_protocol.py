@@ -161,6 +161,7 @@ options:
       - kept-foreign-client
       - kept-user-data
       - kept-unread
+      - kept-no-store
       - device-serial-absent
       - device-serial-ambiguous
       - device-serial-mismatch
