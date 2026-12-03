@@ -180,6 +180,10 @@ func retentionDescription(machine string) string { return "retain the hostname o
 
 func retained(machine string) string { return "the hostname of " + machine }
 
+func (Capability) KeptHostsRefusal(reconciliation.Block, lifecycle.RemovalRecords, lifecycle.HostFate) lifecycle.KeptHostAnswer {
+	return lifecycle.UntouchedOnKeptHosts()
+}
+
 func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Quiescence, error) {
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Quiescence{State: lifecycle.Unproved}, err

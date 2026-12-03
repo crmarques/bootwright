@@ -377,13 +377,19 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 	}
 	for _, id := range steps {
 		block, _ := whole.Block(id)
+		hosts := slices.DeleteFunc(slices.Clone(bound[id]), func(machine string) bool { return released[machine] })
+		if untouched, err := s.keptUntouched(block, bound[id], hosts, readOf); err != nil {
+			return keptAnswer{}, err
+		} else if untouched {
+			settled[id] = true
+			continue
+		}
 		kept, keeps := s.capabilityOf(block).(KeptHostRemoval)
 		named, online, err := s.keptNamed(whole, block, keeps)
 		if err != nil {
 			return keptAnswer{}, err
 		}
 		answer.online[id] = online
-		hosts := slices.DeleteFunc(slices.Clone(bound[id]), func(machine string) bool { return released[machine] })
 		if keeps && len(bound[id]) != 0 && len(hosts) == 0 {
 			if err := releasedKept(name, floor, block, kept, bound[id], online, virtual, readOf); err != nil {
 				return keptAnswer{}, err
@@ -401,7 +407,7 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 		if err != nil {
 			return keptAnswer{}, err
 		}
-		if refusal := kept.KeptHostsRefusal(block, read, false); refusal != "" && answer.online[id] {
+		if refusal := kept.KeptHostsRefusal(block, read, HostsKept).Refusal(); refusal != "" && answer.online[id] {
 			return keptAnswer{}, onlineRefusal(name, floor, id, hosts, refusal, read, virtual)
 		} else if refusal != "" {
 			physical := slices.ContainsFunc(hosts, func(machine string) bool { return !virtual[machine] })
@@ -411,7 +417,7 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 					return keptAnswer{}, err
 				}
 			}
-			if physical || blank != "" || kept.KeptHostsRefusal(block, read, true) != "" {
+			if physical || blank != "" || kept.KeptHostsRefusal(block, read, HostsBlanked).Refusal() != "" {
 				return keptAnswer{}, keptHostRefusal(name, floor.stage, id, hosts, refusal, blank, physical)
 			}
 			answer.blanks[id] = hosts
@@ -441,6 +447,22 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 	return answer, s.keptPower(name, whole, &answer)
 }
 
+func (s Service) keptUntouched(block reconciliation.Block, bound, hosts []string, readOf func(string) (RemovalRecords, error)) (bool, error) {
+	answerer, answers := s.capabilityOf(block).(KeptHostAnswerer)
+	if !answers || len(bound) == 0 {
+		return false, nil
+	}
+	read, err := readOf(block.ID)
+	if err != nil {
+		return false, err
+	}
+	fate := HostsKept
+	if len(hosts) == 0 {
+		fate = HostsReleased
+	}
+	return answerer.KeptHostsRefusal(block, read, fate).Untouched(), nil
+}
+
 func (s Service) keptNamed(whole reconciliation.Plan, block reconciliation.Block, keeps bool) ([]string, bool, error) {
 	named, err := s.namedMachines(whole, block)
 	online, runs := s.capabilityOf(block).(OnlineKeptHosts)
@@ -456,7 +478,7 @@ func releasedKept(name string, floor stagedFloor, block reconciliation.Block, ke
 	if err != nil {
 		return err
 	}
-	refusal := kept.KeptHostsRefusal(block, read, false)
+	refusal := kept.KeptHostsRefusal(block, read, HostsReleased).Refusal()
 	switch {
 	case refusal != "" && online:
 		return onlineRefusal(name, floor, block.ID, machines, refusal, read, virtual)
@@ -530,10 +552,11 @@ func onlineHolder(answer keptAnswer, machines []string) string {
 
 type keptFleet struct {
 	managed, deleted, virtual, released, claimed map[string]bool
+	releasing                                    map[string]bool
 }
 
 func (s Service) fleetOf(live reconciliation.Plan, scope []string) keptFleet {
-	fleet := keptFleet{managed: map[string]bool{}, deleted: map[string]bool{}, virtual: map[string]bool{}, released: map[string]bool{}, claimed: map[string]bool{}}
+	fleet := keptFleet{managed: map[string]bool{}, deleted: map[string]bool{}, virtual: map[string]bool{}, released: map[string]bool{}, claimed: map[string]bool{}, releasing: map[string]bool{}}
 	for _, block := range live.Blocks {
 		if block.Kind != string(api.Machine) {
 			continue
@@ -544,7 +567,7 @@ func (s Service) fleetOf(live reconciliation.Plan, scope []string) keptFleet {
 			fleet.deleted[block.Object] = fleet.deleted[block.Object] || slices.Contains(scope, block.ID)
 		}
 		if release, releases := s.capabilityOf(block).(MachineRelease); releases && release.ReleasesMachine(block) {
-			fleet.claimed[block.Object] = true
+			fleet.claimed[block.Object], fleet.releasing[block.ID] = true, true
 			fleet.released[block.Object] = fleet.released[block.Object] || slices.Contains(scope, block.ID)
 		}
 	}
@@ -561,7 +584,7 @@ func (f keptFleet) unkept(name string, floor stagedFloor, live reconciliation.Pl
 		remedy = "take back the whole context with " + contextCommand(name, string(reconciliation.Destroy))
 	case slices.ContainsFunc(machines, func(machine string) bool { return f.claimed[machine] && !f.released[machine] }):
 		reason = "a physical Machine stays below the " + string(floor.stage) + " stage, and a staged destroy takes back a step on it only with the Machine's own step"
-	case slices.ContainsFunc(machines, func(machine string) bool { return physicalInScope(live, scope, machine) }):
+	case slices.ContainsFunc(machines, func(machine string) bool { return f.physicalInScope(live, scope, machine) }):
 		reason = "a physical Machine is always kept unless its own step only releases it, and no staged destroy takes back a step on it otherwise"
 		remedy = "take back the whole context with " + contextCommand(name, string(reconciliation.Destroy))
 	}
@@ -752,9 +775,9 @@ func (s Service) runsOn(plan reconciliation.Plan, block reconciliation.Block) ([
 	return slices.Compact(machines), nil
 }
 
-func physicalInScope(live reconciliation.Plan, scope []string, machine string) bool {
-	return slices.ContainsFunc(live.Blocks, func(block reconciliation.Block) bool {
-		return block.Kind == string(api.Machine) && block.Object == machine && block.Stage == reconciliation.StageMachines && slices.Contains(scope, block.ID)
+func (f keptFleet) physicalInScope(live reconciliation.Plan, scope []string, machine string) bool {
+	return f.claimed[machine] && slices.ContainsFunc(live.Blocks, func(block reconciliation.Block) bool {
+		return block.Kind == string(api.Machine) && block.Object == machine && f.releasing[block.ID] && slices.Contains(scope, block.ID)
 	})
 }
 

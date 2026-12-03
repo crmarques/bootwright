@@ -494,8 +494,9 @@ func TestARestoreRefusesAnotherExecutionContract(t *testing.T) {
 // H1: a staged destroy takes back every step the lineage never started, so a
 // never-started step bound to a Machine its scope keeps refuses it as a
 // scoped step does, naming the same remedy: the restore would otherwise
-// install on a Machine it never proved off. A physical Machine, whose own
-// step never deletes it, is always kept, and that step runs on it.
+// install on a Machine it never proved off. A Machine whose own step neither
+// deletes nor releases it is always kept, and that step runs on it; its arm
+// does not call it physical.
 func TestAStagedDestroyRefusesANeverStartedStepOnAKeptMachine(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -505,8 +506,8 @@ func TestAStagedDestroyRefusesANeverStartedStepOnAKeptMachine(t *testing.T) {
 	}{
 		"a virtual Machine": {deletes: map[string]bool{"machine": true}, floor: reconciliation.StageClusters,
 			step: "service", reason: "stay below the clusters stage", remedy: "--stage machines"},
-		"a physical Machine": {deletes: map[string]bool{}, floor: reconciliation.StageMachines,
-			step: "machine", reason: "a physical Machine is always kept", remedy: "take back the whole context with bootwright destroy --context lab"},
+		"a Machine no step deletes": {deletes: map[string]bool{}, floor: reconciliation.StageMachines,
+			step: "machine", reason: "stay below the machines stage", remedy: "take back the whole context with bootwright destroy --context lab"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

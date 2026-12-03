@@ -350,8 +350,8 @@ block cluster-install-sno
   produces kubeconfig console-password
   is keeps-hosts
 # staged kept hosts
-floor substrates refuses destroy.stage-keeps-host
-floor machines refuses destroy.stage-keeps-host
+floor substrates scope 5
+floor machines scope 4
 floor clusters scope 2
   keeps cluster-install-sno sno-01
   power machine-sno-01 sno-01 off

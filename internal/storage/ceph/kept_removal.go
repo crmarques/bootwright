@@ -75,12 +75,12 @@ func handedOut(r Request) string {
 	return ""
 }
 
-func (Capability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ bool) string {
+func (Capability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
 	r, err := DecodeRequest(block.Request)
 	if err != nil {
-		return "its frozen request cannot be read"
+		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
 	}
-	return keptAccessRefusal(handedOut(r), records)
+	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal(handedOut(r), records))
 }
 
 func keptAccessRefusal(access string, records lifecycle.RemovalRecords) string {
@@ -249,11 +249,11 @@ func keptRefusals(r Request) map[string]error {
 	return refusals
 }
 
-func (HostCapability) KeptHostsRefusal(block reconciliation.Block, _ lifecycle.RemovalRecords, _ bool) string {
+func (HostCapability) KeptHostsRefusal(block reconciliation.Block, _ lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
 	if _, err := DecodeHostRequest(block.Request); err != nil {
-		return "its frozen request cannot be read"
+		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
 	}
-	return ""
+	return lifecycle.AdmittedOnKeptHosts()
 }
 
 func (HostCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {

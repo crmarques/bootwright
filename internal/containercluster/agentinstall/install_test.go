@@ -205,14 +205,14 @@ func TestAnInstallationIsTakenBackOnKeptNodesOnlyBeforeItRecordedABoot(t *testin
 	ctx := context.Background()
 	block := reconciliation.Block{BlockDefinition: installPlan(t, singleNodeCatalog(), reconciliation.Apply).Definitions[0]}
 	install := NewInstall(nil)
-	if refusal := install.KeptHostsRefusal(block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed}, false); refusal != "" {
+	if refusal := install.KeptHostsRefusal(block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed}, lifecycle.HostsKept).Refusal(); refusal != "" {
 		t.Fatalf("an installation that recorded no boot refuses %q", refusal)
 	}
 	booted := lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Preparations: []json.RawMessage{json.RawMessage(`{"boot":true}`)}}
-	if refusal := install.KeptHostsRefusal(block, booted, false); !strings.Contains(refusal, "recorded a boot") {
+	if refusal := install.KeptHostsRefusal(block, booted, lifecycle.HostsKept).Refusal(); !strings.Contains(refusal, "recorded a boot") {
 		t.Fatalf("an installation that recorded a boot refuses %q", refusal)
 	}
-	if refusal := install.KeptHostsRefusal(block, booted, true); refusal != "" {
+	if refusal := install.KeptHostsRefusal(block, booted, lifecycle.HostsBlanked).Refusal(); refusal != "" {
 		t.Fatalf("an installation that recorded a boot on nodes whose root disks are blanked refuses %q", refusal)
 	}
 	removal, err := install.Removal(ctx, block)
@@ -223,7 +223,7 @@ func TestAnInstallationIsTakenBackOnKeptNodesOnlyBeforeItRecordedABoot(t *testin
 	if err != nil || len(removal.Retains) == 0 || len(kept.Retains) != 0 || !slices.Equal(kept.Impacts, removal.Impacts) || kept.Description != removal.Description {
 		t.Fatalf("the kept removal reads %+v beside %+v (%v)", kept, removal, err)
 	}
-	if refusal := NewMedia(nil, nil).KeptHostsRefusal(applyRequest(t), booted, false); refusal != "" {
+	if refusal := NewMedia(nil, nil).KeptHostsRefusal(applyRequest(t), booted, lifecycle.HostsKept).Refusal(); refusal != "" {
 		t.Fatalf("the media refuses %q", refusal)
 	}
 }

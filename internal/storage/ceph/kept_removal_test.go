@@ -82,28 +82,28 @@ func TestACephBlockIsTakenBackFromKeptHostsOnlyWhileNothingHandedOutAccess(t *te
 			reconciliation.BlockDone: "B491", reconciliation.BlockUnknown: "bootwright apply", reconciliation.BlockRunning: "bootwright apply",
 			reconciliation.BlockFailed: "", reconciliation.BlockPending: "",
 		} {
-			refusal := capability.KeptHostsRefusal(block, lifecycle.RemovalRecords{State: state}, false)
+			refusal := capability.KeptHostsRefusal(block, lifecycle.RemovalRecords{State: state}, lifecycle.HostsKept).Refusal()
 			if refused == "" && refusal != "" || refused != "" && (!strings.Contains(refusal, handed) || !strings.Contains(refusal, refused)) {
 				t.Fatalf("a %s block handing out %s answered %q", state, handed, refusal)
 			}
 		}
-		if refusal := capability.KeptHostsRefusal(block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Completed: true}, false); !strings.Contains(refusal, "B491") {
+		if refusal := capability.KeptHostsRefusal(block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Completed: true}, lifecycle.HostsKept).Refusal(); !strings.Contains(refusal, "B491") {
 			t.Fatalf("a failed block an earlier record completed, handing out %s, answered %q", handed, refusal)
 		}
 	}
 	pool := coreRequest()
 	pool.Action, pool.Pool = "pool", &Pool{Name: "data"}
 	for _, state := range []reconciliation.BlockState{reconciliation.BlockDone, reconciliation.BlockUnknown} {
-		if refusal := capability.KeptHostsRefusal(keptRequestBlock(t, pool), lifecycle.RemovalRecords{State: state}, false); refusal != "" {
+		if refusal := capability.KeptHostsRefusal(keptRequestBlock(t, pool), lifecycle.RemovalRecords{State: state}, lifecycle.HostsKept).Refusal(); refusal != "" {
 			t.Fatalf("a %s pool refused %q", state, refusal)
 		}
 	}
 	physical := coreRequest()
 	physical.Hosts[0].Physical = true
-	if refusal := capability.KeptHostsRefusal(keptRequestBlock(t, physical), lifecycle.RemovalRecords{State: reconciliation.BlockFailed}, false); refusal != "" {
+	if refusal := capability.KeptHostsRefusal(keptRequestBlock(t, physical), lifecycle.RemovalRecords{State: reconciliation.BlockFailed}, lifecycle.HostsKept).Refusal(); refusal != "" {
 		t.Fatalf("a failed cluster with a physical host answered %q", refusal)
 	}
-	if refusal := capability.KeptHostsRefusal(keptRequestBlock(t, physical), lifecycle.RemovalRecords{State: reconciliation.BlockDone}, false); !strings.Contains(refusal, "B491") {
+	if refusal := capability.KeptHostsRefusal(keptRequestBlock(t, physical), lifecycle.RemovalRecords{State: reconciliation.BlockDone}, lifecycle.HostsKept).Refusal(); !strings.Contains(refusal, "B491") {
 		t.Fatalf("a done cluster with a physical host answered %q", refusal)
 	}
 	hosts, err := capability.OnlineKeptHosts(keptRequestBlock(t, providedStretchRequest(t)))

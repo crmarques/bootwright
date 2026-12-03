@@ -57,12 +57,12 @@ func TestACephDependentIsTakenBackWithItsClustersTeardownWhileNothingHandedOutAc
 			reconciliation.BlockDone: "B491", reconciliation.BlockUnknown: "bootwright apply", reconciliation.BlockRunning: "bootwright apply",
 			reconciliation.BlockFailed: "", reconciliation.BlockPending: "",
 		} {
-			refusal := step.capability.KeptHostsRefusal(step.block, lifecycle.RemovalRecords{State: state}, false)
+			refusal := step.capability.KeptHostsRefusal(step.block, lifecycle.RemovalRecords{State: state}, lifecycle.HostsKept).Refusal()
 			if refused == "" && refusal != "" || refused != "" && (!strings.Contains(refusal, step.handed) || !strings.Contains(refusal, refused)) {
 				t.Fatalf("%s: a %s step answered %q", name, state, refusal)
 			}
 		}
-		if refusal := step.capability.KeptHostsRefusal(step.block, lifecycle.RemovalRecords{State: reconciliation.BlockPending, Completed: true}, false); !strings.Contains(refusal, "B491") {
+		if refusal := step.capability.KeptHostsRefusal(step.block, lifecycle.RemovalRecords{State: reconciliation.BlockPending, Completed: true}, lifecycle.HostsKept).Refusal(); !strings.Contains(refusal, "B491") {
 			t.Fatalf("%s: a step an earlier record completed answered %q", name, refusal)
 		}
 		if hosts, err := step.capability.OnlineKeptHosts(step.block); err != nil || len(hosts) == 0 {

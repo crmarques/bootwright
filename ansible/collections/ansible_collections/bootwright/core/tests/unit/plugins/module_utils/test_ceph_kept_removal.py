@@ -582,8 +582,10 @@ class UsageWorker:
 def usage(monkeypatch):
     worker = UsageWorker(request())
     worker.daemons = ["mon." + worker.host["name"], "mgr." + worker.host["name"] + ".x"]
+    worker.stores = {"mon." + worker.host["name"]: ["keyring", kept.MONITOR_STORE]}
     monkeypatch.setattr(kept, "listing", lambda path: list(worker.daemons) if path == "/var/lib/ceph/" + FSID
-                        else sorted(worker.markers.records) if path == worker.markers.path else [])
+                        else sorted(worker.markers.records) if path == worker.markers.path
+                        else list(worker.stores.get(path.rpartition("/")[2], [])) if path.startswith("/var/lib/ceph/" + FSID + "/") else [])
     return worker
 
 
@@ -682,6 +684,24 @@ def test_a_host_the_cluster_never_reached_or_never_held_a_monitor_on_passes_with
         usage.daemons = ["crash." + usage.host["name"]]
     assert check(usage) == {"unused": True}
     assert usage.reads == [] and usage.markers.read(kept.UNUSED) is None
+
+
+@pytest.mark.parametrize("contents", [[], ["keyring", "config"]])
+def test_a_monitor_directory_without_a_store_refuses_unread_without_a_read(usage, contents):  # pylint: disable=redefined-outer-name
+    """B537, K22-F01: a bootstrap that failed before its outputs were captured leaves a monitor directory with no store; no monitor
+    can answer and no admin custody exists, so the check refuses `kept-unread`, not `ownership`, and reads nothing."""
+    usage.stores = {"mon." + usage.host["name"]: contents}
+    with pytest.raises(ceph_native.Refusal, match="^kept-unread$"):
+        check(usage)
+    assert usage.reads == [] and usage.markers.read(kept.UNUSED) is None
+
+
+def test_a_monitor_store_beside_a_pass_record_is_read_as_before(usage):  # pylint: disable=redefined-outer-name
+    assert check(usage) == {"unused": True}
+    usage.stores = {}
+    usage.unread = True
+    assert check(usage) == {"unused": True}
+    assert usage.reads[2:] == [("auth", "ls"), ("df",)]
 
 
 def dependents(usage):  # pylint: disable=redefined-outer-name

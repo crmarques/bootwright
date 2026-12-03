@@ -2,9 +2,9 @@
 # The root disk of a kept machine whose installation a staged destroy takes
 # back: only that image is created again, empty, at its frozen path and size,
 # and marked with the staged destroy and step, so the domain, its MACs, UUID,
-# controller and data disks stay as the apply left them, and its boot order,
-# root disk first and optical media second, sends the next boot to the
-# installer media the restore inserts.
+# controller and data disks stay as the apply left them. The boot entry
+# point writes the disk-first, media-second order again before the restore's
+# installer boots, so the blank disk falls through to the media it inserts.
 - name: Validate the frozen machine request
   ansible.builtin.assert:
     that:

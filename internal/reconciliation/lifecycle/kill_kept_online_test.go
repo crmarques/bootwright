@@ -31,7 +31,9 @@ func killResolverOf(host *killHost) CapabilityResolver {
 // names while they stay running.
 type killOnline struct{ *killHost }
 
-func (killOnline) KeptHostsRefusal(reconciliation.Block, RemovalRecords, bool) string { return "" }
+func (killOnline) KeptHostsRefusal(reconciliation.Block, RemovalRecords, HostFate) KeptHostAnswer {
+	return AdmittedOnKeptHosts()
+}
 
 func (h killOnline) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (Removal, error) {
 	return h.Removal(ctx, block)

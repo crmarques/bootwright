@@ -43,6 +43,8 @@ ENTITIES = frozenset(("mon.", "client.admin", "client.bootstrap-mds", "client.bo
 DAEMON_ENTITY = re.compile(r"(mgr|client\.crash|client\.ceph-exporter)\.[A-Za-z0-9][A-Za-z0-9_.-]{0,250}\Z|osd\.(0|[1-9][0-9]{0,8})\Z")
 MDS_ENTITY = re.compile(r"mds\.[A-Za-z0-9][A-Za-z0-9_.-]{0,250}\Z")
 MANAGER_POOL = ".mgr"
+# The directory a monitor keeps its store in, under its `mon.<id>` directory.
+MONITOR_STORE = "store.db"
 
 
 def zap_record(path):
@@ -150,12 +152,18 @@ class KeptUsage:
     def check(self):
         """Pass for a host the claim never reached or one that never held a monitor. Otherwise refuse `kept-foreign-client` for any key
         outside the closed set, read on every attempt a monitor answers, and `kept-user-data` for any data in a pool but `.mgr`, read on
-        every attempt; this cluster's pass record stands in only for a read that stopped daemons cannot answer."""
+        every attempt; this cluster's pass record stands in only for a read that stopped daemons cannot answer. Before that record, a
+        monitor directory that holds no store, as a bootstrap that failed before capturing its outputs leaves, refuses `kept-unread`
+        without a read: no monitor can answer and no captured admin custody exists to ask one."""
         markers = self.worker.markers
-        if not markers.owned() or not any(name.startswith("mon.") for name in listing(DATA_ROOT + "/" + self.request["fsid"])):
+        root = DATA_ROOT + "/" + self.request["fsid"]
+        monitors = [name for name in listing(root) if name.startswith("mon.")]
+        if not markers.owned() or not monitors:
             return {"unused": True}
         recorded = markers.read(UNUSED)
         require(recorded in (None, self.record), "ownership")
+        if recorded is None and not any(MONITOR_STORE in listing(root + "/" + name) for name in monitors):
+            raise Refusal("kept-unread")
         entities = self.entities(recorded is not None)
         require(entities is None or all(self.entity_allowed(entry["entity"]) for entry in entities), "kept-foreign-client")
         pools = self.pools(recorded is not None, entities is None)

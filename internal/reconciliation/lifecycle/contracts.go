@@ -331,8 +331,56 @@ type RemovalAttempt struct {
 	Prepared bool
 }
 
+type HostFate string
+
+const (
+	HostsKept     HostFate = "kept"
+	HostsBlanked  HostFate = "blanked"
+	HostsReleased HostFate = "released"
+)
+
+type KeptVerdict string
+
+const (
+	KeptUntouched KeptVerdict = "untouched"
+	KeptAdmitted  KeptVerdict = "admitted"
+	KeptRefused   KeptVerdict = "refused"
+)
+
+type KeptHostAnswer struct {
+	Verdict KeptVerdict
+	Reason  string
+}
+
+func UntouchedOnKeptHosts() KeptHostAnswer { return KeptHostAnswer{Verdict: KeptUntouched} }
+
+func AdmittedOnKeptHosts() KeptHostAnswer { return KeptHostAnswer{Verdict: KeptAdmitted} }
+
+func RefusedOnKeptHosts(reason string) KeptHostAnswer {
+	if reason == "" {
+		return AdmittedOnKeptHosts()
+	}
+	return KeptHostAnswer{Verdict: KeptRefused, Reason: reason}
+}
+
+func (a KeptHostAnswer) Refusal() string {
+	switch {
+	case a.Verdict == KeptUntouched && a.Reason == "", a.Verdict == KeptAdmitted && a.Reason == "":
+		return ""
+	case a.Verdict == KeptRefused && a.Reason != "":
+		return a.Reason
+	}
+	return "its capability gave no closed answer for its kept hosts"
+}
+
+func (a KeptHostAnswer) Untouched() bool { return a.Refusal() == "" && a.Verdict == KeptUntouched }
+
+type KeptHostAnswerer interface {
+	KeptHostsRefusal(block reconciliation.Block, records RemovalRecords, fate HostFate) KeptHostAnswer
+}
+
 type KeptHostRemoval interface {
-	KeptHostsRefusal(block reconciliation.Block, records RemovalRecords, blanked bool) string
+	KeptHostAnswerer
 	KeptHostsRemoval(context.Context, reconciliation.Block) (Removal, error)
 }
 

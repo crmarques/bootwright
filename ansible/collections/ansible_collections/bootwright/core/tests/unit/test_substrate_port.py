@@ -445,10 +445,10 @@ def test_no_bare_metal_port_entry_point_powers_a_machine_off():
 def test_the_boot_entry_points_boot_the_media_their_own_way(powers_off):
     steps = operations("libvirt", "boot_media")
     assert [(operation, target) for operation, target, _task in steps] == [
-        ("power-off", None), ("boot", "Cd"), ("power-on", None)]
+        ("power-off", None), ("boot", "Cd"), ("boot", "Hdd"), ("power-on", None)]
     variables = {LIBVIRT + "_boot_installer_powers_off": powers_off}
-    assert [applies(task, variables) for _operation, _target, task in steps] == [True, powers_off, True]
-    assert steps[1][2][BOOT]["allow_continuous"] is True
+    assert [applies(task, variables) for _operation, _target, task in steps] == [True, True, not powers_off, True]
+    assert steps[1][2][BOOT]["allow_continuous"] is True and steps[2][2][BOOT]["allow_continuous"] is True
 
     steps = operations("baremetal", "boot_media")
     assert [(operation, target) for operation, target, _task in steps] == [("boot", "Cd"), ("power-on", None)]

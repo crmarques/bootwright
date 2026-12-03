@@ -48,12 +48,12 @@ func keptWithRemoval(removal lifecycle.Removal, err error, description string, i
 	return removal, nil
 }
 
-func (SMBCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ bool) string {
+func (SMBCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
 	r, err := DecodeSMBRequest(block.Request)
 	if err != nil {
-		return "its frozen request cannot be read"
+		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
 	}
-	return keptAccessRefusal("SMB resource "+r.Object+", whose shares and logins serve SMB clients", records)
+	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal("SMB resource "+r.Object+", whose shares and logins serve SMB clients", records))
 }
 
 func (SMBCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
@@ -75,12 +75,12 @@ func (c SMBCapability) KeptHostsRemoval(ctx context.Context, block reconciliatio
 		[]string{"take back SMB resource " + r.Object + " with the cluster; " + keptWithCluster}, []string{keptNeverRan})
 }
 
-func (ConsumerCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ bool) string {
+func (ConsumerCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
 	r, err := DecodeConsumerRequest(block.Request)
 	if err != nil {
-		return "its frozen request cannot be read"
+		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
 	}
-	return keptAccessRefusal("the CephX keys of consumer "+r.Name, records)
+	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal("the CephX keys of consumer "+r.Name, records))
 }
 
 func (ConsumerCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
@@ -102,12 +102,12 @@ func (c ConsumerCapability) KeptHostsRemoval(ctx context.Context, block reconcil
 		[]string{"take back consumer " + r.Name + " with the cluster; " + keptWithCluster}, []string{keptNeverRan})
 }
 
-func (ReplicationCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ bool) string {
+func (ReplicationCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
 	r, err := DecodeReplicationRequest(block.Request)
 	if err != nil {
-		return "its frozen request cannot be read"
+		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
 	}
-	return keptAccessRefusal("the rbd-mirror peer credential of "+r.Primary.Cluster+" to "+r.Secondary.Cluster, records)
+	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal("the rbd-mirror peer credential of "+r.Primary.Cluster+" to "+r.Secondary.Cluster, records))
 }
 
 func (ReplicationCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
@@ -129,12 +129,12 @@ func (c ReplicationCapability) KeptHostsRemoval(ctx context.Context, block recon
 		[]string{"take back replication " + r.Object + " with both clusters, each of which this staged destroy takes back; " + keptWithCluster}, []string{keptNeverRan})
 }
 
-func (SignOnCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ bool) string {
+func (SignOnCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
 	r, err := DecodeSignOnRequest(block.Request)
 	if err != nil {
-		return "its frozen request cannot be read"
+		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
 	}
-	return keptAccessRefusal("the identity-provider sign-on "+r.Object+" to the management gateway", records)
+	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal("the identity-provider sign-on "+r.Object+" to the management gateway", records))
 }
 
 func (SignOnCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {

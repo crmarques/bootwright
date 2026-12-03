@@ -1777,7 +1777,7 @@ rule, and the engine step that reads it.
 | Host relations | `Hosts` (every capability), `HostBound`, `RetirementNeed`, `RetainedRootRelease`, `SurvivorCleanup`, `NodeBound`, `HostedConsumer`, `HostRetirement`, `OfflineRetirement` | A block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
 | Machine power | `MachineStartPower`, `PowerContainment`, `QuiescenceProber`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Removal phase | `OnlineRemoval`, `OnlineRetirement`, `PreStopRemoval`, `RemovalPrerequisites` | A removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
-| Kept hosts | `KeptHostRemoval`, `OnlineKeptHosts`, `KeptHostsContract`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
+| Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `OnlineKeptHosts`, `KeptHostsContract`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalPreparationCarrier`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
 | Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow and the [produced material](#produced-material-custody) it reads. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof, `MaterialRuleExemption` | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
@@ -2686,7 +2686,14 @@ set, its own scope with what every staged destroy it `replaces` took back.
   artifact server, or a substrate, and what a Machine it depends on depends
   on, such as a KubeVirt node's host cluster or a nested guest's host, is one
   it uses: its Machines stay kept, untouched and no power target
-  (`TestAStagedDestroyTakesBackAnInstallationWhateverItsServicesRunOn`). A step whose capability
+  (`TestAStagedDestroyTakesBackAnInstallationWhateverItsServicesRunOn`). A
+  capability answers for those Machines with a closed answer
+  (`lifecycle.KeptHostAnswer`), given their fate in the scope (kept, blanked
+  or released): `untouched`, `admitted` or `refused` with its reason. A step
+  answering `untouched` contacts no host, as a provided Machine's retain-only
+  hostname, time, registration and update steps do, and is settled before any
+  kept power is proved, with no power target
+  (`TestAProvidedMachinesRetainOnlyStepsAreTakenBackUntouched`). A step whose capability
   answers from its apply's records that its removal is complete while those
   Machines stay (`lifecycle.KeptHostRemoval`) is admitted instead, freezing
   them as its inverse's `keptHosts`, and a step that retires offline where a

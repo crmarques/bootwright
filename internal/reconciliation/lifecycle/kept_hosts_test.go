@@ -81,14 +81,14 @@ func (c *keptNodeInstall) NodeMachines(reconciliation.Block) ([]string, error) {
 	return c.nodes, c.nodesErr
 }
 
-func (c *keptNodeInstall) KeptHostsRefusal(_ reconciliation.Block, records RemovalRecords, blanked bool) string {
+func (c *keptNodeInstall) KeptHostsRefusal(_ reconciliation.Block, records RemovalRecords, fate HostFate) KeptHostAnswer {
 	switch {
 	case c.refuse != "":
-		return c.refuse
-	case len(records.Preparations) != 0 && !blanked:
-		return "its installation recorded a boot"
+		return RefusedOnKeptHosts(c.refuse)
+	case len(records.Preparations) != 0 && fate != HostsBlanked:
+		return RefusedOnKeptHosts("its installation recorded a boot")
 	}
-	return ""
+	return AdmittedOnKeptHosts()
 }
 
 func (c *keptNodeInstall) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (Removal, error) {
@@ -108,7 +108,9 @@ func (c *keptNodeInstall) Apply(ctx context.Context, execution Execution) (Resul
 
 type keptNodeMedia struct{ *testCapability }
 
-func (keptNodeMedia) KeptHostsRefusal(reconciliation.Block, RemovalRecords, bool) string { return "" }
+func (keptNodeMedia) KeptHostsRefusal(reconciliation.Block, RemovalRecords, HostFate) KeptHostAnswer {
+	return AdmittedOnKeptHosts()
+}
 func (c keptNodeMedia) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (Removal, error) {
 	return c.Removal(ctx, block)
 }

@@ -276,8 +276,8 @@ block os-update-witness
   names witness
   runs-on witness
 # staged kept hosts
-floor substrates refuses destroy.stage-keeps-host
-floor machines refuses destroy.stage-keeps-host
+floor substrates scope 7
+floor machines scope 6
 floor clusters scope 0
 floor add-ons scope 0
 # entry targets

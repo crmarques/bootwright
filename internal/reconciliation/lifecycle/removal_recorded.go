@@ -222,7 +222,11 @@ func proveKeptHosts(ctx context.Context, capability Capability, store recordRead
 		if err != nil {
 			return err
 		}
-		refusal = kept.KeptHostsRefusal(block, read, len(block.Inverse.Blanks) != 0)
+		fate := HostsKept
+		if len(block.Inverse.Blanks) != 0 {
+			fate = HostsBlanked
+		}
+		refusal = kept.KeptHostsRefusal(block, read, fate).Refusal()
 	}
 	if refusal == "" {
 		return nil

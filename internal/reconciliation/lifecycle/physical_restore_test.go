@@ -219,11 +219,11 @@ type releasedNodeInstall struct {
 	kept   int
 }
 
-func (c *releasedNodeInstall) KeptHostsRefusal(reconciliation.Block, RemovalRecords, bool) string {
+func (c *releasedNodeInstall) KeptHostsRefusal(reconciliation.Block, RemovalRecords, HostFate) KeptHostAnswer {
 	if c.booted {
-		return "its installation recorded a boot"
+		return RefusedOnKeptHosts("its installation recorded a boot")
 	}
-	return ""
+	return AdmittedOnKeptHosts()
 }
 
 func (c *releasedNodeInstall) KeptHostsRemoval(context.Context, reconciliation.Block) (Removal, error) {
@@ -400,8 +400,8 @@ func TestAnExplicitDiscoveryOverATrimmedContextRefuses(t *testing.T) {
 // on its hosts while they run and which refuses physical hosts, as Ceph does.
 type releasedStorage struct{ *testCapability }
 
-func (releasedStorage) KeptHostsRefusal(reconciliation.Block, RemovalRecords, bool) string {
-	return "it handed out its dashboard login (B491)"
+func (releasedStorage) KeptHostsRefusal(reconciliation.Block, RemovalRecords, HostFate) KeptHostAnswer {
+	return RefusedOnKeptHosts("it handed out its dashboard login (B491)")
 }
 
 func (c releasedStorage) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (Removal, error) {

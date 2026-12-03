@@ -37,14 +37,14 @@ func (c *keptOnlineStorage) Hosts(block reconciliation.Block) ([]hostuse.HostUse
 	return placedOn(c.HostMachines(block))
 }
 
-func (c *keptOnlineStorage) KeptHostsRefusal(_ reconciliation.Block, records RemovalRecords, _ bool) string {
+func (c *keptOnlineStorage) KeptHostsRefusal(_ reconciliation.Block, records RemovalRecords, _ HostFate) KeptHostAnswer {
 	switch records.State {
 	case reconciliation.BlockFailed, reconciliation.BlockPending:
-		return ""
+		return AdmittedOnKeptHosts()
 	case reconciliation.BlockDone:
-		return c.refuse
+		return RefusedOnKeptHosts(c.refuse)
 	}
-	return "its outcome is " + string(records.State) + ", and resolving it may prove its dashboard credential handed out"
+	return RefusedOnKeptHosts("its outcome is " + string(records.State) + ", and resolving it may prove its dashboard credential handed out")
 }
 
 func (c *keptOnlineStorage) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (Removal, error) {

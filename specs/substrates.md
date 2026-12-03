@@ -1024,9 +1024,8 @@ booting it is the work of whichever consumer installs it. Its boot order is the
 root disk first and optical media second: an empty disk falls through to
 inserted installer media, and once an installer has written that disk the
 machine boots it again without anything having to change the domain between the
-two boots. That order holds for the domain as realized: after an eject, the
-emulated BMC leaves the disk as the only bootable device until the
-machine block redefines the domain. A same-name domain whose ownership
+two boots. An eject leaves the disk the only bootable device, so the
+[boot entry point](#identity-and-power-operations) writes it again. A same-name domain whose ownership
 metadata does not name this context and Machine, or whose UUID is not the
 frozen one, is foreign and refuses on apply and on destroy before any effect;
 an owned domain with an owned disk, root or data, whose size differs from the
@@ -2203,9 +2202,14 @@ machine off. An emulated BMC has no one-time override: selecting a
 device rewrites the domain's persistent boot order, which then survives every
 reboot. The libvirt arm therefore powers its own machine off first, which
 narrows the window in which it was started after the pre-boot proof, selects
-the media only for an installer that powers the machine off, and powers the
-machine on. For an installer that reboots it selects nothing and relies on the
-[boot order](#machine-realization) the domain declares. Booting the installed
+the media, and powers the machine on. For an installer that reboots, a blank
+root disk boots the inserted media and a written disk boots itself, whatever
+the device's insert and eject history: an eject leaves the disk the only
+bootable device and an insert gives the new media no boot entry, so the arm
+writes the [boot order](#machine-realization) the domain declares again before
+every such boot, selecting the media, which gives it an entry, and then the
+disk, whose read-back is the postcondition that the disk boots first and keeps
+the media after it. Booting the installed
 disk is the operation `boot_disk`, which a consumer runs only once the
 installer has proved it ran: on either arm it selects the disk, and it powers
 the machine on only when its consumer asks. The

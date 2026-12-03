@@ -469,11 +469,11 @@ func (n killNodes) NodeMachines(block reconciliation.Block) ([]string, error) {
 	return []string{"node"}, nil
 }
 
-func (n killNodes) KeptHostsRefusal(_ reconciliation.Block, _ RemovalRecords, blanked bool) string {
-	if blanked {
-		return ""
+func (n killNodes) KeptHostsRefusal(_ reconciliation.Block, _ RemovalRecords, fate HostFate) KeptHostAnswer {
+	if fate == HostsBlanked {
+		return AdmittedOnKeptHosts()
 	}
-	return "its installation recorded a boot"
+	return RefusedOnKeptHosts("its installation recorded a boot")
 }
 
 func (n killNodes) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (Removal, error) {

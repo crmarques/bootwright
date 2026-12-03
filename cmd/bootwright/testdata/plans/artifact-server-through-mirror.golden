@@ -323,8 +323,8 @@ block os-time-mirror
   names mirror mirror
   runs-on mirror
 # staged kept hosts
-floor substrates refuses destroy.stage-keeps-host
-floor machines refuses destroy.stage-keeps-host
+floor substrates scope 6
+floor machines scope 5
 floor clusters scope 0
 floor add-ons scope 0
 # entry targets

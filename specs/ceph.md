@@ -3487,7 +3487,11 @@ is consumed; the preview names, per host, what goes and what stays.
   naming the whole destroy; both are read each attempt, and `kept-unused.json`
   stands in only for a read the stopped daemons cannot answer: keys once no
   monitor answers, usage once no monitor answers or `ceph mgr stat` reads no
-  manager available; any other failed read refuses `kept-unread`.
+  manager available; any other failed read refuses `kept-unread`. Before
+  `kept-unused.json` exists, a host whose `mon.<id>` directories hold no
+  `store.db`, as a bootstrap that failed before its outputs were captured
+  leaves, refuses `kept-unread` without a read, since no monitor can answer
+  ([B537](milestones/backlog.md#b537) owns proving such a seed empty).
 - **Effect.** The cluster step's removal runs on every host: it stops and
   disables each manager of the FSID, reads them stopped in a second round,
   both repeated as the [manager retirement](#manager-retirement) repeats them,
