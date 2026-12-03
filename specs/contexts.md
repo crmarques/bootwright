@@ -925,6 +925,16 @@ before reporting success. Deletion rechecks the confirmed record and its
 reservations under the exclusive lock and withdraws the entry by rename
 before cleaning the withdrawn directory.
 
+## On-demand directories
+
+A writer proceeds into a directory it creates on demand, the account's
+`~/.bootwright` included, only after the directory's entry is durable in its
+parent: it syncs the parent whether it created the directory, found it, or
+lost the creation to another writer, so a directory a killed creator left
+unsynced is made durable by the next writer that uses it. Reads never sync
+(`TestEveryDirectoryEnsureSyncsTheParentBeforeReturningTheChild`,
+`TestASelectionWriteSyncsTheHomeOnEveryPathToItsDirectory`).
+
 ## Recorded directory identity
 
 A directory the registry, its Controller descriptor or the controller record's

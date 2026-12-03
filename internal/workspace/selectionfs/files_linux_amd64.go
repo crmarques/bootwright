@@ -208,10 +208,12 @@ func (s *Store) openDirectory(create bool) (*os.File, error) {
 		if err != nil && !errors.Is(err, syscall.EEXIST) {
 			return nil, state("selection directory could not be created")
 		}
-		if err == nil {
-			if err := syscall.Fsync(fd); err != nil {
-				return nil, state("selection directory durability is unknown")
-			}
+		sync := syscall.Fsync
+		if s.syncHome != nil {
+			sync = s.syncHome
+		}
+		if err := sync(fd); err != nil {
+			return nil, state("selection directory durability is unknown")
 		}
 	}
 	child, err := syscall.Openat(fd, ".bootwright", syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)

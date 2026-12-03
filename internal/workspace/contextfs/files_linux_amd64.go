@@ -312,19 +312,20 @@ func (s *Store) newDirectory(ctx context.Context, parent *directory, name string
 }
 
 func (s *Store) ensureDirectory(ctx context.Context, parent *directory, name string) (*directory, error) {
-	child, err := kernel.OpenDirectory(parent, name)
-	if !errors.Is(err, syscall.ENOENT) {
-		return child, err
-	}
-	child, err = s.newDirectory(ctx, parent, name)
-	if !errors.Is(err, syscall.EEXIST) {
-		return child, err
-	}
-	return s.concurrentDirectory(ctx, parent, name)
+	return s.durableDirectory(ctx, parent, name, s.newDirectory)
 }
 
-func (s *Store) concurrentDirectory(ctx context.Context, parent *directory, name string) (*directory, error) {
+func (s *Store) durableDirectory(ctx context.Context, parent *directory, name string, create func(context.Context, *directory, string) (*directory, error)) (*directory, error) {
 	child, err := kernel.OpenDirectory(parent, name)
+	if errors.Is(err, syscall.ENOENT) {
+		child, err = create(ctx, parent, name)
+		if err == nil {
+			return child, nil
+		}
+		if errors.Is(err, syscall.EEXIST) {
+			child, err = kernel.OpenDirectory(parent, name)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

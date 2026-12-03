@@ -257,15 +257,10 @@ func (a *operationArea) newDirectory(ctx context.Context, parent *directory, nam
 }
 
 func (a *operationArea) child(ctx context.Context, parent *directory, name string, create bool) (*directory, error) {
-	child, err := kernel.OpenDirectory(parent, name)
-	if !create || !errors.Is(err, syscall.ENOENT) {
-		return child, err
+	if !create {
+		return kernel.OpenDirectory(parent, name)
 	}
-	child, err = a.newDirectory(ctx, parent, name)
-	if !errors.Is(err, syscall.EEXIST) {
-		return child, err
-	}
-	return a.store.concurrentDirectory(ctx, parent, name)
+	return a.store.durableDirectory(ctx, parent, name, a.newDirectory)
 }
 
 // storage names this area's subtree in a refusal at its bounds, since two

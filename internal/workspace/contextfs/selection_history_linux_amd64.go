@@ -209,10 +209,6 @@ func (t *transaction) writeSelectionReceipt(ctx context.Context, dir *directory,
 	if err := t.store.writeExclusive(ctx, history, name, data); err != nil {
 		return "", err
 	}
-	// The directory may have survived an interrupted mkdir without a parent sync.
-	if err := t.store.syncDirectory(ctx, input); err != nil {
-		return "", err
-	}
 	hash := digest(data)
 	_, err = readSelectionReceipt(ctx, history, prior.Name, born, receipt.Sequence, candidate.revision, hash)
 	return hash, err

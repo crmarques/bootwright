@@ -878,7 +878,7 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 		"init": {
 			checkpointMeasureSecretStorage: 13,
 			checkpointCreateFile:           15, checkpointWriteFile: 15, checkpointSyncFile: 15,
-			checkpointSyncDirectory: 49, checkpointBeforeRegistryRename: 4,
+			checkpointSyncDirectory: 50, checkpointBeforeRegistryRename: 4,
 			checkpointAfterRegistryRename: 4, checkpointAfterContextReservation: 1, checkpointMkdir: 10,
 			checkpointAfterContextDirectory: 1, checkpointBeforeContextPublish: 1, checkpointAfterContextPublish: 1, checkpointBeforeSecretRename: 3,
 			checkpointAfterSecretRename: 3, checkpointBeforeSecretPrune: 1, checkpointSyncContextFile: 9,
@@ -893,14 +893,14 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 			checkpointBeforeContextSubtree: 23, checkpointBeforeContextUnlink: 17, checkpointBeforeRegistryRename: 5,
 			checkpointBeforeSecretPrune: 1, checkpointBeforeSecretRename: 3, checkpointBeforeSecretUnlink: 1,
 			checkpointCreateFile: 16, checkpointMkdir: 10, checkpointSyncContextFile: 9,
-			checkpointSyncDirectory: 62, checkpointSyncFile: 16, checkpointWriteFile: 16,
+			checkpointSyncDirectory: 63, checkpointSyncFile: 16, checkpointWriteFile: 16,
 		},
 		"init-recovery": {
 			checkpointSyncInitialRegistryFile: 1, checkpointBeforeInitialRegistryRecovery: 1,
 			checkpointAfterInitialRegistryRecovery: 1, checkpointSyncDirectory: 1,
 		},
 		"update": {
-			checkpointMkdir: 1, checkpointSyncDirectory: 12, checkpointCreateFile: 4,
+			checkpointMkdir: 1, checkpointSyncDirectory: 14, checkpointCreateFile: 4,
 			checkpointWriteFile: 4, checkpointSyncFile: 4, checkpointBeforeRegistryRename: 1,
 			checkpointAfterRegistryRename: 1, checkpointBeforeRevisionCleanup: 1,
 			checkpointBeforeRevisionRemove: 1, checkpointBeforeContextUnlink: 2,
@@ -924,7 +924,7 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 		},
 		"operation-replace": {
 			checkpointMeasureOperationEntry: 1, checkpointCreateFile: 1, checkpointWriteFile: 2,
-			checkpointSyncFile: 1, checkpointSyncDirectory: 2, checkpointBeforeOperationRename: 1,
+			checkpointSyncFile: 1, checkpointSyncDirectory: 3, checkpointBeforeOperationRename: 1,
 			checkpointAfterOperationRename: 1,
 		},
 		"operation-append": {
@@ -932,10 +932,10 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 		},
 		"operation-race": {
 			checkpointMeasureOperationEntry: 1, checkpointConfirmOperationEntry: 1,
-			checkpointAppendOperationLog: 1,
+			checkpointAppendOperationLog: 1, checkpointSyncDirectory: 1,
 		},
 		"trust": {
-			checkpointMkdir: 1, checkpointSyncDirectory: 5, checkpointCreateFile: 2,
+			checkpointMkdir: 1, checkpointSyncDirectory: 8, checkpointCreateFile: 2,
 			checkpointWriteFile: 2, checkpointSyncFile: 2, checkpointBeforeSecretImmutableRename: 1,
 			checkpointAfterSecretImmutableRename: 1, checkpointMeasureOperationEntry: 1,
 			checkpointBeforeOperationRename: 1, checkpointAfterOperationRename: 1,
@@ -952,13 +952,13 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 		},
 		"controller-record": {
 			checkpointCreateFile: 5, checkpointWriteFile: 5, checkpointSyncFile: 5,
-			checkpointSyncDirectory: 11, checkpointBeforeRegistryRename: 3,
+			checkpointSyncDirectory: 12, checkpointBeforeRegistryRename: 3,
 			checkpointAfterRegistryRename: 3, checkpointMkdir: 1, checkpointAfterControllerDirectory: 1,
 			checkpointBeforeControllerRename: 2, checkpointAfterControllerRename: 2, checkpointBeforeBinding: 1,
 		},
 		"client-area": {
 			checkpointBeforeClientAreaReservation: 1, checkpointCreateFile: 3, checkpointWriteFile: 3,
-			checkpointSyncFile: 3, checkpointSyncDirectory: 12, checkpointBeforeControllerRename: 3,
+			checkpointSyncFile: 3, checkpointSyncDirectory: 13, checkpointBeforeControllerRename: 3,
 			checkpointAfterControllerRename: 3, checkpointMkdir: 3, checkpointAfterClientAreaDirectory: 1,
 			checkpointBeforeClientAreaAttribution: 1, checkpointBeforeControllerBundleWrite: 1,
 			checkpointAfterControllerBundleCreate: 1, checkpointBeforeControllerBundleRename: 1,
@@ -2559,10 +2559,10 @@ func checkpointLedger() map[string]string {
 		"controller-record/cancelled/before-registry-rename#2":     "specs/contexts/controller-record.md#descriptor",
 		"controller-record/refused/create-file#2":                  "specs/contexts/controller-record.md#descriptor",
 		"controller-record/cancelled/create-file#2":                "specs/contexts/controller-record.md#descriptor",
-		"controller-record/refused/sync-directory#3":               "specs/contexts/controller-record.md#descriptor",
-		"controller-record/cancelled/sync-directory#3":             "specs/contexts/controller-record.md#descriptor",
 		"controller-record/refused/sync-directory#4":               "specs/contexts/controller-record.md#descriptor",
 		"controller-record/cancelled/sync-directory#4":             "specs/contexts/controller-record.md#descriptor",
+		"controller-record/refused/sync-directory#5":               "specs/contexts/controller-record.md#descriptor",
+		"controller-record/cancelled/sync-directory#5":             "specs/contexts/controller-record.md#descriptor",
 		"controller-record/refused/sync-file#2":                    "specs/contexts/controller-record.md#descriptor",
 		"controller-record/cancelled/sync-file#2":                  "specs/contexts/controller-record.md#descriptor",
 		"controller-record/refused/write-file#2":                   "specs/contexts/controller-record.md#descriptor",

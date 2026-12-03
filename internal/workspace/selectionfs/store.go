@@ -19,6 +19,7 @@ type Store struct {
 	options   Options
 	effective func() int
 	launcher  nativeexec.Launcher
+	syncHome func(fd int) error
 }
 
 func New(options Options) *Store {
