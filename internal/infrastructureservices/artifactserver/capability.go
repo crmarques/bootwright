@@ -89,15 +89,15 @@ func (r Request) Frame() managedservice.Frame {
 // and host key are added by the attempt, so they are not repeated here.
 // Anything not listed never leaves bounded memory.
 func materials(request Request, operation string) []lifecycle.MaterialFile {
+	if operation != "apply" {
+		return nil
+	}
 	var files []lifecycle.MaterialFile
 	if request.TLS != nil {
 		files = append(files,
 			lifecycle.MaterialFile{Name: "tls.crt", Part: secrets.CertificatePart, Secret: request.TLS.Secret, Variable: "certificate"},
 			lifecycle.MaterialFile{Name: "tls.key", Part: secrets.PrivateKeyPart, Secret: request.TLS.Secret, Variable: "privateKey"},
 		)
-	}
-	if operation != "apply" {
-		return files
 	}
 	return append(files, request.ImageSource.Materials()...)
 }

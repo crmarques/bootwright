@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -544,5 +545,32 @@ func TestMalformedCertificateProofRemainsUnknown(t *testing.T) {
 				t.Fatalf("unproved certificate outcome: %v %v", result, err)
 			}
 		})
+	}
+}
+
+// TestOnlyAnApplyIsLentTheServingKeyPair keeps the serving certificate and key
+// off the observe and destroy runs, whose playbooks never read them.
+func TestOnlyAnApplyIsLentTheServingKeyPair(t *testing.T) {
+	material, _ := issue(t, validOptions())
+	call := execution(t, material)
+	lent := map[string][]string{}
+	for operation, run := range map[string]func(Capability){
+		"apply":   func(c Capability) { _, _ = c.Apply(context.Background(), call) },
+		"observe": func(c Capability) { _, _ = c.ObserveRemoval(context.Background(), call) },
+		"destroy": func(c Capability) { _, _ = c.Destroy(context.Background(), call) },
+	} {
+		runner := &fakeRunner{err: errors.New("unused")}
+		run(New(runner, fixedClock{}))
+		if len(runner.requests) != 1 || runner.requests[0].Operation != operation {
+			t.Fatalf("%s ran %+v", operation, runner.requests)
+		}
+		for _, file := range runner.requests[0].Materials {
+			if file.Name == "tls.crt" || file.Name == "tls.key" {
+				lent[operation] = append(lent[operation], file.Name)
+			}
+		}
+	}
+	if want := map[string][]string{"apply": {"tls.crt", "tls.key"}}; !reflect.DeepEqual(lent, want) {
+		t.Fatalf("serving files lent %v, want %v", lent, want)
 	}
 }
