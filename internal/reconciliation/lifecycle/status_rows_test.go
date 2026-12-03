@@ -95,14 +95,16 @@ func newRowsHarness(t *testing.T, definitions []reconciliation.BlockDefinition) 
 		harness: h,
 		applied: testCompiler{state: compilation.NewState(applied, applied, nil)}, declared: testCompiler{state: compilation.NewState(declared, declared, nil)},
 	}
-	h.service.compiler = r.applied
-	h.service.capabilities = boundCapabilities{
-		bindings: []CapabilityBinding{
-			{Kind: string(api.ArtifactServer), Implementation: "artifact-server-nginx-v1"},
-			{Kind: string(api.OpenShiftCluster), Implementation: clusterImplementation},
-		},
-		capabilities: []Capability{h.capability, plannedCapability{Capability: h.capability}},
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Compiler = r.applied
+		c.Capabilities = boundCapabilities{
+			bindings: []CapabilityBinding{
+				{Kind: string(api.ArtifactServer), Implementation: "artifact-server-nginx-v1"},
+				{Kind: string(api.OpenShiftCluster), Implementation: clusterImplementation},
+			},
+			capabilities: []Capability{h.capability, plannedCapability{Capability: h.capability}},
+		}
+	})
 	return r
 }
 

@@ -73,7 +73,7 @@ func newDiffHarness(t *testing.T, names ...string) diffFixture {
 	h := newHarness(t, names...)
 	compiler := sourcesCompiler{states: map[string]*compilation.State{}, errs: map[string]error{}}
 	compiler.states[digestOf(h.workspace.inputs)] = diffState(servers("v1", names...)...)
-	h.service.compiler = compiler
+	h.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
 	return diffFixture{harness: h, compiler: compiler}
 }
 
@@ -513,7 +513,7 @@ func newCarryingHarness(t *testing.T) diffFixture {
 	f := newDiffHarness(t, "alpha", "bravo")
 	f.capability.definitions[1].Dependencies = []string{"alpha"}
 	f.compiler.states[digestOf(f.workspace.inputs)] = diffState(append(servers("v1", "alpha", "bravo"), carriedNetwork("1500"))...)
-	f.service.capabilities = testResolver{capability: carryingCapability{f.capability}}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: carryingCapability{f.capability}} })
 	return f
 }
 

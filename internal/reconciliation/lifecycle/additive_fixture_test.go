@@ -178,12 +178,12 @@ func installAddons(h *harness, producer string, initial ...api.Object) *additive
 	}
 	planning := &planningCapability{lendingCapability: &lendingCapability{testCapability: h.capability, references: references}}
 	c := &addonCapability{planning}
-	h.service.capabilities = testResolver{capability: c}
+	h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = testResolver{capability: c} })
 	h.binder.material[addonSecret] = secrets.NewMaterial(nil)
 	h.binder.material[signOnSecret] = secrets.NewMaterial(nil)
 	compiler := sourcesCompiler{states: map[string]*compilation.State{}, errs: map[string]error{}}
 	compiler.states[digestOf(h.workspace.inputs)] = diffState(initial...)
-	h.service.compiler = compiler
+	h.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
 	return &additiveFixture{harness: h, compiler: compiler, capability: c}
 }
 

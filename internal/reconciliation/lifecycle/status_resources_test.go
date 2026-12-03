@@ -81,17 +81,19 @@ func newStorageRowsHarness(t *testing.T) *storageRowsHarness {
 	}
 	applied := api.NewCatalog(objects)
 	declared := api.NewCatalog(append(objects, storageObject(api.CephObjectGateway, "objects", clusterRef("ceph"))))
-	h.service.compiler = testCompiler{state: compilation.NewState(applied, applied, nil)}
-	h.service.capabilities = boundCapabilities{
-		bindings: []CapabilityBinding{
-			{Kind: string(api.CephCluster), Implementation: storageImplementation},
-			{Kind: string(api.CephPool), Implementation: storageImplementation},
-			{Kind: string(api.CephClient), Implementation: storageImplementation},
-		},
-		capabilities: []Capability{h.capability, plannedCapability{Capability: h.capability}, plannedCapability{Capability: h.capability}},
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Compiler = testCompiler{state: compilation.NewState(applied, applied, nil)}
+		c.Capabilities = boundCapabilities{
+			bindings: []CapabilityBinding{
+				{Kind: string(api.CephCluster), Implementation: storageImplementation},
+				{Kind: string(api.CephPool), Implementation: storageImplementation},
+				{Kind: string(api.CephClient), Implementation: storageImplementation},
+			},
+			capabilities: []Capability{h.capability, plannedCapability{Capability: h.capability}, plannedCapability{Capability: h.capability}},
+		}
+	})
 	binder := &listingBinder{SecretBinder: h.service.binder}
-	h.service.binder = binder
+	h.reconfigure(func(c *TestConfig) { c.Binder = binder })
 	return &storageRowsHarness{harness: h, binder: binder, declared: testCompiler{state: compilation.NewState(declared, declared, nil)}}
 }
 

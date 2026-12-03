@@ -532,7 +532,7 @@ func newKillRig(t *testing.T) *killRig {
 	t.Helper()
 	h := newPlannedHarness(t, killDefinitions())
 	host := newKillHost(killDefinitions())
-	h.service.capabilities = killResolverOf(host)
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = killResolverOf(host) })
 	return &killRig{harness: h, host: host}
 }
 

@@ -1912,6 +1912,13 @@ func newHarness(t *testing.T, blocks ...string) *harness {
 
 func newPlannedHarness(t *testing.T, definitions []reconciliation.BlockDefinition) *harness {
 	t.Helper()
+	return newTestService(t, definitions)
+}
+
+// newTestService is the one builder of a test Service: the default ports over
+// the given block definitions, changed by options before the Service is built.
+func newTestService(t *testing.T, definitions []reconciliation.BlockDefinition, options ...testOption) *harness {
+	t.Helper()
 	host, err := evidence.NewInstalledHostIdentity(evidence.LinuxInstalledIdentityV1,
 		"0123456789abcdef0123456789abcdef", "12345678-1234-5678-9abc-def012345678", "fedcba98-7654-3210-fedc-ba9876543210")
 	if err != nil {
@@ -1951,9 +1958,9 @@ func newPlannedHarness(t *testing.T, definitions []reconciliation.BlockDefinitio
 	clock := &testClock{moment: time.Date(2026, 9, 12, 10, 0, 0, 0, time.UTC)}
 	h := &harness{workspace: workspace, capability: capability, binder: binder, confirmer: confirmer, presenter: presenter, guard: guard, setup: setup}
 	h.entropy = []byte{1}
-	h.service = New(workspace, testCompiler{state: compilation.NewState(catalog, catalog, nil)}, binder,
-		testHost{identity: host}, testAutomation{digest: testAutomaton}, guard, testResolver{capability: capability},
-		Options{
+	config := TestConfig{Workspace: workspace, Compiler: testCompiler{state: compilation.NewState(catalog, catalog, nil)}, Binder: binder,
+		Host: testHost{identity: host}, Automation: testAutomation{digest: testAutomaton}, Guard: guard, Capabilities: testResolver{capability: capability},
+		Options: Options{
 			Contracts: func(block reconciliation.Block) (ExecutionContract, bool) {
 				for _, definition := range h.capability.definitions {
 					if definition.ID == block.ID {
@@ -1981,7 +1988,11 @@ func newPlannedHarness(t *testing.T, definitions []reconciliation.BlockDefinitio
 			},
 			Setup: setup,
 			Lock:  testLock,
-		})
+		}}
+	for _, option := range options {
+		option(&config)
+	}
+	h.service = NewForTest(config)
 	return h
 }
 
