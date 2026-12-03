@@ -19,6 +19,7 @@ type Inspector struct {
 	Read       func(context.Context, []string) ([]byte, error)
 	Interfaces func() ([]Interface, error)
 	LookupIP   func(context.Context, string) ([]netip.Addr, error)
+	Shared     *Reads
 }
 
 type recorded struct {
@@ -30,6 +31,10 @@ func (i Inspector) Session() firewall.Inspector {
 	read := i.Read
 	if read == nil {
 		read = command
+	}
+	if shared := i.Shared; shared != nil {
+		direct, began := read, time.Now()
+		read = func(ctx context.Context, args []string) ([]byte, error) { return shared.read(ctx, args, began, direct) }
 	}
 	seen := map[string]recorded{}
 	i.Read = func(ctx context.Context, args []string) ([]byte, error) {

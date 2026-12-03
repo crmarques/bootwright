@@ -47,7 +47,7 @@ type controllerDependencies struct {
 func localControllerDependencies(storage prerequisites.Storage, process processDependencies) (controllerDependencies, func()) {
 	stager := stagelocal.NewAutomationStager(stagelocal.StagingParent)
 	deps := controllerDependencies{
-		Firewall:        firewalllocal.Inspector{},
+		Firewall:        firewalllocal.Inspector{Shared: firewalllocal.NewReads()},
 		Storage:         storage,
 		Host:            hostlinux.New(),
 		Packages:        hostPackages,

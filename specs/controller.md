@@ -1317,7 +1317,10 @@ firewalld zone and reports the socket, interface, zone and `open`, `closed` or
 `unknown` result. Inspection never changes firewall configuration. One check
 reads the host-wide firewalld state, policies and direct rules once and each
 zone and service once, under one shared deadline; a socket reached after that
-deadline reports the exhausted budget. The controller Machine's explicitly
+deadline reports the exhausted budget. Checks that run at the same time in one
+invocation, such as the boundary rechecks of steps an apply starts together,
+share each read that began after the check did, because firewalld answers one
+query at a time; a check never reuses a read that began before it. The controller Machine's explicitly
 managed host firewall is prepared by the controller stage through the
 [host firewall capability](managed-os.md#host-firewall-requirements).
 
