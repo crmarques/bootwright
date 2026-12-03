@@ -3,10 +3,12 @@ package operationstore
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 // A record the closed decoder, the canonical proof or the version check
@@ -85,7 +87,7 @@ func TestAnUnsupportedOperationNamingThisExecutableOffersTheReport(t *testing.T)
 	reported := diagnostics.Of(decodeUnder(data, MaxOperationBytes, &record, &operation.Executable))
 	if len(reported) != 1 || reported[0].Code != "operations.record-unsupported" ||
 		!strings.Contains(reported[0].Message, `it names build "devel" at commit "abcdef1", this executable`) ||
-		!strings.Contains(reported[0].Remediation, "report the refusal") || !strings.Contains(reported[0].Remediation, "context delete --name <context> --purge --allow-orphans") {
+		reported[0].Remediation != damagedRecordRemedy || strings.Contains(reported[0].Remediation, "continue or remove") {
 		t.Fatalf("refusal = %+v", reported)
 	}
 }
@@ -98,5 +100,116 @@ func TestTrailingDataStaysRecordInvalid(t *testing.T) {
 	var index Index
 	if err := decode(append(data, '{', '}'), MaxIndexBytes, &index); !refusedAs(err, "operations.record-invalid") {
 		t.Fatalf("refusal = %+v", diagnostics.Of(err))
+	}
+}
+
+// A record whose version moved was written by a build that writes that
+// version, so its remedy names that build, or the version, and never the
+// context's deletion that would abandon what that build could still remove.
+func TestAVersionMovedRecordNamesTheBuildThatWritesIt(t *testing.T) {
+	ctx := context.Background()
+	plan := testPlan(t, "alpha")
+	operation := testOperation(t, plan)
+	operation.Executable = Executable{Version: "v0.9.0", Commit: "abc123"}
+	written := func(t *testing.T, record any, maximum int) []byte {
+		data, err := encode(record, maximum)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	for name, tc := range map[string]struct {
+		files           func(*testing.T) map[string][]byte
+		read            func(*Store) error
+		message, remedy string
+	}{
+		"an index of another version": {
+			func(t *testing.T) map[string][]byte {
+				return map[string][]byte{indexPath: written(t, Index{Version: IndexVersion + 1}, MaxIndexBytes)}
+			},
+			func(s *Store) error { _, err := s.Index(ctx); return err },
+			"index version 2", "continue or remove the operation with the build that writes index version 2",
+		},
+		"a block record of another version in another build's operation": {
+			func(t *testing.T) map[string][]byte {
+				return map[string][]byte{
+					operation.ID + "/operation.json":          written(t, operation, MaxOperationBytes),
+					operation.ID + "/blocks/alpha/state.json": written(t, BlockRecord{Version: BlockRecordVersion + 1, Block: "alpha", State: "pending"}, MaxAttemptBytes),
+				}
+			},
+			func(s *Store) error { _, _, err := s.readBlockRecord(ctx, operation.ID, "alpha"); return err },
+			"block record version 2", `continue or remove this operation with build "v0.9.0" at commit "abc123"`,
+		},
+		"an unreadable plan of another build's operation": {
+			func(t *testing.T) map[string][]byte {
+				return map[string][]byte{
+					operation.ID + "/operation.json": written(t, operation, MaxOperationBytes),
+					operation.ID + "/plan.json":      bytes.Replace(written(t, plan, MaxPlanBytes), []byte("{"), []byte(`{"later":true,`), 1),
+				}
+			},
+			func(s *Store) error { _, err := s.ReadPlan(ctx, operation.ID); return err },
+			`build "v0.9.0" at commit "abc123"`, `continue or remove this operation with build "v0.9.0" at commit "abc123"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, area := newStore(t)
+			store = store.Running(Executable{Version: "v1.0.0", Commit: "def456"})
+			for target, data := range tc.files(t) {
+				area.files[target] = data
+			}
+			reported := diagnostics.Of(tc.read(store))
+			if len(reported) != 1 || reported[0].Code != "operations.record-unsupported" || !strings.Contains(reported[0].Message, tc.message) ||
+				!strings.Contains(reported[0].Remediation, tc.remedy) || strings.Contains(reported[0].Remediation, "context delete") {
+				t.Fatalf("refusal = %+v, want record-unsupported naming %q remedied by %q", reported, tc.message, tc.remedy)
+			}
+		})
+	}
+}
+
+// Damage at this build's own version, by no identified writer, is the one
+// case whose exit is the context's deletion, abandoning only as the fallback.
+func TestADamagedRecordAtThisVersionOffersDeletionWithOrphansAsTheFallback(t *testing.T) {
+	data, err := encode(Index{Version: IndexVersion}, MaxIndexBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, area := newStore(t)
+	area.files[indexPath] = bytes.Replace(data, []byte(`"version":1`), []byte(`"version": 1`), 1)
+	_, err = store.Index(context.Background())
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "operations.record-unsupported" || reported[0].Remediation != damagedRecordRemedy ||
+		!strings.Contains(damagedRecordRemedy, "--purge, adding --allow-orphans unless its evidence is pristine") {
+		t.Fatalf("refusal = %+v", reported)
+	}
+}
+
+// Publishing a before-state or completing an attempt rewrites the record it
+// read, so one of another version refuses rather than being rewritten with
+// that version kept.
+func TestAnAttemptOfAnotherVersionIsNeitherPreparedNorCompleted(t *testing.T) {
+	ctx := context.Background()
+	operation := testOperation(t, testPlan(t, "alpha"))
+	data, err := encode(Attempt{Version: AttemptVersion + 1, Block: "alpha", Number: 1, Phase: "running", Build: testBuild,
+		Started: "2026-09-11T12:00:00Z", Updated: "2026-09-11T12:00:00Z"}, MaxAttemptBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := operation.ID + "/blocks/alpha/attempt-000001.json"
+	for name, write := range map[string]func(*Store) error{
+		"a preparation": func(s *Store) error { return s.RecordPreparation(ctx, operation.ID, "alpha", 1, json.RawMessage(`{}`)) },
+		"a completion": func(s *Store) error {
+			return s.CompleteAttempt(ctx, operation.ID, "alpha", 1, reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, area := newStore(t)
+			area.files[target] = bytes.Clone(data)
+			if err := write(store); !refusedAs(err, "operations.record-unsupported") {
+				t.Fatalf("refusal = %+v", diagnostics.Of(err))
+			}
+			if !bytes.Equal(area.files[target], data) {
+				t.Fatal("the attempt of another version was rewritten")
+			}
+		})
 	}
 }

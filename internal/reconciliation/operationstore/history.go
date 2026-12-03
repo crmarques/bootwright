@@ -59,7 +59,7 @@ func (s *Store) AttemptHistory(ctx context.Context, id, block string) (BlockHist
 			return BlockHistory{}, recordError("a listed lifecycle history record is missing")
 		}
 		var record Attempt
-		if err := decodeUnder(data, MaxAttemptBytes, &record, s.running); err != nil {
+		if err := s.decodeIn(ctx, id, data, MaxAttemptBytes, &record); err != nil {
 			return BlockHistory{}, err
 		}
 		if err := validateAttempt(record); err != nil {

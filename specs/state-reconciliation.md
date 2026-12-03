@@ -592,9 +592,10 @@ the exclusive lease; it moves no block state and no apply reads it.
 
 `index.json` names at most one current operation. An index that fails closed
 decoding, is noncanonical or is of another version is unreadable evidence: every
-lifecycle command refuses `operations.record-unsupported`, one its validation
-refuses `operations.record-invalid`, and the exit is `context delete --purge`,
-or `--purge --allow-orphans` as the abandoning fallback.
+lifecycle command refuses `operations.record-unsupported`, with the exit its
+[stop](cli/stops.md#operation-record-stops) names. One its validation refuses
+`operations.record-invalid`, whose exit is `context delete --purge`, or
+`--purge --allow-orphans` as the abandoning fallback.
 Every other
 operation directory is kept for audit and never named by the index: a
 completed operation, one a removal superseded, and the unreferenced directory
@@ -688,11 +689,13 @@ is compatible one way only: a build that does not know it decodes records
 closed and refuses one that carries it as unsupported, so that
 build cannot continue or remove an operation a build that writes the member has
 worked. Such a refusal names the writer: an operation by its `executable`
-member, an attempt or resolution by its `build` member, each only when exactly
+member, every other record by its `build` member, each only when exactly
 one member is spelled so in any case and it holds a valid identity in its
-canonical encoding, with the remedy to continue or remove the operation with
-that build; when that build is the unmodified running executable, the refusal
-says the record names it and offers no such remedy.
+canonical encoding. A record of an operation directory that names none is
+named by that `operation.json`'s `executable`, as its registering build. The
+remedy is to continue or remove the operation with that build; when the record
+itself names the unmodified running executable, the refusal says so and
+offers the report and deletion below instead.
 
 ### Reading operation history
 
@@ -828,13 +831,17 @@ staged and then renamed without replacement, so its name appears only with
 complete, synchronized bytes.
 
 A record that fails closed decoding, as one carrying an unknown member does, is
-noncanonical or carries another version refuses `operations.record-unsupported`,
-whatever its kind. It names its writer when one is identified, as an optional
-member's refusal does above. That identity is a recovery hint only; it admits no
-other format or evidence. The remedy names that build for inspection and
-removal. If it names the running executable, or no identity is available, the
-remedy is a defect report with the unreadable record, then the context's
-deletion with `--allow-orphans`, since Bootwright supports no
+noncanonical or carries another version refuses `operations.record-unsupported`;
+a sign-on suspension's refusal reaches the operator as
+[`engine.sign-on-suspension-damaged`](cli/cluster-sign-on.md#selection-and-refusals)
+with its message. The refusal names the writer identified as above and the
+version found when it moved. That identity is a recovery hint only; it admits no
+other format or evidence. The remedy names that build, or else the build that
+writes the version found. Damage at this build's own version (no writer
+identified, or the running executable named by the record or, at an unmoved
+version, as the operation's registering build) is remedied by a defect report
+with the unreadable record, then the context's deletion with `--purge`, adding
+`--allow-orphans` unless its evidence is pristine, since Bootwright supports no
 [restore](contexts.md#format-and-restore-boundary) of its records. None of these
 refusals sends the operator back to `status`, which needs the same unreadable
 record.

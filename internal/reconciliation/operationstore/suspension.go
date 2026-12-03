@@ -65,7 +65,7 @@ func (s *Store) ReadSuspension(ctx context.Context, id, block string) (Suspensio
 		return Suspension{}, false, nil
 	}
 	var record Suspension
-	if err := decodeUnder(data, MaxSuspensionBytes, &record, s.running); err != nil {
+	if err := s.decodeIn(ctx, id, data, MaxSuspensionBytes, &record); err != nil {
 		return Suspension{}, false, err
 	}
 	if err := validateSuspension(record); err != nil {

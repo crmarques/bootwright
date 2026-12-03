@@ -38,7 +38,7 @@ func TestUnreadableOperationNamesItsRegisteringBuildWithoutAdoptingTheRecord(t *
 				t.Fatalf("unreadable record sends the operator back to status: %q", remedy)
 			}
 			if running == operation.Executable {
-				if strings.Contains(remedy, "backup") || !strings.Contains(remedy, "context delete --name <context> --purge --allow-orphans") {
+				if strings.Contains(remedy, "backup") || remedy != damagedRecordRemedy {
 					t.Fatalf("the registering build refuses without the context's deletion as its exit: %q", remedy)
 				}
 			} else if !strings.Contains(remedy, `build "devel" at commit "abcdef1"`) {
@@ -151,15 +151,15 @@ func TestARecordWithAnUnknownMemberNamesTheBuildThatWroteIt(t *testing.T) {
 			`continue or remove this operation with build "v0.9.0" at commit "abc123", which reads the record`},
 		"another running build": {named, "", &Executable{Version: "v1.0.0", Commit: "def456"}, plain + `; build "v0.9.0" at commit "abc123" wrote it`,
 			`continue or remove this operation with build "v0.9.0" at commit "abc123", which reads the record`},
-		"the running build": {named, "", &Executable{Version: "v0.9.0", Commit: "abc123"}, plain + `; it names build "v0.9.0" at commit "abc123", this executable`, operationsRecordUnsupported.Remedy},
+		"the running build": {named, "", &Executable{Version: "v0.9.0", Commit: "abc123"}, plain + `; it names build "v0.9.0" at commit "abc123", this executable`, damagedRecordRemedy},
 		"an unidentified build": {&Build{AutomationDigest: digest, ContentDigest: digest}, "", &Executable{},
 			plain + "; the build with automation digest " + digest + " wrote it",
 			"continue or remove this operation with the build with automation digest " + digest + ", which reads the record"},
-		"an invalid build":       {&Build{AutomationDigest: "x", ContentDigest: digest}, "", nil, plain, operationsRecordUnsupported.Remedy},
-		"no build":               {nil, "", nil, plain, operationsRecordUnsupported.Remedy},
-		"a case-variant member":  {nil, `"Build":{"automationDigest":"` + digest + `","contentDigest":"` + digest + `","executable":{"version":"v0.9.0","commit":"abc123"}},`, nil, plain, operationsRecordUnsupported.Remedy},
-		"a second build member":  {named, `"build":{"automationDigest":"` + digest + `","contentDigest":"` + digest + `","executable":{"version":"v0.8.0","commit":"abc"}},`, nil, plain, operationsRecordUnsupported.Remedy},
-		"a non-canonical member": {nil, `"build":{"contentDigest":"` + digest + `","automationDigest":"` + digest + `","executable":{"version":"v0.9.0","commit":"abc123"}},`, nil, plain, operationsRecordUnsupported.Remedy},
+		"an invalid build":       {&Build{AutomationDigest: "x", ContentDigest: digest}, "", nil, plain, damagedRecordRemedy},
+		"no build":               {nil, "", nil, plain, damagedRecordRemedy},
+		"a case-variant member":  {nil, `"Build":{"automationDigest":"` + digest + `","contentDigest":"` + digest + `","executable":{"version":"v0.9.0","commit":"abc123"}},`, nil, plain, damagedRecordRemedy},
+		"a second build member":  {named, `"build":{"automationDigest":"` + digest + `","contentDigest":"` + digest + `","executable":{"version":"v0.8.0","commit":"abc"}},`, nil, plain, damagedRecordRemedy},
+		"a non-canonical member": {nil, `"build":{"contentDigest":"` + digest + `","automationDigest":"` + digest + `","executable":{"version":"v0.9.0","commit":"abc123"}},`, nil, plain, damagedRecordRemedy},
 	} {
 		var record Attempt
 		reported := diagnostics.Of(decodeUnder(written(tc.build, tc.member), MaxAttemptBytes, &record, tc.running))

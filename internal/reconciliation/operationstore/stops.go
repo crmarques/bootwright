@@ -27,7 +27,7 @@ var (
 		Meaning: "the frozen plan the context holds is not the plan its operation recorded", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	operationsRecordUnsupported = diagnostics.Stop{Code: "operations.record-unsupported", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
-		Meaning: "a record of the context is one this build cannot read: it fails closed decoding, is not canonical or carries another version", Remedy: "continue or remove the operation with the build that wrote the record; when that build is unknown or is this one, report the refusal and delete the context with bootwright context delete --name <context> --purge --allow-orphans"}
+		Meaning: "a record of the context is one this build cannot read: it fails closed decoding, is not canonical or carries another version", Remedy: "continue or remove the operation with the build that wrote the record, registered its operation or writes its version; when the record is damaged at this build's version, report the refusal and delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
 	operationsPlanOtherBuild = diagnostics.Stop{Code: "operations.plan-other-build", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
 		Meaning: "the frozen plan of an operation is not one this build could have produced", Remedy: "destroy the context with the build that registered the operation"}

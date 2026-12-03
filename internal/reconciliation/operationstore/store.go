@@ -746,7 +746,7 @@ func (s *Store) ReadPlan(ctx context.Context, id string) (reconciliation.Plan, e
 		return reconciliation.Plan{}, recordError("the named lifecycle operation has no frozen plan")
 	}
 	var plan reconciliation.Plan
-	if err := decodeUnder(data, MaxPlanBytes, &plan, s.running); err != nil {
+	if err := s.decodeIn(ctx, id, data, MaxPlanBytes, &plan); err != nil {
 		return reconciliation.Plan{}, err
 	}
 	// Rebuilding through NewPlan re-runs every structural rule, so a record
@@ -928,7 +928,7 @@ func (s *Store) Attempt(ctx context.Context, id, block string, number int) (Atte
 		return Attempt{}, recordError("the lifecycle attempt record is missing")
 	}
 	var record Attempt
-	if err := decodeUnder(data, MaxAttemptBytes, &record, s.running); err != nil {
+	if err := s.decodeIn(ctx, id, data, MaxAttemptBytes, &record); err != nil {
 		return Attempt{}, err
 	}
 	if err := validateAttempt(record); err != nil {
@@ -960,7 +960,7 @@ func (s *Store) readBlockRecord(ctx context.Context, id, block string) (BlockRec
 		return BlockRecord{Version: BlockRecordVersion, Block: block, State: reconciliation.BlockPending}, false, nil
 	}
 	var record BlockRecord
-	if err := decodeUnder(data, MaxAttemptBytes, &record, s.running); err != nil {
+	if err := s.decodeIn(ctx, id, data, MaxAttemptBytes, &record); err != nil {
 		return BlockRecord{}, false, err
 	}
 	if err := validateBlock(record); err != nil {
@@ -1096,7 +1096,7 @@ func (s *Store) adoptable(ctx context.Context, id, block string, number int, rec
 		return Attempt{}, recordError("the block holds an attempt record but no block record that counts it")
 	}
 	var record Attempt
-	if err := decodeUnder(data, MaxAttemptBytes, &record, s.running); err != nil {
+	if err := s.decodeIn(ctx, id, data, MaxAttemptBytes, &record); err != nil {
 		return Attempt{}, err
 	}
 	if err := validateAttempt(record); err != nil {
@@ -1162,7 +1162,7 @@ func (s *Store) RecordPreparation(ctx context.Context, id, block string, number 
 		return recordError("the lifecycle attempt record is missing its durable start")
 	}
 	var record Attempt
-	if err := decodeUnder(data, MaxAttemptBytes, &record, s.running); err != nil {
+	if err := s.decodeIn(ctx, id, data, MaxAttemptBytes, &record); err != nil {
 		return err
 	}
 	if record.Phase != "running" || record.Block != block || record.Number != number || record.Resolution != 0 {
@@ -1316,7 +1316,7 @@ func (s *Store) LastResolution(ctx context.Context, id, block string, attempt in
 		return Attempt{}, false, recordError("the lifecycle resolution record is missing")
 	}
 	var record Attempt
-	if err := decodeUnder(data, MaxAttemptBytes, &record, s.running); err != nil {
+	if err := s.decodeIn(ctx, id, data, MaxAttemptBytes, &record); err != nil {
 		return Attempt{}, false, err
 	}
 	if err := validateAttempt(record); err != nil {
@@ -1341,7 +1341,7 @@ func (s *Store) completeRecord(ctx context.Context, id, block, target string, nu
 		return err
 	}
 	var record Attempt
-	if err := decodeUnder(data, MaxAttemptBytes, &record, s.running); err != nil {
+	if err := s.decodeIn(ctx, id, data, MaxAttemptBytes, &record); err != nil {
 		return err
 	}
 	if record.Phase != "running" || record.Block != block || record.Number != number || record.Resolution != resolution {
