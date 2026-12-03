@@ -24,6 +24,13 @@ that carries the [incarnation](#recorded-directory-identity), such as a
 selection receipt or an execution receipt, detects that the name was
 recreated; one that holds only the name cannot tell.
 
+Not yet met: no random `ownershipId` is minted at context init and bound into
+every ownership proof, so a context recreated under the same name can claim
+what an earlier one left; the [direction](project.md#design-priorities-and-non-goals)
+names that identity as the proof that an object is this context's own, with
+old stores and marks refused by a named way out; tracked as
+[B568](milestones/backlog.md#b568).
+
 Import copies the admitted input into the store under the product's
 [copied-input rule](project.md#design-priorities-and-non-goals). The recorded
 original input and Environment directories are provenance for logical compiler

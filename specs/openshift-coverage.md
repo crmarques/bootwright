@@ -134,7 +134,8 @@ Qualification names the tier and the run that proves the row.
 
 Every row covers create, observe, continuation of byte-identical input,
 failed and ambiguous effects, readiness, access custody and removal. A changed
-declaration over a completed apply is destroyed and applied again (D153).
+declaration over a completed apply goes through the
+[change route](project.md#design-priorities-and-non-goals) (D153, D298).
 
 A row names its item beside it; the item's milestone page holds whether the
 row is delivered and its acceptance state.

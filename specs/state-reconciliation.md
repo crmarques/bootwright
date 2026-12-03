@@ -37,7 +37,11 @@ operation directories that hold nothing. A completed apply must be destroyed
 before an apply of *changed* desired state can start, unless an
 [additive apply](#additive-apply) of add-on instances or a CephSignOn, or the
 apply after a preparation, admits the change, and an edited input refuses by
-naming that removal.
+naming that removal. The supported way to change an object that exists is to
+take it back with a [staged destroy](#staged-destroy) at the stage that holds
+it, or with the whole `destroy`, edit the input and apply again: the
+[restoring apply](#restoring-apply) re-creates what the staged destroy took
+back from the edited input ([D298](milestones/backlog.md#d298)).
 The refusal also names what changed: up to five objects the input adds,
 changes, with up to three field paths each, or removes. It says when the bytes
 changed but declare the same objects, or repeat the bytes that apply froze, and
@@ -52,6 +56,10 @@ keeps, so that update leaves a completed apply settled. A settled apply attests
 only that its own records are complete for the unchanged input; drift that
 `bootwright diff --observe` [shows](#comparing-desired-and-real-state) is
 reported, not repaired.
+
+Not yet met: no field declares whether a step reads it, so an edit that
+changes only fields no step reads refuses as any changed input does, where it
+is to settle with no step; tracked as [B2086](milestones/m1.md#b2086).
 
 A verb whose work durable state already proves performs none of it and
 succeeds: an `apply` repeated over the unchanged input its completed apply
@@ -161,9 +169,10 @@ reports only that it settled.
 
 Plans remain complete and immutable; later artifact generation cannot append
 blocks or expand the operation. Expansion requires destroy followed by fresh
-apply, except the additive apply, the apply after a preparation and the
-restoring apply of the [scenarios](#lifecycle-unit), each of which freezes a
-plan of its own and changes none.
+apply, or a [staged destroy](#staged-destroy) followed by a
+[restoring apply](#restoring-apply), except the additive apply and the apply
+after a preparation of the [scenarios](#lifecycle-unit), each of which freezes
+a plan of its own and changes none.
 
 ### Additive apply
 
@@ -310,6 +319,12 @@ edge into an owned step frozen as a `prerequisite`.
   nothing taken back, or each step none took back, with that remedy, and
   `input.restore-unchecked`, with the cause, when that admission could not
   plan the input.
+
+Not yet met: a restoring apply admits an edit that changes no step's request,
+such as one of a field no step reads, and freezes it as its input though no
+step carries it out, where it is to refuse that edit and name the
+[change route](project.md#design-priorities-and-non-goals); tracked as
+[B2086](milestones/m1.md#b2086).
 
 ## Context mutation evidence
 

@@ -1392,6 +1392,9 @@ new literal; the interim wording in the contexts spec. Its rule is stated in [Pe
 X806 records the proposed [ownership definition](../deferred/context-ownership.md)
 for Q130. [D292](#d292) selects fresh initialization and whole-store recovery. The
 existing [orphan warning](../contexts.md#permanent-deletion) is in place.
+[D298](#d298) (9) answers Q130 with the random ownership id, cut over in audit 010's
+window B (packages WP8.3 and WP8.7), and an edit of fields no step reads does not wait
+for it; [identity and selection](../contexts.md#identity-and-selection) states the target.
 The first implementation checkpoint ties registry publication and operation
 attribution to the Libvirt and installer consumers. Full activation requires
 the combined ownership and recovery tests.
@@ -3972,7 +3975,7 @@ and are open; an answer that adopts new work opens its item.
 | Q127 | What does an omitted CephCluster `distribution` select, now that its default always refuses at plan? | (a) Make `distribution` required.; (b) Default to an implementation that plans.; (c) Keep the refusing default and its refusal row. | (a): V2-02 removed the same trap for the SSH transport. | — | open |
 | Q128 | Is the stretch NVMe-oF refusal at ceph.md's stretch services stated on a vendor requirement? | (a) Restate it on a Bootwright-owned basis, such as gateway placement per data site, and widen the vendor-support lint to vendor-attributed requirements.; (b) Keep the vendor-cited reason pending D203's review. | (a), reviewed with D203. | [D203](#d203) | open |
 | Q129 | Does a shut-off foreign guest that references a retiring libvirt network or bridge refuse its removal? | (a) Refuse when any foreign domain, shut off included, references it.; (b) Refuse only for domains that are not shut off, accepting that a shut-off one loses its start path. An unreadable inventory refuses under either answer. | (a) | [B567](delivered.md#b567) | open |
-| Q130 | How does a context prove ownership across a recreation under the same name? | (a) Mint a random incarnation, persist it atomically, bind every ownership proof to it, and refuse old stores and marks with a named retirement path.; (b) Keep name-derived ownership with the D155 warning. | (a), with the cut-over and whole-store restore defined before code. | [B568](#b568) | open |
+| Q130 | How does a context prove ownership across a recreation under the same name? | (a) Mint a random incarnation, persist it atomically, bind every ownership proof to it, and refuse old stores and marks with a named retirement path.; (b) Keep name-derived ownership with the D155 warning. | (a), with the cut-over and whole-store restore defined before code. | [B568](#b568) | answered by [D298](#d298) |
 | Q131 | Does an interrupted Ceph enrollment continue forward? | (a) Continue only from a matching frozen request, durable per-host receipts and live FSID, host and daemon proofs; unrecorded native state stays unknown.; (b) Keep refusing; the abandoning purge stays the only exit. | (a), with its journal states and commit points defined first. | [B659](m2.md#b659) | open |
 | Q132 | How does a host with partial OSD DB/WAL metadata recover? | (a) Classify first, then a journaled clear of narrowly enumerated owned shapes whose device identity is proved.; (b) A documented operator repair procedure only; Bootwright keeps refusing. | (a), narrowly; foreign or unknown metadata keeps refusing. | [B662](m2.md#b662) | open |
 | Q133 | Is owned storage removed while its hosts survive? | (a) Per family, with client quiescence or fencing, exact native inverses and data-loss authorization, one family per slice.; (b) Keep refusing removal while hosts survive. | (a), incrementally, after primary-source research. | [B491](m2.md#b491) | open |
@@ -5159,6 +5162,8 @@ Revised by [D248](#d248): (3), (5) and (10).
 
 **accepted-by D155** (2026-10-14, the owner): "today bootwright must accept only this scenario: non-existent real state ... half-provisioned/setup ... real state already equals desired state ... bootwright could have an command: bootwright diff ... do not implement this support yet, just make code, logic and architecture ready for this in the future ... reconciliation must be predictable and safe. target environment can never be broken with bootwright apply". Taken by the session, pending the owner's review: (1) `apply` admits exactly three scenarios: a fresh apply where the context's records show no operation or a completed destroy, a continuation of an incomplete apply over byte-identical input, and an idempotent settle of a completed apply over unchanged input. Changed input over a completed apply keeps refusing before any effect and names what changed, with destroy then apply as the remedy; `TestApplyAdmitsOnlyItsFiveScenarios` pins the placement. (2) `bootwright diff` is read-only: it compares the context's selected desired state with what its apply realized, object by object, reads durable records only, or with `--observe` each realized block's target through that block's read-only observation, writes no record, takes no lock beyond the shared read lock and exits 0 whenever it renders. (3) Every further scenario is added one per named slice by the recipe in the design: a decision, a spec row and a `stateMachineRows` case, the prerequisite items, and one branch in the changed-input path, all in one commit; none is implemented here, and this slice builds only seams with a present consumer (the comparison, the read-only guard, the retained-revision reader). (4) The settled scenario means "the records prove the frozen plan done over unchanged input": a settled apply attests its own records and reaches no host. Drift that `diff --observe` shows is reported, never repaired. [X91](delivered.md#x91--read-only-diff-and-the-delta-seam) delivers it; the audit's blocking findings [B567](delivered.md#b567) and [B568](#b568) stay parked and recommended as a dedicated safety slice before any further `destroy` on a shared libvirt host. Needs the owner's decision: whether a settle also requires the current build to freeze the same plan ([B574](#retired); the recommendation is not now). Needs the owner's decision: whether input restored byte for byte after an edit settles a completed apply ([B598](#b598)). Needs the owner's decision: the libvirt redefine semantics and what machine evidence proves ([B576](#b576)). Needs the owner's decision: whether Ceph pool `size` and `min_size` drift is refused or reported (B587). Needs the owner's decision: the context incarnation identity design ([B568](#b568)).
 
+Revised by [D298](#d298): (8) settles an edit that changes only fields no step reads with no step once fields declare their class, where (1) refuses every changed input over a completed apply; (19) makes taking back with `destroy --stage`, editing the input and applying again the supported change route beside destroy then apply.
+
 ### D154
 
 **owner** (2026-10-15, the owner): "mark all backlogs that we validated so far
@@ -5196,6 +5201,8 @@ fingerprint comparison, successful login and expected host/OSD inventory
 checks passed. This closes B476's operator gate on 2026-10-16; M2b promotion
 still requires M1 and its remaining core/prerequisite gates. D156
 subsequently satisfies M1; the other M2b gates remain open.
+
+Revised by [D298](#d298): (9) makes B568's incarnation identity a random ownership id cut over in audit 010's window B, and an edit of fields no step reads does not wait for it, where this entry puts full incarnation identity before later deltas.
 
 ### D156
 
@@ -7330,6 +7337,8 @@ by the existing capability, defined and implemented after X229. (5) Slices
 X227 to X231 are authorized in their planned order, at most two active at a
 time; B987's and B90's slices are planned when their definitions close and
 are covered by this request.
+
+Revised by [D298](#d298): (8) adds, beside the additive apply, a settle with no step for an edit of fields no step reads, and (19) the change route through `destroy --stage` and the restoring apply.
 
 ### D212
 
@@ -10075,6 +10084,8 @@ same number above:
 8. Physical OpenShift nodes after a boot are refused unless the step that
    blanks their disks, a declared physical erase, is in the scope; nothing is
    recorded as removed while it is still there.
+
+Revised by [D298](#d298): (19) makes taking back with `destroy --stage`, editing the input and applying again the supported way to change an object that exists, and the restoring apply refuses an edit no step carries out; (14) lets a staged destroy of one OpenShift cluster release its own bare-metal nodes, which delegated clause (8) refuses.
 
 ### D289
 

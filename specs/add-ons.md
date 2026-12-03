@@ -607,8 +607,8 @@ An instance's completion evidence names its package, cluster and provided
 capabilities, every owned object by kind, namespace, name and `uid`, the
 installed CSV and each readiness result; it names no Secret value and no
 vendor payload. Handoff transfers no ownership: a GitOps source must exclude
-what the evidence lists. The listed objects stay as applied: a change to one is
-a destroy followed by a fresh apply
+what the evidence lists. The listed objects stay as applied: a change to one
+goes through the change route
 ([lifecycle unit](state-reconciliation.md#lifecycle-unit),
 [D153](milestones/backlog.md#d153)), and approving an upgrade of
 an owned Subscription stays the owner's, and the

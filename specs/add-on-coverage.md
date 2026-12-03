@@ -54,8 +54,8 @@ priority, and one absolute readiness deadline. Approval is exact for
 every row except `fdf`, whose operator approves the later plans of its own
 namespace. Every row's removal is [retirement](add-ons.md#retirement) with its
 cluster; on a physical cluster, whose nodes its destroy releases powered off,
-its objects and placed Secrets stay on its nodes' disks, unmanaged. A changed configuration over a completed apply is
-destroyed and applied again (D153), except an [additive apply](state-reconciliation.md#additive-apply).
+its objects and placed Secrets stay on its nodes' disks, unmanaged. A changed configuration over a completed apply goes through the
+[change route](project.md#design-priorities-and-non-goals) (D153, D298), except an [additive apply](state-reconciliation.md#additive-apply).
 
 Not yet met: the cert-manager and GitLab packages are absent; tracked as
 [B767](milestones/m4.md#b767) and [B93](milestones/m4.md#b93).

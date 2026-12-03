@@ -100,8 +100,9 @@ resources, without co-managing Bootwright-owned resources. Downstream day-2
 resources are those that no owned-object evidence
 ([add-ons](add-ons.md#gitops-handoff-evidence)) lists. Handoff does not
 transfer, adopt or reclaim ownership, so an owned object stays as applied and
-a change to it is a destroy followed by a fresh apply
-([D153](milestones/backlog.md#d153)); approving an upgrade of an owned
+a change to it goes through the [change route](#design-priorities-and-non-goals)
+below ([D153](milestones/backlog.md#d153), [D298](milestones/backlog.md#d298));
+approving an upgrade of an owned
 operator subscription stays the owner's, and the
 [replacement chain rule](add-ons.md#observation-and-continuation) bounds when an
 upgrade the owner approves reads complete. An optional
@@ -182,6 +183,21 @@ owned state. Other day-2
 operations, including ongoing drift repair and publication of application or
 fleet GitOps content, are non-goals; adding one needs the owner's request and
 its own specification ([D211](milestones/backlog.md#d211)).
+
+The change route is the one supported way to change an object an apply
+realized: take it back with `destroy --stage` at the stage that holds it, or
+with the whole `destroy`, edit the input, and apply again; the
+[restoring apply](state-reconciliation.md#restoring-apply) re-creates what the
+staged destroy took back from the edited input
+([D298](milestones/backlog.md#d298)). The direction adds two rules to the
+[lifecycle unit](state-reconciliation.md#lifecycle-unit) and the restoring
+apply, each stated there with the item that builds it: an edit that changes
+only fields no step reads settles with no step once fields declare their
+class, and the restoring apply refuses an edit that no step carries out,
+naming this route. The identity that proves an object is this
+context's own is a random `ownershipId` minted at context init and bound into
+every ownership proof, which the [context identity](contexts.md#identity-and-selection)
+states as its target; an edit of fields no step reads does not wait for it.
 
 The commands of the
 [command catalog](cli/commands.md#command-and-flag-catalog) outside apply and
