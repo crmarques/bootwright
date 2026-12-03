@@ -811,3 +811,71 @@ def test_a_deleted_template_proves_no_clone_from_it_runs_and_an_unread_one_waits
         session.content.searchIndex.FindByInventoryPath = unread
         with pytest.raises(api.Refused, match="did not list the tasks"):
             machine.block(session, "destroy", req, op)
+
+
+class Killed(BaseException):
+    """The destroying process dying at a vCenter write: nothing after it runs."""
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+@pytest.mark.parametrize("point", ["seal", "removal", "unregister"])
+def test_a_destroy_killed_at_each_write_of_a_creating_vm_is_converged_by_the_next(monkeypatch, point, when):
+    """Audit 009 P1.4: a kill before or after vCenter applies the disk receipt seal, the guarded removal or the
+    unregistration leaves a VM the next destroy takes back, its owned disk destroyed once and nothing else."""
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity={"block": "machine-node"}, owner="a" * 64, name="node",
+               template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[],
+               interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
+    template = vim.VirtualMachine("vm-10")
+    session = Mock(vim=vim)
+    session.vim, session.uuid = vim, "vc-uuid"
+    session.lookup.return_value = template
+    session.content.searchIndex.FindByInventoryPath.return_value = template
+    history(session)
+    vm = guest()
+    vm.config.template = False
+    set_options(vm, {api.OWNER: req["owner"] + ":op-42", api.OPERATION: "machine-node"})
+    root = hw.disk_receipt(vim, "root", vm.config.hardware.device[1])
+    pin = dict(moRef="vm-1", owner=req["owner"] + ":op-42", disks=[root], vmHome=vm.config.files.vmPathName,
+               stagingDatastoreRef=STORE._moId, postcondition=False)
+    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned=json.dumps(pin))
+    session.pinned_vm.return_value = vm
+    session.guard.side_effect = lambda v: v.config
+    monkeypatch.setattr(media, "resolve", lambda *_: (None, STORE))
+    monkeypatch.setattr(media, "prove_empty", lambda *_: None)
+    monkeypatch.setattr(machine, "recovery", lambda *_args, **_kwargs: None)
+    absent = Mock(return_value={"absent": True})
+    monkeypatch.setattr(machine, "prove_absent", absent)
+    killed, destroyed = [], []
+
+    def dying(name, effect):
+        if name == point and when == "before" and not killed:
+            killed.append(name)
+            raise Killed(name)
+        effect()
+        if name == point and when == "after" and not killed:
+            killed.append(name)
+            raise Killed(name)
+
+    def reconfigure(_session, _vm, actions=(), settings=None, revision=None):
+        assert revision == vm.config.changeVersion
+
+        def effect():
+            destroyed.extend((c.device.key, c.operation, c.fileOperation) for c in actions)
+            if actions:
+                vm.config.hardware.device = [dev for dev in vm.config.hardware.device if not isinstance(dev, DEVICE.VirtualDisk)]
+            set_options(vm, settings or {})
+            vm.config.changeVersion = str(int(vm.config.changeVersion) + 1)
+        dying("removal" if actions else "seal" if settings and machine.DISKS in settings else "", effect)
+    monkeypatch.setattr(api, "config_change", reconfigure)
+    vm.UnregisterVM = Mock(side_effect=lambda: dying("unregister", lambda: setattr(session.pinned_vm, "return_value", None)))
+
+    with pytest.raises(Killed):
+        machine.block(session, "destroy", req, op)
+    assert killed == [point]
+    absent.assert_not_called()
+
+    changed, obs = machine.block(session, "destroy", req, op)
+    assert changed == (point != "unregister" or when == "before") and obs == {"absent": True}
+    assert session.pinned_vm.return_value is None and absent.call_count == 1
+    assert destroyed == [(2000, "remove", "destroy")]
+    assert vm.UnregisterVM.call_count == (1 if point != "unregister" or when == "after" else 2)
