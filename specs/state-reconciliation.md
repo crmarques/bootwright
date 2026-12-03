@@ -3472,9 +3472,10 @@ target and refuses its removal by design keeps its own remedy alone
 just before removing it.
 
 Not yet met: a managed service, the artifact server or an installation
-derives its quiescence from its consumers' stop proofs, and a retained
-bare-metal Machine, whose capability always answers quiescent, proves no stop
-when the removal keeps it running, so a destroy removes a service such a host
+derives its quiescence from its consumers' stop proofs, which the [entry power
+check](#power-before-a-new-apply-or-destroy) reads off for every managed
+Machine, a retained bare-metal one included; a provided host, which that check
+leaves available, proves no stop, so a destroy removes a service such a host
 still uses; tracked as [B571](milestones/backlog.md#b571).
 
 #### Online and pre-stop removal order

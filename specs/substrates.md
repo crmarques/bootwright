@@ -713,8 +713,9 @@ The removal refuses as above or while a domain is plugged into a trunk, then
 removes the legs, the trunks, frozen or no longer frozen (each with `nmcli
 -w 60 connection delete uuid <uuid>` and its keyfile, proving every profile,
 keyfile and device gone), the libvirt networks, the pool, the firewall
-barrier, the routing unit and the VLAN refusal unit, so isolation is never
-absent while a leg exists.
+barrier, the routing unit and the VLAN refusal unit, so in apply and removal
+order isolation is never absent while a leg exists; boot is the exception
+([B1304](milestones/backlog.md#b1304)).
 
 Presence evidence requires `connectionsAnswered` true and
 `unfrozenConnections` empty and, with a leg, `networkManager` true and
