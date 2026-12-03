@@ -343,6 +343,10 @@ func originalCoreUnstarted(e lifecycle.Execution, cluster string) (bool, error) 
 	return found && unstarted, nil
 }
 
+type policyRefused struct{ error }
+
+func (r policyRefused) Unwrap() error { return r.error }
+
 func authorizePhysicalRetirement(e lifecycle.Execution, r Request) error {
 	var found *PhysicalRetirementRequest
 	for _, proof := range provedFor(e) {
@@ -361,15 +365,15 @@ func authorizePhysicalRetirement(e lifecycle.Execution, r Request) error {
 			proof.Block.ID != PhysicalRetirementBlockID(r.Cluster) || evidence.Version != PhysicalRetirementImplementation || evidence.Cluster != r.Cluster ||
 			!hex64(proof.Block.RequestDigest) || evidence.Request != proof.Block.RequestDigest || !evidence.Prepared || evidence.Retired || len(evidence.Receipts) != 0 ||
 			evidence.Owner != e.ApplyOperation || evidence.FSID != FSIDFor(e.ApplyOperation, r.Cluster) {
-			return physicalPolicyFailure()
+			return policyRefused{physicalPolicyFailure()}
 		}
 		if err := policy.authorized(); err != nil {
-			return err
+			return policyRefused{err}
 		}
 		found = &policy
 	}
 	if found == nil {
-		return physicalRemovalRefusal()
+		return policyRefused{physicalRemovalRefusal()}
 	}
 	physical := policyHosts(*found)
 	for _, host := range r.Hosts {
@@ -378,12 +382,12 @@ func authorizePhysicalRetirement(e lifecycle.Execution, r Request) error {
 		}
 		at := slices.IndexFunc(physical, func(candidate Host) bool { return candidate.Machine == host.Machine })
 		if at < 0 || physical[at].Name != host.Name || physical[at].RetainRoot != host.RetainRoot || !slices.Equal(physical[at].Devices, host.Devices) {
-			return physicalPolicyFailure()
+			return policyRefused{physicalPolicyFailure()}
 		}
 		physical = slices.Delete(physical, at, at+1)
 	}
 	if len(physical) != 0 {
-		return physicalPolicyFailure()
+		return policyRefused{physicalPolicyFailure()}
 	}
 	return nil
 }

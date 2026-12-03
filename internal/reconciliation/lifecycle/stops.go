@@ -49,7 +49,7 @@ var (
 		Meaning: "a new apply or destroy could not prove every managed machine powered off or absent", Remedy: "stop the named machines or restore access to their power state and repeat the command; for a machine that can never answer again, the orphan-acknowledged context deletion"}
 	destroyInUse = diagnostics.Stop{Code: "destroy.in-use", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a removal would take back state that is still in use or that it could not prove idle, so it takes back nothing at that boundary",
+		Meaning: "a removal would take back state that is still in use, that it could not prove idle, or that its capability refuses by design, so it takes back nothing at that boundary",
 		Remedy:  "stop what the message names as in use, or restore access to what it could not read, then repeat the destroy; for a target that can never answer again, the orphan-acknowledged context deletion"}
 	destroyAccessUnproved = diagnostics.Stop{Code: "destroy.access-unproved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,

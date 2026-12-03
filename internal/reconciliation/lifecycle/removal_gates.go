@@ -322,8 +322,7 @@ func (s Service) reportResolution(ctx context.Context, event ProgressEvent) {
 // that cannot read its target refuses as not proved idle, because an
 // environment that cannot prove it is idle is never assumed to be.
 func (s Service) proveQuiescent(ctx context.Context, store OperationStore, contextName string, floor stagedFloor, stage *operationstore.Stage, approved approved, plan reconciliation.Plan, phases removalPhases, material stepMaterial, held lineage, skip map[string]bool) error {
-	var live, unread, stops, remedies []string
-	generic, bare, unproved := false, false, false
+	var found gateFindings
 	exact := contextCommand(contextName, string(reconciliation.Destroy), invocationFlags(floor, reconciliation.Selection{}, authorizingUnfixed(plan))...)
 	blocks := slices.DeleteFunc(slices.Clone(plan.Blocks), func(block reconciliation.Block) bool { return skip[block.ID] })
 	if err := survivorRefusal(blocks, phases.survivors); err != nil {
@@ -349,36 +348,7 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 			return err
 		}
 		for index, outcome := range outcomes {
-			state, block := outcome.Value, blocks[index]
-			if state.Settled() {
-				continue
-			}
-			named := block.Kind + "/" + block.Object + " (" + state.Reason + ")"
-			read := state.State != Live && !state.Refused
-			if state.State == Live {
-				live = append(live, named)
-			} else {
-				unread = append(unread, named)
-			}
-			unproved = unproved || read
-			if state.Remedy != "" {
-				remedy := state.Remedy
-				if read || state.Repeats {
-					remedy += ", then repeat " + exact
-				}
-				if !slices.Contains(remedies, remedy) {
-					remedies = append(remedies, remedy)
-				}
-				continue
-			}
-			if state.State != Live {
-				bare = true
-				continue
-			}
-			generic = true
-			if state.Stop != "" && !slices.Contains(stops, state.Stop) {
-				stops = append(stops, state.Stop)
-			}
+			found.add(blocks[index], outcome.Value, exact)
 		}
 		return nil
 	})
@@ -387,38 +357,87 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 		s.reportCheck(ctx, ProgressEvent{Status: "unknown"})
 		return err
 	}
-	if len(live) == 0 && len(unread) == 0 {
+	if found.empty() {
 		s.reportCheck(ctx, ProgressEvent{Status: "ok"})
 		return nil
 	}
 	s.reportCheck(ctx, ProgressEvent{Status: "failed"})
+	return found.refusal(contextName, exact)
+}
+
+type gateFindings struct {
+	live, unread, refused, stops, remedies []string
+	generic, bare, unproved                bool
+}
+
+func (g *gateFindings) empty() bool {
+	return len(g.live) == 0 && len(g.unread) == 0 && len(g.refused) == 0
+}
+
+func (g *gateFindings) add(block reconciliation.Block, state Quiescence, exact string) {
+	if state.Settled() {
+		return
+	}
+	named := block.Kind + "/" + block.Object + " (" + state.Reason + ")"
+	unanswered := state.State != Live && (!state.Refused || state.Remedy == "")
+	switch {
+	case state.State == Live:
+		g.live = append(g.live, named)
+	case unanswered:
+		g.unread = append(g.unread, named)
+	default:
+		g.refused = append(g.refused, named)
+	}
+	g.unproved = g.unproved || unanswered
+	switch {
+	case state.Remedy != "":
+		remedy := state.Remedy
+		if unanswered || state.Repeats {
+			remedy += ", then repeat " + exact
+		}
+		if !slices.Contains(g.remedies, remedy) {
+			g.remedies = append(g.remedies, remedy)
+		}
+	case state.State != Live:
+		g.bare = true
+	default:
+		g.generic = true
+		if state.Stop != "" && !slices.Contains(g.stops, state.Stop) {
+			g.stops = append(g.stops, state.Stop)
+		}
+	}
+}
+
+func (g *gateFindings) refusal(contextName, exact string) error {
 	repeat := "then repeat " + exact
 	remediation := "stop what is running, " + repeat
-	if len(stops) != 0 {
-		remediation = "stop it with " + strings.Join(stops, ", then ") + ", " + repeat
+	if len(g.stops) != 0 {
+		remediation = "stop it with " + strings.Join(g.stops, ", then ") + ", " + repeat
 	}
 	var named []string
-	if len(remedies) != 0 {
-		named = append(named, strings.Join(remedies, ", "))
+	if len(g.remedies) != 0 {
+		named = append(named, strings.Join(g.remedies, ", "))
 	}
-	if generic || len(remedies) == 0 && !bare {
+	if g.generic || len(g.remedies) == 0 && !g.bare {
 		named = append(named, remediation)
 	}
-	if bare {
+	if g.bare {
 		named = append(named, "restore native access to what could not be read, "+repeat)
 	}
-	if unproved {
+	if g.unproved {
 		named = append(named, unprovedPowerExit(contextName))
 	}
-	remediation = strings.Join(named, "; ")
 	var found []string
-	if len(live) != 0 {
-		found = append(found, "still in use: "+strings.Join(live, ", "))
+	if len(g.live) != 0 {
+		found = append(found, "still in use: "+strings.Join(g.live, ", "))
 	}
-	if len(unread) != 0 {
-		found = append(found, "could not be proved idle: "+strings.Join(unread, ", "))
+	if len(g.unread) != 0 {
+		found = append(found, "could not be proved idle: "+strings.Join(g.unread, ", "))
 	}
-	return destroyInUse.Fail("this removal would take back state that is "+strings.Join(found, "; "), remediation)
+	if len(g.refused) != 0 {
+		found = append(found, "refused: "+strings.Join(g.refused, ", "))
+	}
+	return destroyInUse.Fail("this removal would take back state that is "+strings.Join(found, "; "), strings.Join(named, "; "))
 }
 
 func (s Service) probeQuiescent(ctx context.Context, store OperationStore, contextName string, plan reconciliation.Plan, stage *operationstore.Stage, phases removalPhases, material stepMaterial, held lineage, launch prerequisites.PythonLaunch, block reconciliation.Block) (Quiescence, error) {

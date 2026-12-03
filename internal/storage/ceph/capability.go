@@ -2,6 +2,7 @@ package ceph
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -593,6 +594,10 @@ func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecyc
 		if r, err := DecodeRequest(probe.Block.Request); err == nil && len(installedMachines(r)) != 0 {
 			if physicalHosts(r.Hosts) {
 				if err := authorizePhysicalRetirement(probe.Execution(), r); err != nil {
+					var refused policyRefused
+					if !errors.As(err, &refused) {
+						return lifecycle.Quiescence{State: lifecycle.Unproved}, err
+					}
 					return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: "physical retirement requires every host's original erase policy and a terminal verified erase receipt", Refused: true, Repeats: true}, nil
 				}
 				return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: pendingPhysicalReason}, nil

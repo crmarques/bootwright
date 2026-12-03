@@ -187,6 +187,9 @@ func TestARemovalGateOverATargetRefusedByDesignKeepsOnlyItsOwnRemedy(t *testing.
 			if len(reported) != 1 || reported[0].Code != "destroy.in-use" || reported[0].Remediation != test.want {
 				t.Fatalf("the removal over a refused target reported %+v, want the remedy %q", reported, test.want)
 			}
+			if message := reported[0].Message; !strings.Contains(message, "refused: ArtifactServer/rhel-01") || strings.Contains(message, "could not be proved idle") {
+				t.Fatalf("the removal over a refused target says %q", message)
+			}
 		})
 	}
 }
