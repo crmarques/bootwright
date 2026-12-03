@@ -27,7 +27,7 @@ type lifeRow struct {
 
 var (
 	codeSpan = regexp.MustCompile("`([^`]+)`")
-	effectIs = regexp.MustCompile("^effect `([^`]+)`(, an \\[abandoned\\]\\(#abandoned-removal\\) removal)?$")
+	effectIs = regexp.MustCompile("^effect `([^`]+)`$")
 )
 
 func stepLifeRows(t *testing.T) []lifeRow {
@@ -197,11 +197,10 @@ var (
 
 func TestStepLifeConditionGrammarReadsNoTrailingQualifier(t *testing.T) {
 	for condition, want := range map[string]bool{
-		"effect `no-effect`": true,
-		"effect `no-effect`, an [abandoned](#abandoned-removal) removal": true,
+		"effect `no-effect`":                                             true,
 		"effect `completed`, its kept host off":                          false,
 		"effect `completed` and its inverse retains":                     false,
-		"effect `no-effect`, an abandoned removal":                       false,
+		"effect `no-effect`, an [abandoned](#abandoned-removal) removal": false,
 	} {
 		if got := effectIs.MatchString(condition); got != want {
 			t.Errorf("the condition %q reads as %t, want %t", condition, got, want)

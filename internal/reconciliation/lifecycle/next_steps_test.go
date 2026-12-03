@@ -27,9 +27,11 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		arrange func(*testing.T, *harness)
 		steps   []string
 		next    string
+		left    leftOut
 	}{
 		{
 			name: "a lost index",
+			left: leftOut{apply: engineUnindexedRecords, destroy: engineUnindexedRecords},
 			arrange: func(t *testing.T, h *harness) {
 				completeApply(t, h)
 				lose(h, "index.json")
@@ -38,6 +40,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			name: "a lost index beside pristine evidence",
+			left: leftOut{apply: engineUnindexedRecords, destroy: engineUnindexedRecords},
 			arrange: func(t *testing.T, h *harness) {
 				completeRemoval(t, h)
 				lose(h, "index.json")
@@ -46,6 +49,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			name: "a lost index beside unreadable evidence",
+			left: leftOut{apply: engineUnindexedRecords, destroy: engineUnindexedRecords},
 			arrange: func(t *testing.T, h *harness) {
 				completeApply(t, h)
 				lose(h, "index.json")
@@ -55,6 +59,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			name: "a completed destroy holding a block not done",
+			left: leftOut{apply: destroyRecordsMissing, destroy: destroyRecordsMissing},
 			arrange: func(t *testing.T, h *harness) {
 				completeRemoval(t, h)
 				lose(h, path.Join(currentOperation(t, h), "blocks", "bravo")+"/")
@@ -63,6 +68,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			name: "a lost block record",
+			left: leftOut{apply: engineRecordsContradict, destroy: engineRecordsContradict},
 			arrange: func(t *testing.T, h *harness) {
 				applyChained(t, h, failed)
 				lose(h, path.Join(currentOperation(t, h), "blocks", "charlie", "state.json"))
@@ -71,6 +77,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			name: "a dependency not done beside a dependent that started",
+			left: leftOut{destroy: engineRecordsContradict},
 			arrange: func(t *testing.T, h *harness) {
 				applyChained(t, h, failed)
 				rewriteState(t, h, path.Join(currentOperation(t, h), "blocks", "bravo", "state.json"), string(reconciliation.BlockFailed))
@@ -79,6 +86,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			name: "a failed apply that started nothing",
+			left: leftOut{destroy: engineRecordsContradict},
 			arrange: func(t *testing.T, h *harness) {
 				applyChained(t, h, map[string]Result{"alpha": {Outcome: reconciliation.OutcomeFailed}})
 				lose(h, path.Join(currentOperation(t, h), "blocks", "alpha")+"/")
@@ -87,6 +95,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			name: "a running destroy with a lost block record",
+			left: leftOut{apply: engineOtherVerbIncomplete, destroy: engineRecordsContradict},
 			arrange: func(t *testing.T, h *harness) {
 				failedChainedRemoval(t, h)
 				removal := currentOperation(t, h)
@@ -97,6 +106,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			name: "a failed destroy",
+			left: leftOut{apply: engineOtherVerbIncomplete},
 			arrange: func(t *testing.T, h *harness) {
 				applyChained(t, h, nil)
 				h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
@@ -110,6 +120,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			name: "a failed destroy with a lost block record",
+			left: leftOut{apply: engineOtherVerbIncomplete},
 			arrange: func(t *testing.T, h *harness) {
 				failedChainedRemoval(t, h)
 				lose(h, path.Join(currentOperation(t, h), "blocks", "charlie", "state.json"))
@@ -120,6 +131,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 			// bravo reads unknown as a superseding removal killed once its
 			// resolution landed, before it recorded what that left, leaves it.
 			name: "a failed destroy holding an unknown block beside a lost block record",
+			left: leftOut{apply: engineOtherVerbIncomplete},
 			arrange: func(t *testing.T, h *harness) {
 				failedChainedRemoval(t, h)
 				removal := currentOperation(t, h)
@@ -143,9 +155,9 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 			if status.NextSteps == nil || !slices.Equal(status.NextSteps, row.steps) || next != row.next {
 				t.Fatalf("status offers %q and names next %q, want %q and %q", status.NextSteps, next, row.steps, row.next)
 			}
-			requirePreviewDecidesIfOffered(t, h, previewed, row.steps, row.next)
+			requirePreviewDecidesIfOffered(t, h, previewed, row.steps, row.next, row.left)
 			for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
-				requireDecidesIfOffered(t, h, verb, offers(row.steps, verb))
+				requireDecidesIfOffered(t, h, verb, offers(row.steps, verb), row.left)
 			}
 		})
 	}
@@ -220,23 +232,23 @@ func TestNextStepsCarryTheContextAndTheTokensTheirDecisionNeeds(t *testing.T) {
 			tokens := authorizeTokens(status.NextSteps[0])
 			if len(tokens) != 0 {
 				tokens = reviewed(tokens, shownBinding(t, h, "lab-b"))
-				requireAuthorizedAs(t, h, verb, nil, "authorize.")
+				requireAuthorizedAs(t, h, verb, nil, authorizeMissing)
 			}
-			requireAuthorizedAs(t, h, verb, tokens, "")
+			requireAuthorizedAs(t, h, verb, tokens, diagnostics.Stop{})
 		})
 	}
 }
 
 // requireAuthorizedAs runs verb in context lab-b with tokens under a declined
 // confirmation: with the tokens its decision requires it presents its plan and
-// asks, and without them it refuses with code before it presents anything.
-func requireAuthorizedAs(t *testing.T, h *harness, verb reconciliation.Verb, tokens []string, code string) {
+// asks, and without them it refuses with the stop before it presents anything.
+func requireAuthorizedAs(t *testing.T, h *harness, verb reconciliation.Verb, tokens []string, left diagnostics.Stop) {
 	t.Helper()
-	requireAuthorizedIn(t, h, "lab-b", verb, tokens, code)
+	requireAuthorizedIn(t, h, "lab-b", verb, tokens, left)
 }
 
 // requireAuthorizedIn is requireAuthorizedAs in the named context.
-func requireAuthorizedIn(t *testing.T, h *harness, contextName string, verb reconciliation.Verb, tokens []string, code string) {
+func requireAuthorizedIn(t *testing.T, h *harness, contextName string, verb reconciliation.Verb, tokens []string, left diagnostics.Stop) {
 	t.Helper()
 	h.confirmer.decline = true
 	defer func() { h.confirmer.decline = false }()
@@ -246,11 +258,10 @@ func requireAuthorizedIn(t *testing.T, h *harness, contextName string, verb reco
 	} else {
 		_, err = h.service.Apply(context.Background(), ApplyRequest{ContextName: contextName, Authorizations: tokens})
 	}
-	switch {
-	case code == "" && (err == nil || err.Error() != "declined"):
+	if left.Code != "" {
+		refusedAs(t, err, left)
+	} else if err == nil || err.Error() != "declined" {
 		t.Fatalf("the offered %s with %q = %v, want it to ask", verb, tokens, err)
-	case code != "" && firstCode(err) != code && !(code == "authorize." && authorizationRefusal(firstCode(err))):
-		t.Fatalf("the offered %s with %q = %v, want %s", verb, tokens, err, code)
 	}
 }
 
@@ -274,6 +285,13 @@ func completeRemoval(t *testing.T, h *harness) {
 func TestStatusOffersTheDeletionItsRefusalNames(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
+	refusals := map[string]diagnostics.Stop{
+		"a lost index beside protected evidence":                                 engineUnindexedRecords,
+		"a lost index beside pristine evidence":                                  engineUnindexedRecords,
+		"a completed destroy holding a block not done beside pristine evidence":  destroyRecordsMissing,
+		"a completed destroy holding a block not done beside protected evidence": destroyRecordsMissing,
+		"a failed apply whose frozen binding is lost":                            engineBindingLost,
+	}
 	for name, arrange := range map[string]func(*testing.T) *harness{
 		"a lost index beside protected evidence": func(t *testing.T) *harness {
 			h := newPlannedHarness(t, chainedDefinitions())
@@ -317,12 +335,42 @@ func TestStatusOffersTheDeletionItsRefusalNames(t *testing.T) {
 				t.Fatalf("status = %+v (%v)", status, err)
 			}
 			_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-			reported := diagnostics.Of(err)
-			if len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) || !containsCommand(reported[0].Remediation, status.NextSteps[0]) {
+			reported := refusedAs(t, err, refusals[name])
+			if !containsCommand(reported.Remediation, status.NextSteps[0]) {
 				t.Fatalf("status offers %q, the apply refused with %+v (%v)", status.NextSteps[0], reported, err)
 			}
 		})
 	}
+}
+
+// refusedFirstAs is refusedAs for a refusal that carries further refusals
+// before any effect beside the stop it leads with, as setup's does.
+func refusedFirstAs(t *testing.T, err error, want diagnostics.Stop) {
+	t.Helper()
+	reported := diagnostics.Of(err)
+	if len(reported) == 0 || reported[0].Code != want.Code {
+		t.Fatalf("reported %+v (%v), want a %s refusal first", reported, err, want.Code)
+	}
+	for _, item := range reported {
+		if !refusedBeforeEffect(item.Code) {
+			t.Fatalf("%s is no refusal before an effect", item.Code)
+		}
+	}
+}
+
+// leftOut is the stop each verb refuses with where status leaves it out.
+type leftOut struct{ apply, destroy diagnostics.Stop }
+
+func (l leftOut) of(t *testing.T, verb reconciliation.Verb) diagnostics.Stop {
+	t.Helper()
+	stop := l.apply
+	if verb == reconciliation.Destroy {
+		stop = l.destroy
+	}
+	if stop.Code == "" {
+		t.Fatalf("no stop declared for the %s that status leaves out", verb)
+	}
+	return stop
 }
 
 // offers reports whether steps offer verb in the harness's context, with or
@@ -366,6 +414,7 @@ func TestStatusOffersSetupWhereSetupGatesTheVerb(t *testing.T) {
 		arrange func(*testing.T) *harness
 		steps   []string
 		gated   []reconciliation.Verb
+		left    leftOut
 	}{
 		{
 			name: "no controller record and no operation",
@@ -406,6 +455,7 @@ func TestStatusOffersSetupWhereSetupGatesTheVerb(t *testing.T) {
 		},
 		{
 			name: "a failed receipt over a failed destroy",
+			left: leftOut{apply: engineOtherVerbIncomplete},
 			arrange: func(t *testing.T) *harness {
 				h := newPlannedHarness(t, chainedDefinitions())
 				failedChainedRemoval(t, h)
@@ -429,7 +479,7 @@ func TestStatusOffersSetupWhereSetupGatesTheVerb(t *testing.T) {
 				case offered && verb == reconciliation.Apply && status.Lifecycle != nil && status.Lifecycle.Next == "continue-apply":
 					requireFinalizes(t, row.arrange(t))
 				case offered || status.Lifecycle != nil:
-					requireDecidesIfOffered(t, h, verb, offered)
+					requireDecidesIfOffered(t, h, verb, offered, row.left)
 				}
 			}
 		})
@@ -495,7 +545,7 @@ func failedChainedRemoval(t *testing.T, h *harness) {
 // requireDecidesIfOffered runs verb under a declined confirmation. Offered, it
 // decides: it presents one plan and asks once. Left out, it refuses
 // before it presents or asks. Either way it writes nothing.
-func requireDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb, offered bool) {
+func requireDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb, offered bool, left leftOut) {
 	t.Helper()
 	ctx := context.Background()
 	before, mutations := untouchedOf(h), h.workspace.mutations
@@ -512,8 +562,11 @@ func requireDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb,
 	switch {
 	case offered && (err == nil || err.Error() != "declined" || !decided):
 		t.Fatalf("the offered %s did not decide: %v (presented %d, asked %d)", verb, err, len(h.presenter.presented)-presented, h.confirmer.asked-asked)
-	case !offered && (!refusedBeforeEffect(firstCode(err)) || len(h.presenter.presented) != presented || h.confirmer.asked != asked):
-		t.Fatalf("the %s status leaves out = %v, want a refusal before it presents", verb, err)
+	case !offered:
+		refusedFirstAs(t, err, left.of(t, verb))
+		if len(h.presenter.presented) != presented || h.confirmer.asked != asked {
+			t.Fatalf("the %s status leaves out = %v, want a refusal before it presents", verb, err)
+		}
 	}
 	before.require(t, h)
 	if h.workspace.mutations != mutations {
@@ -524,7 +577,7 @@ func requireDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb,
 // requirePreviewDecidesIfOffered holds a plan preview of verb to status: it
 // decides where status offers verb, naming the next action status names, and
 // refuses where status leaves it out.
-func requirePreviewDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb, steps []string, next string) {
+func requirePreviewDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb, steps []string, next string, left leftOut) {
 	t.Helper()
 	before := untouchedOf(h)
 	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
@@ -532,8 +585,8 @@ func requirePreviewDecidesIfOffered(t *testing.T, h *harness, verb reconciliatio
 		if err != nil || preview.Verb != string(verb) || preview.Receipt.Next != next {
 			t.Fatalf("the preview of the offered %s = %+v (%v), want one naming %q", verb, preview, err, next)
 		}
-	} else if !refusedBeforeEffect(firstCode(err)) {
-		t.Fatalf("the preview of the %s status leaves out = %v, want a refusal", verb, err)
+	} else {
+		refusedAs(t, err, left.of(t, verb))
 	}
 	before.require(t, h)
 }

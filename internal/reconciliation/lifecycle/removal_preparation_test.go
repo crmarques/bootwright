@@ -231,6 +231,6 @@ func TestAReplacementLendsWhatEachRemovalItReplacesProvedNearestFirst(t *testing
 	} {
 		store := &sourceStore{recordReader: records, operations: map[string]operationstore.Operation{chain[0].ID: test.record}}
 		_, _, err := removalRecords(ctx, store, replacement, plan, alpha, false)
-		t.Run(test.name, func(t *testing.T) { requireStateRefusal(t, err, test.message) })
+		t.Run(test.name, func(t *testing.T) { requireStateRefusal(t, err, engineRecordsDamaged, test.message) })
 	}
 }

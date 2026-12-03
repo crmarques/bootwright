@@ -312,7 +312,7 @@ func TestAResolutionRemedyNamesTheCommandThatTakesItOn(t *testing.T) {
 				t.Fatalf("the resolving %s closes with %+v, want %s with its token", test.verb, reported[len(reported)-1], command)
 			}
 			tokens = reviewed(tokens, shownBinding(t, h, testContextName))
-			requireAuthorizedIn(t, h, testContextName, test.verb, tokens, "")
+			requireAuthorizedIn(t, h, testContextName, test.verb, tokens, diagnostics.Stop{})
 		})
 	}
 }

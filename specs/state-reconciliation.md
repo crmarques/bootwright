@@ -1040,13 +1040,15 @@ The fold's rules:
 | `destroy` | `failed` | effect `inconclusive` | `inconclusive` |
 | `destroy` | `failed` | effect `no-effect` | `no-effect` |
 | `destroy` | `failed` or `unknown` | any | `unproved` |
-| `destroy` | `done` | effect `no-effect`, an [abandoned](#abandoned-removal) removal | `abandoned` |
+| `destroy` | `done` | effect `no-effect` | `abandoned` |
 | `destroy` | `done` | its inverse retains | `retained` |
 | `destroy` | `done` | its inverse leaves with a step | `leaving` |
 | `destroy` | `done` | any | `absent` |
 
 `TestStepLifeMatchesSpec` drives the code with every row and folds every
 sequence of up to four records of one step against this table and these rules.
+Only an [abandoned removal](#abandoned-removal) records a step `done` with the
+effect `no-effect`, so that row is the abandonment.
 
 Every reader of what a lineage holds asks the fold: store admission and the
 attempt reserve, block routing and the evidence, prerequisites, contracts and

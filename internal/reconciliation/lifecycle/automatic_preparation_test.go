@@ -99,9 +99,7 @@ func TestAutomaticPreparationPreviewAndControllerStageHaveNoInventoryEffects(t *
 	if err == nil || result == nil || !slices.Equal(h.capability.applies, []string{"setup", "inventory"}) {
 		t.Fatalf("inventory did not stop at authorization: %v %+v", err, result)
 	}
-	if reports := diagnostics.Of(err); len(reports) == 0 || !authorizationRefusal(reports[0].Code) {
-		t.Fatal(reports)
-	}
+	refusedAs(t, err, authorizeMissing)
 	plan, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
 	if err != nil {
 		t.Fatal(err)
@@ -124,9 +122,7 @@ func TestAutomaticPreparationPreviewAndControllerStageHaveNoInventoryEffects(t *
 		t.Fatalf("fresh preview should prepare inventory before installation: %v %+v", err, preview)
 	}
 	_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-	if reports := diagnostics.Of(err); len(reports) == 0 || !authorizationRefusal(reports[0].Code) {
-		t.Fatalf("fresh installation should require authorization after collecting new inventory: %v (%v)", err, reports)
-	}
+	refusedAs(t, err, authorizeMissing)
 	if !slices.Equal(h.capability.applies, []string{"setup", "inventory", "installation", "setup", "inventory"}) {
 		t.Fatalf("fresh apply did not collect new inventory: %v", h.capability.applies)
 	}

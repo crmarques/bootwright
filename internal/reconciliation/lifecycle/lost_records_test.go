@@ -29,7 +29,7 @@ const (
 // requireRefused runs verb over what the harness holds and requires it to
 // refuse with exactly message and remedy before it takes the exclusive lock,
 // writes, binds, releases or reaches the host.
-func requireRefused(t *testing.T, h *harness, verb reconciliation.Verb, message, remedy string) {
+func requireRefused(t *testing.T, h *harness, verb reconciliation.Verb, want diagnostics.Stop, message, remedy string) {
 	t.Helper()
 	ctx := context.Background()
 	before, mutations := untouchedOf(h), h.workspace.mutations
@@ -39,8 +39,8 @@ func requireRefused(t *testing.T, h *harness, verb reconciliation.Verb, message,
 	} else {
 		_, err = h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 	}
-	reported := diagnostics.Of(err)
-	if len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) || reported[0].Message != message || reported[0].Remediation != remedy {
+	reported := refusedAs(t, err, want)
+	if reported.Message != message || reported.Remediation != remedy {
 		t.Fatalf("the %s = %+v (%v), want the refusal %q", verb, reported, err, message)
 	}
 	before.require(t, h)
@@ -51,11 +51,11 @@ func requireRefused(t *testing.T, h *harness, verb reconciliation.Verb, message,
 
 // requirePreviewRefused holds a plan preview to the refusal of the verb it
 // decides as.
-func requirePreviewRefused(t *testing.T, h *harness, message, remedy string) {
+func requirePreviewRefused(t *testing.T, h *harness, want diagnostics.Stop, message, remedy string) {
 	t.Helper()
 	before := untouchedOf(h)
 	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
-	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != message || reported[0].Remediation != remedy {
+	if reported := refusedAs(t, err, want); reported.Message != message || reported.Remediation != remedy {
 		t.Fatalf("the preview = %+v (%v), want the refusal %q", reported, err, message)
 	}
 	before.require(t, h)
@@ -117,9 +117,9 @@ func TestAVerbOverALostIndexRefusesAndStatusNamesWhatNoIndexAccountsFor(t *testi
 			h.capability.applies, h.capability.destroys = nil, nil
 			requireStatusNames(t, h, entries...)
 			message := "the context holds operation records or evidence that no index names: " + strings.Join(entries, ", ")
-			requirePreviewRefused(t, h, message, test.remedy)
-			requireRefused(t, h, reconciliation.Apply, message, test.remedy)
-			requireRefused(t, h, reconciliation.Destroy, message, test.remedy)
+			requirePreviewRefused(t, h, engineUnindexedRecords, message, test.remedy)
+			requireRefused(t, h, reconciliation.Apply, engineUnindexedRecords, message, test.remedy)
+			requireRefused(t, h, reconciliation.Destroy, engineUnindexedRecords, message, test.remedy)
 		})
 	}
 }
@@ -141,9 +141,9 @@ func TestACompletedDestroyHoldingABlockNotDoneRefusesEitherVerb(t *testing.T) {
 	lose(h, path.Join(removal, "blocks", "bravo")+"/")
 	requireStatusNames(t, h, "bravo (pending)")
 	message := "the completed destroy " + removal + " records no block completion for these blocks, so nothing proves their effects removed: bravo (pending)"
-	requirePreviewRefused(t, h, message, plainDeletion)
-	requireRefused(t, h, reconciliation.Apply, message, plainDeletion)
-	requireRefused(t, h, reconciliation.Destroy, message, plainDeletion)
+	requirePreviewRefused(t, h, destroyRecordsMissing, message, plainDeletion)
+	requireRefused(t, h, reconciliation.Apply, destroyRecordsMissing, message, plainDeletion)
+	requireRefused(t, h, reconciliation.Destroy, destroyRecordsMissing, message, plainDeletion)
 }
 
 // The deletion a refusal names is the one the context guard admits, decided
@@ -181,9 +181,9 @@ func TestTheDeletionARefusalNamesIsTheOneTheGuardAdmits(t *testing.T) {
 			h.workspace.evidence = []byte(test.evidence)
 			requireStatusNames(t, h, test.entry)
 			message := "the context holds operation records or evidence that no index names: " + test.entry
-			requirePreviewRefused(t, h, message, test.remedy)
-			requireRefused(t, h, reconciliation.Apply, message, test.remedy)
-			requireRefused(t, h, reconciliation.Destroy, message, test.remedy)
+			requirePreviewRefused(t, h, engineUnindexedRecords, message, test.remedy)
+			requireRefused(t, h, reconciliation.Apply, engineUnindexedRecords, message, test.remedy)
+			requireRefused(t, h, reconciliation.Destroy, engineUnindexedRecords, message, test.remedy)
 		})
 		t.Run(name+" beside a completed destroy holding a block that is not done", func(t *testing.T) {
 			h := newHarness(t, "alpha", "bravo")
@@ -195,8 +195,8 @@ func TestTheDeletionARefusalNamesIsTheOneTheGuardAdmits(t *testing.T) {
 			lose(h, path.Join(removal, "blocks", "bravo")+"/")
 			h.workspace.evidence = []byte(test.evidence)
 			message := "the completed destroy " + removal + " records no block completion for these blocks, so nothing proves their effects removed: bravo (pending)"
-			requireRefused(t, h, reconciliation.Apply, message, test.remedy)
-			requireRefused(t, h, reconciliation.Destroy, message, test.remedy)
+			requireRefused(t, h, reconciliation.Apply, destroyRecordsMissing, message, test.remedy)
+			requireRefused(t, h, reconciliation.Destroy, destroyRecordsMissing, message, test.remedy)
 		})
 	}
 }
@@ -373,8 +373,8 @@ func TestAContinuationOverContradictedRecordsRefusesBeforeItMarksItsOperation(t 
 			}
 			requireStatusNames(t, h, named...)
 			message := "the incomplete " + string(test.verb) + " " + current + " holds records that contradict what it started, so it cannot be continued: " + test.entry
-			requireRefused(t, h, test.verb, message, reviewWithStatus)
-			requirePreviewRefused(t, h, message, reviewWithStatus)
+			requireRefused(t, h, test.verb, engineRecordsContradict, message, reviewWithStatus)
+			requirePreviewRefused(t, h, engineRecordsContradict, message, reviewWithStatus)
 		})
 	}
 }
@@ -431,7 +431,7 @@ func TestARemovalRefusesADependencyNotDoneAndARunningBlockThatMasksALostFailure(
 			test.arrange(t, h)
 			current := currentOperation(t, h)
 			h.capability.applies, h.capability.destroys, h.capability.observes = nil, nil, nil
-			requireRefused(t, h, reconciliation.Destroy, "the incomplete apply "+current+
+			requireRefused(t, h, reconciliation.Destroy, engineRecordsContradict, "the incomplete apply "+current+
 				" holds records that contradict what it started, and a removal that skipped such a block would leave its effect in place: "+test.entry, reviewWithStatus)
 			requireStatusNames(t, h, test.entry)
 		})
@@ -454,7 +454,7 @@ func TestStatusNamesAnIncompleteApplyThatRecordsNoStartedBlock(t *testing.T) {
 			h := newHarness(t, "alpha")
 			applyChained(t, h, map[string]Result{"alpha": {Outcome: test.outcome}})
 			lose(h, path.Join(currentOperation(t, h), "blocks", "alpha")+"/")
-			requireRefused(t, h, reconciliation.Destroy, "the operation this removal supersedes records no block it still owns", reviewWithStatus)
+			requireRefused(t, h, reconciliation.Destroy, engineRecordsContradict, "the operation this removal supersedes records no block it still owns", reviewWithStatus)
 			requireStatusNames(t, h, test.named...)
 		})
 	}
@@ -489,7 +489,7 @@ func TestAFailedDestroysLostRecordIsNoContradiction(t *testing.T) {
 			if err != nil || !slices.Equal(status.Contradictions, test.contradictions) || !slices.Equal(status.NextSteps, test.steps) {
 				t.Fatalf("status = %+v (%v), want contradictions %q and steps %q", status, err, test.contradictions, test.steps)
 			}
-			requireDecidesIfOffered(t, h, reconciliation.Destroy, len(test.steps) != 0)
+			requireDecidesIfOffered(t, h, reconciliation.Destroy, len(test.steps) != 0, leftOut{destroy: engineRecordsContradict})
 		})
 	}
 }

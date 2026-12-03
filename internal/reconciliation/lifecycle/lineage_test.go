@@ -114,12 +114,9 @@ func consumerDefinition() reconciliation.BlockDefinition {
 	return consumer
 }
 
-func requireStateRefusal(t *testing.T, err error, message string) {
+func requireStateRefusal(t *testing.T, err error, want diagnostics.Stop, message string) {
 	t.Helper()
-	reported := diagnostics.Of(err)
-	if len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) || !strings.Contains(reported[0].Message, message) {
-		t.Fatalf("refusal = %+v (%v), want a refusal before any effect containing %q", reported, err, message)
-	}
+	refusedAs(t, err, want, message)
 }
 
 func TestALineageIsTheOperationAndThePredecessorsItsRecordsNameOldestFirst(t *testing.T) {
@@ -279,7 +276,7 @@ func TestALineageWalkRefusesWhatIsNotOneBoundedChainOfApplies(t *testing.T) {
 	t.Run("an over-long chain", func(t *testing.T) {
 		reader := chainOfApplies(operationstore.MaxOperations + 1)
 		_, err := lineageOf(ctx, reader, headOf(reader, operationstore.MaxOperations))
-		requireStateRefusal(t, err, "exceed the operations a context retains")
+		requireStateRefusal(t, err, engineRecordsDamaged, "exceed the operations a context retains")
 		if reader.reads > operationstore.MaxOperations {
 			t.Fatalf("the walk read %d records past its bound", reader.reads)
 		}
@@ -290,20 +287,20 @@ func TestALineageWalkRefusesWhatIsNotOneBoundedChainOfApplies(t *testing.T) {
 		first.Predecessor = chainID(2)
 		reader.operations[first.ID] = first
 		_, err := lineageOf(ctx, reader, headOf(reader, 2))
-		requireStateRefusal(t, err, "name one another in a cycle")
+		requireStateRefusal(t, err, engineRecordsDamaged, "name one another in a cycle")
 	})
 	t.Run("a head naming itself", func(t *testing.T) {
 		reader := chainOfApplies(1)
 		self := reader.operations[chainID(0)]
 		self.Predecessor = self.ID
 		_, err := lineageOf(ctx, reader, lineageMember{operation: self})
-		requireStateRefusal(t, err, "name one another in a cycle")
+		requireStateRefusal(t, err, engineRecordsDamaged, "name one another in a cycle")
 	})
 	t.Run("a missing predecessor record", func(t *testing.T) {
 		reader := chainOfApplies(3)
 		delete(reader.operations, chainID(1))
 		_, err := lineageOf(ctx, reader, headOf(reader, 2))
-		requireStateRefusal(t, err, "has no durable record")
+		requireStateRefusal(t, err, testRefusal, "has no durable record")
 	})
 	t.Run("a removal as predecessor", func(t *testing.T) {
 		reader := chainOfApplies(2)
@@ -311,7 +308,7 @@ func TestALineageWalkRefusesWhatIsNotOneBoundedChainOfApplies(t *testing.T) {
 		removal.Verb = reconciliation.Destroy
 		reader.operations[removal.ID] = removal
 		_, err := lineageOf(ctx, reader, headOf(reader, 1))
-		requireStateRefusal(t, err, "is no apply")
+		requireStateRefusal(t, err, engineRecordsDamaged, "is no apply")
 	})
 }
 
@@ -346,7 +343,9 @@ func TestEveryReaderOfALineageRefusesAMissingPredecessorRecord(t *testing.T) {
 			return err
 		},
 	} {
-		t.Run(name, func(t *testing.T) { requireStateRefusal(t, read(), "has no durable record") })
+		t.Run(name, func(t *testing.T) {
+			requireStateRefusal(t, read(), storeStop(t, "operations.record-missing"), "has no durable record")
+		})
 	}
 }
 
@@ -371,7 +370,7 @@ func TestEachBlockRoutesToTheApplyWhoseFrozenPlanHoldsIt(t *testing.T) {
 		}
 	}
 	_, err := ownerID(ctx, f.store, f.head, "ghost")
-	requireStateRefusal(t, err, "holds the block ghost")
+	requireStateRefusal(t, err, engineRecordsDamaged, "holds the block ghost")
 	if owner, err := routedIn(ctx, f.store, f.head, "producer-a"); err != nil || owner.ID != f.root.ID || owner.Created != f.root.Created || owner.Created == headCreated {
 		t.Fatalf("owner = %+v (%v)", owner, err)
 	}
@@ -538,7 +537,7 @@ func TestSettlingSeesEveryPlanOfTheLineage(t *testing.T) {
 		decided, settleErr = h.service.decider(nil).settleApply(ctx, view, f.head, f.headPlan, headStates, nil)
 		return settleErr
 	})
-	requireStateRefusal(t, err, "producer-a (running)")
+	requireStateRefusal(t, err, applyRecordsMissing, "producer-a (running)")
 	if decided.noop {
 		t.Fatal("an apply settled over a predecessor that is not done")
 	}

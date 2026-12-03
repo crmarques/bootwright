@@ -109,7 +109,7 @@ func TestStatusOffersOnlyTheContinuationItsProofsAdmit(t *testing.T) {
 			requireContinuationRefuses(t, row.arrange(t), row)
 			for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
 				if offers(row.steps, verb) {
-					requireDecidesIfOffered(t, row.arrange(t), verb, true)
+					requireDecidesIfOffered(t, row.arrange(t), verb, true, leftOut{})
 				}
 			}
 		})

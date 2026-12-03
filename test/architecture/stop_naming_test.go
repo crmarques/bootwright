@@ -15,11 +15,11 @@ import (
 
 const lifecycleStopsOwner = "internal/reconciliation/lifecycle"
 
-// unassertedStops are the lifecycle stops no test or golden names: neither its
+// unnamedStops are the lifecycle stops no test or golden names: neither its
 // code as a literal nor its variable inside the lifecycle package's tests. The
-// set only shrinks: a stop a test names leaves it, and a new stop is asserted
+// set only shrinks: a stop a test names leaves it, and a new stop is named
 // by a test when it is declared.
-func unassertedStops() map[string]bool {
+func unnamedStops() map[string]bool {
 	return map[string]bool{
 		"engine.records-read-only":           true,
 		"engine.records-denied":              true,
@@ -31,7 +31,6 @@ func unassertedStops() map[string]bool {
 		"engine.resolved-unperformed":        true,
 		"engine.resolved-partial":            true,
 		"prepare.unsupported":                true,
-		"authorize.relaxation-changed":       true,
 		"engine.credential-cluster-unknown":  true,
 		"engine.credential-external-cluster": true,
 		"engine.credential-custody-unproved": true,
@@ -40,40 +39,40 @@ func unassertedStops() map[string]bool {
 	}
 }
 
-// TestEveryLifecycleStopIsAssertedByATest holds each stop of the lifecycle
+// TestEveryLifecycleStopIsNamedByATest holds each stop of the lifecycle
 // package to a test that names its code, or to the ledger of those no test
 // does.
-func TestEveryLifecycleStopIsAssertedByATest(t *testing.T) {
+func TestEveryLifecycleStopIsNamedByATest(t *testing.T) {
 	declared := lifecycleStopNames(t, productionSources(t))
 	if len(declared) < 100 {
 		t.Fatalf("found %d lifecycle stops; the declaration shape has changed", len(declared))
 	}
-	names := assertionNames(t)
-	asserted := map[string]bool{}
+	names := namingTexts(t)
+	named := map[string]bool{}
 	for variable, code := range declared {
 		if names.names(variable, code) {
-			asserted[code] = true
+			named[code] = true
 		}
 	}
-	for _, problem := range assertionProblems(declared, asserted, unassertedStops()) {
+	for _, problem := range namingProblems(declared, named, unnamedStops()) {
 		t.Error(problem)
 	}
 }
 
-func TestTheStopAssertionLedgerOnlyShrinks(t *testing.T) {
+func TestTheNamedStopLedgerOnlyShrinks(t *testing.T) {
 	declared := map[string]string{"stopA": "a.one", "stopB": "a.two", "stopC": "a.three"}
-	got := assertionProblems(declared, map[string]bool{"a.two": true}, map[string]bool{"a.one": true, "a.two": true, "a.gone": true})
+	got := namingProblems(declared, map[string]bool{"a.two": true}, map[string]bool{"a.one": true, "a.two": true, "a.gone": true})
 	want := []string{
-		"a.gone is in unassertedStops and declares no lifecycle stop; remove it",
-		"a.three is named by no test; assert it in a test, or add it to unassertedStops only with the reason in the commit",
-		"a.two is named by a test; remove it from unassertedStops",
+		"a.gone is in unnamedStops and declares no lifecycle stop; remove it",
+		"a.three is named by no test; name it in a test, or add it to unnamedStops only with the reason in the commit",
+		"a.two is named by a test; remove it from unnamedStops",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("assertion problems:\n%s", strings.Join(got, "\n"))
+		t.Fatalf("naming problems:\n%s", strings.Join(got, "\n"))
 	}
 }
 
-func assertionProblems(declared map[string]string, asserted, ledger map[string]bool) []string {
+func namingProblems(declared map[string]string, named, ledger map[string]bool) []string {
 	codes := map[string]bool{}
 	for _, code := range declared {
 		codes[code] = true
@@ -81,15 +80,15 @@ func assertionProblems(declared map[string]string, asserted, ledger map[string]b
 	var problems []string
 	for _, code := range sortedKeys(codes) {
 		switch {
-		case !asserted[code] && !ledger[code]:
-			problems = append(problems, code+" is named by no test; assert it in a test, or add it to unassertedStops only with the reason in the commit")
-		case asserted[code] && ledger[code]:
-			problems = append(problems, code+" is named by a test; remove it from unassertedStops")
+		case !named[code] && !ledger[code]:
+			problems = append(problems, code+" is named by no test; name it in a test, or add it to unnamedStops only with the reason in the commit")
+		case named[code] && ledger[code]:
+			problems = append(problems, code+" is named by a test; remove it from unnamedStops")
 		}
 	}
 	for _, code := range sortedKeys(ledger) {
 		if !codes[code] {
-			problems = append(problems, code+" is in unassertedStops and declares no lifecycle stop; remove it")
+			problems = append(problems, code+" is in unnamedStops and declares no lifecycle stop; remove it")
 		}
 	}
 	slices.Sort(problems)
@@ -138,15 +137,15 @@ func lifecycleStopNames(t *testing.T, sources []sourceFile) map[string]string {
 	return found
 }
 
-// assertionText is what the tests and goldens of the repository say: every
+// namingText is what the tests and goldens of the repository say: every
 // string literal of a test file and every golden, and the identifiers of the
 // lifecycle package's tests, which alone can name its unexported stops.
-type assertionText struct {
+type namingText struct {
 	text        string
 	identifiers map[string]bool
 }
 
-func (a assertionText) names(variable, code string) bool {
+func (a namingText) names(variable, code string) bool {
 	if a.identifiers[variable] {
 		return true
 	}
@@ -179,7 +178,7 @@ func codeRune(text string, at int) bool {
 		character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
 }
 
-func assertionNames(t *testing.T) assertionText {
+func namingTexts(t *testing.T) namingText {
 	t.Helper()
 	root := filepath.Join("..", "..")
 	var text strings.Builder
@@ -215,7 +214,7 @@ func assertionNames(t *testing.T) assertionText {
 			t.Fatal(err)
 		}
 	}
-	return assertionText{text: text.String(), identifiers: identifiers}
+	return namingText{text: text.String(), identifiers: identifiers}
 }
 
 func collectTestNames(fileSet *token.FileSet, file string, lifecycle bool, text *strings.Builder, identifiers map[string]bool) error {

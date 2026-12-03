@@ -16,6 +16,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -75,6 +76,9 @@ type previewShape struct {
 
 var refused = previewShape{refused: true}
 
+// refuses is the decision of a verb that refuses with stop.
+func refuses(stop diagnostics.Stop) string { return "refuse " + stop.Code }
+
 func continuing(next string) previewShape { return previewShape{continuation: true, next: next} }
 
 func finalizing(next string) previewShape {
@@ -131,15 +135,15 @@ func stateMachineRows() map[string]stateMachineRow {
 			cases: map[string]stateMachineCase{
 				"a lost index beside a completed apply": {
 					arrange: func(t *testing.T, h *harness) { completeApply(t, h); lose(h, "index.json") },
-					apply:   "refuse", destroy: "refuse", previewed: reconciliation.Apply, next: "", shown: refused,
+					apply:   refuses(engineUnindexedRecords), destroy: refuses(engineUnindexedRecords), previewed: reconciliation.Apply, next: "", shown: refused,
 				},
 				"a lost index beside a completed removal": {
 					arrange: func(t *testing.T, h *harness) { destroyed(t, h); lose(h, "index.json") },
-					apply:   "refuse", destroy: "refuse", previewed: reconciliation.Apply, next: "", shown: refused,
+					apply:   refuses(engineUnindexedRecords), destroy: refuses(engineUnindexedRecords), previewed: reconciliation.Apply, next: "", shown: refused,
 				},
 				"no operation beside evidence the guard cannot read": {
 					arrange: func(_ *testing.T, h *harness) { h.workspace.evidence = []byte("{") },
-					apply:   "refuse", destroy: "refuse", previewed: reconciliation.Apply, next: "", shown: refused,
+					apply:   refuses(engineUnindexedRecords), destroy: refuses(engineUnindexedRecords), previewed: reconciliation.Apply, next: "", shown: refused,
 				},
 			},
 		},
@@ -151,7 +155,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						destroyed(t, h)
 						lose(h, path.Join(currentOperation(t, h), "blocks", "charlie")+"/")
 					},
-					apply: "refuse", destroy: "refuse", previewed: reconciliation.Apply, next: "none", shown: refused,
+					apply: refuses(destroyRecordsMissing), destroy: refuses(destroyRecordsMissing), previewed: reconciliation.Apply, next: "none", shown: refused,
 				},
 			},
 		},
@@ -218,7 +222,7 @@ func stateMachineRows() map[string]stateMachineRow {
 					arrange: additiveOver(true), apply: "settle", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that mixes an addition with a change": {
-					arrange: additiveMixed, apply: "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					arrange: additiveMixed, apply: refuses(applyInputChanged), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under a changed input": {
 					arrange: func(t *testing.T, h *harness) {
@@ -227,40 +231,40 @@ func stateMachineRows() map[string]stateMachineRow {
 							desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
 						}}
 					},
-					apply: "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyInputChanged), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that adds an object": {
 					arrange: changedOver(diffState(servers("v1", "alpha", "bravo", "charlie", "delta")...)),
-					apply:   "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that changes an object": {
 					arrange: changedOver(diffState(append(servers("v1", "alpha", "bravo"), serverObject("charlie", "v2"))...)),
-					apply:   "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that removes an object": {
 					arrange: changedOver(diffState(servers("v1", "alpha", "bravo")...)),
-					apply:   "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input whose bytes changed but declare the same objects": {
 					arrange: changedOver(diffState(servers("v1", "alpha", "bravo", "charlie")...)),
-					apply:   "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that no longer compiles": {
 					arrange: changedOver(nil),
-					apply:   "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under another build": {
 					arrange: func(t *testing.T, h *harness) {
 						changedOver(diffState(servers("v1", "alpha", "bravo")...))(t, h)
 						otherBuilds()[0].switchTo(h)
 					},
-					apply: "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyInputChanged), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply that lost a block record": {
 					arrange: func(t *testing.T, h *harness) {
 						lose(h, path.Join(completeApply(t, h), "blocks", "charlie")+"/")
 					},
-					apply: "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyRecordsMissing), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 			},
 		},
@@ -272,7 +276,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						failedChainedRemoval(t, h)
 						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
 					},
-					apply: "refuse", destroy: "continue", previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "continue", previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},
 			},
 		},
@@ -294,14 +298,14 @@ func stateMachineRows() map[string]stateMachineRow {
 							t.Fatalf("online boundary = %+v (%v)", result, err)
 						}
 					},
-					apply: "refuse", destroy: "continue", previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "continue", previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},
 			},
 		},
 		"destroy failed": {
 			transition: "start a fresh destroy of what it has not removed",
 			cases: map[string]stateMachineCase{
-				"a removal whose block failed": {arrange: failedChainedRemoval, apply: "refuse", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy")},
+				"a removal whose block failed": {arrange: failedChainedRemoval, apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy")},
 			},
 		},
 		"staged destroy done (trimmed)": {
@@ -331,7 +335,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						stagedDestroy(t, h, reconciliation.StageClusters)
 						h.capability.definitions[1].Request = []byte(`{"moved":true,"name":"bravo"}`)
 					},
-					apply: "refuse", destroy: "fresh destroy", staged: "settle", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyKeptBlockChanged), destroy: "fresh destroy", staged: "settle", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
 				},
 				"a staged destroy from the clusters stage under an input that drops what it took back": {
 					arrange: func(t *testing.T, h *harness) {
@@ -339,7 +343,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						stagedDestroy(t, h, reconciliation.StageClusters)
 						h.capability.definitions = h.capability.definitions[:2]
 					},
-					apply: "refuse", destroy: "fresh destroy", staged: "settle", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyRestoreEmpty), destroy: "fresh destroy", staged: "settle", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
 				},
 			},
 		},
@@ -368,24 +372,24 @@ func stateMachineRows() map[string]stateMachineRow {
 			transition: stagedUnfinishedTransition,
 			cases: map[string]stateMachineCase{
 				"a staged destroy whose block failed": {
-					arrange: failedStagedRemoval, apply: "refuse", destroy: "fresh destroy", staged: "fresh destroy", lower: "fresh destroy", higher: "refuse", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
+					arrange: failedStagedRemoval, apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "fresh destroy", lower: "fresh destroy", higher: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
 				},
 				"a staged destroy narrowed to one cluster whose block failed": {
-					arrange: func(t *testing.T, h *harness) { narrowedStagedRemoval(t, h, true) }, apply: "refuse", destroy: "fresh destroy", staged: "fresh destroy", lower: "fresh destroy", higher: "refuse", clusters: []string{"b"}, other: "refuse", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
+					arrange: func(t *testing.T, h *harness) { narrowedStagedRemoval(t, h, true) }, apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "fresh destroy", lower: "fresh destroy", higher: refuses(destroyStageChanged), clusters: []string{"b"}, other: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
 				},
 				"a staged destroy whose executor died": {
 					arrange: func(t *testing.T, h *harness) {
 						failedStagedRemoval(t, h)
 						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
 					},
-					apply: "refuse", destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: "refuse", previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},
 				"a staged destroy paused before its next block": {
 					arrange: func(t *testing.T, h *harness) {
 						failedStagedRemoval(t, h)
 						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationPaused))
 					},
-					apply: "refuse", destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: "refuse", previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},
 				"a staged destroy whose block lost its outcome": {
 					arrange: func(t *testing.T, h *harness) {
@@ -396,7 +400,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						}
 						h.capability.outcomes = nil
 					},
-					apply: "refuse", destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: "refuse", previewed: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 			},
 		},
@@ -412,7 +416,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						}
 						h.capability.outcomes = nil
 					},
-					apply: "refuse", destroy: "continue", previewed: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "continue", previewed: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 			},
 		},
@@ -475,12 +479,16 @@ func TestApplyAdmitsOnlyItsFiveScenarios(t *testing.T) {
 	t.Parallel()
 	for row, known := range stateMachineRows() {
 		for name, test := range known.cases {
-			rows, admitted := admittedApply[test.apply]
+			kind := test.apply
+			if strings.HasPrefix(kind, "refuse ") {
+				kind = "refuse"
+			}
+			rows, admitted := admittedApply[kind]
 			if !admitted {
 				t.Errorf("row %q, %s: the apply decides %q, which no scenario admits", row, name, test.apply)
 				continue
 			}
-			if test.apply != "refuse" && !slices.Contains(rows, row) {
+			if kind != "refuse" && !slices.Contains(rows, row) {
 				t.Errorf("row %q, %s: the apply decides %q, admitted only in %q", row, name, test.apply, rows)
 			}
 		}
@@ -595,7 +603,7 @@ func decisionAtFloor(t *testing.T, h *harness, floor stagedFloor) (string, opera
 		if code := firstCode(err); !refusedAsStop(code, destroyStageChanged) {
 			t.Fatalf("the destroy at %s refuses %s: %v", floor, code, err)
 		}
-		return "refuse", operationPlan{}
+		return refuses(destroyStageChanged), operationPlan{}
 	}
 	return decisionNamed(decided), decided
 }
@@ -660,10 +668,11 @@ func decidedAs(t *testing.T, h *harness, verb reconciliation.Verb) (string, reco
 		return err
 	})
 	if err != nil {
-		if code := firstCode(err); !refusedBeforeEffect(code) {
+		code := firstCode(err)
+		if !refusedBeforeEffect(code) {
 			t.Fatalf("the %s refuses %s: %v", verb, code, err)
 		}
-		return "refuse", chosen
+		return "refuse " + code, chosen
 	}
 	return decisionNamed(decided), chosen
 }
@@ -723,8 +732,11 @@ func requirePreviewShape(t *testing.T, h *harness, where string, test stateMachi
 		t.Fatal(err)
 	}
 	if refusal != nil {
-		if code := firstCode(refusal); !test.shown.refused || !refusedBeforeEffect(code) {
+		code := firstCode(refusal)
+		if !test.shown.refused || !refusedBeforeEffect(code) {
 			t.Errorf("%s: the preview refuses %s (%v), want %+v", where, code, refusal, test.shown)
+		} else if want := previewedDecision(t, h, test); want != "refuse "+code {
+			t.Errorf("%s: the preview refuses %s, but the %s it chose decides %q", where, code, test.previewed, want)
 		}
 		return
 	}

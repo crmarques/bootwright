@@ -128,9 +128,8 @@ func TestEachMutationOfADestructivePlanIsAuthorizedOnItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true}); !authorizationRefusal(firstCode(err)) {
-		t.Fatalf("unauthorized destroy = %v", err)
-	}
+	_, err = h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
+	refusedAs(t, err, authorizeMissing)
 	result, err := h.service.Destroy(context.Background(), DestroyRequest{
 		ContextName: "lab", Authorizations: []string{"data-loss"}, SkipConfirmation: true,
 	})

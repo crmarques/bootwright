@@ -143,7 +143,8 @@ func TestAnErasePreviewShowsTheRelaxedRemovalAndTheDigestThatBindsIt(t *testing.
 		t.Fatal("the data-loss digest does not cover the relaxation")
 	}
 	result, err := destroyRelaxed(h, map[string]string{"bravo": EraseRetain}, reconciliation.AuthorizationDataLoss+"="+previewDigest(t, declared))
-	if !authorizationRefusal(firstCode(err)) || result != nil {
+	refusedAs(t, err, authorizeStale)
+	if result != nil {
 		t.Fatalf("a destroy bound to the declared removal's digest ran relaxed: %v", err)
 	}
 	if _, err := destroyRelaxed(h, map[string]string{"bravo": EraseRetain}, reconciliation.AuthorizationDataLoss+"="+previewDigest(t, relaxed)); err != nil {
@@ -184,21 +185,25 @@ func TestAnInapplicableRelaxationRefusesBeforeAnythingRuns(t *testing.T) {
 	for name, test := range map[string]struct {
 		relaxations     map[string]string
 		message, remedy string
+		code            string
 	}{
 		"a Machine the plan does not hold": {
 			relaxations: map[string]string{"bravo": EraseRetain, "zulu": EraseRetain},
 			message:     "--authorize erase=zulu:retain names Machine/zulu, which declares no spec.hardware.rootDisk.onRemoval or spec.hardware.dataDisks[].onRemoval this destroy performs, so the relaxation changes nothing",
 			remedy:      "repeat bootwright destroy --context lab --authorize erase=bravo:retain without --authorize erase=zulu:retain",
+			code:        authorizeUnneeded.Code,
 		},
 		"a block whose capability relaxes nothing": {
 			relaxations: map[string]string{"alpha": EraseMetadataClear},
 			message:     "--authorize erase=alpha:metadataClear names Machine/alpha, which declares no spec.hardware.rootDisk.onRemoval or spec.hardware.dataDisks[].onRemoval this destroy performs, so the relaxation changes nothing",
 			remedy:      "repeat bootwright destroy --context lab without --authorize erase=alpha:metadataClear",
+			code:        authorizeUnneeded.Code,
 		},
 		"a method the capability refuses": {
 			relaxations: map[string]string{"bravo": EraseMetadataClear},
 			message:     "Machine/bravo already clears only metadata on every target",
 			remedy:      "repeat the command without --authorize erase=bravo:metadataClear",
+			code:        "erase.relaxation-inapplicable",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -209,7 +214,7 @@ func TestAnInapplicableRelaxationRefusesBeforeAnythingRuns(t *testing.T) {
 			before := untouchedOf(h)
 			_, err := destroyRelaxed(h, test.relaxations, reconciliation.AuthorizationDataLoss)
 			reported := diagnostics.Of(err)
-			if len(reported) != 1 || !(authorizationRefusal(reported[0].Code) || reported[0].Code == "erase.relaxation-inapplicable") || reported[0].Message != test.message || reported[0].Remediation != test.remedy {
+			if len(reported) != 1 || reported[0].Code != test.code || reported[0].Message != test.message || reported[0].Remediation != test.remedy {
 				t.Fatalf("the destroy refused %+v (%v)", reported, err)
 			}
 			_, err = h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Relaxations: test.relaxations})
@@ -227,9 +232,8 @@ func TestAnInapplicableRelaxationRefusesBeforeAnythingRuns(t *testing.T) {
 func TestARelaxationOverASettledContextRefuses(t *testing.T) {
 	t.Parallel()
 	h, _ := relaxingHarness(t)
-	if _, err := destroyRelaxed(h, map[string]string{"bravo": EraseRetain}); !authorizationRefusal(firstCode(err)) {
-		t.Fatalf("a destroy that settles accepted a relaxation: %v", err)
-	}
+	_, err := destroyRelaxed(h, map[string]string{"bravo": EraseRetain})
+	refusedAs(t, err, authorizeUnneeded)
 }
 
 // unknownRelaxedRemoval leaves a removal whose first block, charlie, lost its
@@ -256,7 +260,7 @@ func decisionUnder(t *testing.T, h *harness, command string, relaxations map[str
 		return err
 	})
 	if err != nil {
-		return "refuse", err
+		return "refuse " + firstCode(err), err
 	}
 	return decisionNamed(decided), nil
 }
@@ -276,19 +280,19 @@ func TestAContinuationKeepsExactlyTheRelaxationsItsRemovalFroze(t *testing.T) {
 	}{
 		"the identical set":              {relaxingDestroy, frozen, "continue"},
 		"a preview naming none":          {relaxingPlan, nil, "continue"},
-		"a destroy naming none":          {relaxingDestroy, nil, "refuse"},
+		"a destroy naming none":          {relaxingDestroy, nil, refuses(authorizeRelaxationChanged)},
 		"a different method":             {relaxingDestroy, map[string]string{"bravo": EraseMetadataClear}, "fresh destroy"},
 		"another Machine besides":        {relaxingDestroy, map[string]string{"bravo": EraseRetain, "alpha": EraseRetain}, "fresh destroy"},
 		"a preview of the identical set": {relaxingPlan, frozen, "continue"},
 	} {
 		got, err := decisionUnder(t, h, test.command, test.relaxations)
-		if got != test.want || got == "refuse" && !authorizationRefusal(firstCode(err)) {
+		if got != test.want || got == refuses(authorizeRelaxationChanged) && firstCode(err) != authorizeRelaxationChanged.Code {
 			t.Errorf("%s: the %s decides %q (%v), want %q", name, test.command, got, err, test.want)
 		}
 	}
 	_, err := destroyRelaxed(h, nil, reconciliation.AuthorizationDataLoss)
 	reported := diagnostics.Of(err)
-	if len(reported) != 1 || !authorizationRefusal(reported[0].Code) ||
+	if len(reported) != 1 || reported[0].Code != authorizeRelaxationChanged.Code ||
 		!strings.Contains(reported[0].Message, "continues only under the relaxations its plan froze (erase=bravo:retain)") ||
 		!strings.Contains(reported[0].Remediation, "--authorize erase=bravo:retain") {
 		t.Fatalf("a continuation without its relaxation refused %+v (%v)", reported, err)

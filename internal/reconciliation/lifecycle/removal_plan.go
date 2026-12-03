@@ -24,7 +24,7 @@ import (
 // need, so it refuses.
 func (s Service) freshDestroy(ctx context.Context, contextName string, frozenBy operationstore.Executable, source string, scope removalScope, startedNothing bool) (operationPlan, error) {
 	if scope.started == 0 && !startedNothing {
-		return operationPlan{}, engineOtherBuild.Fail(
+		return operationPlan{}, engineRecordsContradict.Fail(
 			"the operation this removal supersedes records no block it still owns",
 			reviewStatus(contextName))
 	}

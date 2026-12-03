@@ -2208,9 +2208,7 @@ func TestAuthorizationTokenAndBorrowedCredentialsRefuseBeforeAnyRead(t *testing.
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", Authorizations: []string{"data-loss"}, SkipConfirmation: true})
-	if code := firstCode(err); !authorizationRefusal(code) {
-		t.Fatalf("authorization refusal = %q", code)
-	}
+	refusedAs(t, err, authorizeUnneeded)
 	if len(h.presenter.presented) != 1 || h.workspace.mutations != 0 {
 		t.Fatal("a superfluous token refused without presenting its plan, or mutated")
 	}
@@ -3645,7 +3643,7 @@ func TestARemovalOverRecordsThatContradictThemselvesRefuses(t *testing.T) {
 			h.capability.destroys, h.capability.probes, h.capability.observes = nil, nil, nil
 			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
 			reported := diagnostics.Of(err)
-			if len(reported) == 0 || !refusedAsStop(reported[0].Code, engineOtherBuild) || !strings.Contains(reported[0].Message, "records no block") {
+			if len(reported) == 0 || !refusedAsStop(reported[0].Code, engineRecordsContradict) || !strings.Contains(reported[0].Message, "records no block") {
 				t.Fatalf("destroy = %+v (%v)", reported, err)
 			}
 			if currentOperation(t, h) != current || len(h.binder.released) != 0 {

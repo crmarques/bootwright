@@ -491,7 +491,7 @@ func TestADestroyNamingAnythingButAnApplyAsItsSourceRefuses(t *testing.T) {
 	_, ownerErr := ownerID(ctx, store, removal, "producer-a")
 	_, headErr := lineageOf(ctx, f.store, lineageMember{operation: other})
 	for _, err := range []error{appliedErr, sourceErr, ownerErr, headErr} {
-		requireStateRefusal(t, err, "")
+		requireStateRefusal(t, err, engineRecordsDamaged, "")
 	}
 }
 
