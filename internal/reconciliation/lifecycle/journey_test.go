@@ -2974,17 +2974,36 @@ func TestAPendingBlockNamesWhatItWaitsFor(t *testing.T) {
 	}
 }
 
-// A block that stops on an untyped failure of its host names the fault by its
-// errno, never by the error's text, which may hold a private path.
+// A block whose record write meets a full disk names the fault by its errno,
+// never by the error's text, which may hold a private path.
 func TestABlockStoppedByAFullDiskNamesTheFault(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
-	h.capability.errorFor = map[string]error{"artifact-server-lab": &os.PathError{Op: "write", Path: "/var/lib/private-path", Err: syscall.ENOSPC}}
+	h.workspace.area.landing = func(operation, target string, _ map[string][]byte) error {
+		if operation == "replace" && strings.HasSuffix(target, "/blocks/artifact-server-lab/attempt-000001.json") {
+			return &os.PathError{Op: "write", Path: "/var/lib/private-path", Err: syscall.ENOSPC}
+		}
+		return nil
+	}
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if len(reported) == 0 || reported[0].Code != "engine.records-full" || !strings.Contains(reported[0].Message, "had no room (no space left on device)") ||
 		strings.Contains(reported[0].Message, "private-path") || !strings.Contains(reported[0].Remediation, "free space") {
 		t.Fatalf("a full disk reported %+v", reported)
+	}
+}
+
+// A capability's own errno is the capability's: only a write to the record or
+// log stores blames them, so a full disk the capability met is an escaped
+// failure, never the stores' fault.
+func TestACapabilityFullDiskIsNotBlamedOnTheRecordStores(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "artifact-server-lab")
+	h.capability.errorFor = map[string]error{"artifact-server-lab": &os.PathError{Op: "write", Path: "/var/lib/private-path", Err: syscall.ENOSPC}}
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) == 0 || reported[0].Code != engineEscaped.Code || strings.Contains(reported[0].Message, "no room") || strings.Contains(reported[0].Message, "private-path") {
+		t.Fatalf("a capability's full disk reported %+v", reported)
 	}
 }
 

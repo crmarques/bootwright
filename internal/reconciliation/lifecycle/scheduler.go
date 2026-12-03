@@ -540,8 +540,9 @@ func (c *scheduler) warn(finished step) {
 }
 
 func environmentFault(err error) (diagnostics.Stop, string, bool) {
+	var written interface{ StoreWrite() }
 	var errno syscall.Errno
-	if !errors.As(err, &errno) {
+	if !errors.As(err, &written) || !errors.As(err, &errno) {
 		return diagnostics.Stop{}, "", false
 	}
 	switch errno {

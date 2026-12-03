@@ -46,7 +46,7 @@ type Store struct {
 }
 
 func New(records, logs Area, clock func() time.Time) *Store {
-	return &Store{area: records, logs: logs, clock: clock, expected: map[string][]byte{}}
+	return &Store{area: faulting(records), logs: faulting(logs), clock: clock, expected: map[string][]byte{}}
 }
 
 type KeptNeed int

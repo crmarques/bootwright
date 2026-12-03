@@ -1210,12 +1210,13 @@ running. Its operation then takes the state its block records give it under
 [precedence](#operation-state-precedence), and the stop is never a pause. The
 result names that failure as its block's cause, and never in the failure's
 own words. A failure that carries a diagnostic of its own keeps it. One whose
-errno says the host refused is the [engine stop](cli/stops.md#engine-stops) of
-that fault: a filesystem with no room (`ENOSPC`, `EDQUOT`, `EFBIG`), a
-read-only one, a denied access or a device error. Otherwise it is
-`engine.start-unrecorded` naming the block when the attempt recorded no start,
-and `engine.escaped` naming the block for any other failure without a
-diagnostic.
+errno, raised by a write to the record or log stores, says the host refused is
+the [engine stop](cli/stops.md#engine-stops) of that fault: a filesystem with
+no room (`ENOSPC`, `EDQUOT`, `EFBIG`), a read-only one, a denied access or a
+device error. Otherwise it is `engine.start-unrecorded` naming the block when
+the attempt recorded no start, and `engine.escaped` for any other failure
+without a diagnostic, a capability's own errno included
+(`TestACapabilityFullDiskIsNotBlamedOnTheRecordStores`).
 
 A block that an invocation finds `running` lost its executor mid-attempt.
 Nothing recorded its outcome, so it is unproved exactly as an `unknown` block
