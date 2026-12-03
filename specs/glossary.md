@@ -11,7 +11,8 @@ its modifier wherever two of its senses can meet; elsewhere context decides. A n
 - **Recorded directory identity**: the recorded device and inode of a context's
   directory with its birth time or inode generation
   ([contexts](contexts.md#recorded-directory-identity)). It is no ownership
-  marker; the `incarnation` member of a selection receipt holds it.
+  marker; the `incarnation` members of a selection receipt and of a disk-selection
+  binding, and the `incarnation` an agent install passes to its automation, hold it.
 - **Controller**: the host that runs Bootwright, and in desired state the
   Machine that `spec.controller.machineRef` names ([controller](controller.md)).
   Bare "controller" never names anything else.
