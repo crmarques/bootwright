@@ -1097,8 +1097,9 @@ declared policy. Two choices exist, and only toward less:
   Ceph install and the root's full overwrite is not worth hours of waiting.
 - `retain` erases nothing and never contacts the BMC. Use it when the BMC is
   dead or the hardware is gone. The disks keep their data, the installed OS and
-  the Ceph host state, and the result reports power and media state as
-  unproved, because an earlier erase's worker may still be running.
+  the Ceph host state wherever an earlier erase did not overwrite them, and the
+  result reports power and media state as unproved, because an earlier erase's
+  worker may still be running.
 
 Review the relaxed plan first, then destroy with the same tokens and the digest
 the plan printed:

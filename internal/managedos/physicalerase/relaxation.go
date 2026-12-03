@@ -58,7 +58,7 @@ func eraseRemoval(request EraseRequest, relaxation string) lifecycle.Removal {
 	switch relaxation {
 	case lifecycle.EraseRetain:
 		removal.Description = retainDescription + machine + " without erasing them; power and media state unproved"
-		removal.Retains = []string{"the data, installed OS and Ceph host state on the declared disks of " + machine}
+		removal.Retains = []string{"the data, installed OS and Ceph host state on the declared disks of " + machine + " that no earlier removal's erase overwrote"}
 		return removal
 	case lifecycle.EraseMetadataClear:
 		removal.Description = metadataClearDescription + machine
@@ -73,7 +73,7 @@ func relaxedImpacts(request EraseRequest, relaxation string) []string {
 	machine := request.Install.Identity.Object
 	if relaxation == lifecycle.EraseRetain {
 		return []string{
-			"retain-disks " + machine + " (erase waived; data, installed OS and Ceph host state remain)",
+			"retain-disks " + machine + " (erase waived; data, installed OS and Ceph host state remain where no earlier removal's erase overwrote them)",
 			"unproved-power-and-media " + machine + " (power and media state unproved; an earlier removal's erase worker may still be running)",
 		}
 	}

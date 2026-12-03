@@ -105,7 +105,7 @@ func TestARelaxedEraseStatesWhatItStillDoesAndWhatItLeaves(t *testing.T) {
 		t.Fatal(diagnostics.Of(err))
 	}
 	if retained.Description != "retain the declared physical disks of metal-01 without erasing them; power and media state unproved" || !slices.Equal(retained.Impacts, []string{
-		"retain-disks metal-01 (erase waived; data, installed OS and Ceph host state remain)",
+		"retain-disks metal-01 (erase waived; data, installed OS and Ceph host state remain where no earlier removal's erase overwrote them)",
 		"unproved-power-and-media metal-01 (power and media state unproved; an earlier removal's erase worker may still be running)",
 	}) || len(retained.Groups) != 0 {
 		t.Fatalf("the retain relaxation is %+v", retained)
@@ -143,6 +143,22 @@ func TestARelaxedEraseFitsThePlanBoundsForTheLongestMachineName(t *testing.T) {
 		if _, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{definition}); err != nil {
 			t.Fatalf("the %q removal of a 63-character Machine does not plan: %v", relaxation, diagnostics.Of(err))
 		}
+	}
+}
+
+func TestAWaivedEraseSaysWhatAnEarlierEraseMayHaveLeft(t *testing.T) {
+	request, block, _ := relaxableErase(t, relaxableMachine(EraseLogicalOverwrite, EraseMetadataClear))
+	request.Install.Identity.Object = strings.Repeat("m", 63)
+	removal := eraseRemoval(request, lifecycle.EraseRetain)
+	if len(removal.Retains) != 1 || !strings.Contains(removal.Retains[0], "no earlier removal's erase overwrote") || !strings.Contains(removal.Impacts[0], "no earlier removal's erase overwrote") {
+		t.Fatalf("the waived erase says %q and %q, want what an earlier removal's erase may have overwritten named", removal.Retains, removal.Impacts)
+	}
+	definition := block.BlockDefinition
+	definition.ID, definition.Object, definition.Description, definition.Impacts, definition.Consumes, definition.Relaxation =
+		"long", request.Install.Identity.Object, removal.Description, removal.Impacts, removal.Consumes, lifecycle.EraseRetain
+	definition.Stage, definition.Inverse = reconciliation.StageMachines, &reconciliation.Inverse{Retains: removal.Retains}
+	if _, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{definition}); err != nil {
+		t.Fatalf("the waived removal of a 63-character Machine does not plan: %v", diagnostics.Of(err))
 	}
 }
 

@@ -3756,7 +3756,8 @@ receipt of the declared `logicalOverwrite` coverage does not prove the relaxed
 removal, and a relaxed receipt never proves an unrelaxed one.
 
 `retain` waives the erase. Its plan names `retain-disks <machine> (erase
-waived; data, installed OS and Ceph host state remain)` and
+waived; data, installed OS and Ceph host state remain where no earlier
+removal's erase overwrote them)` and
 `unproved-power-and-media <machine> (power and media state unproved; an
 earlier removal's erase worker may still be running)`, and its result says
 the same. It never contacts the management controller or boots the worker: its
