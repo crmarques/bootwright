@@ -6,7 +6,8 @@ executable journey. Until then the
 [reserved-shape contract](../api/custom-playbooks.md) owns what admission and
 lifecycle enforce, including the lexical checks, and the closed schema in
 `api/v1alpha1/customplaybooks.go` is authoritative for field names, types and
-defaults; this page keeps only the ordering the replacement defines.
+defaults; this page keeps the reserved shape's ordering graph and the ordering its
+replacement defines.
 
 ## Ordering
 

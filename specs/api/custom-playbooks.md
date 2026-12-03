@@ -4,7 +4,8 @@
 operator-supplied Ansible. The closed schema in
 `api/v1alpha1/customplaybooks.go` is authoritative for its fields, and the
 [custom playbook detail](../deferred/custom-playbooks.md) records the reserved
-ordering graph that [B102](../milestones/backlog.md#b102) revives.
+ordering graph, which [B102](../milestones/backlog.md#b102) replaces with
+ordering by dependencies.
 [The compiler boundary](../api.md#compiler-boundary) applies to enabled and
 disabled objects alike: both are strictly decoded, normalized,
 reference-checked and rendered.
