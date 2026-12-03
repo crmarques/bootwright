@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"slices"
 	"testing"
 
@@ -11,7 +10,6 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
-	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
 )
 
@@ -63,21 +61,14 @@ func TestExampleBlockFilePlansAllBlocks(t *testing.T) {
 	}
 }
 
+// productionDefinitions plans state whole through the engine's one planning
+// entry and returns the blocks the capabilities planned, before requirements
+// resolve; a refusal fails the test.
 func productionDefinitions(t *testing.T, state *compilation.State, name string) []reconciliation.BlockDefinition {
 	t.Helper()
-	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: name}}
-	var definitions []reconciliation.BlockDefinition
-	for _, binding := range resolver.Bindings() {
-		capability, ok := resolver.Resolve(binding.Kind, binding.Implementation)
-		if !ok {
-			t.Fatal("unresolved production capability", binding)
-		}
-		contribution, err := capability.Plan(context.Background(), input)
-		if err != nil {
-			t.Fatalf("%v: %+v", binding, diagnostics.Of(err))
-		}
-		definitions = append(definitions, contribution.Definitions...)
+	planned, err := planOffline(t, state, name)
+	if err != nil {
+		t.Fatalf("%s: %+v", name, diagnostics.Of(err))
 	}
-	return definitions
+	return planned.Definitions
 }

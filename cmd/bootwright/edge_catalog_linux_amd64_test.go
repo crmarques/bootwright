@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"regexp"
@@ -92,36 +91,25 @@ type plannedExample struct {
 	name   string
 	state  *compilation.State
 	blocks []familyBlock
+	plan   lifecycle.OfflinePlan
 }
 
 // plannedExamples plans every accepted example through this build's
-// composition and keeps each capability family's block definitions.
+// composition and the engine's one planning entry, and keeps each capability
+// family's block definitions; an example the engine refuses, unless
+// plannedRefusals lists that refusal, fails the calling test.
 func plannedExamples(t *testing.T) []plannedExample {
 	t.Helper()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	names := []string{}
+	states := map[string]*compilation.State{}
 	for name := range exampleDirectories(t) {
 		if name != refusedExample {
-			names = append(names, name)
+			states[name], _ = compileAcceptance(t, exampleDirectory(t, name))
 		}
 	}
-	slices.Sort(names)
-	var planned []plannedExample
-	for _, name := range names {
-		state, _ := compileAcceptance(t, exampleDirectory(t, name))
-		input := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: name}, State: state, Controller: "controller"}
-		var blocks []familyBlock
-		for _, binding := range resolver.Bindings() {
-			capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
-			contribution, err := capability.Plan(context.Background(), input)
-			if err != nil {
-				continue
-			}
-			for _, definition := range contribution.Definitions {
-				blocks = append(blocks, familyBlock{binding.Family, definition})
-			}
-		}
-		planned = append(planned, plannedExample{name, state, blocks})
+	planned, failures := planCorpus(resolver, states, plannedRefusals)
+	for _, failure := range failures {
+		t.Error(failure)
 	}
 	return planned
 }

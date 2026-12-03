@@ -8,7 +8,6 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
-	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 // floorScope is a staged destroy's scope over a plan: its steps at or above
@@ -39,25 +38,9 @@ func floorScope(plan reconciliation.Plan, floor reconciliation.Stage) []string {
 // destroy and the restore merges back into the plan the apply froze.
 func TestEveryExampleRestoresWhatEachFloorTakesBack(t *testing.T) {
 	t.Parallel()
-	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	restored := 0
 	for _, planned := range plannedExamples(t) {
-		definitions := make([]reconciliation.BlockDefinition, 0, len(planned.blocks))
-		for _, block := range planned.blocks {
-			definitions = append(definitions, block.definition)
-		}
-		resolved, err := reconciliation.ResolveRequirements(definitions)
-		if err != nil {
-			t.Fatalf("%s: %v", planned.name, diagnostics.Of(err))
-		}
-		ordered, err := lifecycle.DependOnController(resolver, resolved)
-		if err != nil {
-			t.Fatalf("%s: %v", planned.name, diagnostics.Of(err))
-		}
-		applied, err := reconciliation.NewPlan(reconciliation.Apply, ordered)
-		if err != nil {
-			t.Fatalf("%s: %v", planned.name, diagnostics.Of(err))
-		}
+		applied := planned.plan.Plan
 		done := map[string]reconciliation.BlockState{}
 		for _, block := range applied.Blocks {
 			done[block.ID] = reconciliation.BlockDone

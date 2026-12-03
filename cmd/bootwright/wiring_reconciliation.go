@@ -440,6 +440,11 @@ func wireLifecycle(deps lifecycleDependencies, controller controllerDependencies
 	if deps.Workspace == nil || deps.Host == nil || deps.Guard == nil {
 		return lifecycle.Service{}
 	}
+	capabilities, options := lifecycleComposition(deps, controller, compiler, binder)
+	return lifecycle.New(deps.Workspace, compiler, binder, deps.Host, automationDigest{}, deps.Guard, capabilities, options)
+}
+
+func lifecycleComposition(deps lifecycleDependencies, controller controllerDependencies, compiler compilation.Compiler, binder *custody.Service) (lifecycle.CapabilityResolver, lifecycle.Options) {
 	clock := systemClock{}
 	runner := ansiblerunner.New(operationPlaybook(), controller.Stager).AdmitReadOnly(readOnlyOperations()...)
 	bindings := buildCapabilitiesWith(clock, controller, runner, lifecycleMedia(deps), deps.Enrollment)
@@ -469,7 +474,7 @@ func wireLifecycle(deps lifecycleDependencies, controller controllerDependencies
 			options.Rebuild = prerequisites.NewRuntimeRebuilder(controller.Setup, controller.Python, *controller.Lock)
 		}
 	}
-	return lifecycle.New(deps.Workspace, compiler, binder, deps.Host, automationDigest{}, deps.Guard, capabilities, options)
+	return capabilities, options
 }
 
 func runtimeGuard(python prerequisites.PythonRuntime) lifecycle.ExecutionGuard {

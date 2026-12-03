@@ -9,14 +9,37 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
-// RemovalOf plans an apply's whole removal beside the leaves-with its phases compute.
-func RemovalOf(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, relaxations map[string]string) (reconciliation.Plan, map[string][]string, error) {
+type PreviewedRemoval struct {
+	Plan                                                 reconciliation.Plan
+	Effects, Machines, Retired, PreStop, PreStopMachines []string
+	LeavesWith                                           map[string][]string
+	StopsFirst                                           []string
+	SurvivorRefusal                                      error
+}
+
+func RemovalPreview(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, relaxations map[string]string) (PreviewedRemoval, error) {
 	planner := Service{capabilities: capabilities}
 	removal, err := planner.removalOf(ctx, applied, operationstore.Executable{}, removalInputs{relaxations: relaxations})
 	if err != nil {
-		return reconciliation.Plan{}, nil, err
+		return PreviewedRemoval{}, err
 	}
-	return removal, planner.computePhases(removal).leavesWith, nil
+	phases := planner.computePhases(removal)
+	preview := PreviewedRemoval{
+		Plan: removal, LeavesWith: phases.leavesWith,
+		StopsFirst: planner.stopsFirst(removal, phases), SurvivorRefusal: survivorRefusal(removal.Blocks, phases.survivors),
+	}
+	for _, block := range removal.Blocks {
+		for _, phase := range []struct {
+			member bool
+			blocks *[]string
+		}{{phases.effects[block.ID], &preview.Effects}, {phases.machines[block.ID], &preview.Machines}, {phases.retired[block.ID], &preview.Retired},
+			{phases.preStop[block.ID], &preview.PreStop}, {phases.preStopMachines[block.ID], &preview.PreStopMachines}} {
+			if phase.member {
+				*phase.blocks = append(*phase.blocks, block.ID)
+			}
+		}
+	}
+	return preview, nil
 }
 
 func inverseOf(retains []string, nothing string, leavesWith, keptHosts, blanks []string) *reconciliation.Inverse {

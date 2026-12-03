@@ -196,7 +196,7 @@ func contractRows() []contractRow {
 		{kind: string(api.CephCluster), implementation: ceph.HostImplementation, example: "libvirt-3-nodes-ceph", completedFrom: cephHostCompletedFrom},
 		{kind: string(api.CephCluster), implementation: ceph.PhysicalRetirementImplementation, example: "physical-3-nodes-ceph", completedFrom: "specs/ceph.md: physical retirement verifies original host disk bindings against complete original-policy erase receipts before claim release"},
 		{kind: string(api.CephReplication), implementation: ceph.ReplicationImplementation, example: "libvirt-2x4-nodes-ceph-multisite", completedFrom: "specs/ceph.md, RBD replication: both cluster scopes and credentials require original apply proofs"},
-		{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, example: "libvirt-3-nodes-ceph+smb", completedFrom: cephSMBCompletedFrom},
+		{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, example: "libvirt-6-nodes-ceph-services", completedFrom: cephSMBCompletedFrom},
 		{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, example: "libvirt-4-nodes-ceph-observability", completedFrom: cephSignOnCompletedFrom},
 		{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, example: "lab-compact-df", completedFrom: "specs/ceph-resources.md, CephConsumer: produced details require the original apply's proved Ceph cluster scope"},
 		{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, example: "libvirt-3-nodes-ceph", presence: contractImagePresence, indivisible: true,
@@ -301,6 +301,15 @@ const cephSignOnCompletedFrom = "specs/ceph-resources.md, CephSignOn: a sign-on 
 
 const cephSMBCompletedFrom = "specs/ceph.md, SMB resources: an SMB request takes its owner, FSID, bootstrap host, cluster scope and resolved samba images from the original apply's core cluster and image proofs"
 
+// contractPlanRefusals are the contract examples the engine refuses to plan
+// whole today, each with the one code it refuses with. The suite freezes such
+// an example from the bindings that plan it, and a binding refusing with any
+// other code fails. lab-baremetal+discovery declares a Machine whose
+// installation waits for the inventory a discovery preparation records.
+var contractPlanRefusals = map[string]string{
+	"lab-baremetal+discovery": "discovery.inventory-missing",
+}
+
 // contractOverlays names each example the suite composes from a tracked
 // example and a synthetic overlay under testdata, for a kind no tracked example
 // declares yet.
@@ -314,7 +323,6 @@ var contractOverlays = map[string][2]string{
 	"lab-rhel+firewall":                  {"lab-rhel", filepath.Join("testdata", "capability-overlays", "host-firewall")},
 	"lab-rhel+enrollment":                {"lab-rhel", filepath.Join("testdata", "capability-overlays", "machine-enrollment")},
 	"lab-rhel+registry":                  {"lab-rhel", filepath.Join("testdata", "capability-overlays", "managed-registry")},
-	"libvirt-3-nodes-ceph+smb":           {"libvirt-3-nodes-ceph", filepath.Join("testdata", "capability-overlays", "ceph-smb")},
 	"libvirt-3-nodes-ceph-object+user":   {"libvirt-3-nodes-ceph-object", filepath.Join("testdata", "capability-overlays", "ceph-object-user")},
 	"libvirt-3-nodes-ceph-object+bucket": {"libvirt-3-nodes-ceph-object", filepath.Join("testdata", "capability-overlays", "ceph-object-bucket")},
 }
@@ -496,26 +504,32 @@ func contractExampleOf(t *testing.T, resolver capabilityResolver, runner *contra
 		destroy: lifecycle.PlanInput{Verb: reconciliation.Destroy, Context: identity, State: state, Controller: "controller"},
 		plans:   map[lifecycle.CapabilityBinding]lifecycle.CapabilityPlan{},
 	}
+	planned, err := lifecycle.PlanOffline(context.Background(), resolver, contractDoubleOptions(), identity, state, nil)
+	refused, listed := contractPlanRefusals[name]
+	switch {
+	case err != nil && !listed:
+		t.Fatalf("%s: the engine refuses to plan it: %+v", name, diagnostics.Of(err))
+	case listed && !slices.Equal(refusalCodes(err), []string{refused}):
+		t.Fatalf("%s: contractPlanRefusals lists %s, and the engine answers %v", name, refused, refusalCodes(err))
+	}
 	var definitions []reconciliation.BlockDefinition
 	for _, binding := range resolver.Bindings() {
 		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
 		contribution, err := capability.Plan(context.Background(), example.apply)
-		if err != nil {
-			if binding.Implementation == diskdiscovery.DiscoveryImplementation && name == "lab-baremetal+discovery" {
-				t.Fatalf("discovery fixture planning: %v (%+v)", err, diagnostics.Of(err))
-			}
-			if binding.Implementation == ceph.ConsumerImplementation && name == "lab-compact-df" {
-				t.Fatalf("Ceph export example planning: %v", diagnostics.Of(err))
-			}
-			// A binding may refuse an example it has no row for.
+		if listed && slices.Equal(refusalCodes(err), []string{refused}) {
 			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %s/%s refuses to plan it: %+v", name, binding.Kind, binding.Implementation, diagnostics.Of(err))
 		}
 		example.plans[contractIdentity(binding)] = contribution
 		definitions = append(definitions, contribution.Definitions...)
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
-	if err != nil {
-		t.Fatalf("%s: the plan model refuses what the bindings planned: %v", name, diagnostics.Of(err))
+	plan := planned.Plan
+	if listed {
+		if plan, err = reconciliation.NewPlan(reconciliation.Apply, definitions); err != nil {
+			t.Fatalf("%s: the plan model refuses what the bindings planned: %v", name, diagnostics.Of(err))
+		}
 	}
 	example.plan = plan
 	return example

@@ -37,6 +37,14 @@ func productionExampleContext(t *testing.T, name, example string) (cli.Services,
 
 func productionSourcesContext(t *testing.T, name, example string, sources desiredstate.Sources) (cli.Services, *contextfs.Store) {
 	t.Helper()
+	services, repository, _ := productionSourcesWiring(t, name, example, sources)
+	return services, repository
+}
+
+// productionSourcesWiring is productionSourcesContext with the dependencies
+// its services were assembled from.
+func productionSourcesWiring(t *testing.T, name, example string, sources desiredstate.Sources) (cli.Services, *contextfs.Store, serviceDependencies) {
+	t.Helper()
 	root := filepath.Join(t.TempDir(), "state")
 	repository := testRepository(root)
 	deps := testContextWiring(t, root)
@@ -64,7 +72,7 @@ func productionSourcesContext(t *testing.T, name, example string, sources desire
 		addSecretInput(t, filepath.Join(input, filepath.Dir(relative)), filepath.Base(relative), string(file.Bytes()))
 	}
 	contextRun(t, services, 0, "context", "init", "--name", name, "--input-dir", input)
-	return services, repository
+	return services, repository, deps
 }
 
 func producedForms(values ...string) []string {

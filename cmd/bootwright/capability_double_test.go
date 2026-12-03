@@ -68,6 +68,19 @@ func (d contractDouble) doubleDefinition(request contractDoubleRequest) (reconci
 	}, nil
 }
 
+// contractDoubleOptions are the options the engine plans with, holding the
+// double's execution contract beside this build's.
+func contractDoubleOptions() lifecycle.Options {
+	options := offlineOptions()
+	options.Contracts = func(block reconciliation.Block) (lifecycle.ExecutionContract, bool) {
+		if block.Implementation == contractDoubleImplementation {
+			return lifecycle.ExecutionContract{ContentDigest: strings.Repeat("d", 64), Fingerprint: strings.Repeat("d", 64)}, true
+		}
+		return currentExecutionContract(block)
+	}
+	return options
+}
+
 func (contractDouble) Claimed(api.Catalog) []string { return nil }
 
 func (d contractDouble) Plan(_ context.Context, input lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {

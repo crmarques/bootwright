@@ -188,17 +188,52 @@ func (s Service) planFrom(ctx context.Context, view View, state *compilation.Sta
 }
 
 func (s Service) planFromEvidence(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope, owners ownersOf) (reconciliation.Plan, capabilityBinding, error) {
+	evidence := func(ctx context.Context, kind, object string) ([]BlockEvidence, error) {
+		return s.objectEvidenceAt(ctx, view, kind, object, owners)
+	}
+	var retain func([]reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, []string, error)
+	if scope != nil {
+		retain = func(definitions []reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, []string, error) {
+			return s.retainPreparedOwnership(ctx, view, definitions, scope)
+		}
+	}
+	planned, binding, err := s.planWith(ctx, view.Identity(), state, scope, evidence, retain)
+	return planned.Plan, binding, err
+}
+
+type OfflinePlan struct {
+	Plan         reconciliation.Plan
+	Definitions  []reconciliation.BlockDefinition
+	Reservations []infrastructureservices.HostReservation
+}
+
+func PlanOffline(ctx context.Context, capabilities CapabilityResolver, options Options, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error)) (OfflinePlan, error) {
+	if evidence == nil {
+		evidence = func(context.Context, string, string) ([]BlockEvidence, error) { return nil, nil }
+	}
+	planned, _, err := Service{capabilities: capabilities, options: options}.planOffline(ctx, identity, state, evidence)
+	return planned, err
+}
+
+func (s Service) planOffline(ctx context.Context, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error)) (OfflinePlan, capabilityBinding, error) {
+	if err := s.refuseUnsupported(state, nil); err != nil {
+		return OfflinePlan{}, capabilityBinding{}, err
+	}
+	return s.planWith(ctx, identity, state, nil, evidence, nil)
+}
+
+func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *compilation.State, scope *reconciliation.PreparationScope, evidence func(context.Context, string, string) ([]BlockEvidence, error), retain func([]reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, []string, error)) (OfflinePlan, capabilityBinding, error) {
 	controller, err := controllerMachine(state)
 	if err != nil {
-		return reconciliation.Plan{}, capabilityBinding{}, err
+		return OfflinePlan{}, capabilityBinding{}, err
 	}
 	bindings := s.planningBindings(scope)
 	if len(bindings) == 0 {
-		return reconciliation.Plan{}, capabilityBinding{}, planCapabilityMissing.Fail("no lifecycle capability is available for the selected state", "")
+		return OfflinePlan{}, capabilityBinding{}, planCapabilityMissing.Fail("no lifecycle capability is available for the selected state", "")
 	}
-	input := s.planInputWithEvidence(view, state, controller, scope, owners)
+	input := PlanInput{AppliedEvidence: evidence, Verb: reconciliation.Apply, Context: identity, State: state, Controller: controller, Preparation: scope, Derived: NewDerivations()}
 	if err := s.validatePreparationScope(ctx, input); err != nil {
-		return reconciliation.Plan{}, capabilityBinding{}, err
+		return OfflinePlan{}, capabilityBinding{}, err
 	}
 	var definitions []reconciliation.BlockDefinition
 	var placed []SSHReservation
@@ -213,22 +248,22 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 	for _, bound := range bindings {
 		capability, ok := s.capabilities.Resolve(bound.Kind, bound.Implementation)
 		if !ok {
-			return reconciliation.Plan{}, capabilityBinding{}, planCapabilityMissing.Fail("a declared lifecycle capability does not resolve", "")
+			return OfflinePlan{}, capabilityBinding{}, planCapabilityMissing.Fail("a declared lifecycle capability does not resolve", "")
 		}
 		contribution, err := capability.Plan(ctx, input)
 		if err != nil {
-			return reconciliation.Plan{}, capabilityBinding{}, err
+			return OfflinePlan{}, capabilityBinding{}, err
 		}
 		if err := refuseUnnamedSecrets(bound.Implementation, capability, contribution); err != nil {
-			return reconciliation.Plan{}, capabilityBinding{}, err
+			return OfflinePlan{}, capabilityBinding{}, err
 		}
 		claimed.record(bound, contribution.Definitions)
 		for _, definition := range contribution.Definitions {
 			if scope != nil && len(definition.Consumes) != 0 {
-				return reconciliation.Plan{}, capabilityBinding{}, planCapabilityDefect.Fail("a preparation cannot authorize gated destructive effects", "prepare only controller, media and inventory prerequisites")
+				return OfflinePlan{}, capabilityBinding{}, planCapabilityDefect.Fail("a preparation cannot authorize gated destructive effects", "prepare only controller, media and inventory prerequisites")
 			}
 			if definition.Family != "" && definition.Family != bound.family() {
-				return reconciliation.Plan{}, capabilityBinding{}, planCapabilityDefect.Fail("the "+bound.Implementation+" capability planned a block of another family", "")
+				return OfflinePlan{}, capabilityBinding{}, planCapabilityDefect.Fail("the "+bound.Implementation+" capability planned a block of another family", "")
 			}
 			definition.Family = bound.family()
 			definition.ClusterOwners = clusterOwners(state.Effective(), definition)
@@ -250,31 +285,33 @@ func (s Service) planFromEvidence(ctx context.Context, view View, state *compila
 			}
 		}
 	}
-	definitions, owned, err := s.retainPreparedOwnership(ctx, view, definitions, scope)
-	if err != nil {
-		return reconciliation.Plan{}, capabilityBinding{}, err
-	}
-	for _, id := range owned {
-		roots[id] = true
+	if retain != nil {
+		var owned []string
+		if definitions, owned, err = retain(definitions); err != nil {
+			return OfflinePlan{}, capabilityBinding{}, err
+		}
+		for _, id := range owned {
+			roots[id] = true
+		}
 	}
 	slices.Sort(binding.secrets)
 	if err := claimed.failure(); err != nil {
-		return reconciliation.Plan{}, capabilityBinding{}, err
+		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	if err := RefuseTemplateDelimiters(view.Identity().Name, definitions); err != nil {
-		return reconciliation.Plan{}, capabilityBinding{}, err
+	if err := RefuseTemplateDelimiters(identity.Name, definitions); err != nil {
+		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	plan, outside, err := s.freezeApplyGraph(definitions, scope, ExternalTargets(state.Effective()), roots)
+	plan, outside, err := s.freezeApplyGraph(slices.Clone(definitions), scope, ExternalTargets(state.Effective()), roots)
 	for _, reference := range outside {
 		binding.external = append(binding.external, reference.Kind+"/"+reference.Object)
 	}
 	if err != nil {
-		return plan, binding, err
+		return OfflinePlan{Plan: plan}, binding, err
 	}
 	if binding, err = s.bindPlannedClaims(state.Effective(), plan, binding, placed, contributed, roots != nil); err != nil {
-		return reconciliation.Plan{}, capabilityBinding{}, err
+		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	return plan, binding, nil
+	return OfflinePlan{Plan: plan, Definitions: definitions, Reservations: slices.Clone(binding.reservations)}, binding, nil
 }
 
 func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan, binding capabilityBinding, placed []SSHReservation, contributed []contributedClaims, pruned bool) (capabilityBinding, error) {

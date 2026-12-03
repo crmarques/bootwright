@@ -52,28 +52,14 @@ func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	retired, exercised := 0, map[string]bool{}
 	for _, planned := range plannedExamples(t) {
-		definitions := make([]reconciliation.BlockDefinition, 0, len(planned.blocks))
-		for _, block := range planned.blocks {
-			definitions = append(definitions, block.definition)
-		}
-		resolved, err := reconciliation.ResolveRequirements(definitions)
-		if err != nil {
-			t.Fatalf("%s: %v", planned.name, diagnostics.Of(err))
-		}
-		ordered, err := lifecycle.DependOnController(resolver, resolved)
-		if err != nil {
-			t.Fatalf("%s: %v", planned.name, diagnostics.Of(err))
-		}
-		applied, err := reconciliation.NewPlan(reconciliation.Apply, ordered)
-		if err != nil {
-			t.Fatalf("%s: %v", planned.name, diagnostics.Of(err))
-		}
+		applied := planned.plan.Plan
 		for arm, relaxations := range removalArms(resolver, applied) {
-			removal, computed, err := lifecycle.RemovalOf(context.Background(), resolver, applied, relaxations)
+			preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, relaxations)
 			if err != nil {
 				t.Errorf("%s: the %s removal refuses: %v", planned.name, arm, diagnostics.Of(err))
 				continue
 			}
+			removal, computed := preview.Plan, preview.LeavesWith
 			exercised[arm] = true
 			frozen := map[string][]string{}
 			for _, block := range removal.Blocks {

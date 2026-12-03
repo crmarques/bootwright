@@ -17,8 +17,6 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
-	"github.com/crmarques/bootwright/internal/reconciliation"
-	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 type e2eRender struct {
@@ -313,29 +311,11 @@ func planE2EInput(t *testing.T, directory string) (string, []infrastructureservi
 		t.Fatal(diagnostics.Of(err))
 	}
 	state, _ := compileAcceptance(t, sources)
-	if refused := productionUnsupported(t, state); len(refused) != 0 {
-		return fmt.Sprintf("the capabilities refuse %+v", refused), nil
+	planned, err := planOffline(t, state, filepath.Base(directory))
+	if err != nil {
+		return fmt.Sprintf("%+v", diagnostics.Of(err)), nil
 	}
-	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: filepath.Base(directory)}}
-	var definitions []reconciliation.BlockDefinition
-	var reservations []infrastructureservices.HostReservation
-	for _, binding := range resolver.Bindings() {
-		capability, ok := resolver.Resolve(binding.Kind, binding.Implementation)
-		if !ok {
-			t.Fatal("unresolved production capability", binding)
-		}
-		contribution, err := capability.Plan(context.Background(), input)
-		if err != nil {
-			return fmt.Sprintf("%v: %+v", binding, diagnostics.Of(err)), nil
-		}
-		definitions = append(definitions, contribution.Definitions...)
-		reservations = append(reservations, contribution.Reservations...)
-	}
-	if _, err := reconciliation.NewPlan(reconciliation.Apply, definitions); err != nil {
-		return err.Error(), nil
-	}
-	return "", reservations
+	return "", planned.Reservations
 }
 
 func fipsControllerSubscriptions() []string {
