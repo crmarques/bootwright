@@ -811,10 +811,8 @@ refuse; there is no repair, migration or scan-based adoption of an unpublished
 record. Every record and
 frozen request is encoded, read closed and proved canonical by one
 canonical-JSON implementation; each format keeps its own byte bound,
-pre-decode bounds, trailing line feed and failure words. Each record names its version by a constant of the operation store, each 1:
-`OperationVersion`, `IndexVersion`, `BlockRecordVersion`, `AttemptVersion`
-(attempts and resolutions) and `InvocationLedgerVersion`; the sign-on
-suspension names its string `SuspensionVersion`. A registration writes no other
+pre-decode bounds, trailing line feed and failure words. Each record's [schema](#record-schemas) names the operation-store constant
+that holds its version: 1, or the sign-on suspension's string. A registration writes no other
 operation version; a record that decodes closed and canonical but carries any
 other version refuses `operations.record-unsupported`. `plan.json`
 has no version member: a read rebuilds it through `NewPlan` and refuses
@@ -1001,7 +999,7 @@ member, fails the test.
 | `.phase` | required | `running` before the effect, `observed` once an outcome exists |
 | `.outcome` | required; empty while running | the [attempt outcome](#attempt-outcomes) |
 | `.effect` | required; empty while running | the recorded effect state |
-| `.evidence` | required; empty or null while running | bounded evidence, an object the table does not descend into |
+| `.evidence` | required; `null` while running | bounded evidence, an object the table does not descend into |
 | `.preparation` | optional: absent means none published | the before-state or removal receipt published while running |
 | `.failure` | optional: absent means no diagnostic | the first diagnostic of an unknown outcome or unrun observation |
 | `.failure.code` | required | its code |
@@ -1044,7 +1042,7 @@ member, fails the test.
 | `.receipts[].preparation.targets` | required | the resources it selects |
 | `.receipts[].preparation.preparePrerequisites` | required | whether it prepares the prerequisites too |
 | `.receipts[].continued` | optional: absent means it continued none | the published operations it was admitted to continue |
-| `.receipts[].outcome` | required | one digit: 0 unrecorded, then succeeded, paused, failed, canceled, unknown |
+| `.receipts[].outcome` | required | the invocation's outcome as one digit, named as [history](#reading-operation-history) reads it |
 | `.receipts[].started` | required | the canonical UTC admission time |
 | `.receipts[].recorded` | required | the canonical UTC time of its last write, equal to `started` while open |
 

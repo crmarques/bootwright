@@ -26,7 +26,8 @@ var pinnedRecords = []struct {
 }
 
 // keyPaths lists the JSON member path of every field a record shape encodes,
-// omitempty ones included; a slice adds [], a map {}, an embedded struct is flattened, and raw JSON ends a path.
+// omitempty ones included, named as encoding/json names them; a slice adds [], a map {}, an embedded struct or
+// pointer to one is flattened, and raw JSON ends a path.
 func keyPaths(shape reflect.Type, prefix string) []string {
 	for shape.Kind() == reflect.Pointer {
 		shape = shape.Elem()
@@ -43,13 +44,24 @@ func keyPaths(shape reflect.Type, prefix string) []string {
 		var paths []string
 		for index := range shape.NumField() {
 			field := shape.Field(index)
-			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-			if field.Anonymous && name == "" && field.Type.Kind() == reflect.Struct {
-				paths = append(paths, keyPaths(field.Type, prefix)...)
+			tag := field.Tag.Get("json")
+			if tag == "-" {
 				continue
 			}
-			if name == "" || name == "-" {
+			name, _, _ := strings.Cut(tag, ",")
+			embedded := field.Type
+			if embedded.Kind() == reflect.Pointer {
+				embedded = embedded.Elem()
+			}
+			if field.Anonymous && name == "" && embedded.Kind() == reflect.Struct {
+				paths = append(paths, keyPaths(embedded, prefix)...)
 				continue
+			}
+			if !field.IsExported() {
+				continue
+			}
+			if name == "" {
+				name = field.Name
 			}
 			path := prefix + "." + name
 			paths = append(paths, path)
@@ -163,4 +175,53 @@ func TestAFieldNoGoldenShowsIsReported(t *testing.T) {
 	if !slices.Equal(got, []string{"r.dropped", "r.inner.code", "r.raw"}) {
 		t.Fatalf("problems = %v", got)
 	}
+}
+
+type keyPathsEmbedded struct {
+	Code string `json:"code"`
+}
+
+// keyPathsMatchEncoding holds keyPaths of a shape to the members
+// encoding/json writes for a value of it.
+func keyPathsMatchEncoding(t *testing.T, value any, want []string) {
+	t.Helper()
+	paths := keyPaths(reflect.TypeOf(value), "")
+	if !slices.Equal(paths, want) {
+		t.Fatalf("paths = %v, want %v", paths, want)
+	}
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(data, &document); err != nil {
+		t.Fatal(err)
+	}
+	encoded := []string{}
+	for name := range document {
+		encoded = append(encoded, "."+name)
+	}
+	sort.Strings(encoded)
+	sorted := slices.Sorted(slices.Values(paths))
+	if !slices.Equal(sorted, encoded) {
+		t.Fatalf("paths = %v, encoding/json writes %v", sorted, encoded)
+	}
+}
+
+func TestKeyPathsNamesAnUntaggedFieldByItsGoName(t *testing.T) {
+	keyPathsMatchEncoding(t, struct {
+		Tagged   string `json:"tagged"`
+		Untagged string
+		Options  string `json:",omitempty"`
+		Skipped  string `json:"-"`
+		Dash     string `json:"-,"`
+		_        int
+	}{Options: "x"}, []string{".tagged", ".Untagged", ".Options", ".-"})
+}
+
+func TestKeyPathsFlattensAnEmbeddedPointer(t *testing.T) {
+	keyPathsMatchEncoding(t, struct {
+		*keyPathsEmbedded
+		Own string `json:"own"`
+	}{keyPathsEmbedded: &keyPathsEmbedded{}}, []string{".code", ".own"})
 }
