@@ -592,7 +592,7 @@ func decisionAtFloor(t *testing.T, h *harness, floor stagedFloor) (string, opera
 		return err
 	})
 	if err != nil {
-		if code := firstCode(err); !refusedBeforeEffect(code) {
+		if code := firstCode(err); !refusedAsStop(code, destroyStageChanged) {
 			t.Fatalf("the destroy at %s refuses %s: %v", floor, code, err)
 		}
 		return "refuse", operationPlan{}

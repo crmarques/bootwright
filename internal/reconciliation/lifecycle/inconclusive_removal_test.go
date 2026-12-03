@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -142,6 +143,12 @@ func TestAnInconclusiveReplaySafeRemovalIsRetriedOnceAfterARead(t *testing.T) {
 			if want.done {
 				return
 			}
+			if !slices.ContainsFunc(diagnostics.Of(err), func(d diagnostics.Diagnostic) bool { return d.Code == destroyPostconditionUnknown.Code }) {
+				t.Fatalf("the second inconclusive read reported %+v, want %s", diagnostics.Of(err), destroyPostconditionUnknown.Code)
+			}
+			if attempt := retryAttempt(t, h); attempt.Outcome != reconciliation.OutcomeUnknown || attempt.Failure == nil || attempt.Failure.Code != destroyPostconditionUnknown.Code {
+				t.Fatalf("the retry recorded %+v, want unknown with %s", attempt, destroyPostconditionUnknown.Code)
+			}
 			h.capability.observations = []Observation{inconclusive}
 			h.capability.destroys = nil
 			if _, err := destroy(h); err == nil || len(h.capability.destroys) != 0 {
@@ -152,4 +159,51 @@ func TestAnInconclusiveReplaySafeRemovalIsRetriedOnceAfterARead(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A retry whose second read fails records the attempt unknown with that
+// failure, never destroy.postcondition-unknown, and performs no effect.
+func TestAReplaySafeRemovalWhoseRereadFailsRecordsThatFailure(t *testing.T) {
+	t.Parallel()
+	h := removalLeftUnknown(t, true)
+	h.capability.observations = []Observation{inconclusive}
+	reads := 0
+	h.capability.observeHold = func(string) {
+		reads++
+		if reads == 2 {
+			h.capability.mutex.Lock()
+			h.capability.observeErr = diagnostics.NewFailure("lifecycle.state", "the target could not be read again", "")
+			h.capability.mutex.Unlock()
+		}
+	}
+	_, err := destroy(h)
+	reported := diagnostics.Of(err)
+	if reads != 2 || err == nil || len(h.capability.destroys) != 0 {
+		t.Fatalf("the retry read %d times and ended %v after removing %v", reads, err, h.capability.destroys)
+	}
+	if !slices.ContainsFunc(reported, func(d diagnostics.Diagnostic) bool { return d.Message == "the target could not be read again" }) ||
+		slices.ContainsFunc(reported, func(d diagnostics.Diagnostic) bool { return d.Code == destroyPostconditionUnknown.Code }) {
+		t.Fatalf("the failed reread reported %+v, want that failure and not %s", reported, destroyPostconditionUnknown.Code)
+	}
+	if attempt := retryAttempt(t, h); attempt.Outcome != reconciliation.OutcomeUnknown || attempt.Failure == nil ||
+		attempt.Failure.Message != "the target could not be read again" {
+		t.Fatalf("the failed reread recorded %+v, want unknown with that failure", attempt)
+	}
+}
+
+// retryAttempt is the removal's last attempt of the install block.
+func retryAttempt(t *testing.T, h *harness) operationstore.Attempt {
+	t.Helper()
+	ctx := context.Background()
+	store := operationstore.New(h.workspace.area, h.workspace.logArea, time.Now)
+	operation := currentOperation(t, h)
+	last, err := store.LastAttempt(ctx, operation, "install")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt, err := store.Attempt(ctx, operation, "install", last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return attempt
 }

@@ -41,7 +41,7 @@ func appliedOver(t *testing.T, before *compilation.State) diffFixture {
 }
 
 // applyRefusedWith applies over what the fixture holds and requires one
-// lifecycle.state refusal with exactly message and remedy.
+// apply.input-changed refusal with exactly message and remedy.
 func applyRefusedWith(t *testing.T, f diffFixture, message, remedy string) {
 	t.Helper()
 	_, err := f.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})

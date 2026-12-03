@@ -3,9 +3,11 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -44,6 +46,36 @@ func TestInvocationHistoryAtApplyPublicationBoundaries(t *testing.T) {
 				t.Fatalf("operation at terminal receipt publication = %+v", h.Operations[0])
 			}
 		})
+	}
+}
+
+// An apply whose closing publication fails reports
+// engine.invocation-outcome-unrecorded and leaves the receipt open, while the
+// operation and block records keep their own outcomes.
+func TestAnApplyThatCannotConfirmItsInvocationOutcomeReportsItUnrecorded(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t, "alpha")
+	h.capability.hold = func(string) {
+		h.workspace.area.mutex.Lock()
+		defer h.workspace.area.mutex.Unlock()
+		h.workspace.area.fail["replace "+operationstore.ApplyInvocationRecordPath] = errors.New("interrupted")
+	}
+	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	if !slices.ContainsFunc(diagnostics.Of(err), func(d diagnostics.Diagnostic) bool {
+		return d.Code == engineInvocationOutcomeUnrecorded.Code
+	}) {
+		t.Fatalf("the apply reported %+v (%v), want %s", diagnostics.Of(err), err, engineInvocationOutcomeUnrecorded.Code)
+	}
+	h.workspace.area.mutex.Lock()
+	delete(h.workspace.area.fail, "replace "+operationstore.ApplyInvocationRecordPath)
+	h.workspace.area.mutex.Unlock()
+	if operation, _ := durableOperation(t, h); operation.State != reconciliation.OperationDone || blockState(t, h, "alpha") != reconciliation.BlockDone {
+		t.Fatalf("the operation %+v and block %s lost their own outcomes", operation, blockState(t, h, "alpha"))
+	}
+	status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName, History: true})
+	if err != nil || len(status.History.Invocations) != 1 || status.History.Invocations[0].Receipt.Outcome != operationstore.InvocationOpen {
+		t.Fatalf("history = %+v (%v), want one open receipt", status.History, err)
 	}
 }
 

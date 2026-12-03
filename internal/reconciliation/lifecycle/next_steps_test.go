@@ -16,7 +16,7 @@ import (
 // Status offers a next step only where that verb's decision would pass over
 // the records status read. An offered verb decides: it presents its plan and,
 // declined, writes nothing, and a plan previewing it names the next action
-// status names. Each verb status leaves out refuses lifecycle.state before it
+// status names. Each verb status leaves out refuses before it
 // presents or writes anything, and so does a plan previewing that verb.
 func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 	t.Parallel()
@@ -494,7 +494,7 @@ func failedChainedRemoval(t *testing.T, h *harness) {
 
 // requireDecidesIfOffered runs verb under a declined confirmation. Offered, it
 // decides: it presents one plan and asks once. Left out, it refuses
-// lifecycle.state before it presents or asks. Either way it writes nothing.
+// before it presents or asks. Either way it writes nothing.
 func requireDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb, offered bool) {
 	t.Helper()
 	ctx := context.Background()
@@ -513,7 +513,7 @@ func requireDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb,
 	case offered && (err == nil || err.Error() != "declined" || !decided):
 		t.Fatalf("the offered %s did not decide: %v (presented %d, asked %d)", verb, err, len(h.presenter.presented)-presented, h.confirmer.asked-asked)
 	case !offered && (!refusedBeforeEffect(firstCode(err)) || len(h.presenter.presented) != presented || h.confirmer.asked != asked):
-		t.Fatalf("the %s status leaves out = %v, want a lifecycle.state refusal before it presents", verb, err)
+		t.Fatalf("the %s status leaves out = %v, want a refusal before it presents", verb, err)
 	}
 	before.require(t, h)
 	if h.workspace.mutations != mutations {
@@ -523,7 +523,7 @@ func requireDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb,
 
 // requirePreviewDecidesIfOffered holds a plan preview of verb to status: it
 // decides where status offers verb, naming the next action status names, and
-// refuses lifecycle.state where status leaves it out.
+// refuses where status leaves it out.
 func requirePreviewDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb, steps []string, next string) {
 	t.Helper()
 	before := untouchedOf(h)
@@ -533,7 +533,7 @@ func requirePreviewDecidesIfOffered(t *testing.T, h *harness, verb reconciliatio
 			t.Fatalf("the preview of the offered %s = %+v (%v), want one naming %q", verb, preview, err, next)
 		}
 	} else if !refusedBeforeEffect(firstCode(err)) {
-		t.Fatalf("the preview of the %s status leaves out = %v, want a lifecycle.state refusal", verb, err)
+		t.Fatalf("the preview of the %s status leaves out = %v, want a refusal", verb, err)
 	}
 	before.require(t, h)
 }

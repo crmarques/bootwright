@@ -399,7 +399,7 @@ func TestARemovalWhoseBindingReleaseFailsReportsIncompleteFinalization(t *testin
 // removal reports when it could not give back everything it owned.
 func requireIncompleteRemoval(t *testing.T, reported []diagnostics.Diagnostic, err error) {
 	t.Helper()
-	if len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) ||
+	if len(reported) != 1 || !refusedAsStop(reported[0].Code, destroyReleaseIncomplete) ||
 		reported[0].Message != "the removal completed, but releasing what it owned is incomplete" ||
 		reported[0].Remediation != "repeat bootwright destroy --context lab to finish it" {
 		t.Fatalf("the removal failed with %+v (%v)", reported, err)
@@ -762,7 +762,7 @@ func TestAFinalizationThatLeavesAnotherBehindRefuses(t *testing.T) {
 	applies, presented, mutations := len(h.capability.applies), len(h.presenter.presented), h.workspace.mutations
 	result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, Authorizations: dataLoss(), SkipConfirmation: true})
 	reported := diagnostics.Of(err)
-	if result != nil || len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) ||
+	if result != nil || len(reported) != 1 || !refusedAsStop(reported[0].Code, engineFinalizationIncomplete) ||
 		reported[0].Message != "the operation's finalization did not complete" || reported[0].Remediation != "repeat bootwright apply --context lab" {
 		t.Fatalf("the apply = %+v, %+v (%v)", result, reported, err)
 	}

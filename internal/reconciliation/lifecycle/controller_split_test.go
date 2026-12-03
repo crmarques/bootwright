@@ -191,6 +191,38 @@ func TestAPrecursorOfALaterControllerBlockMustWaitForAnEarlierOne(t *testing.T) 
 	}
 }
 
+type independentCapability struct {
+	*testCapability
+	independent string
+}
+
+func (c independentCapability) IndependentOfController(definition reconciliation.BlockDefinition) bool {
+	return definition.ID == c.independent
+}
+
+// A block its capability runs without the controller's clients does not wait
+// for the controller stage; every other block outside it still does.
+func TestABlockItsCapabilityRunsWithoutTheControllerClientsDoesNotWaitForTheControllerStage(t *testing.T) {
+	t.Parallel()
+	definitions := []reconciliation.BlockDefinition{
+		stagedDefinition("controller-prerequisites", reconciliation.StageController),
+		stagedDefinition("artifact-server-lab", reconciliation.StageInfrastructureServices),
+		stagedDefinition("machine-guest", reconciliation.StageMachines),
+	}
+	ordered, err := DependOnController(testResolver{capability: independentCapability{testCapability: &testCapability{}, independent: "artifact-server-lab"}}, definitions)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, ordered)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	waits := dependencies(t, plan)
+	if len(waits["artifact-server-lab"]) != 0 || !slices.Equal(waits["machine-guest"], []string{"controller-prerequisites"}) {
+		t.Fatalf("the independent block waits for %v and the other for %v", waits["artifact-server-lab"], waits["machine-guest"])
+	}
+}
+
 func TestControllerBlocksChainInTheSameOrderUnderAnyBindingOrder(t *testing.T) {
 	t.Parallel()
 	digests := map[string]bool{}

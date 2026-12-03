@@ -202,22 +202,50 @@ func (f *additiveFixture) root(t *testing.T) operationstore.Operation {
 	return operation
 }
 
-func (f *additiveFixture) refusedWith(t *testing.T, fragments ...string) {
+func (f *additiveFixture) refusedWith(t *testing.T, want diagnostics.Stop, fragments ...string) {
 	t.Helper()
 	before, _ := durableOperation(t, f.harness)
 	_, err := apply(f.harness)
-	reported := diagnostics.Of(err)
-	if len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) {
-		t.Fatalf("the apply reported %+v (%v), want one lifecycle.state refusal", reported, err)
-	}
-	for _, fragment := range fragments {
-		if !strings.Contains(reported[0].Message, fragment) {
-			t.Errorf("the refusal %q does not name %q", reported[0].Message, fragment)
-		}
-	}
+	refusedAs(t, err, want, fragments...)
 	if after, _ := durableOperation(t, f.harness); after.ID != before.ID || after.State != before.State {
 		t.Errorf("a refused apply moved the current operation from %s to %s", before.ID, after.ID)
 	}
+}
+
+// refusedAs requires err to be exactly one diagnostic of the stop want, a
+// refusal that made no effect, whose message holds every fragment.
+func refusedAs(t *testing.T, err error, want diagnostics.Stop, fragments ...string) diagnostics.Diagnostic {
+	t.Helper()
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != want.Code {
+		t.Fatalf("reported %+v (%v), want one %s refusal", reported, err, want.Code)
+	}
+	if !refusedBeforeEffect(want.Code) {
+		t.Fatalf("%s is no refusal before an effect", want.Code)
+	}
+	for _, fragment := range fragments {
+		if !strings.Contains(reported[0].Message, fragment) {
+			t.Errorf("the %s refusal %q does not name %q", want.Code, reported[0].Message, fragment)
+		}
+	}
+	return reported[0]
+}
+
+// storeStop is the stop the operation store declares for code.
+func storeStop(t *testing.T, code string) diagnostics.Stop {
+	t.Helper()
+	for _, stop := range operationstore.Stops() {
+		if stop.Code == code {
+			return stop
+		}
+	}
+	t.Fatalf("the operation store declares no stop %s", code)
+	return diagnostics.Stop{}
+}
+
+// refusedAsStop is whether code is the stop want, a refusal before an effect.
+func refusedAsStop(code string, want diagnostics.Stop) bool {
+	return code == want.Code && refusedBeforeEffect(code)
 }
 
 // refusedBeforeEffect is whether a code is a refusal that made no effect: a

@@ -291,39 +291,40 @@ func TestAnAdditiveApplyRefusesWhatItDoesNotAddNamingTheBlock(t *testing.T) {
 	type refusal struct {
 		initial   []api.Object
 		next      []api.Object
+		stop      diagnostics.Stop
 		fragments []string
 		prepare   func(*testing.T, *additiveFixture)
 	}
 	cases := map[string]refusal{
 		"a changed existing instance": {
 			initial: []api.Object{configuredBinding("nmstate", "stable")}, next: []api.Object{configuredBinding("nmstate", "next")},
-			fragments: []string{"changes ClusterAddonBinding/binding", "spec.packages.nmstate.channel"},
+			stop: applyInputChanged, fragments: []string{"changes ClusterAddonBinding/binding", "spec.packages.nmstate.channel"},
 		},
 		"a removed member": {
 			initial: []api.Object{addonBinding("cluster", "nmstate", "metallb")}, next: []api.Object{addonBinding("cluster", "nmstate")},
-			fragments: []string{"changes ClusterAddonBinding/binding", "spec.packages.metallb"},
+			stop: applyInputChanged, fragments: []string{"changes ClusterAddonBinding/binding", "spec.packages.metallb"},
 		},
 		"an addition mixed with another change": {
 			initial: []api.Object{serverObject("s", "v1")}, next: []api.Object{serverObject("s", "v2"), addonBinding("cluster", "nmstate")},
-			fragments: []string{"adds ClusterAddonBinding/binding", "changes ArtifactServer/s"},
+			stop: applyInputChanged, fragments: []string{"adds ClusterAddonBinding/binding", "changes ArtifactServer/s"},
 		},
 		"a last package the existing instance would wait for": {
 			initial: []api.Object{addonBinding("cluster", "nmstate")}, next: []api.Object{addonBinding("cluster", "nmstate", "last")},
-			fragments: []string{"block addon-nmstate differently", "froze"},
+			stop: applyNotAnAddition, fragments: []string{"block addon-nmstate differently", "froze"},
 		},
 		"a lineage block that records no completion": {
-			next: []api.Object{addonBinding("cluster", "nmstate")}, fragments: []string{"records no block completion", "producer-a (pending)"},
+			next: []api.Object{addonBinding("cluster", "nmstate")}, stop: applyRecordsMissing, fragments: []string{"records no block completion", "producer-a (pending)"},
 			prepare: func(t *testing.T, f *additiveFixture) {
 				root, _ := durableOperation(t, f.harness)
 				lose(f.harness, root.ID+"/blocks/producer-a")
 			},
 		},
 		"producer material custody that is unproved": {
-			next: []api.Object{addonBinding("cluster", "nmstate")}, fragments: []string{"addon-nmstate cannot be added", "unproved"},
+			next: []api.Object{addonBinding("cluster", "nmstate")}, stop: applyNotAnAddition, fragments: []string{"addon-nmstate cannot be added", "unproved"},
 			prepare: func(_ *testing.T, f *additiveFixture) { f.binder.unproved = map[string]bool{"producer-a/access": true} },
 		},
 		"producer material custody that is missing": {
-			next: []api.Object{addonBinding("cluster", "nmstate")}, fragments: []string{"addon-nmstate cannot be added", "missing"},
+			next: []api.Object{addonBinding("cluster", "nmstate")}, stop: applyNotAnAddition, fragments: []string{"addon-nmstate cannot be added", "missing"},
 			prepare: func(_ *testing.T, f *additiveFixture) { f.binder.produced = nil },
 		},
 	}
@@ -336,7 +337,7 @@ func TestAnAdditiveApplyRefusesWhatItDoesNotAddNamingTheBlock(t *testing.T) {
 			if test.prepare != nil {
 				test.prepare(t, f)
 			}
-			f.refusedWith(t, test.fragments...)
+			f.refusedWith(t, test.stop, test.fragments...)
 			if len(f.capability.applies) != ran {
 				t.Fatalf("a refused apply ran %v", f.capability.applies[ran:])
 			}
@@ -350,7 +351,7 @@ func TestAnAddedBlockWhoseCapabilityAdmitsNoAdditionRefuses(t *testing.T) {
 	f.root(t)
 	f.service.capabilities = testResolver{capability: f.capability.planningCapability}
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
-	f.refusedWith(t, "addon-nmstate", "admits no addition")
+	f.refusedWith(t, applyNotAnAddition, "addon-nmstate", "admits no addition")
 }
 
 func TestAnAddedBlockThatMayReadMaterialOutsideItsApplyRefuses(t *testing.T) {
@@ -359,7 +360,7 @@ func TestAnAddedBlockThatMayReadMaterialOutsideItsApplyRefuses(t *testing.T) {
 	f.root(t)
 	f.service.capabilities = testResolver{capability: admitsWithoutTheFact{f.capability.planningCapability}}
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
-	f.refusedWith(t, "addon-nmstate", "outside its own apply attempts")
+	f.refusedWith(t, applyNotAnAddition, "addon-nmstate", "outside its own apply attempts")
 }
 
 type admitsWithoutTheFact struct{ *planningCapability }
@@ -372,7 +373,7 @@ func TestAnAddedBlockTheCapabilityRefusesNamesTheCapabilitysReason(t *testing.T)
 	f.root(t)
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
 	f.capability.planningCapability.testCapability.definitions = append(f.capability.planningCapability.testCapability.definitions, definition("extra"))
-	f.refusedWith(t, "the block extra cannot be added", "outside its own apply attempts")
+	f.refusedWith(t, applyNotAnAddition, "the block extra cannot be added", "outside its own apply attempts")
 }
 
 func TestADestroyRemovesBothOperationsInOneRemovalInstancesFirstAndListsTheLineage(t *testing.T) {
@@ -494,7 +495,7 @@ func TestAnAdditionThatNeedsAHostReservationRefusesWhileOneThePlanHeldIsAdmitted
 	f.root(t)
 	f.publish("rev-2", addonBinding("cluster", "metallb"))
 	ran := len(f.capability.applies)
-	f.refusedWith(t, "host reservation", "additive apply never takes")
+	f.refusedWith(t, applyNotAnAddition, "host reservation", "additive apply never takes")
 	if len(f.capability.applies) != ran {
 		t.Fatalf("a refused apply ran %v", f.capability.applies[ran:])
 	}
@@ -521,7 +522,7 @@ func TestADiffWithoutObserveDoesNotProveTheCustodyOfAnAddition(t *testing.T) {
 	if err != nil || !result.Adds {
 		t.Fatalf("diff = %+v (%v), want an addition predicted without proving custody", result, err)
 	}
-	f.refusedWith(t, "addon-nmstate cannot be added", "missing")
+	f.refusedWith(t, applyNotAnAddition, "addon-nmstate cannot be added", "missing")
 }
 
 func TestADiffReportsAnObservationFailureOfAnAdditionRatherThanNoAddition(t *testing.T) {
@@ -601,26 +602,27 @@ func TestAnAdditiveApplyAdmitsOnlyANewSecretAnAddedBlockNames(t *testing.T) {
 	}
 	refused := map[string]struct {
 		initial, next []api.Object
+		stop          diagnostics.Stop
 		fragments     []string
 	}{
 		"an added Secret no added block names": {
-			next:      []api.Object{addonBinding("cluster", "nmstate"), secretObject("unrelated", "file:one")},
-			fragments: []string{"Secret unrelated is added", "no added block names it"},
+			next: []api.Object{addonBinding("cluster", "nmstate"), secretObject("unrelated", "file:one")},
+			stop: applyNotAnAddition, fragments: []string{"Secret unrelated is added", "no added block names it"},
 		},
 		"an added Secret a lineage block already names": {
-			initial:   []api.Object{addonBinding("cluster", "nmstate")},
-			next:      []api.Object{addonBinding("cluster", "nmstate", "metallb"), secretObject(addonSecret, "file:one")},
-			fragments: []string{"Secret " + addonSecret + " is added"},
+			initial: []api.Object{addonBinding("cluster", "nmstate")},
+			next:    []api.Object{addonBinding("cluster", "nmstate", "metallb"), secretObject(addonSecret, "file:one")},
+			stop:    applyNotAnAddition, fragments: []string{"Secret " + addonSecret + " is added"},
 		},
 		"a changed Secret": {
-			initial:   []api.Object{secretObject(addonSecret, "file:one")},
-			next:      []api.Object{addonBinding("cluster", "nmstate"), secretObject(addonSecret, "file:two")},
-			fragments: []string{"changes Secret/" + addonSecret},
+			initial: []api.Object{secretObject(addonSecret, "file:one")},
+			next:    []api.Object{addonBinding("cluster", "nmstate"), secretObject(addonSecret, "file:two")},
+			stop:    applyInputChanged, fragments: []string{"changes Secret/" + addonSecret},
 		},
 		"a removed Secret": {
-			initial:   []api.Object{secretObject(addonSecret, "file:one")},
-			next:      []api.Object{addonBinding("cluster", "nmstate")},
-			fragments: []string{"removes Secret/" + addonSecret},
+			initial: []api.Object{secretObject(addonSecret, "file:one")},
+			next:    []api.Object{addonBinding("cluster", "nmstate")},
+			stop:    applyInputChanged, fragments: []string{"removes Secret/" + addonSecret},
 		},
 	}
 	for name, test := range refused {
@@ -629,7 +631,7 @@ func TestAnAdditiveApplyAdmitsOnlyANewSecretAnAddedBlockNames(t *testing.T) {
 			f.root(t)
 			ran := len(f.capability.applies)
 			f.publish("rev-2", test.next...)
-			f.refusedWith(t, test.fragments...)
+			f.refusedWith(t, test.stop, test.fragments...)
 			if len(f.capability.applies) != ran {
 				t.Fatalf("a refused apply ran %v", f.capability.applies[ran:])
 			}
@@ -667,30 +669,31 @@ func TestAnAdditiveApplyAdmitsACephSignOnWithTheProviderOnlyItNames(t *testing.T
 	}
 	refused := map[string]struct {
 		initial, next []api.Object
+		stop          diagnostics.Stop
 		fragments     []string
 	}{
 		"an added OIDCProvider no added sign-on names": {
-			next:      []api.Object{signOnOf("sso", "corp"), providerOf("corp", "https://idp.example.test"), providerOf("spare", "https://other.example.test")},
-			fragments: []string{"adds OIDCProvider/corp, OIDCProvider/spare", "CephSignOn/sso"},
+			next: []api.Object{signOnOf("sso", "corp"), providerOf("corp", "https://idp.example.test"), providerOf("spare", "https://other.example.test")},
+			stop: applyInputChanged, fragments: []string{"adds OIDCProvider/corp, OIDCProvider/spare", "CephSignOn/sso"},
 		},
 		"an added OIDCProvider alone": {
-			next:      []api.Object{providerOf("spare", "https://other.example.test")},
-			fragments: []string{"adds OIDCProvider/spare"},
+			next: []api.Object{providerOf("spare", "https://other.example.test")},
+			stop: applyInputChanged, fragments: []string{"adds OIDCProvider/spare"},
 		},
 		"a changed OIDCProvider": {
-			initial:   []api.Object{providerOf("corp", "https://idp.example.test")},
-			next:      []api.Object{signOnOf("sso", "corp"), providerOf("corp", "https://moved.example.test")},
-			fragments: []string{"changes OIDCProvider/corp"},
+			initial: []api.Object{providerOf("corp", "https://idp.example.test")},
+			next:    []api.Object{signOnOf("sso", "corp"), providerOf("corp", "https://moved.example.test")},
+			stop:    applyInputChanged, fragments: []string{"changes OIDCProvider/corp"},
 		},
 		"a sign-on beside another changed object": {
-			initial:   []api.Object{serverObject("s", "v1")},
-			next:      []api.Object{serverObject("s", "v2"), signOnOf("sso", "corp"), providerOf("corp", "https://idp.example.test")},
-			fragments: []string{"CephSignOn/sso", "changes ArtifactServer/s"},
+			initial: []api.Object{serverObject("s", "v1")},
+			next:    []api.Object{serverObject("s", "v2"), signOnOf("sso", "corp"), providerOf("corp", "https://idp.example.test")},
+			stop:    applyInputChanged, fragments: []string{"CephSignOn/sso", "changes ArtifactServer/s"},
 		},
 		"a removed sign-on beside an added one": {
-			initial:   []api.Object{signOnOf("old", "corp"), providerOf("corp", "https://idp.example.test")},
-			next:      []api.Object{signOnOf("new", "corp"), providerOf("corp", "https://idp.example.test")},
-			fragments: []string{"removes CephSignOn/old"},
+			initial: []api.Object{signOnOf("old", "corp"), providerOf("corp", "https://idp.example.test")},
+			next:    []api.Object{signOnOf("new", "corp"), providerOf("corp", "https://idp.example.test")},
+			stop:    applyInputChanged, fragments: []string{"removes CephSignOn/old"},
 		},
 	}
 	for name, test := range refused {
@@ -699,7 +702,7 @@ func TestAnAdditiveApplyAdmitsACephSignOnWithTheProviderOnlyItNames(t *testing.T
 			f.root(t)
 			ran := len(f.capability.applies)
 			f.publish("rev-2", test.next...)
-			f.refusedWith(t, test.fragments...)
+			f.refusedWith(t, test.stop, test.fragments...)
 			if len(f.capability.applies) != ran {
 				t.Fatalf("a refused apply ran %v", f.capability.applies[ran:])
 			}

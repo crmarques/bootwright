@@ -558,7 +558,7 @@ func TestApplyReceiptAndRunLogCarryNoProducedMaterial(t *testing.T) {
 
 // A recapture keeps the identity of the effect its block proved: one that
 // presents another, as a reinstalled cluster's new authority does, refuses
-// lifecycle.state and leaves custody holding the original, while one of the
+// engine.recapture-mismatch and leaves custody holding the original, while one of the
 // same identity replaces the bytes.
 func TestARecaptureOfAnotherIdentityRefusesBetweenAttempts(t *testing.T) {
 	t.Parallel()
@@ -622,7 +622,7 @@ func TestARecaptureThroughAWrappedBinderStillChecksItsIdentity(t *testing.T) {
 
 // A producer that presents its output's identity beside the material, as a
 // Ceph output presents its cluster's fsid and principal, has custody record
-// it: a recapture presenting another refuses lifecycle.state and leaves the
+// it: a recapture presenting another refuses engine.recapture-mismatch and leaves the
 // original, one presenting the same replaces the bytes, and an entry recorded
 // with no identity is replaced and records the one presented.
 func TestARecordedRecaptureIdentityRefusesAnotherBetweenAttempts(t *testing.T) {

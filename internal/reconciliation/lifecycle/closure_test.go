@@ -50,7 +50,7 @@ func (d durable) equal(other durable) bool {
 		d.binds == other.binds && d.guarded == other.guarded && d.executed == other.executed
 }
 
-// refusedUnchanged runs verb, which must refuse lifecycle.state with exactly
+// refusedUnchanged runs verb, which must refuse engine.other-build with exactly
 // message and remediation, and proves the refusal left every record, the
 // evidence and the host as they were: no log restored, no state marked, no
 // runtime launched and no effect.
@@ -64,7 +64,7 @@ func refusedUnchanged(t *testing.T, h *harness, verb reconciliation.Verb, messag
 		_, err = h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	}
 	reported := diagnostics.Of(err)
-	if len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) || reported[0].Message != message || reported[0].Remediation != remediation {
+	if len(reported) != 1 || !refusedAsStop(reported[0].Code, engineOtherBuild) || reported[0].Message != message || reported[0].Remediation != remediation {
 		t.Fatalf("the continued %s reported %+v, want %q with %q", verb, reported, message, remediation)
 	}
 	if !before.equal(durableOf(h)) {

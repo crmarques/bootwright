@@ -74,18 +74,19 @@ func TestApplyUntilRefusesBeforeAnyEffect(t *testing.T) {
 	for _, tc := range []struct {
 		name, until, message, remedy string
 		stages                       []string
+		stop                         diagnostics.Stop
 	}{
-		{"unknown instance", "lab.missing", "the plan has no add-on instance named by --until", "name one of: lab.first, lab.second, lab.third", nil},
-		{"not an add-on instance", "artifacts", "the plan has no add-on instance named by --until", "name one of: lab.first, lab.second, lab.third", nil},
-		{"an add-ons block that is no instance", "lab", "the plan has no add-on instance named by --until", "name one of: lab.first, lab.second, lab.third", nil},
-		{"stages admit nothing", "lab.second", "the selected stages have nothing to start", "repeat bootwright apply --context lab --stage clusters,add-ons --until lab.second", []string{"add-ons"}},
-		{"stages admit nothing it requires", "lab.first", "the selected stages have nothing to start", "repeat bootwright apply --context lab --stage infrastructure-services,clusters --until lab.first", []string{"infrastructure-services"}},
+		{"unknown instance", "lab.missing", "the plan has no add-on instance named by --until", "name one of: lab.first, lab.second, lab.third", nil, applyUntilUnknown},
+		{"not an add-on instance", "artifacts", "the plan has no add-on instance named by --until", "name one of: lab.first, lab.second, lab.third", nil, applyUntilUnknown},
+		{"an add-ons block that is no instance", "lab", "the plan has no add-on instance named by --until", "name one of: lab.first, lab.second, lab.third", nil, applyUntilUnknown},
+		{"stages admit nothing", "lab.second", "the selected stages have nothing to start", "repeat bootwright apply --context lab --stage clusters,add-ons --until lab.second", []string{"add-ons"}, applyStageEmpty},
+		{"stages admit nothing it requires", "lab.first", "the selected stages have nothing to start", "repeat bootwright apply --context lab --stage infrastructure-services,clusters --until lab.first", []string{"infrastructure-services"}, applyStageEmpty},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newPlannedHarness(t, untilDefinitions())
 			_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true, Until: tc.until, Stages: tc.stages})
 			reported := diagnostics.Of(err)
-			if len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) || reported[0].Message != tc.message || reported[0].Remediation != tc.remedy {
+			if len(reported) != 1 || !refusedAsStop(reported[0].Code, tc.stop) || reported[0].Message != tc.message || reported[0].Remediation != tc.remedy {
 				t.Fatalf("refusal = %+v", reported)
 			}
 			if len(h.capability.applies) != 0 || len(h.workspace.area.files) != 0 || h.workspace.mutations != 0 {

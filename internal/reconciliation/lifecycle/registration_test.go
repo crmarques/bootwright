@@ -1030,10 +1030,7 @@ func TestAFreshApplyRefusesAtItsClaimWhenTheAreaCannotHoldItsFirstPass(t *testin
 		h.workspace.area.files[fmt.Sprintf("retained/record-%d", index)] = []byte("{}\n")
 	}
 	_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-	refused := diagnostics.Of(err)
-	if len(refused) != 1 || !refusedBeforeEffect(refused[0].Code) || !strings.Contains(refused[0].Message, "retained the maximum number of lifecycle operations") {
-		t.Fatalf("an apply the area cannot hold reported %+v (%v), want the lifecycle.state retained-operation refusal", refused, err)
-	}
+	refusedAs(t, err, storeStop(t, "operations.retention-full"), "retained the maximum number of lifecycle operations")
 	if current, directories := operations(t, h.workspace); current != "" || !slices.Equal(directories, []string{"retained"}) {
 		t.Fatalf("the refused apply left operation %q and directories %v", current, directories)
 	}
@@ -1115,9 +1112,7 @@ func TestTheRemovalOfTheLargestApplyRegistersAtTheLine(t *testing.T) {
 		h.workspace.area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
 	}
 	_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-	if refused := diagnostics.Of(err); len(refused) != 1 || !refusedBeforeEffect(refused[0].Code) || !strings.Contains(refused[0].Message, "retained the maximum number of lifecycle operations") {
-		t.Fatalf("an apply one entry past its line reported %+v (%v), want the lifecycle.state retained-operation refusal", refused, err)
-	}
+	refusedAs(t, err, storeStop(t, "operations.retention-full"), "retained the maximum number of lifecycle operations")
 	delete(h.workspace.area.files, "filled/record-0")
 	if held := areaEntries(h.workspace.area, ""); held != line {
 		t.Fatalf("the area holds %d entries before the apply, want its line %d", held, line)
@@ -1140,7 +1135,7 @@ func TestTheRemovalOfTheLargestApplyRegistersAtTheLine(t *testing.T) {
 // An apply whose block keeps failing retries it on every repetition, and each
 // retry adds its records to the operation area. Its attempts never take the
 // area into the reserve of the removal that takes it back: once a retry's
-// writes would, the apply refuses lifecycle.state before its effect, naming
+// writes would, the apply refuses operations.area-reserved before its effect, naming
 // that removal, and the removal then registers and completes under the
 // area's entry bound.
 func TestApplyRetriesNeverTakeTheRemovalReserve(t *testing.T) {
@@ -1173,8 +1168,8 @@ func TestApplyRetriesNeverTakeTheRemovalReserve(t *testing.T) {
 		_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 		refused := diagnostics.Of(err)
 		if len(refused) == 1 && strings.Contains(refused[0].Message, "for the removal that takes this apply back") {
-			if !refusedBeforeEffect(refused[0].Code) || !strings.Contains(refused[0].Remediation, "bootwright destroy --context "+testContextName) {
-				t.Fatalf("the retry refused with %+v, want lifecycle.state naming the destroy", refused[0])
+			if refused[0].Code != "operations.area-reserved" || !strings.Contains(refused[0].Remediation, "bootwright destroy --context "+testContextName) {
+				t.Fatalf("the retry refused with %+v, want operations.area-reserved naming the destroy", refused[0])
 			}
 			if len(h.capability.applies) != applied {
 				t.Fatalf("the refused retry ran its effect: %v", h.capability.applies)
@@ -1448,10 +1443,7 @@ func TestARemovalTheAreaCannotHoldRefusesAtItsRegistration(t *testing.T) {
 		h.workspace.area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
 	}
 	_, err = h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
-	refused := diagnostics.Of(err)
-	if len(refused) != 1 || !refusedBeforeEffect(refused[0].Code) || !strings.Contains(refused[0].Message, "this removal needs 8 more") {
-		t.Fatalf("a removal the area cannot hold reported %+v (%v), want the lifecycle.state retained-operation refusal", refused, err)
-	}
+	refusedAs(t, err, storeStop(t, "operations.retention-full"), "this removal needs 8 more")
 	if now, after := operations(t, h.workspace); now != current || !slices.Equal(slices.DeleteFunc(after, func(name string) bool { return name == "filled" }), directories) {
 		t.Fatalf("the refused removal left operation %q and directories %v, want %q and %v", now, after, current, directories)
 	}
@@ -1478,10 +1470,7 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheDirectoryBound(t *testing
 		h.workspace.area.directories[fmt.Sprintf("retained-%d", index)] = true
 	}
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-	if refused := diagnostics.Of(err); len(refused) != 1 || !refusedBeforeEffect(refused[0].Code) ||
-		!strings.Contains(refused[0].Message, "retained the maximum number of lifecycle operations: it retains 1023 of its 1024, and this apply needs room for 2") {
-		t.Fatalf("an apply one directory short of the bound reported %+v (%v), want the lifecycle.state retained-operation refusal", refused, err)
-	}
+	refusedAs(t, err, storeStop(t, "operations.retention-full"), "retained the maximum number of lifecycle operations: it retains 1023 of its 1024, and this apply needs room for 2")
 	if current, directories := operations(t, h.workspace); current != "" || len(directories) != operationstore.MaxOperations-1 {
 		t.Fatalf("the refused apply left operation %q and %d directories", current, len(directories))
 	}
@@ -1536,10 +1525,7 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheByteBound(t *testing.T) {
 	receiptSize := len(probe.workspace.area.files[operationstore.ApplyInvocationRecordPath])
 	area.files["filled/output"] = make([]byte, operationstore.MaxBytes-operationstore.ReservedBytes-receiptSize+1)
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-	if refused := diagnostics.Of(err); len(refused) != 1 || !refusedBeforeEffect(refused[0].Code) ||
-		!strings.Contains(refused[0].Message, fmt.Sprintf("this apply needs the %d it keeps", operationstore.ReservedBytes+receiptSize)) {
-		t.Fatalf("an apply one byte past the line reported %+v (%v), want the lifecycle.state retained-operation refusal", refused, err)
-	}
+	refusedAs(t, err, storeStop(t, "operations.retention-full"), fmt.Sprintf("this apply needs the %d it keeps", operationstore.ReservedBytes+receiptSize))
 	if current, directories := operations(t, h.workspace); current != "" || !slices.Equal(directories, []string{"filled"}) {
 		t.Fatalf("the refused apply left operation %q and directories %v", current, directories)
 	}

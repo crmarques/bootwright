@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 func field(name string, value api.Value) api.FieldValue {
@@ -208,5 +210,30 @@ func TestTaintComparisonCanonicalizesOnlyItsKeyAndEffect(t *testing.T) {
 	values := api.ListValue(api.StringValue("b"), api.StringValue("a"), api.StringValue("a"))
 	if !canonical(values, ordinary).Equal(values) {
 		t.Fatal("ordinary list order or repeats changed")
+	}
+}
+
+// A lent part of eight bytes that a projection carries refuses the projection;
+// one byte fewer is too short to tell a coincidence from a leak and does not.
+func TestAProjectionCarriesALentPartOnlyAtTheMinimumLength(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		part    string
+		carried bool
+	}{
+		"seven bytes": {"abcdefg", false},
+		"eight bytes": {"abcdefgh", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			material := map[string]secrets.Material{"access": secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(test.part)})}
+			projections := []Projection{{Name: "pool", Notes: []string{"the key is " + test.part + " here"}}}
+			err := refuseLentMaterial(projections, material, "alpha", "lab")
+			if refused := err != nil; refused != test.carried {
+				t.Fatalf("a projection carrying %q was refused = %t (%v), want %t", test.part, refused, err, test.carried)
+			}
+			if err != nil && diagnostics.Of(err)[0].Code != planCapabilityDefect.Code {
+				t.Fatalf("the refusal reported %+v, want %s", diagnostics.Of(err), planCapabilityDefect.Code)
+			}
+		})
 	}
 }

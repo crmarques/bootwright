@@ -27,7 +27,7 @@ type lifeRow struct {
 
 var (
 	codeSpan = regexp.MustCompile("`([^`]+)`")
-	effectIs = regexp.MustCompile("^effect `([^`]+)`")
+	effectIs = regexp.MustCompile("^effect `([^`]+)`(, an \\[abandoned\\]\\(#abandoned-removal\\) removal)?$")
 )
 
 func stepLifeRows(t *testing.T) []lifeRow {
@@ -140,13 +140,74 @@ func declaredLives(t *testing.T) []Life {
 	return lives
 }
 
+// declaredConstants lists, in declaration order, the string constants state.go
+// declares with one named type.
+func declaredConstants(t *testing.T, typeName string) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "state.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values []string
+	for _, declaration := range file.Decls {
+		general, ok := declaration.(*ast.GenDecl)
+		if !ok || general.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range general.Specs {
+			value := spec.(*ast.ValueSpec)
+			if typed, ok := value.Type.(*ast.Ident); !ok || typed.Name != typeName {
+				continue
+			}
+			for _, expression := range value.Values {
+				literal, _ := strconv.Unquote(expression.(*ast.BasicLit).Value)
+				values = append(values, literal)
+			}
+		}
+	}
+	if len(values) == 0 {
+		t.Fatalf("state.go declares no %s constant", typeName)
+	}
+	return values
+}
+
+func lifeStates(t *testing.T) []BlockState {
+	t.Helper()
+	states := []BlockState{""}
+	for _, state := range declaredConstants(t, "BlockState") {
+		states = append(states, BlockState(state))
+	}
+	return states
+}
+
+func lifeEffects(t *testing.T) []EffectState {
+	t.Helper()
+	effects := []EffectState{""}
+	for _, effect := range declaredConstants(t, "EffectState") {
+		effects = append(effects, EffectState(effect))
+	}
+	return effects
+}
+
 var (
-	lifeStates  = []BlockState{"", BlockPending, BlockRunning, BlockFailed, BlockUnknown, BlockDone}
-	lifeEffects = []EffectState{"", EffectCompleted, EffectNoEffect, EffectPartial, EffectInconclusive, EffectUnknown}
-	retains     = &Inverse{Retains: []string{"left on purpose"}}
-	leavesWith  = &Inverse{LeavesWith: []string{"witness"}}
-	both        = &Inverse{Retains: []string{"left on purpose"}, LeavesWith: []string{"witness"}}
+	retains    = &Inverse{Retains: []string{"left on purpose"}}
+	leavesWith = &Inverse{LeavesWith: []string{"witness"}}
+	both       = &Inverse{Retains: []string{"left on purpose"}, LeavesWith: []string{"witness"}}
 )
+
+func TestStepLifeConditionGrammarReadsNoTrailingQualifier(t *testing.T) {
+	for condition, want := range map[string]bool{
+		"effect `no-effect`": true,
+		"effect `no-effect`, an [abandoned](#abandoned-removal) removal": true,
+		"effect `completed`, its kept host off":                          false,
+		"effect `completed` and its inverse retains":                     false,
+		"effect `no-effect`, an abandoned removal":                       false,
+	} {
+		if got := effectIs.MatchString(condition); got != want {
+			t.Errorf("the condition %q reads as %t, want %t", condition, got, want)
+		}
+	}
+}
 
 func TestStepLifeMatchesSpec(t *testing.T) {
 	rows := stepLifeRows(t)
@@ -160,10 +221,11 @@ func TestStepLifeMatchesSpec(t *testing.T) {
 			t.Errorf("no step life row leads to %s", life)
 		}
 	}
+	states, effects := lifeStates(t), lifeEffects(t)
 	for _, prior := range lives {
 		for _, verb := range []Verb{Apply, Destroy} {
-			for _, state := range lifeStates {
-				for _, effect := range lifeEffects {
+			for _, state := range states {
+				for _, effect := range effects {
 					for _, inverse := range []*Inverse{nil, retains, leavesWith, both} {
 						want := tableLife(t, rows, prior, verb, state, effect, inverse)
 						if got := LifeAfter(prior, verb, state, effect, inverse); got != want {

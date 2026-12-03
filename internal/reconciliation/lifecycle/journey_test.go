@@ -2204,7 +2204,7 @@ func TestAuthorizationTokenAndBorrowedCredentialsRefuseBeforeAnyRead(t *testing.
 		t.Fatal("a superfluous token refused before presenting its plan, or mutated")
 	}
 	_, err = h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true, SSH: borrowedOptions()})
-	if code := firstCode(err); !refusedBeforeEffect(code) {
+	if code := firstCode(err); !refusedAsStop(code, engineBorrowedSSH) {
 		t.Fatalf("borrowed credential refusal = %q", code)
 	}
 	if len(h.presenter.presented) != 1 || h.workspace.mutations != 0 {
@@ -3634,7 +3634,7 @@ func TestARemovalOverRecordsThatContradictThemselvesRefuses(t *testing.T) {
 			h.capability.destroys, h.capability.probes, h.capability.observes = nil, nil, nil
 			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
 			reported := diagnostics.Of(err)
-			if len(reported) == 0 || !refusedBeforeEffect(reported[0].Code) || !strings.Contains(reported[0].Message, "records no block") {
+			if len(reported) == 0 || !refusedAsStop(reported[0].Code, engineOtherBuild) || !strings.Contains(reported[0].Message, "records no block") {
 				t.Fatalf("destroy = %+v (%v)", reported, err)
 			}
 			if currentOperation(t, h) != current || len(h.binder.released) != 0 {
@@ -4426,7 +4426,7 @@ func TestDestroyRefusesWhenTheOperationItReplacesMoved(t *testing.T) {
 	}
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
 	reported := diagnostics.Of(err)
-	if len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) {
+	if len(reported) != 1 || !refusedAsStop(reported[0].Code, enginePlanMoved) {
 		t.Fatalf("refusal = %+v", reported)
 	}
 	if !strings.Contains(reported[0].Message, "no longer the one the context holds") {
@@ -4617,7 +4617,7 @@ func TestApplyOverAnIncompleteDestroyStillRefuses(t *testing.T) {
 func requireContextChanged(t *testing.T, err error, verb, moved string) {
 	t.Helper()
 	reported := diagnostics.Of(err)
-	if len(reported) != 1 || !refusedBeforeEffect(reported[0].Code) ||
+	if len(reported) != 1 || !refusedAsStop(reported[0].Code, enginePlanMoved) ||
 		reported[0].Remediation != "repeat bootwright "+verb+" --context lab to plan from what the context holds now" {
 		t.Fatalf("refusal = %+v", reported)
 	}
@@ -4903,7 +4903,7 @@ func TestSelectingALaterStageWaitsForTheControllerBlock(t *testing.T) {
 	_, err := h.service.Apply(context.Background(), ApplyRequest{
 		ContextName: "lab", SkipConfirmation: true, Stages: []string{"infrastructure-services"},
 	})
-	if !refusedBeforeEffect(diagnostics.Of(err)[0].Code) || !strings.Contains(diagnostics.Of(err)[0].Remediation, "--stage controller") {
+	if !refusedAsStop(diagnostics.Of(err)[0].Code, applyStageEmpty) || !strings.Contains(diagnostics.Of(err)[0].Remediation, "--stage controller") {
 		t.Fatalf("selection error = %v", err)
 	}
 	if len(h.capability.applies) != 0 {
