@@ -119,7 +119,7 @@ references: [mirror-access-key mirror-known-hosts] err=nil
 references of a broken request: records.request-unreadable|the frozen mirror files request is malformed|destroy it with the build that applied it|-
 classes: map[mirror-access-key:access credential mirror-known-hosts:trust anchor] err=nil
 classes of a broken request: records.request-unreadable|the frozen mirror files request is malformed|destroy it with the build that applied it|-
-quiescent: {State:quiescent Reason:the controller stage that reads the mirror precedes its fill in removal Stop: Remedy:} err=<nil>
+quiescent: {State:quiescent Reason:the controller stage that reads the mirror precedes its fill in removal Stop: Remedy: Refused:false Repeats:false} err=<nil>
 claimed: [ArtifactServer/mirror]; none declared: []
 unresolved apply complete: false {Reason: Remedy:}
 unresolved apply empty: false {Reason: Remedy:}
