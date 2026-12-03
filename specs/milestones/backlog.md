@@ -17,7 +17,8 @@ Alias cell.
 
 | ID | Alias | Kind | Owner | Outcome | Why parked |
 | --- | --- | --- | --- | --- | --- |
-| [B2040](#b2040) | new, 2026-12-02 (D297) | defect | State reconciliation | A required-log write fault is admitted by free-space check, runs on reserved log space, cancels no sibling step and leaves a log gap record (audit 009 finding U6-01) | [D297](#d297) package G1.4 changes only the fault's wording ([B2039](m1.md#b2039)) |
+| [B2035](#b2035) | new, 2026-12-02 (X893 review) | defect | State reconciliation | `status --history` verifies receipts against a directory's birth time, so a file-level restore cannot pass it | Relates to the unsupported restore of a store; the owner's policy on it decides the outcome |
+| [B2040](#b2040) | new, 2026-12-02 (D297) | defect | State reconciliation | A required-log write fault is admitted by free-space check, runs on reserved log space, cancels no sibling step and leaves a log gap record (audit 009 finding U6-01) | [D297](#d297) package G1.4 changed only the fault's wording ([X891](delivered.md#x891--a-waived-erase-the-required-log-fault-and-the-log-retention-say-what-the-code-does)) |
 | [B2010](#b2010) | new, 2026-12-02 (D296) | safety | Agent guidance | Codex ask rules prompt for a Bootwright command whatever flags precede it (audit 010 finding K16-F01) | No Codex rule form matches a flag before the command today |
 | [B1846](#b1846) | new, 2026-11-25 (X746 dependency audit) | enabling | Verification tooling | Retire vulnerable Ansible test-only pip, Pylint and floor pytest pins | The qualified ansible-test owns the pip and Pylint pins, and fixed pytest releases require Python 3.10 or newer |
 | [B1848](#b1848) | new, 2026-11-25 (X746 image scan) | enabling | Infrastructure services and Substrate | Qualify updated managed-service and emulated-BMC images with fewer high and critical findings | Digest changes move execution contracts and need capability-specific validation |
@@ -344,6 +345,20 @@ Alias cell.
 | [B1869](#b1869) | new, 2026-11-25 (X759 review) | product | Reconciliation | A trimmed context whose input drops what its staged destroy took back settles on the new input | It is the first reconciliation of changed desired state, which the owner asked to prepare for but not build now; the restore refuses `apply.restore-empty` and names the whole destroy |
 | [B1927](#b1927) | X797 fix-pack audit | enabling | Release engineering and Reconciliation | Establish the first production state baseline and qualify forward patch continuation | Requires the owner's production-readiness decision |
 
+### B2035
+
+**Owner:** State reconciliation. **Kind:** defect. **Requires:** none. **Definition:** Candidate.
+`status --history` verifies each receipt against the directory birth time of the context
+directory, so a file-level restore of a store, which gives every restored directory a new birth
+time, cannot pass it; the [context incarnation](../contexts.md#storage-locking-and-publication)
+is defined by that birth time, and the [format and restore
+boundary](../contexts.md#format-and-restore-boundary) says which restores are supported. This
+pre-dates phase G1 and was found in the review of
+[X893](delivered.md#x893--status-shows-the-capacity-and-names-exits-that-free-the-input-limits).
+**Exit evidence:** the owner's decision on whether a file-level restore is supported; for a
+supported restore, a history test over a restored store that passes, and the refusal text of one
+that is not. Parked because the owner's policy on restoring a store decides the outcome.
+
 ### B2040
 
 **Owner:** State reconciliation. **Kind:** defect. **Requires:** none. **Definition:** Candidate.
@@ -352,7 +367,7 @@ a run: a filesystem free-space check at admission, a reserved log space, no canc
 sibling step and a log gap record replace the sticky fault that cancels the run, records its steps
 unknown and blocks apply and destroy until space is freed. Audit 009 finding U6-01, recorded under
 [D297](#d297) with package G1.4, which words the fault's cause and remedy
-([B2039](m1.md#b2039)). [Required-log faults](../state-reconciliation.md#required-log-faults) own
+([X891](delivered.md#x891--a-waived-erase-the-required-log-fault-and-the-log-retention-say-what-the-code-does)). [Required-log faults](../state-reconciliation.md#required-log-faults) own
 the rule. **Exit evidence:** a journey in which a full log tree leaves the run's other steps
 running and the log gap named. Parked because G1 changes only the wording.
 
@@ -661,7 +676,7 @@ The host block runs before any Machine of its apply is realized, so the running 
 
 ### B267
 
-Since X34 the retained-operation refusal names destroy, but a removal refused at its own registration names an orphan-acknowledged delete and a fresh init, since destroy would refuse again; a fresh apply's claim does not reclaim idle claims under pristine evidence before counting them; and status still offers `apply` over a context at the bound (found in X34); [B2042](m1.md#b2042) takes the status step under [D297](#d297). **Exit evidence:** the owner's exit, a reclaim before counting, and the status step, which B2042 delivers.
+Since X34 the retained-operation refusal names destroy, but a removal refused at its own registration names an orphan-acknowledged delete and a fresh init, since destroy would refuse again; a fresh apply's claim does not reclaim idle claims under pristine evidence before counting them; and status still offers `apply` over a context at the bound (found in X34). [X893](delivered.md#x893--status-shows-the-capacity-and-names-exits-that-free-the-input-limits) delivered the status step under [D297](#d297): status offers no apply the retained-operation bound refuses and names the exit that frees room. What remains is the owner's exit and a reclaim before counting. **Exit evidence:** the owner's exit and a reclaim before counting.
 
 ### B273
 
@@ -4477,11 +4492,11 @@ holding such a clause, the clauses pending and the work they enable.
   earlier-build refusal, and the two questions left to the owner (X753).
 - [D288](#d288): clauses (1) to (8) of the `destroy --stage` program (X753);
   moot since the delegated clauses of the same day replace each of them (X754).
-- [D297](#d297): clauses (1) to (5), audit 009 follow-up phase G1: the retain
-  exit of a frozen erase over an unbooted install, the unproved root-reset
-  stop kept out of keep-going, the deletion exit on every unproved removal
-  gate, one honest waived-erase text and no store-breaking trailer
-  (X888 to X895).
+- [D297](#d297): clauses (1) to (5), audit 009 follow-up phase G1, as built
+  and amended on 2026-12-02: the replacement exit of a frozen erase over an
+  unbooted install, the unproved root-reset stop kept out of keep-going, the
+  deletion exit on every unanswered removal gate, one honest waived-erase text
+  and no store-breaking trailer (X888 to X895).
 
 ### D1
 
@@ -10285,10 +10300,14 @@ finished)". This authorizes, out of sequence, phase G1 (packages G1.1 to G1.8)
 as slices X888 to X895, one per package in order, landing on main together
 after one full gate: the findings of audit 009 that audit 010 dropped or
 carried only in part. The follow-up's later phases are not authorized. The
-slices carry [B2036](m1.md#b2036), [B2011](m1.md#b2011) with
-[B2037](m1.md#b2037), [B2038](m1.md#b2038), [B2039](m1.md#b2039),
-[B2041](m1.md#b2041), [B2042](m1.md#b2042), [B2043](m1.md#b2043) and
-[B2044](m1.md#b2044); [B2040](#b2040) parks the part of U6-01 that G1 does not
+slices carry [B2036](m1.md#b2036), B2011 with
+B2037 ([X889](delivered.md#x889--every-unreadable-removal-target-names-the-deletion-exit-and-a-removal-stops-repeat-keeps-the-destroys-floor-and-tokens)),
+B2038 ([X890](delivered.md#x890--the-controller-stage-and-the-two-target-refusals-each-have-their-own-code)),
+B2039 ([X891](delivered.md#x891--a-waived-erase-the-required-log-fault-and-the-log-retention-say-what-the-code-does)),
+B2041 ([X892](delivered.md#x892--the-record-stores-are-blamed-only-for-their-own-write-faults)),
+B2042 ([X893](delivered.md#x893--status-shows-the-capacity-and-names-exits-that-free-the-input-limits)),
+B2043 ([X894](delivered.md#x894--a-scheduled-fix-pack-continuation-job-and-a-corpus-of-stores)) and
+B2044 ([X895](delivered.md#x895--the-security-page-claims-no-process-count-bound-the-adapter-does-not-set)); [B2040](#b2040) parks the part of U6-01 that G1 does not
 change. Package G1.8 carries finding E10-02 only: the keyring statement of
 X5-07 is already in [secrets](../secrets.md).
 
@@ -10317,3 +10336,26 @@ new preparation record of the installer's boot intent, which moves the
 installation contract. Each slice lands on its focused checks, with one full
 gate before the fast-forward. No real-host operation, release or push is
 authorized.
+
+Amendment (2026-12-02; the session's, pending the owner's review): phase G1
+landed with these departures from the clauses above, each recorded in the
+[delivered record](delivered.md#x888--a-destroy-erases-nothing-over-an-install-refused-before-its-installer-booted)
+of its slice. Clause (1) changed: an older build's frozen erase over an install
+that never booted is refused at run time with the new stop
+`erase.install-unbooted` (certainty none), whose remedy repeats the destroy,
+which replaces the removal with one that erases nothing; the physical erase's
+`DecidedAtRun` is now true. The `--authorize erase=<machine>:retain` exit was
+not used, because the engine refuses it there as `authorize.unneeded`. An
+earlier erase attempt in the removal, or in any removal it replaces, counts as
+possibly written unless it recorded no receipt and its own stop is in
+`RefusedBeforeErase`; a replaced removal that ran under the retain waiver does
+not count. The stated residual is that a lost-outcome `erase.install-unbooted`
+attempt counts as possibly written. This is cross-build handling the
+development policy normally avoids, kept on safety grounds because the
+alternative sent the operator back to the old build that would finish the
+erase. Clause (3) narrowed: the deletion exit is offered only for a target
+nothing answered; a target its capability read and refuses by design (the Ceph
+surviving hosts, a physical retirement) keeps only its own remedy, with the
+exact repeat where it repeats. Clause (4) is built as written. Clause (5)
+stands: no commit of the program carries a `Store: breaking` trailer, and the
+question whether the fix-pack job needs one is still the owner's.

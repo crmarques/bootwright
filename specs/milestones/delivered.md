@@ -19618,3 +19618,206 @@ step the lineage already owns, and what they depend on
 the Secrets, SSH host claims and controller reservations of the steps it drops
 are not bound or claimed. The apply after it adds the rest. The delivering commit records the gate results. No
 live run was performed.
+
+## X888 — A destroy erases nothing over an install refused before its installer booted
+
+**Item:** B2036 (safety), in-tree work delivered; it awaits operator acceptance.
+**Owners:** Managed OS and State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D297](backlog.md#d297): audit 009 follow-up 001 phase G1, package G1.1 (finding C3-01).
+
+The physical erase reads the stop code each attempt of the original installation
+recorded, which lifecycle block evidence now carries in memory from the existing
+attempt records, and plans and runs no erase, consuming no data-loss
+authorization, over an installation every attempt of which stopped before an
+installer image was inserted, such as `install.foreign-installation`; a failed
+attempt with no code or another code, an unanswered pre-boot read, or an attempt
+that may have booted still counts as started. An earlier erase attempt in the
+removal or in any removal it replaces counts as possibly written unless it
+recorded no receipt and its own stop is in the exported `RefusedBeforeErase` set,
+and a replaced removal that ran under the retain waiver does not count; a stop
+is read from the attempt itself, never from its resolution
+([removal ownership](../state-reconciliation.md#removal-ownership), [unbooted
+installations](../state-reconciliation.md#unbooted-installations)). No record
+format moves, and the `physical-erase-v1` content digest inputs are unchanged.
+**Deviation from D297 clause 1:** a removal an older build froze with an erase over
+such an installation refuses at run time with the new block stop
+`erase.install-unbooted` (certainty none), decided at run (the physical erase's
+`DecidedAtRun` is now true), and its remedy repeats the destroy, which replaces the
+removal with one that erases nothing; the `--authorize erase=<m>:retain` exit was
+not used because the engine refuses it there as `authorize.unneeded`
+([D297](backlog.md#d297), amended 2026-12-02). **Limitations:** this is
+cross-build handling the development policy normally avoids, kept on safety
+grounds because the alternative exit sent the operator back to the build that
+finishes the erase; and a lost-outcome `erase.install-unbooted` attempt counts as
+possibly written, so the next attempt runs the frozen erase under its data-loss
+authorization. **Exit evidence:** `TestAnInstallRefusedAsForeignPlansNoErase`,
+`TestAnInstallThatBootedInAnEarlierAttemptStillCountsAsStarted`,
+`TestAnUncodedFailedInstallStillCountsAsStarted`,
+`TestEveryRefusalBeforeBootIsAStopOfTheInstallationOrItsPreBootProof`,
+`TestEveryRefusalBeforeEraseIsAnEraseStopRaisedBeforeItsWorkerBoots`,
+`TestAnEraseAnEarlierRemovalAttemptedIsStillPlannedAndRun`,
+`TestAFrozenEraseOverAnUnbootedInstallRefusesWithTheReplacementExit`,
+`TestAReplacedRemovalsAttemptKeepsItsEffectInTheReplacement`,
+`TestAReplacedRemovalsPreparedAttemptKeepsItsEffectWhateverItsStop`,
+`TestAReplacedRemovalsWaivedAttemptLetsTheReplacementTakeNothingBack` and
+`TestALostAttemptNamesNoStopWhateverItsResolutionReports`, each failing before its
+change. **Open:** the live run on real bare metal ([B2036](m1.md#b2036)).
+
+## X889 — Every unreadable removal target names the deletion exit, and a removal stop's repeat keeps the destroy's floor and tokens
+
+**Items:** B2011 (defect), B2037 (defect), B2029 (defect). **Owner:** State reconciliation, with Substrate.
+**Date:** 2026-12-02. **Authority:** [D297](backlog.md#d297): audit 009 follow-up 001 phase G1, package G1.2 (findings E6-04 remainder and E7-04).
+
+The removal gate appends the orphan-acknowledged deletion after its own remedy
+for every target nothing answered, such as a silent libvirt hypervisor or an
+unproved Ceph reading, and the staged destroy's kept-power check does the same for
+a kept Machine it could not read. A target its capability read and refuses by
+design, the Ceph surviving hosts and the physical retirement, keeps only its
+own remedy, listed in a `refused:` group of `destroy.in-use` apart from the
+unproved ones, with the exact repeat where it repeats (quiescence carries the
+in-memory `Refused` and `Repeats` marks); the gate never offers an empty remedy
+([quiescence before removal](../state-reconciliation.md#quiescence-before-removal)).
+A kept Machine's root disk a staged destroy could not prove blank stops as the new
+`destroy.root-reset-unproved` (block level, certainty unproved, cause target, recovery
+repeat), which keep-going never continues past ([stop catalog](../cli/stops.md#catalog)).
+**Deviation from D297 clause 3:** the deletion exit is not on every unproved
+target but only where nothing answered (amended 2026-12-02).
+**B2029, found by the G1 review of this slice:** `run.destroyRepeat` named a bare
+destroy for a removal stop raised in the executor path, which a staged destroy
+reads as a fresh whole destroy that widens and takes the kept Machines back; the
+repeat now carries the staged floor, its clusters and the destroy's own unfixed
+authorization tokens, including in the stop a destroy over a replaced apply
+raises, whose repeat took the apply's tokens. The defect pre-dates G1. **Exit
+evidence:** `TestARemovalGateOverASilentProviderHostNamesTheDeletionExit`,
+`TestAStagedDestroyOverAnUnreadKeptMachineNamesTheDeletionExit`,
+`TestARemovalGateOverATargetRefusedByDesignKeepsOnlyItsOwnRemedy`,
+`TestCephQuiescenceReadAndRefusedByDesignIsMarkedRefused`,
+`TestCephPhysicalRetirementPolicyThatCannotBeReadIsAnErrorNotARefusal`,
+`TestAPartialRootResetOfTheSecondMachineStopsRootResetUnproved`,
+`TestAStagedRemovalStopNamesTheStagedRepeat`,
+`TestAStopGroupStopOfAWholeDestroyNamesTheAuthorizedRepeat` and
+`TestAResolutionStopOverAnApplyNamesTheDestroysOwnTokens`, the last failing with
+its `run.repeat` assignment reverted. Follow-ups: [B2033](m1.md#b2033) and
+[B2034](m1.md#b2034).
+
+## X890 — The controller stage and the two target refusals each have their own code
+
+**Item:** B2038 (defect). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D297](backlog.md#d297): audit 009 follow-up 001 phase G1, package G1.3 (finding P3-05).
+
+An apply whose selection leaves out the controller stage while one of its effects
+is unproved refuses `apply.controller-unproved`, whose remedy repeats the same
+selection widened by the controller stage with the plan's authorizations and no
+`--dry-run`, which observes nothing of that effect; a cluster selection over a
+frozen plan without cluster ownership refuses `apply.target-ownership-missing`
+and a selected target with no block refuses `apply.target-unknown`, and
+`apply.stage-empty` keeps the stage and boundary refusals ([selecting apply
+targets](../state-reconciliation.md#selecting-apply-targets), [stop
+catalog](../cli/stops.md#catalog)). **Limitation:** the spec's [retrying under a
+selection](../state-reconciliation.md#retrying-under-a-selection) leaf is at its
+byte budget and does not name the new stop ([B2030](m1.md#b2030)). **Exit
+evidence:** `TestAnApplyExcludingAnUnprovedControllerStageNamesTheControllerContinuation`
+and `TestAClusterSelectionOverAPlanWithoutClusterOwnershipRefusesTargetOwnershipMissing`.
+
+## X891 — A waived erase, the required-log fault and the log retention say what the code does
+
+**Item:** B2039 (defect). **Owners:** State reconciliation and CLI.
+**Date:** 2026-12-02. **Authority:** [D297](backlog.md#d297): audit 009 follow-up 001 phase G1, package G1.4 (findings C3-08, U6-01 wording only, U6-09).
+
+A waived physical erase says, unconditionally, that the data, the installed
+system and the Ceph host state remain where no earlier removal's erase overwrote
+them, in its retains text and its retain-disks impact, replacing wording computed
+from an earlier prepared receipt; the impact text feeds the data-loss digest, so a
+digest reviewed under the previous build no longer matches ([removal-time
+relaxation](../state-reconciliation.md#removal-time-relaxation)). `engine.log-unmaintained`
+names the errno class of the failed log write without echoing the error, says the
+invocation canceled any step in flight and recorded it unknown, and that apply and
+destroy are refused while the log tree is not writable ([required-log
+faults](../state-reconciliation.md#required-log-faults)); the log retention bounds,
+64 logs and 128 MiB, are one pair of constants in `operationstore` that the
+retention, the logs-not-found remedy and the bounds test read. The behavior of the
+fault is parked as [B2040](backlog.md#b2040). **Limitations:** the 128 MiB bound is
+pinned by the log-root page and not by a row of the contexts bounds table, and its
+"one context's" qualifier is not added, because that section is at its byte
+ceiling ([B2030](m1.md#b2030)). **Exit evidence:**
+`TestAWaivedEraseSaysWhatAnEarlierEraseMayHaveLeft`,
+`TestALogFaultNamesItsCauseAndTheCanceledSteps` and
+`TestAMissingOperationLogNamesBothRetentionBounds`.
+
+## X892 — The record stores are blamed only for their own write faults
+
+**Item:** B2041 (defect). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D297](backlog.md#d297): audit 009 follow-up 001 phase G1, package G1.5 (finding X6-09).
+
+`operationstore.New` wraps the write methods of its records and logs areas so an
+untyped error they return is a `RecordFault` that unwraps to the original error and
+its errno, and `engine.records-full`, `-readonly`, `-denied` and `-device` need
+that mark: a capability's own errno becomes `engine.escaped` ([block
+transitions](../state-reconciliation.md#block-transitions)). Typed diagnostics,
+reads and the log area's retention are untouched. **Exit evidence:**
+`TestACapabilityFullDiskIsNotBlamedOnTheRecordStores`,
+`TestAStoreWriteErrorUnwrapsToTheRecordFaultAndItsErrno` and
+`TestTheRecordFaultLeavesTypedFailuresAlone`.
+
+## X893 — Status shows the capacity and names exits that free the input limits
+
+**Item:** B2042 (product). **Owners:** CLI and State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D297](backlog.md#d297): audit 009 follow-up 001 phase G1, package G1.6 (findings S5-03, S3-04, S2-01).
+
+Plain status carries an additive capacity member and section: used and limit for
+apply invocations, invocation receipts and bytes, selections, revisions, retained
+operations, and the operation area's entries and bytes, with a warning sentence at
+80 percent or more; the area rows carry the limit less the reserve admission keeps
+for a fresh apply, and a read that fails leaves the member out without failing
+status ([lifecycle and status results](../cli/output.md#lifecycle-and-status-results),
+[bounds](../contexts.md#traversal-and-bounds)). The selection-limit refusal names
+the deletion over pristine evidence, the destroy before it over protected
+evidence, and the orphan acknowledgement only over evidence that cannot be read;
+the revision bound names the destroy and the repeated update, with deletion as the
+fallback. Status offers no fresh apply the retained-operation bound refuses, and
+offers a destroy only where a removal fits. No record, plan or contract moves.
+[B267](backlog.md#b267) keeps the owner's exit and the reclaim before counting.
+**Limitations:** the room check uses a plan with no blocks, so near the edge status
+can still offer an apply admission refuses; a transient read failure of the mutation
+evidence reads as unreadable and gives the orphan advice; and the revision fallback
+names a deletion without `--allow-orphans` over non-pristine evidence
+([B2031](m1.md#b2031), [B2032](m1.md#b2032)). **Exit evidence:**
+`TestStatusShowsCapacityAndWarnsAtEightyPercent`,
+`TestStatusOffersNoApplyTheRetainedOperationBoundRefuses`,
+`TestCapacityUsageAgreesWithAdmission`, `TestRoomForAgreesWithAdmission`,
+`TestInputCapacityAgreesWithAdmission` and
+`TestTheSelectionLimitNamesOnlyExitsThatFreeIt`, each failing before its change.
+
+## X894 — A scheduled fix-pack continuation job and a corpus of stores
+
+**Item:** B2043 (enabling). **Owner:** Release engineering and Reconciliation.
+**Date:** 2026-12-02. **Authority:** [D297](backlog.md#d297): audit 009 follow-up 001 phase G1, package G1.7 (finding X4-07).
+
+`make fix-pack` prepares the baseline and candidate trees and runs the
+fix-pack continuation test, and `.github/workflows/fix-pack.yml` runs it weekly and
+on demand against the revision pinned in `scripts/tools/fix-pack-baseline.json`,
+which a reviewed commit moves at each format window boundary; the gate does not run
+it ([fix packs](../../docs/development.md#fix-packs-for-an-interrupted-operation)).
+A corpus of whole state roots under `cmd/bootwright/testdata/stores` holds apply
+done, failed and interrupted, destroy running and staged, and an additive lineage,
+written by the real CLI and engine or, where no host can produce the shape, by the
+record store's writers; each shape is read through status, history, diff, the dry
+runs and logs under the candidate, and its status and history output is held to a
+golden. A planted change of an `Operation` member tag failed the corpus test in
+all six shapes. The black-box harness without the overlay stays
+[B1927](backlog.md#b1927). No `Store: breaking` trailer is added; whether the job
+needs one is the owner's question ([D297](backlog.md#d297), clause 5).
+**Exit evidence:** `TestEveryStoreShapeInTheCorpusReads` and
+`TestStoreCorpusIsRegenerated`, and `make fix-pack` passing against a baseline
+worktree.
+
+## X895 — The security page claims no process-count bound the adapter does not set
+
+**Item:** B2044 (defect). **Owner:** Security.
+**Date:** 2026-12-02. **Authority:** [D297](backlog.md#d297): audit 009 follow-up 001 phase G1, package G1.8 (finding E10-02).
+
+The [process boundary](../security.md#process-boundary) says the adapter bounds
+runtime, input, output and the descriptors and environment its child inherits, and
+no longer claims a process count, which nothing in its process setup limits. The
+keyring statement of finding X5-07 was already in [secrets](../secrets.md). A spec
+truth pass with no behavior change. **Exit evidence:** `make docs-check`.
