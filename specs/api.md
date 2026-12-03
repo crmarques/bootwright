@@ -367,7 +367,8 @@ for kind-of-thing discriminators. The who-runs-it axis is
 `management: managed|external` where a kind has one, required on a shared
 service and defaulting to `managed` on a CephCluster and the RHSM Entitlement;
 a Network says it with its boolean `spec.provided` and a Machine with its
-`os.provided` arm ([unions](#unions)). Direct proxy access is the presence choice
+`os.provided` arm ([unions](#unions)), and its host firewall with `firewall.management`, whose omission the [host firewall policy](api/machines.md#host-firewall-policy)
+states. Direct proxy access is the presence choice
 `direct: {}`; `none` is not a proxy-selection or management value.
 
 ### Naming new names

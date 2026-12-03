@@ -71,8 +71,8 @@ its modifier wherever two of its senses can meet; elsewhere context decides. A n
 - **Preparation**: qualified wherever its senses meet. An *attempt
   preparation* is the bounded record a running attempt publishes before it may
   change the host ([operation records](state-reconciliation.md#operation-records));
-  a *preparation* operation is an apply whose plan holds only a preparation scope, such as disk
-  discovery, which the apply after it follows
+  a *preparation* operation is an apply whose plan carries a preparation scope and only the blocks
+  it needs, such as disk discovery, which the apply after it follows
   ([selecting apply targets](state-reconciliation.md#selecting-apply-targets));
   *host preparation* is the work a Machine needs before the blocks that depend
   on it ([host preparation relation](state-reconciliation.md#host-preparation-relation)).

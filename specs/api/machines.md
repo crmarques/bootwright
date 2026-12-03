@@ -1186,9 +1186,9 @@ A destructive disk action is declared beside the identity it destroys: the
 `rootDisk` carries `onRemoval`, and each `dataDisks[]` entry carries
 `onInstall` and `onRemoval`. An absent action is `retain`, which is never
 materialized, and leaves the disk untouched. Only a Bootwright-installed
-bare-metal Machine (`os.install`) admits a disk action or a `dataDisks` entry;
-every other Machine, an `os.clusterInstalled` node included, refuses each at
-its own path, because nothing there performs one. A declaration identifies a disk and
+bare-metal Machine (`os.install`) admits a `dataDisks` entry or an erasing
+action; any other Machine refuses them at its own path, a provided one any
+`onRemoval`, as nothing there performs one. A declaration identifies a disk and
 authorizes nothing: the destructive operation is authorized when it runs.
 `rootDisk.onRemoval` and `hardware.dataDisks` are authored only on a Machine:
 no `InfraProvider` defaults either, and an Environment kind default of either
