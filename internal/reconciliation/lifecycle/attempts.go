@@ -608,12 +608,10 @@ func (s Service) callBlock(ctx context.Context, run invocation, execution Execut
 	if run.operation.Verb != reconciliation.Destroy || ReadOnlyRun(execution) {
 		return call(ctx, execution)
 	}
-	hosts, err := s.containedRemoval(ctx, run, execution)
-	if err != nil {
-		return Result{Outcome: reconciliation.OutcomeFailed}, leftOn(err, hosts)
+	if err := s.containedRemoval(ctx, run, execution); err != nil {
+		return Result{Outcome: reconciliation.OutcomeFailed}, err
 	}
-	result, err := call(ctx, execution)
-	return result, leftOn(err, hosts)
+	return call(ctx, execution)
 }
 
 type invokeRecords struct {

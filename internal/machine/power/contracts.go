@@ -59,6 +59,10 @@ type Runner interface {
 	Run(context.Context, lifecycle.RunRequest) (lifecycle.RunResult, error)
 }
 
+type RegisteredLender interface {
+	LendHostAccess(ctx context.Context, execution lifecycle.Execution, cluster, namespace string, placement machine.Placement, deadline time.Duration) (secrets.Material, func(), error)
+}
+
 // HostAccess mints one run's hosted KubeVirt access and the call that revokes it.
 type HostAccess interface {
 	LendHostAccess(context.Context, HostLend) (secrets.Material, func(), error)

@@ -122,32 +122,30 @@ func (s Service) machineStopped(run invocation, execution Execution) func(contex
 	}
 }
 
-// containedRemoval starts hosted Machines' node Machines once, then reads its own hosted Machine.
-func (s Service) containedRemoval(ctx context.Context, run invocation, execution Execution) ([]string, error) {
+// containedRemoval starts, once, the node Machines of every hosted Machine this removal acts on or follows, then proves those off.
+func (s Service) containedRemoval(ctx context.Context, run invocation, execution Execution) error {
 	proved := make([]reconciliation.Block, 0, len(execution.ApplyProved))
 	for _, proof := range execution.ApplyProved {
 		proved = append(proved, proof.Block)
 	}
-	hosts, contained, err := s.containers(proved, execution.Block)
-	if err != nil {
-		return nil, err
-	}
-	follows := false
-	for _, block := range proved {
-		nodes, inner, err := s.containers(proved, block)
+	var hosted []reconciliation.Block
+	var hosts []string
+	for _, block := range append(proved, execution.Block) {
+		nodes, contained, err := s.containers(proved, block)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		hosts, follows = append(hosts, nodes...), follows || inner
+		if contained && !slices.ContainsFunc(hosted, func(known reconciliation.Block) bool { return known.ID == block.ID }) {
+			hosted, hosts = append(hosted, block), append(hosts, nodes...)
+		}
 	}
-	if !contained && !follows {
-		return nil, nil
+	if len(hosted) == 0 {
+		return nil
 	}
 	slices.Sort(hosts)
 	hosts = slices.Compact(hosts)
-	object := execution.Block.Object
 	if len(hosts) == 0 || run.clusterStarts == nil {
-		return nil, engineRecordsDamaged.Fail("the original apply of block "+execution.Block.ID+" does not record the node Machines of the host cluster its hosted Machines run on", "restore its apply records")
+		return engineRecordsDamaged.Fail("the original apply of block "+execution.Block.ID+" does not record the node Machines of the host cluster its hosted Machines run on", "restore its apply records")
 	}
 	bindings := s.capabilities.Bindings()
 	hosts = slices.DeleteFunc(hosts, func(host string) bool {
@@ -157,19 +155,79 @@ func (s Service) containedRemoval(ctx context.Context, run invocation, execution
 	})
 	power := s.machinePower(run, execution)
 	for _, host := range hosts {
-		start, _ := run.clusterStarts.LoadOrStore("contained\x00"+host, sync.OnceValue(func() error { return power(ctx, host, true) }))
+		start, _ := run.clusterStarts.LoadOrStore("contained\x00"+host, sync.OnceValue(func() error {
+			err := power(ctx, host, true)
+			if err == nil {
+				run.clusterStarts.Store(startedHost+host, true)
+			}
+			return err
+		}))
 		if err := start.(func() error)(); err != nil {
-			return hosts, err
+			return err
 		}
 	}
-	if !contained {
-		return hosts, nil
+	for _, block := range hosted {
+		stop, _ := run.clusterStarts.LoadOrStore("hosted\x00"+block.ID, sync.OnceValue(func() error { return s.stopContained(ctx, run, execution, block.ID, hosts) }))
+		if err := stop.(func() error)(); err != nil {
+			return err
+		}
 	}
-	state, err := s.capabilityOf(execution.Block).Quiescent(ctx, Probe{ApplyOperation: execution.ApplyOperation, ApplyProved: execution.ApplyProved,
-		PreviousEvidence: execution.PreviousEvidence, Context: execution.Context, Block: execution.Block, Launch: execution.Launch,
-		Material: execution.Material, LendProduced: execution.LendProduced})
+	return nil
+}
+
+const startedHost = "started\x00"
+
+func (s Service) stopContained(ctx context.Context, run invocation, base Execution, id string, hosts []string) error {
+	index := slices.IndexFunc(run.plan.Blocks, func(block reconciliation.Block) bool { return block.ID == id })
+	if index < 0 {
+		return nil
+	}
+	block := run.plan.Blocks[index]
+	record, err := run.store.Block(ctx, run.operation.ID, id)
+	if err != nil || record.State == reconciliation.BlockDone {
+		return err
+	}
+	chain, err := appliedLineage(ctx, run.store, run.operation)
+	if err != nil {
+		return err
+	}
+	member, original, held := chain.owners().of(id)
+	if !held {
+		return engineRecordsDamaged.Fail("the original apply does not identify Machine/"+block.Object, "restore its original apply records")
+	}
+	owner := member.operation.ID
+	execution := Execution{Operation: base.Operation, Context: base.Context, Incarnation: base.Incarnation, Attempt: base.Attempt, Block: block,
+		ApplyOperation: owner, Launch: base.Launch, Material: run.material.of(id), Log: base.Log, Output: base.Output}
+	if execution.ApplyProved, err = s.applyDependencies(ctx, run.store, owner, id); err != nil {
+		return err
+	}
+	release, err := s.prepareProducedExecution(ctx, run.tx, run.store, run.operation, run.plan, &execution)
+	if err != nil {
+		return err
+	}
+	defer release()
+	read := func() (Quiescence, error) {
+		return s.capabilityOf(block).Quiescent(ctx, Probe{ApplyOperation: owner, ApplyProved: execution.ApplyProved, PreviousEvidence: execution.PreviousEvidence,
+			Context: execution.Context, Block: block, Launch: execution.Launch, Material: execution.Material, LendProduced: execution.LendProduced})
+	}
+	state, err := read()
 	if err != nil || state.Settled() {
-		return hosts, err
+		return err
+	}
+	if state.State == Live && s.options.DriveMachine != nil {
+		proof, err := blockEvidence(ctx, run.store, owner, original, reconciliation.Apply)
+		if err != nil {
+			return err
+		}
+		proof.Block = original
+		if proof.State == reconciliation.BlockDone && len(proof.Evidence) != 0 {
+			if err := s.options.DriveMachine(ctx, execution, proof, false); err != nil {
+				return err
+			}
+			if state, err = read(); err != nil || state.Settled() {
+				return err
+			}
+		}
 	}
 	name := run.tx.Identity().Name
 	starts := make([]string, 0, len(hosts))
@@ -178,7 +236,7 @@ func (s Service) containedRemoval(ctx context.Context, run invocation, execution
 	}
 	stop := state.Stop
 	if stop == "" {
-		stop = contextCommand(name, "machine stop", "--name", object)
+		stop = contextCommand(name, "machine stop", "--name", block.Object)
 	}
 	remedy := "stop it with " + stop + ", then repeat " + run.destroyRepeat()
 	if len(starts) != 0 {
@@ -187,17 +245,43 @@ func (s Service) containedRemoval(ctx context.Context, run invocation, execution
 	if state.State != Live {
 		remedy += "; " + unprovedPowerExit(name)
 	}
-	return hosts, destroyInUse.Fail("Machine/"+object+" was not proved stopped on its host cluster before its removal ("+state.Reason+")", remedy)
+	return destroyInUse.Fail("Machine/"+block.Object+" was not proved stopped on its host cluster before its removal ("+state.Reason+")", remedy)
 }
 
-func leftOn(err error, hosts []string) error {
+func (run invocation) leftRunning() []string {
+	var hosts []string
+	if run.clusterStarts != nil {
+		run.clusterStarts.Range(func(key, _ any) bool {
+			if host, found := strings.CutPrefix(key.(string), startedHost); found {
+				hosts = append(hosts, host)
+			}
+			return true
+		})
+	}
+	slices.Sort(hosts)
+	return hosts
+}
+
+func leftOn(err error, name string, hosts []string) error {
 	var failure *diagnostics.Failure
 	if len(hosts) == 0 || !errors.As(err, &failure) {
 		return err
 	}
+	stops := make([]string, 0, len(hosts))
+	for _, host := range hosts {
+		stops = append(stops, contextCommand(name, "machine stop", "--name", host))
+	}
 	wrapped := &diagnostics.Failure{Usage: failure.Usage, Diagnostics: diagnostics.Of(err)}
 	for i := range wrapped.Diagnostics {
-		wrapped.Diagnostics[i].Remediation += "; this removal started Machine/" + strings.Join(hosts, ", Machine/") + " and left them running"
+		wrapped.Diagnostics[i].Remediation += "; this removal started Machine/" + strings.Join(hosts, ", Machine/") +
+			" and left them running: stop them with " + strings.Join(stops, ", ") + " before a new apply or destroy"
 	}
 	return errors.Join(wrapped, err)
+}
+
+func removalStarts(verb reconciliation.Verb) *sync.Map {
+	if verb != reconciliation.Destroy {
+		return nil
+	}
+	return &sync.Map{}
 }

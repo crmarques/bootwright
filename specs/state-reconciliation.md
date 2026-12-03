@@ -3490,21 +3490,29 @@ inverse dependency closure contains it, are listed under `Bootwright starts
 and stops again`. Entry proves those host Machines off and settles the hosted
 Machine off by [containment](#power-before-a-new-apply-or-destroy); no
 removal reads it before registration and no stop group holds it. Once
-registered, before the inverse of the hosted Machine or of any block that
+registered, before the inverse of a hosted Machine or of any block that
 follows one, the engine starts the host's node Machines once per invocation
 through the registered power path, never the KubeVirt capability
-(`TestTheKubeVirtCapabilityDrivesNoMachinePower`); before the hosted
-Machine's own inverse it reads its VirtualMachineInstance through the lent
-host access, whatever its recorded evidence says. A running or unread instance,
-such as one on a node no input declares, refuses `destroy.in-use` before any
-inverse of it, naming the start of the host Machines, the stop of the
-VirtualMachine and the repeat
-(`TestANestedVirtualMachineRunningOnAnUndeclaredNodeRefusesBeforeItsRemoval`).
+(`TestTheKubeVirtCapabilityDrivesNoMachinePower`). It then reads, once per
+invocation, every hosted Machine that inverse acts on or follows and this
+removal has not removed, through access lent to that Machine's own
+attempt, whatever its recorded evidence says, in a fresh destroy and in its
+continuation alike. A running one whose original apply proved its identity is
+stopped through the registered power path on access minted the same way
+(`TestARegisteredHostedStopRunsOnlyOnAccessItsAttemptLends`) and read again.
+One still running or unread, such as one whose apply never proved it, refuses
+`destroy.in-use` before any of those inverses, naming the start of the host
+Machines, the stop of the VirtualMachine and the repeat
+(`TestANestedVirtualMachineRunningOnAnUndeclaredNodeIsStoppedBeforeAnyRemoval`,
+`TestANestedVirtualMachineThatKeepsRunningRefusesBeforeAnyRemoval`).
 After the online effects, the stop group stops the host Machines and proves
 them off before their own inverses, so a whole destroy with the host Machines
 off at entry completes with no manual power step
 (`TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst`).
-A failed removal names the host Machines it started and left running. Its
+A run that fails or is interrupted names, with their stop commands, the host
+Machines it started and no stop group stopped again, and no Machine whose
+start failed (`TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning`,
+`TestANestedHostStartThatFailedIsNotNamedAsLeftRunning`). Its
 inverse revalidates the instance immediately before deleting the
 VirtualMachine, reading an instance already absent as absent. Its provider
 proof's removal reads nothing and lends no access, so it mints no token and

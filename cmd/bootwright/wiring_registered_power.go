@@ -9,7 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
-func registeredMachineDriver(runner power.Runner) func(context.Context, lifecycle.Execution, lifecycle.BlockEvidence, bool) error {
+func registeredMachineDriver(runner power.Runner, lender power.RegisteredLender) func(context.Context, lifecycle.Execution, lifecycle.BlockEvidence, bool) error {
 	return func(ctx context.Context, e lifecycle.Execution, proof lifecycle.BlockEvidence, on bool) error {
 		verb := power.Stop
 		if on {
@@ -28,6 +28,6 @@ func registeredMachineDriver(runner power.Runner) func(context.Context, lifecycl
 				return err
 			}
 		}
-		return power.DriveRegistered(ctx, runner, e, request, pin, host)
+		return power.DriveRegistered(ctx, runner, lender, e, request, pin, host)
 	}
 }

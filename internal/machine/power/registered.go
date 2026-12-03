@@ -2,21 +2,23 @@ package power
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 // DriveRegistered uses the registered attempt’s runtime, logs and bound material.
-func DriveRegistered(ctx context.Context, runner Runner, execution lifecycle.Execution, frozen Request, pin machine.HardwareIdentity, host HostIdentity) error {
+func DriveRegistered(ctx context.Context, runner Runner, lender RegisteredLender, execution lifecycle.Execution, frozen Request, pin machine.HardwareIdentity, host HostIdentity) error {
 	if runner == nil || lifecycle.ReadOnlyRun(execution) || execution.Operation == "" || execution.Block.ID == "" ||
 		execution.Context != string(frozen.Identity.Context) || frozen.Identity.Object == "" ||
 		frozen.Force || frozen.Verb != Start && frozen.Verb != Stop || frozen.Version != RequestVersion ||
-		!slices.Contains(substrate.Realized(), frozen.Arm) || frozen.Controller.HostCluster != "" {
+		!slices.Contains(substrate.Realized(), frozen.Arm) || frozen.Controller.HostCluster != "" && (lender == nil || execution.LendProduced == nil) {
 		return powerRequestInvalid.Fail("this attempt cannot drive the requested machine power transition", "")
 	}
 	physical := substrate.PhysicalController(frozen.Arm)
@@ -34,10 +36,23 @@ func DriveRegistered(ctx context.Context, runner Runner, execution lifecycle.Exe
 		return err
 	}
 	bounds, _ := substrate.MachineBoundsFor(frozen.Arm)
+	deadline := powerDeadline(frozen.Arm, frozen.Verb) + bounds.PreBoot
+	if frozen.Controller.HostCluster != "" {
+		lent, back, err := lender.LendHostAccess(ctx, execution, frozen.Controller.HostCluster, hostedNamespace(frozen.Controller), frozen.Placement, deadline)
+		if err != nil {
+			return err
+		}
+		defer back()
+		execution.Material = maps.Clone(execution.Material)
+		if execution.Material == nil {
+			execution.Material = map[string]secrets.Material{}
+		}
+		execution.Material[lentKubeconfig] = lent
+	}
 	request := lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: Implementation, Operation: Operation, Variable: Variable, Canonical: canonical,
 		Placement: frozen.Placement, Materials: driveMaterials(frozen), Values: pinValues(pin),
-		Deadline: powerDeadline(frozen.Arm, frozen.Verb) + bounds.PreBoot,
+		Deadline: deadline,
 	})
 	request.Digest = digest
 	if request.MaterialValues == nil {

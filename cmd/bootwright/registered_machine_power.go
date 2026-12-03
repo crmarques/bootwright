@@ -80,7 +80,7 @@ func registeredMachineRequest(proof lifecycle.BlockEvidence, verb power.Verb) (p
 		if err != nil {
 			return request, pin, err
 		}
-		if frozen.HostCluster != "" || frozen.KubeconfigRef == "" {
+		if (frozen.HostCluster == "") == (frozen.KubeconfigRef == "") {
 			return request, pin, invalid
 		}
 		if err = kubevirt.ValidateMachinePresence(proof.Evidence, frozen, block.RequestDigest); err != nil {
@@ -97,7 +97,7 @@ func registeredMachineRequest(proof lifecycle.BlockEvidence, verb power.Verb) (p
 		request.Arm, request.Placement = substrate.ArmKubeVirt, frozen.Placement
 		startContext, object, blockID = frozen.Identity.Context, frozen.Identity.Object, frozen.Identity.Block
 		controller = substrate.Controller{Endpoint: substrate.KubeVirtEndpoint(frozen.Namespace, frozen.Name), CredentialsRef: frozen.KubeconfigRef,
-			MediaVolume: frozen.MediaVolume, TLSVerify: true}
+			HostCluster: frozen.HostCluster, MediaVolume: frozen.MediaVolume, TLSVerify: true}
 	default:
 		return request, pin, invalid
 	}
@@ -105,7 +105,7 @@ func registeredMachineRequest(proof lifecycle.BlockEvidence, verb power.Verb) (p
 	if !valid || object != block.Object || blockID != block.ID || !pin.Present() {
 		return power.Request{}, machine.HardwareIdentity{}, invalid
 	}
-	request.Controller = power.Access{Endpoint: controller.Endpoint, CredentialsRef: controller.CredentialsRef,
+	request.Controller = power.Access{Endpoint: controller.Endpoint, CredentialsRef: controller.CredentialsRef, HostCluster: controller.HostCluster,
 		TLSVerification: controller.TLSVerification, TLSVerify: controller.TLSVerify, TrustBundleRef: controller.TrustBundleRef}
 	request.MachinePort = substrate.NewMachinePort(request.Arm, controller, "")
 	request.Identity = power.Identity{Context: contextName, Object: object}

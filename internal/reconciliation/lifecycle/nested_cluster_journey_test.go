@@ -101,6 +101,15 @@ func (nestedHostBlocks) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Q
 
 func (c nestedHostBlocks) Destroy(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	c.record(execution.Block, "destroy")
+	c.host.mutex.Lock()
+	fail := c.host.failAt == execution.Block.Implementation+" destroy"
+	if fail {
+		c.host.failAt = ""
+	}
+	c.host.mutex.Unlock()
+	if fail {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, errors.New("the host block failed its removal")
+	}
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"absent":true}`)}, nil
 }
 
@@ -199,6 +208,8 @@ type hostDomains struct {
 	host    *kubevirtHost
 	running map[string]bool
 	defined map[string]bool
+	stuck   map[string]bool
+	refuse  string
 	calls   []string
 }
 
@@ -331,7 +342,7 @@ func nestedClusterJourney(t *testing.T, physical bool) (*lifecycle.CapabilityJou
 	host := newKubevirtHost()
 	host.nested = true
 	stub := nestedHostBlocks{host: host}
-	domains := &hostDomains{host: host, running: map[string]bool{}, defined: map[string]bool{}}
+	domains := &hostDomains{host: host, running: map[string]bool{}, defined: map[string]bool{}, stuck: map[string]bool{}}
 	bound := []lifecycle.BoundCapability{
 		{Binding: lifecycle.CapabilityBinding{Kind: kubevirt.HostKind, Implementation: kubevirt.HostImplementation}, Capability: kubevirt.NewHost(host, nestedHostRequirements)},
 		{Binding: lifecycle.CapabilityBinding{Kind: kubevirt.MachineKind, Implementation: kubevirt.MachineImplementation, Family: reconciliation.ManagedMachineFamily}, Capability: kubevirt.NewMachine(host)},
@@ -396,7 +407,10 @@ func nestedClusterJourney(t *testing.T, physical bool) (*lifecycle.CapabilityJou
 	slices.Sort(plan.Secrets)
 	plan.Secrets = slices.Compact(plan.Secrets)
 	journey := lifecycle.NewBoundJourney(t, bound, plan)
-	journey.WithMachineDriver(func(_ context.Context, _ lifecycle.Execution, proof lifecycle.BlockEvidence, on bool) error {
+	journey.WithMachineDriver(func(_ context.Context, execution lifecycle.Execution, proof lifecycle.BlockEvidence, on bool) error {
+		if slices.Contains(kubevirtNodes, proof.Object) {
+			return domains.stopHosted(execution, proof.Object, on)
+		}
 		return domains.power(proof.Object, on)
 	})
 	return journey, host, domains
@@ -414,12 +428,36 @@ func (h *hostDomains) power(name string, on bool) error {
 	if on {
 		verb = "start"
 	}
+	if h.refuse == name+" "+verb {
+		h.refuse = ""
+		return errors.New("the hypervisor refused to " + verb + " Machine/" + name)
+	}
 	h.calls = append(h.calls, name+" "+verb)
 	h.running[name] = on
 	h.host.mutex.Lock()
 	h.host.calls = append(h.host.calls, "power "+verb)
 	h.host.unreachable = !slices.ContainsFunc(nestedHostMachines, func(machine string) bool { return h.running[machine] })
 	h.host.mutex.Unlock()
+	return nil
+}
+
+// stopHosted is the registered stop of a hosted VirtualMachine: it reaches
+// the host only through the access the engine lends that Machine's run, and a
+// stuck VirtualMachine keeps running.
+func (h *hostDomains) stopHosted(execution lifecycle.Execution, name string, on bool) error {
+	if on || execution.LendProduced == nil || execution.Block.Object != name {
+		return errors.New("the registered power path was asked to drive hosted Machine/" + name + " without its own lent access")
+	}
+	h.mutex.Lock()
+	stuck := h.stuck[name]
+	h.mutex.Unlock()
+	h.host.mutex.Lock()
+	defer h.host.mutex.Unlock()
+	h.host.calls = append(h.host.calls, "vm stop "+name)
+	if h.host.unreachable {
+		return errors.New("the host cluster does not answer")
+	}
+	h.host.running[name] = h.host.running[name] && stuck
 	return nil
 }
 
@@ -552,26 +590,41 @@ func TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst(t *tes
 }
 
 // A hosted VirtualMachine still running on a node no input declares passes
-// the entry check by containment, but the removal reads it once the engine
-// starts the declared host Machines and refuses before any inverse, naming
-// the start, the stop and the repeat, and the host Machines it left running;
-// that exit is admitted.
-func TestANestedVirtualMachineRunningOnAnUndeclaredNodeRefusesBeforeItsRemoval(t *testing.T) {
+// the entry check by containment; once the engine starts the declared host
+// Machines, the removal reads it through its own lent access and stops it
+// before any inverse, the installation's that follows it included.
+func TestANestedVirtualMachineRunningOnAnUndeclaredNodeIsStoppedBeforeAnyRemoval(t *testing.T) {
 	t.Parallel()
 	journey, host, domains := nestedClusterJourney(t, false)
+	appliedNestedWithRunning(t, journey, host, domains, kubevirtNodes[0])
+	entry := len(host.calls)
 	holdNestedSecrets(journey)
-	if _, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
-		t.Fatalf("apply: %v (calls %v)", diagnostics.Of(err), host.calls)
+	if _, err := journey.Service.Destroy(context.Background(), nestedDestroy); err != nil {
+		t.Fatalf("destroy: %v (calls %v)", diagnostics.Of(err), host.calls)
 	}
-	domains.stop()
-	for _, name := range kubevirtNodes {
-		host.mutex.Lock()
-		host.running[name], host.claims[name] = name == kubevirtNodes[0], false
-		host.mutex.Unlock()
+	removal := host.calls[entry:]
+	stopped, first := slices.Index(removal, "vm stop "+kubevirtNodes[0]), firstInverse(removal)
+	if stopped < 0 || first < stopped || slices.Contains(removal, "vm stop "+kubevirtNodes[1]) {
+		t.Fatalf("the running VirtualMachine was not stopped before the first inverse, or a stopped one was driven: %v", removal)
 	}
-	destroy := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
+	if left := domains.left(); len(left) != 0 || len(host.machines) != 0 || len(host.bound) != 0 {
+		t.Fatalf("the removal left domains %v, VirtualMachines %v, lent Secrets %v", left, host.machines, host.bound)
+	}
+}
+
+// A hosted VirtualMachine that keeps running after its stop refuses
+// destroy.in-use before any inverse, naming the start of the host Machines,
+// its stop and the repeat, and the host Machines the run left running. The
+// repeat continues the registered removal with no entry proof, so a hosted
+// VirtualMachine started in between is read and stopped there too.
+func TestANestedVirtualMachineThatKeepsRunningRefusesBeforeAnyRemoval(t *testing.T) {
+	t.Parallel()
+	journey, host, domains := nestedClusterJourney(t, false)
+	appliedNestedWithRunning(t, journey, host, domains, kubevirtNodes[0])
+	domains.stuck[kubevirtNodes[0]] = true
+	entry := len(host.calls)
 	holdNestedSecrets(journey)
-	_, err := journey.Service.Destroy(context.Background(), destroy)
+	_, err := journey.Service.Destroy(context.Background(), nestedDestroy)
 	reported := diagnostics.Of(err)
 	if len(reported) == 0 || reported[0].Code != "destroy.in-use" || !strings.Contains(reported[0].Message, "Machine/"+kubevirtNodes[0]) {
 		t.Fatalf("a running hosted VirtualMachine was not refused: %+v (calls %v)", reported, host.calls)
@@ -582,19 +635,94 @@ func TestANestedVirtualMachineRunningOnAnUndeclaredNodeRefusesBeforeItsRemoval(t
 			t.Fatalf("the refusal does not name %q: %s", exit, reported[0].Remediation)
 		}
 	}
-	if _, held := host.machines[kubevirtNodes[0]]; !held || len(domains.left()) != len(nestedHostMachines) {
-		t.Fatalf("an inverse ran on the running VirtualMachine or a host Machine: VirtualMachines %v, domains %v", host.machines, domains.left())
+	if removal := host.calls[entry:]; firstInverse(removal) < len(removal) || len(domains.left()) != len(nestedHostMachines) {
+		t.Fatalf("an inverse ran before the refusal: %v (domains %v)", removal, domains.left())
 	}
+	domains.stuck[kubevirtNodes[0]] = false
 	host.mutex.Lock()
-	host.running[kubevirtNodes[0]] = false
+	host.running[kubevirtNodes[1]] = true
 	host.mutex.Unlock()
+	entry = len(host.calls)
 	holdNestedSecrets(journey)
-	if _, err := journey.Service.Destroy(context.Background(), destroy); err != nil {
+	if _, err := journey.Service.Destroy(context.Background(), nestedDestroy); err != nil {
 		t.Fatalf("the named exit: %v (calls %v)", diagnostics.Of(err), host.calls)
+	}
+	removal := host.calls[entry:]
+	for _, name := range kubevirtNodes[:2] {
+		if stopped := slices.Index(removal, "vm stop "+name); stopped < 0 || firstInverse(removal) < stopped {
+			t.Fatalf("the continuation did not stop Machine/%s before its first inverse: %v", name, removal)
+		}
 	}
 	if left := domains.left(); len(left) != 0 || len(host.machines) != 0 || len(host.bound) != 0 {
 		t.Fatalf("the repeated removal left domains %v, VirtualMachines %v, lent Secrets %v", left, host.machines, host.bound)
 	}
+}
+
+// B1622: a run that fails after the engine started the host Machines names
+// those it started, and only those, as left running with their stop; once
+// they are stopped the repeat completes the removal.
+func TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning(t *testing.T) {
+	t.Parallel()
+	journey, host, domains := nestedClusterJourney(t, false)
+	appliedNestedWithRunning(t, journey, host, domains, "")
+	host.failAt = nestedHostAddon + " destroy"
+	holdNestedSecrets(journey)
+	_, err := journey.Service.Destroy(context.Background(), nestedDestroy)
+	reported := diagnostics.Of(err)
+	if host.failAt != "" || len(reported) == 0 {
+		t.Fatalf("the planted failure did not fire: %v", reported)
+	}
+	if !strings.Contains(reported[0].Remediation, "started Machine/host-01, Machine/host-02, Machine/host-03 and left them running: stop them with bootwright machine stop --context lab --name host-01") {
+		t.Fatalf("the failure does not name the host Machines left running: %s", reported[0].Remediation)
+	}
+	domains.stop()
+	holdNestedSecrets(journey)
+	if _, err := journey.Service.Destroy(context.Background(), nestedDestroy); err != nil {
+		t.Fatalf("the repeat with the host Machines stopped: %v (calls %v)", diagnostics.Of(err), host.calls)
+	}
+	if left := domains.left(); len(left) != 0 || len(host.machines) != 0 || len(host.bound) != 0 {
+		t.Fatalf("the repeated removal left domains %v, VirtualMachines %v, lent Secrets %v", left, host.machines, host.bound)
+	}
+}
+
+// A host Machine whose start failed is not named as left running.
+func TestANestedHostStartThatFailedIsNotNamedAsLeftRunning(t *testing.T) {
+	t.Parallel()
+	journey, host, domains := nestedClusterJourney(t, false)
+	appliedNestedWithRunning(t, journey, host, domains, "")
+	domains.refuse = "host-02 start"
+	holdNestedSecrets(journey)
+	_, err := journey.Service.Destroy(context.Background(), nestedDestroy)
+	reported := diagnostics.Of(err)
+	if domains.refuse != "" || len(reported) == 0 {
+		t.Fatalf("the planted refusal did not fire: %v", reported)
+	}
+	if text := reported[0].Remediation; !strings.Contains(text, "started Machine/host-01 and left them running") || strings.Contains(text, "--name host-02") {
+		t.Fatalf("the failure names a host Machine it never started: %s", text)
+	}
+}
+
+var nestedDestroy = lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
+
+func appliedNestedWithRunning(t *testing.T, journey *lifecycle.CapabilityJourney, host *kubevirtHost, domains *hostDomains, running string) {
+	t.Helper()
+	holdNestedSecrets(journey)
+	if _, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
+		t.Fatalf("apply: %v (calls %v)", diagnostics.Of(err), host.calls)
+	}
+	domains.stop()
+	host.mutex.Lock()
+	defer host.mutex.Unlock()
+	for _, name := range kubevirtNodes {
+		host.running[name], host.claims[name] = name == running, false
+	}
+}
+
+func firstInverse(calls []string) int {
+	if index := slices.IndexFunc(calls, func(call string) bool { return strings.HasSuffix(call, " destroy") }); index >= 0 {
+		return index
+	}
+	return len(calls)
 }
 
 // A host the lend cannot reach leaves the child's proof unknown, never

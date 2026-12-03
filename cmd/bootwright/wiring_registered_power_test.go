@@ -44,6 +44,22 @@ func kubevirtPowerProof(t *testing.T, change func(*kubevirt.MachineRequest, *kub
 			ID: "machine-vm-1", Kind: "Machine", Object: "vm-1", Implementation: kubevirt.MachineImplementation, Request: frozen}}}
 }
 
+// B1622: a hosted KubeVirt Machine's registered request names its host
+// cluster and no kubeconfig Secret, which its stop is lent instead.
+func TestRegisteredMachineRequestBindsAHostedKubeVirtMachineToItsHostCluster(t *testing.T) {
+	got, _, err := registeredMachineRequest(kubevirtPowerProof(t, func(request *kubevirt.MachineRequest, _ *kubevirt.MachineEvidence) {
+		request.KubeconfigRef, request.HostCluster = "", "host"
+	}), power.Stop)
+	if err != nil || got.Controller.HostCluster != "host" || got.Controller.CredentialsRef != "" {
+		t.Fatalf("registered request = %+v, %v", got, err)
+	}
+	if _, _, err := registeredMachineRequest(kubevirtPowerProof(t, func(request *kubevirt.MachineRequest, _ *kubevirt.MachineEvidence) {
+		request.HostCluster = "host"
+	}), power.Stop); err == nil {
+		t.Fatal("a Machine naming both a kubeconfig and a host cluster was driven")
+	}
+}
+
 func TestRegisteredMachineRequestBindsAKubeVirtMachineToItsHostAndVirtualMachine(t *testing.T) {
 	got, pin, err := registeredMachineRequest(kubevirtPowerProof(t, nil), power.Start)
 	if err != nil {
@@ -107,7 +123,7 @@ func TestRegisteredMachineDriverDrivesTheFrozenMachineUnderTheAttemptsContext(t 
 	stopped := errors.New("the adapter stopped")
 	runner := &powerRunnerStub{err: stopped}
 	execution := lifecycle.Execution{Context: "lab", Operation: "op-2", Attempt: 1, Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "power-vm-1"}}}
-	drive := registeredMachineDriver(runner)
+	drive := registeredMachineDriver(runner, nil)
 	if err := drive(context.Background(), execution, kubevirtPowerProof(t, nil), false); !errors.Is(err, stopped) {
 		t.Fatalf("the drive returned %v, want the runner's error", err)
 	}

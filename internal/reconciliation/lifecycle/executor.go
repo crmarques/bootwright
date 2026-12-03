@@ -254,7 +254,7 @@ func (s Service) run(ctx context.Context, tx Transaction, decided operationPlan,
 	}
 	run := invocation{
 		stopGroups: stopGroups, deferredSource: deferred, tx: tx, store: store, approved: located, boundary: logging,
-		operation: operation, plan: plan, material: material, unregistered: frozenUnregistered(decided.plan), floor: decided.floor(),
+		operation: operation, plan: plan, material: material, unregistered: frozenUnregistered(decided.plan), floor: decided.floor(), clusterStarts: removalStarts(operation.Verb),
 	}
 	var refusal error
 	if operation.Verb == reconciliation.Apply {
@@ -289,5 +289,5 @@ func (s Service) run(ctx context.Context, tx Transaction, decided operationPlan,
 	if refusal != nil {
 		err = beside(refusal, err)
 	}
-	return final, err
+	return final, leftOn(err, tx.Identity().Name, run.leftRunning())
 }

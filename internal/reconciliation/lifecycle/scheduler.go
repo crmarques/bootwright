@@ -115,7 +115,7 @@ type positionedWarning struct {
 // reports whether it stopped at a stage or operator-stop boundary and what any
 // block that did not complete reported.
 func (s Service) converge(ctx context.Context, work invocation, phases removalPhases, states map[string]reconciliation.BlockState, selection reconciliation.Selection) (bool, []diagnostics.Diagnostic, error) {
-	if work.operation.Verb == reconciliation.Apply && work.operation.Predecessor != "" || work.operation.Verb == reconciliation.Destroy {
+	if work.clusterStarts == nil && (work.operation.Verb == reconciliation.Apply && work.operation.Predecessor != "" || work.operation.Verb == reconciliation.Destroy) {
 		work.clusterStarts = &sync.Map{}
 	}
 	work.selection = selection
