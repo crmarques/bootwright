@@ -890,8 +890,8 @@ placement on a stretch cluster; tracked as [B937](milestones/m2.md#b937).
 
 ## Bootstrap identity and continuation
 
-A cluster receives one stable FSID UUID, durably bound to its context, owning
-operation incarnation and frozen bootstrap request before the first remote
+A cluster receives one stable FSID UUID, durably bound to its context, the apply
+that creates it and its frozen bootstrap request before the first remote
 effect. Its identity never derives from the context or object name alone:
 recreating a name cannot address a previous cluster. Continuation, observation
 and removal use the recorded FSID and the same proved Machines. Plan previews

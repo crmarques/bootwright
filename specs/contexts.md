@@ -20,8 +20,8 @@ replacement starts with none of it. While a deletion remains incomplete the name
 stays reserved and only `context delete --name <name> --purge` may finish it.
 The consequence of name identity is that a reference another user or record
 still holds resolves to whatever context now carries that name. Only a record
-that carries the [incarnation](#recorded-directory-identity), such as a
-selection receipt or an execution receipt, detects that the name was
+that carries the [recorded directory identity](#recorded-directory-identity), such
+as a selection receipt or an execution receipt, detects that the name was
 recreated; one that holds only the name cannot tell.
 
 Not yet met: no random `ownershipId` is minted at context init and bound into
@@ -934,7 +934,8 @@ that deletion stay available (`TestSelectedRevisionRequiresASelectionReceiptPoin
 `TestEveryCommandNamingAContextSelectedBeforeHistoryRefusesButDeletion`).
 The context keeps its receipts in `desired-state/selection-history/`.
 
-A receipt records the context directory incarnation, sequence, previous and new
+A receipt records the context's recorded directory identity, in its
+`incarnation` member, sequence, previous and new
 revision identities, previous receipt digest and UTC recording time. Sequence
 orders receipts. The first receipt records a selection from an empty context.
 A comparison of the admitted authored catalog with the prior
@@ -1090,7 +1091,7 @@ with the device a directory reports later, because btrfs gives each mounted
 subvolume an anonymous device number at mount time, which a reboot changes
 while every inode stays, so a store on btrfs would otherwise refuse as
 replaced after each reboot. The field stays in each record, whose format
-version does not move, and a context's incarnation keeps naming the recorded
+version does not move, and a context's recorded directory identity keeps naming the recorded
 value, so a reboot changes neither
 (`TestAStoreWhoseRecordedDevicesARebootRenumberedOpens`,
 `TestEveryRecordedDirectorySiteOpensAfterARenumbering`). A device comparison
@@ -1098,7 +1099,7 @@ within one command, between two statuses of a held descriptor or between a
 child and the directory holding it, stays: a mounted filesystem keeps its
 device number while it is mounted.
 
-A context's **incarnation** is the recorded device and inode of its directory
+A context's **recorded directory identity** is the recorded device and inode of its directory
 with that directory's birth time, or its inode generation where the filesystem
 reports no birth time, since a filesystem reuses a freed inode. It tells a
 context directory from the one a recreated context of the same name replaced,
@@ -1321,7 +1322,7 @@ objects by hand, and every exit that names an acknowledged deletion names
 (`TestTheOrphanAcknowledgementAbandonsAContextWhoseEvidenceCannotBeRead`,
 `TestTheRetainedOperationRefusalsMatchTheirGolden`).
 
-Not yet met: a context incarnation enters no ownership marker, so a recreated
+Not yet met: no ownershipId enters an ownership marker, so a recreated
 context cannot tell an abandoned object from its own; tracked as
 [B568](milestones/backlog.md#b568).
 

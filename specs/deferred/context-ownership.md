@@ -108,7 +108,9 @@ Activate the registry shape and its writer and reader contracts together
 under the [fixed development format policy](../project.md#design-priorities-and-non-goals).
 Initialization allocates the owner in a fresh reservation. The closed
 registry reader rejects a context without that owner. Native proof treats a
-same-name occupant with a missing ownership proof as foreign.
+same-name occupant with a missing ownership proof as foreign. A store or mark
+written before the owner exists is refused with a named way out; no converter
+or older reader is written ([D298](../milestones/backlog.md#d298) (5), (9)).
 
 Restoring the store from an older copy is unsupported before 1.0 and is not
 detected ([D298](../milestones/backlog.md#d298) (13)). Were a whole-store
@@ -125,13 +127,13 @@ gates. [Format and restore boundary](../contexts.md#format-and-restore-boundary)
 ## Implementation checkpoints
 
 1. Build registry allocation and operation attribution together with the first
-   Libvirt provider, machine and installer consumer in one task branch.
+   Libvirt provider, machine and installer consumer in one change.
    Exercise init retry, cancellation, entropy and publication failures,
    delete/reinitialize and copied records. Prove two independent stores can
    describe the same context and Machine names while producing different
    identities. Verify that the directory proof and selected revision checks
    still refuse stale confirmation.
-2. Close every affected writer and reader on that branch, including managed
+2. Close every affected writer and reader in that change, including managed
    services and artifact publication. For each boundary test absent, owned,
    unmarked, foreign, unreadable, conflicting and partially created targets.
    Run the two-writer race against one target. Assert that the losing apply and
@@ -145,6 +147,4 @@ gates. [Format and restore boundary](../contexts.md#format-and-restore-boundary)
    lifecycle slice. Run the operator campaign after the
    complete low-risk field set is supported.
 
-The first implementation checkpoint exercises a real consumer while the
-feature branch is under review. Activate the registry change with the proved
-native boundaries together.
+Activate the registry change with the proved native boundaries together.

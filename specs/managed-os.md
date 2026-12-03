@@ -1805,7 +1805,7 @@ preparation have total deadlines, and a missing storage driver still refuses
 safely. This procedure contains no installer storage or erase operation. It
 reads identities and exact sizes through bounded read-only interfaces. Its
 authenticated report is bound to the machine UUID/MAC set, context
-incarnation, operation/attempt, nonce, frozen request and media/tool
+recorded directory identity, operation/attempt, nonce, frozen request and media/tool
 identities. With the report durable, the controller forces the machine off
 through the BMC, which is safe because the RAM boot mounts no disk, then proves
 power-off and owned-media cleanup. It forces off only a running machine that

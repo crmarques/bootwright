@@ -8,10 +8,10 @@ its modifier wherever two of its senses can meet; elsewhere context decides. A n
 - **Context**: a named, durable Bootwright workspace holding frozen input,
   secrets and lifecycle state ([contexts](contexts.md)). It is not a Go
   `context.Context` and not a bounded context of the architecture.
-- **Context incarnation**: the recorded device and inode of a context's
+- **Recorded directory identity**: the recorded device and inode of a context's
   directory with its birth time or inode generation
   ([contexts](contexts.md#recorded-directory-identity)). It is no ownership
-  marker.
+  marker; the `incarnation` member of a selection receipt holds it.
 - **Controller**: the host that runs Bootwright, and in desired state the
   Machine that `spec.controller.machineRef` names ([controller](controller.md)).
   Bare "controller" never names anything else.
@@ -194,6 +194,9 @@ the operator reads in output.
 - **Ownership fold**: the one reading, `reconciliation.Fold`, of what a
   context's operations own; every reader of a lineage asks it
   ([step life](state-reconciliation.md#step-life)).
+- **Creating apply**: for one step, the apply whose record created the step's
+  effect after the last take-back, which the fold names with the block that
+  apply froze ([step life](state-reconciliation.md#step-life)).
 - **Settle**: a verb settles when durable state already proves its work: it
   reports the completed operation `done` and registers nothing
   ([lifecycle unit](state-reconciliation.md#lifecycle-unit)).
@@ -245,8 +248,13 @@ the operator reads in output.
 - **Host readiness**: Ceph's read-only proof of a host's prepared devices
   before and after OSD creation
   ([Ceph devices](ceph.md#devices-and-destructive-ownership)).
-- **Directory birth**: the birth time or inode generation a context incarnation
-  records beside device and inode
+- **Directory birth**: the birth time or inode generation a recorded directory
+  identity holds beside device and inode
   ([recorded directory identity](contexts.md#recorded-directory-identity)).
 - **ownershipId**: the opaque random context identity of a deferred design,
   not built ([context ownership](deferred/context-ownership.md)).
+- **Monitor-map incarnation (Ceph)**: the creation time of a Ceph cluster's
+  monitor map, read with `ceph mon dump`, which is the `incarnation` member of
+  every `storage-ceph-core-v1` evidence
+  ([Ceph evidence](ceph.md#evidence-pools-images-cephfs)). It is Ceph's own
+  value, no context or ownership identity.

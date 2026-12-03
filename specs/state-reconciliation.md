@@ -722,8 +722,8 @@ It reports recorded evidence and carries no native field observations. Later
 selections carry their own revision IDs while operations continue to identify
 their frozen revision. Selection history
 lists the latest 64 receipts on the first page. The returned
-`--history-cursor` resumes at the next older sequence for the same context
-incarnation and committed selection head. If either changes, the reader
+`--history-cursor` resumes at the next older sequence for the same context's
+recorded directory identity and committed selection head. If either changes, the reader
 refuses and directs the operator to restart at the first page. The operation
 rows retain their existing scope on every page. The read opens no frozen input
 blobs. No directory listing
@@ -1312,7 +1312,7 @@ record names (its last resolution, else its last attempt; an apply's effect
 moves no row), and answers for each step:
 
 - its holder, the member whose record holds its latest request and state;
-- its incarnation, the apply whose record created its effect after the last
+- its creating apply, the apply whose record created its effect after the last
   take-back, with the block that apply froze, which carries the effect's
   identity and its attempt records;
 - its life, which each record moves by the first row of the table below that
@@ -1337,7 +1337,7 @@ The fold's rules:
   neither holds nor took back.
 - What a removal covers is every step of a completed apply, any other apply's
   started steps, and a removal's steps other than `done` ones.
-- The merged plan holds every step not taken back, as its incarnation froze
+- The merged plan holds every step not taken back, as its creating apply froze
   it, each prerequisite folded into a dependency. What a context owns, and a
   removal of its lineage takes back, is the merged plan of what it covers.
 
@@ -4083,7 +4083,7 @@ they recorded none and its capability carries removal preparations
 preparations of the nearest same-source removal it replaces that froze the
 block with the same request digest and recorded any. Removal reads both through the active operation store, without
 reopening the workspace lock. Context renames and a new removal identity do not create a new
-Ceph incarnation or substitute a currently observed host key. Missing original
+Ceph monitor-map incarnation or substitute a currently observed host key. Missing original
 evidence refuses before dependent effects.
 
 The operator supplies the initial stop under the [power entry rule](#power-before-a-new-apply-or-destroy). A registered cleanup may subsequently start its Machine and stop it gracefully before removal continues. `data-loss` acknowledges destruction; quiescence independently proves

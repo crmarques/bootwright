@@ -36,4 +36,3 @@ that unlocks it.
 | A never-used Ceph cluster whose scope deletes or releases only some of its hosts | Refuses | [B1895](../milestones/m2.md#b1895) |
 | A Ceph cluster that handed out access | Refuses `destroy.stage-keeps-host` until the serving-cluster contract | [B491](../milestones/m2.md#b491) |
 | One add-on instance taken back online from a cluster that stays | Instances retire offline with their cluster's install | [B769](../milestones/backlog.md#b769) |
-| Physical OpenShift nodes after a boot that the scope keeps | Refuse `destroy.stage-keeps-host`, since no step of a context blanks a physical node's disks; `--stage machines --clusters <c>` takes the cluster back by releasing the nodes only it owns ([removal on kept nodes](../openshift-clusters.md#removal-on-kept-nodes)) | none; the take-back of the serving Ceph cluster itself waits for [B491](../milestones/m2.md#b491) |

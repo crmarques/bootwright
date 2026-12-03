@@ -701,7 +701,7 @@ The generated key enters produced-material custody before client readiness,
 under the retention and binding of the
 [secret bindings](ceph-native-api.md#secret-bindings).
 Before it applies the key the worker proves the block's ownership mark, the
-owned cluster and the incarnation of its frozen scope (the pool, the filesystem
+owned cluster and the identity of its frozen scope (the pool, the filesystem
 or the subvolume with its recorded path), and that no principal of the name
 exists without this block's records. A scope that differs refuses
 `pool-identity`, `filesystem-identity` or `subvolume-identity` as that resource

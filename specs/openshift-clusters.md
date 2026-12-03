@@ -674,9 +674,9 @@ not enumerated in evidence, progress output or a log, and is discarded and
 rebuilt rather than reused whenever the inputs it was built from are not the
 inputs frozen now, unless a node may have been handed the image built there. The build
 receipt also records the context's
-[incarnation](contexts.md#recorded-directory-identity); a context directory
+[recorded directory identity](contexts.md#recorded-directory-identity); a context directory
 with neither a birth time nor an inode generation refuses `context.state`. A build or a removal over an area whose receipt records
-another incarnation, as a recreated context of the same name finds one its
+another recorded directory identity, as a recreated context of the same name finds one its
 predecessor left, refuses before any effect, naming the area and keeping it,
 and the hand-over of a kept kubeconfig to custody before a removal refuses
 naming such an area rather than skipping it.

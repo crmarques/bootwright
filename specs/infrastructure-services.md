@@ -498,7 +498,7 @@ refusing first. An object an abandoned context of the same name left on the
 host reads as this context's, because no native identity distinguishes the
 two.
 
-Not yet met: a context incarnation enters no ownership marker; tracked as
+Not yet met: no ownershipId enters an ownership marker; tracked as
 [B568](milestones/backlog.md#b568).
 
 **Inverse.** Destroy stops the service, removes the unit definition, resets
