@@ -62,6 +62,12 @@ type BoundCapability struct {
 	Capability Capability
 }
 
+// NewBoundJourney binds each capability to the plan the journey freezes and
+// pins one version of every Secret the plan references. The pin is not opt-in:
+// every apply and destroy begins with the entry power proof, which reopens
+// the access of each machine binding through those Secrets, and a destroy's
+// reopen of the original apply's copy refuses a Secret with no pinned version,
+// so a journey over a Machine that names a Secret cannot run without it.
 func NewBoundJourney(t *testing.T, bound []BoundCapability, plan CapabilityPlan) *CapabilityJourney {
 	t.Helper()
 	h := newPlannedHarness(t, plan.Definitions)

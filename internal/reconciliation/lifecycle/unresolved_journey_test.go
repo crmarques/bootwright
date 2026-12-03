@@ -58,10 +58,13 @@ type hypervisor struct {
 	// whole, its adapter's postcondition proved, while its controller runs
 	// another image than the frozen one; stopped is that drifted machine's
 	// domain shut off, as bootwright machine stop leaves it.
-	// The entry power proof every apply and destroy begins with reads the
-	// provider host idle whatever else this double holds.
-	silent, foreign, listener, partial, drifted, stopped bool
-	calls                                                []string
+	// unreachable is a host the entry power proof every apply and destroy
+	// begins with cannot reach, where silent leaves that proof answering and
+	// fails the resolution's observations; late is a state that appears after
+	// the entry power proof read the host idle, which only the resolution
+	// finds. Every other state is read by both.
+	unreachable, silent, late, foreign, listener, partial, drifted, stopped bool
+	calls                                                                   []string
 }
 
 func (h *hypervisor) Run(_ context.Context, run lifecycle.RunRequest) (lifecycle.RunResult, error) {
@@ -70,11 +73,12 @@ func (h *hypervisor) Run(_ context.Context, run lifecycle.RunRequest) (lifecycle
 	h.calls = append(h.calls, run.Operation)
 	gone := []libvirt.DiskEvidence{{Name: "root"}}
 	absent := libvirt.MachineEvidence{Absent: true, Answered: true, Disks: gone, Listener: held(false), Postcondition: true, Request: run.Digest}
-	if run.MaterialValues["startPower"] == "true" {
-		return lifecycle.RunResult{Outcome: "unchanged", Evidence: evidenceOf(absent)}, nil
-	}
-	if h.silent {
+	entry := run.MaterialValues["startPower"] == "true"
+	if h.unreachable && entry || h.silent && !entry {
 		return lifecycle.RunResult{}, errors.New("unreachable")
+	}
+	if entry && h.late {
+		return lifecycle.RunResult{Outcome: "unchanged", Evidence: evidenceOf(absent)}, nil
 	}
 	switch run.Operation {
 	case "apply":
@@ -256,14 +260,14 @@ func TestALostLibvirtMachineIsRecoveredOnlyOnceItsObservationProvesIt(t *testing
 			!strings.Contains(unresolved.Reason, "no observation has read it yet") {
 			t.Fatalf("the lost attempt reads %s, unresolved %+v", operation, unresolved)
 		}
-		adapter.set(func(h *hypervisor) { h.foreign = true })
+		adapter.set(func(h *hypervisor) { h.foreign, h.late = true, true })
 		requireRefusal(t, journey, adapter, foreignReason, foreignRemedy)
-		adapter.set(func(h *hypervisor) { h.foreign = false })
+		adapter.set(func(h *hypervisor) { h.foreign, h.late = false, false })
 		requireRemoved(t, journey, adapter)
 	})
 	t.Run("still foreign, and the refusal holds with its reason", func(t *testing.T) {
 		journey, adapter := lostMachineJourney(t)
-		adapter.set(func(h *hypervisor) { h.foreign = true })
+		adapter.set(func(h *hypervisor) { h.foreign, h.late = true, true })
 		for range 3 {
 			requireRefusal(t, journey, adapter, foreignReason, foreignRemedy)
 		}
@@ -278,13 +282,39 @@ func TestALostLibvirtMachineIsRecoveredOnlyOnceItsObservationProvesIt(t *testing
 	})
 	t.Run("a listener with no machine behind it, then stopped", func(t *testing.T) {
 		journey, adapter := lostMachineJourney(t)
-		adapter.set(func(h *hypervisor) { h.listener = true })
+		adapter.set(func(h *hypervisor) { h.listener, h.late = true, true })
 		requireRefusal(t, journey, adapter,
 			"something listens on the controller socket 192.0.2.1:8000 on "+host+", yet none of domain bootwright-lab-rhel-01, its controller unit and its disks is present",
 			"stop what listens on 192.0.2.1:8000 on "+host)
-		adapter.set(func(h *hypervisor) { h.listener = false })
+		adapter.set(func(h *hypervisor) { h.listener, h.late = false, false })
 		requireRemoved(t, journey, adapter)
 	})
+	for name, change := range map[string]func(*hypervisor){
+		"unreachable host":         func(h *hypervisor) { h.unreachable = true },
+		"foreign domain":           func(h *hypervisor) { h.foreign = true },
+		"listener with no machine": func(h *hypervisor) { h.listener = true },
+	} {
+		t.Run(name+" refuses at the entry power proof", func(t *testing.T) {
+			journey, adapter := lostMachineJourney(t)
+			before := journey.Reservations()
+			adapter.set(change)
+			result, err := destroyLost(journey)
+			reported := diagnostics.Of(err)
+			if result != nil || len(reported) == 0 || reported[0].Code != "lifecycle.start-power" || !strings.Contains(reported[0].Message, "Machine/rhel-01") {
+				t.Fatalf("the removal over a host whose entry power read fails = %+v, %+v", result, reported)
+			}
+			if calls := adapter.took(); !slices.Equal(calls, []string{"observe"}) {
+				t.Fatalf("the refused removal ran %v, want only its entry power read", calls)
+			}
+			if !slices.EqualFunc(journey.Reservations(), before, func(x, y infrastructureservices.HostReservation) bool {
+				return x.Context == y.Context && slices.Equal(x.Keys, y.Keys)
+			}) {
+				t.Fatalf("the refused removal changed the reservations %v to %v", before, journey.Reservations())
+			}
+			adapter.set(func(h *hypervisor) { h.unreachable, h.foreign, h.listener = false, false, false })
+			requireRemoved(t, journey, adapter)
+		})
+	}
 	t.Run("partially realized", func(t *testing.T) {
 		journey, adapter := lostMachineJourney(t)
 		adapter.set(func(h *hypervisor) { h.partial = true })
