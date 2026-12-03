@@ -1,0 +1,90 @@
+apply:
+  controller-prerequisites (controller Environment/lab-compact-hub, controller-prerequisites)
+  artifact-server-lab-artifacts (infrastructure-services ArtifactServer/lab-artifacts, artifact-server-nginx-v1)
+    waits for controller-prerequisites: engine:controller
+  dns-lab-dns (infrastructure-services DNSServer/lab-dns, dns-server-dnsmasq-v1)
+    waits for controller-prerequisites: engine:controller
+  ntp-lab-ntp (infrastructure-services NTPServer/lab-ntp, ntp-server-chrony-v1)
+    waits for controller-prerequisites: engine:controller
+  proxy-lab-proxy (infrastructure-services Proxy/lab-proxy, proxy-squid-v1)
+    waits for controller-prerequisites: engine:controller
+  substrate-host-lab-libvirt (substrates InfraProvider/lab-libvirt, substrate-host-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+  cluster-media-compact (clusters OpenShiftCluster/compact, cluster-media-agent-v1)
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for controller-prerequisites: engine:controller
+  machine-compact-01 (machines Machine/compact-01, machine-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+  machine-compact-02 (machines Machine/compact-02, machine-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+  machine-compact-03 (machines Machine/compact-03, machine-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+  cluster-install-compact (clusters OpenShiftCluster/compact, cluster-install-agent-v1)
+    exclusive container-cluster-install
+    waits for cluster-media-compact: declared
+    waits for controller-prerequisites: engine:controller
+    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for machine-compact-01: requires Machine/compact-01
+    waits for machine-compact-02: requires Machine/compact-02
+    waits for machine-compact-03: requires Machine/compact-03
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+  addon-acm-compact (add-ons ClusterAddonBinding/compact.acm, addon-instance-v1)
+    waits for cluster-install-compact: engine:produced-input; requires OpenShiftCluster/compact
+    waits for cluster-media-compact: requires OpenShiftCluster/compact
+    waits for controller-prerequisites: engine:controller
+  addon-gitops-compact (add-ons ClusterAddonBinding/compact.gitops, addon-instance-v1)
+    waits for addon-acm-compact: engine:stage-tail; requires ClusterAddonBinding/compact.acm
+    waits for cluster-install-compact: engine:produced-input; requires OpenShiftCluster/compact
+    waits for cluster-media-compact: requires OpenShiftCluster/compact
+    waits for controller-prerequisites: engine:controller
+removal:
+  addon-gitops-compact
+  proxy-lab-proxy
+  addon-acm-compact
+    waits for addon-gitops-compact
+  cluster-install-compact
+    waits for addon-acm-compact
+    waits for addon-gitops-compact
+  cluster-media-compact
+    waits for addon-acm-compact
+    waits for addon-gitops-compact
+    waits for cluster-install-compact
+  dns-lab-dns
+    waits for cluster-install-compact
+  machine-compact-01
+    waits for cluster-install-compact
+  machine-compact-02
+    waits for cluster-install-compact
+  machine-compact-03
+    waits for cluster-install-compact
+  ntp-lab-ntp
+    waits for cluster-install-compact
+  artifact-server-lab-artifacts
+    waits for cluster-media-compact
+  substrate-host-lab-libvirt
+    waits for machine-compact-01
+    waits for machine-compact-02
+    waits for machine-compact-03
+  controller-prerequisites
+    waits for addon-acm-compact
+    waits for addon-gitops-compact
+    waits for artifact-server-lab-artifacts
+    waits for cluster-install-compact
+    waits for cluster-media-compact
+    waits for dns-lab-dns
+    waits for machine-compact-01
+    waits for machine-compact-02
+    waits for machine-compact-03
+    waits for ntp-lab-ntp
+    waits for proxy-lab-proxy
+    waits for substrate-host-lab-libvirt
+phases:
+  effects:
+  machines:
+  retired:
+  pre-stop:
+  pre-stop machines:
+  stops first: compact-01, compact-02, compact-03

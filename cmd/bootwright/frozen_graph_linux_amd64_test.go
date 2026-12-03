@@ -1,0 +1,322 @@
+//go:build linux && amd64
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
+	"github.com/crmarques/bootwright/internal/managedos/installation"
+	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/storage/cephcluster"
+)
+
+// frozenGraphExamples are the inputs whose frozen apply graph, with each
+// edge's computed origin, and removal graph, with its phases, are pinned:
+// together they hold an edge of every engine pass.
+var frozenGraphExamples = []string{"lab-compact-hub", "lab-rhel+enrollment", "lab-rhel+provided-time", "lab-rhel+provided-update", "lab-rhel-mirror-host", "physical-3-nodes-ceph"}
+
+// frozenGraph renders the frozen apply graph PlanOffline freezes, each edge
+// with its origins and each block with its exclusive classes, and the removal
+// RemovalPreview freezes from it, with the phases computePhases assigns.
+func frozenGraph(t *testing.T, name string) (string, lifecycle.OfflinePlan) {
+	t.Helper()
+	state, _ := compileAcceptance(t, contractSources(t, name))
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	planned, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{Name: strings.ReplaceAll(name, "+", "-")}, state, nil)
+	if err != nil {
+		t.Fatalf("%s: %v", name, diagnostics.Of(err))
+	}
+	origins := map[[2]string][]string{}
+	for _, origin := range planned.Origins {
+		origins[[2]string{origin.Block, origin.Dependency}] = origin.Origins
+	}
+	var text strings.Builder
+	text.WriteString("apply:\n")
+	for _, block := range planned.Plan.Blocks {
+		fmt.Fprintf(&text, "  %s (%s %s/%s, %s)\n", block.ID, block.Stage, block.Kind, block.Object, block.Implementation)
+		for _, class := range block.Exclusive {
+			fmt.Fprintf(&text, "    exclusive %s\n", class)
+		}
+		for _, dependency := range block.Dependencies {
+			fmt.Fprintf(&text, "    waits for %s: %s\n", dependency, strings.Join(origins[[2]string{block.ID, dependency}], "; "))
+		}
+	}
+	preview, err := lifecycle.RemovalPreview(context.Background(), resolver, planned.Plan, nil)
+	if err != nil {
+		t.Fatalf("%s: %v", name, diagnostics.Of(err))
+	}
+	text.WriteString("removal:\n")
+	for _, block := range preview.Plan.Blocks {
+		fmt.Fprintf(&text, "  %s\n", block.ID)
+		for _, dependency := range block.Dependencies {
+			fmt.Fprintf(&text, "    waits for %s\n", dependency)
+		}
+	}
+	text.WriteString("phases:\n")
+	for _, phase := range []struct {
+		name   string
+		blocks []string
+	}{{"effects", preview.Effects}, {"machines", preview.Machines}, {"retired", preview.Retired}, {"pre-stop", preview.PreStop},
+		{"pre-stop machines", preview.PreStopMachines}, {"stops first", preview.StopsFirst}} {
+		fmt.Fprintf(&text, "  %s: %s\n", phase.name, strings.Join(phase.blocks, ", "))
+	}
+	for _, block := range slices.Sorted(func(yield func(string) bool) {
+		for id := range preview.LeavesWith {
+			if !yield(id) {
+				return
+			}
+		}
+	}) {
+		fmt.Fprintf(&text, "  %s leaves with %s\n", block, strings.Join(preview.LeavesWith[block], ", "))
+	}
+	if preview.SurvivorRefusal != nil {
+		fmt.Fprintf(&text, "  survivors refuse: %s\n", strings.Join(refusalCodes(preview.SurvivorRefusal), ", "))
+	}
+	return strings.ReplaceAll(text.String(), ": \n", ":\n"), planned
+}
+
+// The frozen apply and removal graphs of each pinned input match their
+// reviewed goldens, so removing an engine pass, or changing which pass adds an
+// edge, shows as a reviewed difference.
+func TestEveryFrozenGraphMatchesItsGolden(t *testing.T) {
+	t.Parallel()
+	for _, name := range frozenGraphExamples {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			text, _ := frozenGraph(t, name)
+			matchesTextGolden(t, "frozen-graph-"+strings.ReplaceAll(name, "+", "-"), []byte(text))
+		})
+	}
+}
+
+// Every engine pass adds an edge, or an exclusive class, in some pinned
+// graph, and every frozen edge has a computed origin, so a golden fails when
+// any one pass is removed.
+func TestTheFrozenGraphGoldensHoldEveryEnginePass(t *testing.T) {
+	t.Parallel()
+	held := map[string]bool{}
+	for _, name := range frozenGraphExamples {
+		_, planned := frozenGraph(t, name)
+		for _, edge := range planned.Origins {
+			if len(edge.Origins) == 0 {
+				t.Errorf("%s: the edge %s -> %s has no computed origin", name, edge.Block, edge.Dependency)
+			}
+			for _, origin := range edge.Origins {
+				held[strings.Fields(origin)[0]] = true
+			}
+		}
+		for _, block := range planned.Plan.Blocks {
+			for _, class := range block.Exclusive {
+				if strings.HasPrefix(class, "provided-os/") {
+					held["exclusive provided-os"] = true
+				}
+			}
+		}
+	}
+	for _, origin := range []string{lifecycle.OriginDeclared, "requires", lifecycle.OriginEnrollment, lifecycle.OriginProvidedWait,
+		lifecycle.OriginStageTail, lifecycle.OriginProducedInput, lifecycle.OriginController, "exclusive provided-os"} {
+		if !held[origin] {
+			t.Errorf("no pinned graph holds an edge from %s", origin)
+		}
+	}
+}
+
+// inventoriedCapabilities is this build's composition with the hardware
+// identity every synthesized disk inventory pins.
+func inventoriedCapabilities(t *testing.T) capabilityResolver {
+	t.Helper()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	discovery := diskdiscovery.New(nil).WithIdentities(refinementIdentity{}).WithMedia(exampleMediaRecords{}).WithProtections(cephcluster.RootDiskProtections).WithRefinements(cephcluster.RootDiskRefinement).WithNonces(discoveryNonce)
+	var policies []installation.RetirementPolicy
+	for _, bound := range resolver {
+		if policy, retires := bound.capability.(installation.RetirementPolicy); retires {
+			policies = append(policies, policy)
+		}
+	}
+	for index, bound := range resolver {
+		switch {
+		case bound.kind == installation.Kind && bound.implementation == diskdiscovery.DiscoveryImplementation:
+			resolver[index].capability = discovery
+		case bound.kind == installation.Kind && bound.implementation == physicalerase.EraseImplementation:
+			resolver[index].capability = physicalerase.New(nil).WithIdentities(refinementIdentity{}).WithMedia(exampleMediaRecords{}).WithRetirementPolicies(policies...).WithDiscoveredRoots(discovery.Roots)
+		case bound.kind == installation.Kind && bound.implementation == installation.Implementation:
+			resolver[index].capability = installation.New(nil).WithIdentities(refinementIdentity{}).WithMedia(exampleMediaRecords{}).WithRetirementPolicies(policies...).WithDiscoveredRoots(discovery.Roots).WithDiscoveredRootProof(discovery.ProveRoot)
+		}
+	}
+	return resolver
+}
+
+// preparationAgainstFullPlan plans the automatic disk-discovery preparation of
+// a fresh context, then the full plan with each prepared inventory completed,
+// and lists each way the preparation is not an ancestor-closed part of the
+// full plan that compares equal with it. It reports false when the input
+// needs no preparation.
+func preparationAgainstFullPlan(t *testing.T, name string, state *compilation.State) ([]string, bool) {
+	t.Helper()
+	ctx := context.Background()
+	resolver := inventoriedCapabilities(t)
+	options := offlineOptions()
+	options.Preparations = discoveryPreparations(resolver)
+	identity := lifecycle.ContextIdentity{Name: strings.ReplaceAll(name, "+", "-"), Incarnation: "example-incarnation"}
+	controller, err := lifecycle.ControllerMachine(state.Effective())
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection, err := reconciliation.ParseSelection(nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition := options.Preparations[0]
+	targets, err := definition.Automatic(ctx, lifecycle.PlanInput{Verb: reconciliation.Apply, Context: identity, Controller: controller, State: state,
+		AppliedEvidence: func(context.Context, string, string) ([]lifecycle.BlockEvidence, error) { return nil, nil }}, selection)
+	if err != nil {
+		t.Fatalf("%s: %v", name, diagnostics.Of(err))
+	}
+	if len(targets) == 0 {
+		return nil, false
+	}
+	slices.Sort(targets)
+	scope := reconciliation.PreparationScope{Kind: definition.Kind, Command: string(reconciliation.Apply), Targets: slices.Compact(targets), PreparePrerequisites: true}
+	prepared, err := lifecycle.PlanPreparationOffline(ctx, resolver, options, identity, state, nil, scope)
+	if err != nil {
+		return []string{"the preparation refuses: " + strings.Join(refusalMessages(err), "; ")}, true
+	}
+	var discovered []reconciliation.Block
+	for _, block := range prepared.Plan.Blocks {
+		if block.Implementation == diskdiscovery.DiscoveryImplementation {
+			discovered = append(discovered, block)
+		}
+	}
+	records := refinementInventories(t, state.Effective(), reconciliation.Plan{Verb: reconciliation.Apply, Blocks: discovered}, identity)
+	full, err := lifecycle.PlanOffline(ctx, resolver, options, identity, state, func(_ context.Context, kind, object string) ([]lifecycle.BlockEvidence, error) {
+		return slices.DeleteFunc(slices.Clone(records), func(r lifecycle.BlockEvidence) bool { return r.Kind != kind || r.Object != object }), nil
+	})
+	if err != nil {
+		return []string{"the full plan refuses: " + strings.Join(refusalMessages(err), "; ")}, true
+	}
+	var failures []string
+	kept := map[string]bool{}
+	for _, block := range prepared.Plan.Blocks {
+		kept[block.ID] = true
+	}
+	for _, change := range reconciliation.Compare(prepared.Plan, full.Plan) {
+		if kept[change.Block] && change.Change != reconciliation.Same {
+			failures = append(failures, fmt.Sprintf("the prepared block %s is %s in the full plan", change.Block, change.Change))
+		}
+	}
+	for _, block := range prepared.Plan.Blocks {
+		whole, found := full.Plan.Block(block.ID)
+		if !found {
+			continue
+		}
+		for _, dependency := range whole.Dependencies {
+			if !kept[dependency] {
+				failures = append(failures, fmt.Sprintf("the prepared block %s waits in the full plan for %s, which the preparation does not hold", block.ID, dependency))
+			}
+		}
+	}
+	slices.Sort(failures)
+	return failures, true
+}
+
+// preparationDeviations are the preparation inputs whose automatic preparation
+// is not yet an ancestor-closed part of the full plan, each with the finding
+// that records why. A listed input that holds, or an unlisted one that does
+// not, fails.
+var preparationDeviations = map[string]string{
+	"lab-physical+managed-mirror-discovery": "audit 010 D04-F01: the preparation is a hand-picked binding list without the mirror fill and the mirrored clients its discovery waits for in the full plan",
+}
+
+// preparationInputs are the bare-metal inputs whose fresh apply first runs the
+// automatic disk-discovery preparation: the tracked discovery overlay, the
+// physical Ceph example with every root disk discovered, and a physical
+// OpenShift example with a managed artifact mirror and one discovered host.
+func preparationInputs(t *testing.T) map[string]*compilation.State {
+	t.Helper()
+	inputs := map[string]*compilation.State{}
+	inputs["lab-baremetal+discovery"], _ = compileAcceptance(t, contractSources(t, "lab-baremetal+discovery"))
+	discovered, _ := discoveryRefinementCatalogs(t)
+	inputs["physical-3-nodes-ceph+discovery"] = compilation.NewState(discovered, discovered, nil)
+	overlay, err := filepath.Abs(filepath.Join("testdata", "preparation-overlays", "managed-mirror-discovery"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources, err := (inputfs.Reader{}).Read(context.Background(), []string{exampleCopyWithout(t, "lab-physical", "environment.yaml", filepath.Join("secret-descriptors", "artifact-server-tls.yaml")), overlay})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	inputs["lab-physical+managed-mirror-discovery"], _ = compileAcceptance(t, sources)
+	return inputs
+}
+
+// exampleCopyWithout copies the tracked example into a test directory without the
+// named files, which an overlay declares again.
+func exampleCopyWithout(t *testing.T, name string, omitted ...string) string {
+	t.Helper()
+	source, err := filepath.Abs(examplePath(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := t.TempDir()
+	err = filepath.WalkDir(source, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(source, path)
+		if err != nil || slices.Contains(omitted, relative) {
+			return err
+		}
+		if entry.IsDir() {
+			return os.MkdirAll(filepath.Join(target, relative), 0o755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(target, relative), data, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+// Over every bare-metal input that prepares, the automatic preparation is
+// ancestor-closed in the full plan planned after it and each of its blocks
+// compares equal there, except the listed deviations, which must still fail.
+func TestEveryPreparationIsAnAncestorClosedPartOfTheFullPlan(t *testing.T) {
+	t.Parallel()
+	inputs := preparationInputs(t)
+	for name := range preparationDeviations {
+		if _, found := inputs[name]; !found {
+			t.Errorf("preparationDeviations lists %s, which is no preparation input", name)
+		}
+	}
+	for name, state := range inputs {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			failures, prepares := preparationAgainstFullPlan(t, name, state)
+			deviation, listed := preparationDeviations[name]
+			switch {
+			case !prepares:
+				t.Fatalf("%s needs no preparation", name)
+			case len(failures) != 0 && !listed:
+				t.Fatalf("the preparation is no closed part of the full plan:\n%s", strings.Join(failures, "\n"))
+			case len(failures) == 0 && listed:
+				t.Fatalf("the preparation is a closed part of the full plan, and preparationDeviations still lists %s", deviation)
+			}
+		})
+	}
+}

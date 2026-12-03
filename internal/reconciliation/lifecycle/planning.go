@@ -205,6 +205,7 @@ type OfflinePlan struct {
 	Plan         reconciliation.Plan
 	Definitions  []reconciliation.BlockDefinition
 	Reservations []infrastructureservices.HostReservation
+	Origins      []EdgeOrigin
 }
 
 func PlanOffline(ctx context.Context, capabilities CapabilityResolver, options Options, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error)) (OfflinePlan, error) {
@@ -212,6 +213,22 @@ func PlanOffline(ctx context.Context, capabilities CapabilityResolver, options O
 		evidence = func(context.Context, string, string) ([]BlockEvidence, error) { return nil, nil }
 	}
 	planned, _, err := Service{capabilities: capabilities, options: options}.planOffline(ctx, identity, state, evidence)
+	return planned, err
+}
+
+func PlanPreparationOffline(ctx context.Context, capabilities CapabilityResolver, options Options, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error), scope reconciliation.PreparationScope) (OfflinePlan, error) {
+	if evidence == nil {
+		evidence = func(context.Context, string, string) ([]BlockEvidence, error) { return nil, nil }
+	}
+	planner := Service{capabilities: capabilities, options: options}
+	admitted, err := planner.admitPreparation(scope)
+	if err != nil {
+		return OfflinePlan{}, err
+	}
+	if err := planner.refuseUnsupported(state, admitted); err != nil {
+		return OfflinePlan{}, err
+	}
+	planned, _, err := planner.planWith(ctx, identity, state, admitted, evidence, nil)
 	return planned, err
 }
 
@@ -301,7 +318,8 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 	if err := RefuseTemplateDelimiters(identity.Name, definitions); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	plan, outside, err := s.freezeApplyGraph(slices.Clone(definitions), scope, ExternalTargets(state.Effective()), roots)
+	trace := newGraphTrace(definitions)
+	plan, outside, err := s.freezeTracedGraph(slices.Clone(definitions), scope, ExternalTargets(state.Effective()), roots, trace)
 	for _, reference := range outside {
 		binding.external = append(binding.external, reference.Kind+"/"+reference.Object)
 	}
@@ -311,7 +329,7 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 	if binding, err = s.bindPlannedClaims(state.Effective(), plan, binding, placed, contributed, roots != nil); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	return OfflinePlan{Plan: plan, Definitions: definitions, Reservations: slices.Clone(binding.reservations)}, binding, nil
+	return OfflinePlan{Plan: plan, Definitions: definitions, Reservations: slices.Clone(binding.reservations), Origins: trace.of(plan)}, binding, nil
 }
 
 func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan, binding capabilityBinding, placed []SSHReservation, contributed []contributedClaims, pruned bool) (capabilityBinding, error) {
@@ -384,15 +402,25 @@ func ExternalTargets(catalog api.Catalog) func(reconciliation.ObjectRef) bool {
 }
 
 func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool, roots map[string]bool) (reconciliation.Plan, []reconciliation.ObjectRef, error) {
-	definitions = dependOnProvidedUpdates(dependOnEnrollment(definitions))
+	return s.freezeTracedGraph(definitions, scope, external, roots, nil)
+}
+
+func (s Service) freezeTracedGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool, roots map[string]bool, trace *graphTrace) (reconciliation.Plan, []reconciliation.ObjectRef, error) {
+	definitions = dependOnEnrollment(definitions)
+	trace.passed(OriginEnrollment, definitions)
+	definitions = dependOnProvidedUpdates(definitions)
+	trace.passed(OriginProvidedWait, definitions)
 	definitions, err := s.dependOnStageTails(definitions)
 	if err != nil {
 		return reconciliation.Plan{}, nil, err
 	}
+	trace.passed(OriginStageTail, definitions)
 	definitions, err = s.dependOnProducedInputs(definitions)
 	if err != nil {
 		return reconciliation.Plan{}, nil, err
 	}
+	trace.passed(OriginProducedInput, definitions)
+	trace.resolved(definitions)
 	definitions, outside, err := reconciliation.ResolveRequirementsBeside(definitions, external)
 	if err != nil {
 		return reconciliation.Plan{}, nil, err
@@ -400,6 +428,7 @@ func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, 
 	if definitions, err = s.dependOnController(definitions); err != nil {
 		return reconciliation.Plan{}, nil, err
 	}
+	trace.passed(OriginController, definitions)
 	if roots != nil {
 		definitions = preparedClosure(definitions, roots)
 	}

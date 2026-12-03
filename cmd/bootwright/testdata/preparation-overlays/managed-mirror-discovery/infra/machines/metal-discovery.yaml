@@ -1,0 +1,39 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: metal-discovery
+
+spec:
+  hardware:
+    providerRef: lab-metal
+
+    bmc:
+      address: https://bmc-erase.metal.example.test/redfish/v1/Systems/1
+
+    nics:
+      - name: eno1
+        macAddress: 52:54:00:9a:1c:12
+
+    rootDisk:
+      discover: {}
+
+  os:
+    install:
+      profileRef: rhel-9-8
+      hostKeyRef: metal-discovery-host-key
+
+      ntp:
+        - serverRef: lab-ntp
+          endpointRef: ip
+
+  network:
+    configRef: lab-metal
+    installAddressRef: ip
+
+    addresses:
+      - name: fqdn
+        address: metal-discovery.metal.example.test
+
+      - name: ip
+        address: 198.51.100.12
+        interface: eno1

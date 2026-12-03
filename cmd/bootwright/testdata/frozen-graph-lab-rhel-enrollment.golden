@@ -1,0 +1,73 @@
+apply:
+  controller-prerequisites (controller Environment/lab-rhel, controller-prerequisites)
+  machine-hardware-enrolled (infrastructure-services Machine/enrolled, machine-hardware-v1)
+  artifact-server-lab-artifacts (infrastructure-services ArtifactServer/lab-artifacts, artifact-server-nginx-v1)
+    waits for controller-prerequisites: engine:controller
+  dns-lab-dns (infrastructure-services DNSServer/lab-dns, dns-server-dnsmasq-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-enrollment-enrolled (infrastructure-services Machine/enrolled, machine-enrollment-v1)
+    waits for machine-hardware-enrolled: requires Machine/enrolled from machine-hardware
+  ntp-lab-ntp (infrastructure-services NTPServer/lab-ntp, ntp-server-chrony-v1)
+    waits for controller-prerequisites: engine:controller
+  proxy-lab-proxy (infrastructure-services Proxy/lab-proxy, proxy-squid-v1)
+    waits for controller-prerequisites: engine:controller
+  substrate-host-lab-libvirt (substrates InfraProvider/lab-libvirt, substrate-host-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-rhel-01 (machines Machine/rhel-01, machine-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+  os-hostname-enrolled (machines Machine/enrolled, os-provided-hostname-v1)
+    exclusive provided-os/enrolled
+    waits for controller-prerequisites: engine:controller
+    waits for machine-enrollment-enrolled: engine:enrollment (requires Machine/enrolled from machine-enrollment)
+    waits for machine-hardware-enrolled: requires Machine/enrolled from machine-hardware
+  os-package-tree-rhel-9-8 (machines MachineInstallProfile/rhel-9-8, os-package-tree-v1)
+    exclusive path:/var/lib/bootwright-hosted/lab-rhel-enrollment/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for controller-prerequisites: engine:controller
+  os-install-rhel-01 (machines Machine/rhel-01, os-install-anaconda-v1)
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for controller-prerequisites: engine:controller
+    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for machine-rhel-01: requires Machine/rhel-01 from substrate-machine
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+removal:
+  os-hostname-enrolled
+  os-install-rhel-01
+  proxy-lab-proxy
+  dns-lab-dns
+    waits for os-install-rhel-01
+  machine-enrollment-enrolled
+    waits for os-hostname-enrolled
+  machine-rhel-01
+    waits for os-install-rhel-01
+  ntp-lab-ntp
+    waits for os-install-rhel-01
+  os-package-tree-rhel-9-8
+    waits for os-install-rhel-01
+  artifact-server-lab-artifacts
+    waits for os-install-rhel-01
+    waits for os-package-tree-rhel-9-8
+  machine-hardware-enrolled
+    waits for machine-enrollment-enrolled
+    waits for os-hostname-enrolled
+  substrate-host-lab-libvirt
+    waits for machine-rhel-01
+  controller-prerequisites
+    waits for artifact-server-lab-artifacts
+    waits for dns-lab-dns
+    waits for machine-rhel-01
+    waits for ntp-lab-ntp
+    waits for os-hostname-enrolled
+    waits for os-install-rhel-01
+    waits for os-package-tree-rhel-9-8
+    waits for proxy-lab-proxy
+    waits for substrate-host-lab-libvirt
+phases:
+  effects:
+  machines:
+  retired:
+  pre-stop:
+  pre-stop machines:
+  stops first: rhel-01

@@ -1,0 +1,76 @@
+apply:
+  controller-prerequisites (controller Environment/lab-rhel, controller-prerequisites)
+  artifact-server-lab-artifacts (infrastructure-services ArtifactServer/lab-artifacts, artifact-server-nginx-v1)
+    waits for controller-prerequisites: engine:controller
+  dns-lab-dns (infrastructure-services DNSServer/lab-dns, dns-server-dnsmasq-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-hardware-witness (infrastructure-services Machine/witness, machine-hardware-v1)
+    waits for controller-prerequisites: engine:controller
+  ntp-lab-ntp (infrastructure-services NTPServer/lab-ntp, ntp-server-chrony-v1)
+    waits for controller-prerequisites: engine:controller
+  proxy-lab-proxy (infrastructure-services Proxy/lab-proxy, proxy-squid-v1)
+    waits for controller-prerequisites: engine:controller
+  substrate-host-lab-libvirt (substrates InfraProvider/lab-libvirt, substrate-host-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-rhel-01 (machines Machine/rhel-01, machine-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+  os-hostname-witness (machines Machine/witness, os-provided-hostname-v1)
+    exclusive provided-os/witness
+    waits for controller-prerequisites: engine:controller
+    waits for machine-hardware-witness: requires Machine/witness from machine-hardware
+  os-package-tree-rhel-9-8 (machines MachineInstallProfile/rhel-9-8, os-package-tree-v1)
+    exclusive path:/var/lib/bootwright-hosted/lab-rhel-provided-update/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for controller-prerequisites: engine:controller
+  os-update-witness (machines Machine/witness, os-provided-update-v1)
+    exclusive provided-os/witness
+    waits for controller-prerequisites: engine:controller
+    waits for machine-hardware-witness: requires Machine/witness from machine-hardware
+  os-install-rhel-01 (machines Machine/rhel-01, os-install-anaconda-v1)
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for controller-prerequisites: engine:controller
+    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for machine-rhel-01: requires Machine/rhel-01 from substrate-machine
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+removal:
+  os-hostname-witness
+  os-install-rhel-01
+  os-update-witness
+  proxy-lab-proxy
+  dns-lab-dns
+    waits for os-install-rhel-01
+  machine-hardware-witness
+    waits for os-hostname-witness
+    waits for os-update-witness
+  machine-rhel-01
+    waits for os-install-rhel-01
+  ntp-lab-ntp
+    waits for os-install-rhel-01
+  os-package-tree-rhel-9-8
+    waits for os-install-rhel-01
+  artifact-server-lab-artifacts
+    waits for os-install-rhel-01
+    waits for os-package-tree-rhel-9-8
+  substrate-host-lab-libvirt
+    waits for machine-rhel-01
+  controller-prerequisites
+    waits for artifact-server-lab-artifacts
+    waits for dns-lab-dns
+    waits for machine-hardware-witness
+    waits for machine-rhel-01
+    waits for ntp-lab-ntp
+    waits for os-hostname-witness
+    waits for os-install-rhel-01
+    waits for os-package-tree-rhel-9-8
+    waits for os-update-witness
+    waits for proxy-lab-proxy
+    waits for substrate-host-lab-libvirt
+phases:
+  effects:
+  machines:
+  retired:
+  pre-stop:
+  pre-stop machines:
+  stops first: rhel-01
