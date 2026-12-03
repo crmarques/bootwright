@@ -32,40 +32,6 @@ import (
 
 const corpusDirectory = "testdata/stores"
 
-const (
-	corpusApplied  = "op-" + "01010101010101010101010101010101"
-	corpusAdded    = "op-" + "03030303030303030303030303030303"
-	corpusRemoval  = "op-" + "02020202020202020202020202020202"
-	corpusRetained = `{"version":1,"operation":"applied","ownership":"retained"}` + "\n"
-)
-
-func corpusPlan(t *testing.T, verb reconciliation.Verb, ids ...string) reconciliation.Plan {
-	t.Helper()
-	definitions := make([]reconciliation.BlockDefinition, 0, len(ids))
-	for _, id := range ids {
-		stage := reconciliation.StageInfrastructureServices
-		if id == "bravo" {
-			stage = reconciliation.StageMachines
-		}
-		definitions = append(definitions, reconciliation.BlockDefinition{
-			ID: id, Description: "serve " + id, Stage: stage,
-			Kind: "ArtifactServer", Object: id, Implementation: "artifact-server-nginx-v1",
-			ContentDigest: artifactserver.ContentDigest(), Request: json.RawMessage(`{"name":"` + id + `"}`),
-			Groups: []reconciliation.Group{{ID: "pull-image", Description: "acquire the pinned server image", Machines: []string{"service-host"}}},
-		})
-	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if verb == reconciliation.Destroy {
-		if plan, err = plan.Inverse(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return plan
-}
-
 type corpusRecorder struct {
 	t        *testing.T
 	ctx      context.Context
@@ -187,15 +153,15 @@ func (h *corpusHost) Run(_ context.Context, run lifecycle.RunRequest) (lifecycle
 type corpusEngine struct {
 	t          *testing.T
 	root       string
-	input      string
 	repository *contextfs.Store
 	services   cli.Services
 	host       *corpusHost
 }
 
-func newCorpusEngine(t *testing.T, root string, host *corpusHost) *corpusEngine {
+func newCorpusEngine(t *testing.T, base string, host *corpusHost) *corpusEngine {
 	t.Helper()
-	repository := testRepository(root)
+	root := filepath.Join(base, "state")
+	repository := contextfs.New(contextfs.Options{Root: root, Logs: filepath.Join(base, "logs"), Owner: &contextfs.Ownership{UID: uint32(os.Getuid()), GID: uint32(os.Getgid())}})
 	deps := testContextWiring(t, root)
 	deps.Repository, deps.Workspace, deps.Trust = repository, repository, repository
 	lock, err := runtimelock.Embedded()
@@ -206,6 +172,7 @@ func newCorpusEngine(t *testing.T, root string, host *corpusHost) *corpusEngine 
 	deps.Lifecycle = lifecycleDependencies{
 		Workspace: repository, Setup: repository, Selection: deps.Selection,
 		Host: testLifecycleHost{}, Guard: testLifecycleGuard{}, Presenter: testLifecyclePresenter{},
+		Executable: lifecycle.Executable{Version: "corpus"}, Logs: repository,
 		Capabilities: capabilityResolver{{kind: artifactserver.Kind, implementation: artifactserver.Implementation, family: managedservice.Family, capability: artifactserver.New(host, systemClock{})}},
 	}
 	return &corpusEngine{t: t, root: root, repository: repository, services: assembleServices(deps), host: host}
@@ -238,11 +205,14 @@ func corpusInput(t *testing.T, directory string, names ...string) string {
 	return path
 }
 
-// corpusShape builds one stored shape. A shape built from hand-written records
-// holds requests no capability decodes, so it is read by the inspections only.
+// corpusShape builds one stored shape into base, a state root and its log root,
+// and lists the previews it is read through besides the inspections. A written
+// shape ends in an operation the record store's writers wrote, which keeps no
+// log, so its logs are not read.
 type corpusShape struct {
-	build    func(t *testing.T, root string)
+	build    func(t *testing.T, base string)
 	previews [][]string
+	written  bool
 }
 
 var (
@@ -251,152 +221,288 @@ var (
 	previewBoth    = [][]string{previewApply, previewDestroy}
 )
 
-func engineShape(build func(e *corpusEngine, input func(names ...string) string)) func(*testing.T, string) {
-	return func(t *testing.T, root string) {
-		t.Helper()
-		work := corpusWorkDirectory(t)
-		host := &corpusHost{root: t.TempDir()}
-		e := newCorpusEngine(t, root, host)
-		input := func(names ...string) string { return corpusInput(t, work, names...) }
-		build(e, input)
+// corpusWork makes the directory a shape imports its input from. A record's
+// input digest covers the path it was imported under, so the corpus holds this
+// path; it lies under /tmp, whose names carry nothing of the host that
+// generated the corpus, which a path under a home directory would.
+func corpusWork(t *testing.T) string {
+	t.Helper()
+	directory, err := os.MkdirTemp("/tmp", "bootwright-corpus-")
+	if err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { os.RemoveAll(directory) })
+	return directory
+}
+
+type corpusJourney func(e *corpusEngine, input func(names ...string) string)
+
+func engineShape(journey corpusJourney) func(*testing.T, string) {
+	return func(t *testing.T, base string) {
+		t.Helper()
+		work := corpusWork(t)
+		e := newCorpusEngine(t, base, &corpusHost{root: t.TempDir()})
+		journey(e, func(names ...string) string { return corpusInput(t, work, names...) })
+	}
+}
+
+func (e *corpusEngine) begin(input string) {
+	e.t.Helper()
+	e.require(0, "context", "init", "--name", "alpha", "-f", input)
+	publishCompletedSetup(e.t, e.repository)
+}
+
+func (e *corpusEngine) applyAll() {
+	e.t.Helper()
+	e.require(0, "apply", "--context", "alpha", "--yes", "--parallelism", "1")
+}
+
+func (e *corpusEngine) interrupt(operation, verb string) {
+	e.t.Helper()
+	ctx, cancel := context.WithCancel(e.t.Context())
+	e.host.cancelOn, e.host.cancel = operation, cancel
+	e.run(ctx, verb, "--context", "alpha", "--yes", "--parallelism", "1")
+}
+
+// plan is the frozen plan of the context's current operation.
+func (e *corpusEngine) records(read func(store *operationstore.Store, current operationstore.Operation, plan reconciliation.Plan)) {
+	e.t.Helper()
+	ctx := context.Background()
+	err := e.repository.MutateLifecycle(ctx, "alpha", func(tx lifecycle.Transaction) error {
+		store := operationstore.New(tx.Operations(), tx.Logs(), exitStamp)
+		index, err := store.Index(ctx)
+		if err != nil {
+			return err
+		}
+		current, err := store.ReadOperation(ctx, index.Current)
+		if err != nil {
+			return err
+		}
+		plan, err := store.ReadPlan(ctx, current.ID)
+		if err != nil {
+			return err
+		}
+		read(store, current, plan)
+		return nil
+	})
+	if err != nil {
+		e.t.Fatalf("reading the records: %+v", diagnostics.Of(err))
+	}
+}
+
+// scratchPlan is the plan of a real apply of every named ArtifactServer, from
+// a context of its own, so a hand-written record carries requests the capability
+// decodes and block identities the engine assigns.
+func scratchPlan(t *testing.T, names ...string) reconciliation.Plan {
+	t.Helper()
+	e := newCorpusEngine(t, t.TempDir(), &corpusHost{root: t.TempDir()})
+	e.begin(corpusInput(t, corpusWork(t), names...))
+	e.applyAll()
+	var plan reconciliation.Plan
+	e.records(func(_ *operationstore.Store, _ operationstore.Operation, frozen reconciliation.Plan) { plan = frozen })
+	return plan
+}
+
+// retained keeps the blocks of plan that realize the named ArtifactServers.
+func retained(t *testing.T, plan reconciliation.Plan, names ...string) reconciliation.Plan {
+	t.Helper()
+	ids := make([]string, 0, len(names))
+	for _, name := range names {
+		ids = append(ids, artifactserver.BlockID(name))
+	}
+	kept, err := plan.Retain(ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kept
 }
 
 var corpusShapes = map[string]corpusShape{
 	"apply-done": {engineShape(func(e *corpusEngine, input func(...string) string) {
-		e.require(0, "context", "init", "--name", "alpha", "-f", input("alpha", "bravo"))
-		publishCompletedSetup(e.t, e.repository)
-		e.require(0, "apply", "--context", "alpha", "--yes", "--parallelism", "1")
-	}), previewBoth},
+		e.begin(input("alpha", "bravo"))
+		e.applyAll()
+	}), previewBoth, false},
 	"apply-failed": {engineShape(func(e *corpusEngine, input func(...string) string) {
-		e.require(0, "context", "init", "--name", "alpha", "-f", input("alpha", "bravo"))
-		publishCompletedSetup(e.t, e.repository)
+		e.begin(input("alpha", "bravo"))
 		e.host.failOn = "apply bravo"
 		e.require(1, "apply", "--context", "alpha", "--yes", "--parallelism", "1")
-	}), previewBoth},
+	}), previewBoth, false},
 	"apply-interrupted": {engineShape(func(e *corpusEngine, input func(...string) string) {
-		e.require(0, "context", "init", "--name", "alpha", "-f", input("alpha", "bravo"))
-		publishCompletedSetup(e.t, e.repository)
-		ctx, cancel := context.WithCancel(e.t.Context())
-		e.host.cancelOn, e.host.cancel = "apply bravo", cancel
-		e.run(ctx, "apply", "--context", "alpha", "--yes", "--parallelism", "1")
-	}), previewBoth},
+		e.begin(input("alpha", "bravo"))
+		e.interrupt("apply bravo", "apply")
+	}), previewBoth, false},
 	"destroy-running": {engineShape(func(e *corpusEngine, input func(...string) string) {
-		e.require(0, "context", "init", "--name", "alpha", "-f", input("alpha", "bravo"))
-		publishCompletedSetup(e.t, e.repository)
-		e.require(0, "apply", "--context", "alpha", "--yes", "--parallelism", "1")
-		ctx, cancel := context.WithCancel(e.t.Context())
-		e.host.cancelOn, e.host.cancel = "destroy bravo", cancel
-		e.run(ctx, "destroy", "--context", "alpha", "--yes", "--parallelism", "1")
-	}), [][]string{previewDestroy}},
-	"additive-lineage": {writtenShape((corpusRecorder).additiveLineage), nil},
-	"destroy-staged":   {writtenShape((corpusRecorder).stagedDestroy), nil},
+		e.begin(input("alpha", "bravo"))
+		e.applyAll()
+		e.interrupt("destroy bravo", "destroy")
+	}), [][]string{previewDestroy}, false},
+	"additive-lineage": {engineShape(func(e *corpusEngine, input func(...string) string) {
+		both := scratchPlan(e.t, "alpha", "bravo")
+		e.begin(input("alpha"))
+		e.applyAll()
+		e.require(0, "context", "update", "--name", "alpha", "-f", input("alpha", "bravo"), "--yes")
+		var first operationstore.Operation
+		e.records(func(_ *operationstore.Store, current operationstore.Operation, _ reconciliation.Plan) {
+			first = current
+		})
+		e.write(func(r corpusRecorder) {
+			added := r.register("op-"+strings.Repeat("03", 16), "", retained(r.t, both, "bravo"), func(o *operationstore.Operation) {
+				o.Predecessor, o.PreviousPublished = first.ID, first.ID
+			})
+			r.attempt(added.ID, artifactserver.BlockID("bravo"), r.complete(added.ID, artifactserver.BlockID("bravo"), reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone))
+			r.finish(added, reconciliation.OperationDone)
+		})
+	}), previewBoth, true},
+	"destroy-staged": {engineShape(func(e *corpusEngine, input func(...string) string) {
+		e.begin(input("alpha", "bravo"))
+		e.applyAll()
+		var applied operationstore.Operation
+		var plan reconciliation.Plan
+		e.records(func(_ *operationstore.Store, current operationstore.Operation, frozen reconciliation.Plan) {
+			applied, plan = current, frozen
+		})
+		e.write(func(r corpusRecorder) {
+			block := artifactserver.BlockID("bravo")
+			inverse, err := retained(r.t, plan, "bravo").Inverse()
+			if err != nil {
+				r.t.Fatal(err)
+			}
+			removal := r.register("op-"+strings.Repeat("02", 16), applied.ID, inverse, func(o *operationstore.Operation) {
+				o.PreviousPublished = applied.ID
+				o.Stage = &operationstore.Stage{Floor: reconciliation.StageMachines, TakenBack: []string{block}}
+			})
+			r.attempt(removal.ID, block, r.complete(removal.ID, block, reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone))
+			r.finish(removal, reconciliation.OperationDone)
+		})
+		trimmed, err := reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained}.Bytes()
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(e.root, "contexts", "alpha", "state", "mutation.json"), trimmed, 0600); err != nil {
+			e.t.Fatal(err)
+		}
+	}), previewBoth, true},
 }
 
-func writtenShape(write func(corpusRecorder)) func(*testing.T, string) {
-	return func(t *testing.T, root string) {
-		t.Helper()
-		work := corpusWorkDirectory(t)
-		e := newCorpusEngine(t, root, &corpusHost{root: t.TempDir()})
-		e.require(0, "context", "init", "--name", "alpha", "-f", corpusInput(t, work, "alpha", "bravo"))
-		ctx := context.Background()
-		if err := e.repository.MutateLifecycle(ctx, "alpha", func(tx lifecycle.Transaction) error {
-			write(corpusRecorder{t: t, ctx: ctx, admitted: map[string]context.Context{}, store: operationstore.New(tx.Operations(), tx.Logs(), exitStamp),
-				revision: tx.Identity().Revision, input: inputDigestOf(tx.Inputs())})
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, "contexts", "alpha", "state", "mutation.json"), []byte(corpusRetained), 0600); err != nil {
-			t.Fatal(err)
-		}
+// write appends records to the current context with the record store's own
+// writers, over the revision and input digest it now selects.
+func (e *corpusEngine) write(write func(r corpusRecorder)) {
+	e.t.Helper()
+	ctx := context.Background()
+	err := e.repository.MutateLifecycle(ctx, "alpha", func(tx lifecycle.Transaction) error {
+		write(corpusRecorder{t: e.t, ctx: ctx, admitted: map[string]context.Context{}, store: operationstore.New(tx.Operations(), tx.Logs(), exitStamp),
+			revision: tx.Identity().Revision, input: inputDigestOf(tx.Inputs())})
+		return nil
+	})
+	if err != nil {
+		e.t.Fatalf("writing the records: %+v", diagnostics.Of(err))
 	}
 }
 
-func (r corpusRecorder) additiveLineage() {
-	operation := r.register(corpusApplied, "", corpusPlan(r.t, reconciliation.Apply, "alpha"), nil)
-	r.attempt(corpusApplied, "alpha", r.complete(corpusApplied, "alpha", reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone))
-	r.finish(operation, reconciliation.OperationDone)
-	added := r.register(corpusAdded, "", corpusPlan(r.t, reconciliation.Apply, "bravo"), func(o *operationstore.Operation) {
-		o.Predecessor, o.PreviousPublished = corpusApplied, corpusApplied
-	})
-	r.attempt(corpusAdded, "bravo", r.complete(corpusAdded, "bravo", reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone))
-	r.finish(added, reconciliation.OperationDone)
-}
-
-func (r corpusRecorder) stagedDestroy() {
-	operation := r.register(corpusApplied, "", corpusPlan(r.t, reconciliation.Apply, "alpha", "bravo"), nil)
-	for _, block := range []string{"alpha", "bravo"} {
-		r.attempt(corpusApplied, block, r.complete(corpusApplied, block, reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone))
-	}
-	r.finish(operation, reconciliation.OperationDone)
-	staged := r.register(corpusRemoval, corpusApplied, corpusPlan(r.t, reconciliation.Destroy, "bravo"), func(o *operationstore.Operation) {
-		o.Stage = &operationstore.Stage{Floor: reconciliation.StageMachines, TakenBack: []string{"bravo"}}
-	})
-	r.attempt(corpusRemoval, "bravo", r.complete(corpusRemoval, "bravo", reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone))
-	r.finish(staged, reconciliation.OperationDone)
-}
-
-// copyTree copies a corpus store into dest as the owner-only tree the store
-// requires, since a checkout keeps no such modes, and binds each registry
-// record to the copied context directory, whose device and inode the copy
-// changed.
-func copyTree(t *testing.T, source, dest string) {
+// copyTree copies the state root and the log root of a corpus store into dest
+// as the owner-only trees the store requires, since a checkout keeps no such
+// modes, and leaves out the links, which a checkout cannot hold as files.
+// Reading a store back restores the link its log root keeps to the newest log
+// and binds the store to the directories it now lives in.
+func copyTree(t *testing.T, source, dest string, reading bool) {
 	t.Helper()
-	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, err error) error {
+	for _, tree := range []string{"state", "logs"} {
+		err := filepath.WalkDir(filepath.Join(source, tree), func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.Type()&fs.ModeSymlink != 0 {
+				return err
+			}
+			relative, err := filepath.Rel(source, path)
+			if err != nil {
+				return err
+			}
+			target := filepath.Join(dest, relative)
+			if entry.IsDir() {
+				return os.MkdirAll(target, 0700)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(target, data, 0600)
+		})
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		relative, err := filepath.Rel(source, path)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(dest, relative)
-		if entry.IsDir() {
-			return os.MkdirAll(target, 0700)
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(target, data, 0600)
-	})
+	}
+	if reading {
+		restoreLogLink(t, dest)
+		bindStore(t, filepath.Join(dest, "state"))
+	}
+}
+
+// restoreLogLink points the context's current log link at the operation its
+// index names, as the log root keeps it.
+func restoreLogLink(t *testing.T, base string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(base, "state", "contexts", "alpha", "state", "operations", "index.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	bindRegistry(t, dest)
+	var index struct{ Current string }
+	if err := json.Unmarshal(data, &index); err != nil || index.Current == "" {
+		t.Fatalf("the corpus index names no current operation (%v)", err)
+	}
+	if err := os.Symlink(filepath.Join("operations", index.Current), filepath.Join(base, "logs", "contexts", "alpha", "current")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 var (
-	registryBinding = regexp.MustCompile(`"directoryDevice":\d+,"directoryInode":\d+`)
-	registryDigest  = regexp.MustCompile(`"selectionDigest":"[0-9a-f]{64}"`)
-	receiptBinding  = regexp.MustCompile(`"incarnation":"[^"]*"`)
-	receiptPrevious = regexp.MustCompile(`"previousDigest":"[0-9a-f]{64}"`)
+	contextBinding    = regexp.MustCompile(`("name":"alpha"[^{}]*?"directoryDevice":)\d+(,"directoryInode":)\d+`)
+	controllerBinding = regexp.MustCompile(`("controller":\{[^{}]*?"directoryDevice":)\d+(,"directoryInode":)\d+`)
+	selectionDigest   = regexp.MustCompile(`"selectionDigest":"[0-9a-f]{64}"`)
+	receiptBinding    = regexp.MustCompile(`"incarnation":"[^"]*"`)
+	receiptPrevious   = regexp.MustCompile(`"previousDigest":"[0-9a-f]{64}"`)
 )
 
-// bindRegistry binds the copied context to the directory it now lives in. The
-// registry records that directory's device and inode, and each selection
-// receipt names its incarnation, which adds the directory's birth time, so a
-// copy shares none of them: the receipt is rewritten and the registry takes
-// its new digest.
-func bindRegistry(t *testing.T, root string) {
+func directoryIdentity(t *testing.T, path string) (syscall.Stat_t, unix.Statx_t) {
 	t.Helper()
-	directory := filepath.Join(root, "contexts", "alpha")
 	var info syscall.Stat_t
-	if err := syscall.Stat(directory, &info); err != nil {
+	if err := syscall.Stat(path, &info); err != nil {
 		t.Fatal(err)
 	}
 	var statx unix.Statx_t
-	if err := unix.Statx(unix.AT_FDCWD, directory, 0, unix.STATX_BTIME, &statx); err != nil || statx.Mask&unix.STATX_BTIME == 0 {
-		t.Skip("the filesystem reports no directory birth time, which a context's incarnation needs")
+	if err := unix.Statx(unix.AT_FDCWD, path, 0, unix.STATX_BTIME, &statx); err != nil || statx.Mask&unix.STATX_BTIME == 0 {
+		message := "the filesystem reports no directory birth time, which a context's incarnation needs"
+		if *update {
+			t.Fatal(message + "; regenerate the corpus on a filesystem that does")
+		}
+		t.Skip(message)
 	}
+	return info, statx
+}
+
+func bindEntry(t *testing.T, registry []byte, pattern *regexp.Regexp, directory string) []byte {
+	t.Helper()
+	if len(pattern.FindAllIndex(registry, -1)) != 1 {
+		t.Fatalf("the registry does not bind %s exactly once", directory)
+	}
+	info, _ := directoryIdentity(t, directory)
+	return pattern.ReplaceAll(registry, []byte(fmt.Sprintf("${1}%d${2}%d", info.Dev, info.Ino)))
+}
+
+// bindStore binds a copied store to the directories it now lives in. The
+// registry records the device and inode of the context directory and of the
+// controller record's, and each selection receipt names its context's
+// incarnation, which adds the directory's birth time, so a copy shares none of
+// them: each receipt is rewritten along its digest chain and the registry takes
+// the head's digest.
+func bindStore(t *testing.T, root string) {
+	t.Helper()
+	directory := filepath.Join(root, "contexts", "alpha")
+	info, statx := directoryIdentity(t, directory)
 	incarnation := fmt.Sprintf("%d:%d:b%d.%09d", info.Dev, info.Ino, statx.Btime.Sec, statx.Btime.Nsec)
 	receipts, err := filepath.Glob(filepath.Join(directory, "desired-state", "selection-history", "selection-*.json"))
 	if err != nil || len(receipts) == 0 {
 		t.Fatalf("the corpus holds no selection receipt (%v)", err)
 	}
 	slices.Sort(receipts)
-	var sum [sha256.Size]byte
+	var head [sha256.Size]byte
 	for index, name := range receipts {
 		receipt, err := os.ReadFile(name)
 		if err != nil {
@@ -404,71 +510,70 @@ func bindRegistry(t *testing.T, root string) {
 		}
 		receipt = receiptBinding.ReplaceAll(receipt, []byte(`"incarnation":"`+incarnation+`"`))
 		if index > 0 {
-			receipt = receiptPrevious.ReplaceAll(receipt, []byte(`"previousDigest":"`+hex.EncodeToString(sum[:])+`"`))
+			receipt = receiptPrevious.ReplaceAll(receipt, []byte(`"previousDigest":"`+hex.EncodeToString(head[:])+`"`))
 		}
 		if err := os.WriteFile(name, receipt, 0600); err != nil {
 			t.Fatal(err)
 		}
-		sum = sha256.Sum256(receipt)
+		head = sha256.Sum256(receipt)
 	}
 	path := filepath.Join(root, "registry.json")
 	registry, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !registryBinding.Match(registry) || !registryDigest.Match(registry) {
-		t.Fatal("the registry binds no context directory or selection")
+	registry = bindEntry(t, registry, contextBinding, directory)
+	registry = bindEntry(t, registry, controllerBinding, filepath.Join(root, "controller", "record"))
+	if !selectionDigest.Match(registry) {
+		t.Fatal("the registry holds no selection digest")
 	}
-	bound := 0
-	registry = registryBinding.ReplaceAllFunc(registry, func([]byte) []byte {
-		bound++
-		held := info
-		if bound > 1 {
-			if err := syscall.Stat(filepath.Join(root, "controller", "record"), &held); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return []byte(fmt.Sprintf(`"directoryDevice":%d,"directoryInode":%d`, held.Dev, held.Ino))
-	})
-	registry = registryDigest.ReplaceAll(registry, []byte(`"selectionDigest":"`+hex.EncodeToString(sum[:])+`"`))
+	registry = selectionDigest.ReplaceAll(registry, []byte(`"selectionDigest":"`+hex.EncodeToString(head[:])+`"`))
 	if err := os.WriteFile(path, registry, 0600); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// corpusWork is the fixed directory every shape imports its input from. A
-// record's input digest covers the paths it was imported under, so the corpus
-// holds no path of the host that generated it only if they are all this one.
-const corpusWork = "/tmp/bootwright-store-corpus"
-
-func corpusWorkDirectory(t *testing.T) string {
-	t.Helper()
-	if err := os.RemoveAll(corpusWork); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(corpusWork, 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(corpusWork) })
-	return corpusWork
-}
-
-// TestStoreCorpusIsRegenerated rewrites the corpus: ./scripts/go test
-// ./cmd/bootwright -run TestStoreCorpusIsRegenerated -update
+// TestStoreCorpusIsRegenerated rewrites the corpus and, with the reader below,
+// its output goldens:
+//
+//	./scripts/go test ./cmd/bootwright -run 'TestStoreCorpusIsRegenerated|TestEveryStoreShapeInTheCorpusReads' -update
+//
+// Every shape is built in full under a staging directory first and replaces the
+// corpus by a rename, so a failed run leaves the corpus as it was. Regeneration
+// rewrites every file, since identities and times are generated.
 func TestStoreCorpusIsRegenerated(t *testing.T) {
 	if !*update {
 		t.Skip("run with -update to rewrite " + corpusDirectory)
 	}
-	if err := os.RemoveAll(corpusDirectory); err != nil {
+	directoryIdentity(t, t.TempDir())
+	staging, previous := corpusDirectory+".new", corpusDirectory+".old"
+	if err := os.RemoveAll(staging); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { os.RemoveAll(staging) })
 	for name, shape := range corpusShapes {
-		built := filepath.Join(t.TempDir(), "state")
+		built := t.TempDir()
 		shape.build(t, built)
-		copyTree(t, built, filepath.Join(corpusDirectory, name))
+		copyTree(t, built, filepath.Join(staging, name), false)
+	}
+	if err := os.RemoveAll(previous); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(corpusDirectory, previous); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Rename(staging, corpusDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(previous); err != nil {
+		t.Fatal(err)
 	}
 }
 
+// TestEveryStoreShapeInTheCorpusReads reads each stored shape through the real
+// wiring: every inspection exits 0 with no record-decode or store stop, each
+// shape's previews run, and the status and history JSON of each shape is held
+// to its golden, so a change to what a stored record means to a reader shows.
 func TestEveryStoreShapeInTheCorpusReads(t *testing.T) {
 	shapes, err := os.ReadDir(corpusDirectory)
 	if err != nil {
@@ -489,17 +594,29 @@ func TestEveryStoreShapeInTheCorpusReads(t *testing.T) {
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			root := filepath.Join(t.TempDir(), "state")
-			copyTree(t, filepath.Join(corpusDirectory, name), root)
-			engine := newCorpusEngine(t, root, &corpusHost{root: t.TempDir()})
-			commands := [][]string{{"status", "--context", "alpha"}, {"status", "--context", "alpha", "--history"}, {"diff", "--context", "alpha"}}
-			commands = append(commands, corpusShapes[name].previews...)
-			for _, args := range commands {
+			base := t.TempDir()
+			copyTree(t, filepath.Join(corpusDirectory, name), base, true)
+			engine := newCorpusEngine(t, base, &corpusHost{root: t.TempDir()})
+			read := func(args ...string) string {
+				t.Helper()
 				var out, errOut strings.Builder
 				code := runServices(t.Context(), args, &out, &errOut, engine.services)
 				if text := out.String() + errOut.String(); code != 0 || strings.Contains(text, "operations.record") || strings.Contains(text, "context.state") {
 					t.Errorf("%s: %v exited %d:\n%s", name, args, code, text)
 				}
+				return out.String()
+			}
+			matchesTextGolden(t, "store-corpus-"+name+"-status", []byte(read("status", "--context", "alpha", "--output", "json")))
+			matchesTextGolden(t, "store-corpus-"+name+"-history", []byte(read("status", "--context", "alpha", "--history", "--output", "json")))
+			inspections := [][]string{{"status", "--context", "alpha"}, {"diff", "--context", "alpha"}}
+			if !corpusShapes[name].written {
+				inspections = append(inspections, []string{"logs", "--context", "alpha", "--output", "json"})
+			}
+			for _, args := range inspections {
+				read(args...)
+			}
+			for _, args := range corpusShapes[name].previews {
+				read(args...)
 			}
 		})
 	}

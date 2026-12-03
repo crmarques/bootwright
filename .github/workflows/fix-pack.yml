@@ -27,15 +27,20 @@ jobs:
           cache-dependency-path: |
             go.sum
             scripts/tools/go.sum
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache
-          key: check-${{ runner.os }}-${{ hashFiles('scripts/tools/ansible-requirements.txt', 'scripts/tools/ansible-check-interpreter.json', 'scripts/tools/ansible-check-floor-interpreter.json', 'scripts/tools/ansible-test-artifacts.json', 'scripts/tools/go.sum', 'internal/controller/tooltable/tooltable.json', 'internal/controller/runtimelock/lock.json') }}
+          key: fix-pack-${{ runner.os }}-${{ hashFiles('scripts/tools/ansible-requirements.txt', 'scripts/tools/ansible-check-interpreter.json', 'scripts/tools/ansible-check-floor-interpreter.json', 'scripts/tools/ansible-test-artifacts.json', 'scripts/tools/go.sum', 'internal/controller/tooltable/tooltable.json', 'internal/controller/runtimelock/lock.json') }}
+          restore-keys: check-${{ runner.os }}-
       - name: Qualify the candidate against the baseline
         env:
           INPUT_BASE: ${{ github.event.inputs.base }}
         run: |
           set -eu
           base="${INPUT_BASE:-$(jq -r .revision scripts/tools/fix-pack-baseline.json)}"
-          git worktree add "$RUNNER_TEMP/baseline" "$base"
+          case "$base" in
+            *[!0-9a-f]* | "") echo "::error::the baseline must be a 40-character lower-case hexadecimal commit"; exit 1 ;;
+          esac
+          test "${#base}" -eq 40 || { echo "::error::the baseline must be a 40-character lower-case hexadecimal commit"; exit 1; }
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$base"
           make fix-pack FIX_PACK_BASE="$RUNNER_TEMP/baseline"

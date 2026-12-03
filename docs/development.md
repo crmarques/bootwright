@@ -294,15 +294,24 @@ make fix-pack FIX_PACK_BASE=/path/to/baseline
 ```
 
 The `fix-pack` workflow runs it weekly and on demand against the revision in
-`scripts/tools/fix-pack-baseline.json`, which a reviewed commit moves at each format
-window boundary. The gate does not run it. The gate does run
+`scripts/tools/fix-pack-baseline.json`, which a reviewed commit moves at each
+format window boundary. The gate does not run it. The gate does run
 `TestEveryStoreShapeInTheCorpusReads`, which reads each stored state under
 `cmd/bootwright/testdata/stores` (apply done, failed and interrupted, destroy
-running and staged, additive lineage) through `status`, `status --history`,
-`diff` and the dry-run previews, so a change to a record member's tag or
-meaning fails there before any fix pack is built. Regenerate the corpus with
-`./scripts/go test ./cmd/bootwright -run TestStoreCorpusIsRegenerated -update`
-only in the commit that moves a format.
+running and staged, additive lineage; a state root and its log root each)
+through `status`, `status --history`, `diff`, `logs` and the dry-run previews,
+and holds the status and history JSON of each to a golden, so a change to a
+record member's tag or shape, or to what a reader makes of a record, fails
+there before any fix pack is built. Two shapes end in records the record
+store's writers wrote, because the artifact-server harness cannot produce an
+additive apply or a staged destroy, and `logs` skips them. Regenerate the
+corpus and its goldens only in the commit that moves a format; it rewrites
+every file, since identities and times are generated, and replaces the corpus
+only when every shape built:
+
+```sh
+./scripts/go test ./cmd/bootwright -run 'TestStoreCorpusIsRegenerated|TestEveryStoreShapeInTheCorpusReads' -update
+```
 
 The test adds a test-only harness to the baseline with a Go overlay and builds
 it separately. The baseline and candidate run the same CLI commands through
