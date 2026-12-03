@@ -2740,8 +2740,10 @@ set, its own scope with what every staged destroy it `replaces` took back.
   take-back the records admit: the engine plans each floor, alone and narrowed
   to the clusters the refused seeds belong to, keeps those whose scope holds
   every refused seed, and ranks them by impact (none, release, erase, read
-  from each candidate's removal plan), then by step count, printing the
-  `--dry-run` command, the count and the impacts. When none holds them all, a
+  from the removal plan the destroy would freeze over the same records and
+  relaxations; a candidate whose removal cannot be planned is dropped), then
+  by step count, printing the `--dry-run` command, the count and the first
+  three impacts. When none holds them all, a
   higher floor of the same clusters that is admitted is named first, then the
   refused command (B1895). The real destroy proves everything again
   (`TestAKeptPhysicalNodeRefusalNamesTheClustersOwnTakeBack`). The closure

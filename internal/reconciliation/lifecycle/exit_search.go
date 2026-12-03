@@ -31,8 +31,11 @@ type takeBackExit struct {
 
 func (e takeBackExit) command(name string) string {
 	text := contextCommand(name, "destroy --dry-run", e.seed.flags()...) + " (" + strconv.Itoa(len(e.scope)) + " steps, impact " + e.impact.String()
-	if len(e.impacts) != 0 {
-		text += ": " + strings.Join(e.impacts, ", ")
+	if shown := e.impacts[:min(len(e.impacts), 3)]; len(shown) != 0 {
+		text += ": " + strings.Join(shown, ", ")
+		if more := len(e.impacts) - len(shown); more != 0 {
+			text += " and " + strconv.Itoa(more) + " more"
+		}
 	}
 	return text + ")"
 }
@@ -63,7 +66,7 @@ func (s Service) exitRemedy(ctx context.Context, name string, refused stagedFloo
 		if err != nil || len(scope) == 0 {
 			continue
 		}
-		exit, err := s.impactOf(ctx, live, seed, scope, answer)
+		exit, err := s.impactOf(ctx, live, seed, scope, answer, held.scope.records)
 		if err != nil {
 			continue
 		}
@@ -118,16 +121,16 @@ func takeBackSeeds(live reconciliation.Plan, refused stagedFloor, seeded []strin
 	return seeds
 }
 
-func (s Service) impactOf(ctx context.Context, live reconciliation.Plan, seed stagedFloor, scope []string, answer keptAnswer) (takeBackExit, error) {
+func (s Service) impactOf(ctx context.Context, live reconciliation.Plan, seed stagedFloor, scope []string, answer keptAnswer, records func(context.Context, string) (RemovalRecords, error)) (takeBackExit, error) {
 	exit := takeBackExit{seed: seed, scope: scope}
 	owned, err := live.RetainClosed(scope)
 	if err != nil {
 		return exit, err
 	}
-	removal, err := s.removalOf(ctx, owned, operationstore.Executable{}, removalInputs{keptHosts: answer.hosts, blanks: answer.blanks})
+	removal, err := s.removalOf(ctx, owned, operationstore.Executable{}, removalInputs{relaxations: s.relaxing.methods, unregistered: s.relaxing.unregistered,
+		nothing: s.nothingRecorded(records), keptHosts: answer.hosts, blanks: answer.blanks})
 	if err != nil {
-		exit.impact, exit.impacts = impactErase, []string{"its removal plan cannot be read without the context's records"}
-		return exit, nil
+		return exit, err
 	}
 	note := func(impact takeBackImpact, text string) {
 		exit.impact = max(exit.impact, impact)

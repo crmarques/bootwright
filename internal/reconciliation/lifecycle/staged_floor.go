@@ -92,7 +92,7 @@ func (f stagedFloor) record(taken []string, power []operationstore.KeptPower) *o
 func (s Service) foreignClusters(live reconciliation.Plan, floor stagedFloor, scope []string) ([]string, stagedFloor) {
 	var foreign []string
 	wider := floor
-	for first := true; len(floor.clusters) != 0; first = false {
+	for first := true; len(wider.clusters) != 0; first = false {
 		var added []string
 		for _, block := range live.Blocks {
 			owners := reconciliation.ClusterOwners(live, block)
@@ -107,8 +107,11 @@ func (s Service) foreignClusters(live reconciliation.Plan, floor stagedFloor, sc
 		if len(added) == 0 {
 			break
 		}
-		wider = wider.joined(stagedFloor{stage: wider.stage, clusters: added})
-		scope = s.closure(live, wider)
+		next := wider.joined(stagedFloor{stage: wider.stage, clusters: added})
+		if next.same(wider) {
+			break
+		}
+		wider, scope = next, s.closure(live, next)
 	}
 	return foreign, wider
 }

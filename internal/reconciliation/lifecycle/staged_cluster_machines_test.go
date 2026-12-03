@@ -1,9 +1,11 @@
 package lifecycle
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -144,5 +146,52 @@ func TestTheExitSearchRanksByImpactBeforeSize(t *testing.T) {
 	want := []string{"the add-ons stage of cluster x none", "the add-ons stage none", "the machines stage release", "the clusters stage erase"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the exits rank %v, want %v", got, want)
+	}
+}
+
+// A candidate's impact is read from the removal the real destroy would plan:
+// a step whose records prove its apply wrote nothing is removed by its
+// nothing removal, which needs no data-loss, so the candidate ranks none.
+func TestTheExitImpactReadsTheContextsRecords(t *testing.T) {
+	t.Parallel()
+	h, _ := recordedHarness(t, map[string]bool{"service": true})
+	_, plan := currentRecord(t, h)
+	seed := stagedFloor{stage: reconciliation.StageMachines}
+	done := func(context.Context, string) (RemovalRecords, error) {
+		return RemovalRecords{State: reconciliation.BlockDone}, nil
+	}
+	for records, want := range map[bool]takeBackImpact{false: impactErase, true: impactNone} {
+		var read func(context.Context, string) (RemovalRecords, error)
+		if records {
+			read = done
+		}
+		exit, err := h.service.impactOf(context.Background(), plan, seed, []string{"service"}, keptAnswer{}, read)
+		if err != nil || exit.impact != want {
+			t.Fatalf("with records %v the impact is %v %v (%v), want %v", records, exit.impact, exit.impacts, err, want)
+		}
+	}
+}
+
+// Widening the clusters of a floor that cannot narrow drops them; the search
+// for foreign clusters then ends instead of widening forever.
+func TestForeignClustersEndWhenTheWideningStopsNarrowing(t *testing.T) {
+	t.Parallel()
+	service, plan := reachFixture(EntryRunning, EntryRunning, false)
+	var scope []string
+	for _, block := range plan.Blocks {
+		scope = append(scope, block.ID)
+	}
+	done := make(chan stagedFloor, 1)
+	go func() {
+		_, wider := service.foreignClusters(plan, stagedFloor{stage: reconciliation.StageSubstrates, clusters: []string{"other"}}, scope)
+		done <- wider
+	}()
+	select {
+	case wider := <-done:
+		if wider.stage != reconciliation.StageSubstrates || len(wider.clusters) != 0 {
+			t.Fatalf("the widening ended at %+v", wider)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the search for foreign clusters did not end")
 	}
 }

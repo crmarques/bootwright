@@ -124,6 +124,9 @@ func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, a
 	member := lineageMember{operation: operationstore.Operation{ID: "corpus", Verb: reconciliation.Apply, State: reconciliation.OperationDone}, plan: applied, states: states}
 	held := liveState{chain: lineage{member}, scope: removalScope{owned: applied}, states: states, whole: applied}
 	seed := stagedFloor{stage: floor, clusters: clusters}
+	if len(clusters) != 0 && !reconciliation.NarrowsToClusters(floor) {
+		return StagedKept{Floor: floor, Refusal: engineInputInvalid.Fail("--clusters narrows no "+string(floor)+" stage", "name clusters only with the machines, clusters or add-ons stage")}
+	}
 	scope, answer, err := s.takeBackScope(ctx, "corpus", seed, held)
 	if err != nil && exits {
 		err = s.exitFrom(ctx, "corpus", seed, held, err)

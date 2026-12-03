@@ -60,3 +60,23 @@ func inOrder(text string, fragments []string) bool {
 	}
 	return text == ""
 }
+
+// A floor that no cluster narrows refuses a cluster list at once, and the
+// exit search over the env-ha plan ends for every narrowing it tries.
+func TestAClusterListOnAFloorItCannotNarrowRefuses(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	for _, input := range plannedCorpus(t) {
+		if input.name != "env-ha-shape" {
+			continue
+		}
+		for _, clusters := range [][]string{{"ocp-east"}, {"ceph-shape"}, {"ocp-east", "ocp-west"}} {
+			for _, exits := range []bool{false, true} {
+				kept := lifecycle.ContractStagedScope(context.Background(), resolver, input.plan.Plan, reconciliation.StageSubstrates, clusters, exits)
+				if reported := diagnostics.Of(kept.Refusal); len(reported) != 1 || reported[0].Code != "engine.input-invalid" || len(kept.Scope) != 0 {
+					t.Errorf("--stage substrates --clusters %v returned %v over %v", clusters, reported, kept.Scope)
+				}
+			}
+		}
+	}
+}
