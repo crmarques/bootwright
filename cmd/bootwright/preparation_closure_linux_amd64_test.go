@@ -12,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/mirrorfill"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -39,6 +40,19 @@ func TestThePreparationHoldsTheMirrorFillItsDiscoveryWaitsFor(t *testing.T) {
 		if strings.HasPrefix(block.ID, "os-install-") || strings.HasPrefix(block.ID, "cluster-") || block.Object == "physical-01" {
 			t.Errorf("the preparation runs %s", block.ID)
 		}
+	}
+}
+
+// A capability in the closure that cannot plan for any reason other than the
+// missing inventory refuses the preparation as it refuses the full apply,
+// instead of leaving its blocks out.
+func TestAPreparationRefusesWhatTheFullApplyRefuses(t *testing.T) {
+	t.Parallel()
+	state := preparationInputs(t)["lab-physical+managed-mirror-discovery"]
+	resolver, options, identity, scope := automaticPreparation(t, "lab-physical+managed-mirror-discovery", state)
+	planted := plantedResolver{CapabilityResolver: resolver, kind: "ArtifactServer", implementation: mirrorfill.FilesImplementation}
+	if _, err := lifecycle.PlanPreparationOffline(context.Background(), planted, options, identity, state, nil, *scope); err == nil || !strings.Contains(err.Error(), "planted plan failure") {
+		t.Fatalf("a failing mirror fill prepares: %v", err)
 	}
 }
 

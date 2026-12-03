@@ -274,7 +274,7 @@ func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *
 			planned.Preparation = nil
 		}
 		contribution, err := capability.Plan(ctx, planned)
-		if err != nil && closure && !targeted {
+		if err != nil && closure && !targeted && s.awaitsPreparation(scope, err) {
 			unplanned = append(unplanned, unplannedBinding{bound: bound, err: err})
 			continue
 		}

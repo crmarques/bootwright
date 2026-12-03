@@ -17,6 +17,7 @@ type PreparationDefinition struct {
 	Kind      string
 	Command   string
 	Bindings  []CapabilityBinding
+	Awaits    func(error) bool
 	Bearing   EffectBearing
 	Validate  func(context.Context, PlanInput, reconciliation.PreparationScope) error
 	Advance   func(context.Context, PreparationAdvance) error

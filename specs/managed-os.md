@@ -1709,7 +1709,9 @@ registered, naming the step that needs it, what it needs, and the exit of
 placing that step's object on the controller or on a Machine that needs no
 installation
 (`TestAPreparationClosureHoldingAnInstallOrDataLossRefusesBeforeRegistration`,
-`TestAPreparationNeedingAnInstalledHostsServerRefusesWithItsExit`). The
+`TestAPreparationNeedingAnInstalledHostsServerRefusesWithItsExit`). Any
+other planning refusal of a capability refuses the preparation as it refuses
+the full apply (`TestAPreparationRefusesWhatTheFullApplyRefuses`). The
 command finishes at inventory and does not plan or start installation.
 Both entry points use the same request derivation, runner and native procedure.
 The discovery plan pins and qualifies only the image the inventory boot

@@ -51,6 +51,11 @@ var (
 		Meaning: "the disk discovery adapter ended without proving its inventory and the cleanup of its boot", Remedy: "repeat the operation, which converges the discovery boot"}
 )
 
+func AwaitsInventory(err error) bool {
+	reported := diagnostics.Of(err)
+	return len(reported) != 0 && !slices.ContainsFunc(reported, func(diagnostic diagnostics.Diagnostic) bool { return diagnostic.Code != discoveryInventoryMissing.Code })
+}
+
 var stops = []diagnostics.Stop{discoveryUnconfigured, discoveryRequestInvalid, discoveryUnsupported, discoveryMachineInstalled, discoveryPrerequisitesMissing, discoveryRefinementRefused, discoveryRecordsMissing, discoveryRecordsMismatch, discoveryRecordsConflict, discoveryInventoryMissing, discoveryInventoryStale, discoveryRootUnprovable, discoveryEvidenceMismatch, discoveryIncomplete}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

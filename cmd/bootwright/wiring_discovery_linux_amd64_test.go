@@ -11,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
@@ -28,6 +29,14 @@ func TestComposedAutomaticDiscoveryPlansFleetProofWithoutInstallation(t *testing
 		t.Fatal(err)
 	}
 	objects := catalog.Objects()
+	sources := []api.Value{api.MapValue(api.FieldValue{Name: "ip", Value: api.StringValue("192.0.2.10")})}
+	for _, object := range objects {
+		if object.Kind() == api.Machine && api.MachineInstalled(object) {
+			if address, declared := infrastructureservices.AddressOf(object, object.Spec().Get("network", "installAddressRef").Text()); declared {
+				sources = append(sources, api.MapValue(api.FieldValue{Name: "ip", Value: api.StringValue(address)}))
+			}
+		}
+	}
 	for i, object := range objects {
 		if object.Kind() != api.Machine {
 			continue
@@ -37,8 +46,7 @@ func TestComposedAutomaticDiscoveryPlansFleetProofWithoutInstallation(t *testing
 		case object.Name() == controller:
 			objects[i] = object.WithSpec(spec.WithPath(api.StringValue("managed"), "firewall", "management"))
 		case api.MachineInstalled(object):
-			allowed := api.ListValue(api.MapValue(api.FieldValue{Name: "ip", Value: api.StringValue("192.0.2.10")}))
-			objects[i] = object.WithSpec(spec.WithPath(allowed, "firewall", "ssh", "allowedSources"))
+			objects[i] = object.WithSpec(spec.WithPath(api.ListValue(sources...), "firewall", "ssh", "allowedSources"))
 		}
 	}
 	catalog = api.NewCatalog(objects)

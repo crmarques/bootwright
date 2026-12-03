@@ -76,6 +76,11 @@ func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition
 	return slices.DeleteFunc(slices.Clone(definitions), func(definition reconciliation.BlockDefinition) bool { return !kept[definition.ID] }), nil
 }
 
+func (s Service) awaitsPreparation(scope *reconciliation.PreparationScope, err error) bool {
+	definition, _ := s.preparationDefinition(scope.Kind)
+	return definition.Awaits != nil && definition.Awaits(err)
+}
+
 func unplannedFor(unplanned []unplannedBinding, requirement reconciliation.ObjectRef) *unplannedBinding {
 	for index, candidate := range unplanned {
 		if candidate.bound.Kind == requirement.Kind && (requirement.Family == "" || requirement.Family == candidate.bound.family()) {
