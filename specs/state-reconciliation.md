@@ -26,7 +26,7 @@ which; no other exists:
 | [Additive apply](#additive-apply) | a completed apply under an input that only adds add-on instances or a CephSignOn, as its admission accounts for | an apply naming the completed one as `predecessor` |
 | Apply after a preparation | a completed [preparation](managed-os.md#automatic-root-disk-discovery), explicit or automatic, whose new inventory adds steps; one that would change an owned step refuses `prepare.refused` | an apply of the added steps, the preparation its `predecessor`, which the preparation's owner admits |
 | [Restoring apply](#restoring-apply) | a trimmed context, after a completed staged destroy | an apply of what that staged destroy took back |
-| Whole destroy | any apply, or a staged destroy it replaces | a removal of everything the context [owns](#continuation-and-removal) |
+| Whole destroy | any apply, or an unfinished removal or completed staged destroy it replaces | a removal of everything the context [owns](#continuation-and-removal) |
 | [Staged destroy](#staged-destroy) | an apply whose kept steps are `done`, or a staged destroy it continues or widens | a removal of the steps at and above its floor, which keeps the rest |
 
 There is no reconciliation of changed desired state or of drift beyond these

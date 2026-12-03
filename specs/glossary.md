@@ -209,22 +209,18 @@ the operator reads in output.
   ([supersession](state-reconciliation.md#removal-order-and-supersession)); a
   staged destroy `replaces` the staged destroy it widens
   ([staged destroy](state-reconciliation.md#staged-destroy)).
-- **Stage**: one of `substrates`, `machines`, `clusters` and `add-ons`, which
-  `--stage` selects for an apply and names as a floor for a destroy; the
-  `infrastructure-services` token selects only an apply
+- **Stage**: one of `controller`, `infrastructure-services`, `substrates`,
+  `machines`, `clusters` and `add-ons`, which `apply --stage` selects; the four
+  from `substrates` up also name a destroy's floor
   ([stages](state-reconciliation.md#stages-and-the-pause-boundary)).
 - **Phase**: always qualified. An attempt or resolution record's `phase` says
   how far it went ([operation records](state-reconciliation.md#operation-records));
   a removal phase is one step of the online and pre-stop removal order
   ([quiescence](state-reconciliation.md#quiescence-before-removal)); a stop at
   level `removal-phase` ends one such phase ([stops](cli/stops.md#stop-vocabulary)).
-- **Floor**, **scope**, **kept** and **taken back**: `destroy --stage <floor>`
-  takes back the floor and every stage built on it. Its scope is the owned
-  steps at or above the floor and every owned step that depends on one; every
-  other step and Machine is kept, left as it is. A step taken back is one a
-  destroy removed; output lists the applies a destroy takes back as `takesBack`,
-  and a refusal names the floor whose staged destroy takes a step back
-  ([staged destroy](state-reconciliation.md#staged-destroy)).
+- **Floor**, **scope**, **kept** and **taken back**: the words of a
+  [staged destroy](state-reconciliation.md#staged-destroy), which owns their
+  meaning; output lists the applies a destroy takes back as `takesBack`.
 - **Widening**: a `destroy --stage` at a lower floor, or naming more clusters,
   over an unfinished staged destroy, which it replaces
   ([staged destroy](state-reconciliation.md#staged-destroy)).
