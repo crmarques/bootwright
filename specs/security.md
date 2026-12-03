@@ -323,8 +323,8 @@ key, so a request that plans is one its runner can encode, and, as defence in
 depth, one whose request holds `{{`, `{%` or `{#`
 ([plan and execution](state-reconciliation.md#plan-and-execution)).
 
-The adapter bounds runtime, input, output, process count, and inherited
-resources. Cancellation terminates and reaps the whole owned process tree.
+The adapter bounds runtime, input, output, and the descriptors and
+environment it inherits. Cancellation terminates and reaps the whole owned process tree.
 Standard output and error are untrusted and potentially sensitive: consume
 them with bounded structured decoding, sanitize them before any presentation,
 and do not treat prose or exit status alone as proof of effect, ownership, or
