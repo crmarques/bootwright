@@ -255,12 +255,10 @@ Held by: `TestContextFileImportsOnlyTheNamedYAMLStream`.
 
 ## Storage, locking and publication
 
-The registry writes private format version `contexts.RegistryVersion`. Active records hold the name,
-initialization/deletion mode, selected revision and its Environment directory,
-configured secret-store type and reserved directory identity. The
-Controller [descriptor](contexts/controller-record.md#descriptor) is an
-optional trailing member that a host's first binding adds; setup never adds it.
-The 4096-name bound applies to active or reserved contexts, not past creations.
+The registry writes private format version `contexts.RegistryVersion`; its
+[members](#registry) include the Controller
+[descriptor](contexts/controller-record.md#descriptor), which a host's first
+binding adds and setup never adds. The 4096-name bound applies to active or reserved contexts, not past creations.
 
 A `registry.json` of any other format version than `RegistryVersion` is
 refused rather than converted, as state this build cannot read, with the
@@ -297,14 +295,19 @@ confirmed setup:
     <filename.iso>.json
   contexts/<name>/
     context.yaml
-    desired-state/revisions/<revision-id>/
-      manifest.json
-      file-0000
-      ...
+    desired-state/
+      revisions/<revision-id>/
+        manifest.json
+        file-0000
+        ...
+      selection-history/
+        selection-0001.json
+        ...
     state/
       reservation.json
       mutation.json
       operations/
+        apply-invocations.json
       trust/
         hosts.json
         session-policy.yaml
@@ -325,9 +328,11 @@ confirmed setup:
 | `desired-state/revisions/<revision-id>/` | Immutable input snapshot, so publication and protected recovery can retain a complete selected revision. Collect unselected revisions only with disposal proof. |
 | `manifest.json` | Original input provenance, blob mapping, sizes and hashes needed to verify and replay the snapshot. |
 | `file-NNNN` | Exact acquired descriptor or marker bytes; authored filenames never become storage paths. |
+| `desired-state/selection-history/selection-NNNN.json` | One [selection receipt](#desired-revision-selection-history) per changed selection. |
 | `state/reservation.json` | Durable name-ownership evidence for interrupted creation and guarded deletion. |
 | `state/mutation.json` | Lifecycle ownership and operation evidence; missing or unknown evidence prevents destructive cleanup. |
 | `state/operations/` | [Reconciliation-owned operation records](state-reconciliation.md#operation-records). Workspace supplies the held area and its publication primitives; it never interprets their content. The operations' logs and every run's output lie under the [log root](#log-root), never in the store. |
+| `state/operations/apply-invocations.json` | The [apply invocation ledger](state-reconciliation.md#reading-operation-history). |
 | `state/trust/hosts.json` | Context-managed [SSH host trust](cli.md#host-key-trust), one public key per Machine and endpoint. `machine trust` or confirmed first use can replace an obsolete endpoint owner atomically against the exact prior content. |
 | `state/trust/session-policy.yaml` | Active [session policy](api/session-access-policy.md), removed with the context. |
 | `secrets/` | Context-bound encrypted custody with its own independently versioned [storage contract](secrets.md#local-keyring). |
@@ -363,33 +368,6 @@ build's environments remains,
 no Bootwright-owned object remains and removes that store with every root this
 build keeps on the host, under [the uninstall flow](controller.md#the-uninstall-flow).
 
-### Context records
-
-A context's name is its durable identity, so nothing is allocated for it:
-reserve the name durably before creating its directory. Revision IDs use `rev-`
-plus 128 secure random bits and at
-most 16 exclusive collision attempts. File blobs use four-digit manifest indices, never authored
-path segments. Records use bounded closed canonical JSON, UTF-8, compact typed
-field order, sorted collections and one final LF. Private JSON uses Go's
-`encoding/json` escaping. Readers reject noncanonical or contradictory records.
-Manifest integrity failures never fall back to external input.
-
-| Record | Required fields in canonical order |
-| --- | --- |
-| Registry | `version` (`contexts.RegistryVersion`), `contexts`, then `controller` once a first binding has published it |
-| Context record | `name`, `environmentDirectory`, `revision`, `mode`, `secretStoreType`, `directoryDevice`, `directoryInode` |
-| Reservation | `version` (`contextfs.ReservationVersion`), `name` |
-| Input manifest | `version` (`contextfs.ManifestVersion`), `context`, `revision`, `inputDirectory`, `environmentDirectory`, `files` |
-| Manifest file | `path`, `category` (`yaml` or `marker`), `size`, `sha256` |
-| User selection | `version` (`contexts.SelectionVersion`), `name` |
-| Media record | `version` (`managedos.MediaRecordVersion`), `name`, `size`, `sha256`, `source`, `added` |
-
-Collections are present arrays, including empty ones. Contexts sort by name
-and manifest entries by relative path. Empty input is encoded
-with empty revision and Environment-directory strings; no input is invented.
-Reservation, manifest and keyring formats are versioned independently. Mutation
-evidence follows the Reconciliation-owned closed record contract.
-
 ### Locks and waits
 
 Two advisory locks guard the store:
@@ -403,14 +381,43 @@ A media stage's own lock marks a live [acquisition](#media-acquisition) or the
 add adopting a retained stage, and guards only that stage and the record
 retained beside it.
 
-| Root lock | Lease | Commands |
-| --- | --- | --- |
-| shared | none | Every read: `context list` and `current`, `status`, `diff`, `logs` at each operation poll and as it opens a run's output, `apply --dry-run`, the state-root admission of an elevated `install --dry-run` and `install --check`, `secret check`, `list` and `show`, `secret encryption status`, `catalog media list`, with each image `--checksums` opens, the admission a `catalog media add` or `catalog media delete` without `--yes` reviews before its confirmation, the store check a `secret set` from standard input makes before it reads, the plan a `context update` or `context delete` without `--yes` presents before its confirmation, SSH-trust and input reads, and the reads that precede `apply` and `destroy`. |
-| exclusive | none | Every other command that may publish, such as `context use`, a `context update` that imports no input, `catalog media delete`, the admission and publication of `catalog media add`, the SSH trust that `machine trust` or a confirmed first use records, and the registry transaction in which `install` creates a missing setup subtree. |
-| none | none | The [acquisition](#media-acquisition) of `catalog media add` between those two holds: its copy or download, or its re-read of a stage it adopts, its digest verification, and the record it retains beside a stage whose publication met another's lock; the full read of each image by `catalog media list --checksums`, through the descriptor its shared hold opened; the confirmation prompt of `catalog media add`, `catalog media delete`, `context update` and `context delete`; the [read of standard input](secrets.md#acquisition-and-commands) by `secret set --value-stdin` or `--password-stdin`, including its terminal prompt; and every other part of `install`, which holds only [`controller/install/lock`](contexts/controller-record.md#the-setup-subtree). |
-| exclusive | held | `context init`; a `context update` that imports input; `context delete` of a ready context; `secret set` (from standard input, only to write what it read), `generate` and `delete`, `secret encryption init` and `rotate`, and the Secret binding `apply` and `destroy` take before they execute; and the short shared-state publications of `apply` and `destroy`. |
-| none during effects | exclusive | The execution of `apply` and `destroy`, between short root transactions. |
-| shared during admission, none during effects | shared | [Bounded runs](cli/output.md#bounded-run-output), including Machine power and `diff --observe`; their lease excludes lifecycle mutation of the same context. |
+| Class | Root lock | Lease | What it may do |
+| --- | --- | --- | --- |
+| read | shared | none | Publish and repair nothing. |
+| short publication | exclusive | none | Publish one record under the root lock alone; every other command that may publish is one. |
+| leased publication | exclusive | held | Publish a context's state. |
+| lease-holding effect | none between short root transactions | exclusive | Execute a lifecycle effect. |
+| bounded run | shared during admission, none during effects | shared | Excludes lifecycle mutation of its context. |
+| unlocked acquisition | none | none | Copy, hash, read or prompt between holds. |
+
+The root lock comes first: a lease and a media stage's lock are taken only
+while it is held. `uninstall` alone takes the setup lock beneath it, without
+waiting.
+
+| Command or phase | Class |
+| --- | --- |
+| `context list` and `current`, `status`, `diff`; `apply --dry-run`; the reads that precede `apply` and `destroy`; SSH-trust and input reads | read |
+| `logs`, at each operation poll and as it opens a run's output | read |
+| the state-root admission of an elevated `install --dry-run` and `install --check` | read |
+| `secret check`, `list` and `show`; `secret encryption status` | read |
+| `catalog media list`, with each image `--checksums` opens | read |
+| the admission a `catalog media add` or `catalog media delete` without `--yes` reviews before its confirmation | read |
+| the store check a `secret set` from standard input makes before it reads | read |
+| the plan a `context update` or `context delete` without `--yes` presents before its confirmation | read |
+| `context use`; a `context update` that imports no input | short publication |
+| `catalog media delete`; the admission and publication of `catalog media add` | short publication |
+| the SSH trust that `machine trust` or a confirmed first use records | short publication |
+| the registry transaction in which `install` creates a missing setup subtree | short publication |
+| `context init`; a `context update` that imports input; `context delete` of a ready context | leased publication |
+| `secret set` (from standard input, only to write what it read), `generate` and `delete`; `secret encryption init` and `rotate` | leased publication |
+| the Secret binding `apply` and `destroy` take before they execute; their short shared-state publications | leased publication |
+| the execution of `apply` and `destroy`, between short root transactions | lease-holding effect |
+| [bounded runs](cli/output.md#bounded-run-output), including Machine power and `diff --observe` | bounded run |
+| the [acquisition](#media-acquisition) of `catalog media add` between its holds: its copy or download, or its re-read of a stage it adopts, its digest verification, and the record it retains beside a stage whose publication met another's lock | unlocked acquisition |
+| the full read of each image by `catalog media list --checksums`, through the descriptor its shared hold opened | unlocked acquisition |
+| the confirmation prompt of `catalog media add`, `catalog media delete`, `context update` and `context delete` | unlocked acquisition |
+| the [read of standard input](secrets.md#acquisition-and-commands) by `secret set --value-stdin` or `--password-stdin`, including its terminal prompt | unlocked acquisition |
+| every other part of `install`, which holds only [`controller/install/lock`](contexts/controller-record.md#the-setup-subtree) | unlocked acquisition |
 
 A read holds its lock until all stored input or secret-session files have been
 consumed, and a mutator holds its locks until it finishes, except that
@@ -519,9 +526,12 @@ administrator isolation before retry or purge. Every initializing-name refusal
 names both exits: `bootwright context init --name <name>` with its original
 Context file, or `bootwright context delete --name <name> --purge` to discard it.
 
-Input update writes new immutable blobs/manifests exclusively, flushes files
-and containing directories, then atomically replaces and syncs the registry.
-The selected revision changes at that registry commit point. Readers observe
+An input update commits in one order under the exclusive root lock and the
+context lease: the new immutable blobs and manifest, written exclusively and
+flushed with their directories; the [selection receipt](#desired-revision-selection-history),
+flushed and verified; that receipt proved again before the rename; then the
+atomic, synced registry replacement. The selected revision and the receipt
+reference change at that registry commit point. Readers observe
 a complete old or new input; interrupted unpublished revisions are never
 adopted by scanning. Atomic record stages stay beside their targets. A failed write removes its
 file unless retry relies on it, as below. A write, sync or create the kernel
@@ -660,6 +670,8 @@ Secrets limits additionally bound their trees.
 | Installer media stages at once, live, retained or abandoned | 16 | `maxStagedMedia` in `internal/workspace/contextfs/media_linux_amd64.go` | the `catalog media add` that holds its lock | its own end; the next `catalog media add` or `catalog media delete` removes an abandoned stage, and `catalog media delete` a retained one |
 | [Setup outputs](#log-root) the log root keeps | 8 | `maxSetupRuns` in `internal/workspace/contextfs/setup_runs_linux_amd64.go` | the host | each setup run removes the oldest before it writes |
 | [Bounded runs](cli/output.md#bounded-run-output) one context's runs area keeps | 16 | `maxBoundedRuns` in `internal/workspace/contextfs/runs_linux_amd64.go` | the context | each bounded run removes the oldest before it writes |
+| Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` | the context | only `bootwright context delete`, which starts a new history |
+| Bytes per desired selection receipt | 1 KiB | `maxSelectionReceipt` in `internal/workspace/contextfs/selection_history_linux_amd64.go` | - | - |
 | Root lock wait of a mutator | 1 minute | `rootLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
 
 `TestDocumentedBoundsMatchCode` compares each value with its code, and each
@@ -670,6 +682,117 @@ without target clients, and otherwise the base plus each client source's
 [acquisition deadline](controller.md#the-controller-stage)
 clamped to the client-installation ceiling; a closure past that ceiling is
 refused before Ansible starts, so the clamp never shortens a run it admits.
+
+## Record schemas
+
+A context's name is its durable identity, so nothing is allocated for it:
+reserve the name durably before creating its directory. Revision IDs use `rev-`
+plus 128 secure random bits and at
+most 16 exclusive collision attempts. File blobs use four-digit manifest indices, never authored
+path segments. Records use bounded closed canonical JSON, UTF-8, compact typed
+field order, sorted collections and one final LF. Private JSON uses Go's
+`encoding/json` escaping. Readers reject noncanonical or contradictory records.
+Manifest integrity failures never fall back to external input.
+
+Each table below lists a record's members in canonical order
+(`TestEveryContextRecordMemberHasASchemaRow` reads them against the Go types).
+A required member is always written; an optional one is omitted when it has no
+value. Collections are present arrays, including empty ones. Contexts sort by
+name and manifest entries by relative path. Empty input is encoded with empty
+revision and Environment-directory strings; no input is invented. Reservation,
+manifest and keyring formats are versioned independently. Mutation evidence
+follows the Reconciliation-owned closed record contract, and the operation
+records follow the [operation record schemas](state-reconciliation.md#operation-records).
+
+### Context records
+
+#### Registry
+
+`registry.json`, version `contexts.RegistryVersion`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `version` | required | `contexts.RegistryVersion`; any other value is another build's store, refused unread. |
+| `contexts` | required | The Context records, sorted by name, an empty array for none. |
+| `controller` | optional | The Controller [descriptor](contexts/controller-record.md#descriptor), present once a first binding has published it. |
+
+#### Context record
+
+One entry of `contexts`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `name` | required | The context's identity. |
+| `environmentDirectory` | required | The Environment directory of the selected revision; empty with no input. |
+| `revision` | required | The selected revision, `rev-` and 32 hexadecimal digits; empty with no input. |
+| `mode` | required | `initializing`, `ready` or `deleting`. |
+| `secretStoreType` | required | The configured secret-store type. |
+| `directoryDevice` | required | The device of the [recorded directory identity](#recorded-directory-identity). |
+| `directoryInode` | required | The inode of the recorded directory identity; zero, with a zero device, only while an initializing context's directory is unattributed. |
+| `selectionSequence` | optional | The sequence of the latest [selection receipt](#selection-receipt); omitted until the first selection. |
+| `selectionDigest` | optional | The SHA-256 of that receipt's bytes, written exactly when `selectionSequence` is. Required once `revision` is non-empty: an entry with a revision and no pointer decodes but refuses each command that names it ([selection history](#desired-revision-selection-history)). |
+
+#### Reservation
+
+`state/reservation.json`, version `contextfs.ReservationVersion`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `version` | required | `contextfs.ReservationVersion`. |
+| `name` | required | The reserved context name. |
+
+#### Input manifest
+
+`manifest.json` of one revision, version `contextfs.ManifestVersion`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `version` | required | `contextfs.ManifestVersion`. |
+| `context` | required | The owning context's name. |
+| `revision` | required | The revision this manifest freezes. |
+| `inputDirectory` | required | The input directory the revision was read from, provenance only. |
+| `environmentDirectory` | required | The Environment directory, beneath `inputDirectory` and equal to the registry's. |
+| `files` | required | The Manifest files, sorted by relative path, an empty array for none. |
+
+#### Manifest file
+
+One entry of `files`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `path` | required | The path relative to `inputDirectory`. |
+| `category` | required | `yaml` or `marker`. |
+| `size` | required | The frozen size in bytes. |
+| `sha256` | required | The SHA-256 of the frozen bytes, 64 lowercase hexadecimal digits. |
+
+#### User selection
+
+The user's `~/.bootwright/context`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `version` | required | `contexts.SelectionVersion`. |
+| `name` | required | The selected context's name. |
+
+#### Selection receipt
+
+`desired-state/selection-history/selection-NNNN.json`, version
+`contextfs.SelectionReceiptVersion`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `version` | required | `contextfs.SelectionReceiptVersion`. |
+| `incarnation` | required | The [recorded directory identity](#recorded-directory-identity) of the context directory: device, inode and birth time or inode generation. The member keeps its spelling. |
+| `sequence` | required | The receipt's position, equal to its file number; the first is 1. |
+| `previous` | required | The revision the selection replaced; empty on the first receipt. |
+| `revision` | required | The revision the selection chose. |
+| `previousDigest` | required | The SHA-256 of the previous receipt's bytes; empty on the first receipt. |
+| `recorded` | required | The UTC recording time in RFC 3339 with nanoseconds. |
+| `summary.compared` | required | Whether the admitted catalog was compared with the prior selected one; false on the first receipt. |
+| `summary.networkDescriptionsReplaced` | required | The count of replaced `Network.spec.description` values; zero when not compared. |
+
+The [media record](managed-os.md#media-store) stays with its owner: `version`
+(`managedos.MediaRecordVersion`), `name`, `size`, `sha256`, `source`, `added`.
 
 ## Operation-area admission
 
@@ -795,10 +918,10 @@ deletion to make room.
 
 ## Desired revision selection history
 
-Workspace stages and synchronizes a receipt before replacing the registry entry
-that selects a changed input revision. The single registry replacement publishes
-both the revision and the receipt reference. Init with desired input records its
-first selection. Init without input, user context selection, unchanged input,
+A changed input selection commits in the
+[order of an input update](#snapshots-and-init): its receipt is durable before
+the single registry replacement that publishes the revision and the receipt
+reference. Init with desired input records its first selection. Init without input, user context selection, unchanged input,
 checks and refusals publish no selection receipt. A failure writing the separate
 user selection after initialization leaves the committed desired selection.
 
@@ -821,8 +944,8 @@ digests cover the receipt metadata. Receipts carry no input bytes, field values,
 object names, source paths or credential-derived hashes.
 
 The writer verifies the prior head and checks capacity before freezing new
-input. Under the exclusive root lock and context lease it confirms the registry
-expectation and verifies the staged receipt before publication. Retry
+input, and confirms the registry expectation under the locks of the
+order above. Retry
 re-establishes registry durability before replacing an unpublished receipt.
 A missing or damaged committed receipt refuses history and a changed selection
 that would extend that head. Continuation and removal rely on the existing
@@ -838,10 +961,7 @@ Code: [selection history store](../internal/workspace/contextfs/selection_histor
 Held by: `TestSelectionHistorySurvivesRevisionCollection`,
 `TestSelectionHistoryFollowsOnlyRegistryPublication`.
 
-| Operator-visible bound | Value | Go constant | Owner of each entry | What frees one |
-| --- | --- | --- | --- | --- |
-| Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` | the context | only `bootwright context delete`, which starts a new history |
-| Bytes per desired selection receipt | 1 KiB | `maxSelectionReceipt` in `internal/workspace/contextfs/selection_history_linux_amd64.go` | - | - |
+The receipt bounds are rows of the [bounds table](#traversal-and-bounds).
 
 ## Media acquisition
 
@@ -1106,6 +1226,21 @@ including what the selected input no longer declares; the deletion plan and
 the orphan confirmation name those two commands as the listing of the
 abandoned objects, with the keys they free and the native-side material the
 objects retain on their hosts.
+
+Each mode of the deletion is a row below; the paragraphs after it keep the
+rules a row cannot hold.
+
+| Mode | Precondition | Effect | Refusal (code) | Exit |
+| --- | --- | --- | --- | --- |
+| default `--purge`, a ready context | the lease is free and the guard reads the evidence as pristine | marks the context deleting, drops its claims, removes its tree and directory, then its registry entry | `context.unsafe-delete` while the evidence attributes objects; `context.busy` for a held lease | `status` and `diff` list the objects, `destroy` takes them back, then repeat; or `--allow-orphans` |
+| no `--purge` | none | none | `context.unsafe-delete`, "context deletion requires --purge" | repeat with `--purge` |
+| `--purge --allow-orphans`, evidence readable | the evidence attributes objects; a pristine context deletes as the default | as the default, abandoning the objects it names | none for ownership | the result reports the abandonment; remove the objects by hand |
+| `--purge --allow-orphans`, a gone directory | the ready context's directory is absent from a `contexts` container that verifies | proves the directory still absent, marks the context deleting, syncs the container, drops its claims, removes its registry entry | `context.unsafe-delete` without `--allow-orphans`; `context.state` for a missing container, which no command recovers | `--purge --allow-orphans` |
+| retry of a deleting context | the registry records it deleting; the guard does not run | resumes, accepting each verified missing child as removed | `context.state` for a replaced or unknown entry | remove that entry beneath the state root, then repeat `--purge` |
+| an initializing name | the guard does not run | collects at most 16 private stages, removes its directory when one exists, then its registry entry | `context.state` for an entry that cannot be attributed | `context init --name <name>` with its original Context file, or `--purge` |
+| unsafe evidence: `mutation.json` the store will not open as its own | none | none | `context.state`, with or without `--allow-orphans` | remove `contexts/<name>/state/mutation.json` beneath the state root, then `--purge --allow-orphans` |
+| unreadable evidence: missing, corrupt or unsupported | none | none by default; with `--allow-orphans` as above, its objects unlisted | `context.unsafe-delete` without `--allow-orphans` | `status`, then `--purge --allow-orphans` |
+| an entry the walk cannot verify as the context's own | none | none | `context.state`, with or without `--allow-orphans` | remove it, or unmount a mount point, beneath the state root, then repeat |
 
 Not yet met: `status` lists only the objects the selected input declares, so it
 omits an object the owning apply realized that the input no longer declares;

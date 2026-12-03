@@ -16,11 +16,12 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
-// ReservationVersion and ManifestVersion identify each record independently of
-// the registry.
+// ReservationVersion, ManifestVersion and SelectionReceiptVersion identify each
+// record independently of the registry.
 const (
-	ReservationVersion = 1
-	ManifestVersion    = 1
+	ReservationVersion      = 1
+	ManifestVersion         = 1
+	SelectionReceiptVersion = 1
 )
 
 type reservation struct {

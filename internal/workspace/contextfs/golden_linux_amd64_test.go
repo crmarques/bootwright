@@ -178,7 +178,7 @@ func TestWorkspaceRecordsMatchTheirGoldens(t *testing.T) {
 		}
 	}
 
-	receipt := selectionReceipt{Version: selectionReceiptVersion, Incarnation: "2049:131074:b1795950000.000000000",
+	receipt := selectionReceipt{Version: SelectionReceiptVersion, Incarnation: "2049:131074:b1795950000.000000000",
 		Sequence: 1, Revision: revision, Recorded: "2026-11-29T12:00:00Z"}
 	data, err := encodeRecord(receipt, maxSelectionReceipt)
 	if err != nil {

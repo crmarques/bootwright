@@ -21,9 +21,8 @@ import (
 )
 
 const (
-	selectionHistoryDir     = "selection-history"
-	selectionReceiptVersion = 1
-	maxSelectionReceipt     = 1024
+	selectionHistoryDir = "selection-history"
+	maxSelectionReceipt = 1024
 )
 
 type candidateSelection struct {
@@ -195,7 +194,7 @@ func (t *transaction) writeSelectionReceipt(ctx context.Context, dir *directory,
 	}
 	defer history.File.Close()
 
-	receipt := selectionReceipt{Version: selectionReceiptVersion, Incarnation: born, Sequence: prior.SelectionSequence + 1,
+	receipt := selectionReceipt{Version: SelectionReceiptVersion, Incarnation: born, Sequence: prior.SelectionSequence + 1,
 		Previous: prior.Revision, Revision: candidate.revision, PreviousDigest: prior.SelectionDigest,
 		Recorded: time.Now().UTC().Format(time.RFC3339Nano), Summary: candidate.summary}
 	name := selectionFilename(receipt.Sequence)
@@ -245,7 +244,7 @@ func readSelectionReceipt(ctx context.Context, dir *directory, name, born string
 }
 
 func validSelectionReceipt(receipt selectionReceipt, born string, sequence int, revision string) bool {
-	if receipt.Version != selectionReceiptVersion || receipt.Incarnation != born || receipt.Sequence != sequence ||
+	if receipt.Version != SelectionReceiptVersion || receipt.Incarnation != born || receipt.Sequence != sequence ||
 		receipt.Revision != revision || !identifier(receipt.Revision, "rev-") || receipt.Previous == revision ||
 		receipt.Previous != "" && !identifier(receipt.Previous, "rev-") ||
 		!receipt.Summary.Compared && receipt.Summary.NetworkDescriptionsReplaced != 0 {
