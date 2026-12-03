@@ -45,6 +45,10 @@ func TestFIPSProjectionAndBoundEd25519RefuseBeforeNativeExecution(t *testing.T) 
 		return "/synthetic/openshift-install-fips", nil
 	}
 	runner := &fakeRunner{}
+	bound := NewMedia(runner, material.AuthorizedKey).ProveBinding(t.Context(), "lab", execution.Block, execution.Material)
+	if ds := diagnostics.Of(bound); len(ds) != 1 || ds[0].Code != "secret.part" || !strings.Contains(ds[0].Message, "Secret/"+media.SSHKeyRef) {
+		t.Fatalf("a bound Ed25519 key of a FIPS cluster was not refused at binding: %v", bound)
+	}
 	_, err = NewMedia(runner, material.AuthorizedKey).Apply(t.Context(), execution)
 	ds := diagnostics.Of(err)
 	if len(ds) != 1 || ds[0].Code != "controller.unsupported" || !strings.Contains(ds[0].Message, "Secret/"+media.SSHKeyRef) || len(runner.requests) != 0 {
@@ -59,6 +63,9 @@ func TestFIPSProjectionAndBoundEd25519RefuseBeforeNativeExecution(t *testing.T) 
 		t.Fatal(err)
 	}
 	execution.Material[media.SSHKeyRef] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.PublicKeyPart: ssh.MarshalAuthorizedKey(public)})
+	if err := NewMedia(runner, material.AuthorizedKey).ProveBinding(t.Context(), "lab", execution.Block, execution.Material); err != nil {
+		t.Fatalf("a bound ECDSA key of a FIPS cluster was refused at binding: %v", err)
+	}
 	_, err = NewMedia(runner, material.AuthorizedKey).run(t.Context(), execution, "apply", media)
 	if err != nil || len(runner.requests) != 1 {
 		t.Fatalf("FIPS ECDSA key did not reach native runner: %v", err)
@@ -78,5 +85,32 @@ func TestFIPSInstallWaitsResolveTheFIPSExecutable(t *testing.T) {
 	_, err := NewInstall(runner).run(t.Context(), execution, "observe", request)
 	if err != nil || len(executables) != 2 || executables[0] != "openshift-install-fips" || executables[1] != "oc" || len(runner.requests) != 1 {
 		t.Fatalf("wrong wait tools: %v %v", executables, err)
+	}
+}
+
+func TestAFIPSClusterRefusesAGeneratedEd25519NodeKeyAtAdmission(t *testing.T) {
+	for _, test := range []struct {
+		keyType string
+		refused bool
+	}{{"", true}, {"ed25519", true}, {"rsa", false}, {"ecdsaP256", false}} {
+		t.Run("keyType="+test.keyType, func(t *testing.T) {
+			generated := api.MapValue()
+			if test.keyType != "" {
+				generated = api.MapValue(text("keyType", test.keyType))
+			}
+			objects := append(singleNodeCatalog().Objects(), api.NewObject(api.Secret, "sno-cluster-admin-ssh-key", api.Value{},
+				api.MapValue(text("type", "sshKeyPair"), field("source", api.MapValue(field("generated", generated))))))
+			for i, object := range objects {
+				if object.Kind() == api.OpenShiftCluster {
+					objects[i] = object.WithSpec(object.Spec().WithPath(api.BoolValue(true), "security", "fips", "enabled"))
+				}
+			}
+			refusals := Refusals(api.NewCatalog(objects))
+			found := len(refusals) == 1 && refusals[0].Field == "$.spec.install.nodeSSH" &&
+				strings.Contains(refusals[0].Reason, "Secret/sno-cluster-admin-ssh-key generates one") && strings.Contains(refusals[0].Remediation, secrets.FIPSKeyTypes)
+			if found != test.refused || !test.refused && len(refusals) != 0 {
+				t.Fatalf("refusals = %+v, want refused %v", refusals, test.refused)
+			}
+		})
 	}
 }

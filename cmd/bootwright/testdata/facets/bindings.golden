@@ -77,6 +77,7 @@ binding Machine machine-kubevirt-v1 substrate-machine
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
+  bindingProver
   probes-quiescence=true
   root-reset-contract=machine-kubevirt-root-reset-v1
 binding InfraProvider substrate-host-kubevirt-v1 substrate-host
@@ -86,6 +87,7 @@ binding InfraProvider substrate-host-kubevirt-v1 substrate-host
   SecretReferencer
   UnresolvedReporter
   UnsupportedReporter
+  bindingProver
 binding MachineInstallProfile os-package-tree-v1 os-package-tree
   ControllerPrecursor
   Hosts
@@ -466,6 +468,7 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-image-v1 storage-image
   Hosts
+  MaterialRuleExemption
   NothingLive
   SecretClassifier
   SecretReferencer
@@ -511,6 +514,7 @@ binding CephSMBResource storage-ceph-smb-v1 storage-smb
   Hosts
   KeptHostRemoval
   KeptHostsContract
+  MaterialRuleExemption
   OnlineKeptHosts
   OnlineRemoval
   RetirementNeed
@@ -533,6 +537,7 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   SecretClassifier
   SecretReferencer
   SignOnSuspender
+  bindingProver
   retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephReplication storage-ceph-replication-v1 storage-replication
@@ -540,6 +545,7 @@ binding CephReplication storage-ceph-replication-v1 storage-replication
   Hosts
   KeptHostRemoval
   KeptHostsContract
+  MaterialRuleExemption
   OnlineKeptHosts
   OnlineRemoval
   RetirementNeed

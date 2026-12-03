@@ -1,6 +1,7 @@
 package cephcluster
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,10 +66,6 @@ func TestManagedExportAdmissionRulesAndPassingTwin(t *testing.T) {
 			cl := find(t, c, api.CephCluster, "storage")
 			return replace(c, cl.WithSpec(cl.Spec().WithPath(api.ListValue(), "services")))
 		}},
-		{"cluster key type", "$.spec.dataFoundation.cephxKeyType", func(c api.Catalog) api.Catalog {
-			cl := find(t, c, api.CephCluster, "storage")
-			return replace(c, cl.WithSpec(cl.Spec().WithPath(api.StringValue("aes256k"), "security", "cephx", "keyType")))
-		}},
 		{"replication", "$.spec.dataFoundation.rbdPoolRef", func(c api.Catalog) api.Catalog {
 			pool := find(t, c, api.CephPool, "block")
 			return replace(c, pool.WithSpec(pool.Spec().Without("replicated").With("erasure", m("dataChunks", 2, "codingChunks", 1))))
@@ -89,12 +86,53 @@ func TestManagedExportAdmissionRulesAndPassingTwin(t *testing.T) {
 		})
 	}
 	normalized, issues := Normalize(export, catalog)
-	if len(issues) != 0 || normalized.Spec().Get("dataFoundation", "cephxKeyType").Text() != "aes" {
+	if len(issues) != 0 || normalized.Spec().Get("dataFoundation", "cephxKeyType").Text() != "aes256k" {
 		t.Fatalf("key type not normalized: %+v", issues)
 	}
 	facts := AddonExportFacts(catalog)
 	if len(facts) != 1 || facts[0].Name != "export" || !facts[0].Gateway || facts[0].TLS {
 		t.Fatalf("export facts: %+v", facts)
+	}
+}
+
+// An omitted consumer key type takes the type its cluster declares, else
+// aes256k; only a declared type that differs from the cluster's refuses.
+func TestAConsumerKeyTypeFollowsItsClusterElseAES256K(t *testing.T) {
+	cases := []struct{ cluster, consumer, want string }{
+		{"", "", "aes256k"},
+		{"aes", "", "aes"},
+		{"aes256k", "", "aes256k"},
+		{"", "aes", "aes"},
+		{"aes256k", "aes", ""},
+		{"aes", "aes256k", ""},
+	}
+	for _, tt := range cases {
+		t.Run(tt.cluster+"/"+tt.consumer, func(t *testing.T) {
+			catalog := validExportCatalog(t)
+			if tt.cluster != "" {
+				cluster := find(t, catalog, api.CephCluster, "storage")
+				catalog = replace(catalog, cluster.WithSpec(cluster.Spec().WithPath(api.StringValue(tt.cluster), "security", "cephx", "keyType")))
+			}
+			export := find(t, catalog, api.CephConsumer, "export")
+			export = export.WithSpec(export.Spec().With("dataFoundation", export.Spec().Get("dataFoundation").Without("cephxKeyType")))
+			if tt.consumer != "" {
+				export = export.WithSpec(export.Spec().WithPath(api.StringValue(tt.consumer), "dataFoundation", "cephxKeyType"))
+			}
+			catalog = replace(catalog, export)
+			issues := Validate(export, catalog)
+			if tt.want == "" {
+				if !slices.ContainsFunc(issues, func(issue api.Issue) bool {
+					return issue.Field == "$.spec.dataFoundation.cephxKeyType" && strings.Contains(issue.Message, tt.cluster) && issue.Remediation != ""
+				}) {
+					t.Fatalf("a %s consumer of a %s cluster was admitted: %+v", tt.consumer, tt.cluster, issues)
+				}
+				return
+			}
+			normalized, normalizing := Normalize(export, catalog)
+			if len(issues) != 0 || len(normalizing) != 0 || normalized.Spec().Get("dataFoundation", "cephxKeyType").Text() != tt.want {
+				t.Fatalf("key type = %q (%+v %+v), want %s", normalized.Spec().Get("dataFoundation", "cephxKeyType").Text(), issues, normalizing, tt.want)
+			}
+		})
 	}
 }
 

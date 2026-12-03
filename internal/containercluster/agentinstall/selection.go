@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -76,12 +77,31 @@ func refusedCluster(catalog api.Catalog, cluster api.Object) (field, reason, rem
 func refusedClusterWith(catalog api.Catalog, cluster api.Object, admitPending bool) (field, reason, remediation string) {
 	reason, remediation = unsupportedReason(catalog, cluster, admitPending)
 	if reason == "" {
+		field, reason, remediation = fipsNodeKeyRefusal(catalog, cluster)
+	}
+	if reason == "" {
 		field, reason, remediation = unusedEndpointField(cluster)
 	}
 	if reason != "" && remediation == "" {
 		remediation = "correct " + cluster.Identity()
 	}
 	return field, reason, remediation
+}
+
+func fipsNodeKeyRefusal(catalog api.Catalog, cluster api.Object) (field, reason, remediation string) {
+	if !cluster.Spec().Get("security", "fips", "enabled").Bool() {
+		return "", "", ""
+	}
+	reference, err := clusterKeyRef(cluster)
+	if err != nil {
+		return "", "", ""
+	}
+	key, found := catalog.Find(api.Secret, reference)
+	if !found || !secrets.FIPSRefusesGenerated(key) {
+		return "", "", ""
+	}
+	return "$.spec.install.nodeSSH", "a FIPS installation refuses Ed25519 keys, and the node administration key " + key.Identity() + " generates one",
+		"declare spec.source.generated.keyType as " + secrets.FIPSKeyTypes + " on " + key.Identity()
 }
 
 // nativeEndpoints are the port the agent installer serves each endpoint slot

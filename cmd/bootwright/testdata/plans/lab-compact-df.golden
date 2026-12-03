@@ -411,7 +411,7 @@ block ceph-client-rbd-canary
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
 block ceph-consumer-compact-storage
-  storage-consumer CephConsumer/compact-storage ceph-export-v1 stage clusters request 7711903ffaa2bd9e
+  storage-consumer CephConsumer/compact-storage ceph-export-v1 stage clusters request 577df14802edbd48
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-cluster-ceph-lab ceph-filesystem-files ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab ceph-pool-rbd-data ceph-service-ceph-lab-crash ceph-service-ceph-lab-monitoring ceph-settings-ceph-lab controller-prerequisites dns-lab-dns
   impact create per-consumer Ceph principals for compact-storage
@@ -476,7 +476,7 @@ block proxy-lab-proxy
   group remove-configuration machines controller
   group verify-absence machines controller
 block ceph-consumer-compact-storage
-  CephConsumer/compact-storage ceph-export-v1 stage clusters request 7711903ffaa2bd9e
+  CephConsumer/compact-storage ceph-export-v1 stage clusters request 577df14802edbd48
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   consumes data-loss
   depends addon-fdf-compact

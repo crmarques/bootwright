@@ -2,6 +2,8 @@ package ceph
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/storage/cephcluster"
 )
 
 func withRGW(spec api.Value) api.Value {
@@ -209,5 +212,55 @@ func TestDerivedZonePoolBlockIdentityIsBoundToItsGateway(t *testing.T) {
 	}
 	if _, err := New(api.CephPool, nil).identity(context.Background(), execution(pools.Definitions[0], nil)); err != nil {
 		t.Fatalf("a declared pool block lost its identity: %v", err)
+	}
+}
+
+// A gateway's derived zone pools take the cluster's default pair from
+// cephcluster.DefaultReplicas, the one derivation admission also reads.
+func TestAGatewaysZonePoolsTakeTheClustersDefaultPair(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		change        func(api.Value) api.Value
+		size, minSize int
+	}{
+		{"provider defaults", withRGW, 3, 2},
+		{"declared core pair", withPairAndRGW, 2, 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			gateway := objectGateway("objects")
+			catalog := planCatalog(4, 4, test.change, gateway)
+			requests, err := gatewayRequests(catalog, gateway, contextDerivation("synthetic"))
+			if err != nil {
+				t.Fatal(diagnostics.Of(err))
+			}
+			cluster, _ := catalog.Find(api.CephCluster, "example")
+			size, minSize := cephcluster.DefaultReplicas(cluster)
+			for _, r := range requests[:len(requests)-1] {
+				if r.Pool.Size != test.size || r.Pool.MinSize != test.minSize || int64(r.Pool.Size) != size || int64(r.Pool.MinSize) != minSize {
+					t.Fatalf("zone pool %s = %d/%d, want %d/%d", r.Pool.Name, r.Pool.Size, r.Pool.MinSize, test.size, test.minSize)
+				}
+			}
+		})
+	}
+}
+
+// Request planning reads the cluster's default replica pair only through
+// cephcluster.DefaultReplicas, so no second derivation drifts from admission.
+func TestNoRequestPlanningReadsThePoolDefaultSizeDirectly(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(source), `["osd_pool_default_size"]`) {
+			t.Errorf("%s reads osd_pool_default_size directly; take the pair from cephcluster.DefaultReplicas", file)
+		}
 	}
 }

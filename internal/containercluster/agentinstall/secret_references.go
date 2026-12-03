@@ -9,12 +9,27 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
-func (MediaCapability) ProveBinding(_ context.Context, contextName string, block reconciliation.Block, material map[string]secrets.Material) error {
+func (c MediaCapability) ProveBinding(_ context.Context, contextName string, block reconciliation.Block, material map[string]secrets.Material) error {
 	request, err := DecodeMediaRequest(block.Request)
 	if err != nil {
 		return err
 	}
-	return request.Placement.ProveHostPin(contextName, material)
+	if err := request.Placement.ProveHostPin(contextName, material); err != nil {
+		return err
+	}
+	bound, found := material[request.SSHKeyRef]
+	if request.InstallConfig["fips"] != true || !found || c.authorizedKey == nil {
+		return nil
+	}
+	key, err := c.authorizedKey(bound, request.SSHKeyRef)
+	if err != nil {
+		return err
+	}
+	if secrets.FIPSRefusesAuthorizedKey([]byte(key)) {
+		return secrets.Refusal("part", "a FIPS installation refuses Ed25519 keys, and the node administration key bound to Secret/"+request.SSHKeyRef+" is one", contextName, request.SSHKeyRef,
+			"import an RSA or ECDSA key pair as Secret/"+request.SSHKeyRef+" with bootwright secret set, then apply again")
+	}
+	return nil
 }
 
 func (MediaCapability) SecretReferences(block reconciliation.Block) ([]string, error) {

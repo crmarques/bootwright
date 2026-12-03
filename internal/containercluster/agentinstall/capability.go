@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -324,7 +323,7 @@ func (c MediaCapability) runWithOutputs(ctx context.Context, execution lifecycle
 		if err != nil {
 			return lifecycle.RunResult{}, err
 		}
-		if request.InstallConfig["fips"] == true && strings.HasPrefix(strings.TrimSpace(key), "ssh-ed25519 ") {
+		if request.InstallConfig["fips"] == true && secrets.FIPSRefusesAuthorizedKey([]byte(key)) {
 			return lifecycle.RunResult{}, refusal("controller.unsupported", "FIPS installation refuses the ssh-ed25519 key bound to Secret/"+request.SSHKeyRef, "bind an RSA or ECDSA administration key and repeat the apply")
 		}
 		values["installer"], values["oc"], values["sshKey"] = installer, client, key

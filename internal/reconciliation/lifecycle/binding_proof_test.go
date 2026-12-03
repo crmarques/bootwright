@@ -255,3 +255,42 @@ func TestApplyStartRefusalPreservesAnInterruptedBlockRecord(t *testing.T) {
 		t.Fatalf("continuation = %+v (%v), record = %s, blocks = %v", next, err, record.State, states)
 	}
 }
+
+type addonProver struct {
+	*addonCapability
+	proved []string
+}
+
+func (c *addonProver) ProveBinding(_ context.Context, contextName string, block reconciliation.Block, material map[string]secrets.Material) error {
+	value, _ := material[addonSecret].Part(secrets.PasswordPart)
+	c.proved = append(c.proved, block.ID)
+	if string(value) == "short" {
+		return secrets.Refusal("part", "Secret "+addonSecret+" is too short", contextName, addonSecret, "import a longer value, then apply again")
+	}
+	return nil
+}
+
+// An additive apply proves the material it binds for its added blocks alone,
+// before registration: a refusal releases the binding it created and leaves
+// the completed apply as it was.
+func TestAnAdditiveApplyRefusesMaterialItsAddedCapabilityRefusesBeforeRegistration(t *testing.T) {
+	t.Parallel()
+	f := additiveBindingFixture(t, nil)
+	f.root(t)
+	root, _ := durableOperation(t, f.harness)
+	prover := &addonProver{addonCapability: f.capability}
+	f.service.capabilities = testResolver{capability: prover}
+	f.binder.versionMaterial["addon-1"] = password("short")
+	f.publish("rev-2", addonBinding("cluster", "nmstate"), secretObject(addonSecret, "file:one"))
+	released := len(f.binder.released)
+	_, err := apply(f.harness)
+	if ds := diagnostics.Of(err); len(ds) != 1 || ds[0].Code != "secret.part" {
+		t.Fatalf("the additive apply = %+v", ds)
+	}
+	if !slices.Equal(prover.proved, []string{"addon-nmstate"}) || len(f.binder.released) != released+1 {
+		t.Fatalf("proved %v and released %v", prover.proved, f.binder.released[released:])
+	}
+	if current, _ := durableOperation(t, f.harness); current.ID != root.ID || current.State != reconciliation.OperationDone {
+		t.Fatalf("the refused addition left %s %s, want the completed root %s", current.ID, current.State, root.ID)
+	}
+}

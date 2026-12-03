@@ -15,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
+	"github.com/crmarques/bootwright/internal/storage/cephcluster"
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
@@ -94,7 +95,9 @@ func TestAStretchPoolAndZonePoolTakeTheStretchRuleAtFourAndTwo(t *testing.T) {
 	if err != nil || p.CrushRule != "stretch-rule" || p.Size != 4 || p.MinSize != 2 {
 		t.Fatalf("pool %+v %+v", p, diagnostics.Of(err))
 	}
-	if size, minimum := zonePoolReplicas(r); size != 4 || minimum != 2 {
+	stretched, _ := tiebreakerCatalog(nil)
+	cluster, _ := stretched.Find(api.CephCluster, r.Cluster)
+	if size, minimum := cephcluster.DefaultReplicas(cluster); size != 4 || minimum != 2 {
 		t.Fatalf("zone pools %d/%d", size, minimum)
 	}
 	rule, _, width, _, ok := placementOf(api.NewCatalog(append(catalog.Objects(), pool)), pool)

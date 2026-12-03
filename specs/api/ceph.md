@@ -430,8 +430,9 @@ missing required field is `api.required`.
     fleet key, every Machine access, lifecycle and host key and every other
     CephCluster's key, refused at that `keyRef`;
   - `cephadm.bootstrap.nodeRef` names a node the MON service places;
-  - a `CephConsumer`'s `dataFoundation.cephxKeyType` equals the cluster's
-    `security.cephx.keyType` when that is declared;
+  - a `CephConsumer`'s declared `dataFoundation.cephxKeyType` equals the
+    cluster's `security.cephx.keyType` when that is declared; an omitted one
+    takes the cluster's declared type, else `aes256k`;
 - each `topology.nodes[].machineRef` names a Machine, which is a Ceph node
   because the topology names it ([hardware and substrate](machines.md#hardware-and-substrate));
 - on a Bootwright-installed Machine, an authored `topology.nodes[].fqdn` that
@@ -545,7 +546,15 @@ missing required field is `api.required`.
   domain, equal to its site, the tiebreaker none, and a cluster without
   stretch none; a CephPlacementPolicy of a stretch cluster and a CephPool
   `placementPolicyRef` naming one refuse, and a pool's protection is `4/2`
-  ([stretch topology](../ceph.md#stretch-topology)); and
+  ([stretch topology](../ceph.md#stretch-topology)); when every OSD host
+  of both data sites is a Bootwright-installed bare-metal Machine, the
+  `data_devices` paths its OSD services select sum to equal declared
+  `hardware.dataDisks[].sizeBytes` at both sites, refused `api.invariant` at
+  `topology.stretch.dataSites` naming both sums, and a selected data device
+  with no declared size refuses at its service's `spec.data_devices`; `db`
+  and `wal` devices are not counted, and any other OSD host or a path
+  other than a by-serial or WWN path leaves the equal-weight proof to the
+  cluster step; and
 - on a stretch cluster, each `mgr`, `mds` and `rgw` service's resolved hosts
   reach both data sites and its `count` exceeds its hosts at either site;
   an `rgw` service has no ingress, one ingress whose hosts reach both data

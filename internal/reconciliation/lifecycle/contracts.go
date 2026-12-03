@@ -202,6 +202,11 @@ type RuntimeLock struct {
 	AnsibleCore string
 }
 
+// MaterialRuleExemption names, with its spec, why a capability proves no bound material.
+type MaterialRuleExemption interface {
+	NoMaterialRule() string
+}
+
 // Capability is one domain's lifecycle implementation. It plans its own blocks
 // and owns what their completion, readiness, quiescence and absence mean; it
 // never schedules another domain's work or writes lifecycle state.

@@ -35,6 +35,7 @@ import os
 import socket
 import ssl
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -1541,3 +1542,11 @@ def test_the_cluster_observation_reads_the_sign_on_record_only_for_an_oauth2_pro
     crash.request["delegated"].append({"hosts": ["node-1"], "name": "crash"})
     ceph_native.Worker.tolerate_delegated(crash, {"daemon_type": "crash", "hostname": "node-1", "service_name": "crash"})
     assert crash.reads == []
+
+
+COOKIE_VECTORS = json.loads((Path(__file__).resolve().parents[2] / "goldens/ceph_signon_cookie_secrets.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("vector", COOKIE_VECTORS["vectors"], ids=lambda vector: vector["name"])
+def test_the_cookie_secret_rule_is_the_one_the_go_binding_proof_reads(vector):
+    assert ceph_native_units.cookie_secret(vector["value"]) is vector["admitted"]

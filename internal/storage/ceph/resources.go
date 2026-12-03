@@ -244,7 +244,7 @@ func pgBudget(c api.Catalog, cluster api.Object, r Request, rule string) error {
 		}
 	}
 	if rule == poolRule(cluster) {
-		size, _ := zonePoolReplicas(r)
+		size, _ := cephcluster.DefaultReplicas(cluster)
 		total += int64(size)
 		root := int64(0)
 		for _, gateway := range c.OfKind(api.CephObjectGateway) {

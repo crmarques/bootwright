@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -58,23 +59,17 @@ func refusedFIPS(catalog api.Catalog, machine, profile api.Object, derived subst
 	}
 	if derivedOK && derived.Identity.Channel == substrate.ChannelDeliveredKey {
 		host, found := catalog.Find(api.Secret, derived.Identity.HostKeyRef)
-		if found && host.Spec().Has("source", "generated") {
-			keyType := host.Spec().Get("source", "generated", "keyType").Text()
-			if keyType == "" || keyType == "ed25519" {
-				return "a FIPS-mode installation refuses Ed25519 keys, and the delivered host key " + host.Identity() + " generates one",
-					"declare spec.source.generated.keyType as ecdsaP256, ecdsaP384, ecdsaP521 or rsa on " + host.Identity()
-			}
+		if found && secrets.FIPSRefusesGenerated(host) {
+			return "a FIPS-mode installation refuses Ed25519 keys, and the delivered host key " + host.Identity() + " generates one",
+				"declare spec.source.generated.keyType as " + secrets.FIPSKeyTypes + " on " + host.Identity()
 		}
 	}
 	fleet, found := catalog.Find(api.Secret, fleetKeyRef(catalog))
-	if !found || !fleet.Spec().Has("source", "generated") {
-		return "", ""
-	}
-	if keyType := fleet.Spec().Get("source", "generated", "keyType").Text(); keyType != "" && keyType != "ed25519" {
+	if !found || !secrets.FIPSRefusesGenerated(fleet) {
 		return "", ""
 	}
 	return "a FIPS-mode installation refuses Ed25519 keys, and the fleet key " + fleet.Identity() + " generates one",
-		"declare spec.source.generated.keyType as ecdsaP256, ecdsaP384, ecdsaP521 or rsa on " + fleet.Identity()
+		"declare spec.source.generated.keyType as " + secrets.FIPSKeyTypes + " on " + fleet.Identity()
 }
 
 // Refusals refuses every installation this contract cannot realize. A target,

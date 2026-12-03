@@ -58,6 +58,7 @@ func collectionEvidenceExclusions() map[string]string {
 		"canonical_json_records.json":               "protocol record lines, decoded by the adapterprotocol canonical vectors test",
 		"ceph_readiness_cases.json":                 "inputs and verdicts of the readiness checks, which produce no evidence record",
 		"ceph_request_goldens.json":                 requests,
+		"ceph_signon_cookie_secrets.json":           "cookie secret values and verdicts, read by the ceph sign-on binding proof test",
 		"cluster_objects_ownership.json":            "ownership vectors, decoded by the clusterobjects vectors test",
 		"cluster_objects_vocabulary.json":           "the check vocabulary, decoded by the clusterobjects vocabulary test",
 		"containercluster_wildcard_labels.json":     "a label table, read by the openshift endpoints test",

@@ -1434,7 +1434,10 @@ names; `redirect_url` is an `https` URL without user information; each
 placement hosts clashes with any other listener there, refused at
 `$.spec.native.placement`. A bound `cookie_secret` must be 16, 24 or 32 bytes
 after URL-safe base64 decoding when it decodes, else as text, as IBM's
-`OAuth2ProxySpec.validate` requires; binding time, not admission, checks it.
+`OAuth2ProxySpec.validate` requires; the sign-on's
+[binding proof](secrets.md#bound-material-proof) checks it, with a non-empty
+client secret, a certificate that pairs with its key and a parseable trust
+bundle, before registration.
 
 Each claim name and allowed value holds 1 to 256 ASCII letters, digits, or
 `_./:@+-`. Allowed values may also contain single internal spaces. An empty
@@ -1572,15 +1575,16 @@ spec:
 | `dataFoundation.rbdPoolRef` | Required replicated CephPool of role `rbd` of the same cluster. |
 | `dataFoundation.filesystemRef` | Required CephFilesystem of the same cluster declaring the subvolume group `csi`. |
 | `dataFoundation.objectGatewayRef` | Optional CephObjectGateway of the same cluster with an endpoint. |
-| `dataFoundation.cephxKeyType` | `aes` (default) or `aes256k`: the type of every key the consumer mints. When its cluster declares `spec.security.cephx.keyType`, it must equal that type ([CephX proof](ceph.md#frozen-release-and-trust)). |
+| `dataFoundation.cephxKeyType` | `aes` or `aes256k`: the type of every key the consumer mints. Omitted, it takes its cluster's declared `spec.security.cephx.keyType`, else `aes256k`. A declared type must equal the cluster's declared type ([CephX proof](ceph.md#frozen-release-and-trust)). |
 | `externalDetails.fromSecretRef` | An `opaque` Secret for an external cluster; refused, parked as [B107](milestones/backlog.md#b107). |
 
 Admission also requires a declared prometheus service on the cluster, because
 ocs-operator refuses details without a monitoring endpoint; a consumer name
 follows the [one name rule](api.md#object-names). A consuming package names each consumer at most once across the
-input. `aes` is the default because kernel CephFS and RBD clients need
-Linux 7.0 or later for `aes256k` keys; the operator chooses `aes256k` for
-nodes that run it.
+input. `aes256k` is the default of a cluster that declares no key type; kernel
+CephFS and RBD clients need Linux 7.0 or later for `aes256k` keys, so the
+operator declares `aes` for nodes that run an older kernel, and the export
+block refuses at run time a type the MON does not allow.
 
 ### Consumer refusals
 

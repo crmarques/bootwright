@@ -1485,6 +1485,10 @@ before an adapter runs, and no run carries a placement's identity or host key.
 Selected FIPS clusters project `fips: true` and use the exact release's
 publisher-verified RHEL 9 `openshift-install-fips` executable. Controller
 preflight, `apply --dry-run` and `apply` admission require a positive kernel FIPS-mode
-observation and otherwise refuse `controller.unsupported`. Media apply refuses
-an `ssh-ed25519` administration key naming the bound Secret before running the
-installer. These prerequisites make no claim about Bootwright's cryptography.
+observation and otherwise refuse `controller.unsupported`. Admission refuses
+`api.invariant` at `spec.install.nodeSSH` when Bootwright generates the
+administration key as Ed25519, by `keyType: ed25519` or by omitting it, the
+rule the managed OS applies to its fleet and host keys; a supplied key is
+refused by the media block's [binding proof](secrets.md#bound-material-proof)
+before registration, and media apply refuses an `ssh-ed25519` key again
+before running the installer. These prerequisites make no claim about Bootwright's cryptography.

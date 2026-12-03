@@ -2032,6 +2032,54 @@ func TestEveryReferencedSecretIsClassified(t *testing.T) {
 	}
 }
 
+// TestEveryBindingThatReferencesSecretsProvesThem keeps every bound Secret
+// proved before registration: a capability whose block of a contract example
+// references a Secret proves its material on bind and rebind, or declares the
+// spec that states it checks none.
+func TestEveryBindingThatReferencesSecretsProvesThem(t *testing.T) {
+	t.Parallel()
+	runner := &contractRunner{}
+	resolver := withContractHostPorts(buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{}), runner)
+	offered := buildCapabilities(systemClock{}, controllerDependencies{}, nil)
+	examples := map[string]contractExample{}
+	checked := 0
+	for _, row := range contractRows() {
+		example, built := examples[row.example]
+		if !built {
+			example = contractExampleOf(t, resolver, runner, row.example)
+			examples[row.example] = example
+		}
+		capability, _ := offered.Resolve(row.kind, row.implementation)
+		referenced := false
+		for _, block := range example.frozen(row.binding()) {
+			references, err := capability.(lifecycle.SecretReferencer).SecretReferences(block)
+			if err != nil {
+				t.Fatalf("%s: %v", block.ID, err)
+			}
+			referenced = referenced || len(references) != 0
+		}
+		if !referenced {
+			continue
+		}
+		checked++
+		_, proves := capability.(interface {
+			ProveBinding(context.Context, string, reconciliation.Block, map[string]secrets.Material) error
+		})
+		exemption, exempt := capability.(lifecycle.MaterialRuleExemption)
+		switch {
+		case proves && exempt:
+			t.Errorf("%s/%s both proves its bound material and declares it checks none", row.kind, row.implementation)
+		case exempt && !strings.Contains(exemption.NoMaterialRule(), "specs/"):
+			t.Errorf("%s/%s declares it checks no bound material without naming the spec that states it: %q", row.kind, row.implementation, exemption.NoMaterialRule())
+		case !proves && !exempt:
+			t.Errorf("%s/%s references bound Secrets in example %s but neither proves their material before registration nor declares why it checks none", row.kind, row.implementation, row.example)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no contract example references a Secret")
+	}
+}
+
 func contractMirrorReleasePresence(t *testing.T, execution lifecycle.Execution) map[string]any {
 	t.Helper()
 	if _, err := mirrorfill.DecodeReleaseRequest(execution.Block.Request); err != nil {

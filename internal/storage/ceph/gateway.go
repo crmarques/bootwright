@@ -227,16 +227,6 @@ func derivedZonePools(gateway api.Object) []string {
 	return out
 }
 
-func zonePoolReplicas(r Request) (size, minSize int) {
-	if r.Stretch != nil {
-		return 4, 2
-	}
-	if r.SingleHostDefaults || r.Config["global"]["osd_pool_default_size"] == "2" {
-		return 2, 2
-	}
-	return 3, 2
-}
-
 func zonePoolSuffix(name string) (string, bool) {
 	zone, suffix, ok := strings.Cut(name, ".rgw.")
 	if !ok || zone == "" || strings.Contains(zone, ".") || !slices.Contains(ZonePoolSuffixes, suffix) {
@@ -603,7 +593,8 @@ func gatewayRequests(c api.Catalog, gateway api.Object, d derivation) ([]Request
 		return nil, err
 	}
 	name, suffixes := gateway.Name(), derivedZonePools(gateway)
-	size, minSize := zonePoolReplicas(base)
+	defaultSize, defaultMinSize := cephcluster.DefaultReplicas(cluster)
+	size, minSize := int(defaultSize), int(defaultMinSize)
 	osdHosts := 0
 	for _, host := range base.Hosts {
 		if len(host.Devices) > 0 {
@@ -615,7 +606,7 @@ func gatewayRequests(c api.Catalog, gateway api.Object, d derivation) ([]Request
 	}
 	if size > osdHosts || !base.SingleHostDefaults && base.Stretch == nil && size == osdHosts {
 		remedy := "add OSD-bearing hosts to CephCluster " + cluster.Name()
-		if base.Config["global"]["osd_pool_default_size"] != "2" {
+		if size != 2 {
 			remedy += ", or set osd_pool_default_size and osd_pool_default_min_size to \"2\" under its spec.config.global"
 		}
 		return nil, failure("api.invariant", fmt.Sprintf("CephObjectGateway %s derives its zone pools with the cluster's default replica size %d, which needs more than %d OSD-bearing hosts; %d are declared", name, size, size, osdHosts), remedy)

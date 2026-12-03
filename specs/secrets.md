@@ -537,6 +537,24 @@ objects but still removes its keyring. Recreating a name starts with a new
 keyring and never exposes prior keyring material;
 [native-side retention](#native-side-retention) lies outside the keyring.
 
+### Bound material proof
+
+A capability whose frozen request names Secrets proves, before registration,
+every rule its worker would apply to their material, on the material the
+invocation just bound or rebound: a fresh apply proves each block it plans, an
+additive apply or a restore each block it adds, and a rebind each block that
+presents a rebound Secret, before the first attempt. A refusal releases the
+binding the invocation created or the rebind issued, so a continuation keeps
+the version its operation pinned; the dry run binds nothing and proves
+nothing. A capability with no rule to prove declares why; the contract suite
+refuses a capability that does neither:
+
+| Capability | Why it proves no bound material |
+| --- | --- |
+| `storage-ceph-image-v1` | A registry credential has no rule but the registry's login, which the step itself performs. |
+| `storage-ceph-smb-v1` | Its host access Secrets are proved by the Ceph host steps, and an SMB credential has no rule but the native service's own reading. |
+| `storage-ceph-replication-v1` | The host access Secrets of both clusters are proved by their Ceph host steps. |
+
 ### Effect material under a live binding
 
 While a binding that no completed removal released pins any version of an

@@ -277,3 +277,61 @@ func TestRebindRefusalPreservesApplySelection(t *testing.T) {
 		t.Fatalf("scoped rebind refusal = %+v", reported)
 	}
 }
+
+type passwordProver struct {
+	*testCapability
+	proved []string
+}
+
+func (c *passwordProver) ProveBinding(_ context.Context, contextName string, block reconciliation.Block, material map[string]secrets.Material) error {
+	value, _ := material["bmc"].Part(secrets.PasswordPart)
+	c.proved = append(c.proved, block.ID+"="+string(value))
+	if string(value) == "short" {
+		return secrets.Refusal("part", "the password of Secret bmc is too short for the controller", contextName, "bmc", "import a valid password, then apply again")
+	}
+	return nil
+}
+
+// A continuation proves the rebound version of an access credential before
+// its first attempt: a refused version gives back the binding the rebind
+// issued, attempts nothing and keeps the version the operation pinned, and a
+// valid rebind then continues.
+func TestARebindProvesTheReboundMaterialBeforeTheFirstAttempt(t *testing.T) {
+	t.Parallel()
+	alpha := definition("alpha")
+	alpha.Request = json.RawMessage(`{"credentialsRef":"bmc","name":"alpha"}`)
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{alpha})
+	h.capability.secrets = []string{"bmc"}
+	h.capability.access = map[string][]string{"alpha": {"bmc"}}
+	h.binder.material = map[string]secrets.Material{"bmc": password("first")}
+	h.binder.versions = map[string]string{"bmc": "ver-1"}
+	h.binder.versionMaterial = map[string]secrets.Material{"ver-1": password("first"), "ver-2": password("short"), "ver-3": password("second")}
+	prover := &passwordProver{testCapability: h.capability}
+	h.service.capabilities = testResolver{capability: prover}
+	seen := presentedTo(h)
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
+		t.Fatal("an apply presenting a refused password completed")
+	}
+	before, _ := durableOperation(t, h)
+	attempts := len(*seen)
+	h.binder.versions["bmc"] = "ver-2"
+	rebind := ApplyRequest{ContextName: testContextName, Authorizations: []string{RebindAuthorization + "bmc"}, SkipConfirmation: true}
+	_, err := h.service.Apply(context.Background(), rebind)
+	if ds := diagnostics.Of(err); len(ds) != 1 || ds[0].Code != "secret.part" {
+		t.Fatalf("the rebound short password = %+v", ds)
+	}
+	after, _ := durableOperation(t, h)
+	if len(*seen) != attempts || !slices.Equal(after.Bindings, before.Bindings) || !slices.Contains(h.binder.released, "bind-2") {
+		t.Fatalf("a refused rebind presented %v, left the operation naming %v (was %v) and released %v", (*seen)[attempts:], after.Bindings, before.Bindings, h.binder.released)
+	}
+	if !slices.Equal(prover.proved, []string{"alpha=first", "alpha=short"}) {
+		t.Fatalf("proved %v", prover.proved)
+	}
+	h.binder.versions["bmc"] = "ver-3"
+	if _, err := h.service.Apply(context.Background(), rebind); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if done, _ := durableOperation(t, h); done.State != reconciliation.OperationDone || !slices.Equal(*seen, []string{"first", "second"}) {
+		t.Fatalf("the valid rebind = %s presenting %v", done.State, *seen)
+	}
+}

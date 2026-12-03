@@ -771,7 +771,7 @@ spec:
     rbdPoolRef: rbd-data
     filesystemRef: files
     objectGatewayRef: objects
-    cephxKeyType: aes
+    cephxKeyType: aes256k
 ---
 apiVersion: bootwright.io/v1alpha1
 kind: ClusterAddonBinding
