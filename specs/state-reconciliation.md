@@ -3317,7 +3317,7 @@ and only at exactly the frozen shape
 section adding the proofs it needs; a Ceph pool that lost its create reply is
 [never adopted](ceph.md#evidence-pools-images-cephfs). A KubeVirt Machine
 object or an add-on cluster object is recovered by its owner mark and a
-`creationTimestamp` not earlier than the operation's registration
+`creationTimestamp` the linked section bounds by the operation's registration
 ([KubeVirt realization](substrates.md#kubevirt-machine-realization),
 [ownership receipts](add-ons.md#ownership-receipts)). The Ceph proof holds only because Bootwright is the one writer of such objects: one
 block per native name, under the cluster's
