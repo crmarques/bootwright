@@ -19,8 +19,10 @@ controller binding and other per-context state before the registry entry, so the
 replacement starts with none of it. While a deletion remains incomplete the name
 stays reserved and only `context delete --name <name> --purge` may finish it.
 The consequence of name identity is that a reference another user or record
-still holds resolves to whatever context now carries that name; nothing detects
-that the name was recreated.
+still holds resolves to whatever context now carries that name. Only a record
+that carries the [incarnation](#recorded-directory-identity), such as a
+selection receipt or an execution receipt, detects that the name was
+recreated; one that holds only the name cannot tell.
 
 Import copies the admitted input into the store under the product's
 [copied-input rule](project.md#design-priorities-and-non-goals). The recorded

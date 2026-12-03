@@ -1061,23 +1061,20 @@ the command, or run `bootwright context delete --name <context> --purge
 --allow-orphans` and remove the objects the refusal names by hand. Nothing
 re-binds the current Secrets in the lost binding's place.
 
-Another build continues an incomplete apply only where it freezes the same
-blocks: planned again from the operation's frozen input, every step keeps its
-request, implementation, content digest, dependencies and claims, and only the
-words a step is presented in may differ. An incomplete destroy continues when
-the removal derived again from its own frozen plan consumes the same
-authorizations and every step's capability reads its frozen request. A fix that
-changes only automation, or only Go code that moves no version or pin, therefore
-continues the failed or unknown step with no `install` between, as long as its
-runtime lock and Python ABI are the operation's; a build with another lock
-refuses the continuation and names the build that registered it, whose
-runtime this host keeps.
-An unknown step is observed first: when that leaves it failed, the same `apply`
-retries it and goes on with the steps after it. A build that would freeze a step
-differently refuses the continuation and names that step; `bootwright destroy --context <context>`
-under that build takes back what the operation owns, and the next `apply` plans
-afresh. A build that changes a frozen request's version or the plan's shape can
-do neither, so destroy with the build that applied it before switching.
+A continuation never plans again: another build continues an incomplete
+operation only when its runtime lock and Python ABI are the operation's and
+every saved step's
+[contract fingerprint and content digest](../specs/state-reconciliation.md#dependency-safety-during-recovery)
+match it. A fix that changes only automation or Go code that no saved step's
+contract covers therefore continues the failed or unknown step with no
+`install` between. An unknown step is observed first: when that leaves it
+failed, the same `apply` retries it and goes on with the steps after it.
+Otherwise the command stops with `engine.other-build`, `ceph.other-build`,
+`operations.plan-other-build` or `operations.record-other-build`, naming the
+build that registered the operation; `bootwright explain --code <code>` prints
+its remedy. Keep that build's executable until its operations are complete,
+because where a started step's contract moved only that build can continue or
+take it back.
 
 A build that reads another local keyring format refuses every access to the
 keyring, `secret encryption init` included, with `secret.store.implementation`,

@@ -13,30 +13,31 @@ owns graph membership. The complete plan stays frozen for each operation.
 [Apply selection](#stages-and-the-pause-boundary) gates which blocks an
 invocation may start. It allocates no new ownership unit or partial plan.
 
-Supported operation modes are:
+Every `apply` and `destroy` is one of these scenarios, and the
+[state machine](#state-machine) row of the context's durable state decides
+which; no other exists:
 
-- a fresh full-context `apply`, optionally selecting targets, stages or a named add-on instance;
-- an [additive apply](#additive-apply) of add-on instances or a CephSignOn to a
-  cluster a completed apply installed, a second operation beside the completed
-  one;
-- a [restoring apply](#restoring-apply) of the steps a staged destroy took back,
-  and the apply after a [preparation](#selecting-apply-targets), each a new
-  operation that registers a plan of its own beside the one it follows;
-- continuation of a paused, interrupted or failed `apply`, or of an
-  interrupted `destroy`, against its exact frozen plan; and
-- a `destroy` of everything the apply and the applies it adds to
-  [own](#continuation-and-removal), whether that apply completed or stopped at
-  a boundary, at a failure, or at an interruption, or a [staged
-  destroy](#staged-destroy) of the stages above a floor, which keeps the rest.
+| Scenario | Admitted over | Registers |
+| --- | --- | --- |
+| Fresh apply | no operation, or a completed whole destroy | an apply of the whole selected input, optionally selecting targets, stages or a named add-on instance |
+| Continuation | a running, paused, failed or unknown operation, by its own verb | nothing: it works the exact frozen plan; a failed removal is replaced, never continued |
+| Finalization | an apply recorded failed whose blocks are all `done` | nothing: it records the apply `done` |
+| Settle | a completed apply under its unchanged input, or a context that owns nothing | nothing, below |
+| [Additive apply](#additive-apply) | a completed apply under an input that only adds add-on instances or a CephSignOn, as its admission accounts for | an apply naming the completed one as `predecessor` |
+| Apply after a preparation | a completed [preparation](managed-os.md#automatic-root-disk-discovery), explicit or automatic, whose new inventory adds steps; one that would change an owned step refuses `prepare.refused` | an apply of the added steps, the preparation its `predecessor`, which the preparation's owner admits |
+| [Restoring apply](#restoring-apply) | a trimmed context, after a completed staged destroy | an apply of what that staged destroy took back |
+| Whole destroy | any apply, or a staged destroy it replaces | a removal of everything the context [owns](#continuation-and-removal) |
+| [Staged destroy](#staged-destroy) | an apply whose kept steps are `done`, or a staged destroy it continues or widens | a removal of the steps at and above its floor, which keeps the rest |
 
-There is no reconciliation of changed desired state or of drift beyond the
-additive apply, and no partial planning, adoption, reclaim of ownership, or
+There is no reconciliation of changed desired state or of drift beyond these
+scenarios, and no partial planning, adoption, reclaim of ownership, or
 force path. The one reclaim this
 contract performs is the [housekeeping](#context-mutation-evidence) of
 operation directories that hold nothing. A completed apply must be destroyed
-before an apply of *changed* desired state can start, unless the change only
-[adds add-on instances or a CephSignOn](#additive-apply), and an edited input refuses by naming
-that removal.
+before an apply of *changed* desired state can start, unless an
+[additive apply](#additive-apply) of add-on instances or a CephSignOn, or the
+apply after a preparation, admits the change, and an edited input refuses by
+naming that removal.
 The refusal also names what changed: up to five objects the input adds,
 changes, with up to three field paths each, or removes. It says when the bytes
 changed but declare the same objects, or repeat the bytes that apply froze, and
@@ -55,13 +56,15 @@ reported, not repaired.
 A verb whose work durable state already proves performs none of it and
 succeeds: an `apply` repeated over the unchanged input its completed apply
 froze, while every block of that apply's plan is `done`, and a `destroy` of a
-context that owns nothing, which is one holding a completed destroy every block
-of whose plan is `done` or holding no operation while nothing claims it, below,
+context that owns nothing, which is one holding a completed whole destroy every
+block of whose plan is `done` or holding no operation while nothing claims it,
+below (a completed [staged destroy](#staged-destroy) still owns what it kept),
 each report the completed
 operation and `done` without registering an operation, opening a transaction,
 binding a Secret, claiming a reservation or reaching a host; the one
 transaction a settling `apply` opens is the one that
-[restores](#converging-an-effect) a latched log fault. Such
+[restores](#converging-an-effect) a latched log fault, and the one a settling
+`destroy` opens is the one that reclaims a claim that holds nothing, below. Such
 an invocation requires no authorization and no confirmation, because it has no
 consequence to acknowledge, and a `data-loss` token it is given authorizes
 nothing and refuses nothing; a relaxation or rebind token refuses as
@@ -158,9 +161,9 @@ reports only that it settled.
 
 Plans remain complete and immutable; later artifact generation cannot append
 blocks or expand the operation. Expansion requires destroy followed by fresh
-apply, except the [additive apply](#additive-apply), the
-[restoring apply](#restoring-apply) and the apply after a preparation, each of
-which registers a plan of its own and changes none.
+apply, except the additive apply, the apply after a preparation and the
+restoring apply of the [scenarios](#lifecycle-unit), each of which freezes a
+plan of its own and changes none.
 
 ### Additive apply
 
@@ -244,8 +247,8 @@ and historical comparison.
 
 ### Restoring apply
 
-An `apply` over a trimmed context is a restoring apply, the fifth scenario
-(D288). It registers a new apply whose `predecessor` is the staged destroy's
+An `apply` over a trimmed context is a restoring apply, one of the
+[scenarios](#lifecycle-unit) (D288). It registers a new apply whose `predecessor` is the staged destroy's
 source and whose `restores` names that staged destroy. It plans the whole
 selected input with this build, planning reading the evidence of what the
 context owns, and registers only the steps the context does not own, each
@@ -576,7 +579,8 @@ identity, input revision and digest, plan digest, selected implementation and
 automation identities, executable identity, the Python and Ansible
 [execution closure and contract fingerprints](#dependency-safety-during-recovery) it registered with,
 secret bindings, durable state and log-fault flag. The `operation.json` of a
-removal that replaces a failed removal also names that removal (`replaces`),
+removal that replaces or widens another removal also names that removal
+(`replaces`),
 and an apply that adds to a completed one names it (`predecessor`), each an
 optional member, below. `plan.json` is the
 immutable frozen plan: every block with its
@@ -659,7 +663,8 @@ A ready context without desired input has an empty selection history. The read t
 the shared root hold. Each registration records the operation previously
 published by the index, including across a completed destroy and a fresh
 apply. The first registration writes an empty `previousPublished`. This link
-carries chronology. Ownership and removal use their existing proofs. History walks published, source, predecessor, restore and replacement
+carries chronology only: ownership and removal read `source`, `predecessor`,
+`replaces` and `restores` ([step life](#step-life)), never it. History walks published, source, predecessor, restore and replacement
 links and reports linked operations before the ones that refer to them. Each
 block lists its attempts and resolution observations by number, including
 failures beneath an eventually successful operation. A resolution
@@ -1464,8 +1469,8 @@ that instance depends on, directly or through other blocks. The name is the
 object of exactly one block of the `add-ons` stage in the plan the apply works
 on, fresh or frozen, whose object has the `<cluster>.<package>` form; another
 `add-ons` block, such as a cluster's network block named by the cluster alone,
-is no candidate; it is resolved for each invocation and never recorded, so
-the operation holds no selection. When that instance and its prerequisites are
+is no candidate; it is resolved per invocation and recorded only in its
+receipt, so the operation holds no selection. When that instance and its prerequisites are
 done the operation pauses as above, and a later `apply`, with or without
 another `--until`, continues the same operation. `--until` composes with
 `--stage`, and `--dry-run` previews the same selection.
@@ -1499,8 +1504,8 @@ further first attempt, although the failed blocks still waiting are retried.
 A failed block outside the selection is never retried, and when no failed
 block's stage is selected the operation refuses `apply.stage-excludes-retry` before any
 effect, naming the stage of the first. That refusal is decided once, before the
-invocation works any block; once one is worked, admission follows only these
-rules, so what starts never depends on which running block completes first. A selection that admits no startable block also refuses
+invocation works any block. After it, which first attempts start depends on
+what has settled: once a worked block fails, none start. A selection that admits no startable block also refuses
 `apply.stage-empty` before registration, naming a stage that would unblock work.
 
 ### Previewing a decision
@@ -2411,21 +2416,25 @@ from.
 
 Destroy retains evidence until positive removal or positive absence is durable,
 or until an [abandoned removal](#abandoned-removal) records the step abandoned.
-It accepts no stage selection.
+A `destroy` takes no apply stage selection; its `--stage` names a
+[floor](#staged-destroy).
 
 ### Removal over a lineage
 
 An apply that names a predecessor is the head of a lineage, and one `destroy`
-takes the whole lineage back. The owned set is the blocks the head started and
-every predecessor's whole frozen plan. The removal plan is the inverse of the
+takes the whole lineage back. The owned set is what the
+[ownership fold](#step-life) answers the lineage owns, which leaves out what a
+restored staged destroy took back. The removal plan is the inverse of the
 lineage's plan, each prerequisite folded into a dependency, so an added
 instance or sign-on retires before the blocks of its cluster; the sign-on
 block retires offline with its cluster's hosts in that one destroy. The
 removal names the head as its source and resolves each unproved block into
 the records of the apply that owns it before it registers. A failed removal is
 replaced by a fresh one over what it has not removed, as for one apply. No
-removal takes back an additive apply alone, because added blocks retire
-offline with their cluster and would leave what they created unmanaged. A predecessor record the store lost refuses
+whole removal is sourced at an apply other than the head. A staged destroy
+at the `add-ons` floor takes back add-on instance steps while their cluster
+keeps running, and each such step's inverse names the objects it leaves on
+that cluster as residue the preview states. A predecessor record the store lost refuses
 the removal, as a lost frozen plan does.
 
 The removal presents each step one Secret binding: the one the apply that
@@ -2570,7 +2579,8 @@ set, its own scope with what every staged destroy it `replaces` took back.
   and every other claim loses it. Its finalization repeats
   those writes and is complete once that evidence stands and only such claims
   hold a mark.
-- **Afterwards** `apply` starts a [restoring apply](#restoring-apply);
+- **Afterwards** the [state machine](#state-machine) row of a trimmed
+  context decides every verb over it. `apply` starts a [restoring apply](#restoring-apply);
   `machine discover` and `machine enroll` refuse `prepare.refused`, naming
   the restore. A `destroy`
   without `--stage` removes what the context still owns, replacing the staged
@@ -2578,7 +2588,8 @@ set, its own scope with what every staged destroy it `replaces` took back.
   of what is left. Either presents each step the binding a removal over the
   lineage would, a staged destroy's rebinds included, and the whole one
   releases every staged destroy's binding beside the lineage's.
-- **Widening.** Over an unfinished staged destroy its own floor continues it,
+- **Widening.** The [state machine](#state-machine) row of an unfinished
+  staged destroy decides every verb over it. Its own floor continues it,
   or replaces a failed one. A `destroy` without `--stage` replaces it with a
   whole removal of what the context still owns, which leaves out what it and
   the staged destroys it replaces proved gone, and a lower floor with a staged
@@ -3853,8 +3864,10 @@ impact and one `logical-overwrite <deviceName>` or `metadata-clear <deviceName>`
 impact per target, `serial:<serialNumber>` standing for the `deviceName` of a
 target without one, unless a [removal-time relaxation](#removal-time-relaxation)
 changes them. It never chooses disks from authorization or discovery.
-The original system UUID, exact complete physical MAC set, any declared WWN, serial and size
-must agree immediately before media insertion and in the RAM worker. Missing
+Immediately before media insertion the controller proves the original system
+UUID, the exact complete physical MAC set and that the Machine is off, reading
+no disk. In the RAM worker, before the first write, every target's declared
+WWN, serial and exact size must agree, beside that UUID and MAC set. Missing
 identity is unknown. The worker then
 [releases holders](#device-mapper-holder-release) over the targets. All targets
 are opened exclusively before the first write; held descriptors, Linux disk

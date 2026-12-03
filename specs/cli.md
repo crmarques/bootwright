@@ -735,13 +735,14 @@ Text mode writes the document; either structured mode places it in
 ## Lifecycle behavior
 
 `apply --dry-run`, `destroy --dry-run`, `apply` and `destroy` act on the complete
-selected lifecycle unit. They accept no positional operand, reconciliation,
-adoption, reclaim, force or resource-specific subcommand. Their `--stage`,
-`--clusters`, `--machines` and `--until` flags only gate which blocks of the
-complete plan an invocation may start or take back, as the
-[catalog](cli/commands.md#command-and-flag-catalog) and
+selected lifecycle unit. They accept only the selectors the
+[catalog](cli/commands.md#command-and-flag-catalog) lists for them and no
+positional operand, range, mode, reconciliation, adoption, reclaim, force or
+resource-specific subcommand. Their `--stage`, `--clusters`, `--machines` and
+`--until` flags only gate which blocks of the complete plan an invocation may
+start or take back, as
 [selecting apply targets](state-reconciliation.md#selecting-apply-targets)
-state.
+states.
 
 Each preview uses the decision of the verb the operator names. `apply --dry-run`
 previews a fresh or additive apply, the exact continuation of an unfinished
@@ -984,7 +985,10 @@ by running its verb over the records and holds the steps to exactly them):
   of a failed removal, which prove the setup before they resolve or register
   anything, are replaced by it too, and a finalization is not held to it
   and stays offered;
-- over a completed operation, nothing, except over a completed destroy holding
+- over a completed staged destroy, `apply --dry-run`, `apply` and `destroy`,
+  or `destroy --dry-run` and `destroy` where the restoring apply's admission
+  refuses the selected input;
+- over another completed operation, nothing, except over a completed destroy holding
   a block that is not `done`, which both verbs refuse: there the deletion of
   the context, as beside unindexed records, which abandons what the operation
   owns; and over a completed apply holding such a block, whose repeated
