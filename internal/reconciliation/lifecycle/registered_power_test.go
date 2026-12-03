@@ -206,3 +206,27 @@ func TestRestoreAndAdditionShareOneReachTable(t *testing.T) {
 		t.Fatalf("a destroy shows %v (%v)", lines, err)
 	}
 }
+
+// A provided Machine the added step reaches is no managed power target, so
+// the start set never names it, even when an earlier apply proved it.
+func TestAnAddedStepNeverStartsAProvidedMachine(t *testing.T) {
+	t.Parallel()
+	service, plan := reachFixture(EntryRunning, EntryRunning, false)
+	resolver := service.capabilities.(keptResolver)
+	resolver[CapabilityBinding{Kind: "Machine", Implementation: "provided-machine-v1"}] = reachMachineCapability{}
+	resolver[CapabilityBinding{Kind: "CephCluster", Implementation: "ceph-host-v1"}] = powerCephHosts{hosts: []string{"ceph-1", "provided-1"}}
+	plan.Blocks = append(plan.Blocks, reachBlock("machine-provided-1", "Machine", "provided-machine-v1", "provided-1", reconciliation.StageMachines, nil))
+	for index := range plan.Blocks {
+		if plan.Blocks[index].ID == "ceph-host" {
+			plan.Blocks[index].Dependencies = append(plan.Blocks[index].Dependencies, "machine-provided-1")
+		}
+	}
+	if reach, err := service.reach(plan, plan.Blocks[6]); err != nil || !slices.Contains(reach, "provided-1") {
+		t.Fatalf("the add-on reaches %v (%v), want the provided Machine among them", reach, err)
+	}
+	var started []string
+	if err := service.startReach(context.Background(), powerEntry{entry: EntryRunning}, reachExecution(service, plan, "addon", "apply-2", &started), "apply-2"); err != nil ||
+		!slices.Equal(started, []string{"ceph-1", "node-a"}) {
+		t.Fatalf("started %v (%v), want only the managed Machines", started, err)
+	}
+}

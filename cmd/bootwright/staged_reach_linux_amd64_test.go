@@ -103,3 +103,37 @@ func TestPlacementAndReachMatchTheirGolden(t *testing.T) {
 		t.Fatal("the planning corpus plans no env-ha-shape")
 	}
 }
+
+// A step that reaches Machines beyond those it lands on and those hosting
+// them retires offline: its removal needs none of them running, since the
+// kept-power freeze reads placement and would name no power-on for them.
+func TestAStepReachingBeyondItsPlacementRetiresOffline(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	for _, input := range plannedCorpus(t) {
+		rows, err := lifecycle.ContractReach(resolver, input.plan.Plan)
+		if err != nil {
+			t.Fatalf("%s: %v", input.name, err)
+		}
+		hosting := map[string][]string{}
+		for _, row := range rows {
+			if block, _ := input.plan.Plan.Block(row.Block); block.Kind == "Machine" {
+				hosting[block.Object] = row.Reach
+			}
+		}
+		for _, row := range rows {
+			allowed := slices.Clone(row.Placement)
+			for _, machine := range row.Placement {
+				allowed = append(allowed, hosting[machine]...)
+			}
+			if !slices.ContainsFunc(row.Reach, func(machine string) bool { return !slices.Contains(allowed, machine) }) {
+				continue
+			}
+			block, _ := input.plan.Plan.Block(row.Block)
+			capability, _ := resolver.Resolve(block.Kind, block.Implementation)
+			if offline, retires := capability.(lifecycle.OfflineRetirement); !retires || !offline.RetiresOffline() {
+				t.Errorf("%s: %s reaches %v beyond its placement %v and does not retire offline", input.name, row.Block, row.Reach, row.Placement)
+			}
+		}
+	}
+}
