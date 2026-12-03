@@ -664,3 +664,6 @@ floor clusters scope 15
   power machine-rhel-02 rhel-02 on
   power machine-rhel-03 rhel-03 on
 floor add-ons scope 0
+# entry targets
+  apply rhel-01 rhel-02 rhel-03
+  destroy rhel-01 rhel-02 rhel-03

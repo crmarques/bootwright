@@ -72,7 +72,16 @@ func (d decider) decideAs(ctx context.Context, view View, verb reconciliation.Ve
 	decided, chosen, err := d.decideFrom(ctx, view, verb, selection)
 	decided.basis.context = view.Identity().Name
 	decided, err = d.withPhases(ctx, d.store(view), decided, err)
+	decided, err = d.withEntry(ctx, view, decided, err)
 	return decided, chosen, err
+}
+
+func (d decider) withEntry(ctx context.Context, view View, decided operationPlan, err error) (operationPlan, error) {
+	if err != nil {
+		return decided, err
+	}
+	decided.entry, err = d.planner.entryTargets(ctx, view, decided)
+	return decided, err
 }
 
 func (d decider) withPhases(ctx context.Context, store recordReader, decided operationPlan, err error) (operationPlan, error) {

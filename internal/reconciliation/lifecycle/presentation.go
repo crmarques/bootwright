@@ -49,20 +49,7 @@ func (s Service) presentation(ctx context.Context, decided operationPlan) (PlanR
 	}
 	// Ordinary removal keeps its pre-registration gate. An online removal's
 	// later Machine boundary is re-proved on each continuation that needs it.
-	if decided.fresh && decided.verb == reconciliation.Destroy {
-		result.Stops = s.stopsFirst(decided.plan, decided.phases)
-	}
-	if s.startsFlow(decided) {
-		blocks, err := s.powerTargets(decided)
-		if err != nil {
-			return PlanResult{}, err
-		}
-		for _, block := range blocks {
-			result.Stops = append(result.Stops, block.Object)
-		}
-		slices.Sort(result.Stops)
-		result.Stops = slices.Compact(result.Stops)
-	}
+	result.Stops = s.stopsBeforeRunning(decided)
 	if decided.verb == reconciliation.Destroy {
 		result.StopsAfterOnline = stopsAfterOnline(decided.plan, decided.phases, decided.states)
 		s.nameStartAccounts(ctx, decided, result.Steps)
@@ -72,6 +59,20 @@ func (s Service) presentation(ctx context.Context, decided operationPlan) (PlanR
 		result.AnotherBuild = anotherBuildOf(decided.operation, result.Steps)
 	}
 	return result, nil
+}
+
+func (s Service) stopsBeforeRunning(decided operationPlan) []string {
+	var stops []string
+	if decided.fresh && decided.verb == reconciliation.Destroy {
+		stops = s.stopsFirst(decided.plan, decided.phases)
+	}
+	for _, block := range decided.entry {
+		stops = append(stops, block.Object)
+	}
+	if len(stops) == 0 {
+		return nil
+	}
+	return slices.Compact(slices.Sorted(slices.Values(stops)))
 }
 
 func anotherBuildOf(operation operationstore.Operation, steps []PlanStep) *AnotherBuild {

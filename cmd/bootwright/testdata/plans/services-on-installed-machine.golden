@@ -394,3 +394,6 @@ floor substrates refuses destroy.stage-below-floor
 floor machines refuses destroy.stage-below-floor
 floor clusters scope 0
 floor add-ons scope 0
+# entry targets
+  apply rhel-01 rhel-fw
+  destroy rhel-01 rhel-fw

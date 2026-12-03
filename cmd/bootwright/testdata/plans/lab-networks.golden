@@ -421,3 +421,6 @@ floor clusters scope 5
   power machine-networks-04 networks-04 off
   power machine-networks-05 networks-05 off
 floor add-ons refuses destroy.stage-keeps-host
+# entry targets
+  apply networks-01 networks-02 networks-03 networks-04 networks-05
+  destroy networks-01 networks-02 networks-03 networks-04 networks-05

@@ -470,3 +470,6 @@ floor substrates scope 15
 floor machines refuses destroy.stage-below-floor
 floor clusters refuses destroy.stage-below-floor
 floor add-ons refuses destroy.stage-below-floor
+# entry targets
+  apply host-01 host-02 host-03 child-01 child-02 child-03
+  destroy child-01 child-02 child-03 host-01 host-02 host-03

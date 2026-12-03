@@ -680,6 +680,7 @@ type decisionPlanner interface {
 	refuseUnremovable(reconciliation.Plan) error
 	freshDestroy(context.Context, string, operationstore.Executable, string, removalScope, bool) (operationPlan, error)
 	computePhases(reconciliation.Plan) removalPhases
+	entryTargets(context.Context, View, operationPlan) ([]reconciliation.Block, error)
 	stagedScope(context.Context, string, stagedFloor, liveState) ([]string, keptAnswer, error)
 	keptChanges(string, reconciliation.Plan, reconciliation.Plan) ([]reconciliation.BlockChange, string)
 	addedSecrets(reconciliation.Plan, capabilityBinding) (capabilityBinding, error)

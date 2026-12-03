@@ -266,3 +266,6 @@ floor clusters scope 2
   power machine-physical-04 physical-04 off
   power machine-physical-05 physical-05 off
 floor add-ons scope 0
+# entry targets
+  apply physical-01 physical-02 physical-03 physical-04 physical-05
+  destroy physical-01 physical-02 physical-03 physical-04 physical-05

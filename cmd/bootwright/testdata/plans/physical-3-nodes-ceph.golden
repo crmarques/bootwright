@@ -613,3 +613,6 @@ floor clusters scope 14
   power machine-metal-02 metal-02 on
   power machine-metal-03 metal-03 on
 floor add-ons scope 0
+# entry targets
+  apply metal-01 metal-02 metal-03
+  destroy metal-01 metal-02 metal-03

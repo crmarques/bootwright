@@ -299,12 +299,8 @@ func (s Service) preview(ctx context.Context, decision decider, view View, previ
 		return nil, operationPlan{}, basis{}, err
 	}
 	guardedFinalization := false
-	if finalizes && s.startsFlow(decided) {
-		blocks, err := s.startBlocks(ctx, view, decided)
-		if err != nil {
-			return nil, operationPlan{}, basis{}, err
-		}
-		guardedFinalization = len(blocks) != 0
+	if finalizes {
+		guardedFinalization = len(decided.entry) != 0
 	}
 	var result PlanResult
 	switch {

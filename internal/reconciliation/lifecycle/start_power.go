@@ -18,9 +18,6 @@ func (s Service) startsFlow(decided operationPlan) bool {
 	if !decided.fresh || decided.verb == reconciliation.Destroy && decided.basis.record.Verb == reconciliation.Destroy {
 		return false
 	}
-	if prep := decided.plan.Preparation; prep != nil && prep.Command != string(reconciliation.Apply) && decided.verb == reconciliation.Apply {
-		return false
-	}
 	return s.completedPreparation == "" || decided.predecessor != s.completedPreparation
 }
 
@@ -58,9 +55,9 @@ func (s Service) prepareStart(ctx context.Context, view View, decided operationP
 			return nil, err
 		}
 	}
-	blocks, err := s.startBlocks(ctx, view, decided)
-	if err != nil || len(blocks) == 0 {
-		return nil, err
+	blocks := decided.entry
+	if len(blocks) == 0 {
+		return nil, nil
 	}
 	store := s.store(view)
 	held, err := startOwners(ctx, store, decided)
@@ -251,13 +248,17 @@ func startOwners(ctx context.Context, store recordReader, decided operationPlan)
 	return nil, nil
 }
 
-func (s Service) startBlocks(ctx context.Context, view View, decided operationPlan) ([]reconciliation.Block, error) {
+func (s Service) entryTargets(ctx context.Context, view View, decided operationPlan) ([]reconciliation.Block, error) {
+	if !s.startsFlow(decided) {
+		return nil, nil
+	}
 	blocks, err := s.powerTargets(decided)
 	if err != nil {
 		return nil, err
 	}
 	bindings := s.capabilities.Bindings()
-	if decided.verb != reconciliation.Apply || decided.restores != "" || decided.removed().Preparation == nil {
+	prep := decided.removed().Preparation
+	if decided.verb != reconciliation.Apply || decided.restores != "" || prep == nil || prep.Command != string(reconciliation.Apply) {
 		return blocks, nil
 	}
 	// Automatic discovery's frozen plan can select fewer machines than the

@@ -1601,3 +1601,6 @@ floor clusters scope 44
   power machine-secondary-03 secondary-03 on
   power machine-secondary-04 secondary-04 on
 floor add-ons scope 0
+# entry targets
+  apply client primary-01 primary-02 primary-03 primary-04 secondary-01 secondary-02 secondary-03 secondary-04
+  destroy client secondary-01 secondary-02 secondary-03 secondary-04 primary-01 primary-02 primary-03 primary-04

@@ -819,3 +819,6 @@ floor clusters scope 14
   power machine-rhel-04 rhel-04 on
   power machine-rhel-05 rhel-05 on
 floor add-ons scope 0
+# entry targets
+  apply initiator rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  destroy initiator rhel-01 rhel-02 rhel-03 rhel-04 rhel-05

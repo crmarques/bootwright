@@ -1121,7 +1121,7 @@ removal finds custody holding it and keeps nothing more; a crash before the
 publication leaves it in the work area alone. An observation or publication
 that fails records the removal attempt `failed` before its inverse ran, so the
 copy is never in neither place. This holds whatever the nodes' power state, so
-a destroy that waited on its `Stop first` Machines loses nothing. An unproved
+a destroy that waited on its `Stop before running` Machines loses nothing. An unproved
 copy never replaces an entry custody holds, a proved capture of the same entry
 clears the mark, and the entry is withdrawn as every entry is. No record, log,
 evidence or adapter output carries
@@ -3355,8 +3355,20 @@ starts a new flow. Continuing the same registered flow, including replacing
 a failed destroy over its remaining work, proceeds from the durable records
 at either power state. If interrupted bookkeeping must finish before a different
 new operation can start, the command checks the targets, finishes that bookkeeping
-and names the next command. That command makes its own entry proof. A settled verb needs no reading. Automatic preparation
-and its immediately following installation share the entry check.
+and names the next command. That command makes its own entry proof. A settled verb needs no reading.
+
+The decision computes the entry set once, and admission, the plan's
+`Stop before running` field and an interrupted bookkeeping's guard all read
+it (`TestThePreviewStopsTheEntrySetAdmissionReads`). Automatic preparation
+proves off every Machine of the managed fleet, and its immediately following
+installation shares that check. An explicit `machine discover` proves off the
+Machines it names before it registers, refusing a running one with
+`lifecycle.start-power` and leaving no record
+(`TestExplicitDiscoveryRefusesARunningTargetBeforeRegistration`); its step
+still refuses a target found running later. `machine inventory` reads saved
+records, registers nothing and reads no power. The plan golden of every
+corpus input pins the apply and destroy entry sets
+(`TestEveryCorpusPreviewStopsWhatAdmissionReads`).
 The same entry proof admits OpenShift and Ceph Machines alike (D293). A
 fresh destroy proves every managed target off at entry, and a destroy over a
 destroy stops every managed target before its first effect
@@ -3399,7 +3411,7 @@ as when the removal keeps a node, it refuses before registration, before any qui
 would answer, naming the consumer and what it consumes. The apply's `--dry-run` preview
 warns of each such consumer with `plan.consumer-outlives-destroy`, from the
 decision taken over the apply's inverse. It is not an
-online effect, its Machines are `Stop first`, its quiescence derives from
+online effect, its Machines are `Stop before running`, its quiescence derives from
 their stop proof, and its inverse and removal observation record retirement
 from its request without contacting the hosts, as its image and host blocks'
 local destroy runs do, except a physical cluster with a retained root or
@@ -3440,7 +3452,8 @@ still uses; tracked as [B571](milestones/backlog.md#b571).
 An `OnlineRemoval` capability requires its effects removed while their Machines
 remain reachable. Only Machine blocks whose inverse dependency closure contains
 such an effect defer the initial stop proof. The plan lists them under
-`Stop after online cleanup`; unrelated Machines retain `Stop first`. The
+`Stop after online cleanup`; like every managed Machine, they are also
+`Stop before running`, because entry proves them off first. The
 engine durably completes every required online effect before probing all
 remaining deferred Machines. A deferred Machine still running is stopped
 gracefully through its identified power path and proved stopped; an unproved

@@ -37,7 +37,7 @@ func TestCompactRemovalNamesEveryMachineToStopBeforeRemovingAnyEffect(t *testing
 	}
 	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
 	if err != nil || !slices.Equal(preview.Stops, names) {
-		t.Fatal("compact removal does not name every Machine under Stop first", preview, err)
+		t.Fatal("compact removal does not name every Machine under Stop before running", preview, err)
 	}
 	request := DestroyRequest{ContextName: "lab", SkipConfirmation: true}
 	if _, err := h.service.Destroy(context.Background(), request); firstCode(err) != "destroy.in-use" || len(h.capability.destroys) != 0 {

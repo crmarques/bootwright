@@ -244,3 +244,6 @@ floor substrates scope 4
 floor machines scope 3
 floor clusters scope 0
 floor add-ons scope 0
+# entry targets
+  apply rhel-01
+  destroy rhel-01

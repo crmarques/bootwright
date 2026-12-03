@@ -1048,3 +1048,6 @@ floor clusters scope 29
   power machine-rhel-02 rhel-02 on
   power machine-rhel-03 rhel-03 on
 floor add-ons refuses destroy.stage-keeps-host
+# entry targets
+  apply compact-01 compact-02 compact-03 rhel-01 rhel-02 rhel-03
+  destroy compact-01 compact-02 compact-03 rhel-01 rhel-02 rhel-03

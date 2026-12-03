@@ -321,3 +321,6 @@ floor substrates refuses destroy.stage-keeps-host
 floor machines refuses destroy.stage-keeps-host
 floor clusters scope 0
 floor add-ons scope 0
+# entry targets
+  apply rhel-01
+  destroy rhel-01

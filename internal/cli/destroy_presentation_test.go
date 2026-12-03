@@ -25,14 +25,14 @@ func TestADestroyPlanTextNamesTheMachinesToStopFirst(t *testing.T) {
 	if err := writeLifecyclePlan(&out, result); err != nil {
 		t.Fatal(err)
 	}
-	if want := "\n    Stop first  rhel-01, rhel-02\n    Requires    --authorize data-loss (step 1)\noperation: "; !strings.Contains(out.String(), want) {
+	if want := "\n    Stop before running  rhel-01, rhel-02\n    Requires             --authorize data-loss (step 1)\noperation: "; !strings.Contains(out.String(), want) {
 		t.Fatalf("plan text = %q, missing %q", out.String(), want)
 	}
 	out.Reset()
 	if err := writeLifecyclePlan(&out, previewResult()); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out.String(), "Stop first") {
+	if strings.Contains(out.String(), "Stop before running") {
 		t.Fatalf("a plan that stops nothing named Machines to stop: %q", out.String())
 	}
 }
@@ -79,7 +79,7 @@ func TestDestroyPlanNamesStopAfterOnlineCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := out.String()
-	if !strings.Contains(text, "Stop after online cleanup") || !strings.Contains(text, "rhel-01, rhel-02, rhel-03") || strings.Contains(text, "storage cleanup") || strings.Contains(text, "Stop first") {
+	if !strings.Contains(text, "Stop after online cleanup") || !strings.Contains(text, "rhel-01, rhel-02, rhel-03") || strings.Contains(text, "storage cleanup") || strings.Contains(text, "Stop before running") {
 		t.Fatalf("wrong stop boundary: %s", out.String())
 	}
 }

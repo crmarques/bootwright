@@ -43,6 +43,9 @@ func TestAnAdditiveApplysStartPowerPresentsAStagedRebindOfAKeptMachine(t *testin
 			return err
 		}
 		decided.fresh, decided.noop, decided.predecessor, decided.lineagePlan = true, false, restoring.ID, merged
+		if decided.entry, err = h.service.entryTargets(ctx, view, decided); err != nil {
+			return err
+		}
 		prove, err := h.service.prepareStart(ctx, view, decided, decided.basis)
 		if err != nil || prove == nil {
 			t.Fatalf("the additive apply's start power: %v (%+v)", prove == nil, diagnostics.Of(err))

@@ -200,3 +200,6 @@ floor clusters scope 2
   power machine-kubevirt-02 kubevirt-02 off
   power machine-kubevirt-03 kubevirt-03 off
 floor add-ons scope 0
+# entry targets
+  apply kubevirt-01 kubevirt-02 kubevirt-03
+  destroy kubevirt-01 kubevirt-02 kubevirt-03

@@ -227,3 +227,6 @@ floor clusters scope 2
   keeps cluster-install-sno sno-01
   power machine-sno-01 sno-01 off
 floor add-ons scope 0
+# entry targets
+  apply sno-01
+  destroy sno-01

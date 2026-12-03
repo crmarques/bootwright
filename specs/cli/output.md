@@ -432,7 +432,7 @@ only completes its finalization; `addsTo` names the apply an
 restores, `widens` the `operation` and `from` floor of the unfinished staged destroy a
 `destroy` [widens](../state-reconciliation.md#staged-destroy), and `takesBack` lists, oldest first, the applies a `destroy` takes back when that
 apply has predecessors, each omitted otherwise; `stops` and `stopsAfterOnline` name the
-Machines of `Stop first` and `Stop after online cleanup`; `anotherBuild` carries
+Machines of `Stop before running` and `Stop after online cleanup`; `anotherBuild` carries
 `registeredBy` and the `steps` places this build runs; `authorizations`, present
 when the plan consumes one, lists each required token bound to the digest of
 its steps, as `data-loss=<digest>`; `settled` says the result
@@ -1042,8 +1042,10 @@ operation; steps 2, 3 run under this build`, `step 2 runs under this build` for
 one, and `another build registered this operation` first when no executable is
 recorded. Steps that are done or not selected are left out, and a fresh plan, a
 finalization, a continuation under the registering build and a continuation
-with no step left to run under this build carry no such field. A new apply or destroy plan adds a `Stop first` field naming the managed Machines checked on entry,
-as `Stop first  rhel-01, rhel-02`. A scoped apply labels it `Stop first (fleet)`.
+with no step left to run under this build carry no such field. A new apply, destroy or `machine discover` plan adds a `Stop before running`
+field naming exactly the managed Machines its admission checks on entry, as
+`Stop before running  rhel-01, rhel-02`. A scoped apply labels it
+`Stop before running (fleet)`.
 A fresh or additive apply whose blocks require an
 [external target](../state-reconciliation.md#unrealized-targets) closes with an
 `External` field naming each, as `External  DNSServer/site-dns, run outside this

@@ -236,9 +236,9 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		closing = append(closing, field{Label: "External", Value: strings.Join(displayLines(result.External), ", ") + ", run outside this context; no step waits for them"})
 	}
 	if len(result.Stops) != 0 {
-		label := "Stop first"
+		label := "Stop before running"
 		if selected {
-			label = "Stop first (fleet)"
+			label = "Stop before running (fleet)"
 		}
 		closing = append(closing, field{Label: label, Value: strings.Join(result.Stops, ", ")})
 	}

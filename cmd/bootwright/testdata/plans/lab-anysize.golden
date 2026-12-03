@@ -547,3 +547,6 @@ floor clusters scope 2
   power machine-anysize-09 anysize-09 off
   power machine-anysize-10 anysize-10 off
 floor add-ons scope 0
+# entry targets
+  apply anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  destroy anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10

@@ -129,3 +129,29 @@ func (s Service) removalFacts(bindings []CapabilityBinding, block reconciliation
 	}
 	return nil
 }
+
+type EntryTargets struct {
+	Apply, ApplyPreview, Destroy, DestroyPreview []string
+}
+
+func ContractEntry(ctx context.Context, capabilities CapabilityResolver, applied, removal reconciliation.Plan) (EntryTargets, error) {
+	s := Service{capabilities: capabilities}
+	apply := operationPlan{verb: reconciliation.Apply, fresh: true, plan: applied}
+	destroy := operationPlan{verb: reconciliation.Destroy, fresh: true, plan: removal, phases: s.computePhases(removal)}
+	destroy.basis.record.Verb = reconciliation.Apply
+	var entry EntryTargets
+	for _, side := range []struct {
+		decided          operationPlan
+		admits, previews *[]string
+	}{{apply, &entry.Apply, &entry.ApplyPreview}, {destroy, &entry.Destroy, &entry.DestroyPreview}} {
+		var err error
+		if side.decided.entry, err = s.entryTargets(ctx, nil, side.decided); err != nil {
+			return EntryTargets{}, err
+		}
+		for _, block := range side.decided.entry {
+			*side.admits = append(*side.admits, block.Object)
+		}
+		*side.previews = s.stopsBeforeRunning(side.decided)
+	}
+	return entry, nil
+}

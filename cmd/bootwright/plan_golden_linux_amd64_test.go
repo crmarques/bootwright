@@ -125,6 +125,16 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 // factsGolden renders what the engine reads about each block of a fresh
 // apply and its removal, then a staged destroy's kept-host answer from every
 // floor over the finished apply.
+// entryGolden pins the Machines each fresh flow proves off before it
+// registers, so a change to the entry set shows as a reviewed difference.
+func entryGolden(entry lifecycle.EntryTargets) string {
+	var out strings.Builder
+	out.WriteString("# entry targets\n")
+	planGoldenList(&out, "apply", entry.Apply)
+	planGoldenList(&out, "destroy", entry.Destroy)
+	return out.String()
+}
+
 func factsGolden(facts []lifecycle.BlockFacts, kept []lifecycle.StagedKept) string {
 	var out strings.Builder
 	out.WriteString("# facts\n")
@@ -210,7 +220,12 @@ func TestEveryCorpusPlanMatchesItsGolden(t *testing.T) {
 			t.Errorf("%s: the engine reads no facts: %v", input.name, diagnostics.Of(err))
 			continue
 		}
-		matchesTextGolden(t, filepath.Join("plans", input.name), []byte(planGolden(corpusFamilies(input), input.plan.Plan, removal)+factsGolden(facts, kept)))
+		entry, err := lifecycle.ContractEntry(context.Background(), resolver, input.plan.Plan, removal.Plan)
+		if err != nil {
+			t.Errorf("%s: the engine reads no entry targets: %v", input.name, diagnostics.Of(err))
+			continue
+		}
+		matchesTextGolden(t, filepath.Join("plans", input.name), []byte(planGolden(corpusFamilies(input), input.plan.Plan, removal)+factsGolden(facts, kept)+entryGolden(entry)))
 	}
 	goldens, err := filepath.Glob(filepath.Join("testdata", "plans", "*.golden"))
 	if err != nil {
@@ -417,5 +432,30 @@ func TestTheCorpusFactsGoldenShowsEachPlantedChange(t *testing.T) {
 	moved[floor].Online = map[string]bool{}
 	if factsGolden(facts, moved) == base {
 		t.Error("a kept host no longer online leaves the facts golden unchanged")
+	}
+}
+
+// A fresh flow's preview names under Stop before running exactly the Machines
+// its admission proves off, on every corpus input.
+func TestEveryCorpusPreviewStopsWhatAdmissionReads(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	for _, input := range plannedCorpus(t) {
+		removal, err := lifecycle.RemovalPreview(context.Background(), resolver, input.plan.Plan, nil)
+		if err != nil {
+			continue
+		}
+		entry, err := lifecycle.ContractEntry(context.Background(), resolver, input.plan.Plan, removal.Plan)
+		if err != nil {
+			t.Errorf("%s: %v", input.name, diagnostics.Of(err))
+			continue
+		}
+		admits := func(names []string) []string { return slices.Compact(slices.Sorted(slices.Values(names))) }
+		if !slices.Equal(entry.ApplyPreview, admits(entry.Apply)) {
+			t.Errorf("%s: the apply preview stops %v, admission reads %v", input.name, entry.ApplyPreview, entry.Apply)
+		}
+		if !slices.Equal(entry.DestroyPreview, admits(entry.Destroy)) {
+			t.Errorf("%s: the destroy preview stops %v, admission reads %v", input.name, entry.DestroyPreview, entry.Destroy)
+		}
 	}
 }

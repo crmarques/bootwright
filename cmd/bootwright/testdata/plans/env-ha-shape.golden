@@ -1758,3 +1758,6 @@ floor clusters scope 37
   power machine-ocp-west-02 ocp-west-02 off
   power machine-ocp-west-03 ocp-west-03 off
 floor add-ons refuses destroy.stage-keeps-host
+# entry targets
+  apply ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ocp-east-01 ocp-east-02 ocp-east-03 ocp-west-01 ocp-west-02 ocp-west-03
+  destroy ocp-east-01 ocp-east-02 ocp-east-03 ocp-west-01 ocp-west-02 ocp-west-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03

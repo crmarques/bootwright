@@ -159,3 +159,6 @@ floor substrates scope 3
 floor machines scope 3
 floor clusters scope 0
 floor add-ons scope 0
+# entry targets
+  apply metal-01
+  destroy metal-01

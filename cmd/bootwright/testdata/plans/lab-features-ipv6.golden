@@ -298,3 +298,6 @@ floor clusters scope 2
   power machine-features-02 features-02 off
   power machine-features-03 features-03 off
 floor add-ons scope 0
+# entry targets
+  apply features-01 features-02 features-03
+  destroy features-01 features-02 features-03

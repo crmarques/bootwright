@@ -329,3 +329,6 @@ floor clusters scope 4
   power machine-compact-02 compact-02 off
   power machine-compact-03 compact-03 off
 floor add-ons refuses destroy.stage-keeps-host
+# entry targets
+  apply compact-01 compact-02 compact-03
+  destroy compact-01 compact-02 compact-03
