@@ -2246,8 +2246,8 @@ not ready reports the same entries, at most 16, as `storage.not-ready`
 warnings `not ready: <entry>` beside its evidence, which `diff --observe`
 shows as notes; an apply or removal reports none. A manager daemon
 cephadm does not report running is not ready, named beside those checks,
-its container unread; an observation never refuses it, while an action that needs the manager's mounted
-bundle still does. A host's daemon layout that cephadm moves while it is
+its container unread; an observation never refuses it, but an action needing
+its mounted bundle still does. A host's daemon layout that cephadm moves while it is
 observed (a listing, directory or unit file whose identity changed between its
 first read and its re-proof, an entry gone after it was listed, a running
 unit whose container has exited, a container that runs while its unit does not
