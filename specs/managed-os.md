@@ -1697,7 +1697,11 @@ adds `--stage controller` when discovery needs its controller and infrastructure
 setup. Either preparation plans the closure of its inventory steps: every step
 of any capability that they wait for in the full plan, directly or through
 others, such as a managed mirror's fill and the clients mirrored from it,
-beside every step the lineage already owns. It is ancestor-closed in the full
+beside every step the lineage already owns. Owned steps are kept and never
+refused, even an installation, and a new step one of them waits for is refused
+naming it (`TestAPreparationBesideAnOwnedInstallationPrepares`,
+`TestAPreparationRefusesANewInstallationAnOwnedStepWaitsFor`). It is
+ancestor-closed in the full
 plan and freezes the same steps the full plan would; a Machine no kept step
 touches is neither contacted nor asked a password for, and the apply after it
 adds the rest (`TestAPreparationPlansOnlyThePrerequisitesItsOwnStepsDependOn`,

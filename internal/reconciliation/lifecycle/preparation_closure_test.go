@@ -193,3 +193,54 @@ func TestAPreparationTargetConsumingDataIsADefect(t *testing.T) {
 		t.Fatalf("a consuming target returned %+v and ran %v", reported, h.capability.applies)
 	}
 }
+
+// An owned step is kept and never refused, but a new installation it now
+// waits for is: the refusal names the owned step, and the exit, the step no
+// longer waiting for the installation, prepares.
+func TestAPreparationRefusesANewInstallationAnOwnedStepWaitsFor(t *testing.T) {
+	t.Parallel()
+	for _, owner := range []string{"plain", "install"} {
+		t.Run(owner, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			own := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}
+			host := CapabilityBinding{Kind: "ArtifactServer", Implementation: "host-v1", Family: machine.InstallFamily}
+			plain := CapabilityBinding{Kind: "ArtifactServer", Implementation: "plain-v1"}
+			service := stagedDefinition("service", reconciliation.StageMachines)
+			service.Implementation = plain.Implementation
+			if owner == "install" {
+				service.Implementation = host.Implementation
+			}
+			h := newPlannedHarness(t, []reconciliation.BlockDefinition{service, stagedDefinition("inventory", reconciliation.StageMachines)})
+			resolved := implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own, {Kind: host.Kind, Implementation: host.Implementation}, plain}}}
+			h.service.capabilities = familyBindings{CapabilityResolver: resolved, bindings: []CapabilityBinding{own, host, plain}}
+			h.service.options.Preparations = []PreparationDefinition{{
+				Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
+				Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+				Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+				Advance:  func(context.Context, PreparationAdvance) error { return nil },
+			}}
+			if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+				t.Fatalf("%v: %+v", err, diagnostics.Of(err))
+			}
+			added := stagedDefinition("added", reconciliation.StageMachines)
+			added.Implementation = host.Implementation
+			waiting := service
+			waiting.Dependencies = []string{"added"}
+			h.capability.definitions = []reconciliation.BlockDefinition{added, waiting, stagedDefinition("inventory", reconciliation.StageMachines)}
+			h.capability.applies = nil
+			request := requestPreparation()
+			request.PreparePrerequisites = true
+			_, err := h.service.Prepare(ctx, request)
+			reported := diagnostics.Of(err)
+			if len(reported) != 1 || reported[0].Code != prepareRefused.Code || len(h.capability.applies) != 0 ||
+				!strings.Contains(reported[0].Message, "needs block service of ArtifactServer/service, which waits for block added") {
+				t.Fatalf("a new installation an owned step waits for returned %+v and ran %v", reported, h.capability.applies)
+			}
+			h.capability.definitions = []reconciliation.BlockDefinition{added, service, stagedDefinition("inventory", reconciliation.StageMachines)}
+			if _, err := h.service.Prepare(ctx, request); err != nil || len(h.capability.applies) != 0 {
+				t.Fatalf("the exit, the owned step not waiting for the installation, returned %+v and ran %v", diagnostics.Of(err), h.capability.applies)
+			}
+		})
+	}
+}
