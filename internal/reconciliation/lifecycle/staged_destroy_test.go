@@ -170,7 +170,9 @@ func stagedHarness(t *testing.T, extra ...reconciliation.BlockDefinition) *harne
 		stagedDefinition("addon", reconciliation.StageAddOns, "installation"),
 	}, extra...)
 	h := newPlannedHarness(t, definitions)
-	h.service.capabilities = anyKindResolver{testResolver{capability: &deletingTestCapability{testCapability: h.capability, deletes: map[string]bool{"machine": true}}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = anyKindResolver{testResolver{capability: &deletingTestCapability{testCapability: h.capability, deletes: map[string]bool{"machine": true}}}}
+	})
 	return h
 }
 
@@ -259,7 +261,9 @@ func TestAStagedDestroyRefusesAStepBoundToAProvidedMachine(t *testing.T) {
 			enrollment := stagedDefinition("enrollment", reconciliation.StageInfrastructureServices)
 			enrollment.Kind, enrollment.Object = "Machine", "provided"
 			h := newPlannedHarness(t, []reconciliation.BlockDefinition{enrollment, stagedDefinition("service", reconciliation.StageClusters)})
-			h.service.capabilities = anyKindResolver{testResolver{capability: boundTestCapability{testCapability: h.capability, hosts: test.hosts, nodes: test.nodes}}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = anyKindResolver{testResolver{capability: boundTestCapability{testCapability: h.capability, hosts: test.hosts, nodes: test.nodes}}}
+			})
 			completeApply(t, h)
 			before := untouchedOf(h)
 			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
@@ -410,7 +414,7 @@ func TestEveryRemedyOverAStagedDestroyRepeatsItsFloor(t *testing.T) {
 			}
 			h.capability.consumes = test.consumes
 			if test.prompt {
-				h.service.options.Confirmer = nil
+				h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 			}
 			request := test.request
 			request.ContextName, request.Floor, request.SkipConfirmation = testContextName, string(reconciliation.StageClusters), !test.prompt
@@ -509,7 +513,9 @@ func TestAResolutionThatCompletesAStagedDestroyDiscardsItsCustody(t *testing.T) 
 	t.Parallel()
 	ctx := context.Background()
 	h := newPlannedHarness(t, chainedDefinitions())
-	h.service.capabilities = testResolver{capability: &relaxingTestCapability{testCapability: h.capability, relaxable: map[string]bool{"charlie": true}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &relaxingTestCapability{testCapability: h.capability, relaxable: map[string]bool{"charlie": true}}}
+	})
 	h.capability.outcomes = []Result{changedWithKubeconfig(), changedWithKubeconfig(), changedWithKubeconfig()}
 	completeApply(t, h)
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
@@ -559,10 +565,12 @@ func TestATrimmedContextKeepsTheClaimsItsKeptStepsPlan(t *testing.T) {
 		return infrastructureservices.HostReservation{Context: testContextName, Kind: "artifact-server", Service: object, Keys: []string{"bridge:br-" + object}}
 	}
 	h.capability.reservations = []infrastructureservices.HostReservation{media("media:boot", "media:shared", "media:tree"), use, server("alpha"), server("charlie")}
-	h.service.capabilities = testResolver{capability: sharedClaimingCapability{testCapability: h.capability, shared: map[string][]infrastructureservices.HostReservation{
-		"bravo":   {media("media:boot", "media:shared")},
-		"charlie": {media("media:shared", "media:tree"), use},
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: sharedClaimingCapability{testCapability: h.capability, shared: map[string][]infrastructureservices.HostReservation{
+			"bravo":   {media("media:boot", "media:shared")},
+			"charlie": {media("media:shared", "media:tree"), use},
+		}}}
+	})
 	completeApply(t, h)
 	stagedDestroy(t, h, reconciliation.StageClusters)
 	alpha, charlie := server("alpha"), server("charlie")

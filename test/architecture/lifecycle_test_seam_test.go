@@ -23,18 +23,13 @@ import (
 var lifecycleSeamExceptions = map[string]int{
 	"controller_precursor_test.go": 1,
 	"erase_relaxation_test.go":     1,
-	"keep_going_test.go":           6,
+	"keep_going_test.go":           2,
 	"key_roles_test.go":            1,
 	"registered_power_test.go":     1,
-	"registration_test.go":         12,
-	"restore_test.go":              8,
 	"scheduler_liveness_test.go":   1,
 	"scheduler_test.go":            4,
 	"scheduler_throttle_test.go":   1,
 	"stage_tail_export_test.go":    1,
-	"staged_destroy_test.go":       5,
-	"staged_widening_test.go":      6,
-	"transitions_spec_test.go":     3,
 }
 
 // lifecycleServiceShape is what the rule reads of lifecycle.Service: the names

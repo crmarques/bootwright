@@ -38,7 +38,7 @@ func TestDestroyKeepGoingContinuesAnIndependentRemovalAndRetriesWhatRemains(t *t
 		testCapability: h.capability, outcome: reconciliation.OutcomeFailed,
 		failure: targetLocalRemoval.Fail("the provider refused this guest's removal", "restore the guest's native removal"),
 	}
-	h.service.capabilities = testResolver{capability: capability}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: capability} })
 	h.capability.secrets = []string{"lab-bmc-credentials"}
 	completeApply(t, h)
 
@@ -115,7 +115,9 @@ func TestDestroyKeepGoingStopsOnUnprovedOrUnclassifiedFailures(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			h := scheduled(t, 1, definition("provider"), dependent("worker-a", "provider"), dependent("worker-b", "provider"))
-			h.service.capabilities = testResolver{capability: &refusingRemoval{testCapability: h.capability, outcome: test.outcome, failure: test.failure}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = testResolver{capability: &refusingRemoval{testCapability: h.capability, outcome: test.outcome, failure: test.failure}}
+			})
 			completeApply(t, h)
 			_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: test.keep, SkipConfirmation: true})
 			if err == nil || !slices.Equal(h.capability.destroys, []string{"worker-a"}) {
@@ -274,9 +276,11 @@ func TestKeepGoingHoldsBackOnlyTheConfinedFailuresDomain(t *testing.T) {
 		return value
 	}
 	h := scheduled(t, 1, definition("provider"), sharing("worker-a"), sharing("worker-b"), dependent("worker-c", "provider"))
-	h.service.capabilities = testResolver{capability: &refusingRemoval{
-		testCapability: h.capability, outcome: reconciliation.OutcomeFailed, failure: targetLocalRemoval.Fail("the provider refused this guest's removal", ""),
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &refusingRemoval{
+			testCapability: h.capability, outcome: reconciliation.OutcomeFailed, failure: targetLocalRemoval.Fail("the provider refused this guest's removal", ""),
+		}}
+	})
 	completeApply(t, h)
 	result, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true})
 	if err == nil || result == nil || result.Receipt.State != "failed" {
@@ -307,11 +311,13 @@ func (h *hostedRemoval) HostMachines(block reconciliation.Block) ([]string, erro
 func keepGoingPastAHostedFailure(t *testing.T, unreadable string) []string {
 	t.Helper()
 	h := scheduled(t, 1, definition("provider"), dependent("worker-a", "provider"), dependent("worker-b", "provider"), dependent("worker-c", "provider"))
-	h.service.capabilities = testResolver{capability: &hostedRemoval{
-		refusingRemoval: &refusingRemoval{testCapability: h.capability, outcome: reconciliation.OutcomeFailed, failure: targetLocalRemoval.Fail("the provider refused this guest's removal", "")},
-		hosts:           map[string][]string{"worker-a": {"host-1"}, "worker-b": {"host-1"}, "worker-c": {"host-2"}},
-		unreadable:      unreadable,
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &hostedRemoval{
+			refusingRemoval: &refusingRemoval{testCapability: h.capability, outcome: reconciliation.OutcomeFailed, failure: targetLocalRemoval.Fail("the provider refused this guest's removal", "")},
+			hosts:           map[string][]string{"worker-a": {"host-1"}, "worker-b": {"host-1"}, "worker-c": {"host-2"}},
+			unreadable:      unreadable,
+		}}
+	})
 	completeApply(t, h)
 	h.capability.destroys = nil
 	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true}); err == nil {

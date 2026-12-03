@@ -57,8 +57,10 @@ func journaled(h *harness) *journal {
 		return nil
 	}
 	h.capability.hold = func(block string) { j.add("effect " + block) }
-	h.service.workspace = journalingWorkspace{testWorkspace: h.workspace, journal: j}
-	h.service.binder = journalingBinder{testBinder: h.binder, journal: j}
+	h.reconfigure(func(c *TestConfig) {
+		c.Workspace = journalingWorkspace{testWorkspace: h.workspace, journal: j}
+		c.Binder = journalingBinder{testBinder: h.binder, journal: j}
+	})
 	return j
 }
 
@@ -289,7 +291,7 @@ func TestARegistrationThatProvablyFailedRestoresTheEvidence(t *testing.T) {
 	})
 	t.Run("a first apply whose binding cannot be reopened", func(t *testing.T) {
 		h := newHarness(t, "alpha")
-		h.service.binder = unopenable{h.binder}
+		h.reconfigure(func(c *TestConfig) { c.Binder = unopenable{h.binder} })
 		if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 			t.Fatal("an apply without its material reported success")
 		}
@@ -403,7 +405,7 @@ func TestAFailedRegistrationWithReservationsKeepsItsEvidence(t *testing.T) {
 		t.Fatalf("evidence %q, reservations %v, released %v", h.workspace.evidence, h.workspace.reservations, h.binder.released)
 	}
 	delete(h.workspace.area.fail, plan)
-	h.service.options.Confirmer = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 	result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName})
 	if err != nil || !result.Settled || result.Recovered != RecoveredRelease {
 		t.Fatalf("the destroy = %+v (%v)", result, err)
@@ -474,11 +476,11 @@ func registeredAndInterrupted(t *testing.T, h *harness) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	h.service.options.Progress = interruptAtLocation{cancel: cancel}
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = interruptAtLocation{cancel: cancel} })
 	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 		t.Fatal("an interrupted apply reported success")
 	}
-	h.service.options.Progress = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = nil })
 	if record, states := durableOperation(t, h); record.State != reconciliation.OperationRunning || states["alpha"] != reconciliation.BlockPending {
 		t.Fatalf("the interruption left %s with %v", record.State, states)
 	}
@@ -582,7 +584,7 @@ func TestTheNextRegistrationReleasesBindingsNoOperationNames(t *testing.T) {
 		h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
 		stranded := strand(t, h)
 		j := journaled(h)
-		h.service.options.Confirmer = nil
+		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 		if result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName}); err != nil || !result.Settled {
 			t.Fatalf("the destroy = %+v (%v)", result, err)
 		}
@@ -624,7 +626,7 @@ func TestADestroyReleasesWhatAnInterruptedRegistrationLeft(t *testing.T) {
 				stranded = strand(t, h)
 			}
 			j := journaled(h)
-			h.service.options.Confirmer = nil
+			h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 			result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName})
 			if err != nil || !result.Settled || result.Recovered != RecoveredRelease || result.Receipt.Operation != "none" || result.Receipt.State != "done" {
 				t.Fatalf("the destroy = %+v (%v)", result, err)
@@ -809,9 +811,11 @@ func TestAFreshApplyWhoseClaimFailedRestoresTheEvidenceItsDirectoryMayHold(t *te
 				fault.interrupt, want = cancel, context.Canceled
 			}
 			base := h.service.options.Operations
-			h.service.options.Operations = func(area, logs operationstore.Area) OperationStore {
-				return base(claimFaultArea{Area: area, fault: fault}, logs)
-			}
+			h.reconfigure(func(c *TestConfig) {
+				c.Options.Operations = func(area, logs operationstore.Area) OperationStore {
+					return base(claimFaultArea{Area: area, fault: fault}, logs)
+				}
+			})
 			start := h.workspace.mutations
 			h.workspace.beforeMutation = func() {
 				if h.workspace.mutations != start+1 {
@@ -1694,7 +1698,9 @@ func TestARemovalWhosePublicationFailedCollectsNothing(t *testing.T) {
 		}
 		stranded := strand(t, h)
 		pristine := killPristine(t)
-		h.service.workspace = pristineFails{testWorkspace: h.workspace, pristine: pristine, err: unpublished}
+		h.reconfigure(func(c *TestConfig) {
+			c.Workspace = pristineFails{testWorkspace: h.workspace, pristine: pristine, err: unpublished}
+		})
 		_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 		requireIncompleteRemoval(t, diagnostics.Of(err), err)
 		if bytes.Equal(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
@@ -1806,7 +1812,9 @@ func TestADestroyOverOnlyAStrandedBindingSettlesAndReleasesIt(t *testing.T) {
 			}
 			stranded, mutations, released := strand(t, h), h.workspace.mutations, len(h.binder.released)
 			late := ""
-			h.service.binder = &listedThen{testBinder: h.binder, then: func() { late = strand(t, h) }}
+			h.reconfigure(func(c *TestConfig) {
+				c.Binder = &listedThen{testBinder: h.binder, then: func() { late = strand(t, h) }}
+			})
 			result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 			if err != nil || !result.Settled || result.Recovered != "" || h.workspace.mutations != mutations {
 				t.Fatalf("the destroy = %+v (%v) after %d transactions", result, err, h.workspace.mutations-mutations)
@@ -1902,12 +1910,14 @@ func TestADestroyThatSettlesKeepsTheBindingOfAnApplyRegisteredAfterItDecided(t *
 				}
 			}
 			var registered operationstore.Operation
-			h.service.workspace = &readThen{testWorkspace: h.workspace, then: func() {
-				if err := killInvoke(ctx, h.service, reconciliation.Apply); err != nil {
-					t.Fatalf("the apply after the destroy's decision failed: %v", err)
-				}
-				registered, _ = durableOperation(t, h)
-			}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Workspace = &readThen{testWorkspace: h.workspace, then: func() {
+					if err := killInvoke(ctx, h.service, reconciliation.Apply); err != nil {
+						t.Fatalf("the apply after the destroy's decision failed: %v", err)
+					}
+					registered, _ = durableOperation(t, h)
+				}}
+			})
 			released := len(h.binder.released)
 			result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 			if err != nil || !result.Settled || result.Recovered != "" {

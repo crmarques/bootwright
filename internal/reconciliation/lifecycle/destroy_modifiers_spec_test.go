@@ -152,7 +152,7 @@ func twoClustersOver(h *harness) {
 		ownedClusterBlock("cluster-b", api.OpenShiftCluster, "b", "alpha"),
 		clusterAddOn("gitops-a", "a"),
 	}
-	h.service.capabilities = anyKindResolver{testResolver{capability: h.capability}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = anyKindResolver{testResolver{capability: h.capability}} })
 }
 
 // arrangedCase is one durable state a column covers.
@@ -190,7 +190,7 @@ func arranged(t *testing.T, test arrangedCase) (*harness, bool) {
 	t.Helper()
 	h := newPlannedHarness(t, chainedDefinitions())
 	own := &modifierCapability{testCapability: h.capability}
-	h.service.capabilities = testResolver{capability: own}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: own} })
 	test.arrange(t, h)
 	held, _ := h.service.capabilities.(testResolver)
 	return h, held.capability == Capability(own)

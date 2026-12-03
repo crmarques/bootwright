@@ -272,7 +272,9 @@ func TestARestoreReadsThePowerOfOnlyTheMachinesItRealizes(t *testing.T) {
 	machines.definitions[0].Stage, machines.definitions[1].Stage = reconciliation.StageSubstrates, reconciliation.StageMachines
 	var read []Probe
 	machine := &restorePowerMachine{testCapability: machines, on: map[string]bool{}, read: &read, deletes: map[string]bool{"machine-first-v1-made": true}}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	})
 	completeApply(t, h)
 	if len(read) != 2 {
 		t.Fatalf("the fresh apply read %d Machines", len(read))
@@ -425,18 +427,20 @@ func TestARestoreRunsTheAutomaticPreparationItNeedsAsItsFirstMember(t *testing.T
 			t.Parallel()
 			h := newPlannedHarness(t, chainedDefinitions())
 			needed := false
-			h.service.options.Preparations = []PreparationDefinition{{
-				Kind: "example-inventory", Command: "machine discover", Bindings: h.service.capabilities.Bindings(),
-				Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-				Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-				Advance:  func(context.Context, PreparationAdvance) error { return nil },
-				Automatic: func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
-					if needed {
-						return targets, nil
-					}
-					return nil, nil
-				},
-			}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Options.Preparations = []PreparationDefinition{{
+					Kind: "example-inventory", Command: "machine discover", Bindings: h.service.capabilities.Bindings(),
+					Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+					Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+					Advance:  func(context.Context, PreparationAdvance) error { return nil },
+					Automatic: func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
+						if needed {
+							return targets, nil
+						}
+						return nil, nil
+					},
+				}}
+			})
 			completeApply(t, h)
 			stagedDestroy(t, h, reconciliation.StageClusters)
 			removal, _ := currentRecord(t, h)
@@ -470,16 +474,18 @@ func TestARestoreRefusesAnotherExecutionContract(t *testing.T) {
 			definitions := chainedDefinitions()
 			definitions[2].Implementation = "artifact-server-other-v1"
 			h := newPlannedHarness(t, definitions)
-			h.service.capabilities = anyKindResolver{testResolver{capability: h.capability}}
+			h.reconfigure(func(c *TestConfig) { c.Capabilities = anyKindResolver{testResolver{capability: h.capability}} })
 			completeApply(t, h)
 			stagedDestroy(t, h, reconciliation.StageClusters)
-			h.service.options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
-				fingerprint := strings.Repeat("4", 64)
-				if block.Implementation == moved {
-					fingerprint = strings.Repeat("5", 64)
+			h.reconfigure(func(c *TestConfig) {
+				c.Options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
+					fingerprint := strings.Repeat("4", 64)
+					if block.Implementation == moved {
+						fingerprint = strings.Repeat("5", 64)
+					}
+					return ExecutionContract{ContentDigest: block.ContentDigest, Fingerprint: fingerprint}, true
 				}
-				return ExecutionContract{ContentDigest: block.ContentDigest, Fingerprint: fingerprint}, true
-			}
+			})
 			_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != engineOtherBuild.Code || !strings.Contains(reported[0].Message, test.message) {
 				t.Fatalf("the restore under another contract returned %v", reported)
@@ -520,7 +526,9 @@ func TestAStagedDestroyRefusesANeverStartedStepOnAKeptMachine(t *testing.T) {
 				stagedDefinition("gate", reconciliation.StageClusters),
 				stagedDefinition("service", reconciliation.StageClusters, "gate", "machine"),
 			})
-			h.service.capabilities = anyKindResolver{testResolver{capability: &deletingTestCapability{testCapability: h.capability, deletes: test.deletes}}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = anyKindResolver{testResolver{capability: &deletingTestCapability{testCapability: h.capability, deletes: test.deletes}}}
+			})
 			applyChained(t, h, nil, string(reconciliation.StageInfrastructureServices), string(reconciliation.StageSubstrates), string(reconciliation.StageMachines))
 			applyChained(t, h, map[string]Result{"gate": {Outcome: reconciliation.OutcomeFailed}})
 			if failed, _ := currentRecord(t, h); failed.State != reconciliation.OperationFailed {
@@ -553,7 +561,9 @@ func TestARestoreRefusesAStepNoStagedDestroyTookBack(t *testing.T) {
 	var read []Probe
 	machine := &restorePowerMachine{testCapability: machines, on: map[string]bool{}, read: &read, deletes: map[string]bool{"machine-first-v1-made": true}}
 	installs := claimingCapability("os-install-v1")
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: installs}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: installs}
+	})
 	completeApply(t, h)
 	stagedDestroy(t, h, reconciliation.StageMachines)
 	removal, _ := currentRecord(t, h)
@@ -747,7 +757,9 @@ func (c requestReservingCapability) Plan(ctx context.Context, input PlanInput) (
 func TestARestoreUnderAChangedInputKeepsTheKeptStepsReservations(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, chainedDefinitions())
-	h.service.capabilities = testResolver{capability: requestReservingCapability{h.capability}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: requestReservingCapability{h.capability}}
+	})
 	completeApply(t, h)
 	keys := func() map[string][]string {
 		held := map[string][]string{}
@@ -818,7 +830,7 @@ func TestARestoreRecreatesAStepWhoseRemovalRetainedResidue(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := newPlannedHarness(t, chainedDefinitions())
-	h.service.capabilities = testResolver{capability: retainingCapability{h.capability}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: retainingCapability{h.capability}} })
 	completeApply(t, h)
 	stagedDestroy(t, h, reconciliation.StageClusters)
 	if _, plan := currentRecord(t, h); len(plan.Blocks) != 1 || plan.Blocks[0].Inverse == nil || len(plan.Blocks[0].Inverse.Retains) == 0 {

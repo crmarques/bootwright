@@ -293,7 +293,9 @@ func stateMachineRows() map[string]stateMachineRow {
 							stagedDefinition("installation", reconciliation.StageClusters, "machine"),
 							stagedDefinition("storage", reconciliation.StageClusters, "installation"),
 						}
-						h.service.capabilities = testResolver{capability: &onlineTestCapability{testCapability: h.capability, online: map[string]bool{"storage": true}}}
+						h.reconfigure(func(c *TestConfig) {
+							c.Capabilities = testResolver{capability: &onlineTestCapability{testCapability: h.capability, online: map[string]bool{"storage": true}}}
+						})
 						completeApply(t, h)
 						h.capability.quiescence = map[string]Quiescence{"machine": {State: Live, Reason: "its domain is running"}}
 						if result, err := destroy(h); firstCode(err) != "destroy.in-use" || result == nil || result.Receipt.State != string(reconciliation.OperationPaused) {
@@ -431,7 +433,7 @@ func changedOver(after *compilation.State) func(*testing.T, *harness) {
 	return func(t *testing.T, h *harness) {
 		compiler := sourcesCompiler{states: map[string]*compilation.State{}, errs: map[string]error{}}
 		compiler.states[digestOf(h.workspace.inputs)] = diffState(servers("v1", "alpha", "bravo", "charlie")...)
-		h.service.compiler = compiler
+		h.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
 		completeApply(t, h)
 		sources := diffSources("kind: Environment\n# edited\n")
 		if after != nil {
@@ -632,7 +634,7 @@ func narrowedStagedRemoval(t *testing.T, h *harness, fails bool) {
 		ownedClusterBlock("cluster-b", api.OpenShiftCluster, "b", "alpha"),
 		clusterAddOn("gitops-a", "a"),
 	}
-	h.service.capabilities = anyKindResolver{testResolver{capability: h.capability}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = anyKindResolver{testResolver{capability: h.capability}} })
 	completeApply(t, h)
 	if fails {
 		h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}

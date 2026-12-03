@@ -66,7 +66,9 @@ func TestAnUnregisteredNameTheDestroyDoesNotUnregisterRefusesOverNothingToRemove
 				},
 			} {
 				h := newPlannedHarness(t, chainedDefinitions())
-				h.service.capabilities = testResolver{capability: &modifierCapability{testCapability: h.capability}}
+				h.reconfigure(func(c *TestConfig) {
+					c.Capabilities = testResolver{capability: &modifierCapability{testCapability: h.capability}}
+				})
 				arrange(t, h)
 				if err := run(h); firstCode(err) != authorizeUnneeded.Code {
 					t.Errorf("the %s over %s naming --unregistered charlie returned %v, want %s", verb, name, err, authorizeUnneeded.Code)
@@ -75,7 +77,9 @@ func TestAnUnregisteredNameTheDestroyDoesNotUnregisterRefusesOverNothingToRemove
 		})
 	}
 	h := newPlannedHarness(t, chainedDefinitions())
-	h.service.capabilities = testResolver{capability: &modifierCapability{testCapability: h.capability}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &modifierCapability{testCapability: h.capability}}
+	})
 	completeApply(t, h)
 	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Unregistered: []string{"charlie"}, SkipConfirmation: true}); err != nil {
 		t.Fatalf("the destroy that unregisters charlie returned %v", err)

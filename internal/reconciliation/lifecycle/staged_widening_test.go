@@ -170,7 +170,7 @@ func TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan(t *testing.T) {
 		t.Fatalf("a refused widening registered %s", current.ID)
 	}
 	confirmer := &recordingConfirmer{}
-	h.service.options.Confirmer = confirmer
+	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = confirmer })
 	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Authorizations: preview.Authorizations}); err != nil {
 		t.Fatalf("the widening under its own digest returned %+v", diagnostics.Of(err))
 	}
@@ -199,12 +199,14 @@ func TestALowerFloorConfirmationNamesTheWidening(t *testing.T) {
 func failedStagedRetiringRemoval(t *testing.T) (*harness, *retiringTestCapability, operationstore.Operation) {
 	t.Helper()
 	h, c := retiringHarness(t, hostedDefinitions(), []string{"rhel-01"})
-	h.service.capabilities = boundResolver{
-		{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c,
-		{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}:        deletingMachine{machineBinding{c}, map[string]bool{"machine": true}},
-	}
+	h.reconfigure(func(cfg *TestConfig) {
+		cfg.Capabilities = boundResolver{
+			{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c,
+			{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}:        deletingMachine{machineBinding{c}, map[string]bool{"machine": true}},
+		}
+	})
 	completeApply(t, h)
-	h.service.options.Concurrency = 1
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})
 	requireFired(t, err)
@@ -274,7 +276,9 @@ func TestAWideningRefusesBeforeResolvingAStagedDestroyWhoseRecordsMoved(t *testi
 	h := newPlannedHarness(t, chainedDefinitions())
 	completeApply(t, h)
 	recorded := &recordedCapability{testCapability: h.capability, nothing: map[string]bool{"charlie": true}}
-	h.service.capabilities = boundResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: recorded}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = boundResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: recorded}
+	})
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
 	requireFired(t, err)
@@ -303,7 +307,7 @@ func TestAWideningDoesNotRemoveAStepTheStagedDestroyRemoved(t *testing.T) {
 	t.Parallel()
 	h := stagedHarness(t)
 	completeApply(t, h)
-	h.service.options.Concurrency = 1
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose second block failed reported success")
@@ -380,7 +384,7 @@ func TestAWideningOverARestoreRemovesEachStepOnce(t *testing.T) {
 			h := newPlannedHarness(t, chainedDefinitions())
 			arrange(t, h)
 			h.capability.observations = slices.Repeat([]Observation{{Effect: reconciliation.EffectNoEffect}}, 4)
-			h.service.options.Concurrency = 1
+			h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 			h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
 			if name == "partly removed" {
 				h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
