@@ -1,0 +1,40 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Environment
+metadata:
+  name: synthetic
+spec:
+  controller: {machineRef: service-host}
+  domains:
+    base: example.test
+
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata: {name: service-host}
+spec:
+  os: {provided: {}}
+  access: {local: {}}
+  network:
+    addresses: [{name: service, address: 192.0.2.10}]
+
+---
+apiVersion: bootwright.io/v1alpha1
+kind: ArtifactServer
+metadata: {name: alpha}
+spec:
+  management: managed
+  machineRef: service-host
+  bindAddress: 192.0.2.10
+  listeners: [{name: http, protocol: http, port: 8080}]
+  image: {public: 'example.test/http@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}
+
+---
+apiVersion: bootwright.io/v1alpha1
+kind: ArtifactServer
+metadata: {name: bravo}
+spec:
+  management: managed
+  machineRef: service-host
+  bindAddress: 192.0.2.10
+  listeners: [{name: http, protocol: http, port: 8081}]
+  image: {public: 'example.test/http@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}

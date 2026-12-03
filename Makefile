@@ -1,4 +1,4 @@
-.PHONY: build release wheels vulngate licenses licenses-check tool-table tool-table-outdated tool-records-refresh tool-records-verify container-build test vet fmt-check modules-check tidy-check completion-test vulncheck ansible-check docs-check acceptance-report execution-contracts-check focus quick race check-offline check check-go staticcheck cover cover-floors
+.PHONY: build release wheels vulngate licenses licenses-check tool-table tool-table-outdated tool-records-refresh tool-records-verify container-build test vet fmt-check modules-check tidy-check completion-test vulncheck ansible-check docs-check acceptance-report execution-contracts-check focus quick race check-offline check check-go staticcheck cover cover-floors fix-pack
 
 GO := ./scripts/go
 VULNDB ?= https://vuln.go.dev
@@ -305,6 +305,14 @@ RACE_TIMEOUT = 30m
 
 race: wheels
 	$(GO) test -race -timeout $(RACE_TIMEOUT) $(RACE_PACKAGES)
+
+# Fix-pack qualification: the candidate continues what a baseline checkout's
+# build registered. It runs outside the gate, since it builds a second tree,
+# and CI runs it on a schedule against the pinned baseline.
+fix-pack: wheels
+	@test -n "$(FIX_PACK_BASE)" || { echo 'fix-pack: set FIX_PACK_BASE to a baseline checkout' >&2; exit 2; }
+	$(MAKE) -C "$(FIX_PACK_BASE)" wheels
+	BOOTWRIGHT_FIX_PACK_BASE="$(FIX_PACK_BASE)" $(GO) test ./cmd/bootwright -run '^TestFixPackContinuation$$' -count=1
 
 # Statement coverage, which the gate does not measure, so make check runs each
 # suite once: every Go package by its own tests, and the collection's plugins,

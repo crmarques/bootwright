@@ -285,12 +285,24 @@ the stored records, execution contracts and runtime closure. Review the
 meaning of any changed request, evidence or host marker alongside the
 digests. See [continuation and removal](../specs/state-reconciliation.md#dependency-safety-during-recovery).
 
-Use a separate baseline checkout and candidate checkout on Linux amd64.
-Prepare each with `make wheels`, then run the qualification from the candidate:
+Use a separate baseline checkout and candidate checkout on Linux amd64, and
+run the qualification from the candidate; the target prepares both trees with
+`make wheels`:
 
 ```sh
-BOOTWRIGHT_FIX_PACK_BASE=/path/to/baseline ./scripts/go test ./cmd/bootwright -run '^TestFixPackContinuation$' -count=1
+make fix-pack FIX_PACK_BASE=/path/to/baseline
 ```
+
+The `fix-pack` workflow runs it weekly and on demand against the revision in
+`scripts/tools/fix-pack-baseline.json`, which a reviewed commit moves at each format
+window boundary. The gate does not run it. The gate does run
+`TestEveryStoreShapeInTheCorpusReads`, which reads each stored state under
+`cmd/bootwright/testdata/stores` (apply done, failed and interrupted, destroy
+running and staged, additive lineage) through `status`, `status --history`,
+`diff` and the dry-run previews, so a change to a record member's tag or
+meaning fails there before any fix pack is built. Regenerate the corpus with
+`./scripts/go test ./cmd/bootwright -run TestStoreCorpusIsRegenerated -update`
+only in the commit that moves a format.
 
 The test adds a test-only harness to the baseline with a Go overlay and builds
 it separately. The baseline and candidate run the same CLI commands through

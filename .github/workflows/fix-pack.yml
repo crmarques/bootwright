@@ -1,0 +1,41 @@
+name: fix-pack
+
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Baseline revision; empty uses scripts/tools/fix-pack-baseline.json
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  continuation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            scripts/tools/go.sum
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache
+          key: check-${{ runner.os }}-${{ hashFiles('scripts/tools/ansible-requirements.txt', 'scripts/tools/ansible-check-interpreter.json', 'scripts/tools/ansible-check-floor-interpreter.json', 'scripts/tools/ansible-test-artifacts.json', 'scripts/tools/go.sum', 'internal/controller/tooltable/tooltable.json', 'internal/controller/runtimelock/lock.json') }}
+      - name: Qualify the candidate against the baseline
+        env:
+          INPUT_BASE: ${{ github.event.inputs.base }}
+        run: |
+          set -eu
+          base="${INPUT_BASE:-$(jq -r .revision scripts/tools/fix-pack-baseline.json)}"
+          git worktree add "$RUNNER_TEMP/baseline" "$base"
+          make fix-pack FIX_PACK_BASE="$RUNNER_TEMP/baseline"
