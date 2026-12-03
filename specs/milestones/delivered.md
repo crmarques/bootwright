@@ -11595,7 +11595,7 @@ restored and both contexts purged.
 4. TPM2 disk encryption ([B720](#x302--two-isolated-environments-on-one-node)) was not exercised.
 
 **What stays open.** [B1099](backlog.md#b1099)'s remote reuse credit,
-[B1095](m1.md#b1095) to [B1098](backlog.md#b1098) and
+[B1095](#x872--two-key-roles-never-hold-one-ssh-key-and-a-sweep-leaves-another-controllers-scratch) to [B1098](backlog.md#b1098) and
 [B1094](backlog.md#b1094) from the same runs, and [B1088](backlog.md#b1088),
 the managed-OS twin of B743.
 
@@ -19229,3 +19229,350 @@ the wait takes about 0.15 s; under the full gate's parallel load it passed ten
 seconds and failed `make check` on 2026-12-02 with "a sibling run's adapter
 never reported". What the test proves is unchanged. The delivering commit
 records the gate results.
+
+## X853 — The live acceptance track and its report
+
+**Item:** B1986 (product). **Owner:** Acceptance.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.1.
+
+Every item awaiting operator acceptance ends its section with one Live
+acceptance line naming its environment, phase batch and origin, and
+`make acceptance-report` prints the backlog and new-debt counts by phase and
+environment, the overdue items, and the owner's phase targets
+([acceptance track](../../docs/acceptance.md#acceptance-track)). The milestone
+docs check refuses an awaiting item without a well-formed line, and holds its
+accepted values equal to those the track lists. **Exit evidence:**
+`python3 -I -B scripts/tools/acceptance_report_test.py` (11 tests) and
+`make docs-check`; the delivering commits record the gates.
+
+## X854 — Plan invariants are built where groups form
+
+**Item:** B1987 (defect). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.2.
+
+`lifecycle.StepGroups` sorts and de-duplicates the Machines of every group it
+builds, so lab-anysize plans (finding D09-F02); controller ties break by block
+identity; `Plan.RetainClosed` refuses a narrowing that keeps two blocks ordered
+only through a dropped block, for a stage selection only; and
+`records.plan-too-large` names the count, the limit and the three largest
+families ([plan-time refusals](../state-reconciliation.md#plan-time-refusals)).
+No plan a build accepted before moves its digest. **Exit evidence:**
+`TestEveryExampleRemovalStepStatesItsInverse`,
+`TestEveryExampleRestoresWhatEachFloorTakesBack`,
+`TestControllerBlocksChainInTheSameOrderUnderAnyBindingOrder` and
+`TestTheAnySizeExamplePreviewsThroughTheService`, each failing before the change.
+
+## X856 — Removal prerequisites refuse before registration
+
+**Items:** B1989 (safety), B1545 (product). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.4.
+
+A removal prerequisite the frozen request already fails, uncovered physical
+Ceph disks or an erase network the erase image cannot raise (finding R15-F01),
+refuses `plan.removal-unavailable` before bind, registration or any record, for
+a fresh apply, its dry run and the blocks an additive or restoring apply adds;
+a continuation and a destroy are never refused this way, and the continuation
+preview shows each unmet row as a warning. The physical erase reads its network
+line through the whole grammar the image's boot arguments carry; a shared vector
+file keeps the Go and the Ansible grammars equal. The image carrying such a line
+as keyfiles stays [B1990](m1.md#b1990). **Exit evidence:** `TestAFreshApplyRefusesABlockItsDestroyCouldNotRemoveAndAdmitsTheDeclaredExit`
+and its sibling, the physical erase vector tests,
+`TestEveryExampleMeetsTheRemovalPrerequisitesOfWhatItBuilds` and `test_physical_erase_boot.py`.
+Contract unchanged ([erase image](../state-reconciliation.md#erase-image)).
+
+## X857 — A libvirt removal reads the domain again before it deletes
+
+**Item:** B1991 (safety). **Owner:** Substrate.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.5.
+
+The libvirt Machine removal stops its controller unit, reads the domain by UUID
+again before the undefine and again before each disk delete, and refuses with
+nothing more deleted when the domain runs, a domain of another name holds the
+UUID, or the hypervisor does not answer; it restarts the unit on a refusal and
+removes the controller only after the first read, so its named exit stays
+admitted ([Machine realization](../substrates.md#machine-realization)).
+**Exit evidence:** `test_libvirt_machine_removal_reproof.py` (the reproof tests
+failed against the former role).
+
+## X858 — A kept Ceph host re-checks user data on every attempt
+
+**Item:** B1992 (safety). **Owners:** Storage and Substrate.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.6.
+
+The kept-host removal of a never-used Ceph cluster reads `ceph df` on every
+attempt and falls back on its pass record only once the managers are proved
+stopped; and an owned KubeVirt root disk left without its VM is removed by UID
+when no other controller holds it, after refusing while its instance still runs
+([Ceph removal](../ceph.md#removal-and-concurrency), [KubeVirt machine
+realization](../substrates.md#kubevirt-machine-realization)). **Exit evidence:**
+`test_ceph_kept_removal.py` and `test_kubevirt_machine.py`.
+
+## X859 — A vSphere VM an apply left creating is taken back
+
+**Item:** B1993 (safety). **Owner:** Substrate.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.7.
+
+The removal reads an owned creating-phase VM as partial and removes it, sealing
+the observed disk keys as the existing `bootwright.disks` receipt first, and
+answers Wait while vCenter's own task history of the template or folder lists a
+queued or running clone or create; a template or folder vCenter positively does
+not find ends the wait (finding C03-F01, [vSphere machine
+realization](../substrates.md#vsphere-machine-realization)). The
+machine-vsphere-v1 contract golden is unchanged. **Limitation:** a pending clone
+from a different frozen template, and a VM whose creation event vCenter purged,
+are [B2016](m1.md#b2016). **Exit evidence:** `test_vsphere_machine.py` (32
+tests) and the vSphere package tests.
+
+## X860 — An Agent preflight holds its installation's keys until it starts
+
+**Item:** B1994 (safety). **Owner:** Cluster install.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.8.
+
+The scheduler starts a Linux preflight only while the exclusive keys of the
+installation it feeds are free, holds them while it runs and keeps them for that
+consumer until it starts; the preflights of one installation start together and a
+continuation whose preflight is done keeps no hold (finding D12c-F01). No plan or
+record field moves. **Exit evidence:**
+`TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts`,
+`TestPreflightsOfOneInstallationEachStartUnderTheLease`,
+`TestSiblingPreflightsWithTheirOwnMediaKeysRunTogether` and
+`TestAKeptLeaseNeedsEveryOtherDependencyOfItsInstallationAdmitted`.
+
+## X861 — The Ceph sign-on bypass ports are shown and a sign-on on an operator-owned firewall refuses
+
+**Item:** B1995 (safety). **Owner:** Storage.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.9, answering Q153.
+
+A CephSignOn plan shows one `ceph.sign-on-bypass-open` warning per serving
+Machine naming each open port and `bootwright cluster sign-on suspend` as the
+exit, never stored, and refuses `ceph.sign-on-firewall-unmanaged` before
+registration where a serving Machine's firewall is the operator's, naming both
+exits; the tracked libvirt-4-nodes-ceph-observability example enables its guest
+firewalls ([gateway sign-on headers](../ceph.md#gateway-sign-on-headers)). The
+restriction itself stays [B1829](m2.md#b1829). **Exit evidence:**
+`TestACapabilitysPlanWarningsAreShownAndNeverStored` and
+`TestASignOnOnAnOperatorOwnedFirewallRefusesAndBothExitsAreAdmitted`.
+
+## X862 — A destroy that keeps a root disk warns of the firewall left on it
+
+**Item:** B1996 (safety). **Owner:** Managed OS.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.10.
+
+The destroy preview and its run output carry one `destroy.retained-root-residue`
+warning per physical Machine whose data-only or waived erase keeps the root while
+the firewall retires without contact (finding C07-F01); it is computed from the
+plan in hand and never stored ([firewall requests and
+removal](../managed-os.md#firewall-requests-and-removal)). The final fix is
+[B1640](m2.md#b1640). **Exit evidence:** `TestADestroyThatKeepsAPhysicalRootNamesTheFirewallLeftOnIt` and
+`TestADestroyThatErasesTheRootNamesNothingLeftOnIt`, the first failing with the
+warning disabled.
+
+## X863 — The stop, outcome and cancellation pages say what the code does
+
+**Item:** B1997 (enabling). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.11.
+
+The [stop vocabulary](../cli/stops.md#stop-vocabulary) says the engine records the
+outcome a capability returns, and a cancellation as canceled with no draining
+stage; `destroy --keep-going` continues only past a stop that attests confinement
+or a refused enrollment proof; the Ceph [interruptions and their
+exits](../ceph.md#interruptions-and-their-exits) lists the bootstrap row and its
+three exits. A spec truth pass with no behavior change. **Exit evidence:**
+`make docs-check`, with `TestTransitionTablesMatchSpec` and the stop catalog
+parity test unchanged.
+
+## X864 — The power entry and quiescence rules say what the code does
+
+**Item:** B1998 (enabling). **Owner:** Machine.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.12.
+
+[Power before a new apply or destroy](../state-reconciliation.md#power-before-a-new-apply-or-destroy)
+and the quiescence rules state which Machines read off at entry, which
+capabilities probe quiescence and how a destroy over a destroy proves a stop
+group, and the refusal texts separate an unproved target from a live one and name
+the purge exit. B687's never-no-effect half was already met; the diagnostic that
+names the power-off is still open. **Exit evidence:** `make docs-check` over the
+corrected anchors.
+
+## X865 — Every stop phase 1 touches names an exit that works today
+
+**Items:** B1999 (safety), B1795 (defect). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.13.
+
+The start-power and removal-gate remedies carry the refused command's floor,
+selection, tokens and rebinds and name a stop command only for a target read
+running; `ceph.partial-cluster` is its own unproved stop whose exits are Wait and
+the whole destroy; an unanswered networking object reads unknown with the
+observe-again remedy while a foreign one keeps destroy and apply; the use-cycle
+and closure refusals name the concrete deletion exit ([stop
+catalog](../cli/stops.md#catalog)). Each named exit is tested as admitted from
+the state the refusal leaves. B659's forward continuation and an exit that keeps
+the hosts stay open. **Exit evidence:** `TestAStopGroupNeverAsksToStopAnUnprovedMachine`,
+`TestTheRemovalGateNeverAsksToStopAnUnprovedMachine`, the networking capability tests and the
+`test_ceph_core.py` gate test.
+
+## X867 — Every observe adapter reports reads it could not answer
+
+**Items:** B2001 (safety), B1787 (safety), B1798 (safety).
+**Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.15.
+
+Libvirt, managed-service, artifact-server, provided time and registration,
+KubeVirt and cluster-object readers carry an unanswered read only through values
+that already exist, the Go decoders of fresh libvirt and KubeVirt evidence refuse
+a postcondition without an answer, libvirt quiescence follows an answered domain
+state, and a lint refuses an observe module that discards a process exit code
+([observable fields](../state-reconciliation.md#observable-fields-by-implementation)).
+No format moves. B1796's own evidence fact and observe-again remedy need the later
+format move and stay open. **Limitation:** the lint allow-lists three
+`managedos_firewall_worker.py` functions, tracked as [B2015](m1.md#b2015).
+**Exit evidence:** per module fault-injection units under
+`./scripts/ansible-check --suite units`, `test_observed_reads_keep_exit_codes.py`
+and the libvirt and KubeVirt decoder tests.
+
+## X868 — A continuation is never refused by the apply ledger
+
+**Item:** B2002 (defect). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.16.
+
+The 256 count bounds only fresh, additive, restoring and preparation calls; a
+continuation of the registered operation takes its own receipt up to
+`operationstore.MaxInvocationReceipts`, and the selection-pointer check moves to
+the resolution of the named context so a pre-history context refuses only itself,
+by name, from every by-name resolver but its deletion ([reading operation
+history](../state-reconciliation.md#reading-operation-history)).
+`apply-invocations.json` keeps its shape and version. **Limitation:** a build older
+than this change reads a ledger past 256 receipts as damaged. **Exit evidence:**
+`TestTheLedgerLimitRefusesNewWorkButNotAContinuation`,
+`TestAContinuationIsNeverRefusedByTheApplyLedger`,
+`TestSelectedRevisionRequiresASelectionReceiptPointer` and
+`TestEveryCommandNamingAContextSelectedBeforeHistoryRefusesButDeletion`.
+
+## X869 — The apply ledger bound is stated and status offers its real exit
+
+**Item:** B2003 (enabling). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.17.
+
+The bound and its exit are in the contexts bounds table and the ledger rule;
+status offers no apply the ledger would refuse and, at the ceiling, offers the
+removal and the context deletion; a refusal at the ledger names the exits that
+exist and says a destroy frees no invocation; and a deletion that abandons
+objects says the context name must not be used again ([reading operation
+history](../state-reconciliation.md#reading-operation-history)). **Exit evidence:**
+`TestApplyInvocationRoomTellsTheLedgerLimitBeforeAdmissionDoes`,
+`TestStatusOffersAContinuationUntilTheLedgerCeiling`,
+`TestStatusOffersNoApplyTheInvocationLedgerLimitRefuses` and `make docs-check`.
+
+## X870 — An attempt whose host link was lost after its request loaded is unknown
+
+**Item:** B2004 (safety). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.18.
+
+An adapter run whose host stops answering after the adapter loaded its request
+ends with `runner.host-lost`, unproved, so its attempt reads unknown and is
+observed before any retry; an elevated process sets umask 0077, sweeps the
+controller's ended jobs, and clears its material clone on every refusal; every
+created mode that grants a group or other anything is set explicitly, with a lint
+and a corrected package-tree extraction ([attempts and unknown
+outcomes](../state-reconciliation.md#attempts-and-unknown-outcomes)).
+**Limitation:** the lint exempts a function that calls any chmod and does not see
+default-mode creates, tracked as [B2017](m1.md#b2017). **Exit evidence:**
+`TestAHostLostAfterTheLoadLeavesTheEffectUnproved`,
+`TestAFailedPreparationKeepsNoSecretBytes`,
+`TestARootProcessRestrictsThenSweepsBeforeItWiresServices`,
+`test_created_modes_are_set_explicitly.py`, `test_physical_erase_controller.py` and
+`test_managedos_package_tree.py`.
+
+## X871 — Observed diff reads the kept steps of a trimmed context
+
+**Item:** B2005 (defect). **Owner:** State reconciliation.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.19.
+
+After a staged destroy, `diff --observe` observes every step the context still
+holds, and says there is nothing to observe, with no host contacted, when none
+remains, instead of a live reading of zero blocks (finding E12-02; [command
+catalog](../cli/commands.md#command-and-flag-catalog)). **Exit evidence:**
+`TestAnObservingDiffOverATrimmedContextReadsTheKeptSteps` and
+`TestAnObservingDiffThatReadNothingSaysSo`, each failing before the change.
+
+## X872 — Two key roles never hold one SSH key, and a sweep leaves another controller's scratch
+
+**Items:** B1777 (safety), B1095 (defect). **Owners:** Secrets, and Reconciliation with Substrate.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.20.
+
+One key-role table in `api/v1alpha1` states which roles (fleet, Machine access,
+host, cluster SSH, node login) must hold different keys; bind and rebind compare
+the SHA-256 of each pair's public key inside the custody session and refuse
+`secret.key-shared` naming both Secrets and roles, and refuse a pair they cannot
+compare; no record holds the pairs. A remote run's scratch carries a mark
+`lifecycle_scratch` writes before the directory appears, the runner's sweep never
+removes it and its count never includes it, and the issuer removes the mark last
+([remote-machine access](../api/environment.md#remote-machine-access-and-install-defaults)).
+**Exit evidence:** `TestBindRefusesTwoSecretsThatHoldOneKey`,
+`TestRebindRefusesARotationOntoAKeyTheBindingKeeps`,
+`TestBindRefusesAKeyItCannotCompare`, `TestRemoteScratchLeftoversNeverReachTheSweepBound`
+and the `AnotherControllerIssued` sweep test, each failing with its change
+disabled.
+
+## X873 — A libvirt removal refuses while another domain holds the Machine's UUID
+
+**Item:** B1567 (safety), its finding C02-04. **Owner:** Reconciliation, with Substrate.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.21.
+
+The pre-removal inspection asks which domain holds the frozen UUID and the removal
+refuses, naming it, while one of another name does, with the rename back as the
+remedy; a refused lookup proves no holder only while a completed listing of every
+domain's UUID agrees, otherwise it reads as no answer. The same-name foreign remedy
+no longer offers renaming. B1567 stays open for audit 006 W6's remaining point,
+[B2013](m1.md#b2013). **Exit evidence:** the
+`test_substrate_libvirt.py` holder, refused-lookup and rename-back tests.
+
+## X874 — A Ceph host with an encrypted OSD service and no cryptsetup refuses first
+
+**Item:** B2006 (safety). **Owner:** Storage.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.22.
+
+The packages step reads whether `/usr/sbin/cryptsetup` is a root-owned regular
+executable, through the `cryptsetup_observe` host phase, before `transport.packages`
+and refuses `cryptsetup-absent` otherwise, an unreadable path reading as absent;
+the stop `ceph.cryptsetup-missing` names installing the package by hand, then
+continuing ([Ceph stops](../cli/stops.md#ceph-stops)). The fix that installs the
+package stays [B1617](m2.md#b1617). **Exit evidence:**
+`test_ceph_host_execution.py` (101 tests) and `test_ceph_refusal_record.py`, the
+new tests failing before the change.
+
+## X875 — The Ceph removal pages describe the removal the code does
+
+**Item:** B2007 (enabling). **Owner:** Storage.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.23.
+
+The resource and lifecycle pages state that a resource's removal is its cluster's
+retirement or the kept-host teardown, that per-resource online removal is not
+built, and which physical clusters start their hosts to retire
+([Ceph removal](../ceph.md#removal-and-concurrency)). No behavior changes.
+**Exit evidence:** `make docs-check` and `./scripts/go test ./test/docs/`.
+
+## X876 — Operator messages name the real cause and the narrowest remedy
+
+**Item:** B2008 (enabling). **Owner:** CLI.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.24.
+
+Seven texts of audit 010 problem TS-P05 name the right cause and the narrowest
+remedy: the mirror fill failure, the installer wait's host-error hint, the budget
+stop, the unrealized remedies of a CustomPlaybook and a managed LoadBalancer, the
+Proxy repository refusal, and the machine hardware removal step; no behavior
+changes beyond message text ([stop vocabulary](../cli/stops.md#stop-vocabulary)).
+**Exit evidence:** `TestAnUnrealizedWarningNamesADeclarationThatClearsIt`,
+`TestUnrealizedTableMatchesUnsupported`, the install wait and identity units
+(160 tests) and `make docs-check`.
+
+## X877 — AGENTS.md states that a Codex ask rule misses a flag before the command
+
+**Item:** B2009 (enabling). **Owner:** Agent guidance.
+**Date:** 2026-12-02. **Authority:** [D296](backlog.md#d296): audit 010 phase 1, package WP1.25.
+
+[AGENTS.md](../../AGENTS.md) says a Codex prefix rule does not prompt for a flag
+written before the command, and the skill index tells an agent to write an asked
+command binary first; the gap itself is the parked [B2010](backlog.md#b2010)
+(finding K16-F01). **Exit evidence:** `make docs-check` with
+`TestDocsAskRulesCoverEveryEffectfulCommand` unchanged.

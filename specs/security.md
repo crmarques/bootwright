@@ -1236,6 +1236,12 @@ explicit `machine stop --force` power-off choice does not override those
 proofs or authorize adoption; [machine power](substrates.md#identity-and-power-operations)
 owns its bounded behavior.
 
+Not yet met: a destroy whose physical erase keeps the root disk records the
+host firewall removed although its services and openings stay on that root
+(audit 010 finding C07-F01, interim warning in
+[firewall removal](managed-os.md#firewall-requests-and-removal)); tracked as
+[B1640](milestones/m2.md#b1640).
+
 ## Required security proof
 
 Security-sensitive changes require executable negative proof, not only

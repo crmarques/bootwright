@@ -349,7 +349,7 @@ Alias cell.
 **Outcome:** a Codex ask rule prompts for a Bootwright command whatever flags are written before
 the command, so a flag-first spelling of an asked command cannot skip the owner's prompt. Audit
 010 finding K16-F01, recorded under [D296](#d296) with package WP1.25, which only states the
-limit in [AGENTS.md](../../AGENTS.md) ([B2009](m1.md#b2009)). **Exit evidence:** a rule test in
+limit in [AGENTS.md](../../AGENTS.md) ([X877](delivered.md#x877--agentsmd-states-that-a-codex-ask-rule-misses-a-flag-before-the-command)). **Exit evidence:** a rule test in
 which an asked command with a flag before it still prompts. Parked because no Codex rule form
 matches a flag before the command today.
 

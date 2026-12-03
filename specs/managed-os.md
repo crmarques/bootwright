@@ -3318,6 +3318,11 @@ C07-F01). Until that is fixed, the destroy preview, before confirmation, and
 the run's output carry one `destroy.retained-root-residue` warning per such
 Machine, computed from the plan in hand and never recorded.
 
+Not yet met: a physical erase that keeps the root disk still retires the
+firewall without contact, so its services and openings stay on the root while
+the record reads them removed (audit 010 finding C07-F01, final fix TD-W2);
+tracked as [B1640](milestones/m2.md#b1640).
+
 An installed Machine's removal waits for the same pinned fleet SSH session
 to run a fixed no-op before it sends the firewall worker. It retries only
 the unreachable or timed-out no-op within half the frozen session budget,
