@@ -927,13 +927,18 @@ before cleaning the withdrawn directory.
 
 ## On-demand directories
 
-A writer proceeds into a directory it creates on demand, the account's
-`~/.bootwright` included, only after the directory's entry is durable in its
-parent: it syncs the parent whether it created the directory, found it, or
-lost the creation to another writer, so a directory a killed creator left
-unsynced is made durable by the next writer that uses it. Reads never sync
+The store's directory ensure, an operation, run or trust area's directory
+ensure and the account's `~/.bootwright` creator let a writer proceed into a
+directory only after its entry is durable in its parent: each syncs the parent
+whether it created the directory, found it, or lost the creation to another
+writer, so a directory a killed creator left unsynced is made durable by the
+next writer that uses it. Reads never sync
 (`TestEveryDirectoryEnsureSyncsTheParentBeforeReturningTheChild`,
 `TestASelectionWriteSyncsTheHomeOnEveryPathToItsDirectory`).
+
+The artifact, media, controller bundle and secret areas and the state root's
+own creation sync the parent only of a directory they create, not of one they
+find (`owed:on-demand-dir-remaining-sites`).
 
 ## Recorded directory identity
 
