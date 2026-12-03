@@ -137,9 +137,11 @@ Each rule becomes a test the reviving slice names.
    load-bearing: the OSD host count gates the pool size. A scenario that edits
    a shared parent first narrows the embedding.
 3. **Evidence stays proof-shaped.** Observation for comparison uses its own
-   read-only projection port, with its own version and bound, outside every
-   effect content digest. Widening proof evidence moves digests and turns
-   in-flight operations into cross-build continuations.
+   read-only projection port, which reads the evidence the observation
+   returned: the Ceph pool projection reads a pool's applications, autoscale,
+   quotas, minimum size and size from that proof evidence by design
+   ([B600](../milestones/m2.md#b600)). Widening proof evidence moves digests and
+   turns in-flight operations into cross-build continuations.
 4. **Observation stays outside compilation.** Diff and delta are composing
    services over the compile port and an observation port; the compiler keeps
    no application dependency

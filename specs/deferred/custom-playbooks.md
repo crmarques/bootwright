@@ -10,10 +10,10 @@ defaults; this page keeps only the ordering the replacement defines.
 
 ## Ordering
 
-The replacement that [B102](../milestones/backlog.md#b102) defines orders a
-playbook by its dependencies on blocks or API objects, never on a stage anchor.
-A `gates` declaration would complete before its anchor; `follows` would
-complete after it. Enabled playbooks at the same anchor would order by `order`
-and their `provides`/`requires` capability graph. Duplicate providers, missing
-requirements, and cycles are invalid for enabled declarations. Disabled
-declarations enter no ordering graph.
+The reserved shape orders by anchor. A `gates` declaration would complete
+before its anchor; `follows` would complete after it. Enabled playbooks at the
+same anchor would order by `order` and their `provides`/`requires` capability
+graph. Duplicate providers, missing requirements, and cycles are invalid for
+enabled declarations. Disabled declarations enter no ordering graph. The
+replacement that [B102](../milestones/backlog.md#b102) defines orders a playbook
+by its dependencies on blocks or API objects, never on a stage anchor.

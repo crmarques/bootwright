@@ -234,7 +234,9 @@ Support names exact package/catalog origins and identities, host-contract and
 driver identities/versions, target products/releases/architectures, operations,
 and pinned execution dependencies. Schema acceptance alone claims no support.
 
-Every built-in and custom package passes the same qualification suite:
+Every custom package passes this qualification suite, and a built-in package
+the [live one](../add-ons.md#package-qualification), whose retirement is with
+its cluster and contacts nothing:
 
 - bounded deterministic discovery, collision refusal, exact identity freezing
   and continuation drift refusal;
