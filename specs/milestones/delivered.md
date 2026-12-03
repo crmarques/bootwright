@@ -1446,7 +1446,7 @@ B45's remedy for a version 1 record named a build that cannot read a host once
 setup keeps runs. The checks found a flaky runner test and a reserve that
 refused the last apply's removal, both fixed; the last check left one optional
 test, for a partial record waiting at the drain, parked as
-[B230](backlog.md#b230).
+[B230](delivered.md#x899--the-narrow-tests-earlier-slices-left-owed-are-written).
 
 **Gates:** `make check-offline tidy-check modules-check vulncheck docs-check
 race` and `./scripts/ansible-check --suite units`, `sanity`, `integration` and
@@ -5269,7 +5269,7 @@ and fails in every round with the fix reverted; `make quick`, `make race` and
 `make docs-check` pass. No real-host run.
 
 **Digest and version effects:** none; no record, request or plan digest
-moves. **Constraints left behind:** [B510](backlog.md#b510), parked: a writer
+moves. **Constraints left behind:** [B510](delivered.md#x912--every-on-demand-directory-creation-syncs-its-parent), parked: a writer
 whose plain open lands between a concurrent creator's creation and its parent
 sync proceeds without syncing the parent, and `selectionfs` skips the parent
 sync on `EEXIST`.
@@ -9898,7 +9898,7 @@ family-neutral check refuses a literal naming a family kind outside
 [reference edges](../state-reconciliation.md#reference-edges) catalog, and
 `TestEveryReferenceFieldHasAnEdgeRowOrAReason` holds every reference field to
 a row or a stated reason; six storage requirements no example plans are
-carried by [B969](backlog.md#b969).
+carried by [B969](delivered.md#x900--one-planning-corpus-of-examples-and-focused-inputs).
 
 ### X217 — Trust anchors, custody wording and remedies
 
@@ -12202,7 +12202,7 @@ parked as [B1187](m3.md#b1187) and [B1188](backlog.md#b1188).
 **Delivery commit:** 1004e10d9. The add-on rule identities and the add-on instance and
 cluster network evidence versions move. An independent Opus review approved
 after fixes, all made in the slice; its other points are parked as
-[B1185](backlog.md#b1185) and [B1186](backlog.md#b1186). The OLM facts were read
+[B1185](backlog.md#b1185) and [B1186](delivered.md#x898--every-mirrored-format-literal-is-keyed-by-the-go-constant-that-reads-it). The OLM facts were read
 from upstream source; the live check is the B883 and B761 operator gates.
 
 **Verification:** each regression failed before its fix; `make check` passed on
@@ -17922,9 +17922,9 @@ untouched, native power and identity readings for libvirt, KubeVirt and
 Redfish, and recovery after a subscription release whose shutdown did not
 finish, all against simulated machines. Live verification on each substrate
 is owed under [B1793](m1.md#b1793). A hosted KubeVirt Machine refuses new work until
-[B1622](backlog.md#b1622); explicit discovery's check is
-[B1623](backlog.md#b1623) and the automatic preparation's `Stop first` list
-[B1624](backlog.md#b1624).
+[B1622](m1.md#b1622); explicit discovery's check is
+[B1623](delivered.md#x910--one-entry-set-decides-admission-and-the-preview) and the automatic preparation's `Stop first` list
+[B1624](delivered.md#x910--one-entry-set-decides-admission-and-the-preview).
 
 ## X634 — No residue of earlier builds
 
@@ -18872,7 +18872,7 @@ a new volume ([root reset](../substrates.md#kubevirt-machine-realization)). The
 VirtualMachine's UID, MACs, vTPM state and claim stay; the reset's mark is the
 one write the arm adds to an owned VirtualMachine. A VirtualMachine on a host
 cluster of the context refuses ([B1890](m1.md#b1890), which needs
-[B1622](backlog.md#b1622)).
+[B1622](m1.md#b1622)).
 
 **Guard tests:** `TestARootDiskResetIsCompletedOnlyUnderItsMarkOverAFreshBlankRoot`,
 `TestARootDiskResetRefusesATargetItsApplyRecordsDoNotProve`,
@@ -19821,3 +19821,384 @@ runtime, input, output and the descriptors and environment its child inherits, a
 no longer claims a process count, which nothing in its process setup limits. The
 keyring statement of finding X5-07 was already in [secrets](../secrets.md). A spec
 truth pass with no behavior change. **Exit evidence:** `make docs-check`.
+
+## X896 — One planning entry and one removal preview
+
+**Item:** none (enabling). **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.1.
+
+`lifecycle.PlanOffline`, which runs the unscoped unsupported check and then the planning, stamping,
+claim, secret, delimiter, graph and socket steps the service's own planning runs, and
+`lifecycle.RemovalPreview` (the frozen removal with its phases, stops-first set and survivor
+refusal) are exported; the service's planning and `PlanOffline` share one body, and `RemovalOf` is
+gone. The corpus tests, the destroy-inverse chain and the contract suite plan through them, and a
+refusal fails the test instead of being skipped. **Commits:** `test(lifecycle): plan every corpus
+test through one offline entry`. **Exit evidence:** the corpus tests that plan through it and `make
+focus`. Contract unchanged.
+
+## X897 — The frozen graph is pinned with each edge's computed origin
+
+**Item carried:** B1565, advanced and still open. **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.2.
+
+`PlanOffline` returns, beside the frozen plan, the origin of every frozen edge: declared by its
+capability, a requirement it resolved, or the engine pass that added it (enrollment, provided wait,
+stage tail, produced input, controller); origins are computed and never stored.
+`lifecycle.PlanPreparationOffline` plans a preparation scope for a fresh context through the same
+steps. Eight goldens pin the frozen graph, and `TestTheFrozenGraphGoldensHoldEveryEnginePass`
+requires every engine pass and every removal phase to appear in them, so an emptied phase fails.
+**Commits:** `test(lifecycle): pin the frozen graph with each edge's computed origin`; `test(lifecycle):
+pin every removal phase in the frozen graph goldens`. **Exit evidence:** that test and the goldens;
+contract unchanged. The whole-plan goldens of [X901](delivered.md#x901--one-golden-pins-every-corpus-plan-and-removal) hold the same graphs.
+
+## X898 — Every mirrored format literal is keyed by the Go constant that reads it
+
+**Items:** B1186. **Item carried:** B443, its first clause; it stays open. **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.3.
+
+All 50 mirrored entries of the automation format classification and the substrate ownership
+namespace are keyed by the Go constant that reads them, so a change made only on the Go side, such
+as `hostfirewall.FirewallEvidenceVersion`, leaves the plugin literal unclassified and fails
+`TestEveryAutomationVersionLiteralIsClassified`; the scan also reads unquoted YAML scalars ending in
+`-v<n>`, which found the add-on instance and cluster network evidence versions (B1186) and four
+managed-service implementation choices. Sixteen request and lend version constants and two evidence
+versions are exported for it; no value, request, evidence, record or golden changed.
+`TestEveryGoReadAutomationFormatIsKeyedByItsGoConstant` and
+`TestAStringKeyOnAGoReadAutomationFormatIsRefused` refuse a string key on a mirrored or persisted
+entry, and `TestEveryCollectionEvidenceGoldenDecodesStrictly` decodes every collection evidence
+golden with the closed decoder of its implementation's shape, which is B443's first clause; the
+controller stage's evidence is on its reviewed exclusion list because `ansiblelocal` reads it
+through an unexported shape. **Commits:** `test(contracts): key mirrored literals by the Go constant
+that reads them`; `test(cmd): tie the unquoted automation literals and format keys to Go`.
+**Limitation:** the `agentinstall` copy of the substrate access lend's version (`hostAccessLend`)
+is not tied to the substrate's constant. **Exit evidence:** the tests named, each failing on a
+planted Go-only change; contract unchanged.
+
+## X899 — The narrow tests earlier slices left owed are written
+
+**Items:** B180, B230, B584 and B2048. **Item carried:** B394, partly; it stays open. **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.4.
+
+Tests only. `killCloneWorkspace` copies every workspace field
+(`TestKillCloneCopiesEveryWorkspaceField`); the controller storage port has one contract suite that
+its doubles and the contextfs store both run; `TestEveryRecordFieldIsPinnedByAGolden` fails for a
+record member no golden shows, and five new goldens pin the members none showed (B584, B180).
+B230: a record cut before its end waits at the drain and leaves the attempt unknown, and a pending
+setup whose receipt names a runtime the host no longer publishes refuses before any rebuild; its
+second clause, the test double's held area, was delivered by [X32](delivered.md#x32--defects-x29-to-x31-found).
+B394: `TestASuperfluousTokenRefusesAfterPresentingItsPlanAndBorrowedCredentialsBeforeAnyRead` is
+renamed, the engine's refusal of a controller shape this build cannot realize is driven through the
+real capability, a scratch parent on a real noexec mount refuses before the run (the test mounts its
+own in a user namespace), a bounded run refuses a swapped or closed runs directory, and a bind and a
+bounded read hold the same material limit. **Commits:** `test(reconciliation): close the narrow
+tests earlier slices left owed`; `test(reconciliation): run the noexec test here and pin the exact
+refusals`. **Limitation:** B394 stays open for the bounded run's hold re-check in `createRun` and
+the sweep's record and scratch-name re-checks, which no existing hook can interleave with and a seam
+for would add a production field. **Exit evidence:** each guard removed in turn failed its test;
+no record, request, golden or production behavior changed. B2048: `TestEveryStoreShapeInTheCorpusReads`
+held each shape's status output to a golden that pins `anotherBuild`, which flips on any edit under
+`ansible/`, so the test failed on every branch that touched the collection; it no longer depends on
+the automation identity (`fix(test): keep the store corpus independent of the automation identity`).
+
+## X900 — One planning corpus of examples and focused inputs
+
+**Items:** B1800, B969, B1767 and B1786. **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.5.
+
+`plannedCorpus` plans every tracked example and every focused input Git tracks under
+`cmd/bootwright/testdata/planning` through `PlanOffline`; a focused input names its base example, the
+files it omits and the refusals it must meet by code and subject, and an unlisted refusal, a listed
+code with another subject and a stale listing each fail. The edge catalog, the reference-field rule,
+the destroy inverse, the restore chain and the contract suite read it. `env-ha-shape`, an anonymized
+reduction of the environment-ha template, plans whole and is guarded against real values
+(`TestThePlanningCorpusHoldsNoRealLookingValue`, `TestTheCorpusGuardRefusesPlantedRealValues`,
+`TestEnvHaShapeKeepsEveryClass`). Focused inputs witness every managed service kind on an installed
+Machine, an ArtifactServer pulling through the managed image mirror (B1767), filesystem-backed
+CephClient, CephNFSExport and CephSMBResource bindings and a CephObjectGateway's pools (B969), and a
+pinned provided update (B1786); the catalog gained rows for the classes the corpus found, moved to
+its own [reference edges](../state-reconciliation.md#reference-edges) section, and a row no corpus
+input plans fails (`TestEveryRequirementMatchesTheEdgeCatalog`,
+`TestTheEdgeCatalogFailsOnAnUnlistedClassAndAnUnwitnessedRow`). The excuses of B1800, B969 and the
+pins, and four Not yet met paragraphs, are gone. **Commits:** `test(planning): plan one corpus of
+examples and focused inputs`; `test(planning): close the corpus guard and edge catalog review gaps`;
+`test(planning): close six leak kinds the corpus guard passed`. **Deviation:** `env-ha-shape` plans
+whole only with explicit Ceph root disks and without the template's controller helm tool source; the
+template's discovered-root path is witnessed only by `lab-baremetal+discovery`, as its listed
+refusal. **Exit evidence:** the tests named, each failing on its planted case.
+
+## X901 — One golden pins every corpus plan and removal
+
+**Items:** B671. **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.6.
+
+`TestEveryCorpusPlanMatchesItsGolden` writes `cmd/bootwright/testdata/plans/<input>.golden` for the 56
+corpus inputs that plan: each implementation's content digest once, each apply block with its
+family, object, stage, keys, consumed authorizations, request digest without the content digest,
+dependencies, impacts, presentation group, relaxation, throttle and cluster owners, and each
+removal block with its edges, consumption and inverse, plus the removal's phases, stops-first set and
+survivor refusal. `TestTheCorpusPlanGoldenShowsEachPlantedChange` plants an edge removal, a phase
+change, a request change, an impact, a removal group, a stops-first change and a survivor refusal.
+`TestLabServicesRemovalOnlyRemovesAndCloses` holds the `lab-services` apply to no consumed
+authorization and its removal to no `data-loss` and only `remove-` and `close-` impacts (B671).
+**Commits:** `test(planning): pin every corpus plan and removal in one golden`; `test(planning):
+pin impacts, groups and relaxations in plan goldens`. **Limitation:** `plan-<addon>.golden` and
+`destroy-order-*.golden` stay, because phase 2 changes no existing golden; their sections are in the
+new goldens, and retiring them follows a phase that moves a plan. **Exit evidence:** the tests named.
+
+## X902 — Every capability facet and the host preparation truth table are pinned
+
+**Item:** none (enabling). **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.7.
+
+`TestEveryBindingFacetMatchesItsGolden` writes, for every binding, each optional lifecycle port its
+capability has and each constant such a port answers (`cmd/bootwright/testdata/facets/bindings.golden`),
+and `TestTheHostPreparationTruthTableMatchesItsGolden` reads the host-preparation relation line by
+line from planning. The [capability contract](../state-reconciliation.md#capability-contract)
+section and the checklist's Graph step state the rule, and
+[provided block waits](../managed-os.md#provided-block-waits) is the single owner of the host
+preparation waits, with the stage qualifiers the code applies. **Commits:** `test(lifecycle): pin each
+capability facet and host preparation`; `docs(specs): own the host preparation waits in one section`.
+**Exit evidence:** the tests named, each failing on a planted facet.
+
+## X903 — The removal pages say a lost pool reply is never adopted
+
+**Items carried:** B540, its text corrected, and B1638, unchanged. **Owner:** Storage.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.8.
+
+The Ceph pages and the pool-identity remedy said a pool whose create lost its reply is adopted,
+which X636 stopped; they now say a pool is never adopted, and the remedy names the exits: delete the
+empty pool outside Bootwright and apply again, or destroy the context. A unit test loses a create
+reply, expects the pool-identity refusal with no identity mark written, deletes the pool, and shows
+the next apply creates it and records its id. B540 now describes only its create case. **Commits:**
+`docs(specs): state the removal truths the code applies`; `test(ceph): prove the pool-identity remedy
+exit is admitted`. **Exit evidence:** that test and `make docs-check`.
+
+## X904 — The contract suite runs every effect property on the destructive bindings
+
+**Item carried:** B589, widened; it stays open. **Owner:** Reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.9.
+
+The capability contract suite ran only the dependent-effects subset on physical erase, disk
+discovery, the host firewall, physical retirement and the Ceph host; each now runs every property its
+operations reach, applicability is derived from the row, and a deviation that names a property its
+binding does not run fails. An operation a binding answers from its frozen block without the runner
+(erase apply and observe, retirement, the Ceph host's removal observation) is itemized in its row
+with the spec that says so and is held to the runner-free properties. The evidence controls demand
+the exact outcome of each fixture. The deviations are exact and listed with their items: the unknown
+reason of the firewall (B2051), disk discovery (B2050) and the Ceph host (B589), and the outcome of
+disk discovery's runner error (B2049). `ProvedEvidence` and `ApplyEvidence` are exported.
+**Commits:** `test(contract): run every effect property on the destructive bindings`; `test(contract):
+hold the destructive rows to their exact outcomes`. **Exit evidence:**
+`TestEveryImplementationContractMatchesItsGolden` unchanged and the suite's known-deviation check.
+
+## X905 — A machine capability's family is checked when the service starts
+
+**Item:** none (enabling). **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.10.
+
+The entry power proof selects Machines by the managed machine family, so a build that bound a machine
+capability without it applied and destroyed a topology the wired product refuses. The service now
+refuses every operation with `engine.wiring-missing`, naming the binding, before any effect, when a
+binding's capability reads machine power and its family is not the managed machine family, or a
+binding in that family cannot read power; the production binding list is unchanged and a cmd test
+holds it to the rule. The libvirt journey's hypervisor double answers the entry power read as the
+host does, and each unreachable, foreign-domain and orphan-listener state refuses with
+`lifecycle.start-power` before any registration. **Commits:** `feat(lifecycle): check each machine
+binding's family at start`; `test(lifecycle): let the libvirt journey's entry power read fail like
+the host`. **Exit evidence:** the engine wiring tests and the journey cases; contract unchanged.
+
+## X906 — The kill harness judges history, cancellation, the exits status names and the missing journeys
+
+**Item:** none; it found B2045, B2046 and B2053. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.11.
+
+The harness sweeps every journey in four modes at each durable write: a kill, a kill whose recovery
+runs the exit status names (round after round, to the uninterrupted end within the bound, or to a
+refusal whose named command is admitted), a cancellation whose cleanup writes still land, and one
+failed write the invocation continues past. Every point reads the status history page beside status
+and a plan preview, before and after recovery, and a killed run is also judged live. Directory
+creation in the test area is a kill point, the kill points of each journey are a reviewed golden
+list, and three journeys were added: an additive apply of a block a new input revision binds, an
+erase relaxation of a removal and a credential rebind continuation. `TestTheKillHarnessFailsEachPlantedDefect`
+plants each exit-mode rule and asserts the defect fired. The exit mode found B2045 and B2046, which
+the kill ledger holds, and a third that passes: the frozen `--authorize abandon=c` status offers an
+abandoning destroy refuses `authorize.unneeded`, but its remedy, the destroy without it, is admitted
+(B2053). **Commits:** `test(lifecycle): judge history, cancellation and the exit status names`;
+`test(lifecycle): follow the exits status names and pin the owed ledger`; `test(lifecycle): plant each
+dead end the exit mode refuses`. **Limitation:** the harness takes 157 s under `-race`.
+**Exit evidence:** `TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry`; no format moved.
+
+## X907 — A durable store write with no kill point fails make quick
+
+**Item:** none (enabling). **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.12.
+
+`TestEveryDurableWriteHasAKillPoint` type-checks each durable area of the operation store, the
+context store and the local keyring for linux/amd64 and requires, for every function that writes or
+refers to a writer, an entry in `killPointRegistry`: a pattern a reviewed kill point matches, a test
+that kills there itself, or an owed reason named in `reviewedOwedKillPoints`. A write through a
+helper, an interface, a func-typed variable or a package value registers each of its callers; a
+planted module proves each escape closed. Eight entries are owed a kill point
+([B2056](m1.md#b2056)). The writes audit 009 changed, including B1095's, are registered.
+**Commits:** `test(architecture): fail a durable store write with no kill point`; `test(architecture):
+close the kill-point rule's escapes`. **Exit evidence:** `TestTheKillPointRuleFindsPlantedViolations`.
+
+## X908 — Lifecycle tests assert the exact stop and ratchet the unasserted ones
+
+**Item carried:** B1565, advanced and still open. **Owner:** Verification.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.13.
+
+`refusedAs` and `refusedAsStop` require the exact stop a spec sentence names, and 25 further sites
+that accepted any refusal before an effect now take it: the requireRefused family, the state machine
+table (each refusing decision carries its `refuse <code>`), the authorization sites (`authorize.missing`,
+`authorize.stale`, `authorize.unneeded`) and the erase relaxation sites. A ratchet counts the
+lifecycle stops no test names and only goes down. One wrong stop surfaced and was fixed
+(`engine.records-contradict` in the removal plan). **Commits:** `test(lifecycle): assert exact
+stops and ratchet unasserted stops`; `test(lifecycle): name the exact stop at every remaining
+refusal site`. **Exit evidence:** the ratchet test and the lifecycle package.
+
+## X909 — A disk-discovery preparation is the closure of its targets
+
+**Items:** B1776. **Item carried:** B1656, which awaits operator acceptance. **Owner:** Reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.14.
+
+With `PreparePrerequisites` set, every capability plans as for a full apply, and the preparation is
+the binding closure of the discovery targets through the engine's enrollment, provided-wait,
+stage-tail and produced-input edges, frozen through the same graph pass, so it holds a managed
+mirror's fill and the mirrored clients its discovery waits for (finding D04-F01) and is ancestor
+closed in the full plan. A closure that needs an operating-system installation, a data-loss block
+or a block that cannot plan before the inventory exists refuses `prepare.refused` before any
+operation is registered, naming the target, the block and the exit; a capability names the error
+class its targets supply (`diskdiscovery.AwaitsInventory`), and only an error wholly of that class,
+for the pending nodes alone, is set aside, so the inventory journey of an Agent node whose Linux
+root preflight awaits its identity still plans. The managed-OS spec states that the closure also
+holds the provided host steps its services wait for. Selection retention has one recorder: **B1776,
+a behavior change:** a cluster root kept only through a CephReplication end or a KubeVirt provider's
+`hostClusterRef` that the authored list omits now refuses at validation, naming the replication or
+provider and the reference to remove, and each edge's refusal names its own working exit.
+**Commits:** `fix(lifecycle): prepare the closure of the discovery targets`; `fix(lifecycle): refuse a
+preparation whose closure cannot plan`; `test(lifecycle): pin the provided host steps a preparation
+holds`; `fix(lifecycle): refuse an unpreparable step through the edge reaching it`;
+`fix(environment): name a working exit for each omitted-root edge`; `fix(lifecycle): set aside only
+the inventory a preparation supplies`; `test(lifecycle): pin the refusal of a new install an owned
+step waits for`; `test(environment): admit the exit each omitted-root edge names`; `fix(lifecycle):
+set aside a cluster only for pending identities alone`. **Limitation:** each capability still
+filters its own preparation scope; the per-closure install is the plan's later package WP7.8.
+**Exit evidence:** `TestEveryPreparationIsAnAncestorClosedPartOfTheFullPlan`,
+`TestThePreparationHoldsTheMirrorFillItsDiscoveryWaitsFor`,
+`TestAPreparationClosureHoldingAnInstallOrDataLossRefusesBeforeRegistration` and the selection rows
+15 to 18, each failing before the change.
+
+## X910 — One entry set decides admission and the preview
+
+**Items:** B1623 and B1624. **Owner:** Reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.15.
+
+The decision computes the Machines a new flow proves off once; admission, the finalization guard and
+the preview read it, and the preview labels it "Stop before running", so an automatic preparation
+lists the whole fleet its entry check reads (B1624). Explicit `machine discover` proves its named
+Machines off before it registers, so a running target refuses `lifecycle.start-power` and leaves no
+record, and its remedy names `machine discover --name` (B1623); `machine inventory` registers nothing
+and reads no power, and an explicit preparation proves off only the Machines its scope names.
+**Behavior change:** an explicit `machine discover` of a running Machine now refuses where it
+registered first and refused inside its step. Every plan golden gains an entry section written before
+the change and unchanged after it, so every tracked example admits what it admitted.
+**Commits:** `fix(lifecycle): decide one entry set for admission and the preview`; `fix(lifecycle):
+prove off only the machines a preparation names`. **Exit evidence:**
+`TestExplicitDiscoveryRefusesARunningTargetBeforeRegistration`,
+`TestAnOwnedRunningMachineBlocksNoExplicitPreparation`,
+`TestAnAutomaticPreparationPreviewStopsTheFleetItsAdmissionReads` and
+`TestEveryCorpusPreviewStopsWhatAdmissionReads`, each failing before the change.
+
+## X911 — A hosted KubeVirt Machine is proved off by containment and removed after its host nodes start
+
+**Item:** B1622, in-tree work delivered; it awaits operator acceptance. **Owner:** Substrate and Reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.16.
+
+A context whose KubeVirt Machines name `hostClusterRef` applied and destroyed nothing new, because their
+entry read needs access the host would have to create. The `PowerContainment` port settles a hosted
+Machine off at entry only when every node Machine of its host cluster reads off in the same round
+(a node that reads on, or that is a provided or undeclared Machine, refuses it by name and exit),
+planned from the full compiled input for an automatic preparation. After registration the engine,
+never the capability, starts the host nodes once per invocation, reads each hosted VirtualMachine
+directly before every inverse that acts on or follows it, stops a running one whose apply proved its
+identity through the registered power path on access lent to its own attempt, and refuses
+`destroy.in-use` for one still running or unread; a run that ends with started host nodes still
+running names them with their stop commands and, when it completes, warns
+`destroy.machines-left-running` (a new warning stop). The existing stop group stops the nodes again;
+the preview label reads "Bootwright starts and stops again". Specs: [power before a new apply or
+destroy](../state-reconciliation.md#power-before-a-new-apply-or-destroy) and [KubeVirt Machine
+realization](../substrates.md#kubevirt-machine-realization). **Commits:** `feat(lifecycle): prove
+hosted machines off by host-node containment`; `fix(lifecycle): stop hosted machines before any
+inverse that follows`; `fix(lifecycle): settle contained machines from the full plan`; `fix(lifecycle):
+read hosted machines before every inverse`. **Limitations:** the engine does not stop a hosted VM
+whose apply never proved its identity ([B2055](m1.md#b2055)); a VirtualMachine on an undeclared node
+is stopped, not refused ([B2052](m1.md#b2052)); the hosted root reset stays [B1890](m1.md#b1890).
+**Exit evidence:** `TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff`, the nested journeys,
+`TestAnAutomaticPreparationSettlesAContainedMachineByTheFullPlan` and
+`TestANestedVirtualMachineIsReadAgainBeforeEachInverseThatFollowsIt`, each failing with its rule
+disabled; contract unchanged. **Open:** the live run of a nested KubeVirt apply and destroy
+([B1622](m1.md#b1622)).
+
+## X912 — Every on-demand directory creation syncs its parent
+
+**Items:** B510. **Owner:** Workspace.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.17.
+
+The store's directory ensure and an operation area's child creation share one routine that syncs the
+parent before it returns the child on the created, opened and lost-creation paths, and the account's
+`~/.bootwright` creator syncs the home whether it made the directory or found it; the separate
+fixes at each site are deleted and reads never sync
+([on-demand directories](../contexts.md#on-demand-directories)). The checkpoint harness reaches more
+sync points and its pinned counts and two controller-record ledger entries moved by one occurrence.
+The artifact, media, controller bundle and secret areas and the state root's creation still sync
+only on creation ([B2047](backlog.md#b2047), split from B510). **Commits:** `fix(contextfs): sync the
+parent on every path to an on-demand directory`; `fix(selectionfs): format the store and scope the
+on-demand directory rule`. **Exit evidence:**
+`TestEveryDirectoryEnsureSyncsTheParentBeforeReturningTheChild`,
+`TestASecondWriterBetweenAMkdirAndItsSyncSyncsTheParent` and
+`TestASelectionWriteSyncsTheHomeOnEveryPathToItsDirectory`, each failing on the opened path before
+the change.
+
+## X913 — Running content is proved by digest, not by clock
+
+**Item:** B248, in-tree work delivered; it awaits operator acceptance. **Owner:** Infrastructure services.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.18.
+
+A managed service and the libvirt emulated BMC restarted whenever the container started before a file
+it runs from, so a host clock stepped back restarted them on every apply. Each unit now carries the
+container label `run-content-sha256`, one SHA-256 over its definition and the digest of each file it
+runs from; the roles restart when the attempt published a file or the label differs, and never compare
+times; removal never reads the label ([content proof](../infrastructure-services.md)). A unit an
+earlier build started has no label, so **the first apply of this build restarts every managed service
+and the libvirt emulated BMC once, and the next restarts none.** `run_content_digest` refuses a
+runs-from file that is missing or not a regular file, naming it and the exit, and a read is bounded at
+16 MiB. **Commits:** `fix(infrastructureservices): prove running content by digest, not clock`;
+`fix(infrastructureservices): name the content refusal and bound its reads`. **Exit evidence:** the
+role tests (a start before every file time with an equal digest does not restart, a changed digest
+does, a missing label restarts once), 340 collection unit tests passing, and contract unchanged.
+
+## X914 — Cluster installations on the managed mirror run side by side
+
+**Item:** B2057, in-tree work delivered; it awaits operator acceptance. **Owner:** Container cluster.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 2, package WP2.19 (decision K, finding S2-F03).
+
+An Agent installation block no longer holds the context's exclusive key `container-cluster-install`
+when every node pulls the release only from the image mirror this context manages and fills (the
+cluster's mirror is the Environment's managed image mirror, no authored source maps a release
+repository elsewhere, and the installation selects no proxy or one whose `noProxy` bypasses the
+mirror's host), decided at planning from desired state alone; no frozen request gains a field and no
+host is read. Every other key stays: each physical node's BMC media keys and the media block's
+work-root and publication keys, so two clusters' ejects on one BMC still serialize. The Linux root
+preflights of such clusters run together too, because they no longer share a key. An installation
+that pulls from the source, an external mirror or through a proxy keeps the key, and a registered
+apply keeps the keys it froze. The owner accepts the risk the key guarded against, a slow host
+stranding in "Joined" under contention. The tracked example `lab-sno-release-mirror` plans its
+installation without the key; no contract golden or digest fixture changed
+([one installation at a time](../openshift-clusters.md)). **Commits:** `feat(agentinstall): install
+clusters on the managed mirror side by side`; `fix(agentinstall): keep the install key when an
+authored source maps it`; `fix(agentinstall): keep the mirror bypass read offline, in budget`.
+**Exit evidence:** `TestInstallationsOnTheManagedMirrorShareNoKey` (failing before the change)
+and `TestTheBypassListReadsAsTheNodesClientsReadIt`; contract unchanged. **Open:** the
+owner's apply with two OpenShift clusters on the managed mirror ([B2057](m3.md#b2057)); it qualifies
+only where the proxy and `noProxy` and the authored image sources meet the rule.

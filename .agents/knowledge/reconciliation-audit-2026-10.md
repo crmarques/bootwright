@@ -285,7 +285,7 @@ refuses `lifecycle.lease` while an apply holds the root lock
   block is unselected (scheduler.go :228); without the observation the same
   selection refuses `lifecycle.stage`.
 - [B583](../../specs/milestones/backlog.md#b583),
-  [B584](../../specs/milestones/backlog.md#b584),
+  [B584](../../specs/milestones/delivered.md#x899--the-narrow-tests-earlier-slices-left-owed-are-written),
   [B585](../../specs/milestones/delivered.md#x277--parked-defects-fixed-on-request),
   [B586](../../specs/milestones/delivered.md#x277--parked-defects-fixed-on-request): bare record-version
   literals; no golden for a resolution with an observation failure; the spec

@@ -28,11 +28,8 @@ Alias cell.
 | [B1848](#b1848) | new, 2026-11-25 (X746 image scan) | enabling | Infrastructure services and Substrate | Qualify updated managed-service and emulated-BMC images with fewer high and critical findings | Digest changes move execution contracts and need capability-specific validation |
 | [B1611](#b1611) | new, 2026-11-18 (proxy audit) | product | Managed OS, Container cluster and State reconciliation | Observe installed proxy drift and support an owned transition between direct and proxy | Changing a completed installation needs a separate rollout and recovery contract |
 | [B1619](#b1619) | new, 2026-11-18 (proxy review) | defect | Infrastructure services | One bypass grammar with one address comparison in Go and Python | Fails closed: a non-canonical address rule sends a request through the proxy |
-| [B1622](#b1622) | new, 2026-11-18 (X627 review) | product | Substrate and Reconciliation | Prove a hosted KubeVirt Machine off or absent without creating access on its host cluster | Fails closed: a context with a hosted KubeVirt Machine refuses every new apply and destroy |
-| [B1623](#b1623) | new, 2026-11-18 (X627 review) | safety | Reconciliation and Machine | Decide whether explicit `machine discover` and `machine inventory` take the power entry check | The owner's request named apply and destroy only |
 | [B1791](#b1791) | new, 2026-11-24 (B1533 review) | safety | Reconciliation, with Managed OS and Storage | A relaxed destroy under `retain` refuses, naming the foreign request, rather than waiving a foreign request's custody | Reachable only through corrupted custody |
 | [B1792](#b1792) | new, 2026-11-24 (B1533 review) | defect | Reconciliation, with Managed OS and Storage | An unreadable custody directory under `retain` refuses with a named stop | Reachable only through corrupted custody; the refusal already stops the destroy |
-| [B1624](#b1624) | new, 2026-11-18 (X627 review) | product | Reconciliation, with CLI | `Stop first` names the whole fleet an automatic preparation's entry check reads | The refusal already names every blocking Machine |
 | [B1706](#b1706) | new, 2026-11-24 (X679 request) | product | Machine, with CLI | A session refusal names which part of the request no grant matched: the Machine, the remote account or the command, with a granted command's exact path | `policy permissions` already lists each grant's remote account, Machines and exact commands |
 | [B1702](#b1702) | new, 2026-11-24 (X678 design) | safety | Managed OS | A provided registration registers an unregistered provided host with the Entitlement's activation key and decides whether destroy unregisters it | Fails closed: an unregistered provided host refuses `registration-absent` and its owner registers it |
 | [B1703](#b1703) | new, 2026-11-24 (X678 design) | product | Managed OS | A provided registration converges onto the hosted subscription service, an Entitlement without `spec.rhsm.satellite` | No requested environment uses the hosted service for a provided host |
@@ -58,7 +55,6 @@ Alias cell.
 | [B164](#b164) | new, 2026-09-30 (X28) | enabling | Architecture | Only the privilege supervisor subscribes to signals | Parked under the 2026-09-30 triage rule: test tooling |
 | [B167](#b167) | split from B34 on 2026-09-30 (D28) | safety | Substrate and Controller | Frozen remote package transactions | The SSH-host install contract was narrowed instead (D28) |
 | [B171](#b171) | new, 2026-09-30 (X21) | enabling | State reconciliation and Secrets | Custody checks each held by its own test | Parked under the 2026-09-30 triage rule: test depth |
-| [B180](#b180) | new, 2026-09-30 (X30) | enabling | Workspace, Controller setup and State reconciliation | Storage fixtures that can fail | Parked under the 2026-09-30 triage rule: test depth |
 | [B181](#b181) | new, 2026-09-30 (X30) | safety | Secrets and State reconciliation | A bounded run's rebind names its consumer | Bounded at three bindings since X26; closing it changes the keyring format |
 | [B193](#b193) | new, 2026-09-30 (X29) | enabling | Container cluster | A removal observation resolves only the tools it runs | Parked under the 2026-09-30 triage rule: efficiency |
 | [B194](#b194) | new, 2026-09-30 (X29) | enabling | State reconciliation | A local placement asks for no SSH material | Parked under the 2026-09-30 triage rule: tidiness |
@@ -67,13 +63,11 @@ Alias cell.
 | [B199](#b199) | new, 2026-09-30 (X29) | enabling | CLI | Completion over word breaks and truncated sets | Needs an owner decision on what the operator sees |
 | [B226](#b226) | new, 2026-09-30 (X31) | enabling | State reconciliation | Status over a revision that no longer compiles | Parked under the 2026-09-30 triage rule |
 | [B229](#b229) | new, 2026-09-30 (X31) | enabling | Architecture | Knowledge lessons X31 left | Parked under the 2026-09-30 triage rule: knowledge |
-| [B230](#b230) | new, 2026-09-30 (X31) | enabling | Each test's owner | Tests X31 left narrower than they read | Parked under the 2026-09-30 triage rule: test depth |
 | [B232](#b232) | new, 2026-09-30 (X31) | safety | State reconciliation and Secrets | Each block's execution holds only its own parts | The key stays in the operation's memory while the server shares the operation; needs a port |
 | [B235](#b235) | new, 2026-09-30 (X31) | enabling | CLI and Desired state | Refusals for objects that are not API objects | Parked under the 2026-09-30 triage rule |
 | [B243](#b243) | new, 2026-09-30 (X32) | safety | State reconciliation and Workspace | Room for a replacing removal and its records | Found after the M1 freeze (D48) |
 | [B245](#b245) | new, 2026-09-30 (X32) | enabling | Architecture, with each role's owner | Censored completions that name only fields | Found after the M1 freeze (D48) |
 | [B247](#b247) | new, 2026-09-30 (X32) | safety | Infrastructure services and Substrate | SSH host recognition and bridge readiness pairing | Found after the M1 freeze (D48); publishing SSH claims decided by D183 (Q96 a) and done with B816 |
-| [B248](#b248) | new, 2026-09-30 (X32); artifact part split into B1145 on 2026-11-05 (D233) | defect | Infrastructure services | A backward host clock does not force repeated managed-service restarts | Found after the M1 freeze (D48); separate clock defect stays parked |
 | [B256](#b256) | new, 2026-10-01 (X33) | enabling | Architecture | Line-limit texts for empty lists | Found after the M1 freeze (D48) |
 | [B258](#b258) | split from B206 on 2026-10-01 (D52) | enabling | State reconciliation | Pruning retained operations | D52 names the existing exits; pruning needs a retention rule for evidence and audit |
 | [B266](#b266) | new, 2026-10-01 (X34) | enabling | Substrate | The drifted-network refusal names an exit that works | Found after the M1 freeze (D48) |
@@ -140,7 +134,6 @@ Alias cell.
 | [B463](#b463) | new, 2026-10-08 (X46) | enabling | Controller (privilege), Desired state and Infrastructure services | Host observations of what X46 proved only in-tree | Found in X46; parked under D48 (D116); each needs root on a host, which D59's closing run provides |
 | [B464](#b464) | new, 2026-10-08 (X46) | enabling | Each spec's and test's owner | Wording, tests and dead code X46 left | Found in X46; parked under D48 (D116) |
 | [B495](#b495) | new, 2026-10-12 (X48 review) | enabling | State reconciliation, with Managed OS, Substrate and Infrastructure services | The three-node lifecycle composition runs end to end with the real runner and controlled adapters | Found in X48's review; parked under D48 (D116): D125's operator gate already proves overlap on a host, and X48's tests qualify each part |
-| [B510](#b510) | new, 2026-10-12 (the owner's M2b fixture run) | defect | Workspace | Every on-demand directory creation is durable for each writer that proceeds | Found reviewing B506's fix; no milestone depends on it: each window is microseconds wide and the winner's failed sync fails its own operation |
 | [B522](#b522) | new, 2026-10-13 (the owner's M2b Ceph run) | product | Machine inventory, with CLI | A provided Machine whose blocks are done does not read as untouched in `machine list` | Found in the M2b Ceph run; no milestone depends on it: the column follows the spec, which ties the position to a Machine block that a provided Machine never has |
 | [B526](#b526) | new, 2026-10-13 (X74) | defect | State reconciliation, with CLI | `plan` refuses where `apply` refuses on recorded facts | Found in X74; no milestone depends on it: X74's `Build` field is shown only for a continuation `apply` would admit, and `apply` still refuses before any effect |
 | [B533](#b533) | new, 2026-10-13 (the X76 review) | defect | Storage | The Ceph observation and manager waits hold their contract at every transient edge | Found by the X76 review; no milestone depends on it: each case is transient, leaves no effect unproved and is recovered by a later apply |
@@ -165,7 +158,6 @@ Alias cell.
 | [B581](#b581) | new, 2026-10-14 (X91 audit) | enabling | State reconciliation | A lost block record reads pending through one normalization | Found by the X91 audit; no milestone depends on it: the store already normalizes, so only hand-built maps reach the copies |
 | [B582](#b582) | new, 2026-10-14 (X91 audit) | enabling | State reconciliation | `StartResolution` proves the attempt and parses entry names as `LastResolution` does | Found by the X91 audit; no milestone depends on it: the two parsers agree on every name the store writes |
 | [B583](#b583) | new, 2026-10-14 (X91 audit) | enabling | State reconciliation | Record version literals come from one declaration per record | Found by the X91 audit; no milestone depends on it: a missed site fails closed |
-| [B584](#b584) | new, 2026-10-14 (X91 audit) | enabling | State reconciliation | Goldens pin a resolution with an observation failure, an adopted attempt and `replaces` | Found by the X91 audit; no milestone depends on it: test depth |
 | [B588](#b588) | new, 2026-10-14 (X91 audit) | enabling | Storage and Managed OS | Image and tree observations surface decode errors as unknown with a reason | Found by the X91 audit; no milestone depends on it: the effect is the same, only the diagnostic is weaker |
 | [B589](#b589) | new, 2026-10-14 (X91 audit) | enabling | Storage | Ceph core and host blocks gain an unresolved reason | Found by the X91 audit; no milestone depends on it: diagnostics only |
 | [B590](#b590) | new, 2026-10-14 (X91 audit) | enabling | Storage | Ceph wires its image dependency one way | Found by the X91 audit; no milestone depends on it: the edges are correct today |
@@ -201,7 +193,6 @@ Alias cell.
 | [B668](#b668) | new, 2026-10-19 (X103) | enabling | Privilege boundary and CLI | A refusal remedy repeats only what the operator typed, not the `--color=never` the privilege boundary adds | Cosmetic (the repeated command is valid), and the fix changes the privilege invocation contract |
 | [B669](#b669) | new, 2026-10-19 (X103) | enabling | Build and CLI | The CLI depends only on a width library, measured before styling | Documented and free of known vulnerabilities; no defect |
 | [B670](#b670) | new, 2026-10-19 (X103) | safety | CLI and Secrets | Structured exports are encoded into an owned buffer cleared after the write, or documented as transient copies | No spec requires clearing output copies, and Go strings make complete clearing impossible without a custom encoder |
-| [B671](#b671) | new, 2026-10-19 (X103) | enabling | Infrastructure components and `cmd/bootwright` tests | A plan test pins the block set of the `lab-services` apply and destroy plans | Test hardening; no defect shown |
 | [B672](#b672) | new, 2026-10-19 (X103) | enabling | Developer tooling | `make docs-check` runs the pinned yamllint over tracked example YAML, or the formatting reference records the omission | Gate hardening; no example fails today |
 | [B674](#b674) | new, 2026-10-19 (X102) | safety | Ceph host lifecycle, with B491 | A release whose cluster block never started removes the owned host runtime tree and any broker scratch | A new destructive host effect needing its own removal proof |
 | [B676](#b676) | new, 2026-10-19 (X103) | product | Controller | `spec.dependencyVersions.libvirt` honours a NEVRA pin through host `dnf`, or the field leaves the grammar | Implementation scope, not a compatibility rule |
@@ -267,7 +258,6 @@ Alias cell.
 | [B966](#b966) | new, 2026-10-29 (X220) | enabling | Ansible collection | The role and plugin naming misfits are renamed to the pattern | The rename moves the automation digest, so it rides a build and setup; the allowance in `test_collection_names.py` only shrinks in the meantime |
 | [B967](#b967) | new, 2026-10-29 (X220) | enabling | Verification tooling | The selection logic of `scripts/quick-test` and `scripts/check-commits` moves behind `scripts/tools` launchers | Both scripts are named shell exceptions that work; no gate fails until the move |
 | [B968](#b968) | new, 2026-10-29 (X216) | enabling | CLI | CLI help and output name cluster and storage kinds from the family registry, and the family-neutral check covers `internal/cli` | About 24 help and output strings name kinds directly and the help goldens pin them; the check exempts `internal/cli` meanwhile |
-| [B969](#b969) | new, 2026-10-29 (X216) | enabling | Storage | The six storage requirements no example plans become reference-edge rows | `CephClient`, `CephNFSExport` and `CephSMBResource` `filesystemRef` and the three `CephObjectGateway` `spec.pools` references order blocks in code, but the catalog test needs a planned example per row, so they carry a reason meanwhile |
 | [B1085](#b1085) | new, 2026-11-03 (the D225 lanes' checks) | defect | Storage and Verification tooling | A Ceph tunnel-custody unit test passes whatever filesystem holds `TMPDIR` | Fails only with `TMPDIR` on btrfs; the gate runs on tmpfs `/tmp`; gates no milestone |
 | [B1088](#b1088) | new, 2026-11-03 (D227) | product | Managed OS, with Substrate | A virtual Machine whose guest agent is read on another host than its image server's installs | No consumer installs RHEL on a libvirt host other than the controller's |
 | [B1092](#b1092) | new, 2026-11-04 (B1101) | enabling | Controller and Verification tooling | The Go tool catalog and the collection's tool vocabulary cannot drift apart, and a tool refusal outside acquisition is named | B1101 fixed the one drift found; the run still completes without the guard |
@@ -291,7 +281,6 @@ Alias cell.
 | [B1181](#b1181) | new, 2026-11-06 (X312 review) | product | State reconciliation and Substrate | A context with two levels of KubeVirt nesting destroys | No profile nests twice; the removal refuses safely today |
 | [B1182](#b1182) | new, 2026-11-06 (X312 review) | product | Substrate | Derived MAC addresses are unique across libvirt and KubeVirt Machines that share one network | The KubeVirt check covers the KubeVirt arm alone; no profile bridges both arms onto one network |
 | [B1185](#b1185) | new, 2026-11-06 (X314 review) | product | Add-ons | A partial instance over an owner-upgraded operator continues through `apply` | D235 (8) authorized observation only; an attempt over a reached chain still refuses that its approval proof differs |
-| [B1186](#b1186) | new, 2026-11-06 (X314 review) | enabling | Add-ons and Container cluster | A test ties each Ansible role's quoted evidence version to its Go constant | X314 updated the literals by hand; every gate passed with them mismatched |
 | [B1188](#b1188) | new, 2026-11-06 (X313 review) | safety | Container cluster | An installation whose derived deadline passes the installer's own credential lifetimes is refused or reported | Unverified: bootstrap certificates last 24 h and agent tokens may expire; derived deadlines pass 24 h only past about 88 KubeVirt or 236 emulated nodes |
 | [B1207](#b1207) | new, 2026-11-06 (D240 (5)) | product | Substrate | Predictable guest interface names through libvirt `acpi index` and KubeVirt `acpiIndex` | Agent-path ethernet names are admitted with a warning (D240 (5)); no consumer needs fixed guest names yet |
 | [B1208](#b1208) | new, 2026-11-06 (D240 (10)) | product | Storage | A Ceph MON address chosen separately from the cephadm SSH address | `cephadm.addressRef` serves both today; separating them moves the CephCluster request (D240 (10)) |
@@ -636,12 +625,6 @@ An SSH-host provider's hypervisor install frozen as one exact transaction under 
 
 Three of X21's custody mutations are caught only by defence in depth: removing the lent area's close, dropping the closed-transaction check, and withdrawing before the removal's record reads done. **Exit evidence:** one test that fails for each mutation alone.
 
-### B180
-
-The contextfs retirement fixture sets retained definitions that `Publish` ignores, so its kept-resolution assertion always passes; the controller storage memory double keeps no receipt's resolution append-only and refuses no replaced one, so the storage suite cannot require that retirement drops a retired bundle's resolution; and the kill harness's workspace clone does not copy the journey double's client files (found in X30). **Exit evidence:** fixtures and doubles that fail when the rule breaks.
-
-Since X31 the contextfs retirement fixture holds real resolutions, so its kept-resolution check is meaningful; the memory double also retires an area no resolution names, which the store refuses.
-
 ### B181
 
 A bounded run's rebind is limited to three bindings rather than closed, which a binding that names its consumer would close; that is a keyring format change (left by B139 in X30). **Exit evidence:** a binding format that names its consumer, and a rebind test that refuses any other.
@@ -678,10 +661,6 @@ A knowledge page keyed on `SyntaxWarning: invalid decimal literal` for the ansib
 
 X32 found the mechanism: ansible-core renders its home defaults through Jinja's native environment, whose concatenation parses the text, so any home path in which a number runs into a keyword warns in every process; CPython also warns for other number forms, such as `1_1if`, `1e1if` and `0x1fif`.
 
-### B230
-
-No test pins the pre-plan refusal of a pending receipt whose bundle is incompatible; the lifecycle test double's held area lets a removal skip its closed and read-only checks; and no runner test pins a partial record waiting at the drain after a failed exit, whose outcome X31 made unknown (found in X31). **Exit evidence:** each test.
-
 ### B232
 
 Since X31 a run request lends a block only the Secret parts it writes, but each attempt's execution and quiescence probe still hand the capability's Go code the whole reopened operation map, the artifact server's key included (found in X31). **Exit evidence:** a port through which a capability declares its blocks' parts, with a test that another block's key is absent.
@@ -701,10 +680,6 @@ Since X32 the adapter output prints nothing a failed `no_log` task raised, so co
 ### B247
 
 Widened by D183's answer to Q96 (a): every SSH-placed claim is published in the controller record, one whose placement is the controller as the controller's own and any other with every key qualified by `ssh/<address>:<port>/`, under the controller's conflict and release rules (implemented with [B816](delivered.md#x182--audit-lane-n0-remaining-parts-to-their-owners-and-bmc-wording)). Still open: a controller whose sshd listens on a port other than 22 is not recognized; one host reached by a name and an address, or by two addresses, is not recognized; and bridge readiness pairs providers and services by Machine name (found in X32). **Exit evidence:** planning tests for each remaining part.
-
-### B248
-
-Since X32 a managed-service apply whose host clock stepped back restarts on every attempt until the clock passes the file's time. The artifact-server observation part was split into [B1145](delivered.md#x308--infrastructure-audit-fixes) on 2026-11-05 under D233. **Exit evidence:** an apply test for a backward clock. This separate defect remains parked.
 
 ### B256
 
@@ -849,7 +824,13 @@ The CLI keeps its own copy of the managed-OS media-name rule, held equal by `Tes
 
 ### B394
 
-Tests X41 left narrower than they read: `TestASuperfluousTokenRefusesAfterPresentingItsPlanAndBorrowedCredentialsBeforeAnyRead` presents its plan before refusing; the engine's rendering of a controller Unsupported row has no test, since a lifecycle test cannot import the clients; the noexec start refusal is exercised only with an injected noexec stage; a bounded run's re-check of its directory after taking its lock, and a run opened after release, have no test; neither the binding nor the bounded read tests the shared material bound; and the sweep's record re-check under the directory lock and its scratch-name re-check reach no deterministic test (found in X41). **Exit evidence:** each covered by a test that fails when its guard is removed, and the first test renamed.
+Tests X41 left narrower than they read: a bounded run's re-check of its directory after taking its
+lock (`createRun`'s hold re-check), and the sweep's record re-check under the directory lock and its
+scratch-name re-check, reach no deterministic test, because no existing hook runs between a handle
+and its re-check and a seam would add a production field (found in X41; the other clauses, the
+renamed first test, the engine's controller Unsupported row, the real noexec mount, the run
+directory swap and the shared material bound, were delivered by [X899](delivered.md#x899--the-narrow-tests-earlier-slices-left-owed-are-written)). **Exit evidence:**
+each covered by a test that fails when its guard is removed.
 
 ### B395
 
@@ -1021,16 +1002,15 @@ build commit, or withdrawn by the owner.
 
 ### B443
 
-Tests X24 left narrower than they read: nothing runs each capability plugin's
-evidence goldens through the Go decoder's strict rules; the over-4096-byte proxy URL
-case cannot isolate that bound, since a host is at most 253 bytes and a longer
-URL also fails on its path; no `status` row covers
-the closure-mismatch refusal; the observation-failure recorder's refusal of an
-empty, over-long or non-UTF-8 diagnostic code has no test, and no capability
-produces one; and the canonical-JSON fitness test refuses a marshal-and-compare
-inside one function but not one split across an encode helper and a compare
-(found in X24). **Exit evidence:** each covered by a test that fails when its
-guard is removed, or the guard removed where nothing can reach it.
+Tests X24 left narrower than they read: the over-4096-byte proxy URL case cannot isolate that
+bound, since a host is at most 253 bytes and a longer URL also fails on its path; no `status` row
+covers the closure-mismatch refusal; the observation-failure recorder's refusal of an empty,
+over-long or non-UTF-8 diagnostic code has no test, and no capability produces one; and the
+canonical-JSON fitness test refuses a marshal-and-compare inside one function but not one split
+across an encode helper and a compare (found in X24). The clause that nothing ran each capability
+plugin's evidence goldens through the Go decoder's strict rules was delivered by
+[X898](delivered.md#x898--every-mirrored-format-literal-is-keyed-by-the-go-constant-that-reads-it). **Exit evidence:** each remaining clause covered by a test that fails when its guard
+is removed, or the guard removed where nothing can reach it.
 
 ### B444
 
@@ -1206,20 +1186,6 @@ its destroy in inverse order, with a mutation check that unwires the
 production bound or the invocation scope; `make quick`, `make docs-check`,
 `make race` and `make check`; or withdrawn by the owner.
 
-### B510
-
-Two durability windows remain around on-demand directory creation. Both were
-found while reviewing [B506](delivered.md#x83--operation-directories-created-concurrently)'s fix:
-
-- A writer whose plain open lands between a concurrent creator's `Mkdirat`
-  and its parent sync proceeds without syncing the parent itself.
-- `selectionfs` (`files_linux_amd64.go`, the `.bootwright` creation) accepts
-  `EEXIST` but skips the parent sync on that path.
-
-**Exit evidence:** each writer that proceeds on a created directory has either
-synced its parent or observed the creator's completed sync, with a test for
-each path, or the owner accepts the window.
-
 ### B522
 
 `machine list` reports the `controller` Machine (OS `provided`) as LIFECYCLE
@@ -1292,21 +1258,15 @@ empty seed is removed and re-bootstrapped.
 
 ### B540
 
-The pool block's lost-reply resume identifies the pool it created by name,
-replicated type, CRUSH rule and this operation's attempt record; X81 dropped
-the PG count from that list when the autoscaler is on. A pool deleted and
-recreated under the same name between the create and the resume satisfies
-all of them, and the resume would then record its ID, set its size and
-initialize it for RBD. Separately, a same-name pool created by someone else
-between the empty listing and `osd pool create` makes the create succeed and
-is recorded as this operation's. Both need an outside actor during day-0.
-Recording `osd dump`'s `pool_max` in the attempt record before the create and
-requiring the resumed pool's `pool_id` to exceed it (Ceph never reuses pool
-IDs) would rule out every pool that existed before the create; a
-`create_time` bound would narrow the rest. **Exit evidence:** the
-fingerprint decision recorded, and, if adopted, tests that a resume or a
-create whose pool's ID does not exceed the recorded `pool_max` refuses
-`pool-identity`.
+The pool block records the identity of a pool it creates so a same-name pool created by someone
+else between the empty listing and `osd pool create` is not recorded as this operation's. Such a
+pool needs an outside actor during day-0. A lost create reply is never adopted: since X636 the
+pool-identity refusal stops the apply and its remedy deletes the empty pool outside Bootwright
+([X903](delivered.md#x903--the-removal-pages-say-a-lost-pool-reply-is-never-adopted) states the exits). Recording `osd dump`'s `pool_max` in the attempt record before
+the create and requiring the created pool's `pool_id` to exceed it (Ceph never reuses pool IDs)
+would rule out every pool that existed before the create; a `create_time` bound would narrow the
+rest. **Exit evidence:** the fingerprint decision recorded, and, if adopted, a test that a create
+whose pool's ID does not exceed the recorded `pool_max` refuses `pool-identity`.
 
 ### B545
 
@@ -1672,18 +1632,6 @@ The index, block and attempt record versions are bare literals; only
 guard (`cmd/bootwright/contract_versions_test.go`). **Exit evidence:** no bare
 version literal remains and the guard classifies each constant.
 
-### B584
-
-No golden covers a resolution carrying an `ObservationFailure`; its tags are
-unpinned at byte level. `replaces` is pinned only by a substring, and an adopted
-attempt has the same shape as `attempt-running`
-(`internal/reconciliation/operationstore/golden_test.go:266-273`,
-`internal/reconciliation/operationstore/records.go:210`, `:218-222`,
-`internal/reconciliation/operationstore/store_test.go:268-273`, `:1051-1054`).
-**Impact:** a tag rename passes silently. **Smallest fix:** a
-`resolution-unknown-failure.golden` and goldens for an adopted attempt and for
-`replaces`. **Exit evidence:** the three goldens.
-
 ### B588
 
 `Observe` on the Ceph image and on the installation tree drops decode errors and
@@ -1700,13 +1648,15 @@ recorded reason.
 
 ### B589
 
-The Ceph core and host capabilities implement no `Unresolved`, so the generic
-"proved neither" reason applies; the image capability is the only one
-(`internal/storage/ceph/image.go:291`,
-`cmd/bootwright/wiring_reconciliation.go:203`, `:206`,
-`internal/reconciliation/lifecycle/unresolved.go:16-52`). **Impact:**
-diagnostics only. **Smallest fix:** `Unresolved` methods using
-`lifecycle.Drifted`. **Exit evidence:** a test of the reason each returns.
+The Ceph core and host, physical retirement, replication, SMB, consumer, vSphere and physical
+erase capabilities implement no `Unresolved`, so the generic "proved neither" reason applies; the
+image capability is the only one of those that explains it
+(`internal/storage/ceph/image.go:291`, `cmd/bootwright/wiring_reconciliation.go:203`, `:206`,
+`internal/reconciliation/lifecycle/unresolved.go:16-52`). The host firewall and disk discovery
+capabilities are [B2051](#b2051) and [B2050](#b2050). The contract suite lists the Ceph host's
+`observe-unknown-explained` as its known deviation for this item ([X904](delivered.md#x904--the-contract-suite-runs-every-effect-property-on-the-destructive-bindings)). **Impact:**
+diagnostics only. **Smallest fix:** `Unresolved` methods using `lifecycle.Drifted`. **Exit
+evidence:** a test of the reason each returns, and the deviation entry gone.
 
 ### B590
 
@@ -2116,16 +2066,6 @@ GC-managed copies. **Why parked:** no spec requires clearing output copies
 complete clearing impossible without a custom encoder. **Requires:** none.
 **Definition:** `Needs definition`. **Exit evidence:** an export test that
 inspects the buffer after the write, or the spec sentence and `make docs-check`.
-
-### B671
-
-Nothing asserts the block set of the `lab-services` plans. Found by the audit
-(`examples-reorg-4`). **Outcome:** a plan test for
-`examples/infrastructure-services/lab-services` asserts the apply plan's block set with
-no consumed authorization, and that the destroy plan consumes no data-loss
-authorization and plans only `remove-` and `close-` impacts. **Why parked:** test
-hardening, with no defect shown. **Requires:** none. **Definition:**
-`Specified`. **Exit evidence:** the plan test, mutation-checked.
 
 ### B672
 
@@ -2836,16 +2776,6 @@ changes no CLI literal, and the exemption is gone. **Exit evidence:** the
 family-neutral check over `internal/cli` and regenerated help goldens, plus a
 test that adds a synthetic second storage family kind and sees it named.
 
-### B969
-
-**Owner:** Storage. **Kind:** enabling. **Requires:** none. **Definition:**
-Specified. `TestEveryReferenceFieldHasAnEdgeRowOrAReason` gives six storage
-references that emit requirements a reason instead of a
-[reference edges](../state-reconciliation.md#reference-edges) row because no
-example plans them. **Outcome:** examples or fixtures plan each edge, the rows
-exist and the reasons are gone. **Exit evidence:** the edge-catalog test with
-the six rows.
-
 ### B988
 
 A `ClusterAddonProfile` that carries `spec.packages` as a named preset of
@@ -3136,15 +3066,6 @@ Subscription cannot be continued by `apply`, whose attempt refuses that the
 approval proof differs; the remedy is a destroy and a fresh apply.
 **Outcome:** such an instance continues. **Exit evidence:** an attempt test
 over a reached chain.
-
-### B1186
-
-**Owner:** Add-ons and Container cluster. **Kind:** enabling. **Requires:**
-none. **Definition:** Needs definition. The add-on instance and cluster
-network roles quote `cluster_objects_evidence_version` literals that must
-equal the Go evidence version constants, and no test compares them.
-**Outcome:** a mismatch fails a gate. **Exit evidence:** that test, seen
-failing on a mismatched literal.
 
 ### B1188
 
@@ -4087,36 +4008,6 @@ bypasses in Go and not on the host. Compare parsed addresses on both sides.
 **Exit evidence:** one shared table of rule and target spellings that both
 matchers' tests read and agree on.
 
-### B1622
-
-**Owner:** Substrate and Reconciliation. **Kind:** product. **Requires:** none.
-**Definition:** Specified.
-
-**Outcome:** the [power entry check](../state-reconciliation.md#power-before-a-new-apply-or-destroy)
-reads a hosted KubeVirt Machine (`hostClusterRef`) without the per-lend Secret
-its [hosted access](../substrates.md) creates, so that topology can start an
-apply or destroy again. Until then its reader answers unproved.
-
-**Exit evidence:** a hosted Machine admitted off and absent with the host
-cluster unchanged, and refused live or unread. Its rule is stated in [KubeVirt machine realization](../substrates.md#kubevirt-machine-realization).
-
-Owning text: [KubeVirt Machine realization](../substrates.md#kubevirt-machine-realization).
-
-### B1623
-
-**Owner:** Reconciliation and Machine. **Kind:** safety. **Requires:** none.
-**Definition:** Needs definition; open decision: whether an explicit
-`machine discover` or `machine inventory` takes the power entry check.
-
-**Outcome:** an explicit `machine discover` or `machine inventory` registers
-an apply-verb preparation that boots Machines without the
-[power entry check](../state-reconciliation.md#power-before-a-new-apply-or-destroy);
-only automatic preparation shares it. The owner decides whether those commands
-take the check.
-
-**Exit evidence:** the decision, and when it applies, a running target refused
-before the preparation registers.
-
 ### B1791
 
 **Owner:** Reconciliation, with Managed OS and Storage. **Kind:** safety.
@@ -4137,18 +4028,6 @@ waiving it through this request's publication path
 [erase relaxation](../state-reconciliation.md#erase-relaxation) owns the
 refusal, not the generic message. **Exit evidence:** a regression test over an
 unreadable custody directory under `retain`, failing on the parent first.
-
-### B1624
-
-**Owner:** Reconciliation, with CLI. **Kind:** product. **Requires:** none.
-**Definition:** Specified.
-
-**Outcome:** a plan whose apply runs automatic preparation lists under
-`Stop first` only the Machines its frozen plan selects, while the entry check
-reads every managed Machine of the fleet. List the fleet the check reads.
-
-**Exit evidence:** a plan golden for an automatic preparation naming every
-fleet Machine under `Stop first`.
 
 ### B1678
 
@@ -10333,6 +10212,8 @@ every sign-on until the vendor fixes the token check. Each slice lands on its
 focused checks, with one full gate and `make race` before the fast-forward.
 No real-host operation, release or push is authorized.
 
+Revised by [D298](#d298): phases 2 to 4 of the plan are authorized.
+
 ### D297
 
 **owner** (2026-12-02; the clauses marked as the session's are pending the
@@ -10403,3 +10284,79 @@ surviving hosts, a physical retirement) keeps only its own remedy, with the
 exact repeat where it repeats. Clause (4) is built as written. Clause (5)
 stands: no commit of the program carries a `Store: breaking` trailer, and the
 question whether the fix-pack job needs one is still the owner's.
+
+### D298
+
+**owner** (2026-12-02/03): shown the phase 2 decisions (OD6, OD7 and decision K) and the phase 3 and 4
+decisions (OD8 to OD23, OD83, OD85 and OD86) of [audit 010](../../audits/010-lifecycle-coherence/report-fable.md),
+explained option by option, says "i accept recommendation. proceed with phase 2 ... proceed with
+implementation until you finish phase 4", asks whether parallel OpenShift installs are in the plan
+and to include them, then "Accept all" and "Make aes256k default when user do not specify value".
+This authorizes, out of sequence, the plan's phase 2 (packages WP2.1 to WP2.18 of the report's
+section 9.4, and WP2.19, added for decision K) as slices X896 to X914, one per package in the
+plan's order, and its phases 3 and 4 (packages WP3.1 to WP3.4 and WP4.1 to WP4.35 of sections 9.5
+and 9.6), whose slice ids are allocated when each phase opens; each phase lands on main after one
+full gate, and the plan's later phases are not authorized. The decisions are numbered in the
+report, a numbering local to it; the owner answers each with the report's recommendation, except
+OD86, which the owner amends:
+
+1. OD6: a hosted KubeVirt VirtualMachine counts as off at entry when every node Machine of its host
+   cluster is proved off in the same round; once the host runs, it is read directly before every
+   effect (read, stop, re-read, delete); one on an undeclared node refuses before any deletion.
+2. OD7: a destroy still proves off, at entry, every managed Machine, including hosts it later starts
+   itself to clean online; the preview shows "Stop before running" and "Bootwright starts and stops
+   again".
+3. Decision K: installations whose every node downloads the release only from the image mirror the
+   context manages run side by side; every other installation stays one at a time; the BMC media
+   keys stay.
+4. OD8: record formats change in three landings, the first two moving destroy plans only and the
+   third draining every applied context once, on a date the owner picks after the second is
+   accepted.
+5. OD9: before 1.0, a context a new build cannot finish is finished or removed with the old build;
+   no converter or older reader is written.
+6. OD10: a destroy that keeps a physical Machine's root disk removes Bootwright's firewall services
+   online.
+7. OD11: a metadata clear counts a disk as gone when the plan names it "cleared, not sanitized".
+8. OD12: an edit that changes only fields no step reads settles with no step, after the field-class
+   declaration; D153 and D211 are amended for inert fields.
+9. OD13: a random ownership id minted at context init is bound into every ownership proof, and old
+   stores and marks are refused with a named way out; inert edits do not wait for it.
+10. OD14: the 62 decisions earlier sessions took and left for the owner's review are reviewed in batches, lifecycle
+    first.
+11. OD15: every stop names a supported exit, and one generated table lists every state whose only exit
+    is deleting the context.
+12. OD16: "paused" for a keep-going destroy that waits for a proof it deferred is defined now, with no
+    format change.
+13. OD17: restoring the store from an older copy is unsupported before 1.0, and a rolled-back store is
+    not detected.
+14. OD18: a staged destroy of one OpenShift cluster releases its own bare-metal nodes while Ceph and
+    the other cluster stay.
+15. OD19: during that rebuild the cluster's Ceph consumer key and volumes stay until the restore or
+    the whole destroy, named as residue.
+16. OD20: an apply that adds steps to a running context proves off only the Machines an added step
+    needs off.
+17. OD22: a failure is confined under `destroy --keep-going` now; `apply --keep-going` is an opt-in
+    after the claim catalog.
+18. OD23: the exit for a foreign object an add-on's first apply finds is to fix the object and
+    repeat apply; destroy stays a second exit.
+19. OD83: taking back with `destroy --stage`, editing the input and applying again is the supported
+    way to change an object that exists, and the restoring apply refuses an edit no step carries out.
+20. OD85: B260's stalled-master check is proved by a real drill in the lab-compact run (B66).
+21. OD86, amended: a CephConsumer that names no key type takes the cluster's declared type, and
+    `aes256k` when the cluster declares none.
+
+Authorizing WP2.15 as the plan words it answers B1623 and B1624 ([X910](delivered.md#x910--one-entry-set-decides-admission-and-the-preview)): explicit
+`machine discover` proves its named Machines off before it registers, and a preview lists the fleet
+the check reads.
+
+Rejected: one installation at a time for every cluster, and no key for any installation; one drain for everything, and a drain after each change; converters or
+a compatibility release; keeping the firewall services on a bootable system; an extra boot for every
+cleared root; refusing every edit of an inert field; names alone as an ownership proof; accepting
+all 62 pending decisions unread, and leaving the queue; recording "paused" as failed; a supported
+restore with a fresh sealing key, a restore with an outside counter, and detection only; no release
+of a staged cluster's nodes; revoking the consumer key first; proving every Machine or the whole fleet
+off before an addition; failure domains everywhere now, and stop-all only; destroy and apply again
+for a foreign add-on object; no supported route to change an existing object; an in-tree-only
+closure of B260; an `aes` default, a key type derived from the monitors' preference, and waiting
+for B628. Each slice of phase 2 lands on its focused checks, with one full gate and `make race`
+before the fast-forward. No real-host operation, release or push is authorized.
