@@ -3,6 +3,7 @@
 [Audit directory format](../README.md)
 
 - [Claude Fable report: the apply and destroy flows of every component audited against the general rules the specs state, under the environment-ha template, with the dependency graph measured, every related unsolved backlog item evaluated, nine target designs and one plan](report-fable.md)
+- [Audit 009 follow-up 001](../009-lifecycle-soundness/follow-up/001/report-opus.md): the audit 009 findings this plan does not carry, packed to run between its phases and inside its windows.
 
 Claude Fable 5.2 assessed `b98fa0e18` on 2026-12-02, orchestrating Claude
 Opus 5.5, Claude Sonnet 5.5 and Claude Haiku 5.5 agents and, for one final

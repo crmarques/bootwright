@@ -3,6 +3,7 @@
 [Audit directory format](../README.md)
 
 - [Claude Fable report: the apply and destroy flows, the specifications that own them and the state history and revision structure audited for soundness, coherence, operator experience and engineering practice, with seven target designs and a plan](report-fable.md)
+- [Follow-up 001, Claude Opus, 2026-12-02. Each finding's place in audit 010's plan, and a pack of three phases, window additions and package additions for what audit 010 does not carry.](follow-up/001/report-opus.md)
 
 Claude Fable 5.2 assessed `c35280a67` on 2026-11-30, orchestrating Claude
 Opus 5.5 and Claude Sonnet 5.5 agents, each given an explicit model and
