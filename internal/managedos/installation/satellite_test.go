@@ -171,6 +171,26 @@ func TestRegistrationTrustNamesTheSatelliteAndItsBundle(t *testing.T) {
 	}
 }
 
+func TestRegistrationTrustPathNamesThePathAndWhatStandsThere(t *testing.T) {
+	refusals := registrationRefusals(testContext, pinnedRequest(t, labCatalog(registeringProfile(), satelliteEntitlement())))
+	completed, ok := refusals["registration-trust-path"].(interface{ WithDetail(string) error })
+	if !ok {
+		t.Fatalf("registration-trust-path = %#v, want a refusal its worker's detail completes", refusals["registration-trust-path"])
+	}
+	reported := diagnostics.Of(completed.WithDetail("directory:mode:775"))
+	if len(reported) != 1 || reported[0].Code != "install.registration-trust-path" || reported[0].Object == nil || reported[0].Object.Name != "rhel-01" ||
+		reported[0].Message != "the CA trust path of Machine/rhel-01 is not safe: /etc/rhsm/ca is of mode 0775, writable by others than root" ||
+		reported[0].Remediation != "restore /etc/rhsm/ca as a root-owned directory writable by root alone, with no link or other non-regular file at /etc/rhsm/ca/bootwright-satellite.pem, then run bootwright apply --context lab again" {
+		t.Fatalf("registration-trust-path = %#v", reported)
+	}
+	if unread := diagnostics.Of(completed.WithDetail("")); len(unread) != 1 || !strings.HasSuffix(unread[0].Message, "an unnamed path of /etc/rhsm/ca is unknown") {
+		t.Fatalf("an unread detail = %#v", unread)
+	}
+	if _, named := registrationRefusals(testContext, pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement())))["registration-trust-path"]; named {
+		t.Fatal("a hosted registration names registration-trust-path")
+	}
+}
+
 func TestCompletionRequiresThePinItsRegistrationHolds(t *testing.T) {
 	for name, test := range map[string]struct {
 		request  Request

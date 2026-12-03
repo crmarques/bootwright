@@ -5,6 +5,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -272,6 +273,10 @@ func registrationRefusals(contextName string, request Request) map[string]error 
 		bundle := "Secret/" + satellite.TrustBundleRef
 		refusals["registration-trust"] = machineRefusal(request, installRegistrationRejected)("the Satellite "+satellite.Hostname+" presented a certificate that the CA bundle of "+bundle+" does not verify",
 			"set "+bundle+" to the CA that signs the certificate of "+satellite.Hostname+", such as the Satellite's katello-server-ca.crt, "+again)
+		refusals["registration-trust-path"] = DetailRefusal{Render: func(detail string) error {
+			return machineRefusal(request, installRegistrationTrustPath)("the CA trust path of "+machine+" is not safe: "+managedos.TrustPathFinding(detail),
+				managedos.TrustPathRemedy+", "+again)
+		}}
 	}
 	return refusals
 }

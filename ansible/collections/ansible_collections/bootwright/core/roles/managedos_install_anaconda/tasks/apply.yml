@@ -723,6 +723,9 @@
       bootwright.core.managedos_install_protocol:
         phase: refused
         reason: '{{ managedos_install_anaconda_registration_result.reason }}'
+        detail: >-
+          {{ managedos_install_anaconda_registration_result.cause | default('')
+             if managedos_install_anaconda_registration_result.reason == 'registration-trust-path' else '' }}
       when:
         - bootwright_os_install_request.registration is defined
         - not (managedos_install_anaconda_registration_result.ok | default(false) | bool)
@@ -736,6 +739,7 @@
           - registration-unavailable
           - registration-repositories
           - registration-trust
+          - registration-trust-path
           - update-release-unavailable
       no_log: true
 
@@ -752,8 +756,8 @@
           {{ managedos_install_anaconda_registration_result.reason | default('')
              if managedos_install_anaconda_registration_result.reason | default('') in
              ['registration-input', 'registration-foreign', 'registration-refused', 'registration-identity-collision',
-              'registration-unavailable', 'registration-repositories', 'registration-trust', 'update-release-unavailable',
-              'registration-unreachable', 'transport']
+              'registration-unavailable', 'registration-repositories', 'registration-trust', 'registration-trust-path',
+              'update-release-unavailable', 'registration-unreachable', 'transport']
              else 'unexpected answer' }}
         managedos_install_anaconda_registration_cause: >-
           {{ ' (' ~ managedos_install_anaconda_registration_result.cause ~ ')'

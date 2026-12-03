@@ -502,8 +502,8 @@ def test_a_record_others_can_read_refuses(tmp_path):
     assert error.value.reason == "registration-unavailable" and len(manager.runs) == runs
 
 
-@pytest.mark.parametrize("kind", ["link", "directory", "oversized"])
-def test_a_prior_ca_that_cannot_be_recorded_refuses_before_any_change(tmp_path, kind):
+@pytest.mark.parametrize("kind, found", [("link", "file:link"), ("directory", "file:not-regular"), ("oversized", "file:too-large")])
+def test_a_prior_ca_that_cannot_be_recorded_refuses_before_any_change(tmp_path, kind, found):
     manager = Manager(tmp_path)
     manager.register()
     if kind == "link":
@@ -515,7 +515,7 @@ def test_a_prior_ca_that_cannot_be_recorded_refuses_before_any_change(tmp_path, 
         manager.write(manager.ca, "x" * (worker.MAX_BUNDLE + 1))
     with pytest.raises(Refused) as error:
         manager.apply()
-    assert error.value.reason == "registration-unavailable" and manager.runs == [] and manager.captures == []
+    assert (error.value.reason, error.value.cause) == ("registration-trust-path", found) and manager.runs == [] and manager.captures == []
     assert not os.path.exists(manager.record)
 
 

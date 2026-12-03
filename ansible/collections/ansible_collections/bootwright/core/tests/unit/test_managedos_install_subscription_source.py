@@ -196,21 +196,29 @@ def test_the_rendered_kickstart_names_the_digest_of_its_request():
 
 def test_an_installer_that_never_finishes_names_what_its_satellite_decides():
     awaited = flattened("await.yml")
-    stopped = awaited[only(awaited, lambda task: task.get("name") == "Stop at an installer that did not finish within its budget", "stop")]
+    protocol = "bootwright.core.managedos_install_protocol"
+    named = only(awaited, lambda task: (task.get(protocol) or {}).get("reason") == "installer-unfinished", "name")
+    stopped = only(awaited, lambda task: task.get("name") == "Stop at an installer that did not finish within its budget", "stop")
+    assert named < stopped and awaited[named]["no_log"] is True and awaited[named][protocol]["phase"] == "refused"
     budgets = {"installer": {"attempts": 180, "delaySeconds": 20}}
+
+    def answered(installer):
+        templar = Templar(loader=LOADER, variables=scope(managedos_install_anaconda_installer=installer))
+        conditions = awaited[named]["when"] if isinstance(awaited[named]["when"], list) else [awaited[named]["when"]]
+        if not all(templar.evaluate_conditional(trust_as_template(condition)) for condition in conditions):
+            return None
+        return templar.template(trust_as_template(awaited[named][protocol]["detail"])).strip()
+
+    assert answered({"power": "Off"}) is None
+    assert answered({"power": "On"}) == "on"
+    assert answered({"power": "Paused"}) == "other"
+    assert answered({"msg": "the controller refused the read"}) == "unread"
 
     def message(shape):
         request = dict(scope(shape)["bootwright_os_install_request"], budgets=budgets)
-        return render(stopped["ansible.builtin.assert"]["fail_msg"], shape, bootwright_os_install_request=request,
+        return render(awaited[stopped]["ansible.builtin.assert"]["fail_msg"], shape, bootwright_os_install_request=request,
                       managedos_install_anaconda_installer={"power": "On"}).strip()
 
     plain = ("the installer did not power Machine rhel-01 off within its budget of 180 attempts 20 seconds apart; "
              "its management controller last answered power On")
-    assert message("registered") == plain and message("unregistered") == plain
-    sourced = message("subscription-source")
-    assert sourced.startswith(plain + "; an installer that installs from its subscription also stops")
-    assert sourced.endswith("leaves until it is removed there")
-    for cause in ("refuses the organization or activation key", "a certificate its CA bundle does not verify",
-                  "cannot be resolved or reached from the install network", "no BaseOS and AppStream repositories for the release",
-                  "already holds a host with the hardware identity of this Machine"):
-        assert cause in sourced
+    assert message("registered") == plain and message("unregistered") == plain and message("subscription-source") == plain

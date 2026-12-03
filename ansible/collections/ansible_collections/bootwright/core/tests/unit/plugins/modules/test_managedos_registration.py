@@ -244,6 +244,12 @@ def test_registration_session_intersects_pinned_algorithms_with_placement_policy
      {"changed": False, "ok": False, "reason": "update-release-unavailable"}),
     (FakePopen(stdout=encoded({"ok": False, "reason": "registration-trust"})),
      {"changed": False, "ok": False, "reason": "registration-trust"}),
+    (FakePopen(stdout=encoded({"ok": False, "reason": "registration-trust-path", "cause": "directory:mode:775"})),
+     {"changed": False, "ok": False, "reason": "registration-trust-path", "cause": "directory:mode:775"}),
+    (FakePopen(stdout=encoded({"ok": False, "reason": "registration-trust-path", "cause": "/etc/rhsm/ca is a link"})),
+     {"changed": False, "ok": False, "reason": "transport", "cause": "answer"}),
+    (FakePopen(stdout=encoded({"ok": False, "reason": "registration-trust-path"})),
+     {"changed": False, "ok": False, "reason": "transport", "cause": "answer"}),
     (FakePopen(stdout=encoded({"ok": True, "result": dict(ANSWER["result"], release="unset")})),
      {"changed": True, "ok": True, "registration": dict(ANSWER["result"], release="unset")}),
     (FakePopen(stdout=encoded({"ok": True, "result": dict(ANSWER["result"], release="9.8")})),
@@ -252,7 +258,7 @@ def test_registration_session_intersects_pinned_algorithms_with_placement_policy
      {"changed": False, "ok": False, "reason": "transport", "cause": "answer"}),
 ], ids=["timeout", "start-failure", "output-overrun", "changed-key", "unverified-key", "unreachable", "exit", "non-json", "unknown-reason", "extra-key",
         "wrong-cause", "missing-cause", "wrong-state", "bad-consumer", "oversized", "unavailable", "foreign", "release-unavailable",
-        "trust", "release-unset", "release-unknown", "release-missing"])
+        "trust", "trust-path", "trust-path-open-cause", "trust-path-no-cause", "release-unset", "release-unknown", "release-missing"])
 def test_module_accepts_only_the_closed_worker_answer(tmp_path, monkeypatch, popen, expected):
     paths = files(tmp_path)
     assert module.execute(params(paths), run=session(tmp_path, popen, monkeypatch)) == expected

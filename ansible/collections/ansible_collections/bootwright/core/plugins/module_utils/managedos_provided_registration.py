@@ -24,7 +24,8 @@ MAX_OUTPUT = 1 << 20
 MAX_RECORD = 1 << 23
 OPERATIONS = ("apply", "observe")
 STATES = ("converged", "unchanged", "diverged", "absent", "unknown")
-REFUSALS = ("registration-absent", "registration-foreign", "registration-trust", "registration-unavailable", "registration-content-root")
+REFUSALS = ("registration-absent", "registration-foreign", "registration-trust", "registration-trust-path", "registration-unavailable",
+            "registration-content-root")
 SETTINGS = ("server.hostname", "server.port", "server.prefix", "server.insecure", "rhsm.baseurl", "rhsm.repo_ca_cert")
 TRUST_TOKENS = tuple(token.lower() for token in rhsm.TRUST_TEXT + tuple(rhsm.TRUST_ERRORS)) + ("unable to verify server's identity",)
 FOREIGN = re.compile(r"\b(?:401|404|410)\b|could not be found|has been deleted|unauthorized|invalid credentials", re.IGNORECASE)
@@ -105,11 +106,11 @@ def prior_ca(guest, bundle):
         except FileNotFoundError:
             return None, False
         except OSError:
-            raise rhsm.Refused("registration-unavailable", "tooling") from None
+            raise rhsm.unopened("file", os.path.basename(guest.ca), parent) from None
         try:
             status = os.fstat(descriptor)
             if not stat.S_ISREG(status.st_mode):
-                raise rhsm.Refused("registration-unavailable", "tooling")
+                raise rhsm.unsafe("file", "not-regular")
             data = rhsm.read_bounded(descriptor, rhsm.MAX_BUNDLE)
         except OSError:
             raise rhsm.Refused("registration-unavailable", "tooling") from None
@@ -118,7 +119,7 @@ def prior_ca(guest, bundle):
     finally:
         os.close(parent)
     if len(data) > rhsm.MAX_BUNDLE:
-        raise rhsm.Refused("registration-unavailable", "tooling")
+        raise rhsm.unsafe("file", "too-large")
     published = status.st_uid == guest.owner and status.st_gid == guest.group and stat.S_IMODE(status.st_mode) == 0o644
     return data, published and data == bundle
 

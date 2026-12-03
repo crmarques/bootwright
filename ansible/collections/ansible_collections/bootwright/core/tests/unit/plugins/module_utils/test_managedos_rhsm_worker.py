@@ -513,8 +513,8 @@ def test_a_foreign_registration_is_not_reconfigured_for_a_satellite(tmp_path):
     assert setup.run.calls == [] and not os.path.exists(setup.ca)
 
 
-@pytest.mark.parametrize("planted", ["symlink", "directory", "fifo"])
-def test_a_ca_path_that_is_not_a_regular_file_refuses_and_is_left(tmp_path, planted):
+@pytest.mark.parametrize("planted, found", [("symlink", "link"), ("directory", "not-regular"), ("fifo", "not-regular")])
+def test_a_ca_path_that_is_not_a_regular_file_refuses_trust_path_and_is_left(tmp_path, planted, found):
     setup = Setup(tmp_path)
     target = str(tmp_path / "elsewhere.pem")
     with open(target, "w", encoding="ascii") as handle:
@@ -526,7 +526,7 @@ def test_a_ca_path_that_is_not_a_regular_file_refuses_and_is_left(tmp_path, plan
     else:
         os.mkfifo(setup.ca)
     answer = setup.call("register", satellite=SATELLITE)[0]
-    assert answer == {"ok": False, "reason": "registration-unavailable", "cause": "tooling"}
+    assert answer == {"ok": False, "reason": "registration-trust-path", "cause": "file:" + found}
     assert setup.run.calls == [] and setup.bus.calls == []
     with open(target, encoding="ascii") as handle:
         assert handle.read() == "kept"
@@ -740,20 +740,36 @@ def test_the_worker_accepts_every_bundle_and_content_root_go_admits(tmp_path):
         assert handle.read() == spaced.encode()
 
 
-@pytest.mark.parametrize("parent", ["symlink", "group-writable", "missing"])
-def test_a_ca_directory_that_is_not_root_s_own_refuses_and_writes_nothing(tmp_path, parent):
+@pytest.mark.parametrize("parent, found", [
+    ("symlink", "link"), ("group-writable", "mode:775"), ("world-writable", "mode:757"), ("missing", "missing"),
+    ("file", "not-directory"), ("foreign-owner", "owner:%d" % os.getuid()),
+])
+def test_a_ca_directory_that_is_not_root_s_own_refuses_trust_path_and_writes_nothing(tmp_path, parent, found):
     setup = Setup(tmp_path)
     real = str(tmp_path / "real-ca")
     os.mkdir(real)
     os.rmdir(setup.ca_directory)
     if parent == "symlink":
         os.symlink(real, setup.ca_directory)
-    elif parent == "group-writable":
+    elif parent in ("group-writable", "world-writable"):
         os.mkdir(setup.ca_directory)
-        os.chmod(setup.ca_directory, 0o775)
+        os.chmod(setup.ca_directory, 0o775 if parent == "group-writable" else 0o757)
+    elif parent == "file":
+        with open(setup.ca_directory, "w", encoding="ascii"):
+            pass
+    elif parent == "foreign-owner":
+        os.mkdir(setup.ca_directory, 0o755)
+        setup.guest.owner = os.getuid() + 1
     answer = setup.call("register", satellite=SATELLITE)[0]
-    assert answer == {"ok": False, "reason": "registration-unavailable", "cause": "tooling"}
+    assert answer == {"ok": False, "reason": "registration-trust-path", "cause": "directory:" + found}
+    assert worker.TRUST_PATH.fullmatch(answer["cause"])
     assert os.listdir(real) == [] and setup.run.calls == [] and setup.bus.calls == []
+
+
+@pytest.mark.parametrize("cause", ["directory:/etc", "file:owner:", "file:mode:8", "other:link", "file:link ", "directory:mode:77777"])
+def test_a_trust_path_cause_outside_the_grammar_is_not_answered(cause):
+    assert not worker.valid_cause("registration-trust-path", cause)
+    assert worker.valid_cause("registration-trust-path", "file:mode:644") and worker.caused("registration-trust-path")
 
 
 def test_a_failed_ca_write_refuses_tooling_and_leaves_no_stage(tmp_path):

@@ -22,10 +22,12 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 # preboot.go), and that of a boot image that no longer has the size and
 # SHA-256 the operation froze (internal/managedos/installation, selection.go),
 # and those of the update within or to the release (update.go), whose detail names
-# the version found, the repository offering it or the closed cause.
+# the version found, the repository offering it or the closed cause, and that of
+# an installer that did not power the machine off within its budget (stops.go),
+# whose detail is the last power state, on, other or unread.
 # The tree image is the shared package-tree publication's to prove.
 REFUSALS = ("target-unanswered", "hardware-mismatch", "identity-mismatch", "machine-running", "tpm-absent", "firmware-setting-mismatch",
-            "firmware-setting-not-applied", "foreign-installation")
+            "firmware-setting-not-applied", "foreign-installation", "installer-unfinished")
 MEDIA_REFUSALS = ("media-changed-boot",)
 POLICY_REFUSALS = ("ssh-policy-unavailable", "ssh-policy-host-excluded", "ssh-policy-fleet-excluded", "ssh-policy-generated-excluded")
 FIPS_REFUSALS = ("fips-not-enabled",)
@@ -33,6 +35,7 @@ ENCRYPTION_REFUSALS = ("root-encryption-unproved",)
 REGISTRATION_REFUSALS = (
     "registration-input", "registration-foreign", "registration-refused", "registration-identity-collision",
     "registration-unavailable", "registration-repositories", "registration-unreachable", "registration-trust",
+    "registration-trust-path",
 )
 UPDATE_REFUSALS = (
     "update-release-unavailable", "update-release-mismatch", "update-release-drift", "update-release-unoffered",

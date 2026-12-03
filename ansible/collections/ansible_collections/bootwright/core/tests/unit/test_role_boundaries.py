@@ -713,6 +713,9 @@ def reporter(ordered, position):
         if (action(other) == "bootwright.core.substrate_physical_protocol"
                 and arguments(other) == {"phase": "refused", "reason": "target-unanswered"}):
             continue
+        if (action(other) == "bootwright.core.managedos_install_protocol"
+                and {key: value for key, value in arguments(other).items() if key != "detail"} == {"phase": "refused", "reason": "installer-unfinished"}):
+            continue
         if phase(other) != "group":
             return None
     return None

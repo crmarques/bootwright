@@ -25,11 +25,21 @@
     managedos_install_anaconda_installer: "{{ substrate_machine_port_result }}"
   no_log: true
 
-# ansible-core keeps nothing of a failure under no_log but that it failed, so
-# what ended the wait is reported here, where no credential is: the power
-# state the controller last reported, or its own refusal of the last read. An
-# installer that registers stops on its own console when registration fails,
-# so its wait names what the Satellite decides.
+# An installer that has not powered the Machine off when its budget ends is
+# named to the runner with the last power state alone, as a closed token;
+# Go owns the message, its causes and its remedy. ansible-core keeps nothing
+# of a failure under no_log but that it failed, so the task that then fails
+# names the controller's last answer for the retained output.
+- name: Name an installer that did not finish within its budget to the runner
+  bootwright.core.managedos_install_protocol:
+    phase: refused
+    reason: installer-unfinished
+    detail: >-
+      {{ 'unread' if managedos_install_anaconda_installer.power is not defined
+         else ('on' if managedos_install_anaconda_installer.power == 'On' else 'other') }}
+  when: (managedos_install_anaconda_installer.power | default('')) != 'Off'
+  no_log: true
+
 - name: Stop at an installer that did not finish within its budget
   ansible.builtin.assert:
     that:
@@ -41,13 +51,7 @@
       its management controller last answered
       {{ ('power ' ~ (managedos_install_anaconda_installer.power | string | bootwright.core.printable)[:32])
          if managedos_install_anaconda_installer.power is defined
-         else (managedos_install_anaconda_installer.msg | default('') | string | bootwright.core.printable)[:512] }}{{
-         '; an installer that installs from its subscription also stops, with its reason on the console of the Machine, when the Satellite'
-         ~ ' refuses the organization or activation key, presents a certificate its CA bundle does not verify, cannot be resolved or'
-         ~ ' reached from the install network, serves no BaseOS and AppStream repositories for the release in the content view of'
-         ~ ' the activation key, or already holds a host with the hardware identity of this Machine, which an earlier installation'
-         ~ ' that registered and then failed leaves until it is removed there'
-         if managedos_install_anaconda_installer_registers | default(false) | bool else '' }}
+         else (managedos_install_anaconda_installer.msg | default('') | string | bootwright.core.printable)[:512] }}
     quiet: true
 
 - name: Eject the installer image now that the installation is written

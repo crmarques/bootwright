@@ -625,11 +625,10 @@ seconds apart), `networkApply` (24 retries 5 seconds apart),
 seconds apart), which bounds each of the restart's two waits: 8,880 seconds of
 pauses in all, the restart's budget counted twice. A read the BMC does not answer spends one
 retry of the installer wait rather than ending it. An installer that has not
-powered the Machine off when its budget ends fails the block's role task, which
-the runner reports `runner.task-failed`; its task's message, read with
-`bootwright logs --raw`, names the Machine, its budget and the power state its
-management controller last answered
-(`test_an_installer_that_never_finishes_names_what_its_satellite_decides`). Every run of the block is
+powered the Machine off when its budget ends refuses `installer-unfinished`
+with the last power state its management controller answered, reported as
+`install.installer-unfinished` naming the Machine, its budget and that state
+([subscription source](managed-os-subscription-source.md#failure)). Every run of the block is
 bounded by a [deadline](architecture.md#the-adapter-result-protocol) derived
 from the budgets it froze: their pauses back to back, the network checkpoint's
 rollback time and 30 seconds, 330 seconds, one hour for the rest of
@@ -1280,11 +1279,9 @@ apply --context <context> again`; any other failure to reach it is
 `registration-trust-path`: `the CA trust path of Machine/<machine> is not safe:
 <path> is <found>`, remedied by restoring `/etc/rhsm/ca` as a root-owned directory writable by
 root alone, with no link or non-regular file at `bootwright-satellite.pem`, then
-applying again.
-
-Not yet met: the installed and provided workers raise `registration-unavailable`
-for an unsafe CA directory or path instead of `registration-trust-path`; tracked as
-[B1785](milestones/m1.md#b1785).
+applying again. Its detail is a closed cause, `directory` or `file`, a colon
+and `missing`, `unopenable`, `link`, `not-directory`, `not-regular`,
+`too-large`, `owner:<uid>` or `mode:<octal>`; any other reads unknown.
 
 A worker that
 did not answer over its connection, or a session that failed, fails the apply

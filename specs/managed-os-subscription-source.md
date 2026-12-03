@@ -143,15 +143,11 @@ The `%pre`, which runs with `--erroronfail`, also stops the installer before it
 registers when it cannot fetch one of its three files, cannot prove that each
 of its four settings reads back, or refuses an organization or activation key.
 An installer that stops never powers the Machine off, so the apply fails when
-the [installer budget](managed-os.md#budgets) ends, reported as
-`runner.task-failed`, whose own message names only the task, role and host; the
-failed task's message in the block's retained output, read with
-`bootwright logs --raw`, names the five Satellite causes above.
-
-Not yet met: the failed task's message of an installer that ends its budget
-names the five Satellite causes and not the `%pre`'s own stops, whose reason
-shows on the Machine's console only; tracked as
-[B1788](milestones/m1.md#b1788).
+the [installer budget](managed-os.md#budgets) ends, with the stop
+`install.installer-unfinished`, whose message names the Machine, its budget,
+the power state its management controller last answered, the `%pre`'s three
+stops and the five Satellite causes above, and whose remedy points to the
+Machine's console and its Satellite.
 
 An installer that registered and then failed leaves a host on the Satellite that
 no record on the Machine names; the operator removes it with the Satellite's own

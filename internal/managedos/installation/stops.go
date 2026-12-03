@@ -52,9 +52,15 @@ var (
 	installGuestPolicyUnmet = diagnostics.Stop{Code: "install.guest-policy-unmet", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "the installed machine lacks the root encryption or FIPS mode its installation set only at install time", Remedy: "take the context back with bootwright destroy --context <context>, then apply again"}
+	installInstallerUnfinished = diagnostics.Stop{Code: "install.installer-unfinished", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseEnvironment, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the installer did not power the machine off within its budget, so the installation is not proved written", Remedy: "read the installer's stop on the machine's console, correct its cause, then repeat the operation"}
 	installRegistrationRejected = diagnostics.Stop{Code: "install.registration-rejected", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the subscription service or Satellite did not accept the registration the installation declares", Remedy: "correct the registration declaration, then repeat the operation"}
+	installRegistrationTrustPath = diagnostics.Stop{Code: "install.registration-trust-path", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the Satellite CA directory or CA file on the installed machine is not root's alone, so the registration wrote no trust", Remedy: "restore /etc/rhsm/ca as a root-owned directory writable by root alone, then repeat the operation"}
 	installServiceUnavailable = diagnostics.Stop{Code: "install.service-unavailable", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseEnvironment, Fault: diagnostics.FaultUnreachable, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the subscription service, an update repository or the machine's own tooling did not answer", Remedy: "restore the route from the machine to the service, then repeat the operation"}
@@ -72,8 +78,8 @@ var (
 var stops = []diagnostics.Stop{
 	installUnconfigured, installRequestInvalid, installInputInvalid, installMediaUnusable, installUnsupported, installRecordsMissing,
 	installEvidenceInvalid, installPostconditionUnmet, installForeignState, installNoOutcome, installHostKeyMismatch,
-	installForeignInstallation, installSourceChanged, installArtifactServerNotApplied, installGuestPolicyUnmet,
-	installRegistrationRejected, installServiceUnavailable, installForeignRecord, installUpdateRefused, installUpdateFailed,
+	installForeignInstallation, installInstallerUnfinished, installSourceChanged, installArtifactServerNotApplied, installGuestPolicyUnmet,
+	installRegistrationRejected, installRegistrationTrustPath, installServiceUnavailable, installForeignRecord, installUpdateRefused, installUpdateFailed,
 }
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

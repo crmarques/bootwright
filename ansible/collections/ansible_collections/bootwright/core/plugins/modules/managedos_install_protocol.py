@@ -61,6 +61,11 @@ options:
         subscription service did not accept.
       - C(registration-trust) names a Satellite whose certificate the CA
         bundle its Entitlement declares does not verify.
+      - C(installer-unfinished) names an installer that did not power the
+        machine off within its budget; its detail is the last power state,
+        C(on), C(other) or C(unread).
+      - C(registration-trust-path) names an unsafe CA directory or CA file on
+        the installed system; its detail is the worker's closed cause.
       - C(registration-unreachable) names an installed system a removal could
         not read through its identity channel or its pinned connection, so
         the registration its installation created was not removed. It is

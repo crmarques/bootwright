@@ -7,6 +7,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -172,6 +173,12 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	return result, unknown, nil
 }
 
+type detailRefusal func(detail string) error
+
+func (r detailRefusal) Error() string                  { return r("").Error() }
+func (r detailRefusal) Unwrap() error                  { return r("") }
+func (r detailRefusal) WithDetail(detail string) error { return r(detail) }
+
 func refusals(request Request) map[string]error {
 	name, hostname, bundle := "Machine/"+request.Identity.Object, request.Satellite.Hostname, "Secret/"+request.Satellite.TrustBundleRef
 	refuse := func(message, remedy string) error { return registrationRefused.Fail(message, remedy) }
@@ -182,6 +189,9 @@ func refusals(request Request) map[string]error {
 			"register "+name+" with the Satellite "+hostname+", or name the Entitlement of the Satellite it is registered with in spec.os.provided.subscription.entitlementRef on "+name+", and repeat apply"),
 		"registration-trust": refuse(name+" reached the Satellite "+hostname+", which presented a certificate that the CA bundle of "+bundle+" does not verify",
 			"set "+bundle+" to the CA that signs the certificate of "+hostname+", such as the Satellite's katello-server-ca.crt, and repeat apply"),
+		"registration-trust-path": detailRefusal(func(detail string) error {
+			return refuse("the CA trust path of "+name+" is not safe: "+managedos.TrustPathFinding(detail), managedos.TrustPathRemedy+", and repeat apply")
+		}),
 		"registration-unavailable": refuse(name+" could not prove its consumer to the Satellite "+hostname+" or run its subscription tooling",
 			"restore the route from "+name+" to the Satellite "+hostname+" and its subscription tooling, or, when its record /etc/bootwright/provided-registration.json is unreadable, restore its settings by hand and remove it, and repeat apply"),
 		"registration-content-root": refuse("the repositories of "+name+" are not all served beneath the content root "+request.Satellite.ContentBaseURL,

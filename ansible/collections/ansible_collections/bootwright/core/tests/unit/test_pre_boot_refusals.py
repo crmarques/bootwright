@@ -198,7 +198,7 @@ def test_each_proof_names_each_refusal_once_and_clears_it_around_its_checks():
     assert named("libvirt") == ["", "machine-running", ""]
     union = set(named("baremetal")) | set(named("libvirt"))
     lifecycle = {
-        managedos_protocol: {"foreign-installation"},
+        managedos_protocol: {"foreign-installation", "installer-unfinished"},
         cluster_protocol: {"media-missing", "private-delivery", "controller-read", "media-insert", "media-eject", "node-unreachable"},
     }
     for protocol in (managedos_protocol, cluster_protocol):

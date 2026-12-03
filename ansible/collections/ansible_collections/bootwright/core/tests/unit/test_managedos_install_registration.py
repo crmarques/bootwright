@@ -43,7 +43,8 @@ READ = "managedos_install_anaconda_registration_read"
 DIGEST = "1" * 64
 CONSUMER = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
 NAMED = ["registration-input", "registration-foreign", "registration-refused", "registration-identity-collision",
-         "registration-unavailable", "registration-repositories", "registration-trust", "update-release-unavailable"]
+         "registration-unavailable", "registration-repositories", "registration-trust", "registration-trust-path",
+         "update-release-unavailable"]
 REGISTER_ONLY = ("organization_file", "activation_key_file", "enable", "disable")
 MATERIAL = ("rhsmOrganization", "rhsmActivationKey", "rhsmSatelliteCA")
 FILES = ("organization_file", "activation_key_file", "satellite_ca_file")
@@ -238,13 +239,18 @@ def apply_task(predicate, description):
     ({"ok": False, "reason": "registration-refused", "detail": "SENTINEL"}, "registration-refused"),
     ({"ok": False, "reason": "registration-unavailable", "cause": "service"}, "registration-unavailable (service)"),
     ({"ok": False, "reason": "registration-unreachable"}, "registration-unreachable"),
+    ({"ok": False, "reason": "registration-trust-path", "cause": "file:link"}, "registration-trust-path"),
     ({"ok": False, "reason": "SENTINEL", "cause": "SENTINEL"}, "unexpected answer"),
     ({"ok": False, "reason": "registration-input", "cause": "SENTINEL", "detail": "SENTINEL"}, "registration-input"),
     ({"failed": True, "msg": "SENTINEL"}, "unexpected answer"),
-], ids=["transport", "refused", "unavailable", "unreachable", "unknown", "unknown-cause", "no-answer"])
+], ids=["transport", "refused", "unavailable", "unreachable", "trust-path", "unknown", "unknown-cause", "no-answer"])
 def test_registration_refusals_are_named_and_the_failure_is_closed(result, message):
     named = apply_task(lambda task: RESULT in str((task.get(PROTOCOL) or {}).get("reason", "")), "name a registration refusal")
-    assert named[PROTOCOL] == {"phase": "refused", "reason": "{{ %s.reason }}" % RESULT} and named["no_log"] is True
+    assert {key: value for key, value in named[PROTOCOL].items() if key != "detail"} == {"phase": "refused", "reason": "{{ %s.reason }}" % RESULT}
+    assert named["no_log"] is True
+    for answer, detail in (({"ok": False, "reason": "registration-trust-path", "cause": "directory:owner:1000"}, "directory:owner:1000"),
+                           ({"ok": False, "reason": "registration-unavailable", "cause": "tooling"}, None)):
+        assert render(named[PROTOCOL]["detail"], **{RESULT: answer}).strip() == (detail or "")
     assert sorted(named["vars"]["managedos_install_anaconda_registration_refusals"]) == sorted(NAMED)
     for reason in NAMED:
         assert holds(named["when"], **dict(named["vars"], **{RESULT: {"ok": False, "reason": reason}}))

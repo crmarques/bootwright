@@ -132,6 +132,11 @@ func TestRegistrationRefusalsNameTheMachineTheSatelliteAndTheBundle(t *testing.T
 	if got := diagnostics.Of(table["registration-trust"]); !strings.Contains(got[0].Message, "Secret/satellite-ca") || !strings.Contains(got[0].Remediation, "Secret/satellite-ca") {
 		t.Errorf("trust refusal = %+v", got)
 	}
+	if got := diagnostics.Of(table["registration-trust-path"].(interface{ WithDetail(string) error }).WithDetail("file:link")); len(got) != 1 ||
+		got[0].Code != registrationRefused.Code || got[0].Message != "the CA trust path of Machine/witness is not safe: /etc/rhsm/ca/bootwright-satellite.pem is a link" ||
+		!strings.HasSuffix(got[0].Remediation, "and repeat apply") {
+		t.Errorf("trust path refusal = %+v", got)
+	}
 	if got := diagnostics.Of(table["registration-foreign"]); !strings.Contains(got[0].Remediation, "spec.os.provided.subscription.entitlementRef") {
 		t.Errorf("foreign refusal = %+v", got)
 	}

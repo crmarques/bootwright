@@ -72,7 +72,7 @@ def test_a_changed_boot_image_is_named_to_the_runner(monkeypatch):
                                     "ssh-policy-generated-excluded", "fips-not-enabled", "root-encryption-unproved",
                                     "registration-input", "registration-foreign", "registration-refused",
                                     "registration-identity-collision", "registration-unavailable", "registration-repositories",
-                                    "registration-unreachable"])
+                                    "registration-unreachable", "registration-trust-path", "installer-unfinished"])
 def test_early_key_policy_refusals_use_the_go_owned_public_diagnostic(reason, monkeypatch):
     result, published = run({"phase": "refused", "reason": reason}, monkeypatch)
     assert result == {"changed": False}

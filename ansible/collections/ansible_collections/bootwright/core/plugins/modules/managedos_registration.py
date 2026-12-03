@@ -70,6 +70,11 @@ description:
     to the CA that signs the certificate of <hostname>, such as the
     Satellite's katello-server-ca.crt, then run bootwright apply --context <c>
     again.
+  - C(registration-trust-path) the CA trust path of Machine/<m> is not safe;
+    restore /etc/rhsm/ca as a root-owned directory writable by root alone,
+    with no link or other non-regular file at
+    /etc/rhsm/ca/bootwright-satellite.pem, then run bootwright apply
+    --context <c> again.
   - C(registration-unreachable) the installed system did not answer over its
     pinned SSH connection; start Machine/<m> with bootwright machine start
     --context <c> --name <m>, then run bootwright destroy --context <c> again.
@@ -204,10 +209,15 @@ reason:
     - registration-repositories
     - update-release-unavailable
     - registration-trust
+    - registration-trust-path
     - registration-unreachable
     - transport
 cause:
-  description: The closed cause of registration-unavailable or of a transport refusal.
+  description: >-
+    The closed cause of registration-unavailable or of a transport refusal,
+    or, for registration-trust-path, directory or file, a colon and missing,
+    unopenable, link, not-directory, not-regular, too-large, owner:<uid> or
+    mode:<octal>.
   returned: when the reason has one
   type: str
   choices:
@@ -387,8 +397,7 @@ def valid_result(operation, value):
 def valid_refusal(value):
     if not {"ok", "reason"} <= set(value) <= {"ok", "reason", "cause"} or value["reason"] not in worker.REASONS:
         return False
-    causes = worker.CAUSES.get(value["reason"], ())
-    return value["cause"] in causes if "cause" in value else not causes
+    return worker.valid_cause(value["reason"], value["cause"]) if "cause" in value else not worker.caused(value["reason"])
 
 
 def parse_answer(operation, stdout):

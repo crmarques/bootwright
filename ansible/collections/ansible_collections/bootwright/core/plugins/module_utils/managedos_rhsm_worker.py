@@ -21,7 +21,8 @@ root and its CA bundle. Before registering or adopting, on every run, the
 worker writes the bundle to SATELLITE_CA, root-owned 0644, through a
 descriptor of its directory, which must be a real directory owned by root and
 writable by root alone, refusing a link or
-any other non-regular file there, and runs `subscription-manager config` naming
+any other non-regular file there with registration-trust-path and a closed
+cause naming the place and what it found, and runs `subscription-manager config` naming
 that server, port 443, prefix /rhsm, verification on, the content root and
 that CA; the private registration bus then reaches the server rhsm.conf names.
 It never installs katello-ca-consumer, fetches nothing and never disables
@@ -81,8 +82,11 @@ MAX_CERTIFICATE = 65536
 MAX_REPOSITORIES = 256
 REASONS = ("registration-foreign", "registration-refused", "registration-identity-collision",
            "registration-input", "registration-unavailable", "registration-repositories",
-           "update-release-unavailable", "registration-trust", "transport")
+           "update-release-unavailable", "registration-trust", "registration-trust-path", "transport")
 CAUSES = {"registration-unavailable": ("service", "timeout", "tooling", "unregister")}
+# The cause of registration-trust-path: the CA directory or the CA file, and
+# what it is instead of a root-owned directory or a regular file.
+TRUST_PATH = re.compile(r"(directory|file):(missing|unopenable|link|not-directory|not-regular|too-large|owner:[0-9]{1,10}|mode:[0-7]{3,4})")
 STATES = {"register": ("registered", "adopted", "unchanged"),
           "unregister": ("unregistered", "absent", "retained"),
           "inspect": ("owned", "pending", "absent", "foreign")}
@@ -130,6 +134,38 @@ class Refused(Exception):
         self.reason = reason
         self.cause = cause
         self.detail = detail
+
+
+def valid_cause(reason, cause):
+    """Whether cause is one the reason names: a closed one, or a trust path finding."""
+    if reason == "registration-trust-path":
+        return isinstance(cause, str) and TRUST_PATH.fullmatch(cause) is not None
+    return cause in CAUSES.get(reason, ())
+
+
+def caused(reason):
+    return reason == "registration-trust-path" or reason in CAUSES
+
+
+def unsafe(place, found):
+    return Refused("registration-trust-path", place + ":" + found)
+
+
+def unopened(place, path, parent=None):
+    """What stands at a path that could not be opened, as a trust path refusal."""
+    try:
+        status = os.lstat(path, dir_fd=parent)
+    except FileNotFoundError:
+        return unsafe(place, "missing")
+    except OSError:
+        return unsafe(place, "unopenable")
+    if stat.S_ISLNK(status.st_mode):
+        return unsafe(place, "link")
+    if place == "directory" and not stat.S_ISDIR(status.st_mode):
+        return unsafe(place, "not-directory")
+    if place == "file" and not stat.S_ISREG(status.st_mode):
+        return unsafe(place, "not-regular")
+    return unsafe(place, "unopenable")
 
 
 def secret_value(raw, name):
@@ -432,11 +468,13 @@ class Guest:
         try:
             descriptor = os.open(self.ca_directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         except OSError:
-            raise Refused("registration-unavailable", "tooling") from None
+            raise unopened("directory", self.ca_directory) from None
         status = os.fstat(descriptor)
-        if not stat.S_ISDIR(status.st_mode) or status.st_uid != self.owner or status.st_mode & 0o022:
+        found = ("not-directory" if not stat.S_ISDIR(status.st_mode) else "owner:" + str(status.st_uid) if status.st_uid != self.owner
+                 else "mode:" + format(stat.S_IMODE(status.st_mode), "o") if status.st_mode & 0o022 else "")
+        if found:
             os.close(descriptor)
-            raise Refused("registration-unavailable", "tooling")
+            raise unsafe("directory", found)
         return descriptor
 
     def present_ca(self, parent):
@@ -447,11 +485,11 @@ class Guest:
         except FileNotFoundError:
             return None
         except OSError:
-            raise Refused("registration-unavailable", "tooling") from None
+            raise unopened("file", name, parent) from None
         try:
             status = os.fstat(descriptor)
             if not stat.S_ISREG(status.st_mode):
-                raise Refused("registration-unavailable", "tooling")
+                raise unsafe("file", "not-regular")
             data = read_bounded(descriptor, MAX_BUNDLE)
         finally:
             os.close(descriptor)
@@ -692,7 +730,7 @@ def main(stdin=None, stdout=None, guest=None):
         reply = {"ok": True, "result": OPERATIONS[payload["operation"]](guest if guest is not None else Guest(), payload)}
     except Refused as refused:
         reply = {"ok": False, "reason": refused.reason if refused.reason in REASONS else "transport"}
-        if refused.cause is not None and refused.cause in CAUSES.get(reply["reason"], ()):
+        if refused.cause is not None and valid_cause(reply["reason"], refused.cause):
             reply["cause"] = refused.cause
     except BaseException:  # pylint: disable=broad-exception-caught
         reply = {"ok": False, "reason": "transport"}

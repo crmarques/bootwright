@@ -728,6 +728,7 @@ func (c Capability) applyRefusals(execution lifecycle.Execution, request Request
 	}
 	maps.Copy(refusals, mediaRefusals(execution.Context, request))
 	refusals["foreign-installation"] = foreignInstallation(execution.Context, request)
+	refusals["installer-unfinished"] = installerUnfinished(execution.Context, execution.Continuation, request)
 	key, err := AuthorizedKey(execution, request)
 	if err != nil {
 		return nil, err

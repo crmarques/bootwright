@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -511,5 +512,39 @@ func TestASubscriptionSourceRemovalReadsTheGuestOnlyAfterItsMarkerProof(t *testi
 	if _, err := New(read).Destroy(context.Background(), proving(t, encryptionExecution(t, request, nil), request)); err != nil ||
 		len(read.requests) != 1 || read.requests[0].MaterialValues["unregister"] != "guest" {
 		t.Fatalf("a proved subscription-sourced destroy = %v, adapter %+v", diagnostics.Of(err), read.requests)
+	}
+}
+
+func TestAnUnfinishedInstallerNamesItsBudgetPowerAndEveryConsoleStop(t *testing.T) {
+	completed := func(request Request, detail string) diagnostics.Diagnostic {
+		t.Helper()
+		reported := diagnostics.Of(installerUnfinished(testContext, "", request).(interface{ WithDetail(string) error }).WithDetail(detail))
+		if len(reported) != 1 || reported[0].Code != "install.installer-unfinished" || reported[0].Object == nil || reported[0].Object.Name != request.Identity.Object ||
+			!strings.HasSuffix(reported[0].Remediation, "then run bootwright apply --context lab") {
+			t.Fatalf("installer-unfinished = %#v", reported)
+		}
+		return reported[0]
+	}
+	plain := pinnedRequest(t, labCatalog(updatingProfile(), satelliteEntitlement()))
+	budget := "the installer did not power Machine/" + plain.Identity.Object + " off within its budget of " + strconv.Itoa(plain.Budgets.Installer.Attempts) +
+		" attempts " + strconv.Itoa(plain.Budgets.Installer.DelaySeconds) + " seconds apart; "
+	for detail, answer := range map[string]string{
+		"on": "its management controller last answered power On", "other": "its management controller last answered a power state other than On or Off",
+		"unread": "its management controller did not answer the last power read", "": "its management controller did not answer the last power read",
+	} {
+		if got := completed(plain, detail); got.Message != budget+answer || strings.Contains(got.Message, "%pre") {
+			t.Errorf("%q: %q", detail, got.Message)
+		}
+	}
+	sourced := completed(pinnedRequest(t, labCatalog(subscriptionSourceProfile(), satelliteEntitlement())), "on")
+	for _, cause := range []string{"%pre cannot fetch one of its files", "cannot read back one of its settings", "refuses the organization or activation key",
+		"a certificate its CA bundle does not verify", "cannot be resolved or reached from the install network",
+		"no BaseOS and AppStream repositories for the release", "already holds a host with the hardware identity"} {
+		if !strings.Contains(sourced.Message, cause) {
+			t.Errorf("the subscription-sourced message does not name %q: %q", cause, sourced.Message)
+		}
+	}
+	if !strings.Contains(sourced.Remediation, "its Satellite") || installInstallerUnfinished.Cause != diagnostics.CauseEnvironment || RefusedBeforeBoot(installInstallerUnfinished.Code) {
+		t.Errorf("remedy %q", sourced.Remediation)
 	}
 }

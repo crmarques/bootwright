@@ -47,6 +47,7 @@ func TestAnApplyRemediesItsTargetsPreBootRefusalsByName(t *testing.T) {
 						t.Fatalf("the %s running refusal names %#v, not the apply's continuation", arm, running)
 					}
 					want["foreign-installation"] = diagnostics.Of(foreignInstallation("lab-b", request))
+					want["installer-unfinished"] = diagnostics.Of(installerUnfinished("lab-b", call.Continuation, request))
 					for reason, err := range mediaRefusals("lab-b", request) {
 						want[reason] = diagnostics.Of(err)
 					}
