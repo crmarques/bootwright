@@ -428,10 +428,6 @@ func ExternalTargets(catalog api.Catalog) func(reconciliation.ObjectRef) bool {
 	}
 }
 
-func (s Service) freezeApplyGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool, roots map[string]bool) (reconciliation.Plan, []reconciliation.ObjectRef, error) {
-	return s.freezeTracedGraph(definitions, scope, external, roots, nil)
-}
-
 func (s Service) freezeTracedGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool, roots map[string]bool, trace *graphTrace) (reconciliation.Plan, []reconciliation.ObjectRef, error) {
 	definitions = dependOnEnrollment(definitions)
 	trace.passed(OriginEnrollment, definitions)

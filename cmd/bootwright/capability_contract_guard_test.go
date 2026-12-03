@@ -100,15 +100,15 @@ func TestADestructiveBindingRefusesWhenADependencysEvidenceIsMissing(t *testing.
 		if !ok {
 			t.Fatalf("%s does not resolve", row.implementation)
 		}
-		attempt := func(block reconciliation.Block, seed contractSeed) (lifecycle.Result, error, int) {
+		attempt := func(block reconciliation.Block, seed contractSeed) (lifecycle.Result, int, error) {
 			execution := contractExecutionOf(t, row, example, block, seed)
 			runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: []byte(`{}`)}, nil)
 			result, _, err := contractCall(capability, "apply", execution)
-			return result, err, len(runner.sent())
+			return result, len(runner.sent()), err
 		}
 		distantSeen := false
 		for _, block := range example.frozen(row.binding()) {
-			if _, err, sent := attempt(block, newContractSeed(example)); sent == 0 && len(diagnostics.Of(err)) != 0 {
+			if _, sent, err := attempt(block, newContractSeed(example)); sent == 0 && len(diagnostics.Of(err)) != 0 {
 				t.Errorf("%s: %s refused with every dependency's evidence present: %v", row.implementation, block.ID, err)
 			}
 			direct, distant, chain := contractDependencyChain(example.plan, block)
@@ -121,7 +121,7 @@ func TestADestructiveBindingRefusesWhenADependencysEvidenceIsMissing(t *testing.
 					continue
 				}
 				distantSeen = distantSeen || slices.Contains(distant, dropped)
-				result, err, sent := attempt(block, newContractSeed(example).without(dropped))
+				result, sent, err := attempt(block, newContractSeed(example).without(dropped))
 				switch {
 				case len(diagnostics.Of(err)) == 0 || result.Outcome == reconciliation.OutcomeChanged || result.Outcome == reconciliation.OutcomeUnchanged:
 					t.Errorf("%s: %s applied without the evidence of %s (outcome %q, %v)", row.implementation, block.ID, dropped, result.Outcome, err)

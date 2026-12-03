@@ -376,8 +376,6 @@ func contractRows() []contractRow {
 	}
 }
 
-const cephHostCompletedFrom = "specs/ceph.md, Frozen release and trust: each host preparation pulls exactly the digest the image block froze, under the original apply's owner and FSID"
-
 func contractProvidedHostnamePresence(_ *testing.T, _ lifecycle.Execution) map[string]any {
 	return map[string]any{"postcondition": true, "version": providedhostname.EvidenceVersion, "state": "complete",
 		"hostname": "witness.example.test", "changed": true}
