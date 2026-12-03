@@ -3081,9 +3081,23 @@ records it. This contract adds no other command or implicit reveal.
 
 ## Removal and concurrency
 
+Each Ceph step's removal, by how the destroy treats its hosts: retired with
+it as virtual Machines it deletes, or as physical ones under the physical
+retirement, kept by a staged destroy of a cluster no client used, or
+surviving. A retirement is recorded evidence with no native call.
+
+| Step family | Hosts retired virtual | Hosts retired physical | Kept, never used | Hosts survive |
+| --- | --- | --- | --- | --- |
+| cluster | retirement recorded | retirement recorded, erase pending, after [manager retirement](#manager-retirement) | torn down on each host while `failed` or `pending` and not proved complete; else refuses `destroy.stage-keeps-host`, while `unknown` or `running` until `apply` resolves it | `ceph.hosts-survive` |
+| host | release proved effect-free | release recorded; a retained root's FSID cleaned | host records removed, packages kept | `ceph.hosts-survive` on a retained root, else quiescent |
+| image | image released | image released | image released | image released |
+| core dependents | retirement recorded | retirement recorded, erase pending | goes with the teardown; one handing out access refuses as the cluster does | `ceph.hosts-survive` |
+| SMB, sign-on | retirement recorded | retirement recorded, erase pending | goes with the teardown, or refuses as the cluster does | `ceph.hosts-survive` |
+| consumer | retirement recorded; `destroy.consumer-survives` while a consumer survives | erase pending, or `ceph.retirement-refused` | goes with the teardown, or refuses as the cluster does | `ceph.hosts-survive` |
+| replication | retirement recorded for both clusters | retirement recorded, erase pending | goes with both clusters' teardown, or refuses as the cluster does | `ceph.hosts-survive` |
+| physical retirement | not planned | erase receipts, retained-root cleanup or no install proved | kept below the floor | not reached |
+
 Removal uses the frozen applied DAG and takes dependents before dependencies.
-Exports, ingress and dependent services are settled before backing resources;
-filesystems and pools are settled before the topology and cluster they use.
 Cluster teardown cannot indiscriminately purge foreign services, pools, OSDs,
 credentials or host packages. Every inverse re-proves identity, ownership,
 authorization, dependency integrity and required absence, and has a qualified
@@ -3098,14 +3112,6 @@ removal re-proves the original allocation and live device/FSID/OSD identity;
 it cannot broaden the target to a current inventory path. Ignored native errors
 or a mixed-volume warning leave unresolved work until independent postcondition
 probes establish complete cleanup.
-
-The target removal has two phases: prove storage clients quiescent and remove
-owned services/resources while administrative hosts remain reachable; then
-prove Machine quiescence before any Machine or disk destruction; power changes
-during removal follow [quiescence before
-removal](state-reconciliation.md#quiescence-before-removal). Dependencies
-preserve administrative access until online teardown completes. Read-only unknown-effect resolution precedes either phase, and a partial
-teardown keeps the bindings needed to resume.
 
 A managed cluster whose hosts are all Bootwright-owned virtual Machines that
 the same destroy removes is retired with them, with no native call: destroy
@@ -3138,9 +3144,9 @@ recorded as durable evidence, so continuation never contacts the stopped hosts.
 A cluster no data client was handed access to is
 [taken back on kept hosts](#a-never-used-cluster-on-kept-hosts).
 
-Not yet met: the online removal that the opening paragraphs of this section
-state for a cluster a data client may use, while hosts survive, including
-storage-native consumer quiescence and complete owned cleanup; tracked as
+Not yet met: the [online removal](deferred/ceph-online-removal.md) of a
+cluster a data client may use, while hosts survive, including storage-native
+consumer quiescence and complete owned cleanup; tracked as
 [B491](milestones/m2.md#b491).
 
 Not yet met: a provided tiebreaker's `rm-cluster` footprint is unverified on

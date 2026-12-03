@@ -2987,6 +2987,135 @@ held the same way.
 | `storage.not-ready` | a warning: a read-only Ceph observation completed with checks that kept the block from ready |
 | `substrate.shadowed-route` | a warning: a libvirt host apply admitted a main-table route broader than a managed network's |
 
+## Removal model
+
+A removal is a `destroy`, whole or [staged](#staged-destroy). This section
+states, as tables, what one removes, in what order, the gates it passes, which
+kept Machines a staged destroy admits, where each end of it leads and how
+each modifier of the command behaves; the sections it links own the rules
+behind each row.
+
+### What is removed
+
+- **Owned set.** A removal covers what the context owns: the covered set
+  [the fold](#step-life) gives every reader of the lineage, which holds each
+  block an apply started, whatever its outcome, and no block that never
+  started ([removal ownership](#removal-ownership)).
+- **Scope.** A whole destroy's scope is the owned set; a staged destroy's is
+  its floor's seeds closed under their dependents and consumers
+  ([Scope and Clusters](#staged-destroy)).
+- **Taken back.** A staged destroy takes back its scope, the never-started
+  steps and what the staged destroys it `replaces` took back
+  ([staged destroy](#staged-destroy)); a whole destroy leaves out what those
+  proved gone ([Widening](#staged-destroy)).
+
+### Order
+
+The removal runs the inverse of the frozen apply graph, dependents before
+dependencies, in the phases a capability opts its own blocks into: online and
+pre-stop removals while their Machines run, then Machine quiescence and
+power, then the rest
+([online and pre-stop order](#online-and-pre-stop-removal-order),
+[quiescence before removal](#quiescence-before-removal)). A replaced removal
+is resolved and superseded in that order too
+([removal order and supersession](#removal-order-and-supersession)).
+
+### Gates
+
+Each gate runs before the first effect it guards, in this order; a refusal
+before registration registers nothing. Each stop's catalog row names its
+remedy.
+
+| Gate | When it runs | What it reads | Stop |
+| --- | --- | --- | --- |
+| Leaves-with containment | at the decision under the shared lock, preview included, for a fresh staged destroy or a widening to a floor | each frozen inverse's `leavesWith` against the staged plan | [`destroy.stage-keeps-host`](cli/stops.md#staged-destroy-decisions) |
+| Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors | [`destroy.inverse-moved`](cli/stops.md#decisions) |
+| Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the `KeptHostsContract` and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
+| Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
+| Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
+| Kept power targets | every invocation of a staged destroy, under the exclusive lock, before the proofs below ([Kept power targets](#staged-destroy)) | `stage.keptPower` and each Machine's power through its holder's records | [`destroy.in-use`](cli/stops.md#execution-and-removal), [`destroy.kept-host-stopped`](cli/stops.md#staged-destroy-decisions) |
+| Re-proof under the lock | under the exclusive lock, before the proofs below; a continuation at its registration ([re-proof under the lock](#re-proof-under-the-lock)) | the index, the operation, the frozen plan digest and block states | [`engine.plan-moved`](cli/stops.md#decisions) |
+| Unproved-effects proof | under the exclusive lock, before registration, for a fresh destroy or a widening, and for a continuation whose record defers source proofs ([resolving an unknown outcome](#resolving-an-unknown-outcome), [keep-going removal](#keep-going-removal)) | each unproved block of the lineage, observed read-only | [`destroy.unproved-effects`](cli/stops.md#execution-and-removal) |
+| Start access | under the exclusive lock after the proof above, for every invocation, continuation included | first access to each Machine an unfinished inverse connects to, but an abandoned one or one whose source proof is deferred | [`destroy.access-unproved`](cli/stops.md#execution-and-removal) |
+| Quiescence | under the exclusive lock after start access, for a fresh destroy or a widening, and again during the run at the online and pre-stop boundaries ([quiescence before removal](#quiescence-before-removal)) | each capability's live quiescence probe | [`destroy.in-use`](cli/stops.md#execution-and-removal) or the capability's own stop |
+
+A preview runs neither the proofs under the exclusive lock nor the quiescence
+probes; it reports them deferred ([previewing a decision](#previewing-a-decision)).
+
+### Kept-host admission
+
+A staged destroy answers for each scoped or never-started step that runs on a
+managed Machine it keeps, by the first row that matches. Virtual is a Machine
+its own step deletes (`lifecycle.MachineDeletion`); released is a physical
+Machine whose own step, which only releases its claim
+(`lifecycle.MachineRelease`), is in the scope; physical is any other
+Machine, physical, provided or bootstrap. A virtual Machine the scope deletes
+is no kept Machine.
+
+| Capability answer | Machine kind | Other kept steps on it | Result | Stop |
+| --- | --- | --- | --- | --- |
+| `untouched` (`lifecycle.KeptHostAnswer`) | any | any | taken back contacting no host, no power target | none |
+| `lifecycle.KeptHostRemoval` | released, every one | any | taken back as a whole destroy takes it back; the claim holds `releasing` | `destroy.stage-keeps-host` when the capability states a refusal |
+| `lifecycle.KeptHostRemoval` with `lifecycle.OnlineKeptHosts` | virtual or physical | the scope deletes or releases another of its hosts, or keeps a step it depends on that also runs so | refused | `destroy.stage-keeps-host` ([B1895](milestones/m2.md#b1895)) |
+| `lifecycle.KeptHostRemoval`, complete from its records | virtual or physical | any | admitted, frozen as `keptHosts`, power `off`, or `on` while online | none |
+| `lifecycle.KeptHostRemoval` refusing kept hosts, online | virtual or physical | any | refused | `destroy.stage-keeps-host` |
+| `lifecycle.KeptHostRemoval`, complete only once their root disks are blanked | virtual, each offering `lifecycle.RootDiskReset` | none but its own Machine step | admitted, frozen as `blanks`, an impact each and `data-loss` | none |
+| `lifecycle.KeptHostRemoval`, complete only once their root disks are blanked | virtual | one, no reset, or the capability refuses them blanked too | refused | `destroy.stage-keeps-host` |
+| `lifecycle.KeptHostRemoval` refusing kept hosts | physical | any | refused | `destroy.stage-keeps-host` |
+| none | released, every one | any | taken back as a whole destroy takes it back, a `lifecycle.DiskRereading` step only when its records prove it read their disks | `destroy.stage-keeps-host` for a rereading step without that proof |
+| none, retiring offline | each frozen in the `keptHosts` of a step it depends on | any | taken back with that step | none |
+| none, or not naming each such Machine | virtual or physical | any | refused | `destroy.stage-keeps-host` |
+
+Its power is then frozen in `stage.keptPower`: a Machine needed both `off` and
+`on` refuses `destroy.stage-keeps-host`, one needed `on` with no managed power
+step is frozen `reachable`, and one needed `off` with none refuses
+([Kept power targets](#staged-destroy)). Held by:
+`TestAProvidedMachinesRetainOnlyStepsAreTakenBackUntouched`.
+
+### Exits
+
+Each end of a removal leads to the commands the row that owns it admits.
+
+| End | Owning row |
+| --- | --- |
+| whole destroy done | [no operation, or completed destroy](#state-machine) |
+| staged destroy done | [staged destroy done (trimmed)](#state-machine) |
+| whole destroy running, paused, failed or unknown | [destroy running, destroy paused, destroy failed and destroy unknown](#state-machine), a deferred source proof [keep-going removal](#keep-going-removal) and [abandoned removal](#abandoned-removal) |
+| staged destroy running, paused, unknown or failed | [staged destroy running, paused, unknown or failed](#state-machine) |
+| stopped `engine.binding-lost` | [bindings of a removal](#bindings-of-a-removal) |
+| records no index accounts for, or a completed destroy holding a block that is not `done` | [their rows](#state-machine) |
+
+### Destroy modifiers
+
+Each cell names every outcome a `destroy` carrying the modifier, and otherwise
+plain, reaches over the durable states its column covers, through its
+preview and the destroy alike: `admits` where the modifier refuses nothing
+and the row decides as without it, `refuses` with the stop. An `erase=`,
+`abandon=` or `--unregistered` token names the Machine of a step the destroy
+removes; over no operation or a completed destroy, which remove nothing,
+each refuses `authorize.unneeded`. A
+`--stage` refusal follows from its [scope](#staged-destroy) and the state
+machine row. The `--clusters` row reaches each column's states over two
+clusters.
+
+| Modifier | No operation or completed destroy | Apply unfinished | Apply done | Whole destroy unfinished | Staged destroy unfinished | Trimmed |
+| --- | --- | --- | --- | --- | --- | --- |
+| `--stage <floor>` | admits | admits or refuses `destroy.stage-keeps-unfinished` | admits or refuses `destroy.stage-keeps-unfinished` | refuses `destroy.stage-changed` | admits or refuses `destroy.stage-changed` | admits |
+| `--stage <floor> --clusters <names>` | admits | admits or refuses `destroy.stage-keeps-unfinished` | admits or refuses `destroy.stage-keeps-unfinished` | refuses `destroy.stage-changed` | admits or refuses `destroy.stage-changed` | admits |
+| `--keep-going` | admits | admits | admits | admits | admits | admits |
+| `--authorize erase=<machine>:<method>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
+| `--authorize abandon=<machine>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
+| `--unregistered <machines>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
+| `--dry-run` | admits | admits | admits | admits | admits | admits |
+
+Beside `--stage`: `--clusters` without it and `abandon=` with it refuse
+`engine.input-invalid` before any state is read; `--keep-going` decides as the
+stage alone; `erase=` and `--unregistered` refuse what the stage alone
+refuses, refuse `authorize.unneeded` where the staged destroy removes
+nothing, and otherwise admit. Held by:
+`TestTheDestroyModifiersMatrixMatchesTheCode`,
+`TestAModifierBesideAStageDecidesAsTheStage`.
+
 ## Staged destroy
 
 `destroy --stage <floor>` takes back one stage, `substrates`, `machines`,
@@ -3002,56 +3131,28 @@ set, its own scope with what every staged destroy it `replaces` took back.
   back, or the whole destroy at an infrastructure service;
   `destroy.stage-keeps-unfinished` when a kept step is not `done`; and
   `destroy.stage-keeps-host` when a scoped step, or one the lineage never
-  started, which it also takes back, runs on a Machine the scope keeps: any
+  started, which it also takes back, runs on a Machine the scope keeps (any
   Machine a step of this context names, a substrate machine or the hardware
   or enrollment step of a physical, provided or bootstrap Machine, whose
-  deletion step (`lifecycle.MachineDeletion`) is outside the scope. A step
-  runs on (its placement) its own Machine when it is a Machine step, each
-  Machine step it depends on, its hosts (`lifecycle.HostBound`) and nodes
+  deletion step is outside the scope) and the
+  [kept-host admission](#kept-host-admission) refuses it. A step runs on (its
+  placement) its own Machine when it is a Machine step, each Machine step it
+  depends on, its hosts (`lifecycle.HostBound`) and nodes
   (`lifecycle.NodeBound`), and the placement of each cluster or add-on step
   it depends on that shares a cluster owner with it
   (`reconciliation.ClusterOwners`; a step with no owner shares every one). A
   cluster or add-on step of another cluster is one it uses: an add-on lands
-  on its own cluster's nodes and uses the Ceph hosts of its consumer
-  (`TestAnAddonOfAKeptInstallationRunsOnItsNodes`). Its reach follows every
-  such dependency whatever its owner; reach decides
+  on its own cluster's nodes and uses the Ceph hosts of its consumer. Its
+  reach follows every such dependency whatever its owner; reach decides
   [power](#power-before-a-new-apply-or-destroy), placement the kept-host
-  proof (`TestPlacementAndReachMatchTheirGolden`). Any other
-  dependency, an infrastructure service such as DNS, NTP, a proxy or an
-  artifact server, or a substrate, and what a Machine it depends on depends
-  on, such as a KubeVirt node's host cluster or a nested guest's host, is one
-  it uses: its Machines stay kept, untouched and no power target
-  (`TestAStagedDestroyTakesBackAnInstallationWhateverItsServicesRunOn`). A
-  capability answers for those Machines with a closed answer
-  (`lifecycle.KeptHostAnswer`), given their fate in the scope (kept, blanked
-  or released): `untouched`, `admitted` or `refused` with its reason. A step
-  answering `untouched` contacts no host, as a provided Machine's retain-only
-  hostname, time, registration and update steps do, and is settled before any
-  kept power is proved, with no power target
-  (`TestAProvidedMachinesRetainOnlyStepsAreTakenBackUntouched`). A step whose capability
-  answers from its apply's records that its removal is complete while those
-  Machines stay (`lifecycle.KeptHostRemoval`) is admitted instead, freezing
-  them as its inverse's `keptHosts`, and a step that retires offline where a
-  step it depends on keeps every Machine it reaches; a refusal names the
-  capability's reason. One whose removal runs there while they run
-  (`lifecycle.OnlineKeptHosts`) refuses while the scope deletes or releases
-  its other hosts ([B1895](milestones/m2.md#b1895)) or keeps a step it
-  depends on that also runs so, whose teardown its removal goes with. One complete only if the same removal blanks their
-  root disks is admitted where each is virtual, offers
-  `lifecycle.RootDiskReset` and holds no other kept step, any kept step
-  that runs on it, its own Machine steps included, since no step states
-  that it lives off the root disk, freezing them as
-  `blanks` with an impact each and `data-loss`. A physical Machine whose own
-  step, which only releases its claim (`lifecycle.MachineRelease`), is in the
-  scope is released: each step on it not answering `lifecycle.KeptHostRemoval`
-  is taken back as the whole destroy takes it back, and one answering it so
-  only where its capability states no refusal, as a never-used Ceph
-  cluster's erase-backed retirement, its claim on the server
-  holds the `releasing` mark until a restore reserves it again, and it is no
-  kept power target. A step that read its disks
-  (`lifecycle.DiskRereading`) must prove from its records that it did, or
-  refuses, since nothing then proves the restore reads them again. Any other
-  physical Machine is kept. Every frozen leaves-with names a scoped step.
+  proof. Any other dependency, an infrastructure service such as DNS, NTP, a
+  proxy or an artifact server, or a substrate, and what a Machine it depends
+  on depends on, such as a KubeVirt node's host cluster or a nested guest's
+  host, is one it uses: its Machines stay kept, untouched and no power
+  target. Every frozen leaves-with names a scoped step. Held by:
+  `TestAnAddonOfAKeptInstallationRunsOnItsNodes`,
+  `TestPlacementAndReachMatchTheirGolden`,
+  `TestAStagedDestroyTakesBackAnInstallationWhateverItsServicesRunOn`.
 - **Clusters.** `--clusters <list>`, only with the `machines`, `clusters` or
   `add-ons` floor, keeps as seeds only the steps whose frozen cluster
   ownership names a listed cluster; a step two clusters own, such as Ceph
