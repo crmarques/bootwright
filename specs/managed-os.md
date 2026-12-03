@@ -745,7 +745,7 @@ The installed system leaves
 the host with the Machine's disks, so this block consumes no authorization of
 its own on removal. Destroy ejects media only on a vSphere or KubeVirt
 Machine, settling the frozen post-boot trust; a libvirt or bare-metal removal
-contacts no BMC, so media or trust an interrupted attempt left waits for the
+ejects no media, so media or trust an interrupted attempt left waits for the
 next apply's eject, which converges to the frozen target.
 A registering installation uses the [pre-stop phase](state-reconciliation.md#quiescence-before-removal).
 If an apply preparation proves the install marker, destroy starts the identified

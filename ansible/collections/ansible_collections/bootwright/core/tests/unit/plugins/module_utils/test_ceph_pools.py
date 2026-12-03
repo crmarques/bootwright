@@ -946,3 +946,26 @@ def test_pool_create_without_positive_reply_never_adopts_or_modifies(reply):
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         worker.pool()
     assert world.pools[0]["size"] == 3 and marks.read("pool-id~volumes.json") is None
+
+
+def test_pool_identity_refusal_after_a_lost_create_reply_clears_when_the_pool_is_deleted():
+    class LostReply(World):
+        lose = True
+
+        def effect(self, command):
+            if self.lose and command[:3] == ("osd", "pool", "create"):
+                self.create(command)
+                return 0, ceph_native.NativeOutput(b"", b"")
+            return super().effect(command)
+
+    world = LostReply()
+    worker, marks = resource(world, "pool", pool_value())
+    with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
+        worker.pool()
+    assert len(world.pools) == 1 and marks.read("pool-id~volumes.json") is None
+    world.pools.clear()
+    world.lose = False
+    assert worker.pool() == {"changed": True}
+    assert [entry["pool_name"] for entry in world.pools] == ["volumes"]
+    assert marks.read("pool-id~volumes.json") == {"id": world.pools[0]["pool_id"]}
+    assert ready(worker)[0] is True
