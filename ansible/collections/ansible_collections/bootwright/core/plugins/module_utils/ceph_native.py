@@ -1649,7 +1649,9 @@ class Worker:
 
     @contextlib.contextmanager
     def manager_served(self):
-        """A command the active manager serves: its failed, timed-out or empty answer may be that manager restarting."""
+        """A command the active manager serves: its failed, timed-out or empty answer may be that manager restarting. manager_scopes counts
+        open scopes, so a test can hold an observation's manager-served command to one."""
+        self.manager_scopes = getattr(self, "manager_scopes", 0) + 1
         try:
             yield
         except Refusal as error:
@@ -1660,6 +1662,8 @@ class Worker:
                     transient.native_error = error.native_error
                 raise transient from None
             raise
+        finally:
+            self.manager_scopes -= 1
 
     def wait_deadline(self):
         """One manager wait's end: its own bound, never past the phase's horizon."""

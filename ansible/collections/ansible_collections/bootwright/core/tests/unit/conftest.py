@@ -17,6 +17,7 @@ import json
 import os
 import pathlib
 import signal
+import sys
 
 import pytest
 from ansible.module_utils.testing import patch_module_args
@@ -155,6 +156,19 @@ def hermetic_ceph_ssh_policy(monkeypatch):
     monkeypatch.setattr(ceph_ssh_policy, "controller_policy", lambda: dict(CEPH_TEST_POLICY))
 
 
+def observing_phase():
+    """The innermost Ceph observation or seed proof on the stack, which must read the manager only through its bounded repeat."""
+    frame = sys._getframe(1)  # pylint: disable=protected-access
+    while frame is not None:
+        if frame.f_code.co_name in MANAGER_READ_PHASES and os.path.basename(frame.f_code.co_filename).startswith("ceph_native"):
+            return frame.f_code.co_name
+        frame = frame.f_back
+    return None
+
+
+MANAGER_READ_PHASES = ("bootstrap_state", "observe", "prove_seed", "prove_mounted_seed")
+
+
 @pytest.fixture(autouse=True)
 def declared_ceph_commands(monkeypatch):
     """Record every native command a Ceph worker runs in any test: a cluster program's command that the native command table does not
@@ -162,10 +176,27 @@ def declared_ceph_commands(monkeypatch):
     from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
     command = ceph_native.Worker.command
 
+    def served(self, argv):
+        if ceph_native.served_by(argv) == "mgr" and not getattr(self, "manager_scopes", 0):
+            phase = observing_phase()
+            assert phase is None, "a manager-served command outside manager_served in " + str(phase) + ": " + " ".join(ceph_native.native_command(argv))
+
     def recorded(self, argv, *args, **options):
         entry = ceph_native.native_command(argv)
         assert entry[0] not in ceph_native.NATIVE_COMMANDS or ceph_native.served_by(argv) is not None, (
             "undeclared native command: " + " ".join(argv[:1] + [word for word in argv[1:] if not word.startswith("/")][:12]))
+        served(self, argv)
         return command(self, argv, *args, **options)
 
+    def guarded(worker, function):
+        def call(*args, **options):
+            served(worker, ["/usr/bin/ceph", *[arg for arg in args if isinstance(arg, str)]])
+            return function(*args, **options)
+        return call
+
+    def assign(self, name, value):
+        # A test that answers the cluster's reads itself is held to the same rule.
+        object.__setattr__(self, name, guarded(self, value) if name in ("ceph", "ceph_text") and callable(value) else value)
+
     monkeypatch.setattr(ceph_native.Worker, "command", recorded)
+    monkeypatch.setattr(ceph_native.Worker, "__setattr__", assign)

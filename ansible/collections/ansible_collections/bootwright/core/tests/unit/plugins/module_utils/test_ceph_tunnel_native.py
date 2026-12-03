@@ -2022,8 +2022,7 @@ def test_a_scoped_call_home_route_is_drift(native, private, entry):
         native.call_home_route(settled=False)
 
 
-@pytest.mark.parametrize("observing", [True, False])
-def test_a_proved_seed_reads_its_orchestrator_through_a_restarting_manager(native, monkeypatch, observing):
+def seed_world(native, monkeypatch):
     intent = staged(native)
     scope = ceph_tunnel_staging.recovery_scope(native.request)
     native.markers.records.update({"bootstrap-scope.json": scope, "bootstrap-protocol.json": scope, "bootstrap-attempt.json": scope,
@@ -2048,6 +2047,28 @@ def test_a_proved_seed_reads_its_orchestrator_through_a_restarting_manager(nativ
         return answers[args]
 
     native.ceph = ceph
+    return intent, clock, restarting, calls
+
+
+@pytest.mark.parametrize("observing", [True, False])
+def test_a_proved_seed_reads_its_orchestrator_through_a_restarting_manager(native, monkeypatch, observing):
+    intent, clock, unused, calls = seed_world(native, monkeypatch)
     assert native.prove_seed(initial_daemons(native), observing=observing) == intent
     assert calls.count(("orch", "host", "ls")) == 3 and calls.count(("orch", "ls")) == 2
     assert clock["value"] == 3 * ceph_native.MANAGER_INTERVAL
+
+
+@pytest.mark.parametrize("phase", ["prove_seed", "bootstrap_state"])
+def test_a_manager_served_read_outside_its_bounded_repeat_in_a_seed_proof_fails_the_test_that_reaches_it(native, monkeypatch, phase):
+    """The collection's recorder (conftest) holds every observation and seed proof to manager_served: a planted bare orchestrator read
+    is caught where it runs."""
+    seed_world(native, monkeypatch)
+    native.prove_preparation = lambda: native.ceph("orch", "host", "ls")
+    with pytest.raises(AssertionError, match="outside manager_served in prove_seed: ceph orch host ls"):
+        if phase == "prove_seed":
+            native.prove_seed(initial_daemons(native))
+        else:
+            native.daemons = lambda: initial_daemons(native)
+            native.bootstrap_state()
+    native.prove_preparation = lambda: native.manager_retry(native.ceph, "orch", "host", "ls")
+    native.prove_seed(initial_daemons(native))
