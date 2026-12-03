@@ -25,7 +25,7 @@ import (
 // frozenGraphExamples are the inputs whose frozen apply graph, with each
 // edge's computed origin, and removal graph, with its phases, are pinned:
 // together they hold an edge of every engine pass.
-var frozenGraphExamples = []string{"lab-compact-hub", "lab-rhel+enrollment", "lab-rhel+provided-time", "lab-rhel+provided-update", "lab-rhel-mirror-host", "physical-3-nodes-ceph"}
+var frozenGraphExamples = []string{"lab-compact-hub", "lab-kubevirt-nested", "lab-rhel+enrollment", "lab-rhel+provided-time", "lab-rhel+provided-update", "lab-rhel-mirror-host", "libvirt-3-nodes-ceph-host-variants", "physical-3-nodes-ceph"}
 
 // frozenGraph renders the frozen apply graph PlanOffline freezes, each edge
 // with its origins and each block with its exclusive classes, and the removal
@@ -101,14 +101,19 @@ func TestEveryFrozenGraphMatchesItsGolden(t *testing.T) {
 	}
 }
 
-// Every engine pass adds an edge, or an exclusive class, in some pinned
-// graph, and every frozen edge has a computed origin, so a golden fails when
-// any one pass is removed.
+// Every engine pass adds an edge, or an exclusive class, and every removal
+// phase holds a block, in some pinned graph, and every frozen edge has a
+// computed origin, so a golden fails when any one pass or phase is removed.
 func TestTheFrozenGraphGoldensHoldEveryEnginePass(t *testing.T) {
 	t.Parallel()
 	held := map[string]bool{}
 	for _, name := range frozenGraphExamples {
-		_, planned := frozenGraph(t, name)
+		text, planned := frozenGraph(t, name)
+		for _, line := range strings.Split(text, "\n") {
+			if phase, blocks, found := strings.Cut(strings.TrimSpace(line), ": "); found && blocks != "" {
+				held["phase "+phase] = true
+			}
+		}
 		for _, edge := range planned.Origins {
 			if len(edge.Origins) == 0 {
 				t.Errorf("%s: the edge %s -> %s has no computed origin", name, edge.Block, edge.Dependency)
@@ -126,9 +131,10 @@ func TestTheFrozenGraphGoldensHoldEveryEnginePass(t *testing.T) {
 		}
 	}
 	for _, origin := range []string{lifecycle.OriginDeclared, "requires", lifecycle.OriginEnrollment, lifecycle.OriginProvidedWait,
-		lifecycle.OriginStageTail, lifecycle.OriginProducedInput, lifecycle.OriginController, "exclusive provided-os"} {
+		lifecycle.OriginStageTail, lifecycle.OriginProducedInput, lifecycle.OriginController, "exclusive provided-os",
+		"phase effects", "phase machines", "phase retired", "phase pre-stop", "phase pre-stop machines", "phase stops first"} {
 		if !held[origin] {
-			t.Errorf("no pinned graph holds an edge from %s", origin)
+			t.Errorf("no pinned graph holds %s", origin)
 		}
 	}
 }

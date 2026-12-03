@@ -1,0 +1,204 @@
+apply:
+  controller-prerequisites (controller Environment/libvirt-3-nodes-ceph-host-variants, controller-prerequisites)
+  artifact-server-lab-artifacts (infrastructure-services ArtifactServer/lab-artifacts, artifact-server-nginx-v1)
+    waits for controller-prerequisites: engine:controller
+  ceph-image-ceph-lab (clusters CephCluster/ceph-lab, storage-ceph-image-v1)
+    waits for controller-prerequisites: engine:controller
+  dns-lab-dns (infrastructure-services DNSServer/lab-dns, dns-server-dnsmasq-v1)
+    waits for controller-prerequisites: engine:controller
+  ntp-lab-ntp (infrastructure-services NTPServer/lab-ntp, ntp-server-chrony-v1)
+    waits for controller-prerequisites: engine:controller
+  proxy-lab-proxy (infrastructure-services Proxy/lab-proxy, proxy-squid-v1)
+    waits for controller-prerequisites: engine:controller
+  substrate-host-lab-libvirt (substrates InfraProvider/lab-libvirt, substrate-host-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-rhel-01 (machines Machine/rhel-01, machine-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+  machine-rhel-02 (machines Machine/rhel-02, machine-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+  machine-rhel-03 (machines Machine/rhel-03, machine-libvirt-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+  os-package-tree-rhel-9-8 (machines MachineInstallProfile/rhel-9-8, os-package-tree-v1)
+    exclusive path:/var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for controller-prerequisites: engine:controller
+  os-install-rhel-01 (machines Machine/rhel-01, os-install-anaconda-v1)
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for controller-prerequisites: engine:controller
+    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for machine-rhel-01: requires Machine/rhel-01 from substrate-machine
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+  os-install-rhel-02 (machines Machine/rhel-02, os-install-anaconda-v1)
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for controller-prerequisites: engine:controller
+    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for machine-rhel-02: requires Machine/rhel-02 from substrate-machine
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+  os-install-rhel-03 (machines Machine/rhel-03, os-install-anaconda-v1)
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for controller-prerequisites: engine:controller
+    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for machine-rhel-03: requires Machine/rhel-03 from substrate-machine
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+  ceph-host-ceph-lab-rhel-01 (clusters CephCluster/ceph-lab, storage-ceph-host-v1)
+    exclusive ceph-host/rhel-01
+    waits for ceph-image-ceph-lab: declared
+    waits for controller-prerequisites: engine:controller
+    waits for machine-rhel-01: requires Machine/rhel-01
+    waits for os-install-rhel-01: requires Machine/rhel-01
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+  ceph-host-ceph-lab-rhel-02 (clusters CephCluster/ceph-lab, storage-ceph-host-v1)
+    exclusive ceph-host/rhel-02
+    waits for ceph-image-ceph-lab: declared
+    waits for controller-prerequisites: engine:controller
+    waits for machine-rhel-02: requires Machine/rhel-02
+    waits for os-install-rhel-02: requires Machine/rhel-02
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+  ceph-host-ceph-lab-rhel-03 (clusters CephCluster/ceph-lab, storage-ceph-host-v1)
+    exclusive ceph-host/rhel-03
+    waits for ceph-image-ceph-lab: declared
+    waits for controller-prerequisites: engine:controller
+    waits for machine-rhel-03: requires Machine/rhel-03
+    waits for os-install-rhel-03: requires Machine/rhel-03
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+  ceph-cluster-ceph-lab (clusters CephCluster/ceph-lab, storage-ceph-core-v1)
+    exclusive ceph-mgr/ceph-lab
+    exclusive ceph/ceph-lab
+    waits for ceph-host-ceph-lab-rhel-01: declared
+    waits for ceph-host-ceph-lab-rhel-02: declared
+    waits for ceph-host-ceph-lab-rhel-03: declared
+    waits for ceph-image-ceph-lab: declared
+    waits for controller-prerequisites: engine:controller
+    waits for machine-rhel-01: requires Machine/rhel-01
+    waits for machine-rhel-02: requires Machine/rhel-02
+    waits for machine-rhel-03: requires Machine/rhel-03
+    waits for os-install-rhel-01: requires Machine/rhel-01
+    waits for os-install-rhel-02: requires Machine/rhel-02
+    waits for os-install-rhel-03: requires Machine/rhel-03
+  ceph-policy-ssd-hosts (clusters CephPlacementPolicy/ssd-hosts, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-lab: declared
+    waits for controller-prerequisites: engine:controller
+  ceph-pool-rbd-data (clusters CephPool/rbd-data, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-lab: declared
+    waits for ceph-image-ceph-lab: declared
+    waits for controller-prerequisites: engine:controller
+  ceph-service-ceph-lab-crash (clusters CephCluster/ceph-lab, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-lab: declared
+    waits for ceph-image-ceph-lab: declared
+    waits for controller-prerequisites: engine:controller
+  ceph-client-rbd-canary (clusters CephClient/rbd-canary, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-lab: declared
+    waits for ceph-image-ceph-lab: declared
+    waits for ceph-pool-rbd-data: requires CephPool/rbd-data
+    waits for controller-prerequisites: engine:controller
+removal:
+  ceph-client-rbd-canary
+  ceph-policy-ssd-hosts
+  ceph-service-ceph-lab-crash
+  proxy-lab-proxy
+  ceph-pool-rbd-data
+    waits for ceph-client-rbd-canary
+  ceph-cluster-ceph-lab
+    waits for ceph-client-rbd-canary
+    waits for ceph-policy-ssd-hosts
+    waits for ceph-pool-rbd-data
+    waits for ceph-service-ceph-lab-crash
+  ceph-host-ceph-lab-rhel-01
+    waits for ceph-cluster-ceph-lab
+  ceph-host-ceph-lab-rhel-02
+    waits for ceph-cluster-ceph-lab
+  ceph-host-ceph-lab-rhel-03
+    waits for ceph-cluster-ceph-lab
+  ceph-image-ceph-lab
+    waits for ceph-client-rbd-canary
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-01
+    waits for ceph-host-ceph-lab-rhel-02
+    waits for ceph-host-ceph-lab-rhel-03
+    waits for ceph-pool-rbd-data
+    waits for ceph-service-ceph-lab-crash
+  os-install-rhel-01
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-01
+  os-install-rhel-02
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-02
+  os-install-rhel-03
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-03
+  dns-lab-dns
+    waits for os-install-rhel-01
+    waits for os-install-rhel-02
+    waits for os-install-rhel-03
+  machine-rhel-01
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-01
+    waits for os-install-rhel-01
+  machine-rhel-02
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-02
+    waits for os-install-rhel-02
+  machine-rhel-03
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-03
+    waits for os-install-rhel-03
+  ntp-lab-ntp
+    waits for os-install-rhel-01
+    waits for os-install-rhel-02
+    waits for os-install-rhel-03
+  os-package-tree-rhel-9-8
+    waits for ceph-host-ceph-lab-rhel-01
+    waits for ceph-host-ceph-lab-rhel-02
+    waits for ceph-host-ceph-lab-rhel-03
+    waits for os-install-rhel-01
+    waits for os-install-rhel-02
+    waits for os-install-rhel-03
+  artifact-server-lab-artifacts
+    waits for os-install-rhel-01
+    waits for os-install-rhel-02
+    waits for os-install-rhel-03
+    waits for os-package-tree-rhel-9-8
+  substrate-host-lab-libvirt
+    waits for machine-rhel-01
+    waits for machine-rhel-02
+    waits for machine-rhel-03
+  controller-prerequisites
+    waits for artifact-server-lab-artifacts
+    waits for ceph-client-rbd-canary
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-01
+    waits for ceph-host-ceph-lab-rhel-02
+    waits for ceph-host-ceph-lab-rhel-03
+    waits for ceph-image-ceph-lab
+    waits for ceph-policy-ssd-hosts
+    waits for ceph-pool-rbd-data
+    waits for ceph-service-ceph-lab-crash
+    waits for dns-lab-dns
+    waits for machine-rhel-01
+    waits for machine-rhel-02
+    waits for machine-rhel-03
+    waits for ntp-lab-ntp
+    waits for os-install-rhel-01
+    waits for os-install-rhel-02
+    waits for os-install-rhel-03
+    waits for os-package-tree-rhel-9-8
+    waits for proxy-lab-proxy
+    waits for substrate-host-lab-libvirt
+phases:
+  effects:
+  machines:
+  retired: ceph-client-rbd-canary, ceph-policy-ssd-hosts, ceph-service-ceph-lab-crash, ceph-pool-rbd-data, ceph-cluster-ceph-lab
+  pre-stop: os-install-rhel-01, os-install-rhel-02, os-install-rhel-03
+  pre-stop machines: machine-rhel-01, machine-rhel-02, machine-rhel-03
+  stops first:
+  ceph-client-rbd-canary leaves with machine-rhel-01, machine-rhel-02, machine-rhel-03
+  ceph-cluster-ceph-lab leaves with machine-rhel-01, machine-rhel-02, machine-rhel-03
+  ceph-policy-ssd-hosts leaves with machine-rhel-01, machine-rhel-02, machine-rhel-03
+  ceph-pool-rbd-data leaves with machine-rhel-01, machine-rhel-02, machine-rhel-03
+  ceph-service-ceph-lab-crash leaves with machine-rhel-01, machine-rhel-02, machine-rhel-03
