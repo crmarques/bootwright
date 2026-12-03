@@ -17,6 +17,7 @@ Alias cell.
 
 | ID | Alias | Kind | Owner | Outcome | Why parked |
 | --- | --- | --- | --- | --- | --- |
+| [B2040](#b2040) | new, 2026-12-02 (D297) | defect | State reconciliation | A required-log write fault is admitted by free-space check, runs on reserved log space, cancels no sibling step and leaves a log gap record (audit 009 finding U6-01) | [D297](#d297) package G1.4 changes only the fault's wording ([B2039](m1.md#b2039)) |
 | [B2010](#b2010) | new, 2026-12-02 (D296) | safety | Agent guidance | Codex ask rules prompt for a Bootwright command whatever flags precede it (audit 010 finding K16-F01) | No Codex rule form matches a flag before the command today |
 | [B1846](#b1846) | new, 2026-11-25 (X746 dependency audit) | enabling | Verification tooling | Retire vulnerable Ansible test-only pip, Pylint and floor pytest pins | The qualified ansible-test owns the pip and Pylint pins, and fixed pytest releases require Python 3.10 or newer |
 | [B1848](#b1848) | new, 2026-11-25 (X746 image scan) | enabling | Infrastructure services and Substrate | Qualify updated managed-service and emulated-BMC images with fewer high and critical findings | Digest changes move execution contracts and need capability-specific validation |
@@ -343,6 +344,18 @@ Alias cell.
 | [B1869](#b1869) | new, 2026-11-25 (X759 review) | product | Reconciliation | A trimmed context whose input drops what its staged destroy took back settles on the new input | It is the first reconciliation of changed desired state, which the owner asked to prepare for but not build now; the restore refuses `apply.restore-empty` and names the whole destroy |
 | [B1927](#b1927) | X797 fix-pack audit | enabling | Release engineering and Reconciliation | Establish the first production state baseline and qualify forward patch continuation | Requires the owner's production-readiness decision |
 
+### B2040
+
+**Owner:** State reconciliation. **Kind:** defect. **Requires:** none. **Definition:** Candidate.
+**Outcome:** a log write failure under `/var/log/bootwright` does not cancel the in-flight steps of
+a run: a filesystem free-space check at admission, a reserved log space, no cancellation of a
+sibling step and a log gap record replace the sticky fault that cancels the run, records its steps
+unknown and blocks apply and destroy until space is freed. Audit 009 finding U6-01, recorded under
+[D297](#d297) with package G1.4, which words the fault's cause and remedy
+([B2039](m1.md#b2039)). [Required-log faults](../state-reconciliation.md#required-log-faults) own
+the rule. **Exit evidence:** a journey in which a full log tree leaves the run's other steps
+running and the log gap named. Parked because G1 changes only the wording.
+
 ### B2010
 
 **Owner:** Agent guidance. **Kind:** safety. **Requires:** none. **Definition:** Candidate.
@@ -648,7 +661,7 @@ The host block runs before any Machine of its apply is realized, so the running 
 
 ### B267
 
-Since X34 the retained-operation refusal names destroy, but a removal refused at its own registration names an orphan-acknowledged delete and a fresh init, since destroy would refuse again; a fresh apply's claim does not reclaim idle claims under pristine evidence before counting them; and status still offers `apply` over a context at the bound (found in X34). **Exit evidence:** the owner's exit, a reclaim before counting, and the status step.
+Since X34 the retained-operation refusal names destroy, but a removal refused at its own registration names an orphan-acknowledged delete and a fresh init, since destroy would refuse again; a fresh apply's claim does not reclaim idle claims under pristine evidence before counting them; and status still offers `apply` over a context at the bound (found in X34); [B2042](m1.md#b2042) takes the status step under [D297](#d297). **Exit evidence:** the owner's exit, a reclaim before counting, and the status step, which B2042 delivers.
 
 ### B273
 
@@ -4464,6 +4477,11 @@ holding such a clause, the clauses pending and the work they enable.
   earlier-build refusal, and the two questions left to the owner (X753).
 - [D288](#d288): clauses (1) to (8) of the `destroy --stage` program (X753);
   moot since the delegated clauses of the same day replace each of them (X754).
+- [D297](#d297): clauses (1) to (5), audit 009 follow-up phase G1: the retain
+  exit of a frozen erase over an unbooted install, the unproved root-reset
+  stop kept out of keep-going, the deletion exit on every unproved removal
+  gate, one honest waived-erase text and no store-breaking trailer
+  (X888 to X895).
 
 ### D1
 
@@ -10255,3 +10273,47 @@ failed; admitting an operator-managed firewall with a printed duty; refusing
 every sign-on until the vendor fixes the token check. Each slice lands on its
 focused checks, with one full gate and `make race` before the fast-forward.
 No real-host operation, release or push is authorized.
+
+### D297
+
+**owner** (2026-12-02; the clauses marked as the session's are pending the
+owner's review): after [audit 010](../../audits/010-lifecycle-coherence/report-fable.md)'s
+phase 1 landed and having been shown phase G1 of the
+[audit 009 follow-up](../../audits/009-lifecycle-soundness/follow-up/001/report-opus.md)
+(its section 4.2), the owner said "proceed implementatino of phase G1 (phase 1
+finished)". This authorizes, out of sequence, phase G1 (packages G1.1 to G1.8)
+as slices X888 to X895, one per package in order, landing on main together
+after one full gate: the findings of audit 009 that audit 010 dropped or
+carried only in part. The follow-up's later phases are not authorized. The
+slices carry [B2036](m1.md#b2036), [B2011](m1.md#b2011) with
+[B2037](m1.md#b2037), [B2038](m1.md#b2038), [B2039](m1.md#b2039),
+[B2041](m1.md#b2041), [B2042](m1.md#b2042), [B2043](m1.md#b2043) and
+[B2044](m1.md#b2044); [B2040](#b2040) parks the part of U6-01 that G1 does not
+change. Package G1.8 carries finding E10-02 only: the keyring statement of
+X5-07 is already in [secrets](../secrets.md).
+
+The session took, pending the owner's review:
+
+1. A frozen plan of an earlier build that froze an erase over an install that
+   never booted its installer refuses with a named stop whose exit is
+   `--authorize erase=<machine>:retain`; it never skips the erase silently
+   (X888).
+2. The new stop `destroy.root-reset-unproved` has certainty `unproved` and is
+   not accepted by keep-going confinement, which continues only past certainty
+   none with a target cause; an unproved effect closes admission. This drops
+   the follow-up's keep-going clause (X889).
+3. Every unproved removal-gate target, including one whose capability
+   supplies its own remedy (a silent libvirt hypervisor, an unproved Ceph
+   reading), gets the deletion exit appended after its own remedy (X889).
+4. A waived erase carries one unconditional text for what remains on the
+   declared disks, naming the data, the installed system and the Ceph host
+   state unless an earlier removal's erase overwrote part of them, in place of
+   wording computed from an earlier prepared receipt; no port changes (X891).
+5. This program adds no `Store: breaking` commit trailer, and whether the
+   fix-pack job needs one is left to the owner (X894).
+
+Rejected by the session: keep-going acceptance of an unproved root reset; a
+new preparation record of the installer's boot intent, which moves the
+installation contract. Each slice lands on its focused checks, with one full
+gate before the fast-forward. No real-host operation, release or push is
+authorized.
