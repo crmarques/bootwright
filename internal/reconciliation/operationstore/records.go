@@ -128,7 +128,12 @@ type Build struct {
 
 // OperationVersion is the operation record every registration writes and the
 // only one this build reads; each names the closure its effects ran in.
-const OperationVersion = 1
+const (
+	OperationVersion   = 1
+	IndexVersion       = 1
+	BlockRecordVersion = 1
+	AttemptVersion     = 1
+)
 
 // Closure is the controller runtime closure an operation registered with: its
 // identity over the runtime lock and interpreter ABI, and the ABI and
@@ -316,7 +321,7 @@ func operationDecodeError(data []byte, message string, running *Executable) erro
 }
 
 func validateIndex(index Index) error {
-	if index.Version != 1 {
+	if index.Version != IndexVersion {
 		return recordError("lifecycle index version is unsupported")
 	}
 	if index.Current != "" && !reconciliation.ValidOperationID(index.Current) {
@@ -546,7 +551,7 @@ func validateClosure(closure *Closure) error {
 }
 
 func validateBlock(record BlockRecord) error {
-	if record.Version != 1 || !reconciliation.ValidSegment(record.Block) {
+	if record.Version != BlockRecordVersion || !reconciliation.ValidSegment(record.Block) {
 		return recordError("lifecycle block record identity is invalid")
 	}
 	if !reconciliation.ValidBlockState(record.State) {
@@ -559,7 +564,7 @@ func validateBlock(record BlockRecord) error {
 }
 
 func validateAttempt(record Attempt) error {
-	if record.Version != 1 || !reconciliation.ValidSegment(record.Block) {
+	if record.Version != AttemptVersion || !reconciliation.ValidSegment(record.Block) {
 		return recordError("lifecycle attempt identity is invalid")
 	}
 	if _, err := reconciliation.FormatNumber(record.Number); err != nil {

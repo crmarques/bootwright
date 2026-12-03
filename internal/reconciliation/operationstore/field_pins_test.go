@@ -26,7 +26,7 @@ var pinnedRecords = []struct {
 }
 
 // keyPaths lists the JSON member path of every field a record shape encodes,
-// omitempty ones included; a slice adds [], a map {}, and raw JSON ends a path.
+// omitempty ones included; a slice adds [], a map {}, an embedded struct is flattened, and raw JSON ends a path.
 func keyPaths(shape reflect.Type, prefix string) []string {
 	for shape.Kind() == reflect.Pointer {
 		shape = shape.Elem()
@@ -44,6 +44,10 @@ func keyPaths(shape reflect.Type, prefix string) []string {
 		for index := range shape.NumField() {
 			field := shape.Field(index)
 			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if field.Anonymous && name == "" && field.Type.Kind() == reflect.Struct {
+				paths = append(paths, keyPaths(field.Type, prefix)...)
+				continue
+			}
 			if name == "" || name == "-" {
 				continue
 			}

@@ -112,7 +112,7 @@ func (s *Store) Index(ctx context.Context) (Index, error) {
 	}
 	if !found {
 		s.remember(indexPath, nil)
-		return Index{Version: 1}, nil
+		return Index{Version: IndexVersion}, nil
 	}
 	var index Index
 	if err := decodeUnder(data, MaxIndexBytes, &index, s.running); err != nil {
@@ -957,7 +957,7 @@ func (s *Store) readBlockRecord(ctx context.Context, id, block string) (BlockRec
 	if !found {
 		s.remember(target, nil)
 		s.knowState(target, reconciliation.BlockPending, true)
-		return BlockRecord{Version: 1, Block: block, State: reconciliation.BlockPending}, false, nil
+		return BlockRecord{Version: BlockRecordVersion, Block: block, State: reconciliation.BlockPending}, false, nil
 	}
 	var record BlockRecord
 	if err := decodeUnder(data, MaxAttemptBytes, &record, s.running); err != nil {
@@ -1065,7 +1065,7 @@ func (s *Store) StartAttempt(ctx context.Context, id, block string, build Build)
 		if err != nil {
 			return 0, err
 		}
-		attempt := Attempt{Version: 1, Block: block, Number: number, Phase: "running", ApplyInvocation: applyInvocationFrom(ctx), Build: build, Started: started, Updated: started}
+		attempt := Attempt{Version: AttemptVersion, Block: block, Number: number, Phase: "running", ApplyInvocation: applyInvocationFrom(ctx), Build: build, Started: started, Updated: started}
 		encoded, err := encode(attempt, MaxAttemptBytes)
 		if err != nil {
 			return 0, err
@@ -1242,7 +1242,7 @@ func (s *Store) StartResolution(ctx context.Context, id, block string, attempt i
 	if err != nil {
 		return 0, err
 	}
-	record := Attempt{Version: 1, Block: block, Number: attempt, Resolution: next, Removal: removal, Phase: "running", ApplyInvocation: applyInvocationFrom(ctx), Build: build, Started: started, Updated: started}
+	record := Attempt{Version: AttemptVersion, Block: block, Number: attempt, Resolution: next, Removal: removal, Phase: "running", ApplyInvocation: applyInvocationFrom(ctx), Build: build, Started: started, Updated: started}
 	encoded, err := encode(record, MaxAttemptBytes)
 	if err != nil {
 		return 0, err

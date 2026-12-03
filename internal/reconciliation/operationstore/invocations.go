@@ -10,6 +10,8 @@ import (
 
 const MaxApplyInvocations = 256
 
+const InvocationLedgerVersion = 1
+
 const MaxInvocationReceipts = MaxInvocationHistoryBytes / 512
 
 const (
@@ -74,13 +76,13 @@ func (s *Store) readInvocations(ctx context.Context) (invocationHistory, []byte,
 		return invocationHistory{}, nil, err
 	}
 	if !found {
-		return invocationHistory{Version: 1, Receipts: []ApplyInvocation{}}, nil, nil
+		return invocationHistory{Version: InvocationLedgerVersion, Receipts: []ApplyInvocation{}}, nil, nil
 	}
 	var history invocationHistory
 	if err := decodeUnder(data, MaxInvocationHistoryBytes, &history, s.running); err != nil {
 		return invocationHistory{}, nil, err
 	}
-	if history.Version != 1 || len(history.Receipts) == 0 || len(history.Receipts) > MaxInvocationReceipts {
+	if history.Version != InvocationLedgerVersion || len(history.Receipts) == 0 || len(history.Receipts) > MaxInvocationReceipts {
 		return invocationHistory{}, nil, recordError("apply invocation history has an invalid header")
 	}
 	for i, receipt := range history.Receipts {

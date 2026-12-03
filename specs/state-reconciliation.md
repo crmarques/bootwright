@@ -580,19 +580,8 @@ refuses rather than allocating a replacement. Context data resides beneath
 ### Operation records
 
 Reconciliation owns one operation subtree per context, beside the mutation
-evidence it maintains:
-
-```text
-contexts/<name>/state/operations/
-  index.json
-  <operation-id>/
-    operation.json
-    plan.json
-    blocks/<block-id>/state.json
-    blocks/<block-id>/attempt-NNNNNN.json
-    blocks/<block-id>/attempt-NNNNNN-resolution-NNNNNN.json
-    suspensions/<block-id>.json
-```
+evidence it maintains, at `contexts/<name>/state/operations/`; its tree and the
+member table of every record are in [record schemas](#record-schemas).
 
 Its logs lie outside the store, under the
 [log root](contexts.md#log-root) at `contexts/<name>/operations/<operation-id>/`.
@@ -690,12 +679,9 @@ The [log root](contexts/log-root.md#layout) owns the log tree;
 [the output contract](cli/output.md#private-operation-logs) owns what each log
 holds.
 
-A member its record type tags `omitempty` in
-`internal/reconciliation/operationstore/records.go` or
-`internal/reconciliation/plan.go` is optional, except `closure`, which
-`validateClosure` requires: adding one does not move its record's version,
-because a record that omits it means no such member. A member whose omission would mean
-anything else is required; the [development policy](project.md#design-priorities-and-non-goals)
+An optional member of a [record schema](#record-schemas) means no such member
+when it is absent, so adding one does not move its record's version. A member
+whose omission would mean anything else is required; the [development policy](project.md#design-priorities-and-non-goals)
 keeps its version fixed without promising older records remain readable. An optional member
 is compatible one way only: a build that does not know it decodes records
 closed and refuses one that carries it as malformed or unsupported, so that
@@ -820,10 +806,15 @@ refuse; there is no repair, migration or scan-based adoption of an unpublished
 record. Every record and
 frozen request is encoded, read closed and proved canonical by one
 canonical-JSON implementation; each format keeps its own byte bound,
-pre-decode bounds, trailing line feed and failure words. An operation record
-is version `operationstore.OperationVersion`, and a registration writes no other; a record that
-decodes closed and canonical but carries any other version refuses
-`operations.record-invalid` as unsupported. Every read of a frozen plan holds it to its
+pre-decode bounds, trailing line feed and failure words. Each record names its version by a constant of the operation store, each 1:
+`OperationVersion`, `IndexVersion`, `BlockRecordVersion`, `AttemptVersion`
+(attempts and resolutions) and `InvocationLedgerVersion`; the sign-on
+suspension names its string `SuspensionVersion`. A registration writes no other
+operation version; a record that decodes closed and canonical but carries any
+other version refuses `operations.record-invalid` as unsupported. `plan.json`
+has no version member: a read rebuilds it through `NewPlan` and refuses
+`operations.plan-other-build` unless the rebuilt digest equals the stored one.
+Every read of a frozen plan holds it to its
 operation's record, as the registration did: a
 `plan.json` whose digest or verb is not the one that record carries refuses
 `operations.plan-mismatch`, however valid a plan it is, and one beside no
@@ -849,6 +840,215 @@ deletion with `--allow-orphans`, since Bootwright supports no
 unavailable or ambiguous identity names the registering build and that
 deletion generically. None of these refusals
 sends the operator back to `status`, which needs the same unreadable record.
+
+## Record schemas
+
+The member tables of every record the operation store keeps, read by
+`TestEveryRecordMemberHasASchemaRow`. The store's tree:
+
+```text
+contexts/<name>/state/operations/
+  index.json
+  apply-invocations.json
+  <operation-id>/
+    operation.json
+    plan.json
+    blocks/<block-id>/state.json
+    blocks/<block-id>/attempt-NNNNNN.json
+    blocks/<block-id>/attempt-NNNNNN-resolution-NNNNNN.json
+    suspensions/<block-id>.json
+```
+
+`apply-invocations.json` lies at the area root beside `index.json`. A member
+is `required` when the record always writes it, an empty value included; one its
+record type tags `omitempty` is `optional` and its absence means what the row
+says. Each table names the member paths the reflection of
+its Go type lists, a slice as `[]`, so a member no row names, or a row naming no
+member, fails the test.
+
+### Index
+
+`index.json`, version `operationstore.IndexVersion`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the index version |
+| `.current` | required; empty means no current operation | the one operation the index names, see [operation records](#operation-records) |
+
+### Operation
+
+`operation.json`, version `operationstore.OperationVersion`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the record version |
+| `.id` | required | the operation identity |
+| `.verb` | required | `apply` or `destroy` |
+| `.context` | required | the context the operation registered under |
+| `.revision` | required | the desired input revision it froze |
+| `.inputDigest` | required | the digest of the frozen input |
+| `.planDigest` | required | the digest `plan.json` must reproduce, see [record encoding](#record-encoding-and-versions) |
+| `.automationDigest` | required | the automation identity it registered with |
+| `.contracts` | required | implementation to execution contract fingerprint, see [dependency safety](#dependency-safety-during-recovery) |
+| `.executable` | required | the registering executable |
+| `.executable.version` | required; may be empty | its version |
+| `.executable.commit` | required; may be empty | its commit |
+| `.closure` | tagged `omitempty`, required by `validateClosure` | the controller runtime closure its effects run in |
+| `.closure.digest` | required | its identity over the runtime lock and interpreter ABI |
+| `.closure.python` | required | the interpreter ABI release |
+| `.closure.ansible` | required | the ansible-core release |
+| `.previousPublished` | required; may be empty, empty for the first registration | the operation the index published before this one, chronology only |
+| `.applyInvocation` | optional: absent means a destroy; an apply carries it | the [invocation receipt](#reading-operation-history) sequence that registered it |
+| `.source` | required; may be empty, a destroy names its source | the applied operation a destroy removes |
+| `.replaces` | optional: absent means it replaces no removal | the failed removal a fresh removal replaces or widens |
+| `.stage` | optional: absent means a whole destroy or an apply | the frozen scope of a [staged destroy](#staged-destroy) |
+| `.stage.floor` | required | the lowest stage it takes back |
+| `.stage.clusters` | optional: absent means no cluster narrowing | the clusters a clusters, add-ons or machines floor narrows to |
+| `.stage.takenBack` | required | the ordered set of steps it takes back |
+| `.stage.keptPower` | optional: absent means no kept host | the power each kept Machine must prove |
+| `.stage.keptPower[].block` | required | the Machine step |
+| `.stage.keptPower[].machine` | required | the kept Machine |
+| `.stage.keptPower[].power` | required | `off`, `on` or `reachable` |
+| `.deferredSourceProofs` | optional: absent means no proof is deferred | the source steps whose proof a keep-going destroy deferred, see [keep-going removal](#keep-going-removal) |
+| `.predecessor` | optional: absent means no completed apply is extended | the completed apply an [additive apply](#additive-apply) adds to |
+| `.restores` | optional: absent means no staged destroy is restored | the staged destroy a [restoring apply](#restoring-apply) restores |
+| `.bindings` | required | the ordered secret bindings it holds |
+| `.rebound` | optional: absent means no rebind | replaced binding to issued binding, see [bindings of a removal](#bindings-of-a-removal) |
+| `.state` | required | the [operation state](#operation-state-precedence) |
+| `.logFault` | required | the latched [required-log fault](#required-log-faults) |
+| `.created` | required | the canonical UTC registration time |
+| `.updated` | required | the canonical UTC time of its last state write |
+
+### Plan
+
+`plan.json` has no version member, see [record encoding and versions](#record-encoding-and-versions). A block embeds the members of its `BlockDefinition`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.preparation` | optional: absent means no preparation | the purpose and scope of an explicit preparation |
+| `.preparation.command` | required | the command that prepared |
+| `.preparation.kind` | required | what it prepared |
+| `.preparation.targets` | required | the resources it selected |
+| `.preparation.preparePrerequisites` | required | whether it prepared the prerequisites too |
+| `.verb` | required | `apply` or `destroy` |
+| `.blocks` | required | the blocks, in the plan's one canonical order |
+| `.blocks[].id` | required | the block identity |
+| `.blocks[].description` | required | its single-line description |
+| `.blocks[].stage` | required | the stage it belongs to |
+| `.blocks[].dependencies` | required; `[]` when empty | the block identities it waits for |
+| `.blocks[].prerequisites` | optional: absent means none | predecessor blocks it waits for, never counted by scheduling |
+| `.blocks[].clusterOwners` | optional: absent means no cluster owns it | at most two owning clusters |
+| `.blocks[].exclusive` | optional: absent means it shares every host resource | host resources it does not share while it runs |
+| `.blocks[].throttle` | optional: absent means unthrottled | the key that bounds concurrent blocks |
+| `.blocks[].impacts` | required; `[]` when empty | the effects it performs |
+| `.blocks[].consumes` | required; `[]` when empty | the authorizations it consumes |
+| `.blocks[].groups` | required; `[]` when empty | its [presentation groups](#presentation-groups-and-implementation-identity) |
+| `.blocks[].groups[].id` | required | the group identity |
+| `.blocks[].groups[].description` | required | its description |
+| `.blocks[].groups[].machines` | required | the ordered Machines it covers |
+| `.blocks[].relaxation` | optional: absent means none | the removal-time relaxation method |
+| `.blocks[].inverse` | optional: absent means none; only a removal carries it | what the removal states, see [frozen requests](#frozen-requests-and-contract-guards) |
+| `.blocks[].inverse.retains` | optional | what the step keeps by design |
+| `.blocks[].inverse.leavesWith` | optional | the removal blocks its effect leaves with |
+| `.blocks[].inverse.nothing` | optional; stands alone | why there is nothing to take back |
+| `.blocks[].inverse.keptHosts` | optional | the kept Machines a staged removal is complete on |
+| `.blocks[].inverse.blanks` | optional | the kept Machines whose root disks it blanks |
+| `.blocks[].inverse.covers` | optional | a Machine step's host coverage |
+| `.blocks[].inverse.needs` | optional | a host-bound step's [retirement need](#retirement-need-and-host-coverage) |
+| `.blocks[].inverse.survivors` | optional | the provided hosts its effects survive on |
+| `.blocks[].inverse.survivors[].machine` | required | the surviving host |
+| `.blocks[].inverse.survivors[].removedBy` | optional: absent means left | the step that removes its effects there |
+| `.blocks[].kind` | required | the object kind |
+| `.blocks[].object` | required | the object name |
+| `.blocks[].implementation` | required | the resolved implementation identity |
+| `.blocks[].contentDigest` | required | the implementation content digest |
+| `.blocks[].request` | required | the canonical secret-free request, a JSON object the table does not descend into |
+| `.blocks[].requestDigest` | required | the request's frozen digest |
+
+### Block record
+
+`blocks/<block-id>/state.json`, version `operationstore.BlockRecordVersion`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the record version |
+| `.block` | required | the block identity |
+| `.state` | required | the [block state](#block-transitions) |
+| `.attempts` | required | the attempts started, one less than the next attempt's number |
+
+### Attempt and resolution
+
+`attempt-NNNNNN.json` and its resolutions, version `operationstore.AttemptVersion`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the record version |
+| `.block` | required | the block identity |
+| `.number` | required | the attempt number |
+| `.resolution` | required | zero for an attempt, the resolution number for an observation |
+| `.applyInvocation` | required | the invocation sequence that ran it, zero for a removal's |
+| `.removal` | optional: absent means not a removal's observation | set on a resolution a fresh removal records against an apply's block |
+| `.phase` | required | `running` before the effect, `observed` once an outcome exists |
+| `.outcome` | required; empty while running | the [attempt outcome](#attempt-outcomes) |
+| `.effect` | required; empty while running | the recorded effect state |
+| `.evidence` | required; empty or null while running | bounded evidence, an object the table does not descend into |
+| `.preparation` | optional: absent means none published | the before-state or removal receipt published while running |
+| `.failure` | optional: absent means no diagnostic | the first diagnostic of an unknown outcome or unrun observation |
+| `.failure.code` | required | its code |
+| `.failure.message` | required | its message |
+| `.failure.remediation` | optional | its remedy |
+| `.warnings` | optional: absent means none; never on a resolution | the adapter's bounded advisories |
+| `.warnings[].code` | required | the advisory code |
+| `.warnings[].message` | required | its message |
+| `.warnings[].object` | optional | the object it concerns |
+| `.warnings[].object.kind` | required | its kind |
+| `.warnings[].object.name` | required | its name |
+| `.build` | required | the build that ran it |
+| `.build.automationDigest` | required | the automation digest the executable embeds |
+| `.build.contentDigest` | required | the block's content digest |
+| `.build.executable` | required | the executable identity |
+| `.build.executable.version` | required; may be empty | its version |
+| `.build.executable.commit` | required; may be empty | its commit |
+| `.build.modified` | optional: absent means unmodified | set when the executable's stamp says so |
+| `.started` | required | the canonical UTC start time |
+| `.updated` | required | the canonical UTC time of its last write |
+
+### Invocation ledger
+
+`apply-invocations.json`, version `operationstore.InvocationLedgerVersion`, read by [operation history](#reading-operation-history).
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the ledger version |
+| `.receipts` | required | the receipts in sequence order, at least one |
+| `.receipts[].sequence` | required | the durable sequence |
+| `.receipts[].revision` | required | the selected desired revision |
+| `.receipts[].entryPoint` | required | `apply` or `prepare` |
+| `.receipts[].stages` | optional: absent means every stage | the stages the call may start |
+| `.receipts[].until` | optional: absent means no add-on stop | the add-on instance it stops after |
+| `.receipts[].clusters` | optional: absent means every cluster | the clusters it targets |
+| `.receipts[].machines` | optional: absent means every Machine | the Machines it targets |
+| `.receipts[].preparation` | optional: absent means not a preparation | its purpose and scope |
+| `.receipts[].preparation.command` | required | the command that prepares |
+| `.receipts[].preparation.kind` | required | what it prepares |
+| `.receipts[].preparation.targets` | required | the resources it selects |
+| `.receipts[].preparation.preparePrerequisites` | required | whether it prepares the prerequisites too |
+| `.receipts[].continued` | optional: absent means it continued none | the published operations it was admitted to continue |
+| `.receipts[].outcome` | required | one digit: 0 unrecorded, then succeeded, paused, failed, canceled, unknown |
+| `.receipts[].started` | required | the canonical UTC admission time |
+| `.receipts[].recorded` | required | the canonical UTC time of its last write, equal to `started` while open |
+
+### Sign-on suspension
+
+`suspensions/<block-id>.json`, written only by `cluster sign-on`, see its [record](cli/cluster-sign-on.md#suspension-record). Its version is the string `operationstore.SuspensionVersion`.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.block` | required | the sign-on block |
+| `.preparation` | required | the block's read-only before state, a bounded object the table does not descend into |
+| `.request` | required | the block's request digest |
+| `.state` | required | `suspending`, `suspended` or `resuming` |
+| `.version` | required | the string `sign-on-suspension-v1` |
 
 ## State machine
 
