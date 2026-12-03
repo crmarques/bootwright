@@ -1701,7 +1701,12 @@ beside every step the lineage already owns. It is ancestor-closed in the full
 plan and freezes the same steps the full plan would; a Machine no kept step
 touches is neither contacted nor asked a password for, and the apply after it
 adds the rest (`TestAPreparationPlansOnlyThePrerequisitesItsOwnStepsDependOn`,
-`TestEveryPreparationIsAnAncestorClosedPartOfTheFullPlan`). A closure that
+`TestEveryPreparationIsAnAncestorClosedPartOfTheFullPlan`). When a step the
+inventory waits for runs on a provided Machine, the closure holds that
+Machine's provided-OS steps the step waits for, such as its update,
+registration, time and hostname, so the preparation changes that provided
+host as the full apply would
+(`TestAPreparationHoldsTheProvidedHostStepsItsServiceWaitsFor`). A closure that
 needs an operating-system installation, data loss, or a step that cannot be
 planned before inventory exists, such as a service on a Machine Bootwright
 must install first, refuses with `prepare.refused` before any operation is
