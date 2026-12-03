@@ -18387,7 +18387,7 @@ depends on the apply's preparation records, which stay read at run time.
 
 **Items:** B1857 and B1863. **Kind:** enabling, with a defect. **Owner:**
 Reconciliation. **Authorization:** [D288](backlog.md#d288), the second slice of
-the [staged destroy design](../deferred/staged-destroy.md#program).
+the [staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** `reconciliation.Fold` answers, for each step of a context's
 operation records, its holder, its incarnation with the block it froze, its
@@ -18422,7 +18422,7 @@ replaced removals and a replacement removal's covered set stay with
 
 **Items:** B1866 and B166. **Kind:** product, breaking digest, with an
 enabling item. **Owner:** Reconciliation, with CLI. **Authorization:** [D288](backlog.md#d288),
-the third slice of the [staged destroy design](../deferred/staged-destroy.md#program).
+the third slice of the [staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** `destroy --stage <floor>` takes back `substrates`, `machines`,
 `clusters` or `add-ons` and every stage built on it, refusing a scope that
@@ -18477,7 +18477,7 @@ names next `none` until the restoring apply ([B1858](#x757--the-restoring-apply-
 
 **Items:** B1858. **Kind:** product, the fifth apply scenario. **Owner:**
 Reconciliation, with CLI. **Authorization:** [D288](backlog.md#d288) (3) and
-(4), the fourth slice of the [staged destroy design](../deferred/staged-destroy.md#program).
+(4), the fourth slice of the [staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** an `apply` over a trimmed context of unchanged input registers a
 [restoring apply](../state-reconciliation.md#restoring-apply): `predecessor`
@@ -18527,7 +18527,7 @@ the example-wide restore is proved at the plan and fold, not by a run.
 
 **Items:** B1867. **Kind:** product. **Owner:** Reconciliation, with CLI.
 **Authorization:** [D288](backlog.md#d288) (2), the slice after the third of
-the [staged destroy design](../deferred/staged-destroy.md#program).
+the [staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** over a staged destroy that is running, paused, unknown or failed,
 a `destroy` without `--stage` replaces it with a whole removal of what the
@@ -18561,7 +18561,7 @@ replacement at its own floor.
 
 **Items:** B1859. **Kind:** product. **Owner:** Reconciliation, with Contexts
 and CLI. **Authorization:** [D288](backlog.md#d288), the fifth slice of the
-[staged destroy design](../deferred/staged-destroy.md#program).
+[staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** a [restoring apply](../state-reconciliation.md#restoring-apply)
 admits any selected input while every kept step compares the same, freezes the
@@ -18607,7 +18607,7 @@ refuses rather than settles ([B1869](backlog.md#b1869)).
 
 **Items:** B1860. **Kind:** product. **Owner:** Container cluster, with
 Reconciliation. **Authorization:** [D288](backlog.md#d288) (7, 8), the sixth
-slice of the [staged destroy design](../deferred/staged-destroy.md#program).
+slice of the [staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** a staged destroy at `clusters` takes back an OpenShift agent
 installation and its media on node Machines it keeps while the apply holding
@@ -18657,7 +18657,7 @@ doubles and the capability's own answer, not a live run.
 
 **Items:** B1868. **Kind:** product. **Owner:** Reconciliation, with Secrets.
 **Authorization:** [D288](backlog.md#d288), the follow-up of X759 in the
-[staged destroy design](../deferred/staged-destroy.md#program).
+[staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** a [restoring apply](../state-reconciliation.md#restoring-apply)
 binds the current versions of the Secrets its added steps name, and the host
@@ -18702,7 +18702,7 @@ and administrator credential updates are [B1870](#x769--an-additive-apply-presen
 
 **Items:** B1861. **Kind:** product. **Owner:** Substrate, with
 Reconciliation. **Authorization:** [D288](backlog.md#d288) (7), the seventh
-slice of the [staged destroy design](../deferred/staged-destroy.md#program).
+slice of the [staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** a staged destroy at `clusters` takes back an OpenShift agent
 installation that booted its libvirt nodes while the node Machines stay: the
@@ -18749,7 +18749,7 @@ collection's units, not a live run.
 
 **Items:** B1862. **Kind:** product. **Owner:** Storage, with Reconciliation.
 **Authorization:** [D288](backlog.md#d288) (7), the eighth slice of the
-[staged destroy design](../deferred/staged-destroy.md#program), defining the
+[staged destroy design](../state-reconciliation.md#staged-destroy), defining the
 part of B491 for a cluster no data client was handed access to.
 
 **Outcome:** a staged destroy at `clusters` takes a Ceph cluster back from its
@@ -18827,7 +18827,7 @@ over two real clusters.
 
 **Items:** B1875. **Kind:** product. **Owner:** Reconciliation, with Container
 cluster. **Authorization:** [D288](backlog.md#d288), a slice of the
-[staged destroy design](../deferred/staged-destroy.md#program).
+[staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** the [staged destroy](../state-reconciliation.md#staged-destroy)
 host rule, its kept power targets and blanks, and the restoring apply's
@@ -18859,7 +18859,7 @@ moves.
 **Items:** B1880. **Kind:** product. **Owner:** Substrate, with
 Reconciliation. **Authorization:** [D288](backlog.md#d288) (7), the KubeVirt
 part of the seventh slice of the
-[staged destroy design](../deferred/staged-destroy.md#program).
+[staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** a staged destroy at `clusters` takes back an OpenShift agent
 installation that booted its KubeVirt nodes while the VirtualMachines stay:
@@ -18901,7 +18901,7 @@ storage class, wait for the owner's acceptance on a real KubeVirt host.
 
 **Items:** B1870, B1871. **Kind:** defect. **Owner:** Reconciliation, with
 Container clusters. **Authorization:** [D288](backlog.md#d288), the follow-up
-of X761 in the [staged destroy design](../deferred/staged-destroy.md#program).
+of X761 in the [staged destroy design](../state-reconciliation.md#staged-destroy).
 
 **Outcome:** a [removal over a lineage](../state-reconciliation.md#removal-over-a-lineage)
 presents each step the binding the apply that created it froze, the root, an

@@ -10005,7 +10005,7 @@ for the work. The words, in order:
 
 [B166](delivered.md#x756--a-staged-destroy-takes-back-a-stage-and-the-context-rests-trimmed), which [D41](#d41) parked, is revived and attached to M1 at
 the owner's request, out of sequence. The program, in order, is the items of the
-[staged destroy design](../deferred/staged-destroy.md#program): the frozen
+[staged destroy design](../state-reconciliation.md#staged-destroy): the frozen
 inverse of every destroy step ([B1855](delivered.md#x753--every-destroy-step-states-its-inverse), [B1856](delivered.md#x754--run-time-inverse-branches-frozen)), one
 ownership fold ([B1857](delivered.md#x755--one-fold-answers-what-a-contexts-operations-own)), `destroy --stage` (B166), the restoring
 apply ([B1858](delivered.md#x757--the-restoring-apply-restores-what-a-staged-destroy-took-back), [B1859](delivered.md#x759--a-restore-admits-changed-input-inside-what-a-staged-destroy-took-back)), and the per-capability
@@ -10014,7 +10014,7 @@ unlocks ([B1860](delivered.md#x760--an-agent-installation-no-node-booted-is-take
 no other slice. Each later slice needs its own authorization, and the
 restoring apply is the fifth apply scenario, which
 [D153](#d153) and the
-[scenario guard](../deferred/reconciliation-scenarios.md#the-seam-a-scenario-plugs-into)
+[scenario guard](../state-reconciliation.md#adding-an-apply-scenario)
 give its own decision. The design records what the owner's words add to
 [frozen requests and contract guards](../state-reconciliation.md#frozen-requests-and-contract-guards): a step
 contract that pairs every apply step with a stated destroy step, and a

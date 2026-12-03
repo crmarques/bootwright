@@ -1,25 +1,15 @@
 # Machine arm references
 
-## InfraProvider arms
+[B1166](../milestones/m1.md#b1166) revives this detail when it realizes a
+KubeVirt Machine cloned from a template snapshot; until then the
+[substrate refusal table](../substrates.md) refuses that arm. The vSphere
+template clone is delivered and owned by
+[vSphere machine realization](../substrates.md#vsphere-machine-realization),
+the Machine fields by [hardware and substrate](../api/machines.md#hardware-and-substrate)
+and the install profile by
+[MachineInstallProfile](../api/machines.md#machineinstallprofile).
 
-### vSphere arm
-
-The [vSphere provider schema](../api/machines.md#vsphere-arm) owns this arm.
-
-## Profile and segment fields
-
-See [Machine profiles and segments](../api/machines.md#machine-profiles-and-segments).
-
-## Machine fields
-
-See [hardware and substrate](../api/machines.md#hardware-and-substrate).
-
-## Template-clone installer arm
-
-See [MachineInstallProfile](../api/machines.md#machineinstallprofile) and the
-[vSphere lifecycle](../substrates.md#vsphere-machine-realization).
-
-### Source ownership and clone completion
+## Source ownership and clone completion
 
 The publisher generalizes and stops a single-root RHEL VM before publication.
 The image must support the selected cloud-init datasource on first boot.
@@ -61,17 +51,6 @@ and [cross-namespace CDI authorization](https://docs.redhat.com/en/documentation
 document the native mechanisms.
 The [upstream snapshot controller](https://github.com/kubevirt/kubevirt/blob/v1.5.1/pkg/storage/snapshot/snapshot.go)
 defines the generated content name and CSI owner reference.
-
-For vSphere, the provider resolves one published inventory template by
-absolute path through verified vCenter TLS. A qualified backing identity
-must prove the expected root disk revision. The VM configuration revision
-alone does not prove disk contents. The clone task includes the operation
-ownership mark, explicit destination and independent disk placement, and
-creates a stopped VM. A lost reply leaves the operation unresolved until
-the provider proves the original task and target ownership.
-[Clone specification](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.vm.CloneSpec.html)
-and [disk backing identity](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.vm.device.VirtualDisk.FlatVer2BackingInfo.html)
-describe the native mechanisms.
 
 A clone first boots with its own cloud-init instance identity, bootstrap
 network and authorized SSH client public key. The guest receives its

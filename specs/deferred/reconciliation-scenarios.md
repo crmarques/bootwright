@@ -1,91 +1,34 @@
-# Reconciliation scenarios beyond the three
+# Reconciliation scenarios beyond the admitted ones
 
-Each new apply scenario needs its own decision and named slice under D153.
-[State reconciliation](../state-reconciliation.md) owns the five admitted
-scenarios below. The additive scenario covers new add-on instances over a
-completed apply. The restoring scenario covers what a staged destroy took
-back. The [project scope](../project.md#design-priorities-and-non-goals)
-reserves further day-2 operations for explicit definition.
-
-## The admitted scenarios
-
-Decision D153 names the three scenarios `apply` admits, D211 adds a fourth and
-D288 a fifth.
-The contract states each one; the rows only point at the rule that owns it.
-
-| Scenario | Owning rule |
-| --- | --- |
-| Nothing is realized: no operation, or a completed destroy | [Lifecycle unit](../state-reconciliation.md#lifecycle-unit) and the first row of the [state machine](../state-reconciliation.md#state-machine) |
-| Partly realized: a running, failed, paused or unknown apply | [Continuation and removal](../state-reconciliation.md#continuation-and-removal), [dependency safety during recovery](../state-reconciliation.md#dependency-safety-during-recovery) and [attempts and unknown outcomes](../state-reconciliation.md#attempts-and-unknown-outcomes) |
-| Already realized: a completed apply under its unchanged input | [Lifecycle unit](../state-reconciliation.md#lifecycle-unit) and the `apply done` row of the [state machine](../state-reconciliation.md#state-machine) |
-| Add-on instances added to a cluster a completed apply installed | [Additive apply](../state-reconciliation.md#additive-apply) and the `apply done` row of the [state machine](../state-reconciliation.md#state-machine) |
-| What a staged destroy took back, restored under an input that changes no kept step and adds only what was taken back | [Restoring apply](../state-reconciliation.md#restoring-apply) and the trimmed rows of the [state machine](../state-reconciliation.md#state-machine) |
-
-"Absent" and "done" are read from durable records, not from the host.
-[Comparing desired and real state](../state-reconciliation.md#comparing-desired-and-real-state)
-owns what `bootwright diff` reports about the difference, and states that a
-settled apply proves nothing about the host.
+This page holds the design of apply scenarios that change a realized object,
+which no slice has delivered. Each one needs its own owner decision and named
+slice. [State reconciliation](../state-reconciliation.md#lifecycle-unit) owns
+the admitted scenarios, and
+[adding an apply scenario](../state-reconciliation.md#adding-an-apply-scenario)
+the places a new one plugs into. The
+[change route](../project.md#design-priorities-and-non-goals), taking an object
+back with `destroy --stage`, editing the input and applying again, is the
+supported way to change an object that exists
+([D298](../milestones/backlog.md#d298)).
 
 ## Direction for scenarios that change a realized object
 
 The owner's direction of 2026-11-24 ([D288](../milestones/backlog.md#d288)) is
 that a later scenario, such as changing one attribute of a realized object and
-applying the change, builds on the same step contract as the
-[staged destroy](staged-destroy.md): each destroy step states its inverse,
-identity follows the creation of an effect, and an admission classifies the
-fresh plan against what the context owns and refuses by default. This page
-adds no seam for it, because a seam needs a present consumer.
+applying the change, builds on the step contract of the
+[staged destroy](../state-reconciliation.md#staged-destroy): each destroy step
+states its inverse, identity follows the creation of an effect, and an
+admission classifies the fresh plan against what the context owns and refuses
+by default.
 
-The [revised audit and implementation plan](../../audits/006-lifecycle-flows/follow-up/001/report-codex.md)
-starts with read-only field classification and history. Its first proposed
-write accepts a single inert desired attribute after a completed apply.
-Updates to native fields and successors over a paused apply each have a
-separate admission decision and exit evidence. The CephPool recipe below
-concerns adding an object under D153.
-
-[X800](../milestones/delivered.md#x800--read-only-reconciliation-policy-and-history)
-delivers the offline baseline. The first desired-only write still requires
-source proof for its narrow grammar, history receipts and the separate
-admission decision from the plan.
-
-The [context ownership definition](context-ownership.md) gives the cutover
-and implementation checkpoints for B568 before interactive acceptance.
-
-## The seam a scenario plugs into
-
-The seam lets a new scenario change one branch, one table row, one guard and
-one optional port.
-
-- **Delta.** `Compare` in `internal/reconciliation/delta.go` classifies each
-  block of a frozen plan against a freshly compiled one as same, added,
-  removed or changed, and folds blocks into per-object changes. `diff` and the
-  other-build proof consume it. A scenario decides admission from this value
-  and never from a second comparison; the changed-input refusal names changed
-  objects through a catalog comparison, `objectChanges`, and decides nothing
-  from it.
-- **One changed-input branch.** `settleApply` in
-  `internal/reconciliation/lifecycle/decision.go` holds the only path where a
-  completed apply meets a changed input. A scenario adds its admission before
-  the changed-input refusal and keeps the refusal as the default.
-- **Optional admission port.** A capability opts in to an added object by
-  implementing `DeltaAdmitter` (`internal/reconciliation/lifecycle/contracts.go`),
-  resolved the way `UnsupportedReporter` is, as the add-on instance does
-  ([additive apply](../state-reconciliation.md#additive-apply)). A capability
-  without it refuses.
-- **Lineage.** An admitted delta registers an apply whose plan holds only the
-  added blocks, with their edges into the lineage frozen as `prerequisites` and
-  its record naming the completed apply as its `predecessor`. One destroy
-  takes the whole lineage back
-  ([removal over a lineage](../state-reconciliation.md#removal-over-a-lineage)).
-- **Guard.** `TestApplyAdmitsOnlyItsFiveScenarios` in
-  `internal/reconciliation/lifecycle/transitions_spec_test.go` pins where each
-  apply decision may appear: `fresh apply` only with no operation or a
-  completed destroy, `restore` only on a trimmed context, `add` and `settle` only
-  on `apply done`, `continue` only on a running, failed, paused or unknown apply,
-  and `finalize` only on a failed
-  apply whose blocks are all `done`. A new scenario edits this test, the
-  state-machine row, its `stateMachineRows` case and the code in one commit;
-  `TestTransitionTablesMatchSpec` then holds the row and the code together.
+[D298](../milestones/backlog.md#d298) (8) and (19) settle the first two cases:
+once fields declare their class, an edit that changes only fields no step
+reads settles with no step, and the restoring apply refuses an edit that no
+step carries out ([B2086](../milestones/m1.md#b2086)). An edit of a field a step
+reads goes through the change route. Updates to native fields in place and
+successors over a paused apply each need a separate admission decision and
+exit evidence. An edit of fields no step reads does not wait for the
+[context ownership](context-ownership.md) identity (D298 (9)).
 
 ## Recipe: one more CephPool over a completed apply
 
@@ -100,9 +43,10 @@ cluster and its pools, and the operator adds one `CephPool`.
    until one is explicitly defined.
 2. **Prerequisites.** Each is its own item and lands first:
    - Ceph owner and FSID derive from a lineage id instead of the owning
-     apply's id ([B79](../milestones/m2.md#b79), merged with the incarnation
-     identity of [B568](../milestones/backlog.md#b568)). Without it the second
-     apply derives another FSID and the cluster's evidence reads as foreign.
+     apply's id ([B79](../milestones/m2.md#b79)), a creation identity kept
+     apart from the context's ownership identity
+     ([B568](../milestones/backlog.md#b568)). Without it the second apply
+     derives another FSID and the cluster's evidence reads as foreign.
    - Pool and client requests stop embedding the cluster request
      ([B577](../milestones/backlog.md#b577)), so `Compare` reports exactly
      one added block and every other block the same.

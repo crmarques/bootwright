@@ -178,23 +178,14 @@ skill says.
 
 ## Delivery order
 
-Each step leaves a working product.
-
-1. The build: [B1242](../milestones/delivered.md#x342--default-clients-pinned-by-the-build),
-   [B1243](../milestones/delivered.md#x376--component-licenses-notices-and-the-pinned-go-image) and
-   [X400](../milestones/delivered.md#x400--client-binary-scan-and-scheduled-image-scan). After the first, a file server the
-   operator fills already serves every default tool.
-2. Consuming a mirror the operator fills:
-   [B1245](../milestones/delivered.md#x363--the-rest-of-the-acquisition-list),
-   [B1246](../milestones/delivered.md#x434--one-artifact-mirror-declaration),
-   [B1247](../milestones/delivered.md#x356--service-and-bmc-images-from-the-image-mirror) and
-   [B1248](../milestones/delivered.md#x357--release-repositories-from-the-image-mirror), with the acceptance of
-   [B724](../milestones/m3.md#b724).
-3. Bootwright builds and fills the mirror host:
-   [B1236](../milestones/delivered.md#x358--container-runtime-on-an-ssh-placement-host), [B68](../milestones/delivered.md#x360--a-managed-registry-on-its-placement-machine)
-   and [B1249](../milestones/delivered.md#x431--the-image-mirror-on-the-controller-and-on-a-machine-bootwright-installs).
-4. Proof: [B1250](../milestones/backlog.md#b1250), with
-   [B1251](../milestones/delivered.md#x359--destinations-a-managed-proxy-admits) as the lab's vendor-only gate.
+The build, consuming a mirror the operator fills and Bootwright building and
+filling the mirror host are delivered and owned by
+[the tool table](../controller.md#the-tool-table), the
+[artifact mirror](../api/environment.md#artifact-mirror), the
+[image mirror](../api/environment.md#image-mirror) and the
+[mirror host](../infrastructure-services.md#mirror-host); the acceptance of
+[B724](../milestones/m3.md#b724) stays with its item. What remains is the
+proof, [B1250](../milestones/backlog.md#b1250).
 
 ## Left out
 

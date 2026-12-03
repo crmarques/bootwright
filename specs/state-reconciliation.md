@@ -326,6 +326,41 @@ step carries it out, where it is to refuse that edit and name the
 [change route](project.md#design-priorities-and-non-goals); tracked as
 [B2086](milestones/m1.md#b2086).
 
+### Adding an apply scenario
+
+A scenario beyond those the [lifecycle unit](#lifecycle-unit) lists needs its
+own owner decision and named slice ([D153](milestones/backlog.md#d153)); until one admits it, a
+change goes through the [change route](project.md#design-priorities-and-non-goals).
+A scenario plugs into these places and keeps the changed-input refusal as the
+default:
+
+- **Comparison.** `Compare` (`internal/reconciliation/delta.go`) classifies
+  each block of a frozen plan against a freshly compiled one as same, added,
+  removed or changed; `diff`, the other-build proof and the additive
+  admission read it. The object comparison `objectChanges`
+  (`internal/reconciliation/lifecycle/diff_compare.go`) names what a changed
+  input adds, changes or removes: the changed-input refusal names objects
+  through it, and the additive admission reads it to decide that a change
+  only adds objects.
+- **One changed-input branch.** `settleApply`
+  (`internal/reconciliation/lifecycle/decision.go`) holds the only path where
+  a completed apply meets a changed input; a scenario adds its admission
+  before the refusal.
+- **Admission ports.** An added object other than a Secret or an add-on
+  binding's new members counts as an addition only where a capability's
+  `AddedObjectsAdmitter` names it, and an added block only where its
+  capability implements `DeltaAdmitter`
+  (`internal/reconciliation/lifecycle/contracts.go`); without them the input
+  is no addition and refuses.
+- **Lineage.** An admitted addition registers an apply whose plan holds only
+  the added blocks, their edges into the lineage frozen as `prerequisites` and
+  the completed apply named as its `predecessor`
+  ([removal over a lineage](#removal-over-a-lineage)).
+- **Guard.** `TestApplyAdmitsOnlyItsFiveScenarios` pins where each apply
+  decision may appear; a new scenario edits it, its [state machine](#state-machine)
+  row, the row's `stateMachineRows` case and the code in one commit, and
+  `TestTransitionTablesMatchSpec` holds the row and the code together.
+
 ## Context mutation evidence
 
 Reconciliation owns a closed version-1 mutation record initialized with

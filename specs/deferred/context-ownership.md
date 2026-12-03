@@ -2,10 +2,14 @@
 
 Proposed definition for [B568](../milestones/backlog.md#b568) and
 [Q130](../milestones/backlog.md#audit-remediation-decisions). It follows the
-random identity direction in [D155](../milestones/backlog.md#d155). The next
+random identity direction in [D155](../milestones/backlog.md#d155), which
+[D298](../milestones/backlog.md#d298) (9) adopts: the `ownershipId` below is
+bound into every ownership proof, old stores and marks are refused with a
+named way out, it is cut over in audit 010's window B (packages WP8.3 and
+WP8.7), and an edit of fields no step reads does not wait for it. The next
 implementation must qualify its affected ownership boundaries before switching
 the default build to the new shape. The description rules can already be
-inspected offline. [Field update rollout](reconciliation-scenarios.md#direction-for-scenarios-that-change-a-realized-object)
+inspected offline. [Field update direction](reconciliation-scenarios.md#direction-for-scenarios-that-change-a-realized-object)
 
 ## Registry identity
 
@@ -106,9 +110,11 @@ Initialization allocates the owner in a fresh reservation. The closed
 registry reader rejects a context without that owner. Native proof treats a
 same-name occupant with a missing ownership proof as foreign.
 
-A whole-store recovery, which the restore boundary does not support today,
-would preserve existing IDs together with their operation and credential
-evidence and would decide which image can be reopened. Ordinary directory copies cannot rebind the store, and
+Restoring the store from an older copy is unsupported before 1.0 and is not
+detected ([D298](../milestones/backlog.md#d298) (13)). Were a whole-store
+recovery supported, it would preserve existing IDs together with their
+operation and credential evidence and would decide which image can be
+reopened. Ordinary directory copies cannot rebind the store, and
 a recovered copy must never run alongside the original or beside native state
 that moved after the backup. Random context IDs distinguish fresh
 initialization. Clone detection and rollback safety retain their existing
@@ -134,9 +140,9 @@ gates. [Format and restore boundary](../contexts.md#format-and-restore-boundary)
    registry reader with valid and missing ownership IDs.
 3. Require the contract goldens, full gate, race checks and independent review
    for the combined activation. The release must prove agreement among every
-   identity producer and consumer. Keep interactive description acceptance
-   gated until that implementation passes and B568 closes. Deliver the
-   receipt in its own lifecycle slice. Run the operator campaign after the
+   identity producer and consumer. An edit of fields no step reads is not
+   gated on this implementation (D298 (9)). Deliver the receipt in its own
+   lifecycle slice. Run the operator campaign after the
    complete low-risk field set is supported.
 
 The first implementation checkpoint exercises a real consumer while the
