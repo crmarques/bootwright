@@ -86,7 +86,6 @@ its retry converges without an observation first. These stops, and no other,
 are retry boundaries:
 
 - `artifact.certificate-mismatch`
-- `ceph.readiness-timeout`
 - `service.certificate-mismatch`
 
 A stop raised both before an effect and after one is split into two codes,
@@ -622,7 +621,7 @@ The Ceph storage capability's stops (`internal/storage/ceph`).
 | `ceph.identity-drifted` | adapter-run | unproved | target | - | fix-then-repeat | a resource this operation created is gone or no longer matches what the operation froze | restore the resource to its declared state outside Bootwright, then apply again |
 | `ceph.prerequisite` | adapter-run | unproved | target | - | fix-then-repeat | the cluster or its hosts lack a state the operation needs before it may continue | restore the state the message names, then apply again |
 | `ceph.precondition-unmet` | adapter-run | none | target | - | fix-then-repeat | a Ceph host lacks a state the block reads before its first effect, so the block changed nothing | restore the state the message names, then apply again |
-| `ceph.readiness-timeout` | adapter-run | possible | deadline | - | repeat | the cluster did not reach readiness within the bound of a read-only wait that runs once every effect of the block's run has returned | apply again, which continues the wait without repeating an effect; the native error names the health checks that still blocked readiness |
+| `ceph.readiness-timeout` | adapter-run | unproved | deadline | - | repeat | the cluster did not reach readiness within the bound of its wait, which may run a remedy inside its window, so the block's effect is unproved | apply again, which observes the block and then continues the wait; the native error names the health checks that still blocked readiness |
 | `ceph.not-ready` | adapter-run | unproved | target | - | fix-then-repeat | a native Ceph command refused the operation or its daemons did not reach readiness within the bound | correct the cause the native error names outside Bootwright, then apply again |
 | `ceph.osd-unproved` | adapter-run | unproved | target | - | fix-then-repeat | an OSD disk this operation prepared or cleared did not prove its state | inspect the disk with wipefs --no-act and lvmdevices, then apply again |
 | `ceph.cryptsetup-missing` | adapter-run | none | target | - | fix-then-repeat | a Ceph host that runs an encrypted OSD service lacks /usr/sbin/cryptsetup, which no Bootwright step installs yet, so its preparation refused before any package or OSD effect | install the cryptsetup package on that host by hand from its own repositories, then continue the apply or apply again |

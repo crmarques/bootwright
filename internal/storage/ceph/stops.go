@@ -103,11 +103,10 @@ var (
 	cephPreconditionUnmet = diagnostics.Stop{Code: "ceph.precondition-unmet", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a Ceph host lacks a state the block reads before its first effect, so the block changed nothing", Remedy: "restore the state the message names, then apply again"}
-	cephReadinessTimeout = diagnostics.Stop{Code: "ceph.readiness-timeout", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+	cephReadinessTimeout = diagnostics.Stop{Code: "ceph.readiness-timeout", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseDeadline, Recovery: diagnostics.RecoveryRepeat,
-		Meaning:       "the cluster did not reach readiness within the bound of a read-only wait that runs once every effect of the block's run has returned",
-		Remedy:        "apply again, which continues the wait without repeating an effect; the native error names the health checks that still blocked readiness",
-		RetryBoundary: "the wait is read-only and starts once every effect of its run has returned and is journaled, so the block records failed and its retry converges"}
+		Meaning: "the cluster did not reach readiness within the bound of its wait, which may run a remedy inside its window, so the block's effect is unproved",
+		Remedy:  "apply again, which observes the block and then continues the wait; the native error names the health checks that still blocked readiness"}
 	cephNotReady = diagnostics.Stop{Code: "ceph.not-ready", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a native Ceph command refused the operation or its daemons did not reach readiness within the bound", Remedy: "correct the cause the native error names outside Bootwright, then apply again"}

@@ -2266,6 +2266,21 @@ def test_a_pool_listing_that_repeats_a_pool_id_refuses_native_output(core_reques
     assert ceph_native.pg_pools({"PG_NOT_SCRUBBED": {"5"}}, POOL_IDS) == {"PG_NOT_SCRUBBED": {"hand"}}
 
 
+@pytest.mark.parametrize("wait", [ceph_core.wait_ready, ceph_core.wait_activation])
+def test_a_native_not_ready_inside_the_window_is_not_a_readiness_timeout(core_request, monkeypatch, wait):
+    clock = ReadinessClock()
+
+    def refused(*args, **kwargs):
+        del args, kwargs
+        raise ceph_native.Refusal("not-ready")
+
+    monkeypatch.setattr(ceph_core, "observe_state", refused)
+    with pytest.raises(ceph_core.ReadinessRefusal, match="^not-ready$") as caught:
+        wait(core_request, "d" * 64, core_request["hosts"][0], None, clock.now, clock.pause)
+    assert not caught.value.timed_out and clock.value == 0
+    assert ceph_core.refusal(caught.value, ceph_core.CLUSTER_REASONS)[0] == "not-ready"
+
+
 def test_a_failed_health_detail_read_refuses_as_a_failed_status_read(core_request):
     native, unused = worker(core_request, {("health", "detail"): (1, b"synthetic native failure")})
     with pytest.raises(ceph_native.NativeFailure, match="^native-command$"):
@@ -3071,7 +3086,7 @@ class JournaledPool:
         raise AssertionError("unexpected phase " + phase)
 
 
-def test_a_readiness_timeout_is_a_retry_boundary_raised_after_every_effect_and_its_retry_repeats_none(core_request, monkeypatch):
+def test_a_readiness_timeout_is_raised_after_every_effect_and_its_retry_repeats_none(core_request, monkeypatch):
     core_request.update(action="pool", pool=replicated_pool())
     clock, reads = ReadinessClock(), []
 

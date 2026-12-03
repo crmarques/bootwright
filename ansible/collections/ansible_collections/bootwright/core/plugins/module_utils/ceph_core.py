@@ -128,11 +128,12 @@ READINESS_TIMEOUT_REASON = "readiness-timeout"
 
 
 class ReadinessRefusal(ceph_native.Refusal):
-    """Readiness unproved by its deadline, with the native health check codes that still blocked it."""
+    """Readiness unproved, with the native health check codes that still blocked it; timed_out only once its window reached its bound."""
 
-    def __init__(self, checks):
+    def __init__(self, checks, timed_out=False):
         super().__init__("not-ready")
         self.checks = list(checks)
+        self.timed_out = timed_out
 
 
 class SharedRefusal(ceph_native.Refusal):
@@ -208,13 +209,15 @@ def refusal(error, reasons):
     A native worker's refusal is named by the token its endpoint raised when
     the block names that token. Any other refusal is `unknown`, or
     `remote-refusal` from a worker, and its detail still carries the token.
-    A readiness timeout's detail names the native health checks that blocked it. Every wait that raises one is read-only and runs once
-    each effect of its run has returned, so a block that names it publishes it as readiness-timeout, a declared retry boundary.
+    A readiness refusal's detail names the native health checks that blocked it. A block that names readiness-timeout publishes it only
+    for a wait whose window reached its bound; a native not-ready refusal inside the window stays not-ready. Either leaves the attempt
+    unknown, because a wait may run a remedy inside its window (wait_unit), so the next apply observes the block before it retries it.
     """
     if isinstance(error, SharedRefusal):
         return str(error), error.detail
     if isinstance(error, ReadinessRefusal):
-        reason = READINESS_TIMEOUT_REASON if READINESS_TIMEOUT_REASON in reasons else str(error) if str(error) in reasons else "unknown"
+        timeout = error.timed_out and READINESS_TIMEOUT_REASON in reasons
+        reason = READINESS_TIMEOUT_REASON if timeout else str(error) if str(error) in reasons else "unknown"
         return reason, readiness_detail(error.checks) if error.checks else ceph_native_worker.cause(error)
     if isinstance(error, ceph_native.RemoteRefusal):
         named = str(error.detail or "").split(":", 1)
@@ -492,7 +495,7 @@ def wait_ready(request, request_digest, bootstrap, transport, now, pause, until=
             observed = None
         except ceph_native.Refusal as error:
             if type(error) is ceph_native.Refusal and str(error) == "not-ready":
-                raise ReadinessRefusal(blocking) from None
+                raise ReadinessRefusal(blocking, timed_out=window.end() <= now()) from None
             raise
         if observed is not None and observed["ready"]:
             return observed
@@ -500,7 +503,7 @@ def wait_ready(request, request_digest, bootstrap, transport, now, pause, until=
         window.note(blocking)
         remaining = window.end() - now()
         if remaining <= 0:
-            raise ReadinessRefusal(blocking)
+            raise ReadinessRefusal(blocking, timed_out=True)
         pause(min(READINESS_INTERVAL, remaining))
 
 
@@ -516,7 +519,7 @@ def wait_activation(request, request_digest, bootstrap, transport, now, pause, u
             observed = None
         except ceph_native.Refusal as error:
             if type(error) is ceph_native.Refusal and str(error) == "not-ready":
-                raise ReadinessRefusal(blocking) from None
+                raise ReadinessRefusal(blocking, timed_out=window.end() <= now()) from None
             raise
         if observed is not None and (observed["ready"] or pending[0]):
             return observed
@@ -524,7 +527,7 @@ def wait_activation(request, request_digest, bootstrap, transport, now, pause, u
         window.note(blocking)
         remaining = window.end() - now()
         if remaining <= 0:
-            raise ReadinessRefusal(blocking)
+            raise ReadinessRefusal(blocking, timed_out=True)
         pause(min(READINESS_INTERVAL, remaining))
 
 
@@ -1170,7 +1173,7 @@ def wait_unit(request, request_digest, bootstrap, transport, now, pause, *, priv
     while True:
         remaining = deadline - now()
         if remaining <= 0:
-            raise ReadinessRefusal(blocking)
+            raise ReadinessRefusal(blocking, timed_out=True)
         try:
             observed = observe_unit(request, request_digest, bootstrap, transport, min(call_timeout, remaining), blocking, private=private,
                                     authorization=authorization)
@@ -1186,18 +1189,18 @@ def wait_unit(request, request_digest, bootstrap, transport, now, pause, *, priv
             if held == []:
                 return observed
             if held is None:
-                raise ReadinessRefusal(unheld or blocking)
+                raise ReadinessRefusal(unheld or blocking, timed_out=True)
             unheld = blocking[:] = held[:16]
         else:
             ceph_native.require(observed is None or observed["owned"] and observed["exists"] and observed["partial"], "not-ready")
         remaining = deadline - now()
         if remaining <= 0:
-            raise ReadinessRefusal(blocking)
+            raise ReadinessRefusal(blocking, timed_out=True)
         if remedy is not None and observed is not None and ceph_native_observability.PORTS_ENTRY in blocking:
             remedy(min(READ_BUDGET, remaining))
             remaining = deadline - now()
             if remaining <= 0:
-                raise ReadinessRefusal(blocking)
+                raise ReadinessRefusal(blocking, timed_out=True)
         pause(min(READINESS_INTERVAL, remaining))
 
 
@@ -1433,7 +1436,7 @@ def execute_nvmeof(request, operation, request_digest, transport, bootstrap, *, 
     while True:
         remaining = deadline - now()
         if remaining <= 0:
-            raise ReadinessRefusal(blocking)
+            raise ReadinessRefusal(blocking, timed_out=True)
         try:
             observation = observe_nvmeof(request, request_digest, bootstrap, transport, min(observation_budget, remaining), now, blocking)
         except ceph_native.RemoteRefusal as error:
@@ -1446,7 +1449,7 @@ def execute_nvmeof(request, operation, request_digest, transport, bootstrap, *, 
         ceph_native.require(observation is None or observation["owned"] and observation["exists"] and observation["partial"], "not-ready")
         remaining = deadline - now()
         if remaining <= 0:
-            raise ReadinessRefusal(blocking)
+            raise ReadinessRefusal(blocking, timed_out=True)
         pause(min(READINESS_INTERVAL, remaining))
     if operation == "destroy":
         ceph_native.require(observation["removed"], "client-quiescence-unqualified")

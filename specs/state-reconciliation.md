@@ -931,8 +931,10 @@ a stop of certainty `possible` that names why it is one and is raised only
 once every effect of its run has returned and is journaled, so the retry
 converges without an observation first: a listener presenting another
 certificate than the one its run bound (`service.certificate-mismatch`,
-`artifact.certificate-mismatch`) and a Ceph readiness wait that reached its
-bound (`ceph.readiness-timeout`). A refusal its adapter raises before its
+`artifact.certificate-mismatch`). A Ceph readiness wait that reached its bound
+(`ceph.readiness-timeout`) is not one: its wait may run a remedy inside its
+window, so its attempt records `unknown` and the next apply observes the block
+before it retries it. A refusal its adapter raises before its
 block's first effect has its own stop of certainty `none`, such as
 `ceph.precondition-unmet` and `vsphere.machine-refused`, so its attempt records
 `failed` and the next apply retries it without observing it. The contract

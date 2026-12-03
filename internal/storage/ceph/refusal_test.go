@@ -617,15 +617,15 @@ func TestADashboardTLSRefusalNamesTheRetainedPairAndRefusesReset(t *testing.T) {
 	}
 }
 
-// A readiness wait that ends at its bound once every effect of its run has
-// returned is a declared retry boundary: its attempt records failed, so the
-// next apply retries it without an observation round, and its remedy is that
-// apply, never an inspection of retained evidence.
-func TestAReadinessTimeoutIsADeclaredRetryBoundary(t *testing.T) {
+// A readiness wait that ends at its bound may have run a remedy inside its
+// window, so its attempt records unknown and the next apply observes the
+// block before it retries it; its remedy is that apply, never an inspection
+// of retained evidence.
+func TestAReadinessTimeoutIsObservedBeforeItsRetry(t *testing.T) {
 	refused := adapterRefusals()["readiness-timeout"]
 	d := diagnostics.Of(refused)
-	if len(d) != 1 || d[0].Code != cephReadinessTimeout.Code || d[0].Certainty != diagnostics.CertaintyPossible || cephReadinessTimeout.RetryBoundary == "" ||
-		!diagnostics.OnlyRetryBoundaries(refused) || lifecycle.AttemptOutcome(refused) != reconciliation.OutcomeFailed ||
+	if len(d) != 1 || d[0].Code != cephReadinessTimeout.Code || d[0].Certainty != diagnostics.CertaintyUnproved || cephReadinessTimeout.RetryBoundary != "" ||
+		diagnostics.OnlyRetryBoundaries(refused) || lifecycle.AttemptOutcome(refused) != reconciliation.OutcomeUnknown ||
 		!strings.HasPrefix(d[0].Remediation, "apply again") {
 		t.Fatalf("a readiness timeout reached the operator as %+v", d)
 	}

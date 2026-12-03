@@ -1,9 +1,6 @@
 package diagnostics
 
-import (
-	"errors"
-	"slices"
-)
+import "slices"
 
 type StopLevel string
 
@@ -102,12 +99,31 @@ func (s Stop) Fail(message, remediation string) error {
 }
 
 func Unproved(err error) bool {
-	for _, entry := range Of(err) {
-		if entry.Certainty == CertaintyUnproved {
-			return true
+	unproved := false
+	walkFailures(err, func(failure *Failure) bool {
+		unproved = unproved || failure != nil && slices.ContainsFunc(failure.Diagnostics, func(entry Diagnostic) bool { return entry.Certainty == CertaintyUnproved })
+		return true
+	})
+	return unproved
+}
+
+func walkFailures(err error, visit func(*Failure) bool) bool {
+	switch value := err.(type) {
+	case nil:
+		return true
+	case *Failure:
+		return visit(value)
+	case interface{ Unwrap() []error }:
+		for _, wrapped := range value.Unwrap() {
+			if !walkFailures(wrapped, visit) {
+				return false
+			}
 		}
+		return true
+	case interface{ Unwrap() error }:
+		return walkFailures(value.Unwrap(), visit)
 	}
-	return false
+	return visit(nil)
 }
 
 func ConfinementOf(err error) Confinement {
@@ -119,9 +135,10 @@ func ConfinementOf(err error) Confinement {
 }
 
 func OnlyRetryBoundaries(err error) bool {
-	var failure *Failure
-	if !errors.As(err, &failure) || !failure.RetryBoundary || len(failure.Diagnostics) == 0 {
-		return false
-	}
-	return !slices.ContainsFunc(failure.Diagnostics, func(entry Diagnostic) bool { return entry.Certainty != CertaintyPossible })
+	found := false
+	return walkFailures(err, func(failure *Failure) bool {
+		found = true
+		return failure != nil && failure.RetryBoundary && len(failure.Diagnostics) > 0 &&
+			!slices.ContainsFunc(failure.Diagnostics, func(entry Diagnostic) bool { return entry.Certainty != CertaintyPossible })
+	}) && found
 }
