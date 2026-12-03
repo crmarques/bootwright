@@ -48,6 +48,12 @@ func TestSelectingEitherEndOfAReplicationRetainsBothClustersWhole(t *testing.T) 
 			assertReachedRoot(t, selection, "$.spec.storageClusters", row.omitted, "CephReplication/s1-to-s3", "remove CephReplication/s1-to-s3")
 		})
 	}
+	t.Run("the exit, the replication removed", func(t *testing.T) {
+		objects := slices.DeleteFunc(replicationFixture(selectionEnvironment("env", "storageClusters", []string{"s1"})), func(object api.Object) bool {
+			return object.Identity() == "CephReplication/s1-to-s3"
+		})
+		assertReachedRoot(t, environment.Select(api.NewCatalog(objects), nil, testClusterMembers), "$.spec.storageClusters", "", "", "")
+	})
 	t.Run("an export-only cluster keeps its node closure", func(t *testing.T) {
 		env := selectionEnvironment("env", "containerClusters", []string{"c1"}, "storageClusters", []string{"s2"})
 		selection := environment.Select(api.NewCatalog(replicationFixture(env)), []environment.Attachment{{ClusterRef: "c1", ConsumerRef: "e1"}}, testClusterMembers)
@@ -165,6 +171,11 @@ func TestSelectingANestedClusterRetainsItsHostCluster(t *testing.T) {
 	assertReachedRoot(t, selection, "$.spec.containerClusters", "OpenShiftCluster/ocp-multidc-01", "InfraProvider/kubevirt-ocp-multidc-01", "remove the clusters hosted on InfraProvider/kubevirt-ocp-multidc-01")
 	objects[0] = selectionEnvironment("multidc", "containerClusters", []string{"hub-multidc-01", "ocp-multidc-01"})
 	assertReachedRoot(t, environment.Select(api.NewCatalog(objects), nil, testClusterMembers), "$.spec.containerClusters", "", "", "")
+	objects[0] = selectionEnvironment("multidc", "containerClusters", []string{"ocp-multidc-02"})
+	hostless := slices.DeleteFunc(slices.Clone(objects), func(object api.Object) bool {
+		return object.Identity() == "OpenShiftCluster/hub-multidc-01" || object.Identity() == "Machine/hub-01-n"
+	})
+	assertReachedRoot(t, environment.Select(api.NewCatalog(hostless), nil, testClusterMembers), "$.spec.containerClusters", "", "", "")
 }
 
 // assertReachedRoot holds the omitted-root refusal: only root, when named, is
