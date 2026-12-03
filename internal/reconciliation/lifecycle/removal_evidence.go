@@ -229,6 +229,13 @@ func (s Service) populateRemovalExecution(ctx context.Context, store OperationSt
 	if err != nil {
 		return err
 	}
+	through := execution.Attempt - 1
+	if execution.Resolution > 0 {
+		through = execution.Attempt
+	}
+	if execution.EarlierRemovalAttempts, err = removalAttempts(ctx, store, operation, &plan, execution.Block.ID, max(through, 0)); err != nil {
+		return err
+	}
 	if execution.Resolution == 0 && execution.Attempt > 0 {
 		execution.PrepareRemoval = func(inner context.Context, preparation json.RawMessage) error {
 			return store.RecordPreparation(inner, operation.ID, execution.Block.ID, execution.Attempt, slices.Clone(preparation))

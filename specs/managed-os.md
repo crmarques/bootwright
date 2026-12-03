@@ -724,15 +724,15 @@ installer has written by completion. The only
 differences it converges are its own published content, an ejection it did
 not complete, the Machine's declared network, its registration and an update
 its record names unfinished, each performed again for a
-guest already holding that marker. A
+guest holding that marker. A
 guest with a different marker, or a powered-on guest with none, refuses:
 there is no reinstall path, and a fresh installation requires the Machine's
 realization to be destroyed and applied again. A powered-off Machine with no
 marker installs unless its apply recorded the before-state of
 [Unknown resolution](#unknown-resolution), which boots its disk instead. A positively answered foreign marker publishes the
-`foreign-installation` refusal for the Machine before any boot. The marker
+`foreign-installation` refusal for the Machine before any boot. Marker
 bytes stay private; the diagnostic names the refused installation and the
-declaration-correction path, whose destroy erases no disk.
+declaration-correction path, whose destroy plan names any erase.
 
 ### Inverse
 

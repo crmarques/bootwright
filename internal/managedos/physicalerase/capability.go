@@ -225,7 +225,7 @@ func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) 
 		proof, _ := json.Marshal(EraseEvidence{Version: EraseImplementation, Request: execution.Block.RequestDigest, Prepared: true, Removed: true, Retained: true})
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: proof}, nil
 	}
-	if !started && execution.Block.Relaxation != lifecycle.EraseRetain {
+	if !started && !eraseAttempted(execution.EarlierRemovalAttempts) && execution.Block.Relaxation != lifecycle.EraseRetain {
 		err := frozenUnbooted(execution, request)
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
 	}
@@ -293,7 +293,7 @@ func (Capability) NothingRecorded(block reconciliation.Block, records lifecycle.
 		return false
 	}
 	started, err := installationStarted(lifecycle.Execution{OriginalRemovalDependents: records.Dependents}, request)
-	return err == nil && !started
+	return err == nil && !started && !eraseAttempted(records.RemovalAttempts)
 }
 
 func (Capability) NothingRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
@@ -343,6 +343,10 @@ func installationStarted(execution lifecycle.Execution, request EraseRequest) (b
 		return !refusedBeforeBoot(original), nil
 	}
 	return false, stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "restore the original apply records before continuing removal")
+}
+
+func eraseAttempted(codes []string) bool {
+	return slices.ContainsFunc(codes, func(code string) bool { return code != stopInstallUnbooted.Code })
 }
 
 func refusedBeforeBoot(original lifecycle.BlockEvidence) bool {

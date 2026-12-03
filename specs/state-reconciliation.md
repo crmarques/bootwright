@@ -2556,13 +2556,18 @@ whether it is stated.
 A step whose inverse its original apply's records decide reads them as the
 removal plan freezes, through `lifecycle.RecordedRemoval`, and states `nothing`
 when they prove it has nothing to take back: a physical erase whose
-installation never started, and a disk discovery whose settled apply record
-proves its boot completed and cleaned up. That step consumes no authorization,
+installation never booted its installer and that no removal attempted, and a
+disk discovery whose settled apply record proves its boot completed and cleaned
+up. Those records include the stop code of every attempt that may have acted
+on the step's frozen effect in this removal and the removals it replaces. That step consumes no authorization,
 and the retirement rule reads it as neither leaving with a host nor removing
 one. Every later decision that continues the removal, its preview included,
 and a replacement that resolves its unproved blocks, reads the records again and
 refuses `destroy.inverse-moved` before any effect when they no longer prove a
-frozen `nothing`, or prove it for a step frozen with its effect. A disk
+frozen `nothing`, or prove it for a step frozen with its effect, unless the
+capability decides that step at run (`DecidedAtRun`): then the continuation
+runs it, and a physical erase refuses it there with `erase.install-unbooted`
+before any effect. A disk
 discovery whose apply record was running or unknown as the plan froze keeps its
 effect and its run-time skip, because the check of that apply runs after the
 plan freezes and can still prove the boot completed
@@ -3544,11 +3549,15 @@ its records. The removal plan freezes that proof as the policy step's
 `nothing` ([frozen inverse](#frozen-requests-and-contract-guards)), which then
 consumes no `data-loss`, and its removal records retention, never an erase
 receipt. A failed attempt that recorded no code or another one, or an
-unanswered pre-boot read, counts as booted. Missing original records refuse
-rather than imply that no installer booted. A removal an earlier build planned
-with an erase over such an installation refuses that erase with
-`erase.install-unbooted` before any effect, and the repeated destroy replaces
-the failed removal with one that erases nothing.
+unanswered pre-boot read, counts as booted, and so does any installation whose
+erase this removal or one it replaces attempted with an outcome other than
+`erase.install-unbooted` or a proved no-effect: those disks may already be
+written, so the erase is planned and run, never reported as nothing erased.
+Missing original records refuse rather than imply that no installer booted. A
+removal an earlier build planned with an erase over such an installation, never
+attempted, refuses that erase with `erase.install-unbooted` before any effect,
+and the repeated destroy replaces the failed removal with one that erases
+nothing.
 The original system UUID, exact complete physical MAC set, any declared WWN, serial and size
 must agree immediately before media insertion and in the RAM worker. Missing
 identity is unknown. The worker then

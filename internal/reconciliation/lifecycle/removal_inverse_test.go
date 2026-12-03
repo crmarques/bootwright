@@ -8,6 +8,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 func leavesWith(plan reconciliation.Plan) map[string][]string {
@@ -164,14 +165,27 @@ func TestAStepWithNothingToTakeBackThatLeavesWithItsHostsRefusesBeforeRegistrati
 
 type recordedCapability struct {
 	*testCapability
-	nothing      map[string]bool
-	decidedAtRun bool
-	read         []RemovalRecords
+	nothing        map[string]bool
+	decidedAtRun   bool
+	attemptsDecide bool
+	refuse         map[string]error
+	read           []RemovalRecords
 }
 
 func (c *recordedCapability) NothingRecorded(block reconciliation.Block, records RemovalRecords) bool {
 	c.read = append(c.read, records)
+	if c.attemptsDecide && slices.ContainsFunc(records.RemovalAttempts, func(code string) bool { return code != unbootedErase.Code }) {
+		return false
+	}
 	return c.nothing[block.ID] && records.State == reconciliation.BlockDone
+}
+
+func (c *recordedCapability) Destroy(ctx context.Context, execution Execution) (Result, error) {
+	if refusal := c.refuse[execution.Block.ID]; refusal != nil {
+		c.recordExecution(execution)
+		return Result{Outcome: AttemptOutcome(refusal)}, refusal
+	}
+	return c.testCapability.Destroy(ctx, execution)
 }
 
 func (c *recordedCapability) NothingRemoval(_ context.Context, block reconciliation.Block) (Removal, error) {
@@ -277,13 +291,20 @@ func TestARecordedAnswerThatMovedRefusesBeforeAnyEffect(t *testing.T) {
 	}
 }
 
-// A frozen effect the records now prove has nothing to take back reaches a
-// capability that decides at run, which refuses it; the removal ends failed and
-// the repeated destroy replaces it with one that takes nothing back.
-func TestARunTimeRefusalOfAFrozenEffectIsReplacedByARemovalThatTakesNothingBack(t *testing.T) {
-	t.Parallel()
+var (
+	unbootedErase = diagnostics.Stop{Code: "erase.install-unbooted", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRepeat, Meaning: "nothing was erased", Remedy: "repeat the destroy"}
+	partialErase = diagnostics.Stop{Code: "erase.worker-failed", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Meaning: "no target is proved erased", Remedy: "repeat the destroy"}
+)
+
+// refusedAtRun registers a removal that froze the effect of service, whose
+// records then prove nothing to take back, and continues it to a capability
+// that decides at run and refuses service with refusal.
+func refusedAtRun(t *testing.T, refusal diagnostics.Stop) (*harness, *recordedCapability, operationstore.Operation) {
+	t.Helper()
 	h, recorded := recordedHarness(t, map[string]bool{})
-	recorded.decidedAtRun = true
+	recorded.decidedAtRun, recorded.attemptsDecide = true, true
 	frozen := pausedRemoval(t, h, reconciliation.AuthorizationDataLoss)
 	if service, _ := frozen.Block("service"); TakesNothingBack(service) {
 		t.Fatal("the removal froze nothing to take back before the records proved it")
@@ -291,14 +312,24 @@ func TestARunTimeRefusalOfAFrozenEffectIsReplacedByARemovalThatTakesNothingBack(
 	registered, _ := durableOperation(t, h)
 	recorded.nothing = map[string]bool{"service": true}
 	h.capability.observations = []Observation{{Effect: reconciliation.EffectNoEffect}}
-	h.capability.presenting = func(execution Execution) bool { return execution.Block.ID != "service" }
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); firstCode(err) != "engine.escaped" || !strings.Contains(diagnostics.Of(err)[0].Message, "block service") {
-		t.Fatalf("the continuation = %v (%v), want the capability's own refusal of the frozen effect", diagnostics.Of(err), err)
+	recorded.refuse = map[string]error{"service": refusal.Fail("the frozen effect of service was refused", refusal.Remedy)}
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); firstCode(err) != refusal.Code {
+		t.Fatalf("the continuation = %v (%v), want the capability's %s", diagnostics.Of(err), err, refusal.Code)
 	}
 	if failed, _ := durableOperation(t, h); failed.ID != registered.ID || failed.State != reconciliation.OperationFailed {
 		t.Fatalf("the refused removal = %+v, want %s failed", failed, registered.ID)
 	}
-	h.capability.presenting = nil
+	recorded.refuse = nil
+	return h, recorded, registered
+}
+
+// A frozen effect the records now prove has nothing to take back reaches a
+// capability that decides at run; its refusal before any effect ends the
+// removal failed, and the repeated destroy replaces it with one that takes
+// nothing back.
+func TestARunTimeRefusalOfAFrozenEffectIsReplacedByARemovalThatTakesNothingBack(t *testing.T) {
+	t.Parallel()
+	h, _, registered := refusedAtRun(t, unbootedErase)
 	result, err := destroy(h)
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
 		t.Fatalf("the repeated destroy = %+v, %v (%v)", result, diagnostics.Of(err), err)
@@ -307,6 +338,35 @@ func TestARunTimeRefusalOfAFrozenEffectIsReplacedByARemovalThatTakesNothingBack(
 	plan := frozenPlan(t, h, replacement.ID)
 	if service, _ := plan.Block("service"); replacement.ID == registered.ID || !TakesNothingBack(service) || len(service.Consumes) != 0 {
 		t.Fatalf("the replacement %s froze service %+v, want nothing to take back", replacement.ID, service.BlockDefinition)
+	}
+}
+
+// An attempt of a replaced removal that may have acted keeps the effect in
+// the replacement's plan, and the replacement's attempt is told of it.
+func TestAReplacedRemovalsAttemptKeepsItsEffectInTheReplacement(t *testing.T) {
+	t.Parallel()
+	h, recorded, registered := refusedAtRun(t, partialErase)
+	result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("the repeated destroy = %+v, %v (%v)", result, diagnostics.Of(err), err)
+	}
+	replacement, _ := durableOperation(t, h)
+	plan := frozenPlan(t, h, replacement.ID)
+	if service, _ := plan.Block("service"); replacement.ID == registered.ID || TakesNothingBack(service) {
+		t.Fatalf("the replacement %s froze service %+v, want its effect taken back", replacement.ID, service.BlockDefinition)
+	}
+	if !slices.ContainsFunc(recorded.read, func(read RemovalRecords) bool { return slices.Contains(read.RemovalAttempts, partialErase.Code) }) {
+		var all [][]string
+		for _, read := range recorded.read {
+			all = append(all, read.RemovalAttempts)
+		}
+		t.Fatalf("the records of service named %q, want the replaced removal's attempt", all)
+	}
+	told := slices.IndexFunc(h.capability.executions, func(execution Execution) bool {
+		return execution.Operation == replacement.ID && execution.Block.ID == "service" && slices.Contains(execution.EarlierRemovalAttempts, partialErase.Code)
+	})
+	if told < 0 {
+		t.Fatal("the replacement's attempt of service was not told of the replaced removal's attempt")
 	}
 }
 

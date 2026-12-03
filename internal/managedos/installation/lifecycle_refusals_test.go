@@ -21,7 +21,7 @@ func TestForeignInstallationRefusalNamesTheMachineAndSafeRecovery(t *testing.T) 
 		}
 	}
 	if !strings.Contains(found[0].Remediation, "does not replace another installation in place") || !strings.Contains(found[0].Remediation, "bootwright context update --name example") ||
-		!strings.Contains(found[0].Remediation, "bootwright destroy --context example, which erases nothing on its disks because no installer booted") {
+		!strings.Contains(found[0].Remediation, "bootwright destroy --context example, whose plan names any disk it erases or deletes and erases a physical Machine's disks only when an earlier attempt booted an installer or an erase already ran on them") {
 		t.Fatalf("remedy = %s", found[0].Remediation)
 	}
 }

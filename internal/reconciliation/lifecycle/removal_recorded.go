@@ -148,7 +148,11 @@ func applyRecordsOf(ctx context.Context, store recordReader, operation operation
 	if err != nil {
 		return RemovalRecords{}, err
 	}
-	return RemovalRecords{State: record.State, Completed: completed, Previous: previous, Dependents: dependents, Preparations: preparations}, nil
+	attempted, err := removalAttempts(ctx, store, operation, nil, block, -1)
+	if err != nil {
+		return RemovalRecords{}, err
+	}
+	return RemovalRecords{State: record.State, Completed: completed, Previous: previous, Dependents: dependents, Preparations: preparations, RemovalAttempts: attempted}, nil
 }
 
 func everCompleted(ctx context.Context, store recordReader, held lineage, block string) (bool, error) {
