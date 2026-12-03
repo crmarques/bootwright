@@ -241,7 +241,7 @@ references: [mirror-access-key mirror-ca mirror-known-hosts mirror-registry-cred
 references of a broken request: records.request-unreadable|the frozen mirror release request is malformed|destroy it with the build that applied it|-
 classes: map[mirror-access-key:access credential mirror-ca:trust anchor mirror-known-hosts:trust anchor mirror-registry-credentials:access credential openshift-pull-secret:access credential] err=nil
 classes of a broken request: records.request-unreadable|the frozen mirror release request is malformed|destroy it with the build that applied it|-
-quiescent: {State:quiescent Reason:the cluster that installs from the copied release precedes it in removal Stop: Remedy: Refused:false Repeats:false Refusal:{Code: Level: Certainty: Cause: Fault: Recovery: Meaning: Remedy: LocalRemovalFailure:false}} err=<nil>
+quiescent: {State:quiescent Reason:the cluster that installs from the copied release precedes it in removal Stop: Remedy: Refused:false Repeats:false} err=<nil>
 claimed: [OpenShiftCluster/sno OpenShiftCluster/compact]; none declared: []
 unresolved apply complete: false {Reason: Remedy:}
 unresolved apply empty: false {Reason: Remedy:}

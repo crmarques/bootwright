@@ -226,15 +226,27 @@ func TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop(t *testing.T)
 	refused := Quiescence{State: Unproved, Reason: "refused by design", Remedy: "remove it with its hosts", Refused: true, Refusal: survive}
 	other := survive
 	other.Code = "test.other-refusal"
-	for name, second := range map[string]Quiescence{
-		"a refusal naming no stop":    {State: Unproved, Reason: "refused by design", Remedy: "remove it with its hosts", Refused: true},
-		"a refusal naming other stop": {State: Unproved, Reason: "refused by design", Remedy: "remove it with its hosts", Refused: true, Refusal: other},
-		"a live target":               {State: Live, Reason: "running", Stop: "bootwright machine stop --context lab --name b"},
-		"an unread target":            {State: Unproved, Reason: "silent"},
+	for name, test := range map[string]struct {
+		second Quiescence
+		first  bool
+	}{
+		"a refusal naming no stop":              {Quiescence{State: Unproved, Reason: "refused by design", Remedy: "remove it with its hosts", Refused: true}, false},
+		"a refusal naming no stop, found first": {Quiescence{State: Unproved, Reason: "refused by design", Remedy: "remove it with its hosts", Refused: true}, true},
+		"a refusal naming other stop":           {Quiescence{State: Unproved, Reason: "refused by design", Remedy: "remove it with its hosts", Refused: true, Refusal: other}, false},
+		"a live target":                         {Quiescence{State: Live, Reason: "running", Stop: "bootwright machine stop --context lab --name b"}, false},
+		"a live target naming the stop":         {Quiescence{State: Live, Reason: "running", Remedy: "remove it with its hosts", Refused: true, Refusal: survive}, false},
+		"an unread target":                      {Quiescence{State: Unproved, Reason: "silent"}, false},
+		"an unread target naming the stop":      {Quiescence{State: Unproved, Reason: "silent", Remedy: "remove it with its hosts", Refusal: survive}, false},
+		"a refusal with no remedy naming it":    {Quiescence{State: Unproved, Reason: "silent", Refused: true, Refusal: survive}, false},
 	} {
 		var found gateFindings
+		if test.first {
+			found.add(block("b"), test.second, "bootwright destroy --context lab")
+		}
 		found.add(block("a"), refused, "bootwright destroy --context lab")
-		found.add(block("b"), second, "bootwright destroy --context lab")
+		if !test.first {
+			found.add(block("b"), test.second, "bootwright destroy --context lab")
+		}
 		if reported := diagnostics.Of(found.refusal("lab", "bootwright destroy --context lab")); len(reported) != 1 || reported[0].Code != destroyInUse.Code {
 			t.Fatalf("a gate with a refusal by %s and %s reported %+v, want %s", survive.Code, name, reported, destroyInUse.Code)
 		}

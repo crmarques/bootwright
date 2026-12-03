@@ -430,6 +430,33 @@ func TestHostReleaseMakesNoEffectAndItsRemovalContactsNothing(t *testing.T) {
 	}
 }
 
+// A kept-root host and a sign-on whose hosts outlive the destroy refuse by
+// design with the catalog's ceph.hosts-survive, which the removal gate reports.
+func TestAHostAndASignOnWhoseHostsSurviveNameTheCatalogStop(t *testing.T) {
+	e, r, _ := hostExecution(t, "node-1")
+	for i := range r.Cluster.Hosts {
+		r.Cluster.Hosts[i].RetainRoot = r.Cluster.Hosts[i].Name == "node-1"
+	}
+	canonical, err := r.canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Block.Request = canonical
+	for name, answer := range map[string]func() (lifecycle.Quiescence, error){
+		"host": func() (lifecycle.Quiescence, error) {
+			return (HostCapability{}).Quiescent(context.Background(), lifecycle.Probe{Block: e.Block})
+		},
+		"sign-on": func() (lifecycle.Quiescence, error) {
+			return (SignOnCapability{}).Quiescent(context.Background(), lifecycle.Probe{})
+		},
+	} {
+		q, err := answer()
+		if err != nil || q.State != lifecycle.Unproved || !q.Refused || q.Reason != survivingReason || q.Remedy != survivingRemedy || q.Refusal.Code != cephHostsSurvive.Code {
+			t.Fatalf("the %s whose hosts survive = %+v (%v), want %s", name, q, err, cephHostsSurvive.Code)
+		}
+	}
+}
+
 func hostProof(t *testing.T, host string, change func(*HostEvidence)) lifecycle.BlockEvidence {
 	t.Helper()
 	e, r, _ := hostExecution(t, host)

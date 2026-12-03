@@ -252,7 +252,8 @@ func pinnedTranscript(t *testing.T, kind pinnedKind) []byte {
 	_, err = surface.SecretClasses(broken)
 	line("classes of a broken request: %s", failureText(err))
 	quiescence, err := surface.Quiescent(ctx, lifecycle.Probe{})
-	line("quiescent: %+v err=%v", quiescence, err)
+	line("quiescent: {State:%s Reason:%s Stop:%s Remedy:%s Refused:%t Repeats:%t} err=%v",
+		quiescence.State, quiescence.Reason, quiescence.Stop, quiescence.Remedy, quiescence.Refused, quiescence.Repeats, err)
 	line("claimed: %v; none declared: %v", surface.Claimed(kind.catalog), surface.Claimed(api.NewCatalog(nil)))
 
 	for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
