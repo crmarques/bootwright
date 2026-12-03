@@ -1098,9 +1098,10 @@ bound credential and a reported power state. Replay reports `completed` with no
 change when live state matches; the differences it converges are a missing
 disk, domain definition or BMC unit, each realized again; a bound
 password the published hash no longer verifies, which is hashed again; and a
-running BMC that started before its configuration, password file or unit
-was last published, or whose start cannot be read, which is restarted, because
-the BMC reads only what it started with. An apply stopped between
+running BMC whose container label does not name the content of its unit,
+configuration, password and TLS files on the host, or cannot be read, which is
+restarted ([rule](infrastructure-services.md#managed-artifact-serving)),
+because the BMC reads only what it started with. An apply stopped between
 publishing a file and restarting the BMC is therefore completed by the
 next one. An owned domain with an owned disk, root or data, whose size differs
 refuses rather than resizing.

@@ -57,3 +57,12 @@ def test_any_change_of_what_the_unit_runs_from_moves_the_digest(changed):
 def test_a_file_that_cannot_be_named_by_its_content_refuses(files):
     with pytest.raises(AnsibleFilterError):
         run_content_digest(UNIT, files)
+
+
+@pytest.mark.parametrize("stat", [{"isreg": False, "islnk": True}, {"exists": False}], ids=["a link", "missing"])
+def test_a_file_that_is_not_a_regular_file_names_it_and_the_exit(stat):
+    with pytest.raises(AnsibleFilterError) as refused:
+        run_content_digest(UNIT, [{"item": CONFIGURATION, "stat": stat}])
+    message = str(refused.value)
+    assert CONFIGURATION in message
+    assert "remove" in message and "bootwright apply" in message

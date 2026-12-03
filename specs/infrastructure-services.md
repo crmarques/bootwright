@@ -462,10 +462,8 @@ holds: the unit carries, as the container label `run-content-sha256`, one
 SHA-256 over its own definition without that line and each such file's
 SHA-256 by path, and the label of the running container must equal that digest
 of the files now present. No start time is compared, so a host clock stepped
-back changes nothing. A libvirt Machine's
-[emulated BMC](substrates.md#machine-realization) restarts by the same rule
-over its unit, configuration, password file and TLS files
-(`test_a_replay_over_a_controller_started_from_its_files_restarts_nothing`). A missing label, file or unreadable answer proves no completion; an otherwise
+back changes nothing; the
+[emulated BMC](substrates.md#machine-realization) restarts by this rule. A missing label, file or unreadable answer proves no completion; an otherwise
 present service reports partial realization, and a contradictory completion
 claim refuses. Removal ignores freshness. Every listener also proves: the
 socket accepts a connection at the declared address and port; an HTTPS listener

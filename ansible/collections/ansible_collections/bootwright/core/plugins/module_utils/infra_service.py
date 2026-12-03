@@ -32,6 +32,9 @@ ENVIRONMENT = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C.UTF-8"}
 # COMMAND_SECONDS bounds one systemctl or podman read of a service observation. No request or task carries a
 # budget; a read answers in seconds, and a podman read may wait behind another podman call's storage lock.
 COMMAND_SECONDS = 300
+# MAX_RUN_FILE bounds one file a unit runs from as the observation reads it: a unit, a daemon configuration, a
+# certificate, key or password file. A larger file proves nothing.
+MAX_RUN_FILE = 1 << 24
 TRANSPORTS = {"DNSServer": ("tcp", "udp"), "NTPServer": ("udp",), "Proxy": ("tcp",), "Registry": ("tcp",)}
 
 
@@ -134,12 +137,15 @@ def container_content(runner, name):
 
 
 def read_regular(path):
-    """The bytes of a regular file, read without following a link."""
+    """The bytes of a regular file of at most MAX_RUN_FILE, read without following a link."""
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     with os.fdopen(descriptor, "rb") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise OSError("not a regular file")
-        return stream.read()
+        data = stream.read(MAX_RUN_FILE + 1)
+    if len(data) > MAX_RUN_FILE:
+        raise OSError("larger than a unit runs from")
+    return data
 
 
 def started_after(runner, name, unit_path, paths):

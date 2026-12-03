@@ -16,7 +16,8 @@ description:
   - Combines a rendered unit definition, without its content label line, with
     the SHA-256 of each file the unit runs from, by path.
   - Refuses a file that is not a regular file or carries no SHA-256 checksum,
-    so no file the daemon reads falls out of the digest.
+    so no file the daemon reads falls out of the digest, naming the file and
+    the exit of removing it and applying again.
 options:
   _input:
     description: The rendered unit definition.
@@ -57,7 +58,9 @@ def run_content_digest(unit_text, files):
         stat = result.get("stat") if isinstance(result, dict) else None
         path = result.get("item") if isinstance(result, dict) else None
         if not isinstance(stat, dict) or not stat.get("isreg") or not isinstance(stat.get("checksum"), str):
-            raise AnsibleFilterError("run_content_digest: %s is not a measured regular file" % (path,))
+            raise AnsibleFilterError(
+                "the service runs from %s, which is not a regular file; remove whatever is at that path and run "
+                "bootwright apply again, which publishes it" % (path,))
         if path in digests:
             raise AnsibleFilterError("run_content_digest: %s is measured twice" % (path,))
         digests[path] = stat["checksum"]

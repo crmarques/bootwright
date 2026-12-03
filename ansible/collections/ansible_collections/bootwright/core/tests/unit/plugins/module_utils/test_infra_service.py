@@ -147,10 +147,20 @@ def test_a_label_that_cannot_be_read_proves_nothing(service, start):
     assert observe(Host(start), request, [str(files["configuration"])])["startedAfterFiles"] is False
 
 
-@pytest.mark.parametrize("fault", ["missing", "link"])
-def test_a_file_that_cannot_be_read_proves_nothing(service, fault):
+@pytest.mark.parametrize("fault", ["missing", "link", "oversized"])
+def test_a_file_that_cannot_be_read_proves_nothing(service, fault, monkeypatch):
     request, files = service
     host = started_from(files, "configuration")
+    if fault == "oversized":
+        monkeypatch.setattr(infra_service, "MAX_RUN_FILE", 256)
+        files["configuration"].write_bytes(b"x" * 257)
+        host = started_from(files, "configuration")
+        read = []
+        original = infra_service.read_regular
+        monkeypatch.setattr(infra_service, "read_regular", lambda path: read.append(path) or original(path))
+        assert observe(host, request, [str(files["configuration"])])["startedAfterFiles"] is False
+        assert str(files["configuration"]) in read
+        return
     target = files["configuration"].with_name("elsewhere.conf")
     files["configuration"].rename(target)
     if fault == "link":
