@@ -3493,11 +3493,12 @@ target and refuses its removal by design keeps its own remedy alone
 just before removing it.
 
 Not yet met: a managed service, the artifact server or an installation
-derives its quiescence from its consumers' stop proofs, which the [entry power
-check](#power-before-a-new-apply-or-destroy) reads off for every managed
-Machine, a retained bare-metal one included; a provided host, which that check
-leaves available, proves no stop, so a destroy removes a service such a host
-still uses; tracked as [B571](milestones/backlog.md#b571).
+derives its quiescence from its consumers' stop proofs. The [entry power
+check](#power-before-a-new-apply-or-destroy) reads every managed target Machine
+off, a retained bare-metal one included, but only once, and that Machine's
+capability still answers quiescent; a provided host, which that check leaves
+available, proves no stop, so a destroy removes a service such a host still
+uses; tracked as [B571](milestones/backlog.md#b571).
 
 #### Online and pre-stop removal order
 
