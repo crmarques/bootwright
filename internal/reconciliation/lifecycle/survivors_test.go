@@ -263,10 +263,10 @@ func TestALaterCleanerRemovesARetiredStepsEffectsOnASurvivor(t *testing.T) {
 	}
 }
 
-// An abandonment of a provided Machine admits a destroy whose steps only
-// leave their effects there, and refuses before registration one where a
-// step that cannot be abandoned still reaches it to clean what it placed.
-func TestAnAbandonedSurvivorRefusesOnlyWhereAStepStillCleansIt(t *testing.T) {
+// An abandonment of a provided Machine never refuses destroy.abandon-unsafe:
+// its abandoned login stays in place, so every other step that reaches it,
+// even one that cleans it, runs as usual (D283).
+func TestAnAbandonedProvidedMachineLetsEveryOtherStepRun(t *testing.T) {
 	t.Parallel()
 	for name, cleans := range map[string]map[string][]string{"left": nil, "cleaned": {"storage": {"arbiter"}}} {
 		t.Run(name, func(t *testing.T) {
@@ -278,15 +278,8 @@ func TestAnAbandonedSurvivorRefusesOnlyWhereAStepStillCleansIt(t *testing.T) {
 			}
 			h.service.capabilities = survivorResolver(c, maps.Clone(cleans))
 			completeApply(t, h)
-			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: map[string]string{"arbiter": Abandon}})
-			if cleans == nil {
-				if err != nil {
-					t.Fatalf("an abandonment of a host every step leaves refused: %v", diagnostics.Of(err))
-				}
-				return
-			}
-			if firstCode(err) != "destroy.abandon-unsafe" || !strings.Contains(diagnostics.Of(err)[0].Message, "storage") {
-				t.Fatalf("an abandonment of a host a step cleans = %v", diagnostics.Of(err))
+			if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: map[string]string{"arbiter": Abandon}}); err != nil {
+				t.Fatalf("an abandonment of a provided Machine refused: %v", diagnostics.Of(err))
 			}
 		})
 	}

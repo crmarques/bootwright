@@ -166,12 +166,13 @@ func leavesWithList(ids []string) string {
 
 func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases removalPhases) error {
 	abandoned, gone := map[string]bool{}, map[string]bool{}
+	installed, _ := s.hostRoles(plan)
 	for _, block := range plan.Blocks {
 		abandoned[block.Object] = abandoned[block.Object] || block.Relaxation == Abandon
 		gone[block.Object] = gone[block.Object] || reconciliation.RootGone(phases.covers[block.ID])
 	}
 	for _, machine := range slices.Sorted(maps.Keys(abandoned)) {
-		if !abandoned[machine] || gone[machine] {
+		if !abandoned[machine] || !installed[machine] || gone[machine] {
 			continue
 		}
 		var unsafe []string
@@ -192,9 +193,6 @@ func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases remova
 func (s Service) reachesAbandoned(block reconciliation.Block, machine string, phases removalPhases) bool {
 	if len(block.Impacts) == 0 || !slices.Contains(s.witnessHosts(block), machine) {
 		return false
-	}
-	if index := slices.IndexFunc(phases.survives[block.ID], func(survivor reconciliation.Survivor) bool { return survivor.Machine == machine }); index >= 0 {
-		return phases.survives[block.ID][index].RemovedBy == block.ID
 	}
 	return !phases.retired[block.ID] || phases.needs[block.ID] == reconciliation.NeedHostReleased
 }

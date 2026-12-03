@@ -323,3 +323,27 @@ func TestTargetSelectionFollowsNestedPrerequisitesAndRequiresBothReplicationOwne
 		}
 	}
 }
+
+// A done step whose effect leaves with a step that is not done stays in the
+// remaining removal, behind what it followed, so a replacement plans it again
+// under its own coverage; a done step with nothing pending stays out.
+func TestRemainingSubsetReopensADoneStepLeavingWithAPendingOne(t *testing.T) {
+	storage := staged("storage", StageClusters)
+	storage.Inverse = &Inverse{LeavesWith: []string{"machine"}}
+	plan, err := NewPlan(Destroy, []BlockDefinition{
+		staged("pool", StageClusters), storage,
+		staged("machine", StageMachines, "pool", "storage"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for state, reopens := range map[BlockState]bool{BlockFailed: true, BlockPending: true, BlockDone: false} {
+		remaining := RemainingSubset(plan, map[string]BlockState{"pool": BlockDone, "storage": BlockDone, "machine": state})
+		if got := slices.Contains(ids(remaining.Blocks), "storage"); got != reopens || slices.Contains(ids(remaining.Blocks), "pool") {
+			t.Fatalf("with the Machine step %s the remaining removal is %v, want storage %t", state, ids(remaining.Blocks), reopens)
+		}
+		if machine, found := remaining.Block("machine"); reopens && (!found || !slices.Equal(machine.Dependencies, []string{"storage"})) {
+			t.Fatalf("the Machine step follows %v, want the reopened step", machine.Dependencies)
+		}
+	}
+}

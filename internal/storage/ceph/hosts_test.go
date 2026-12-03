@@ -1,8 +1,10 @@
 package ceph
 
 import (
+	"context"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -133,5 +135,20 @@ func TestOnlyACephStepThatKeepsEveryPhysicalRootReleasesItsHosts(t *testing.T) {
 	}
 	if _, err := New(api.CephCluster, nil).ReleasesRetainedRoots(reconciliation.Block{}); err == nil {
 		t.Fatal("an undecodable request answered a release")
+	}
+}
+
+func TestAClusterWhoseSelectedRootEraseIsWaivedNamesTheErase(t *testing.T) {
+	r := providedStretchRequest(t)
+	for i := range r.Hosts {
+		if !r.Hosts[i].Provided {
+			r.Hosts[i].Physical, r.Hosts[i].RetainRoot = true, true
+		}
+	}
+	r.Hosts[0].RetainRoot = false
+	quiescence, err := New(api.CephCluster, nil).Quiescent(context.Background(), lifecycle.Probe{Block: tiebreakerExecution(t, r).Block})
+	waiver := "--authorize erase=" + r.Hosts[0].Machine + ":retain"
+	if err != nil || !quiescence.Refused || !strings.Contains(quiescence.Remedy, "without "+waiver) || strings.Contains(quiescence.Remedy, "B491") {
+		t.Fatalf("a cluster whose root erase is waived = %+v (%v), want the remedy to name %s", quiescence, err, waiver)
 	}
 }

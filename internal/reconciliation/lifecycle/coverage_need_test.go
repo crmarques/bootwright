@@ -8,6 +8,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 // coveringMachine answers, for the block "machine", the coverage the test
@@ -61,6 +62,16 @@ func (abandoningInstallation) AbandonsMachine(block reconciliation.Block) bool {
 
 func (abandoningInstallation) Abandon(_ context.Context, block reconciliation.Block) (Removal, error) {
 	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Retains: []string{"the installation, left in place"}, Consumes: []string{}}, nil
+}
+
+// poweredMachine is the Machine binding of an installed Machine: bound in
+// the managed family, it reads the Machine's power.
+type poweredMachine struct{ abandoningInstallation }
+
+func (poweredMachine) StartPowerSecrets(reconciliation.Block) ([]string, error) { return nil, nil }
+
+func (poweredMachine) StartPower(context.Context, Probe) (Quiescence, error) {
+	return Quiescence{State: Quiescent, Reason: "it is stopped"}, nil
 }
 
 func coverageResolver(c *retiringTestCapability, coverage, need *string) boundResolver {
@@ -210,8 +221,8 @@ func TestAnUnchangedReplacementRetiresTheReopenedStepWithItsHostAgain(t *testing
 	}
 }
 
-// An abandonment of a Machine whose root the removal keeps, by a data-only
-// or waived erase or by no erase at all, refuses before registration while a
+// An abandonment of an installed Machine whose root the removal keeps, by a
+// data-only or waived erase or by no erase at all, refuses before registration while a
 // step that cannot be abandoned still reaches that Machine: one its host's
 // release retires, or one that runs its own removal there because its host's
 // coverage misses its need. The destroy the remedy names is admitted, and so
@@ -232,6 +243,10 @@ func TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, _, _ := coverageHarness(t, test.coverage, test.need)
 			completeApply(t, h)
+			resolver := h.service.capabilities.(boundResolver)
+			machine := CapabilityBinding{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}
+			resolver[machine] = poweredMachine{resolver[machine].(abandoningInstallation)}
+			h.service.capabilities = familyResolver{boundResolver: resolver, families: map[CapabilityBinding]string{machine: reconciliation.ManagedMachineFamily}}
 			abandon := map[string]string{"rhel-01": Abandon}
 			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: abandon})
 			if !test.refuses {
@@ -304,4 +319,23 @@ func retiredDestroys(h *harness) map[string]bool {
 		}
 	}
 	return retired
+}
+
+// A replacement of a removal that has no source lineage takes over a done
+// step that leaves with a step that is not, as one with a lineage does.
+func TestAReplacementWithoutASourceReopensADoneLeavingStep(t *testing.T) {
+	t.Parallel()
+	storage := stagedDefinition("storage", reconciliation.StageClusters)
+	storage.Inverse = &reconciliation.Inverse{LeavesWith: []string{"machine"}}
+	frozen, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{storage, onMachine(stagedDefinition("machine", reconciliation.StageMachines, "storage"), "rhel-01")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := replacementOf(context.Background(), nil, operationstore.Operation{}, frozen, map[string]reconciliation.BlockState{"storage": reconciliation.BlockDone, "machine": reconciliation.BlockFailed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found := scope.owned.Block("storage"); !found || scope.started != 2 {
+		t.Fatalf("the replacement takes over %v, want the done leaving step too", scope.owned.Blocks)
+	}
 }

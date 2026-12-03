@@ -2759,7 +2759,9 @@ capability gives, and consumes no authorization. A capability offers it only
 for a step whose effect lives on the host of the Machine the step names and
 whose next apply reads what that effect leaves as foreign and refuses it rather
 than adopting it. The [provided-Machine enrollment](api/machines.md#managed-lifecycle-enrollment)
-offers it; every other step of the Machine runs as usual.
+offers it; every other step of the Machine, and every step that reaches it,
+runs as usual, since the abandoned login stays in place
+(`TestAnAbandonedProvidedMachineLetsEveryOtherStepRun`).
 
 An abandoned step contacts nothing. The removal observes no unproved effect it
 leaves, probes no quiescence and stops no Machine for it, and its attempt runs
@@ -2772,17 +2774,17 @@ releases what the context held and publishes pristine evidence, so
 [uninstall](controller.md#the-uninstall-flow) may follow. What it abandoned
 stays on its host, and once the context is deleted no record names it.
 
-An abandonment of a Machine whose root this destroy keeps, by a data-only or
-waived erase or none, refuses `destroy.abandon-unsafe` before registration
-while a step that is not abandoned still reaches that Machine to take back
-what it placed there, naming those steps: one its host's release retires
+Only an abandonment of an installed Machine (one the removal plan holds in
+`reconciliation.ManagedMachineFamily`) whose root this destroy keeps, by a
+data-only or waived erase or none, refuses `destroy.abandon-unsafe` before
+registration, and only while a step that is not abandoned and performs an
+effect still reaches that Machine to take back what it placed there, naming
+those steps: one its host's release retires
 ([need](#retirement-need-and-host-coverage) `host-released`), such as a Ceph
-host's retained-root cleanup; one that runs its own removal there, such as a
-host firewall whose `root-gone` need the kept root misses; or one whose
-removal cleans that Machine as a survivor, such as a stretch cluster's
-tiebreaker cleanup. A step that only retains or leaves its effects there
-does not count (`TestAnAbandonedSurvivorRefusesOnlyWhereAStepStillCleansIt`). The remedy is the destroy without the abandonment
-once the Machine can boot
+host's retained-root cleanup, or one that runs its own removal there, such
+as a host firewall whose `root-gone` need the kept root misses. An
+abandonment of a provided Machine never refuses this way. The remedy is the
+destroy without the abandonment once the Machine can boot
 (`TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses`).
 A token naming a Machine that holds no step this destroy can abandon refuses
 `authorize.unneeded` before registration, and naming one Machine in both an

@@ -3081,7 +3081,10 @@ disks erased, cleared or waived, or the physical retirement releases it. A
 root the API keeps meets it, and the Ceph host step's own retained-root
 cleanup then takes back what Ceph placed on that root; where the API selects
 a physical host's root for erase, the core and host steps need `root-gone`
-instead, so waiving that erase keeps them from retiring with the host. Retirement is
+instead, so waiving that erase keeps them from retiring with the host: the
+cluster block then refuses before any effect and names the exit, the
+destroy repeated with the Machine and without `erase=<machine>:retain`
+(`TestAClusterWhoseSelectedRootEraseIsWaivedNamesTheErase`). Retirement is
 recorded as durable evidence, so continuation never contacts the stopped hosts.
 
 A cluster no data client was handed access to is

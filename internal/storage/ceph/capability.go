@@ -606,7 +606,30 @@ func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecyc
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
 		}
 	}
+	if r, err := DecodeRequest(probe.Block.Request); err == nil {
+		if waived := waivedRootErases(r); len(waived) != 0 {
+			return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "this cluster's state stays on the roots of " + strings.Join(waived, ", ") + ", whose erase the API selects, unless this destroy erases them", Remedy: "repeat the destroy with those Machines and without --authorize " + strings.Join(waivers(waived), " or --authorize ") + ", so each root erase runs and the cluster retires with its hosts", Refused: true}, nil
+		}
+	}
 	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
+}
+
+func waivedRootErases(r Request) []string {
+	var machines []string
+	for _, host := range r.Hosts {
+		if erasedRoot(host) {
+			machines = append(machines, host.Machine)
+		}
+	}
+	return machines
+}
+
+func waivers(machines []string) []string {
+	tokens := make([]string, 0, len(machines))
+	for _, machine := range machines {
+		tokens = append(tokens, lifecycle.EraseAuthorization+machine+":"+lifecycle.EraseRetain)
+	}
+	return tokens
 }
 
 func hostUses(machines []string, use capability.Use) []capability.HostUse {
