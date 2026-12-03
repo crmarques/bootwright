@@ -3316,8 +3316,7 @@ off or absent in the same check; one that reads on leaves it unproved, naming
 that node Machine, and nothing reaches the host. A node Machine that is not a
 managed Machine of the context, such as a provided or undeclared one, refuses
 it naming that node and the exit, declaring the node a managed Machine or
-correcting the cluster's nodes; a managed one an explicit preparation does not
-name refuses it asking to prove that node off in the same command
+correcting the cluster's nodes
 (`TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff`, B1622). Because
 containment is a derived proof, the registered removal reads the hosted
 Machine directly before its inverse, as
@@ -3489,13 +3488,17 @@ removal reads it before registration and no stop group holds it. Once
 registered, before the inverse of a hosted Machine or of any block that
 follows one, the engine starts the host's node Machines once per invocation
 through the registered power path, never the KubeVirt capability
-(`TestTheKubeVirtCapabilityDrivesNoMachinePower`). It then reads, once per
-invocation, every hosted Machine that inverse acts on or follows and this
-removal has not removed, through access lent to that Machine's own
-attempt, whatever its recorded evidence says, in a fresh destroy and in its
-continuation alike. A running one whose original apply proved its identity is
-stopped through the registered power path on access minted the same way
-(`TestARegisteredHostedStopRunsOnlyOnAccessItsAttemptLends`) and read again.
+(`TestTheKubeVirtCapabilityDrivesNoMachinePower`), and only when a hosted
+Machine that inverse acts on or follows remains for this removal to take back.
+Directly before each such inverse, never from an earlier reading, it reads
+every such hosted Machine through access lent to that Machine's own attempt,
+whatever its recorded evidence says, in a fresh destroy and in its
+continuation alike
+(`TestANestedVirtualMachineIsReadAgainBeforeEachInverseThatFollowsIt`). A
+running one whose original apply proved its identity is stopped, once per
+invocation, through the registered power path on access minted the same way,
+which drives a hosted Machine only to stop it
+(`TestARegisteredHostedStopRunsOnlyOnAccessItsAttemptLends`), and read again.
 One still running or unread, such as one whose apply never proved it, refuses
 `destroy.in-use` before any of those inverses, naming the start of the host
 Machines, the stop of the VirtualMachine and the repeat
@@ -3507,8 +3510,12 @@ off at entry completes with no manual power step
 (`TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst`).
 A run that fails or is interrupted names, with their stop commands, the host
 Machines it started and no stop group stopped again, and no Machine whose
-start failed (`TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning`,
-`TestANestedHostStartThatFailedIsNotNamedAsLeftRunning`). Its
+start failed, asking to stop them unless the destroy is repeated
+(`TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning`,
+`TestANestedHostStartThatFailedIsNotNamedAsLeftRunning`); a run that
+completes so warns `destroy.machines-left-running`, as for released
+bare-metal host Machines
+(`TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval`). Its
 inverse revalidates the instance immediately before deleting the
 VirtualMachine, reading an instance already absent as absent. Its provider
 proof's removal reads nothing and lends no access, so it mints no token and

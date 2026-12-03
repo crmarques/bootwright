@@ -102,6 +102,9 @@ func (nestedHostBlocks) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Q
 func (c nestedHostBlocks) Destroy(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	c.record(execution.Block, "destroy")
 	c.host.mutex.Lock()
+	if execution.Block.Object == childAddon {
+		c.host.running[kubevirtNodes[0]] = true
+	}
 	fail := c.host.failAt == execution.Block.Implementation+" destroy"
 	if fail {
 		c.host.failAt = ""
@@ -334,7 +337,7 @@ func nestedHostRequirements(api.Catalog, string) ([]reconciliation.ObjectRef, bo
 	return []reconciliation.ObjectRef{{Kind: "ClusterAddonBinding", Object: nestedHost + ".kubevirt"}, {Kind: "OpenShiftClusterNetwork", Object: nestedHost}}, true
 }
 
-func nestedClusterJourney(t *testing.T, physical bool) (*lifecycle.CapabilityJourney, *kubevirtHost, *hostDomains) {
+func nestedClusterJourney(t *testing.T, physical bool, extra ...reconciliation.BlockDefinition) (*lifecycle.CapabilityJourney, *kubevirtHost, *hostDomains) {
 	t.Helper()
 	catalog := nestedClusterCatalog()
 	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: compilation.NewState(catalog, catalog, nil),
@@ -393,6 +396,7 @@ func nestedClusterJourney(t *testing.T, physical bool) (*lifecycle.CapabilityJou
 			Requires:       []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: nestedHost}},
 			Implementation: nestedHostNetwork, ContentDigest: strings.Repeat("3", 64), Request: json.RawMessage(`{"cluster":"host"}`)},
 	}...)
+	plan.Definitions = append(plan.Definitions, extra...)
 	for _, capability := range bound[:4] {
 		planned, err := capability.Capability.Plan(context.Background(), input)
 		if err != nil {
@@ -629,11 +633,14 @@ func TestANestedVirtualMachineThatKeepsRunningRefusesBeforeAnyRemoval(t *testing
 	if len(reported) == 0 || reported[0].Code != "destroy.in-use" || !strings.Contains(reported[0].Message, "Machine/"+kubevirtNodes[0]) {
 		t.Fatalf("a running hosted VirtualMachine was not refused: %+v (calls %v)", reported, host.calls)
 	}
-	for _, exit := range []string{"bootwright machine start --context lab --name host-01", "bootwright machine stop --context lab --name " + kubevirtNodes[0],
-		"then repeat bootwright destroy --context lab", "started Machine/host-01, Machine/host-02, Machine/host-03 and left them running"} {
+	for _, exit := range []string{"bootwright machine stop --context lab --name " + kubevirtNodes[0], "then repeat bootwright destroy --context lab",
+		"started Machine/host-01, Machine/host-02, Machine/host-03 and left them running", "unless you repeat the destroy"} {
 		if !strings.Contains(reported[0].Remediation, exit) {
 			t.Fatalf("the refusal does not name %q: %s", exit, reported[0].Remediation)
 		}
+	}
+	if strings.Contains(reported[0].Remediation, "machine start") {
+		t.Fatalf("the refusal asks to start host Machines the run left running: %s", reported[0].Remediation)
 	}
 	if removal := host.calls[entry:]; firstInverse(removal) < len(removal) || len(domains.left()) != len(nestedHostMachines) {
 		t.Fatalf("an inverse ran before the refusal: %v (domains %v)", removal, domains.left())
@@ -702,6 +709,31 @@ func TestANestedHostStartThatFailedIsNotNamedAsLeftRunning(t *testing.T) {
 	}
 }
 
+const childAddon = "kubevirt.extra"
+
+// B1622: a hosted VirtualMachine is read directly before each inverse that
+// acts on or follows it, never from an earlier reading: one its run strategy
+// starts after the child's add-on is removed is stopped again before the
+// child's installation removal ejects its media.
+func TestANestedVirtualMachineIsReadAgainBeforeEachInverseThatFollowsIt(t *testing.T) {
+	t.Parallel()
+	addon := reconciliation.BlockDefinition{ID: "addon-child", Description: "install an add-on on the child", Stage: reconciliation.StageAddOns,
+		Kind: "ClusterAddonBinding", Object: childAddon, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "kubevirt"}},
+		Implementation: nestedHostAddon, ContentDigest: strings.Repeat("4", 64), Request: json.RawMessage(`{"package":"extra"}`)}
+	journey, host, domains := nestedClusterJourney(t, false, addon)
+	appliedNestedWithRunning(t, journey, host, domains, "")
+	entry := len(host.calls)
+	holdNestedSecrets(journey)
+	if _, err := journey.Service.Destroy(context.Background(), nestedDestroy); err != nil {
+		t.Fatalf("destroy: %v (calls %v)", diagnostics.Of(err), host.calls)
+	}
+	removal := host.calls[entry:]
+	removed, stopped := positionOf(t, removal, nestedHostAddon+" destroy"), slices.Index(removal, "vm stop "+kubevirtNodes[0])
+	if stopped < removed || stopped > positionOf(t, removal, agentinstall.InstallImplementation+" destroy") {
+		t.Fatalf("the VirtualMachine started after the add-on's removal was not stopped before the installation's removal: %v", removal)
+	}
+}
+
 var nestedDestroy = lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
 
 func appliedNestedWithRunning(t *testing.T, journey *lifecycle.CapabilityJourney, host *kubevirtHost, domains *hostDomains, running string) {
@@ -747,7 +779,7 @@ func TestAnUnreachableHostLeavesTheNestedProviderUnknown(t *testing.T) {
 // A bare-metal host's Machines are proved off at entry like any managed
 // Machine; the engine starts them for the hosted removals, and the removal of
 // the stopped child, the proof and the host's claims completes in one
-// invocation.
+// invocation, warning that the released host Machines it started still run.
 func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 	t.Parallel()
 	journey, host, domains := nestedClusterJourney(t, true)
@@ -762,9 +794,14 @@ func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 		host.mutex.Unlock()
 	}
 	holdNestedSecrets(journey)
-	if _, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext,
-		Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}); err != nil {
+	result, err := journey.Service.Destroy(context.Background(), nestedDestroy)
+	if err != nil {
 		t.Fatalf("destroy: %v (calls %v)", diagnostics.Of(err), host.calls)
+	}
+	if !slices.ContainsFunc(result.Warnings, func(warning diagnostics.Diagnostic) bool {
+		return warning.Code == "destroy.machines-left-running" && strings.Contains(warning.Message, "started Machine/host-01, Machine/host-02, Machine/host-03")
+	}) {
+		t.Fatalf("the released host Machines the removal started and left running were not named: %+v", result.Warnings)
 	}
 	if len(host.machines) != 0 || len(host.lendRefused) != 0 || len(host.bound) != 0 {
 		t.Fatalf("the removal left %v, a lent Secret %v, or was refused access %v", host.machines, host.bound, host.lendRefused)

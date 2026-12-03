@@ -329,6 +329,9 @@ var (
 	destroyRetainedRoot = diagnostics.Stop{Code: "destroy.retained-root-residue", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning that a destroy keeps a physical Machine's root disk and records as removed what host-bound steps left on it", Remedy: "erase the root disk, or remove what the message names by hand, before the host is used again"}
+	destroyMachinesLeftRunning = diagnostics.Stop{Code: "destroy.machines-left-running", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
+		Meaning: "a warning that a destroy started Machines for a hosted removal and completed without stopping them again", Remedy: "stop the Machines the message names before a new apply or destroy"}
 	storageHealth = diagnostics.Stop{Code: "storage.health", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a read-only Ceph observation reported a health check naming a pool or filesystem", Remedy: "resolve the health check through the Ceph cluster"}
@@ -377,7 +380,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,
 	planControllerOrder, planRemovalUnavailable, planReservationKeyTooLong, planHostKeyUnreadable, planSocketConflict, planTemplateValue, planObjectUnsupported,
-	planConsumerOutlivesDestroy, destroyRetainedRoot, storageHealth, storageNotReady, substrateShadowedRoute, controllerOutdatedClient,
+	planConsumerOutlivesDestroy, destroyRetainedRoot, destroyMachinesLeftRunning, storageHealth, storageNotReady, substrateShadowedRoute, controllerOutdatedClient,
 	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved}
 
 var relayedWarnings = []string{storageHealth.Code, storageNotReady.Code, substrateShadowedRoute.Code, "substrate.lend-not-revoked"}

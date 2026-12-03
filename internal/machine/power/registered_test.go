@@ -107,7 +107,7 @@ func (l *registeredLend) LendHostAccess(_ context.Context, execution lifecycle.E
 
 // B1622: a registered stop of a hosted KubeVirt Machine reaches its host only
 // through access minted from what its own attempt is lent, revoked once the
-// run returns, and refuses with no lender or no operation lend.
+// run returns, and refuses with no lender, no operation lend, or as a start.
 func TestARegisteredHostedStopRunsOnlyOnAccessItsAttemptLends(t *testing.T) {
 	e := lifecycle.Execution{Context: "lab", Operation: "destroy", Attempt: 1, Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "machine-vm"}}}
 	r := Request{Arm: substrate.ArmKubeVirt, Identity: Identity{Context: "lab", Object: "guest"}, Version: RequestVersion, Verb: Stop,
@@ -124,6 +124,11 @@ func TestARegisteredHostedStopRunsOnlyOnAccessItsAttemptLends(t *testing.T) {
 	}
 	e.LendProduced = func(context.Context, lifecycle.ProducedInput) (secrets.Material, error) {
 		return secrets.Material{}, nil
+	}
+	start := r
+	start.Verb = Start
+	if err := DriveRegistered(context.Background(), runner, lender, e, start, pin, HostIdentity{}); code(t, err) != powerRequestInvalid.Code || lender.cluster != "" {
+		t.Fatalf("a registered start of a hosted Machine = %v", err)
 	}
 	if err := DriveRegistered(context.Background(), runner, lender, e, r, pin, HostIdentity{}); err != nil {
 		t.Fatal(err)

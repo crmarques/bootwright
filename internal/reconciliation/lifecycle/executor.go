@@ -289,5 +289,5 @@ func (s Service) run(ctx context.Context, tx Transaction, decided operationPlan,
 	if refusal != nil {
 		err = beside(refusal, err)
 	}
-	return final, leftOn(err, tx.Identity().Name, run.leftRunning())
+	return run.leftOn(final, err)
 }

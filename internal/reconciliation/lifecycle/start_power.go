@@ -115,9 +115,7 @@ func (s Service) prepareStart(ctx context.Context, view View, decided operationP
 			target.cluster, _ = s.capabilityOf(block).(PowerContainment).PowerContainer(block)
 			target.outside = map[string]bool{}
 			for _, node := range target.containers {
-				if !slices.ContainsFunc(blocks, func(entry reconciliation.Block) bool { return entry.Object == node }) {
-					target.outside[node] = managed[node]
-				}
+				target.outside[node] = !managed[node]
 			}
 			targets = append(targets, target)
 			continue
@@ -258,10 +256,7 @@ func containedPower(target startTarget, targets []startTarget, readings []startR
 		return Quiescence{State: Unproved, Reason: "no node Machine of its host cluster is known to prove it off", Remedy: "declare the node Machines of " + cluster}
 	}
 	for _, machine := range target.containers {
-		if managed, out := target.outside[machine]; out && managed {
-			return Quiescence{State: Unproved, Reason: "its host cluster's node Machine/" + machine + " is not among the Machines this command proves off",
-				Remedy: "prove Machine/" + machine + " off in the same command as the Machines it hosts"}
-		} else if out {
+		if target.outside[machine] {
 			return Quiescence{State: Unproved, Reason: "its host cluster's node Machine/" + machine + " is not a managed Machine of this context, so nothing proves it off",
 				Remedy: "declare Machine/" + machine + " as a managed Machine of this context, or correct the nodes of " + cluster}
 		}

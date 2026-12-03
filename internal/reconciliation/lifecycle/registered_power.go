@@ -135,9 +135,16 @@ func (s Service) containedRemoval(ctx context.Context, run invocation, execution
 		if err != nil {
 			return err
 		}
-		if contained && !slices.ContainsFunc(hosted, func(known reconciliation.Block) bool { return known.ID == block.ID }) {
-			hosted, hosts = append(hosted, block), append(hosts, nodes...)
+		if !contained || slices.ContainsFunc(hosted, func(known reconciliation.Block) bool { return known.ID == block.ID }) {
+			continue
 		}
+		if removing, err := run.removing(ctx, block.ID); err != nil || !removing {
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		hosted, hosts = append(hosted, block), append(hosts, nodes...)
 	}
 	if len(hosted) == 0 {
 		return nil
@@ -167,26 +174,25 @@ func (s Service) containedRemoval(ctx context.Context, run invocation, execution
 		}
 	}
 	for _, block := range hosted {
-		stop, _ := run.clusterStarts.LoadOrStore("hosted\x00"+block.ID, sync.OnceValue(func() error { return s.stopContained(ctx, run, execution, block.ID, hosts) }))
-		if err := stop.(func() error)(); err != nil {
+		if err := s.stopContained(ctx, run, execution, block.ID, hosts); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+func (run invocation) removing(ctx context.Context, id string) (bool, error) {
+	if !slices.ContainsFunc(run.plan.Blocks, func(block reconciliation.Block) bool { return block.ID == id }) {
+		return false, nil
+	}
+	record, err := run.store.Block(ctx, run.operation.ID, id)
+	return err == nil && record.State != reconciliation.BlockDone, err
+}
+
 const startedHost = "started\x00"
 
 func (s Service) stopContained(ctx context.Context, run invocation, base Execution, id string, hosts []string) error {
-	index := slices.IndexFunc(run.plan.Blocks, func(block reconciliation.Block) bool { return block.ID == id })
-	if index < 0 {
-		return nil
-	}
-	block := run.plan.Blocks[index]
-	record, err := run.store.Block(ctx, run.operation.ID, id)
-	if err != nil || record.State == reconciliation.BlockDone {
-		return err
-	}
+	block, _ := run.plan.Block(id)
 	chain, err := appliedLineage(ctx, run.store, run.operation)
 	if err != nil {
 		return err
@@ -221,7 +227,8 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 		}
 		proof.Block = original
 		if proof.State == reconciliation.BlockDone && len(proof.Evidence) != 0 {
-			if err := s.options.DriveMachine(ctx, execution, proof, false); err != nil {
+			drive, _ := run.clusterStarts.LoadOrStore("stop\x00"+id, sync.OnceValue(func() error { return s.options.DriveMachine(ctx, execution, proof, false) }))
+			if err := drive.(func() error)(); err != nil {
 				return err
 			}
 			if state, err = read(); err != nil || state.Settled() {
@@ -239,7 +246,7 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 		stop = contextCommand(name, "machine stop", "--name", block.Object)
 	}
 	remedy := "stop it with " + stop + ", then repeat " + run.destroyRepeat()
-	if len(starts) != 0 {
+	if len(starts) != 0 && len(run.leftRunning()) == 0 {
 		remedy = "start its host cluster's node Machines with " + strings.Join(starts, ", then ") + ", " + remedy
 	}
 	if state.State != Live {
@@ -274,7 +281,7 @@ func leftOn(err error, name string, hosts []string) error {
 	wrapped := &diagnostics.Failure{Usage: failure.Usage, Diagnostics: diagnostics.Of(err)}
 	for i := range wrapped.Diagnostics {
 		wrapped.Diagnostics[i].Remediation += "; this removal started Machine/" + strings.Join(hosts, ", Machine/") +
-			" and left them running: stop them with " + strings.Join(stops, ", ") + " before a new apply or destroy"
+			" and left them running: stop them with " + strings.Join(stops, ", ") + " unless you repeat the destroy, which stops them again"
 	}
 	return errors.Join(wrapped, err)
 }
@@ -284,4 +291,13 @@ func removalStarts(verb reconciliation.Verb) *sync.Map {
 		return nil
 	}
 	return &sync.Map{}
+}
+
+func (run invocation) leftOn(final *OperationResult, err error) (*OperationResult, error) {
+	name, left := run.tx.Identity().Name, run.leftRunning()
+	if final != nil && err == nil && len(left) != 0 {
+		final.Warnings = append(final.Warnings, warned(destroyMachinesLeftRunning, "this removal started Machine/"+strings.Join(left, ", Machine/")+" and no stop group stopped them again",
+			"stop them with "+contextCommand(name, "machine stop", "--name", left[0])+" and the same for each other Machine named, before a new apply or destroy"))
+	}
+	return final, leftOn(err, name, left)
 }

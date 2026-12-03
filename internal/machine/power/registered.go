@@ -18,7 +18,7 @@ func DriveRegistered(ctx context.Context, runner Runner, lender RegisteredLender
 	if runner == nil || lifecycle.ReadOnlyRun(execution) || execution.Operation == "" || execution.Block.ID == "" ||
 		execution.Context != string(frozen.Identity.Context) || frozen.Identity.Object == "" ||
 		frozen.Force || frozen.Verb != Start && frozen.Verb != Stop || frozen.Version != RequestVersion ||
-		!slices.Contains(substrate.Realized(), frozen.Arm) || frozen.Controller.HostCluster != "" && (lender == nil || execution.LendProduced == nil) {
+		!slices.Contains(substrate.Realized(), frozen.Arm) || frozen.Controller.HostCluster != "" && (lender == nil || execution.LendProduced == nil || frozen.Verb != Stop) {
 		return powerRequestInvalid.Fail("this attempt cannot drive the requested machine power transition", "")
 	}
 	physical := substrate.PhysicalController(frozen.Arm)
