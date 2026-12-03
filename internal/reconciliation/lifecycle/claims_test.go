@@ -41,6 +41,10 @@ func claimingCapability(implementation string, machines ...string) *testCapabili
 	return &testCapability{definitions: definitions}
 }
 
+func claimingMachine(implementation string, machines ...string) machineCapability {
+	return machineCapability{claimingCapability(implementation, machines...)}
+}
+
 // Two implementations of one capability that both select an object refuse it
 // before registration, naming both, while implementations of different
 // capabilities planning blocks for one object, and alternatives selecting
@@ -50,8 +54,8 @@ func TestAnObjectTwoImplementationsClaimRefusesBeforeRegistration(t *testing.T) 
 	bindings := claimResolver{}.Bindings()
 	h := newHarness(t)
 	h.service.capabilities = claimResolver{
-		bindings[0]: claimingCapability("machine-first-v1", "node-a", "node-b"),
-		bindings[1]: claimingCapability("machine-second-v1", "node-b", "node-c"),
+		bindings[0]: claimingMachine("machine-first-v1", "node-a", "node-b"),
+		bindings[1]: claimingMachine("machine-second-v1", "node-b", "node-c"),
 		bindings[2]: claimingCapability("os-install-v1", "node-a", "node-b", "node-c"),
 	}
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
@@ -69,8 +73,8 @@ func TestAnObjectTwoImplementationsClaimRefusesBeforeRegistration(t *testing.T) 
 		t.Fatal("a refused double claim mutated the context")
 	}
 	h.service.capabilities = claimResolver{
-		bindings[0]: claimingCapability("machine-first-v1", "node-a"),
-		bindings[1]: claimingCapability("machine-second-v1", "node-b"),
+		bindings[0]: claimingMachine("machine-first-v1", "node-a"),
+		bindings[1]: claimingMachine("machine-second-v1", "node-b"),
 		bindings[2]: claimingCapability("os-install-v1", "node-a", "node-b"),
 	}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
@@ -89,8 +93,8 @@ func TestABlockCarriesItsBindingsFamilyAndNoOther(t *testing.T) {
 	install.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "Machine", Object: "node-a", Family: "substrate-machine"}}
 	h := newHarness(t)
 	h.service.capabilities = claimResolver{
-		bindings[0]: claimingCapability("machine-first-v1", "node-a"),
-		bindings[1]: claimingCapability("machine-second-v1"),
+		bindings[0]: claimingMachine("machine-first-v1", "node-a"),
+		bindings[1]: claimingMachine("machine-second-v1"),
 		bindings[2]: install,
 	}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
@@ -100,8 +104,8 @@ func TestABlockCarriesItsBindingsFamilyAndNoOther(t *testing.T) {
 	foreign.definitions[0].Family = "substrate-machine"
 	h = newHarness(t)
 	h.service.capabilities = claimResolver{
-		bindings[0]: claimingCapability("machine-first-v1", "node-a"),
-		bindings[1]: claimingCapability("machine-second-v1"),
+		bindings[0]: claimingMachine("machine-first-v1", "node-a"),
+		bindings[1]: claimingMachine("machine-second-v1"),
 		bindings[2]: foreign,
 	}
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})

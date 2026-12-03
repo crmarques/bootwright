@@ -240,3 +240,30 @@ func TestKnownDeviationsAreHeldExactly(t *testing.T) {
 		})
 	}
 }
+
+// TestEveryProductionMachineBindingReadsPowerExactlyInTheManagedFamily holds
+// the build's own bindings to the rule the Service enforces when it starts: a
+// capability that reads machine power is bound in the managed machine family,
+// and a binding in it reads power.
+func TestEveryProductionMachineBindingReadsPowerExactlyInTheManagedFamily(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, controllerDependencies{}, nil)
+	managed := 0
+	for _, binding := range resolver.Bindings() {
+		capability, resolved := resolver.Resolve(binding.Kind, binding.Implementation)
+		if !resolved {
+			t.Fatalf("%s/%s does not resolve", binding.Kind, binding.Implementation)
+		}
+		_, reads := capability.(lifecycle.MachineStartPower)
+		inFamily := binding.Family == reconciliation.ManagedMachineFamily
+		if reads != inFamily {
+			t.Errorf("%s/%s reads machine power %t but is bound in the managed family %t", binding.Kind, binding.Implementation, reads, inFamily)
+		}
+		if inFamily {
+			managed++
+		}
+	}
+	if managed == 0 {
+		t.Fatal("the build binds no managed machine")
+	}
+}

@@ -487,9 +487,12 @@ func (n killNodes) KeptHostsRemoval(ctx context.Context, block reconciliation.Bl
 	return n.Removal(ctx, block)
 }
 
-func (n killNodes) StartPowerSecrets(reconciliation.Block) ([]string, error) { return nil, nil }
+// killNodeMachines is the node Machine binding, the only one that reads power.
+type killNodeMachines struct{ killNodes }
 
-func (n killNodes) StartPower(context.Context, Probe) (Quiescence, error) {
+func (killNodeMachines) StartPowerSecrets(reconciliation.Block) ([]string, error) { return nil, nil }
+
+func (killNodeMachines) StartPower(context.Context, Probe) (Quiescence, error) {
 	return Quiescence{State: Quiescent, Reason: "its domain is shut off"}, nil
 }
 
@@ -527,7 +530,7 @@ func (r *killRig) resolver(host *killHost) CapabilityResolver {
 		return killResolverOf(host)
 	}
 	return keptResolver{
-		{Kind: "Machine", Implementation: "node-machine-v1", Family: reconciliation.ManagedMachineFamily}: killNodes{host, true},
+		{Kind: "Machine", Implementation: "node-machine-v1", Family: reconciliation.ManagedMachineFamily}: killNodeMachines{killNodes{host, true}},
 		{Kind: "OpenShiftCluster", Implementation: "install-v1"}:                                          killNodes{host, false},
 	}
 }

@@ -234,6 +234,17 @@ type releasingMachine struct {
 	read     *[]Probe
 }
 
+// unreadingMachine releases what releasingMachine does and reads no power, as a
+// Machine bound outside the managed family must.
+type unreadingMachine struct {
+	deletingMachine
+	releases map[string]bool
+}
+
+func (m unreadingMachine) ReleasesMachine(block reconciliation.Block) bool {
+	return m.releases[block.ID]
+}
+
 func (m releasingMachine) ReleasesMachine(block reconciliation.Block) bool {
 	return m.releases[block.ID]
 }
@@ -263,7 +274,11 @@ func releasedConsumerHarness(t *testing.T, managed bool) (*harness, *consumingTe
 	if managed {
 		binding.Family = reconciliation.ManagedMachineFamily
 	}
-	h.service.capabilities = keptResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c, binding: machines}
+	var machine Capability = machines
+	if !managed {
+		machine = unreadingMachine{deletingMachine: deleting, releases: machines.releases}
+	}
+	h.service.capabilities = keptResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c, binding: machine}
 	return h, c, machines
 }
 

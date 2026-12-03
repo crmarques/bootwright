@@ -96,6 +96,19 @@ func (s Service) available(ctx context.Context) error {
 	if !s.configured() {
 		return availability.ErrNotImplemented
 	}
+	return s.machineFamilies()
+}
+
+func (s Service) machineFamilies() error {
+	for _, binding := range s.capabilities.Bindings() {
+		capability, resolved := s.capabilities.Resolve(binding.Kind, binding.Implementation)
+		if !resolved {
+			continue
+		}
+		if _, reads := capability.(MachineStartPower); reads != (binding.Family == reconciliation.ManagedMachineFamily) {
+			return engineWiringMissing.Fail("the "+binding.Kind+" binding "+binding.Implementation+" reads machine power exactly when it is bound in the "+reconciliation.ManagedMachineFamily+" family, and this one does not", "")
+		}
+	}
 	return nil
 }
 

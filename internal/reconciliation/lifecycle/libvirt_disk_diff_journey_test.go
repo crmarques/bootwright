@@ -21,6 +21,10 @@ type resizingHypervisor struct {
 }
 
 func (h resizingHypervisor) Run(_ context.Context, run lifecycle.RunRequest) (lifecycle.RunResult, error) {
+	if run.MaterialValues["startPower"] == "true" {
+		data, err := json.Marshal(libvirt.MachineEvidence{Absent: true, Answered: true, Disks: []libvirt.DiskEvidence{{Name: "root"}}, Listener: held(false), Postcondition: true, Request: run.Digest})
+		return lifecycle.RunResult{Outcome: reconciliation.OutcomeUnchanged, Evidence: data}, err
+	}
 	size := h.request.Disks[0].SizeGiB
 	outcome := reconciliation.OutcomeChanged
 	if run.Operation == "observe" {
@@ -63,7 +67,7 @@ func diskDiffJourney(t *testing.T, hypervisor resizingHypervisor) *lifecycle.Cap
 		t.Fatal(err)
 	}
 	journey := lifecycle.NewCapabilityJourney(t, libvirt.NewMachine(hypervisor),
-		lifecycle.CapabilityBinding{Kind: libvirt.MachineKind, Implementation: libvirt.MachineImplementation},
+		lifecycle.CapabilityBinding{Kind: libvirt.MachineKind, Implementation: libvirt.MachineImplementation, Family: reconciliation.ManagedMachineFamily},
 		lifecycle.CapabilityPlan{
 			Definitions: []reconciliation.BlockDefinition{{
 				ID: lostMachine, Description: "realize the virtual machine rhel-01 and its emulated BMC", Stage: reconciliation.StageMachines,

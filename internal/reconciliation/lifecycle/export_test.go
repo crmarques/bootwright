@@ -66,6 +66,10 @@ func NewBoundJourney(t *testing.T, bound []BoundCapability, plan CapabilityPlan)
 	t.Helper()
 	h := newPlannedHarness(t, plan.Definitions)
 	h.service.capabilities = sharedResolver{bound: bound, plan: plan}
+	h.binder.versions = map[string]string{}
+	for _, name := range plan.Secrets {
+		h.binder.versions[name] = name + "-v1"
+	}
 	return &CapabilityJourney{Service: h.service, harness: h}
 }
 

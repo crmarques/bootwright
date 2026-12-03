@@ -491,6 +491,12 @@ matched anywhere else, and implementing a stub removes it from `stubCapabilities
    `TestBoundPlaybooksCoverExactlyTheOfferedCapabilities` and
    `TestEveryBoundPlaybookExistsInTheEmbeddedCollection` fail until those
    agree with each other and the collection.
+   A capability that reads machine power (`lifecycle.MachineStartPower`) is
+   bound in `reconciliation.ManagedMachineFamily`, and a binding in that family
+   reads power: the Service refuses every operation with `engine.wiring-missing`,
+   naming the binding, before any effect when they disagree, and
+   `TestEveryProductionMachineBindingReadsPowerExactlyInTheManagedFamily`
+   holds this build to it.
 6. Add its playbooks, role and protocol plugin to the
    [collection](#ansible-collection-structure).
 7. Optionally implement `Projector`, add its row to the [observable-field

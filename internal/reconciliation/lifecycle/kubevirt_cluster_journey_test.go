@@ -426,7 +426,7 @@ func kubevirtClusterPlan(t *testing.T) ([]lifecycle.BoundCapability, lifecycle.C
 	host := newKubevirtHost()
 	bound := []lifecycle.BoundCapability{
 		{Binding: lifecycle.CapabilityBinding{Kind: kubevirt.HostKind, Implementation: kubevirt.HostImplementation}, Capability: kubevirt.NewHost(host, nil)},
-		{Binding: lifecycle.CapabilityBinding{Kind: kubevirt.MachineKind, Implementation: kubevirt.MachineImplementation}, Capability: kubevirt.NewMachine(host)},
+		{Binding: lifecycle.CapabilityBinding{Kind: kubevirt.MachineKind, Implementation: kubevirt.MachineImplementation, Family: reconciliation.ManagedMachineFamily}, Capability: kubevirt.NewMachine(host)},
 		{Binding: lifecycle.CapabilityBinding{Kind: agentinstall.Kind, Implementation: agentinstall.MediaImplementation}, Capability: locatedMedia{agentinstall.NewMedia(host, material.AuthorizedKey)}},
 		{Binding: lifecycle.CapabilityBinding{Kind: agentinstall.Kind, Implementation: agentinstall.InstallImplementation},
 			Capability: locatedInstaller{agentinstall.NewInstall(host).WithIdentities(recordedPins{})}},

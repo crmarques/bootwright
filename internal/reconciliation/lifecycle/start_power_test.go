@@ -23,11 +23,11 @@ func (w *testWorkspace) AdmitLifecycle(ctx context.Context, name string, check f
 	return w.MutateLifecycle(ctx, name, write)
 }
 
-func (c *testCapability) StartPowerSecrets(block reconciliation.Block) ([]string, error) {
-	return nil, nil
-}
+type machineCapability struct{ *testCapability }
 
-func (c *testCapability) StartPower(ctx context.Context, probe Probe) (Quiescence, error) {
+func (machineCapability) StartPowerSecrets(reconciliation.Block) ([]string, error) { return nil, nil }
+
+func (machineCapability) StartPower(ctx context.Context, _ Probe) (Quiescence, error) {
 	return Quiescence{State: Quiescent}, ctx.Err()
 }
 
@@ -36,6 +36,8 @@ type powerMachine struct {
 	readings []Probe
 	state    string
 }
+
+func (m *powerMachine) StartPowerSecrets(reconciliation.Block) ([]string, error) { return nil, nil }
 
 func (m *powerMachine) StartPower(_ context.Context, probe Probe) (Quiescence, error) {
 	m.readings = append(m.readings, probe)
@@ -71,7 +73,7 @@ func TestAFreshApplyAsksForEveryPasswordBeforeItReadsMachinePowerAndShowsEachRea
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
 	h.service.capabilities = claimResolver{
-		bindings[0]: &promptedPowerMachine{machine, &events}, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+		bindings[0]: &promptedPowerMachine{machine, &events}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
 	}
 	reading := "check:prove Machine/node-a is powered off, changing nothing::"
 	result, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true})
@@ -103,7 +105,7 @@ func TestFreshMachineAdmissionLeavesNoStateOnRefusalAndRecoveryKeepsItsIdentity(
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
 	h.service.capabilities = claimResolver{
-		bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+		bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
 	}
 	apply := func() (*OperationResult, error) {
 		return h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true})
@@ -157,7 +159,7 @@ func TestPowerAdmissionGuardsNewRemovalOverPartialApplyAndExemptsRegisteredRecov
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
 	h.service.capabilities = claimResolver{
-		bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+		bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
 	}
 	machine.applyErr = errors.New("interrupted")
 	_, err := h.service.Apply(ctx, ApplyRequest{SkipConfirmation: true})
@@ -198,7 +200,7 @@ func TestReplacementDestroyStopsAProvedLiveMachineInsideARegisteredAttempt(t *te
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	m := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
 	completeApply(t, h)
 	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
 	if err := destroyWith(h); err == nil {
@@ -227,9 +229,13 @@ type concurrentPowerMachine struct {
 
 func (m *concurrentPowerMachine) StartPower(ctx context.Context, probe Probe) (Quiescence, error) {
 	if m.read == nil {
-		return m.testCapability.StartPower(ctx, probe)
+		return machineCapability{m.testCapability}.StartPower(ctx, probe)
 	}
 	return m.read(ctx, probe)
+}
+
+func (m *concurrentPowerMachine) StartPowerSecrets(reconciliation.Block) ([]string, error) {
+	return nil, nil
 }
 
 func TestInvocationParallelismBoundsApplyAndDestroyStartPower(t *testing.T) {
@@ -246,7 +252,7 @@ func TestInvocationParallelismBoundsApplyAndDestroyStartPower(t *testing.T) {
 				bindings := claimResolver{}.Bindings()
 				machine := &concurrentPowerMachine{testCapability: claimingCapability("machine-first-v1", nodes...)}
 				h.service.capabilities = claimResolver{
-					bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+					bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
 				}
 				if verb == reconciliation.Destroy {
 					completeApply(t, h)
@@ -348,7 +354,7 @@ func TestCanceledStartPowerJoinsInFlightReadingsWithoutAdmittingMore(t *testing.
 		},
 	}
 	h.service.capabilities = claimResolver{
-		bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+		bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
 	}
 	finished := make(chan error, 1)
 	go func() {

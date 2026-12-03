@@ -25,7 +25,7 @@ func TestTheStartPowerRemedyRepeatsTheRefusedCommandAndNamesTheDeletionExit(t *t
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
 	completeApply(t, h)
 	machine.consumes = map[string][]string{"machine-first-v1-node-a": {reconciliation.AuthorizationDataLoss}}
 	destroy := func() diagnostics.Diagnostic {
@@ -63,7 +63,7 @@ func TestTheStartPowerRemedyCarriesTheSelection(t *testing.T) {
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", Machines: []string{"node-a"}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != startPowerRefused.Code || !strings.Contains(reported[0].Remediation, "repeat bootwright apply --context lab --machines node-a") {
@@ -203,7 +203,7 @@ func TestAStopGroupStopOfAWholeDestroyNamesTheAuthorizedRepeat(t *testing.T) {
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	m := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
 	completeApply(t, h)
 	m.consumes = map[string][]string{"machine-first-v1-node-a": {reconciliation.AuthorizationDataLoss}}
 	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
@@ -273,7 +273,7 @@ func TestAResolutionStopOverAnApplyNamesTheDestroysOwnTokens(t *testing.T) {
 	install.definitions[0].Dependencies = []string{"machine-first-v1-node-a"}
 	install.consumes = map[string][]string{"os-install-v1-node-a": {reconciliation.AuthorizationDataLoss}}
 	install.outcomeFor = map[string]Result{"os-install-v1-node-a": {Outcome: reconciliation.OutcomeUnknown}}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: askingStopped{testCapability: install, machine: machine}}
+	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: askingStopped{testCapability: install, machine: machine}}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
 		t.Fatal("an apply whose installation is unknown completed")
 	}
@@ -302,7 +302,7 @@ func TestAStopGroupNeverAsksToStopAnUnprovedMachine(t *testing.T) {
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	m := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
 	completeApply(t, h)
 	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
 	if err := destroyWith(h); err == nil {

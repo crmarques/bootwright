@@ -39,7 +39,7 @@ func provedMachine(operation, object string, state reconciliation.BlockState) Bl
 // damaged record rather than guessing a target.
 func TestMachinePowerDrivesOnlyAMachineItsApplyProvedDone(t *testing.T) {
 	h := newHarness(t)
-	h.service.capabilities = claimResolver{claimResolver{}.Bindings()[0]: claimingCapability("machine-first-v1", "node-a")}
+	h.service.capabilities = claimResolver{claimResolver{}.Bindings()[0]: claimingMachine("machine-first-v1", "node-a")}
 	var driven []string
 	h.service.options.DriveMachine = func(_ context.Context, _ Execution, proof BlockEvidence, on bool) error {
 		driven = append(driven, proof.Object)
@@ -75,7 +75,7 @@ func TestMachinePowerDrivesOnlyAMachineItsApplyProvedDone(t *testing.T) {
 // refusing a record that holds none.
 func TestAnAdditiveApplyStartsAnInstalledMachineOnceThroughItsRecordedBinding(t *testing.T) {
 	h := newHarness(t)
-	h.service.capabilities = claimResolver{claimResolver{}.Bindings()[0]: claimingCapability("machine-first-v1", "node-a")}
+	h.service.capabilities = claimResolver{claimResolver{}.Bindings()[0]: claimingMachine("machine-first-v1", "node-a")}
 	h.binder.material = map[string]secrets.Material{"bmc": versionedValue("recorded-password")}
 	var seen []string
 	h.service.options.DriveMachine = func(_ context.Context, execution Execution, _ BlockEvidence, on bool) error {

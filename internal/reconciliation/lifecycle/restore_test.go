@@ -239,6 +239,10 @@ type restorePowerMachine struct {
 	deletes map[string]bool
 }
 
+func (m *restorePowerMachine) StartPowerSecrets(reconciliation.Block) ([]string, error) {
+	return nil, nil
+}
+
 func (m *restorePowerMachine) StartPower(_ context.Context, probe Probe) (Quiescence, error) {
 	*m.read = append(*m.read, probe)
 	if m.on[probe.Block.Object] {
@@ -268,7 +272,7 @@ func TestARestoreReadsThePowerOfOnlyTheMachinesItRealizes(t *testing.T) {
 	machines.definitions[0].Stage, machines.definitions[1].Stage = reconciliation.StageSubstrates, reconciliation.StageMachines
 	var read []Probe
 	machine := &restorePowerMachine{testCapability: machines, on: map[string]bool{}, read: &read, deletes: map[string]bool{"machine-first-v1-made": true}}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
 	completeApply(t, h)
 	if len(read) != 2 {
 		t.Fatalf("the fresh apply read %d Machines", len(read))
@@ -548,7 +552,7 @@ func TestARestoreRefusesAStepNoStagedDestroyTookBack(t *testing.T) {
 	var read []Probe
 	machine := &restorePowerMachine{testCapability: machines, on: map[string]bool{}, read: &read, deletes: map[string]bool{"machine-first-v1-made": true}}
 	installs := claimingCapability("os-install-v1")
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: installs}
+	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: installs}
 	completeApply(t, h)
 	stagedDestroy(t, h, reconciliation.StageMachines)
 	removal, _ := currentRecord(t, h)

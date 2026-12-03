@@ -58,6 +58,8 @@ type hypervisor struct {
 	// whole, its adapter's postcondition proved, while its controller runs
 	// another image than the frozen one; stopped is that drifted machine's
 	// domain shut off, as bootwright machine stop leaves it.
+	// The entry power proof every apply and destroy begins with reads the
+	// provider host idle whatever else this double holds.
 	silent, foreign, listener, partial, drifted, stopped bool
 	calls                                                []string
 }
@@ -66,11 +68,14 @@ func (h *hypervisor) Run(_ context.Context, run lifecycle.RunRequest) (lifecycle
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 	h.calls = append(h.calls, run.Operation)
+	gone := []libvirt.DiskEvidence{{Name: "root"}}
+	absent := libvirt.MachineEvidence{Absent: true, Answered: true, Disks: gone, Listener: held(false), Postcondition: true, Request: run.Digest}
+	if run.MaterialValues["startPower"] == "true" {
+		return lifecycle.RunResult{Outcome: "unchanged", Evidence: evidenceOf(absent)}, nil
+	}
 	if h.silent {
 		return lifecycle.RunResult{}, errors.New("unreachable")
 	}
-	gone := []libvirt.DiskEvidence{{Name: "root"}}
-	absent := libvirt.MachineEvidence{Absent: true, Answered: true, Disks: gone, Listener: held(false), Postcondition: true, Request: run.Digest}
 	switch run.Operation {
 	case "apply":
 		return lifecycle.RunResult{}, errors.New("the adapter's result was lost")
@@ -140,7 +145,7 @@ func lostMachineJourney(t *testing.T) (*lifecycle.CapabilityJourney, *hypervisor
 	}
 	adapter := &hypervisor{request: request}
 	journey := lifecycle.NewCapabilityJourney(t, libvirt.NewMachine(adapter),
-		lifecycle.CapabilityBinding{Kind: libvirt.MachineKind, Implementation: libvirt.MachineImplementation},
+		lifecycle.CapabilityBinding{Kind: libvirt.MachineKind, Implementation: libvirt.MachineImplementation, Family: reconciliation.ManagedMachineFamily},
 		lifecycle.CapabilityPlan{
 			Definitions: []reconciliation.BlockDefinition{{
 				ID: lostMachine, Description: "realize the virtual machine rhel-01 and its emulated BMC", Stage: reconciliation.StageMachines,
@@ -154,8 +159,8 @@ func lostMachineJourney(t *testing.T) (*lifecycle.CapabilityJourney, *hypervisor
 	if _, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err == nil {
 		t.Fatal("the lost apply attempt completed")
 	}
-	if calls := adapter.took(); !slices.Equal(calls, []string{"apply"}) {
-		t.Fatalf("the lost apply ran %v", calls)
+	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "apply"}) {
+		t.Fatalf("the entry power read and the lost apply ran %v", calls)
 	}
 	return journey, adapter
 }
@@ -198,8 +203,8 @@ func requireRefusal(t *testing.T, journey *lifecycle.CapabilityJourney, adapter 
 	if got := withoutObjects(diagnostics.Of(err)); !slices.Equal(got, want) {
 		t.Fatalf("the refusal reported %+v, want %+v", got, want)
 	}
-	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe"}) {
-		t.Fatalf("the refused removal ran %v, want only its resolution's observations, the apply's and then the removal's", calls)
+	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe", "observe"}) {
+		t.Fatalf("the refused removal ran %v, want its entry power read and only its resolution's observations, the apply's and then the removal's", calls)
 	}
 	if !slices.EqualFunc(journey.Reservations(), before, func(x, y infrastructureservices.HostReservation) bool {
 		return x.Context == y.Context && slices.Equal(x.Keys, y.Keys)
@@ -220,8 +225,8 @@ func requireRemoved(t *testing.T, journey *lifecycle.CapabilityJourney, adapter 
 	if err != nil || result.Receipt.Verb != "destroy" || result.Receipt.State != "done" {
 		t.Fatalf("the removal = %+v (%v)", result, err)
 	}
-	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe", "observe", "destroy"}) {
-		t.Fatalf("the removal ran %v, want its resolution's two observations, its quiescence probe and its removal", calls)
+	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe", "observe", "observe", "destroy"}) {
+		t.Fatalf("the removal ran %v, want its entry power read, its resolution's two observations, its quiescence probe and its removal", calls)
 	}
 	if held := journey.Reservations(); len(held) != 0 {
 		t.Fatalf("the completed removal kept %v", held)
