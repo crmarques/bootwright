@@ -150,7 +150,7 @@ decision and its plan before any effect.
 | `destroy.release-incomplete` | operation | owed | records | - | repeat | the removal completed, and releasing what it owned did not | repeat the destroy to finish it |
 | `destroy.unproved-effects` | operation | unproved | target | - | fix-then-repeat | a removal cannot prove what some effects left behind, so it registered nothing | do what each block's diagnostic reports, then repeat the destroy |
 | `engine.outcome-unknown` | resolution | unproved | target | - | fix-then-repeat | a block's outcome is still unknown after an observation, for the reason the message names | do what the reason names, then repeat the command to observe the block again |
-| `engine.log-unmaintained` | block | possible | environment | `storage` | fix-then-repeat | a required private operation log could not be maintained, so the invocation canceled the steps in flight and recorded them unknown, and apply and destroy are refused while the log tree is not writable | make the context's private log tree under /var/log/bootwright writable before repeating the operation |
+| `engine.log-unmaintained` | block | possible | environment | `storage` | fix-then-repeat | a required private operation log could not be maintained, so the invocation canceled any step in flight and recorded it unknown, and apply and destroy are refused while the log tree is not writable | make the context's private log tree under /var/log/bootwright writable before repeating the operation |
 | `engine.produced-name-invalid` | block | possible | defect | - | none | a block offered produced material under an invalid or repeated name, so custody kept none of it | report the message as a defect |
 
 ### Decisions

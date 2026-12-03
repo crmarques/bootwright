@@ -931,7 +931,7 @@ func logFault(err error, directory string) error {
 		tree = path.Dir(path.Dir(directory))
 	}
 	return engineLogUnmaintained.Fail(
-		"a required private operation log could not be maintained: "+logFaultCause(err)+"; the invocation canceled the steps in flight and recorded them unknown, and apply and destroy are refused while "+tree+" is not writable",
+		"a required private operation log could not be maintained: "+logFaultCause(err)+"; the invocation canceled any step in flight and recorded it unknown, and apply and destroy are refused while "+tree+" is not writable",
 		"make "+tree+" writable before repeating the operation")
 }
 

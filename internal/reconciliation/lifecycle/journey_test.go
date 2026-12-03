@@ -3068,7 +3068,7 @@ func TestALogFaultNamesItsCauseAndTheCanceledSteps(t *testing.T) {
 			_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 			reported := diagnostics.Of(err)
 			if len(reported) == 0 || reported[0].Code != "engine.log-unmaintained" || !strings.Contains(reported[0].Message, ": "+test.want+";") ||
-				!strings.Contains(reported[0].Message, "canceled the steps in flight and recorded them unknown") ||
+				!strings.Contains(reported[0].Message, "canceled any step in flight and recorded it unknown") ||
 				!strings.Contains(reported[0].Message, "apply and destroy are refused while /var/log/bootwright/contexts/lab is not writable") ||
 				strings.Contains(reported[0].Message, "private-path") {
 				t.Fatalf("the log fault reported %+v, want %q", reported, test.want)
