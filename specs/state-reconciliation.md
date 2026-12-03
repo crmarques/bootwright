@@ -2088,7 +2088,8 @@ whose outcome was lost are owned alike, and only a block that never started is
 not. A removal covers exactly that set and nothing the operation never started.
 A failed physical installation's erase step is still covered, but when every
 attempt of that installation refused before its installer booted, it wrote
-nothing to the disks and the step freezes nothing to erase
+nothing to the disks and, unless an earlier erase attempt may have written
+them, the step freezes nothing to erase
 ([unbooted installations](#unbooted-installations)).
 Ownership therefore does not move as an unproved block is resolved, because
 resolution leaves it `done` or `failed` and the set already held both. An
