@@ -357,8 +357,8 @@ func TestARunWhoseDirectoryWasSwappedBeforeItsFileIsCreatedRefuses(t *testing.T)
 	if !swapped {
 		t.Fatal("the run never reached its creation checkpoint")
 	}
-	if err == nil {
-		t.Fatal("a run opened in a directory that was swapped under it")
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "context.state" || reported[0].Message != "state directory location was replaced" {
+		t.Fatalf("a run opened in a directory swapped under it reported %+v (%v), want context.state: state directory location was replaced", reported, err)
 	}
 	for _, directory := range []string{root, aside} {
 		if names := heldNamesOf(t, directory); len(names) != 0 {

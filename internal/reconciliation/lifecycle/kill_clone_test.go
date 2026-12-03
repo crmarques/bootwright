@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -97,6 +98,7 @@ func TestKillCloneCopiesEveryWorkspaceField(t *testing.T) {
 	w.retained = []prerequisites.DependencySource{{}}
 	copied := killCloneWorkspace(w, w.area, w.area.files)
 	fields := reflect.TypeFor[testWorkspace]()
+	held, kept := reflect.ValueOf(w).Elem(), reflect.ValueOf(copied).Elem()
 	for index := range fields.NumField() {
 		name := fields.Field(index).Name
 		original, clone := reflect.ValueOf(*w).Field(index), reflect.ValueOf(*copied).Field(index)
@@ -111,7 +113,9 @@ func TestKillCloneCopiesEveryWorkspaceField(t *testing.T) {
 		case !omitted && clone.IsZero() && !original.IsZero():
 			t.Errorf("killCloneWorkspace drops the workspace field %s: copy it, or name it in killCloneOmittedFields", name)
 		case shared:
+			requireCopiedEqual(t, name, held.Field(index), kept.Field(index))
 		default:
+			requireCopiedEqual(t, name, held.Field(index), kept.Field(index))
 			var found []string
 			aliasedPaths(name, original, clone, &found)
 			found = slices.DeleteFunc(found, func(path string) bool {
@@ -121,5 +125,20 @@ func TestKillCloneCopiesEveryWorkspaceField(t *testing.T) {
 				t.Errorf("killCloneWorkspace shares %v with the workspace it copies: deep-copy it, or name it in killCloneSharedFields", found)
 			}
 		}
+	}
+}
+
+// requireCopiedEqual fails when the copy of a workspace field is not deeply
+// equal to the field it copies, so a copy that is not aliased yet is wrong
+// still fails. A function is only held, never compared.
+func requireCopiedEqual(t *testing.T, name string, original, copied reflect.Value) {
+	t.Helper()
+	if original.Kind() == reflect.Func {
+		return
+	}
+	held := reflect.NewAt(original.Type(), unsafe.Pointer(original.UnsafeAddr())).Elem().Interface()
+	kept := reflect.NewAt(copied.Type(), unsafe.Pointer(copied.UnsafeAddr())).Elem().Interface()
+	if !reflect.DeepEqual(held, kept) {
+		t.Errorf("killCloneWorkspace copies the workspace field %s unequal to it: %+v, want %+v", name, kept, held)
 	}
 }
