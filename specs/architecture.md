@@ -1518,7 +1518,8 @@ owning spec, which names the check.
   `TestDocsCheckRecipeReadsTheList` fails on a Makefile recipe
   that names a test or does not read the list. The docs checks that list
   production Go source, `TestDocsPackageTableNamesEveryTestOnlyPackage`,
-  `TestDiagnosticCodesMatchOutputSpec` and `TestEveryBindingFacetIsAContractRow`,
+  `TestDiagnosticCodesMatchOutputSpec`, `TestEveryBindingFacetIsAContractRow`
+  and `TestTheRecordCatalogNamesEveryDurableRecordKind`,
   walk the working tree's sources,
   tracked or not, as a build reads them. So does every other architecture
   check that reads Go source, but none reads a directory Git ignores: they walk

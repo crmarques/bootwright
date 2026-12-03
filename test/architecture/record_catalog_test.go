@@ -4,8 +4,10 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -26,6 +28,7 @@ func durableRecords() []durableRecord {
 	return []durableRecord{
 		{"Registry", [][2]string{{"internal/workspace/contexts/contracts.go", "Registry"}}},
 		{"Context record and directory identity", [][2]string{{"internal/workspace/contexts/contracts.go", "Record"}}},
+		{"Context configuration", nil},
 		{"Mutation evidence", [][2]string{{"internal/reconciliation/evidence.go", "Evidence"}}},
 		{"Desired revisions", [][2]string{{"internal/workspace/contextfs/records.go", "manifest"}}},
 		{"Desired selection receipts", [][2]string{{"internal/workspace/contexts/selection_history.go", "SelectionReceipt"}}},
@@ -37,8 +40,11 @@ func durableRecords() []durableRecord {
 			{"internal/reconciliation/operationstore/suspension.go", "Suspension"},
 		}},
 		{"Apply invocation ledger", [][2]string{{"internal/reconciliation/operationstore/invocations.go", "invocationHistory"}}},
+		{"Host trust", [][2]string{{"internal/workspace/contextfs/trust_linux_amd64.go", "trustStore"}}},
+		{"Session policy", [][2]string{{"internal/workspace/contextfs/trust_linux_amd64.go", "trustStore"}}},
 		{"Controller descriptor", [][2]string{{"internal/workspace/contexts/contracts.go", "ControllerDescriptor"}}},
 		{"[Controller record]", [][2]string{{"internal/workspace/contextfs/controller_records.go", "controllerStateRecord"}}},
+		{"[Setup subtree]", [][2]string{{"internal/controller/prerequisites/setupstore.go", "SetupState"}}},
 		{"[Tool areas]", [][2]string{{"internal/workspace/contextfs/controller_records.go", "controllerBundleReservation"}}},
 		{"[Keyring]", [][2]string{{"internal/secrets/localkeyring/format.go", "indexRecord"}}},
 		{"[Installer media]", [][2]string{{"internal/managedos/media.go", "MediaEntry"}}},
@@ -54,7 +60,10 @@ var hostRecords = []string{
 	"Receipts under `/etc/bootwright/provided-updates`",
 	"`/etc/bootwright/provided-registration.json`",
 	"`/etc/bootwright/provided-time.json`",
-	"The install marker",
+	"`/etc/bootwright/network-marker.json`, mode 0644",
+	"`/etc/bootwright/registration.json`",
+	"`/etc/bootwright/root-wwn`",
+	"The install marker, `/etc/bootwright/install-marker.json`",
 }
 
 // catalogRows returns the first cell of each row of the table that follows a
@@ -115,8 +124,58 @@ func TestTheRecordCatalogNamesEveryDurableRecordKind(t *testing.T) {
 			}
 		}
 	}
-	if host := catalogRows(t, "specs/managed-os.md", "## Host-side records", 5); !slices.Equal(host, hostRecords) {
+	host := catalogRows(t, "specs/managed-os.md", "## Host-side records", 5)
+	if !slices.Equal(host, hostRecords) {
 		t.Errorf("specs/managed-os.md#host-side-records lists %q, want %q", host, hostRecords)
+	}
+	for _, path := range uncatalogedHostPaths(t, host) {
+		t.Errorf("the code names the host path %s, which specs/managed-os.md#host-side-records lists in no row and which is no placed material", path)
+	}
+}
+
+// placedMaterial is every path under /etc/bootwright that holds material a
+// step places on a host rather than a record it reads back to decide.
+var placedMaterial = map[string]bool{
+	"/etc/bootwright/host-key.pub":    true,
+	"/etc/bootwright/network.yml":     true,
+	"/etc/bootwright/rgw-ldap-bind":   true,
+	"/etc/bootwright/rgw-ldap-ca.pem": true,
+}
+
+var hostPathLiteral = regexp.MustCompile(`"(/etc/bootwright/[^"]+)"`)
+
+// uncatalogedHostPaths returns each /etc/bootwright path a product Go file
+// names that no host-side row's first cell names and that is no placed
+// material, so a new host record cannot land without its row.
+func uncatalogedHostPaths(t *testing.T, rows []string) []string {
+	t.Helper()
+	var missing []string
+	err := walkSource(filepath.Join("..", ".."), "internal", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, match := range hostPathLiteral.FindAllStringSubmatch(string(data), -1) {
+			named := placedMaterial[match[1]] || slices.ContainsFunc(rows, func(row string) bool { return strings.Contains(row, "`"+match[1]+"`") })
+			if !named && !slices.Contains(missing, match[1]) {
+				missing = append(missing, match[1])
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return missing
+}
+
+// The host path check fails a path that no row and no placed material names.
+func TestAnUncatalogedHostPathFails(t *testing.T) {
+	if got := uncatalogedHostPaths(t, []string{"`/etc/bootwright/update.json`"}); !slices.Contains(got, "/etc/bootwright/root-wwn") || slices.Contains(got, "/etc/bootwright/update.json") || slices.Contains(got, "/etc/bootwright/network.yml") {
+		t.Fatalf("a catalog naming only update.json leaves %q uncataloged", got)
 	}
 }
 

@@ -3476,8 +3476,8 @@ addresses of an ingress and publish no requirement.
 
 ## Host-side records
 
-A managed host holds the records below, each written root-only 0600 by the
-step it names. Each follows one scope rule, which decides what a later apply
+A managed host holds the records below, each written by the step it names,
+root-only 0600 unless its row says otherwise. Each follows one scope rule, which decides what a later apply
 does with a record it finds; the [record catalog](contexts.md#durable-records)
 lists the controller-side records.
 
@@ -3487,7 +3487,10 @@ lists the controller-side records.
 | Receipts under `/etc/bootwright/provided-updates` | a [provided OS update](#provided-os-updates) | one original apply | each apply proves its own transaction and boot, so a receipt destroy retained stays its earlier apply's | a later apply neither reads nor replaces it; one it cannot attribute refuses `update-foreign` |
 | `/etc/bootwright/provided-registration.json` | [provided registration](#provided-registration) | the host | it holds the host's settings before the first change, which only that change saw, so it stays the rollback target until a run that converges or rolls back removes it | any later apply, of any context, adopts an outstanding record as its rollback target; the request digest it names is for the operator alone and no code compares it |
 | `/etc/bootwright/provided-time.json` | [provided time synchronization](#provided-time-synchronization) | the host | as the registration record, for the time configuration and `chronyd` | as the registration record |
-| The install marker | the installation's `%post` | one frozen request | it proves the installed system is this request's, byte for byte | a different marker is foreign and refuses |
+| `/etc/bootwright/network-marker.json`, mode 0644 | the installation's [network convergence](#network-convergence) | one request digest and boot | it proves this request's network was committed in an earlier boot | an apply settles `unchanged` only over a marker naming its own request from an earlier boot; any other converges the network again |
+| `/etc/bootwright/registration.json` | the installation's [registration](#registration) | one request digest | it names the consumer this installation registered, so the certificate's CN proves the registration its own | a record of another digest proves no ownership of the registration |
+| `/etc/bootwright/root-wwn` | the installation's `%post` for a serial-declared root | one installation | it holds the WWN the proved root reported, which the completion and each observation read | an unread or malformed record leaves `rootWWN` unproved |
+| The install marker, `/etc/bootwright/install-marker.json` | the installation's `%post` | one frozen request | it proves the installed system is this request's, byte for byte | a different marker is foreign and refuses |
 
 ## Refusal table
 
