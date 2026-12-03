@@ -593,12 +593,12 @@ func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecyc
 		if r, err := DecodeRequest(probe.Block.Request); err == nil && len(installedMachines(r)) != 0 {
 			if physicalHosts(r.Hosts) {
 				if err := authorizePhysicalRetirement(probe.Execution(), r); err != nil {
-					return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: "physical retirement requires every host's original erase policy and a terminal verified erase receipt"}, nil
+					return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: "physical retirement requires every host's original erase policy and a terminal verified erase receipt", Refused: true, Repeats: true}, nil
 				}
 				return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: pendingPhysicalReason}, nil
 			}
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
 		}
 	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy}, nil
+	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
 }

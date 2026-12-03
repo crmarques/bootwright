@@ -760,7 +760,7 @@ func (HostCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lif
 		target, _ := r.target()
 		if target.RetainRoot {
 			if !probe.RetiredWithHosts {
-				return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy}, nil
+				return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
 			}
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the complete physical host retirement authorizes FSID-scoped native cleanup and explicit disk erasure"}, nil
 		}

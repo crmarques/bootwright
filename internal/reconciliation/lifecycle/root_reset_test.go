@@ -342,27 +342,34 @@ func TestALostRootDiskResetIsResolvedByItsMark(t *testing.T) {
 // that reads the marks again; the repeat completes.
 func TestAPartialRootResetOfTheSecondMachineStopsRootResetUnproved(t *testing.T) {
 	t.Parallel()
-	cluster, machine := blankingCluster(t)
-	h := cluster.h
-	completeApply(t, h)
-	machine.lose["node-2"] = "before"
-	_, err := blankingDestroy(h)
-	reported := diagnostics.Of(err)
-	if len(reported) != 2 || reported[0].Code != destroyRootResetUnproved.Code || reported[0].Certainty != diagnostics.CertaintyUnproved ||
-		!strings.Contains(reported[0].Message, "Machine/node-2") || !strings.Contains(reported[0].Message, "1 of 2") ||
-		!strings.HasPrefix(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName+" --stage clusters --authorize data-loss=") {
-		t.Fatalf("the destroy over a partial reset returned %+v", reported)
-	}
-	removal, _ := currentRecord(t, h)
-	if machine.marks["node-1"] != removal.ID+"/install" || machine.marks["node-2"] != "" || len(cluster.media.destroys) != 0 {
-		t.Fatalf("the partial reset left the marks %v and the media removals %v", machine.marks, cluster.media.destroys)
-	}
-	cluster.install.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
-	if _, err := blankingDestroy(h); err != nil {
-		t.Fatalf("the repeat the stop names: %+v", diagnostics.Of(err))
-	}
-	if after, _ := currentRecord(t, h); !trimmed(after) || !slices.Equal(cluster.media.destroys, []string{"media"}) {
-		t.Fatalf("the repeat left %+v and the media removals %v", after, cluster.media.destroys)
+	for name, keepGoing := range map[string]bool{"stopping": false, "keeping going": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cluster, machine := blankingCluster(t)
+			h := cluster.h
+			completeApply(t, h)
+			machine.lose["node-2"] = "before"
+			request := DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters),
+				Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true, KeepGoing: keepGoing}
+			_, err := h.service.Destroy(context.Background(), request)
+			reported := diagnostics.Of(err)
+			if len(reported) != 2 || reported[0].Code != destroyRootResetUnproved.Code || reported[0].Certainty != diagnostics.CertaintyUnproved ||
+				!strings.Contains(reported[0].Message, "Machine/node-2") || !strings.Contains(reported[0].Message, "1 of 2") ||
+				!strings.HasPrefix(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName+" --stage clusters --authorize data-loss=") {
+				t.Fatalf("the destroy over a partial reset returned %+v", reported)
+			}
+			removal, _ := currentRecord(t, h)
+			if machine.marks["node-1"] != removal.ID+"/install" || machine.marks["node-2"] != "" || len(cluster.media.destroys) != 0 {
+				t.Fatalf("the partial reset left the marks %v and the media removals %v", machine.marks, cluster.media.destroys)
+			}
+			cluster.install.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
+			if _, err := blankingDestroy(h); err != nil {
+				t.Fatalf("the repeat the stop names: %+v", diagnostics.Of(err))
+			}
+			if after, _ := currentRecord(t, h); !trimmed(after) || !slices.Equal(cluster.media.destroys, []string{"media"}) {
+				t.Fatalf("the repeat left %+v and the media removals %v", after, cluster.media.destroys)
+			}
+		})
 	}
 }
 

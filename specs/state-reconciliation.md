@@ -3325,11 +3325,13 @@ stopped in its stop groups before the first effect that needs it. It reports
 running (or the remedy a capability names when no stop settles its block),
 and makes no effect when any target is live or unproved; a target it could
 not read gets no stop command but the remedy its capability names or the
-access to restore, then the orphan-acknowledged deletion left if it never
-answers, in the gate and in a stop group alike
+access to restore, each with the exact repeat, then the orphan-acknowledged
+deletion left if it never answers, in the gate and in a stop group alike
 (`TestTheRemovalGateNeverAsksToStopAnUnprovedMachine`,
 `TestARemovalGateOverASilentProviderHostNamesTheDeletionExit`,
-`TestAStopGroupNeverAsksToStopAnUnprovedMachine`). Each Machine inverse revalidates its target
+`TestAStopGroupNeverAsksToStopAnUnprovedMachine`). A capability that read the
+target and refuses its removal by design keeps its own remedy alone
+(`TestARemovalGateOverATargetRefusedByDesignKeepsOnlyItsOwnRemedy`). Each Machine inverse revalidates its target
 just before removing it.
 
 Not yet met: a managed service, the artifact server or an installation

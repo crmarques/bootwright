@@ -256,7 +256,7 @@ func (c ConsumerCapability) Quiescent(ctx context.Context, p lifecycle.Probe) (l
 		return lifecycle.Quiescence{State: lifecycle.Unproved}, err
 	}
 	if !p.RetiredWithHosts {
-		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy}, nil
+		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
 	}
 	if _, err := c.identity(ctx, p.Execution()); err != nil {
 		return lifecycle.Quiescence{State: lifecycle.Unproved}, err

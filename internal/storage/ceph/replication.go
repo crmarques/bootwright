@@ -356,5 +356,5 @@ func (c ReplicationCapability) Quiescent(ctx context.Context, p lifecycle.Probe)
 		}
 		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
 	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy}, nil
+	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
 }

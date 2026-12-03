@@ -324,6 +324,7 @@ func (s Service) reportResolution(ctx context.Context, event ProgressEvent) {
 func (s Service) proveQuiescent(ctx context.Context, store OperationStore, contextName string, floor stagedFloor, stage *operationstore.Stage, approved approved, plan reconciliation.Plan, phases removalPhases, material stepMaterial, held lineage, skip map[string]bool) error {
 	var live, unread, stops, remedies []string
 	generic, bare, unproved := false, false, false
+	exact := contextCommand(contextName, string(reconciliation.Destroy), invocationFlags(floor, reconciliation.Selection{}, authorizingUnfixed(plan))...)
 	blocks := slices.DeleteFunc(slices.Clone(plan.Blocks), func(block reconciliation.Block) bool { return skip[block.ID] })
 	if err := survivorRefusal(blocks, phases.survivors); err != nil {
 		s.reportCheck(ctx, ProgressEvent{Status: "failed"})
@@ -353,15 +354,20 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 				continue
 			}
 			named := block.Kind + "/" + block.Object + " (" + state.Reason + ")"
+			read := state.State != Live && !state.Refused
 			if state.State == Live {
 				live = append(live, named)
 			} else {
 				unread = append(unread, named)
-				unproved = true
 			}
+			unproved = unproved || read
 			if state.Remedy != "" {
-				if !slices.Contains(remedies, state.Remedy) {
-					remedies = append(remedies, state.Remedy)
+				remedy := state.Remedy
+				if read || state.Repeats {
+					remedy += ", then repeat " + exact
+				}
+				if !slices.Contains(remedies, remedy) {
+					remedies = append(remedies, remedy)
 				}
 				continue
 			}
@@ -386,7 +392,7 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 		return nil
 	}
 	s.reportCheck(ctx, ProgressEvent{Status: "failed"})
-	repeat := "then repeat " + contextCommand(contextName, string(reconciliation.Destroy), invocationFlags(floor, reconciliation.Selection{}, authorizingUnfixed(plan))...)
+	repeat := "then repeat " + exact
 	remediation := "stop what is running, " + repeat
 	if len(stops) != 0 {
 		remediation = "stop it with " + strings.Join(stops, ", then ") + ", " + repeat
