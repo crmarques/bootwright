@@ -50,7 +50,7 @@ func laggingApply(t *testing.T) (*harness, string) {
 }
 
 // A failed apply whose blocks are all done has a record that lags them, so its
-// own verb finalizes it: an apply records it done and publishes its projection
+// own verb finalizes it: an apply records it done and publishes its implied evidence
 // without a confirmation, a presented plan or an effect, and then decides as
 // over any completed apply. Status offers that apply and the destroy that
 // replaces it, and names no contradiction.
@@ -71,7 +71,7 @@ func TestAFailedApplyWhoseBlocksAreAllDoneIsFinalizedByTheApply(t *testing.T) {
 		}
 		before.require(t, h)
 	})
-	t.Run("an apply records it done and publishes its projection", func(t *testing.T) {
+	t.Run("an apply records it done and publishes its implied evidence", func(t *testing.T) {
 		h, applied := laggingApply(t)
 		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 		applies, observes, presented := len(h.capability.applies), len(h.capability.observes), len(h.presenter.presented)

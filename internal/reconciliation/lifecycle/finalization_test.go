@@ -336,7 +336,7 @@ func TestADestroyInterruptedOnceItsRemovalReadsDoneStillFinishesIt(t *testing.T)
 
 // A completed removal that cannot release its Secret binding still reports
 // done, fails naming the destroy that finishes it beside any log fault it
-// latched, and keeps its running projection rather than claiming pristine
+// latched, and keeps its running evidence rather than claiming pristine
 // evidence. A destroy repeated while the release still fails reports the same,
 // and once it can release, the next destroy finishes it; neither needs the
 // token or a confirmation.
@@ -369,7 +369,7 @@ func TestARemovalWhoseBindingReleaseFailsReportsIncompleteFinalization(t *testin
 			requireIncompleteRemoval(t, reported, err)
 			running := evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationRunning)
 			if !bytes.Equal(h.workspace.evidence, running) {
-				t.Fatalf("evidence = %q, want the running projection %q", h.workspace.evidence, running)
+				t.Fatalf("evidence = %q, want the running evidence %q", h.workspace.evidence, running)
 			}
 			if len(h.binder.released) != 0 || len(h.workspace.reservations) != 0 {
 				t.Fatalf("released %v, reservations %v", h.binder.released, h.workspace.reservations)
@@ -410,7 +410,7 @@ func requireIncompleteRemoval(t *testing.T, reported []diagnostics.Diagnostic, e
 	}
 }
 
-// A completed apply whose projection an interruption never published is
+// A completed apply whose implied evidence an interruption never published is
 // finalized by the repeated apply, which then settles without the token its
 // plan consumes and without a confirmation.
 func TestAnInterruptedApplyFinalizationIsCompletedByTheRepeatedApply(t *testing.T) {
@@ -556,7 +556,7 @@ func requireRunningWithEveryBlockDone(t *testing.T, run killedRun, verb reconcil
 
 // An operation recorded unknown whose blocks are all done is finalized by its
 // own verb alone, exactly as a running one is: its blocks prove completion and
-// only its record lags. The own verb records it done and projects it without
+// only its record lags. The own verb records it done and publishes its implied evidence without
 // the token its plan consumes, a confirmation or a presented plan, and the
 // other verb keeps its own decision: a destroy supersedes the apply with a
 // presented removal and an apply refuses the destroy.
@@ -783,7 +783,7 @@ func TestAFinalizationThatLeavesAnotherBehindRefuses(t *testing.T) {
 
 // Both finalization writes re-prove, under the exclusive lock, the state they
 // were decided from, so another invocation's work in between is never
-// overwritten with a projection of what the context no longer holds.
+// overwritten with the implied evidence of what the context no longer holds.
 func TestAFinalizationRefusesWhenTheContextChangedBeforeIt(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

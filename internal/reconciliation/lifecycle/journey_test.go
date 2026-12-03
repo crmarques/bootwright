@@ -1996,7 +1996,7 @@ func newTestService(t *testing.T, definitions []reconciliation.BlockDefinition, 
 	return h
 }
 
-func TestFreshApplyRegistersExecutesAndProjectsEvidence(t *testing.T) {
+func TestFreshApplyRegistersExecutesAndPublishesEvidence(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
@@ -4611,7 +4611,7 @@ func TestFreshApplyRefusesWhenTheInputChangedBeforeMutation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(h.workspace.evidence) != string(pristine) {
-		t.Fatalf("a stale apply projected evidence: %s", h.workspace.evidence)
+		t.Fatalf("a stale apply published evidence: %s", h.workspace.evidence)
 	}
 	if h.binder.issued != 0 || len(h.binder.released) != 0 {
 		t.Fatalf("a stale apply bound: issued %d, released %v", h.binder.issued, h.binder.released)

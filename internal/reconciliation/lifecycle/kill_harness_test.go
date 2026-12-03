@@ -73,7 +73,7 @@ const (
 	killBoundReclaim = 1
 	// killBoundLagging is one apply. An apply over a failed apply whose blocks
 	// are all done only finalizes it (Lifecycle unit): it records the
-	// operation done and then publishes its projection, and an apply over what
+	// operation done and then publishes its implied evidence, and an apply over what
 	// a kill before either write left finalizes the rest before it settles.
 	killBoundLagging = 1
 	// killBoundReplacement is one destroy, as killBoundDestroy is. A destroy
@@ -1393,7 +1393,7 @@ func killRootReset() []string {
 }
 
 // killFinalization is every write of an apply's finalization, in order: the
-// operation's completed record, then its projection (specs/state-reconciliation.md,
+// operation's completed record, then its implied evidence (specs/state-reconciliation.md,
 // Lifecycle unit).
 func killFinalization() []string {
 	return []string{"replace <op>/operation.json#1", "publish evidence#1"}
