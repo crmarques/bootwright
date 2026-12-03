@@ -2,7 +2,9 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -221,6 +223,72 @@ func TestAStopGroupStopOfAWholeDestroyNamesTheAuthorizedRepeat(t *testing.T) {
 		t.Fatalf("the stop group over an unread Machine named %q (%v)", named, diagnostics.Of(err))
 	}
 	m.state = Quiescent
+	if err := destroyWith(h, reconciliation.AuthorizationDataLoss); err != nil {
+		t.Fatalf("the repeat the stop names: %+v", diagnostics.Of(err))
+	}
+}
+
+// askingStopped is an installation whose removal observation asks whether its
+// Machine is stopped, arming that Machine's unreadable power just before it
+// asks, as a power controller that went silent after the entry check would.
+type askingStopped struct {
+	*testCapability
+	machine *flippingMachine
+}
+
+func (c askingStopped) ObserveRemoval(ctx context.Context, execution Execution) (Observation, error) {
+	if c.machine.armed.CompareAndSwap(false, true) {
+		c.machine.silent.Store(true)
+	}
+	if _, err := execution.MachineStopped(ctx, "node-a"); err != nil {
+		return Observation{Effect: reconciliation.EffectUnknown}, err
+	}
+	return c.testCapability.ObserveRemoval(ctx, execution)
+}
+
+type flippingMachine struct {
+	*powerMachine
+	silent atomic.Bool
+	armed  atomic.Bool
+}
+
+func (m *flippingMachine) StartPower(ctx context.Context, probe Probe) (Quiescence, error) {
+	if m.silent.Load() {
+		return Quiescence{State: Unproved, Reason: "native state"}, nil
+	}
+	return m.powerMachine.StartPower(ctx, probe)
+}
+
+// A destroy over an apply that left its installation unknown resolves that
+// installation first, and a Machine it cannot prove stopped refuses there. The
+// repeat that refusal names is the destroy the operator is running, with the
+// tokens its own removal consumes, which the apply's frozen plan never held,
+// and that repeat is admitted once the Machine answers.
+func TestAResolutionStopOverAnApplyNamesTheDestroysOwnTokens(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bindings := claimResolver{}.Bindings()
+	machine := &flippingMachine{powerMachine: &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}}
+	install := claimingCapability("os-install-v1", "node-a")
+	install.definitions[0].Dependencies = []string{"machine-first-v1-node-a"}
+	install.consumes = map[string][]string{"os-install-v1-node-a": {reconciliation.AuthorizationDataLoss}}
+	install.outcomeFor = map[string]Result{"os-install-v1-node-a": {Outcome: reconciliation.OutcomeUnknown}}
+	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: askingStopped{testCapability: install, machine: machine}}
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
+		t.Fatal("an apply whose installation is unknown completed")
+	}
+	err := destroyWith(h, reconciliation.AuthorizationDataLoss)
+	var named string
+	for _, diagnostic := range diagnostics.Of(err) {
+		if diagnostic.Code == "destroy.in-use" {
+			named = diagnostic.Remediation
+		}
+	}
+	if !strings.Contains(named, "then repeat bootwright destroy --context lab --authorize "+unfixed+"; ") {
+		t.Fatalf("the resolution stop named %q (%v)", named, diagnostics.Of(err))
+	}
+	machine.silent.Store(false)
+	install.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
 	if err := destroyWith(h, reconciliation.AuthorizationDataLoss); err != nil {
 		t.Fatalf("the repeat the stop names: %+v", diagnostics.Of(err))
 	}
