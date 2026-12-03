@@ -53,11 +53,13 @@ func TestAnObjectTwoImplementationsClaimRefusesBeforeRegistration(t *testing.T) 
 	t.Parallel()
 	bindings := claimResolver{}.Bindings()
 	h := newHarness(t)
-	h.service.capabilities = claimResolver{
-		bindings[0]: claimingMachine("machine-first-v1", "node-a", "node-b"),
-		bindings[1]: claimingMachine("machine-second-v1", "node-b", "node-c"),
-		bindings[2]: claimingCapability("os-install-v1", "node-a", "node-b", "node-c"),
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{
+			bindings[0]: claimingMachine("machine-first-v1", "node-a", "node-b"),
+			bindings[1]: claimingMachine("machine-second-v1", "node-b", "node-c"),
+			bindings[2]: claimingCapability("os-install-v1", "node-a", "node-b", "node-c"),
+		}
+	})
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	want := []diagnostics.Diagnostic{{
 		Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone,
@@ -72,11 +74,13 @@ func TestAnObjectTwoImplementationsClaimRefusesBeforeRegistration(t *testing.T) 
 	if h.workspace.mutations != 0 {
 		t.Fatal("a refused double claim mutated the context")
 	}
-	h.service.capabilities = claimResolver{
-		bindings[0]: claimingMachine("machine-first-v1", "node-a"),
-		bindings[1]: claimingMachine("machine-second-v1", "node-b"),
-		bindings[2]: claimingCapability("os-install-v1", "node-a", "node-b"),
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{
+			bindings[0]: claimingMachine("machine-first-v1", "node-a"),
+			bindings[1]: claimingMachine("machine-second-v1", "node-b"),
+			bindings[2]: claimingCapability("os-install-v1", "node-a", "node-b"),
+		}
+	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatalf("disjoint alternatives refuse: %v", diagnostics.Of(err))
 	}
@@ -92,22 +96,26 @@ func TestABlockCarriesItsBindingsFamilyAndNoOther(t *testing.T) {
 	install := claimingCapability("os-install-v1", "node-a")
 	install.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "Machine", Object: "node-a", Family: "substrate-machine"}}
 	h := newHarness(t)
-	h.service.capabilities = claimResolver{
-		bindings[0]: claimingMachine("machine-first-v1", "node-a"),
-		bindings[1]: claimingMachine("machine-second-v1"),
-		bindings[2]: install,
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{
+			bindings[0]: claimingMachine("machine-first-v1", "node-a"),
+			bindings[1]: claimingMachine("machine-second-v1"),
+			bindings[2]: install,
+		}
+	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatalf("a requirement on the substrate family's claim refused: %v", diagnostics.Of(err))
 	}
 	foreign := claimingCapability("os-install-v1", "node-a")
 	foreign.definitions[0].Family = "substrate-machine"
 	h = newHarness(t)
-	h.service.capabilities = claimResolver{
-		bindings[0]: claimingMachine("machine-first-v1", "node-a"),
-		bindings[1]: claimingMachine("machine-second-v1"),
-		bindings[2]: foreign,
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{
+			bindings[0]: claimingMachine("machine-first-v1", "node-a"),
+			bindings[1]: claimingMachine("machine-second-v1"),
+			bindings[2]: foreign,
+		}
+	})
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the os-install-v1 capability planned a block of another family" || h.workspace.mutations != 0 {
 		t.Fatalf("a block of another family = %+v, mutations %d", reported, h.workspace.mutations)

@@ -117,7 +117,7 @@ func TestAMissingRuntimeRefusesNamingTheBuildsLock(t *testing.T) {
 func TestARuntimeGoneAtLaunchRefusesWithSetup(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
-	h.service.guard = vanishingGuard{}
+	h.reconfigure(func(c *TestConfig) { c.Guard = vanishingGuard{} })
 	err := h.service.WithRuntime(context.Background(), RuntimeRequest{ContextName: testContextName}, func(context.Context, Runtime) error {
 		t.Fatal("a launch of a retired runtime reached its call")
 		return nil
@@ -158,7 +158,7 @@ func (r *cacheRebuilder) Rebuild(_ context.Context, runtime prerequisites.Runtim
 
 func withRebuilder(h *harness, refusal error) *cacheRebuilder {
 	rebuilder := &cacheRebuilder{guard: h.guard, refusal: refusal}
-	h.service.options.Rebuild = rebuilder
+	h.reconfigure(func(c *TestConfig) { c.Options.Rebuild = rebuilder })
 	h.guard.unpublished = true
 	return rebuilder
 }
@@ -317,7 +317,7 @@ func TestAContinuationUnderAnotherClosureRebuildsNothing(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	failedApply(t, h)
-	h.service.options.Lock = movedLock
+	h.reconfigure(func(c *TestConfig) { c.Options.Lock = movedLock })
 	rebuilder := withRebuilder(h, nil)
 	_, err := continued(h, reconciliation.Apply)
 	reported := diagnostics.Of(err)

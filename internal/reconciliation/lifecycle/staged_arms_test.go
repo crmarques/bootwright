@@ -37,10 +37,12 @@ func providedSteps(t *testing.T, hosts map[string][]string, extra ...reconciliat
 		step.Kind, step.Object = "Machine", "provided"
 	}
 	h := newPlannedHarness(t, append([]reconciliation.BlockDefinition{enrollment, hostname, clock}, extra...))
-	h.service.capabilities = anyKindResolver{testResolver{capability: providedStepCapability{
-		boundTestCapability: boundTestCapability{testCapability: h.capability, hosts: hosts},
-		untouched:           map[string]bool{"hostname": true, "time": true},
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = anyKindResolver{testResolver{capability: providedStepCapability{
+			boundTestCapability: boundTestCapability{testCapability: h.capability, hosts: hosts},
+			untouched:           map[string]bool{"hostname": true, "time": true},
+		}}}
+	})
 	return h
 }
 
@@ -113,8 +115,10 @@ func TestPhysicalInScopeAsksEachMachinesArm(t *testing.T) {
 	}
 	h := newPlannedHarness(t, definitions)
 	s := h.service
-	s.capabilities = anyKindResolver{testResolver{capability: armTestCapability{testCapability: h.capability,
-		deletes: map[string]bool{"machine-virtual": true}, releases: map[string]bool{"machine-metal": true, "machine-outside": true}}}}
+	s = s.reconfigured(func(c *TestConfig) {
+		c.Capabilities = anyKindResolver{testResolver{capability: armTestCapability{testCapability: h.capability,
+			deletes: map[string]bool{"machine-virtual": true}, releases: map[string]bool{"machine-metal": true, "machine-outside": true}}}}
+	})
 	live, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
 	if err != nil {
 		t.Fatal(err)

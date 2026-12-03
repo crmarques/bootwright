@@ -30,7 +30,7 @@ func provingHarness(t *testing.T, refusal error) (*harness, *provingCapability) 
 	t.Helper()
 	h := newHarness(t, "artifact-server-lab")
 	prover := &provingCapability{testCapability: h.capability, refusal: refusal}
-	h.service.capabilities = testResolver{capability: prover}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: prover} })
 	return h, prover
 }
 
@@ -111,7 +111,7 @@ func TestApplyStartCollectsEveryPromptBeforeItsDescribedChecks(t *testing.T) {
 		definition("artifact-server-lab"),
 	})
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	var events []string
 	refusal := failure("machine.enrollment", "remote sudo refused", "")
 	checking := &applyCheckingCapability{h.capability, func(_ context.Context, p Probe) error {
@@ -121,7 +121,9 @@ func TestApplyStartCollectsEveryPromptBeforeItsDescribedChecks(t *testing.T) {
 		}
 		return nil
 	}}
-	h.service.capabilities = testResolver{capability: &applyPromptingCapability{checking, &events}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &applyPromptingCapability{checking, &events}}
+	})
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if result == nil || result.Receipt.State != "paused" || firstCode(err) != firstCode(refusal) || len(h.capability.calls) != 0 {
 		t.Fatalf("result=%+v err=%v calls=%v", result, err, h.capability.calls)
@@ -142,20 +144,22 @@ func TestApplyStartRefusalPausesBeforeTheFirstAttempt(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	refusal := failure("machine.enrollment", "remote sudo refused", "")
 	proofs := 0
-	h.service.capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(_ context.Context, p Probe) error {
-		proofs++
-		if p.Context != "lab" || p.Block.ID != "artifact-server-lab" || !reconciliation.ValidOperationID(p.ApplyOperation) {
-			t.Fatalf("start proof received %+v", p)
-		}
-		if _, bound := p.Material["artifact-server-tls"]; !bound || h.confirmer.asked != 1 ||
-			len(progress.rows) != 0 || progress.location != "" || len(h.capability.calls) != 0 {
-			t.Fatal("the check must run after confirmation and before progress or effects")
-		}
-		return refusal
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(_ context.Context, p Probe) error {
+			proofs++
+			if p.Context != "lab" || p.Block.ID != "artifact-server-lab" || !reconciliation.ValidOperationID(p.ApplyOperation) {
+				t.Fatalf("start proof received %+v", p)
+			}
+			if _, bound := p.Material["artifact-server-tls"]; !bound || h.confirmer.asked != 1 ||
+				len(progress.rows) != 0 || progress.location != "" || len(h.capability.calls) != 0 {
+				t.Fatal("the check must run after confirmation and before progress or effects")
+			}
+			return refusal
+		}}}
+	})
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab"})
 	if result == nil || result.Receipt.State != "paused" || !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(refusal)) || proofs != 1 {
 		t.Fatalf("result=%+v err=%v checks=%d", result, err, proofs)
@@ -177,10 +181,12 @@ func TestApplyStartSkipsPreviewDeclinedApplyAndUnselectedPendingBlocks(t *testin
 		definition("artifact-server-lab"),
 	})
 	var checked []string
-	h.service.capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(_ context.Context, p Probe) error {
-		checked = append(checked, p.Block.ID)
-		return nil
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(_ context.Context, p Probe) error {
+			checked = append(checked, p.Block.ID)
+			return nil
+		}}}
+	})
 	if _, err := h.service.Plan(ctx, PlanRequest{ContextName: "lab", Verb: reconciliation.Apply}); err != nil || len(checked) != 0 {
 		t.Fatalf("preview checked %v (%v)", checked, diagnostics.Of(err))
 	}
@@ -196,9 +202,11 @@ func TestApplyStartSkipsPreviewDeclinedApplyAndUnselectedPendingBlocks(t *testin
 func TestApplyStartReturnsCancellationWhenThePlanPauses(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
-	h.service.capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(context.Context, Probe) error {
-		return context.Canceled
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(context.Context, Probe) error {
+			return context.Canceled
+		}}}
+	})
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if !errors.Is(err, context.Canceled) || result == nil || result.Receipt.State != "paused" || len(h.capability.calls) != 0 {
 		t.Fatalf("canceled apply start = %+v (%v), calls = %v", result, err, h.capability.calls)
@@ -213,10 +221,12 @@ func TestContinuedApplyChecksUnprovedBlockBeforeStartingResolution(t *testing.T)
 	refusal := failure("machine.enrollment", "remote sudo refused", "")
 	var checks []string
 	var checkErr error
-	h.service.capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(_ context.Context, p Probe) error {
-		checks = append(checks, p.ApplyOperation)
-		return checkErr
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(_ context.Context, p Probe) error {
+			checks = append(checks, p.ApplyOperation)
+			return checkErr
+		}}}
+	})
 	request := ApplyRequest{ContextName: "lab", SkipConfirmation: true}
 	result, err := h.service.Apply(ctx, request)
 	if err == nil || result == nil || result.Receipt.State != "unknown" {
@@ -245,9 +255,11 @@ func TestApplyStartRefusalPreservesAnInterruptedBlockRecord(t *testing.T) {
 		t.Fatalf("seeded apply = %+v (%v)", result, err)
 	}
 	leaveExecutorDead(t, h, block)
-	h.service.capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(context.Context, Probe) error {
-		return failure("machine.enrollment", "remote sudo refused", "")
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &applyCheckingCapability{h.capability, func(context.Context, Probe) error {
+			return failure("machine.enrollment", "remote sudo refused", "")
+		}}}
+	})
 	next, err := h.service.Apply(ctx, request)
 	record, states := durableOperation(t, h)
 	if next == nil || firstCode(err) != "machine.enrollment" || next.Receipt.State != "running" ||
@@ -279,7 +291,7 @@ func TestAnAdditiveApplyRefusesMaterialItsAddedCapabilityRefusesBeforeRegistrati
 	f.root(t)
 	root, _ := durableOperation(t, f.harness)
 	prover := &addonProver{addonCapability: f.capability}
-	f.service.capabilities = testResolver{capability: prover}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: prover} })
 	f.binder.versionMaterial["addon-1"] = password("short")
 	f.publish("rev-2", addonBinding("cluster", "nmstate"), secretObject(addonSecret, "file:one"))
 	released := len(f.binder.released)

@@ -23,7 +23,7 @@ type renamedWorkspace struct {
 
 // renamed serves h's context as name from here on.
 func renamed(h *harness, name string) {
-	h.service.workspace = renamedWorkspace{testWorkspace: h.workspace, name: name}
+	h.reconfigure(func(c *TestConfig) { c.Workspace = renamedWorkspace{testWorkspace: h.workspace, name: name} })
 }
 
 func (w renamedWorkspace) admits(name string) error {
@@ -145,7 +145,9 @@ func TestLiveRemovalNamesTheStopCommandWithItsContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.capability.consumes = map[string][]string{"rhel-01": {reconciliation.AuthorizationDataLoss}}
-	h.service.capabilities = testResolver{capability: contextStopping{testCapability: h.capability, machine: "rhel-01"}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: contextStopping{testCapability: h.capability, machine: "rhel-01"}}
+	})
 	_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: "lab-b", Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	want := "stop it with bootwright machine stop --context lab-b --name rhel-01, then repeat bootwright destroy --context lab-b --authorize " + unfixed

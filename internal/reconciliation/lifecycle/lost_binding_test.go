@@ -171,8 +171,10 @@ func TestStatusOffersTheFinalizingApplyBeforeTheDeletionOfALostBinding(t *testin
 		t.Fatalf("status = %+v (%v)", status, err)
 	}
 	counted := &countedReopens{testBinder: h.binder}
-	h.service.binder = counted
-	h.service.options.Confirmer = nil
+	h.reconfigure(func(c *TestConfig) {
+		c.Binder = counted
+		c.Options.Confirmer = nil
+	})
 	result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName})
 	if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.State != "done" || counted.reopened != 0 {
 		t.Fatalf("the offered apply = %+v (%v), reopening %d bindings", result, err, counted.reopened)
@@ -303,7 +305,9 @@ func TestABindingLostAfterItWasListedRefusesAtItsReopen(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := lostBindingStates()["a failed apply"](t)
-	h.service.binder = &listedThen{testBinder: h.binder, then: func() { h.binder.lost = []string{"bind-1"} }}
+	h.reconfigure(func(c *TestConfig) {
+		c.Binder = &listedThen{testBinder: h.binder, then: func() { h.binder.lost = []string{"bind-1"} }}
+	})
 	before, presented := untouchedOf(h), len(h.presenter.presented)
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
@@ -325,11 +329,13 @@ func TestABindingAnotherRemovalReleasedSinceTheDecisionReportsTheChange(t *testi
 	ctx := context.Background()
 	h := newHarness(t, "alpha")
 	completeApply(t, h)
-	h.service.workspace = &readThen{testWorkspace: h.workspace, then: func() {
-		if result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || result.Receipt.State != "done" {
-			t.Fatalf("the other destroy = %+v (%v)", result, err)
-		}
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Workspace = &readThen{testWorkspace: h.workspace, then: func() {
+			if result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || result.Receipt.State != "done" {
+				t.Fatalf("the other destroy = %+v (%v)", result, err)
+			}
+		}}
+	})
 	_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != "engine.plan-moved" ||
@@ -356,7 +362,7 @@ func TestALostBindingLeavesARemovalWhoseBlocksAreAllDoneToItsDestroy(t *testing.
 			if err != nil || len(status.Contradictions) != 0 || !slices.Equal(status.NextSteps, []string{"bootwright destroy --context lab"}) {
 				t.Fatalf("status = %+v (%v)", status, err)
 			}
-			h.service.options.Confirmer = nil
+			h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 			destroys, observes, presented := len(h.capability.destroys), len(h.capability.observes), len(h.presenter.presented)
 			result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName})
 			if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.Operation != removal || result.Receipt.State != "done" {

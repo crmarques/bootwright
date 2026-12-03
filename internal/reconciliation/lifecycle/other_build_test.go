@@ -24,9 +24,13 @@ func otherBuilds() []struct {
 		name     string
 		switchTo func(*harness)
 	}{
-		{"other automation", func(h *harness) { h.service.automation = testAutomation{digest: strings.Repeat("9", 64)} }},
-		{"another commit", func(h *harness) { h.service.options.Executable = Executable{Version: "devel", Commit: "1234567"} }},
-		{"a modified build", func(h *harness) { h.service.options.Executable.Modified = true }},
+		{"other automation", func(h *harness) {
+			h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
+		}},
+		{"another commit", func(h *harness) {
+			h.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "devel", Commit: "1234567"} })
+		}},
+		{"a modified build", func(h *harness) { h.reconfigure(func(c *TestConfig) { c.Options.Executable.Modified = true }) }},
 	}
 }
 
@@ -124,7 +128,7 @@ func TestAnotherBuildRefusesUnsupportedFrozenExecution(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			h := newHarness(t, "artifact-server-lab")
 			test.start(t, h)
-			h.service.automation = testAutomation{digest: strings.Repeat("9", 64)}
+			h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
 			test.change(h)
 			refusedUnchanged(t, h, test.verb, test.message, test.remediation)
 		})
@@ -438,7 +442,7 @@ func TestTheTakeBackIsOfferedWhenOnlyAnUnstartedBlockIsUnreadable(t *testing.T) 
 	second.Dependencies = []string{"first"}
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("first"), second})
 	failedApply(t, h)
-	h.service.automation = testAutomation{digest: strings.Repeat("9", 64)}
+	h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
 	h.capability.removalErrs = map[string]error{"second": failure("engine.other-build", "the frozen request has an unsupported version", "")}
 	refusedUnchanged(t, h, reconciliation.Apply, differently, "take back what this operation owns under this executable with bootwright destroy --context lab, or install bootwright devel (abcdef1), which registered it")
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
@@ -508,7 +512,7 @@ func TestAnotherBuildDestroysAnApplyFrozenWithOtherClaims(t *testing.T) {
 	h := newHarness(t, "artifact-server-lab")
 	h.capability.definitions[0].Exclusive = []string{"ceph/example"}
 	failedApply(t, h)
-	h.service.automation = testAutomation{digest: strings.Repeat("9", 64)}
+	h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
 	h.capability.definitions[0].Exclusive = nil
 	h.capability.definitions[0].Throttle = "ceph/example"
 	h.capability.outcomes = nil
@@ -538,7 +542,7 @@ func TestAnIncompatibleCandidateLeavesTheDeployedBuildAbleToRemoveItsEffects(t *
 			deployed := h.service
 			digest := h.capability.definitions[0].ContentDigest
 			h.capability.definitions[0].ContentDigest = strings.Repeat("8", 64)
-			h.service.options.Executable = Executable{Version: "devel", Commit: "1234567"}
+			h.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "devel", Commit: "1234567"} })
 			request := DestroyRequest{ContextName: testContextName, SkipConfirmation: true}
 			_, err := h.service.Destroy(context.Background(), request)
 			reported := diagnostics.Of(err)

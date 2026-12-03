@@ -30,7 +30,7 @@ func TestContinuationUsesSavedPlanWithoutCallingPlanner(t *testing.T) {
 				t.Fatal(err)
 			}
 			change.apply(h)
-			h.service.options.Executable.Commit = "1234567"
+			h.reconfigure(func(c *TestConfig) { c.Options.Executable.Commit = "1234567" })
 			h.capability.planned = func() { t.Error("continuation called planner") }
 			result, err := apply(h)
 			if err != nil || result.Receipt.Operation != operation.ID {
@@ -54,12 +54,14 @@ func TestChangedExecutionFingerprintRefusesBeforeEffects(t *testing.T) {
 	h := newHarness(t, "artifact-server-lab")
 	applyLeftUnknown(t, h)
 	current := h.service.options.Contracts
-	h.service.options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
-		contract, ok := current(block)
-		contract.Fingerprint = strings.Repeat("8", 64)
-		return contract, ok
-	}
-	h.service.options.Executable.Commit = "1234567"
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
+			contract, ok := current(block)
+			contract.Fingerprint = strings.Repeat("8", 64)
+			return contract, ok
+		}
+		c.Options.Executable.Commit = "1234567"
+	})
 	refusedUnchanged(t, h, reconciliation.Apply,
 		"this executable does not support the recorded execution contract of block artifact-server-lab",
 		"install bootwright devel (abcdef1), which registered this operation, and run bootwright install")
@@ -70,13 +72,15 @@ func TestChangedPredecessorContractRefusesEvidenceUse(t *testing.T) {
 	h, _ := producerAndConsumer(t)
 	f := newLineageFixture(t, h, consumerDefinition())
 	current := h.service.options.Contracts
-	h.service.options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
-		contract, ok := current(block)
-		if block.ID == "producer-a" {
-			contract.Fingerprint = strings.Repeat("8", 64)
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
+			contract, ok := current(block)
+			if block.ID == "producer-a" {
+				contract.Fingerprint = strings.Repeat("8", 64)
+			}
+			return contract, ok
 		}
-		return contract, ok
-	}
+	})
 	before := untouchedOf(h)
 	if evidence, err := h.service.applyDependencies(context.Background(), f.store, f.head.ID, "consumer"); err == nil || len(evidence) != 0 {
 		t.Fatal("unsupported producer evidence was lent to a consumer")
@@ -88,11 +92,13 @@ func TestObservedDiffRefusesUnsupportedEvidenceBeforeObservation(t *testing.T) {
 	t.Parallel()
 	f, observer, _ := observedFixture(t, "artifact-server-lab")
 	current := f.service.options.Contracts
-	f.service.options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
-		contract, ok := current(block)
-		contract.Fingerprint = strings.Repeat("8", 64)
-		return contract, ok
-	}
+	f.reconfigure(func(c *TestConfig) {
+		c.Options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
+			contract, ok := current(block)
+			contract.Fingerprint = strings.Repeat("8", 64)
+			return contract, ok
+		}
+	})
 	before := len(observer.observes)
 	if _, err := f.service.Diff(context.Background(), DiffRequest{ContextName: testContextName, Observe: true}); err == nil {
 		t.Fatal("diff interpreted unsupported evidence")

@@ -156,7 +156,7 @@ func TestEveryExecutionDeclaresItsReadOnlyness(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "install")
 	capability := &keepingCapability{testCapability: h.capability}
-	h.service.capabilities = testResolver{capability: capability}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: capability} })
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
 	if _, err := apply(h); err == nil {
 		t.Fatal("an unknown apply completed")

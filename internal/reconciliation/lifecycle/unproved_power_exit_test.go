@@ -25,7 +25,9 @@ func TestTheStartPowerRemedyRepeatsTheRefusedCommandAndNamesTheDeletionExit(t *t
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	})
 	completeApply(t, h)
 	machine.consumes = map[string][]string{"machine-first-v1-node-a": {reconciliation.AuthorizationDataLoss}}
 	destroy := func() diagnostics.Diagnostic {
@@ -63,7 +65,9 @@ func TestTheStartPowerRemedyCarriesTheSelection(t *testing.T) {
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	})
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", Machines: []string{"node-a"}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != startPowerRefused.Code || !strings.Contains(reported[0].Remediation, "repeat bootwright apply --context lab --machines node-a") {
@@ -107,7 +111,9 @@ func TestTheRemovalGateNeverAsksToStopAnUnprovedMachine(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.capability.consumes = map[string][]string{"rhel-01": {reconciliation.AuthorizationDataLoss}}
-	h.service.capabilities = testResolver{capability: unreadStopping{testCapability: h.capability, machine: "rhel-01"}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: unreadStopping{testCapability: h.capability, machine: "rhel-01"}}
+	})
 	_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: "lab", Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	want := "restore native access to what could not be read, then repeat bootwright destroy --context lab --authorize " + unfixed + "; a Machine that can never answer again leaves only " + purgeExit
@@ -151,7 +157,9 @@ func TestARemovalGateOverASilentProviderHostNamesTheDeletionExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.capability.consumes = map[string][]string{"rhel-01": {reconciliation.AuthorizationDataLoss}}
-	h.service.capabilities = testResolver{capability: unreadRemedying{testCapability: h.capability, machine: "rhel-01"}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: unreadRemedying{testCapability: h.capability, machine: "rhel-01"}}
+	})
 	_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: "lab", Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	want := "restore the provider host, then repeat bootwright destroy --context lab --authorize " + unfixed + "; a Machine that can never answer again leaves only " + purgeExit
@@ -184,7 +192,9 @@ func TestARemovalGateOverATargetRefusedByDesignKeepsOnlyItsOwnRemedy(t *testing.
 				t.Fatal(err)
 			}
 			h.capability.consumes = map[string][]string{"rhel-01": {reconciliation.AuthorizationDataLoss}}
-			h.service.capabilities = testResolver{capability: unreadRemedying{testCapability: h.capability, machine: "rhel-01", refused: true, repeats: test.repeats}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = testResolver{capability: unreadRemedying{testCapability: h.capability, machine: "rhel-01", refused: true, repeats: test.repeats}}
+			})
 			_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: "lab", Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true})
 			reported := diagnostics.Of(err)
 			if len(reported) != 1 || reported[0].Code != "destroy.in-use" || reported[0].Remediation != test.want {
@@ -210,7 +220,9 @@ func TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop(t *testing.T)
 		t.Fatal(err)
 	}
 	h.capability.consumes = map[string][]string{"rhel-01": {reconciliation.AuthorizationDataLoss}}
-	h.service.capabilities = testResolver{capability: unreadRemedying{testCapability: h.capability, machine: "rhel-01", refused: true, refusal: survive}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: unreadRemedying{testCapability: h.capability, machine: "rhel-01", refused: true, refusal: survive}}
+	})
 	_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: "lab", Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != survive.Code || reported[0].Remediation != "restore the provider host" || !strings.Contains(reported[0].Message, "refused: ArtifactServer/rhel-01") {
@@ -266,7 +278,9 @@ func TestAStopGroupStopOfAWholeDestroyNamesTheAuthorizedRepeat(t *testing.T) {
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	m := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	})
 	completeApply(t, h)
 	m.consumes = map[string][]string{"machine-first-v1-node-a": {reconciliation.AuthorizationDataLoss}}
 	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
@@ -274,7 +288,9 @@ func TestAStopGroupStopOfAWholeDestroyNamesTheAuthorizedRepeat(t *testing.T) {
 		t.Fatal("destroy should have been interrupted")
 	}
 	m.state = Unproved
-	h.service.options.DriveMachine = func(context.Context, Execution, BlockEvidence, bool) error { return nil }
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.DriveMachine = func(context.Context, Execution, BlockEvidence, bool) error { return nil }
+	})
 	err := destroyWith(h, reconciliation.AuthorizationDataLoss)
 	var named string
 	for _, diagnostic := range diagnostics.Of(err) {
@@ -336,7 +352,9 @@ func TestAResolutionStopOverAnApplyNamesTheDestroysOwnTokens(t *testing.T) {
 	install.definitions[0].Dependencies = []string{"machine-first-v1-node-a"}
 	install.consumes = map[string][]string{"os-install-v1-node-a": {reconciliation.AuthorizationDataLoss}}
 	install.outcomeFor = map[string]Result{"os-install-v1-node-a": {Outcome: reconciliation.OutcomeUnknown}}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: askingStopped{testCapability: install, machine: machine}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: askingStopped{testCapability: install, machine: machine}}
+	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
 		t.Fatal("an apply whose installation is unknown completed")
 	}
@@ -365,17 +383,21 @@ func TestAStopGroupNeverAsksToStopAnUnprovedMachine(t *testing.T) {
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	m := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	})
 	completeApply(t, h)
 	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
 	if err := destroyWith(h); err == nil {
 		t.Fatal("destroy should have been interrupted")
 	}
 	m.state = Unproved
-	h.service.options.DriveMachine = func(context.Context, Execution, BlockEvidence, bool) error {
-		t.Fatal("the stop group drove a Machine whose power it could not read")
-		return nil
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.DriveMachine = func(context.Context, Execution, BlockEvidence, bool) error {
+			t.Fatal("the stop group drove a Machine whose power it could not read")
+			return nil
+		}
+	})
 	err := destroyWith(h)
 	reported := diagnostics.Of(err)
 	refused := 0
@@ -502,7 +524,9 @@ func TestALostStopGroupReplyRecordsTheAttemptUnknown(t *testing.T) {
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	m := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	})
 	completeApply(t, h)
 	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
 	if err := destroyWith(h); err == nil {
@@ -511,9 +535,11 @@ func TestALostStopGroupReplyRecordsTheAttemptUnknown(t *testing.T) {
 	m.state = Live
 	lost := diagnostics.Stop{Code: "test.reply-lost", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseEnvironment, Fault: diagnostics.FaultUnreachable, Recovery: diagnostics.RecoveryRepeat, Meaning: "a power reply was lost", Remedy: "repeat"}
-	h.service.options.DriveMachine = func(context.Context, Execution, BlockEvidence, bool) error {
-		return lost.Fail("the power controller stopped answering after the stop was sent", "")
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.DriveMachine = func(context.Context, Execution, BlockEvidence, bool) error {
+			return lost.Fail("the power controller stopped answering after the stop was sent", "")
+		}
+	})
 	if err := destroyWith(h); err == nil {
 		t.Fatal("a lost power-off reply let the destroy finish")
 	}

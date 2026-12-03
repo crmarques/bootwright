@@ -39,15 +39,19 @@ func provedMachine(operation, object string, state reconciliation.BlockState) Bl
 // damaged record rather than guessing a target.
 func TestMachinePowerDrivesOnlyAMachineItsApplyProvedDone(t *testing.T) {
 	h := newHarness(t)
-	h.service.capabilities = claimResolver{claimResolver{}.Bindings()[0]: claimingMachine("machine-first-v1", "node-a")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{claimResolver{}.Bindings()[0]: claimingMachine("machine-first-v1", "node-a")}
+	})
 	var driven []string
-	h.service.options.DriveMachine = func(_ context.Context, _ Execution, proof BlockEvidence, on bool) error {
-		driven = append(driven, proof.Object)
-		if !on {
-			return errors.New("stop refused")
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.DriveMachine = func(_ context.Context, _ Execution, proof BlockEvidence, on bool) error {
+			driven = append(driven, proof.Object)
+			if !on {
+				return errors.New("stop refused")
+			}
+			return nil
 		}
-		return nil
-	}
+	})
 	run := invocation{operation: operationstore.Operation{ID: "apply-1", Verb: reconciliation.Apply}}
 	execution := Execution{ApplyProved: []BlockEvidence{provedMachine("apply-1", "node-a", reconciliation.BlockDone), provedMachine("apply-1", "node-c", reconciliation.BlockFailed)}}
 	power := h.service.machinePower(run, execution)
@@ -63,7 +67,7 @@ func TestMachinePowerDrivesOnlyAMachineItsApplyProvedDone(t *testing.T) {
 			t.Fatalf("%s was driven %v or did not refuse: %+v", name, driven, found)
 		}
 	}
-	h.service.options.DriveMachine = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.DriveMachine = nil })
 	power = h.service.machinePower(run, execution)
 	if found := diagnostics.Of(power(t.Context(), "node-a", true)); len(found) != 1 {
 		t.Fatalf("a build without a drive started a machine: %+v", found)
@@ -75,17 +79,21 @@ func TestMachinePowerDrivesOnlyAMachineItsApplyProvedDone(t *testing.T) {
 // refusing a record that holds none.
 func TestAnAdditiveApplyStartsAnInstalledMachineOnceThroughItsRecordedBinding(t *testing.T) {
 	h := newHarness(t)
-	h.service.capabilities = claimResolver{claimResolver{}.Bindings()[0]: claimingMachine("machine-first-v1", "node-a")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{claimResolver{}.Bindings()[0]: claimingMachine("machine-first-v1", "node-a")}
+	})
 	h.binder.material = map[string]secrets.Material{"bmc": versionedValue("recorded-password")}
 	var seen []string
-	h.service.options.DriveMachine = func(_ context.Context, execution Execution, _ BlockEvidence, on bool) error {
-		value, _ := execution.Material["bmc"].Part(secrets.ValuePart)
-		seen = append(seen, string(value))
-		if !on {
-			t.Fatal("an additive apply stopped a machine")
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.DriveMachine = func(_ context.Context, execution Execution, _ BlockEvidence, on bool) error {
+			value, _ := execution.Material["bmc"].Part(secrets.ValuePart)
+			seen = append(seen, string(value))
+			if !on {
+				t.Fatal("an additive apply stopped a machine")
+			}
+			return nil
 		}
-		return nil
-	}
+	})
 	store := recordedOperations{found: map[string]operationstore.Operation{
 		"apply-1": {ID: "apply-1", Bindings: []string{"bind-1"}}, "apply-0": {ID: "apply-0"},
 	}}

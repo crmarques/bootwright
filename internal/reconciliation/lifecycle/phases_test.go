@@ -224,7 +224,7 @@ func failedRetiringRemoval(t *testing.T) (*harness, *retiringTestCapability, ope
 	t.Helper()
 	h, c := retiringHarness(t, hostedDefinitions(stagedDefinition("other", reconciliation.StageClusters, "installation")), []string{"rhel-01"})
 	completeApply(t, h)
-	h.service.options.Concurrency = 1
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
 	_, err := destroy(h)
 	requireFired(t, err)

@@ -56,9 +56,9 @@ func TestDiscoveryPreviewNeverExecutesOrConfirmsAnyPreparationState(t *testing.T
 				t.Fatalf("fixture did not reach %s: %v", phase, err)
 			}
 			if phase == "manual-only" {
-				h.service.options.Preparations[0].Automatic = nil
+				h.reconfigure(func(c *TestConfig) { c.Options.Preparations[0].Automatic = nil })
 			}
-			h.service.workspace = previewOnlyWorkspace{h.service.workspace, t}
+			h.reconfigure(func(c *TestConfig) { c.Workspace = previewOnlyWorkspace{h.service.workspace, t} })
 			before := previewEffects(h)
 			for range 2 {
 				preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})

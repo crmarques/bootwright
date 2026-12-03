@@ -82,10 +82,12 @@ func consumerHarness(t *testing.T) (*harness, *consumingTestCapability, deleting
 		},
 	}
 	machines := deletingMachine{machineBinding{c.retiringTestCapability}, map[string]bool{"machine": true, "node": true}}
-	h.service.capabilities = boundResolver{
-		{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c,
-		{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}:        machines,
-	}
+	h.reconfigure(func(cfg *TestConfig) {
+		cfg.Capabilities = boundResolver{
+			{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c,
+			{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}:        machines,
+		}
+	})
 	return h, c, machines
 }
 
@@ -278,7 +280,9 @@ func releasedConsumerHarness(t *testing.T, managed bool) (*harness, *consumingTe
 	if !managed {
 		machine = unreadingMachine{deletingMachine: deleting, releases: machines.releases}
 	}
-	h.service.capabilities = keptResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c, binding: machine}
+	h.reconfigure(func(cfg *TestConfig) {
+		cfg.Capabilities = keptResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c, binding: machine}
+	})
 	return h, c, machines
 }
 

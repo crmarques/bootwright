@@ -27,19 +27,21 @@ func TestADestroyAsksEveryPasswordBeforeItsFirstEffect(t *testing.T) {
 		t.Fatal(err)
 	}
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	var events []string
-	h.service.options.BeginPrompts = func(ctx context.Context) (context.Context, func()) {
-		events = append(events, "begin prompts")
-		return ctx, func() { events = append(events, "end prompts") }
-	}
-	h.service.capabilities = testResolver{capability: &destroyPromptingCapability{&abandoningTestCapability{testCapability: h.capability}, func(p Probe) error {
-		if p.Context != "lab" || len(h.capability.destroys) != 0 || progress.location != "" || len(progress.rows) != 0 {
-			t.Fatalf("prompt for %s after the operation started: destroys %v, log %q", p.Block.ID, h.capability.destroys, progress.location)
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.BeginPrompts = func(ctx context.Context) (context.Context, func()) {
+			events = append(events, "begin prompts")
+			return ctx, func() { events = append(events, "end prompts") }
 		}
-		events = append(events, "prompt "+p.Block.ID)
-		return failure("machine.enrollment", "no terminal for the password", "")
-	}}}
+		c.Capabilities = testResolver{capability: &destroyPromptingCapability{&abandoningTestCapability{testCapability: h.capability}, func(p Probe) error {
+			if p.Context != "lab" || len(h.capability.destroys) != 0 || progress.location != "" || len(progress.rows) != 0 {
+				t.Fatalf("prompt for %s after the operation started: destroys %v, log %q", p.Block.ID, h.capability.destroys, progress.location)
+			}
+			events = append(events, "prompt "+p.Block.ID)
+			return failure("machine.enrollment", "no terminal for the password", "")
+		}}}
+	})
 	result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err != nil || result.Receipt.State != "done" || len(h.capability.destroys) != 2 {
 		t.Fatalf("a password the step asks again stopped the destroy: %+v (%v), destroys %v", result, err, h.capability.destroys)
@@ -54,10 +56,12 @@ func TestADestroyAsksNoPasswordForAnAbandonedMachine(t *testing.T) {
 	h := unprovedEnrollment(t)
 	var prompted []string
 	underlying := h.service.capabilities.(testResolver).capability.(*abandoningTestCapability)
-	h.service.capabilities = testResolver{capability: &destroyPromptingCapability{underlying, func(p Probe) error {
-		prompted = append(prompted, p.Block.ID)
-		return nil
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &destroyPromptingCapability{underlying, func(p Probe) error {
+			prompted = append(prompted, p.Block.ID)
+			return nil
+		}}}
+	})
 	result, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("enrollment")})
 	if err != nil || result.Receipt.State != "done" {
 		t.Fatalf("abandoning destroy = %+v, %v", result, err)
@@ -88,10 +92,12 @@ func TestAResumedDestroyAsksNoPasswordForAStepAlreadyDone(t *testing.T) {
 		t.Fatalf("the seeded destroy settled %+v", failed.Blocks)
 	}
 	var prompted []string
-	h.service.capabilities = testResolver{capability: &destroyPromptingCapability{&abandoningTestCapability{testCapability: h.capability}, func(p Probe) error {
-		prompted = append(prompted, p.Block.ID)
-		return nil
-	}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &destroyPromptingCapability{&abandoningTestCapability{testCapability: h.capability}, func(p Probe) error {
+			prompted = append(prompted, p.Block.ID)
+			return nil
+		}}}
+	})
 	result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err != nil || result.Receipt.State != "done" {
 		t.Fatalf("the resumed destroy = %+v (%v)", result, err)
@@ -139,7 +145,7 @@ func accessHarness(t *testing.T) (*harness, *destroyCheckingCapability) {
 			return nil
 		},
 	}
-	h.service.capabilities = testResolver{capability: checking}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: checking} })
 	return h, checking
 }
 
@@ -148,7 +154,7 @@ func TestADestroyStartRefusalStartsNoRemoval(t *testing.T) {
 	h, checking := accessHarness(t)
 	source := currentOperation(t, h)
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	result, err := destroy(h)
 	reported := diagnostics.Of(err)
 	refused := slices.IndexFunc(reported, func(d diagnostics.Diagnostic) bool { return d.Code == "destroy.access-unproved" })

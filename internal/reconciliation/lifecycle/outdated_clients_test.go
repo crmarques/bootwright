@@ -29,7 +29,9 @@ func appliedClientsHarness(t *testing.T, helm string) *harness {
 		stagedDefinition("controller-prerequisites", reconciliation.StageController),
 		stagedDefinition("artifacts", reconciliation.StageInfrastructureServices),
 	})
-	h.service.capabilities = testResolver{capability: provedClientReader{testCapability: h.capability}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: provedClientReader{testCapability: h.capability}}
+	})
 	proof, err := json.Marshal([]ProvedClient{{Kind: "helm", Version: helm}, {Kind: "openshift-clients", Version: "4.21.15"}})
 	if err != nil {
 		t.Fatal(err)

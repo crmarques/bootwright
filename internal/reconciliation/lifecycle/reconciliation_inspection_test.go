@@ -39,7 +39,7 @@ func TestUpdatePolicyReportsUnsupportedChangesPastTheDisplayLimit(t *testing.T) 
 	f.update("rev-55555555555555555555555555555555", candidate)
 
 	host, binder := &countingHost{HostIdentity: f.service.host}, &countingBinder{SecretBinder: f.service.binder}
-	f.service.host, f.service.binder = host, binder
+	f.reconfigure(func(c *TestConfig) { c.Host, c.Binder = host, binder })
 	writes := countWrites(f.harness)
 	result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: "lab", UpdatePolicy: true})
 	if err != nil {
@@ -131,7 +131,7 @@ func TestUpdatePolicyReportsChangedPlanAndBuildAlongsideTheFieldDelta(t *testing
 	f := newDiffHarness(t, "alpha")
 	f.apply(t)
 	f.capability.definitions = []reconciliation.BlockDefinition{definition("bravo")}
-	f.service.options.Executable = Executable{Version: "devel", Commit: "1234567"}
+	f.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "devel", Commit: "1234567"} })
 	f.publish("rev-55555555555555555555555555555555", "changed", diffState(servers("v1", "bravo")...))
 
 	result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: "lab", UpdatePolicy: true})
@@ -189,8 +189,10 @@ func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			f := newDiffHarness(t, "alpha")
 			compiler := compilation.NewCompiler(yamlstream.Parser{}, nil)
-			f.service.compiler = compiler
-			f.service.options.ProveUpdateScalar = compiler.ProvePlainScalarReplacement
+			f.reconfigure(func(c *TestConfig) {
+				c.Compiler = compiler
+				c.Options.ProveUpdateScalar = compiler.ProvePlainScalarReplacement
+			})
 			f.workspace.inputs = diffSources(environment + test.oldSites + controller + test.baseline)
 			if _, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 				t.Fatalf("apply fixture: %v, diagnostics: %+v", err, diagnostics.Of(err))
@@ -201,7 +203,7 @@ func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
 			}
 			f.update("rev-55555555555555555555555555555555", candidate)
 			host, binder := &countingHost{HostIdentity: f.service.host}, &countingBinder{SecretBinder: f.service.binder}
-			f.service.host, f.service.binder = host, binder
+			f.reconfigure(func(c *TestConfig) { c.Host, c.Binder = host, binder })
 			writes := countWrites(f.harness)
 			result, err := f.service.Diff(t.Context(), DiffRequest{ContextName: "lab", UpdatePolicy: true})
 			if err != nil {

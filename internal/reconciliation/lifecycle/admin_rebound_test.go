@@ -29,12 +29,14 @@ func reboundAdminHarness(t *testing.T) *harness {
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{monitoring, cluster})
 	h.capability.secrets = []string{"bmc", grafanaSecret}
 	h.capability.access = map[string][]string{"edge-monitoring": {"bmc"}, "cluster": {"bmc"}}
-	h.service.options.PasswordMatches = func(password, hash []byte) bool { return true }
+	h.reconfigure(func(c *TestConfig) { c.Options.PasswordMatches = func(password, hash []byte) bool { return true } })
 	old := h.service.compiler.(testCompiler).state.Effective()
 	catalog := api.NewCatalog(append(old.Objects(), api.NewObject(api.CephCluster, "edge", api.Value{}, api.MapValue()), grafanaDeclaration))
-	h.service.compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 	capability := &credentialCapability{testCapability: h.capability, logins: map[string][]AdminLogin{"edge-monitoring": {grafanaLogin}, "cluster": nil}, failing: map[string]bool{}}
-	h.service.capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: monitoring.Kind, Implementation: monitoring.Implementation}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: monitoring.Kind, Implementation: monitoring.Implementation}}}
+	})
 	h.binder.material = map[string]secrets.Material{"bmc": password("first")}
 	h.binder.versions = map[string]string{"bmc": "ver-1", grafanaSecret: grafanaSecret + "-v1"}
 	h.binder.versionMaterial = map[string]secrets.Material{

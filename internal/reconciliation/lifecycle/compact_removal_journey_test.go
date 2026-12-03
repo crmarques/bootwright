@@ -21,13 +21,15 @@ func TestCompactRemovalNamesEveryMachineToStopBeforeRemovingAnyEffect(t *testing
 	install := dependent("cluster-install-compact", "machine-compact-01", "machine-compact-02", "machine-compact-03")
 	definitions = append(definitions, install)
 	h := newPlannedHarness(t, definitions)
-	h.service.capabilities = sharedResolver{
-		bound: []BoundCapability{
-			{Binding: CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}, Capability: h.capability},
-			{Binding: CapabilityBinding{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}, Capability: probingCapability{h.capability}},
-		},
-		plan: CapabilityPlan{Definitions: definitions},
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = sharedResolver{
+			bound: []BoundCapability{
+				{Binding: CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}, Capability: h.capability},
+				{Binding: CapabilityBinding{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}, Capability: probingCapability{h.capability}},
+			},
+			plan: CapabilityPlan{Definitions: definitions},
+		}
+	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}

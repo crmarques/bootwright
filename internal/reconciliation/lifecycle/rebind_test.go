@@ -234,7 +234,7 @@ type secretBlind struct{ Capability }
 func TestARebindRefusesABlockWhoseCapabilityCannotNameItsSecrets(t *testing.T) {
 	t.Parallel()
 	h, _ := rotatedHarness(t, []string{"bmc"})
-	h.service.capabilities = blindResolver{h.service.capabilities}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = blindResolver{h.service.capabilities} })
 	err := destroyWith(h, RebindAuthorization+"bmc")
 	reported := diagnostics.Of(err)
 	want := "step 1 (remove alpha) has a capability that cannot name the Secrets it references, so no Secret is rebound"
@@ -307,7 +307,7 @@ func TestARebindProvesTheReboundMaterialBeforeTheFirstAttempt(t *testing.T) {
 	h.binder.versions = map[string]string{"bmc": "ver-1"}
 	h.binder.versionMaterial = map[string]secrets.Material{"ver-1": password("first"), "ver-2": password("short"), "ver-3": password("second")}
 	prover := &passwordProver{testCapability: h.capability}
-	h.service.capabilities = testResolver{capability: prover}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: prover} })
 	seen := presentedTo(h)
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 		t.Fatal("an apply presenting a refused password completed")

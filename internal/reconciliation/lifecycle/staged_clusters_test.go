@@ -27,7 +27,7 @@ func clusterAddOn(id, cluster string, dependencies ...string) reconciliation.Blo
 func clustersHarness(t *testing.T, definitions ...reconciliation.BlockDefinition) *harness {
 	t.Helper()
 	h := newPlannedHarness(t, append([]reconciliation.BlockDefinition{stagedDefinition("alpha", reconciliation.StageInfrastructureServices)}, definitions...))
-	h.service.capabilities = anyKindResolver{testResolver{capability: h.capability}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = anyKindResolver{testResolver{capability: h.capability}} })
 	return h
 }
 
@@ -304,7 +304,7 @@ func TestANarrowedStagedDestroyLeavesAnotherClustersNeverStartedSteps(t *testing
 	})
 	var read []Probe
 	power := &restorePowerMachine{testCapability: &testCapability{definitions: []reconciliation.BlockDefinition{machine}}, on: map[string]bool{}, read: &read, deletes: map[string]bool{"machine": true}}
-	h.service.capabilities = managedMachineResolver{steps: h.capability, machine: power}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = managedMachineResolver{steps: h.capability, machine: power} })
 	completeApply(t, h)
 	stagedDestroy(t, h, reconciliation.StageMachines)
 	for _, request := range []ApplyRequest{{Machines: []string{"machine"}}, {Clusters: []string{"a"}}} {

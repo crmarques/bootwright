@@ -49,13 +49,15 @@ func TestAPreparationPlansOnlyThePrerequisitesItsOwnStepsDependOn(t *testing.T) 
 	needed.Implementation, unrelated.Implementation = prerequisite.Implementation, prerequisite.Implementation
 	unrelated.Request = json.RawMessage(`{"authRef":"unrelated-key","name":"unrelated"}`)
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{needed, unrelated, stagedDefinition("inventory", reconciliation.StageInfrastructureServices, "needed")})
-	h.service.capabilities = implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own, prerequisite}}}
-	h.service.options.Preparations = []PreparationDefinition{{
-		Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
-		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-		Advance:  func(context.Context, PreparationAdvance) error { return nil },
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own, prerequisite}}}
+		c.Options.Preparations = []PreparationDefinition{{
+			Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
+			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+			Advance:  func(context.Context, PreparationAdvance) error { return nil },
+		}}
+	})
 	request := requestPreparation()
 	request.PreparePrerequisites = true
 	if _, err := h.service.Prepare(ctx, request); err != nil {
@@ -102,13 +104,15 @@ func TestAPreparationClosureHoldingAnInstallOrDataLossRefusesBeforeRegistration(
 			mark(&needed, &host)
 			h := newPlannedHarness(t, []reconciliation.BlockDefinition{needed, stagedDefinition("inventory", reconciliation.StageMachines, "host")})
 			resolved := implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own, {Kind: host.Kind, Implementation: host.Implementation}}}}
-			h.service.capabilities = familyBindings{CapabilityResolver: resolved, bindings: []CapabilityBinding{own, host}}
-			h.service.options.Preparations = []PreparationDefinition{{
-				Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
-				Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-				Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-				Advance:  func(context.Context, PreparationAdvance) error { return nil },
-			}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = familyBindings{CapabilityResolver: resolved, bindings: []CapabilityBinding{own, host}}
+				c.Options.Preparations = []PreparationDefinition{{
+					Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
+					Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+					Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+					Advance:  func(context.Context, PreparationAdvance) error { return nil },
+				}}
+			})
 			request := requestPreparation()
 			request.PreparePrerequisites = true
 			_, err := h.service.Prepare(ctx, request)
@@ -153,13 +157,15 @@ func TestAPreparationBesideAnOwnedInstallationPrepares(t *testing.T) {
 	installed.Implementation = host.Implementation
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{installed, stagedDefinition("inventory", reconciliation.StageMachines)})
 	resolved := implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own, {Kind: host.Kind, Implementation: host.Implementation}}}}
-	h.service.capabilities = familyBindings{CapabilityResolver: resolved, bindings: []CapabilityBinding{own, host}}
-	h.service.options.Preparations = []PreparationDefinition{{
-		Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
-		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-		Advance:  func(context.Context, PreparationAdvance) error { return nil },
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = familyBindings{CapabilityResolver: resolved, bindings: []CapabilityBinding{own, host}}
+		c.Options.Preparations = []PreparationDefinition{{
+			Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
+			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+			Advance:  func(context.Context, PreparationAdvance) error { return nil },
+		}}
+	})
 	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatalf("%v: %+v", err, diagnostics.Of(err))
 	}
@@ -179,13 +185,15 @@ func TestAPreparationTargetConsumingDataIsADefect(t *testing.T) {
 	inventory := stagedDefinition("inventory", reconciliation.StageMachines)
 	inventory.Consumes = []string{"data-loss"}
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{inventory})
-	h.service.capabilities = implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own}}}
-	h.service.options.Preparations = []PreparationDefinition{{
-		Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
-		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-		Advance:  func(context.Context, PreparationAdvance) error { return nil },
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own}}}
+		c.Options.Preparations = []PreparationDefinition{{
+			Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
+			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+			Advance:  func(context.Context, PreparationAdvance) error { return nil },
+		}}
+	})
 	request := requestPreparation()
 	request.PreparePrerequisites = true
 	_, err := h.service.Prepare(context.Background(), request)
@@ -213,13 +221,15 @@ func TestAPreparationRefusesANewInstallationAnOwnedStepWaitsFor(t *testing.T) {
 			}
 			h := newPlannedHarness(t, []reconciliation.BlockDefinition{service, stagedDefinition("inventory", reconciliation.StageMachines)})
 			resolved := implementationResolver{testResolver{capability: h.capability, bindings: []CapabilityBinding{own, {Kind: host.Kind, Implementation: host.Implementation}, plain}}}
-			h.service.capabilities = familyBindings{CapabilityResolver: resolved, bindings: []CapabilityBinding{own, host, plain}}
-			h.service.options.Preparations = []PreparationDefinition{{
-				Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
-				Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-				Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-				Advance:  func(context.Context, PreparationAdvance) error { return nil },
-			}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = familyBindings{CapabilityResolver: resolved, bindings: []CapabilityBinding{own, host, plain}}
+				c.Options.Preparations = []PreparationDefinition{{
+					Kind: "example-inventory", Command: "machine discover", Bindings: []CapabilityBinding{own},
+					Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+					Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+					Advance:  func(context.Context, PreparationAdvance) error { return nil },
+				}}
+			})
 			if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 				t.Fatalf("%v: %+v", err, diagnostics.Of(err))
 			}

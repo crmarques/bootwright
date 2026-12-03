@@ -73,7 +73,7 @@ func TestAFailedApplyWhoseBlocksAreAllDoneIsFinalizedByTheApply(t *testing.T) {
 	})
 	t.Run("an apply records it done and publishes its projection", func(t *testing.T) {
 		h, applied := laggingApply(t)
-		h.service.options.Confirmer = nil
+		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 		applies, observes, presented := len(h.capability.applies), len(h.capability.observes), len(h.presenter.presented)
 		reservations, released := slices.Clone(h.workspace.reservations), slices.Clone(h.binder.released)
 		result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName})

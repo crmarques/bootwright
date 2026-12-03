@@ -125,7 +125,7 @@ func TestARegistrationFreezesTheRuntimesExecutionClosure(t *testing.T) {
 	if applied.Version != operationstore.OperationVersion || applied.Closure == nil || *applied.Closure != closureOf(testLock, "3.14") {
 		t.Fatalf("the apply registered version %d with closure %+v", applied.Version, applied.Closure)
 	}
-	h.service.options.Lock = movedLock
+	h.reconfigure(func(c *TestConfig) { c.Options.Lock = movedLock })
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatalf("a fresh removal under a moved lock: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestASameLockRebuildContinuesALiveOperation(t *testing.T) {
 				unknownRemoval(t, h)
 			}
 			registered, _ := durableOperation(t, h)
-			h.service.options.Executable = Executable{Version: "devel", Commit: "1234567"}
+			h.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "devel", Commit: "1234567"} })
 			h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
 			result, err := continued(h, verb)
 			if err != nil || result.Receipt.Operation != registered.ID || result.Receipt.State != string(reconciliation.OperationDone) {
@@ -197,7 +197,7 @@ func TestALockChangeRefusesContinuationNamingTheKeptRuntime(t *testing.T) {
 		move    func(*harness)
 		message string
 	}{
-		{"another lock", func(h *harness) { h.service.options.Lock = movedLock },
+		{"another lock", func(h *harness) { h.reconfigure(func(c *TestConfig) { c.Options.Lock = movedLock }) },
 			"this build's controller runtime carries another Python and Ansible closure (Python 3.14, ansible-core 2.21.6) than the one this operation registered with"},
 		{"another ABI", func(h *harness) { h.setup.set(completedSetup("3.13", "3.13.12")) },
 			"this build's controller runtime carries another Python and Ansible closure (Python 3.13, ansible-core 2.21.5) than the one this operation registered with"},
@@ -217,7 +217,7 @@ func TestALockChangeRefusesContinuationNamingTheKeptRuntime(t *testing.T) {
 				registered, _ := durableOperation(t, h)
 				change.move(h)
 				refusedUnchanged(t, h, test.verb, change.message, test.remediation)
-				h.service.options.Lock = testLock
+				h.reconfigure(func(c *TestConfig) { c.Options.Lock = testLock })
 				h.setup.set(completedSetup("3.14", "3.14.8"))
 				h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
 				before := len(test.continued(h))
@@ -256,13 +256,13 @@ func TestARecordWithOnlyACommitNamesDevelAndTheCommit(t *testing.T) {
 	} {
 		t.Run(test.build, func(t *testing.T) {
 			h := newHarness(t, "artifact-server-lab")
-			h.service.options.Executable = test.executable
+			h.reconfigure(func(c *TestConfig) { c.Options.Executable = test.executable })
 			failedApply(t, h)
 			status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
 			if err != nil || status.Lifecycle == nil || status.Lifecycle.Executable != test.named {
 				t.Fatalf("status names the registering build %+v (%v), want %q", status.Lifecycle, err, test.named)
 			}
-			h.service.automation = testAutomation{digest: strings.Repeat("9", 64)}
+			h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
 			h.capability.definitions[0].ContentDigest = strings.Repeat("8", 64)
 			refusedUnchanged(t, h, reconciliation.Apply, "this executable does not support the execution contract of block artifact-server-lab",
 				"install "+test.build+", which registered this operation, and run bootwright install")
@@ -306,7 +306,7 @@ func TestARegistrationKilledAtEachWriteReplaysUnderItsClosure(t *testing.T) {
 				t.Fatalf("killed at %s the context rests %s", point, killRest(snapshot.workspace))
 			}
 			if move {
-				service.options.Lock = movedLock
+				service = service.reconfigured(func(c *TestConfig) { c.Options.Lock = movedLock })
 				want = closureOf(movedLock, "3.14")
 			}
 			if move && registered {

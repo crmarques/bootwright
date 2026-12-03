@@ -63,7 +63,7 @@ func (r *provedRecorder) calls() []handedProof {
 
 func recordingProof(h *harness) *provedRecorder {
 	recorder := &provedRecorder{testCapability: h.capability}
-	h.service.capabilities = testResolver{capability: recorder}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: recorder} })
 	return recorder
 }
 

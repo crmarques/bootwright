@@ -102,16 +102,20 @@ func adminHarness(t *testing.T) (*harness, *credentialCapability) {
 	block := definition("credential-cluster")
 	block.Kind, block.Object, block.Stage = "OpenShiftCluster", "edge", reconciliation.StageClusters
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{block})
-	h.service.options.PasswordMatches = func(password, hash []byte) bool {
-		cost, err := bcrypt.Cost(hash)
-		return err == nil && cost == bcrypt.DefaultCost && bcrypt.CompareHashAndPassword(hash, password) == nil
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.PasswordMatches = func(password, hash []byte) bool {
+			cost, err := bcrypt.Cost(hash)
+			return err == nil && cost == bcrypt.DefaultCost && bcrypt.CompareHashAndPassword(hash, password) == nil
+		}
+	})
 	old := h.service.compiler.(testCompiler).state.Effective()
 	objects := append(old.Objects(), api.NewObject(api.OpenShiftCluster, "edge", api.Value{}, api.MapValue()))
 	catalog := api.NewCatalog(objects)
-	h.service.compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 	capability := &credentialCapability{testCapability: h.capability}
-	h.service.capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: block.Kind, Implementation: block.Implementation}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: block.Kind, Implementation: block.Implementation}}}
+	})
 	capability.pending = func() bool { return h.binder.produced[block.ID+"/admin-password-update"] != "" }
 	return h, capability
 }
@@ -257,7 +261,7 @@ func TestAdministratorPasswordRefusesIncompleteOrCorruptUpdates(t *testing.T) {
 
 func TestAnUnconfiguredLifecycleRefusesAdminCredentialUpdatesAsUnimplemented(t *testing.T) {
 	clockless := newHarness(t)
-	clockless.service.options.Clock = nil
+	clockless.reconfigure(func(c *TestConfig) { c.Options.Clock = nil })
 	for name, service := range map[string]Service{"a zero service": {}, "a service without a clock": clockless.service} {
 		t.Run(name, func(t *testing.T) {
 			result, err := service.AdminCredentials().UpdateAdminCredentials(context.Background(), UpdateAdminCredentialsRequest{ContextName: testContextName, Name: "edge"})

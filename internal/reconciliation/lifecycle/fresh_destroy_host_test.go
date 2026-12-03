@@ -14,7 +14,7 @@ import (
 // record, as a context store copied to another machine reads.
 func anotherHost(t *testing.T, h *harness) {
 	t.Helper()
-	h.service.host = testHost{identity: anotherHostIdentity(t)}
+	h.reconfigure(func(c *TestConfig) { c.Host = testHost{identity: anotherHostIdentity(t)} })
 }
 
 func anotherHostIdentity(t *testing.T) evidence.InstalledHostIdentity {
@@ -166,7 +166,7 @@ func TestAFreshDestroyReprovesItsHostUnderTheExclusiveLock(t *testing.T) {
 			t.Run(operation.name+", "+moved.name, func(t *testing.T) {
 				h := newHarness(t, "alpha")
 				operation.start(t, h)
-				h.service.host = &movableHost{testHost: h.service.host.(testHost)}
+				h.reconfigure(func(c *TestConfig) { c.Host = &movableHost{testHost: h.service.host.(testHost)} })
 				calls := len(h.capability.calls)
 				before := beforeItsTransaction(h, func() { moved.move(t, h) })
 				_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})

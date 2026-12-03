@@ -77,7 +77,7 @@ func stagedToolHarness(t *testing.T) (*harness, toolLocator) {
 		stagedDefinition("artifacts", reconciliation.StageInfrastructureServices),
 	})
 	locator := toolLocator{testCapability: h.capability, answers: &sync.Map{}}
-	h.service.capabilities = testResolver{capability: locator}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: locator} })
 	h.capability.outcomeFor = map[string]Result{
 		"controller-prerequisites": {Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(stageProof)},
 	}

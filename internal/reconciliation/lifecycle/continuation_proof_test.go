@@ -28,14 +28,14 @@ type refusedContinuation struct {
 func refusedContinuations() []refusedContinuation {
 	unbound := func(h *harness) { h.workspace.controller.State.Bindings = nil }
 	movedApply := func(h *harness) {
-		h.service.automation = testAutomation{digest: strings.Repeat("9", 64)}
+		h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
 		h.capability.definitions[0].ContentDigest = strings.Repeat("8", 64)
 	}
 	movedRemoval := func(h *harness) {
-		h.service.automation = testAutomation{digest: strings.Repeat("9", 64)}
+		h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
 		h.capability.consumes = map[string][]string{"alpha": {reconciliation.AuthorizationDataLoss}}
 	}
-	closure := func(h *harness) { h.service.options.Lock = movedLock }
+	closure := func(h *harness) { h.reconfigure(func(c *TestConfig) { c.Options.Lock = movedLock }) }
 	failedApplyUnder := func(change func(*harness)) func(*testing.T) *harness {
 		return func(t *testing.T) *harness {
 			h := newHarness(t, "alpha")

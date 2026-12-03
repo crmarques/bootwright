@@ -27,7 +27,7 @@ func countedAddition(t *testing.T) (*additiveFixture, *int) {
 	f.root(t)
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
 	calls := 0
-	f.service.compiler = countingCompiler{inner: f.compiler, calls: &calls}
+	f.reconfigure(func(c *TestConfig) { c.Compiler = countingCompiler{inner: f.compiler, calls: &calls} })
 	return f, &calls
 }
 
@@ -52,10 +52,12 @@ func TestADecisionCompilesEachRevisionOnceAndLendsProducedMaterialOnce(t *testin
 func TestAPlanOverAnAdditionCompilesEachRevisionOnce(t *testing.T) {
 	f, calls := countedAddition(t)
 	inspected := 0
-	f.service.options.PlanInspection = func(context.Context, string, api.Catalog, reconciliation.Plan, []reconciliation.Block) ([]PlanCheck, error) {
-		inspected++
-		return nil, nil
-	}
+	f.reconfigure(func(c *TestConfig) {
+		c.Options.PlanInspection = func(context.Context, string, api.Catalog, reconciliation.Plan, []reconciliation.Block) ([]PlanCheck, error) {
+			inspected++
+			return nil, nil
+		}
+	})
 	lent := f.binder.producedReads
 	if _, err := f.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil {
 		t.Fatal(err)

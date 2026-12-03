@@ -80,10 +80,12 @@ func TestAClaimMadeAfterTheDestroyRegisteredRefusesTheRemovalsEffect(t *testing.
 			guarded.Kind, guarded.Object = claims.kind, claims.object
 			definitions := []reconciliation.BlockDefinition{definition("alpha"), guarded}
 			h := newPlannedHarness(t, definitions)
-			h.service.capabilities = sharedResolver{bound: []BoundCapability{
-				{Binding: CapabilityBinding{Kind: "ArtifactServer", Implementation: guarded.Implementation}, Capability: h.capability},
-				{Binding: CapabilityBinding{Kind: claims.kind, Implementation: guarded.Implementation}, Capability: h.capability},
-			}, plan: CapabilityPlan{Definitions: definitions, Reservations: []infrastructureservices.HostReservation{claims.ours}}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = sharedResolver{bound: []BoundCapability{
+					{Binding: CapabilityBinding{Kind: "ArtifactServer", Implementation: guarded.Implementation}, Capability: h.capability},
+					{Binding: CapabilityBinding{Kind: claims.kind, Implementation: guarded.Implementation}, Capability: h.capability},
+				}, plan: CapabilityPlan{Definitions: definitions, Reservations: []infrastructureservices.HostReservation{claims.ours}}}
+			})
 			if _, err := apply(h); err != nil {
 				t.Fatalf("%#v", diagnostics.Of(err))
 			}
@@ -125,10 +127,12 @@ func TestARemovalsEffectRunsWithItsReleasedClaimMarked(t *testing.T) {
 	definitions := []reconciliation.BlockDefinition{definition("alpha"), guarded}
 	ours := infrastructureservices.HostReservation{Context: testContextName, Kind: "substrate-host", Service: "lab", Keys: []string{"bridge:virbr-lab"}}
 	h := newPlannedHarness(t, definitions)
-	h.service.capabilities = sharedResolver{bound: []BoundCapability{
-		{Binding: CapabilityBinding{Kind: "ArtifactServer", Implementation: guarded.Implementation}, Capability: h.capability},
-		{Binding: CapabilityBinding{Kind: "InfraProvider", Implementation: guarded.Implementation}, Capability: h.capability},
-	}, plan: CapabilityPlan{Definitions: definitions, Reservations: []infrastructureservices.HostReservation{ours}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = sharedResolver{bound: []BoundCapability{
+			{Binding: CapabilityBinding{Kind: "ArtifactServer", Implementation: guarded.Implementation}, Capability: h.capability},
+			{Binding: CapabilityBinding{Kind: "InfraProvider", Implementation: guarded.Implementation}, Capability: h.capability},
+		}, plan: CapabilityPlan{Definitions: definitions, Reservations: []infrastructureservices.HostReservation{ours}}}
+	})
 	if _, err := apply(h); err != nil {
 		t.Fatalf("%#v", diagnostics.Of(err))
 	}

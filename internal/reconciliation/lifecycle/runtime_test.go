@@ -157,7 +157,7 @@ func TestARegistrationRacingABoundedRunCollectsNothingOfIt(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t, "alpha")
 	raced := &currentReadThen{testBinder: h.binder}
-	h.service.binder = raced
+	h.reconfigure(func(c *TestConfig) { c.Binder = raced })
 	raced.then = func() {
 		if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 			t.Fatalf("the apply racing the run failed: %v", err)
@@ -290,7 +290,7 @@ func TestARunRefusedAdmissionRetainsNothing(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	refusal := errors.New("a native package transaction prevents coherent dependency execution")
-	h.service.guard = refusingGuard{refusal}
+	h.reconfigure(func(c *TestConfig) { c.Guard = refusingGuard{refusal} })
 	err := h.service.WithRuntime(context.Background(), RuntimeRequest{ContextName: testContextName, RetainOutput: true},
 		func(context.Context, Runtime) error {
 			t.Fatal("a run refused admission reached its call")
@@ -532,7 +532,7 @@ func TestABoundedConsumerCancelledWhileReadingRunsNothing(t *testing.T) {
 	h := newHarness(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	h.service.binder = cancelledRead{testBinder: h.binder, cancel: cancel}
+	h.reconfigure(func(c *TestConfig) { c.Binder = cancelledRead{testBinder: h.binder, cancel: cancel} })
 	err := h.service.WithMaterial(ctx, MaterialRequest{ContextName: testContextName, Secrets: []string{"artifact-server-tls"}},
 		func(context.Context, map[string]secrets.Material) error {
 			t.Fatal("a consumer whose read was cancelled ran")

@@ -35,7 +35,7 @@ func TestAMachineBindingAndItsFamilyAgreeWhenTheServiceStarts(t *testing.T) {
 				capability = machineCapability{h.capability}
 			}
 			binding := CapabilityBinding{Kind: "Machine", Implementation: "machine-v1", Family: row.family}
-			h.service.capabilities = keptResolver{binding: capability}
+			h.reconfigure(func(c *TestConfig) { c.Capabilities = keptResolver{binding: capability} })
 			err := h.service.available(context.Background())
 			if !row.wantStops {
 				if err != nil {

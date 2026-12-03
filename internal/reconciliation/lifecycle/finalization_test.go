@@ -60,7 +60,7 @@ func consumingRig(t *testing.T) *killRig {
 	}
 	h := newPlannedHarness(t, definitions)
 	host := newKillHost(definitions)
-	h.service.capabilities = testResolver{capability: &consumingHost{killHost: host}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: &consumingHost{killHost: host}} })
 	return &killRig{harness: h, host: host}
 }
 
@@ -124,8 +124,10 @@ func killedAt(ctx context.Context, t *testing.T, prepare []reconciliation.Verb, 
 func (k killedRun) repairing() (Service, *consumingHost) {
 	service := k.rig.over(k.snapshot)
 	host := &consumingHost{killHost: k.snapshot.host}
-	service.capabilities = testResolver{capability: host}
-	service.options.Confirmer = nil
+	service = service.reconfigured(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: host}
+		c.Options.Confirmer = nil
+	})
 	return service, host
 }
 
@@ -276,9 +278,11 @@ func interruptOnceDone(t *testing.T, service *Service) context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	base := service.options.Operations
-	service.options.Operations = func(area, logs operationstore.Area) OperationStore {
-		return doneInterrupts{OperationStore: base(area, logs), interrupt: cancel}
-	}
+	*service = service.reconfigured(func(c *TestConfig) {
+		c.Options.Operations = func(area, logs operationstore.Area) OperationStore {
+			return doneInterrupts{OperationStore: base(area, logs), interrupt: cancel}
+		}
+	})
 	return ctx
 }
 
@@ -370,7 +374,7 @@ func TestARemovalWhoseBindingReleaseFailsReportsIncompleteFinalization(t *testin
 			if len(h.binder.released) != 0 || len(h.workspace.reservations) != 0 {
 				t.Fatalf("released %v, reservations %v", h.binder.released, h.workspace.reservations)
 			}
-			h.service.options.Confirmer = nil
+			h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 			removals, presented := len(h.capability.destroys), len(h.presenter.presented)
 			failed, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName})
 			if failed != nil {
@@ -423,7 +427,7 @@ func TestAnInterruptedApplyFinalizationIsCompletedByTheRepeatedApply(t *testing.
 				t.Fatal(err)
 			}
 			h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, left)
-			h.service.options.Confirmer = nil
+			h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 			applies, presented, mutations := len(h.capability.applies), len(h.presenter.presented), h.workspace.mutations
 			result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName})
 			if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.Operation != first.Receipt.Operation {
@@ -562,7 +566,7 @@ func TestAnUnknownOperationWhoseBlocksAreAllDoneIsFinalizedByItsOwnVerb(t *testi
 	t.Run("an apply over its unknown apply settles", func(t *testing.T) {
 		h := unknownApplyWithEveryBlockDone(t)
 		applied := currentOperation(t, h)
-		h.service.options.Confirmer = nil
+		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 		applies, observes, presented := len(h.capability.applies), len(h.capability.observes), len(h.presenter.presented)
 		result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName})
 		if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.State != "done" || result.Receipt.Operation != applied {
@@ -579,7 +583,7 @@ func TestAnUnknownOperationWhoseBlocksAreAllDoneIsFinalizedByItsOwnVerb(t *testi
 	t.Run("a destroy over an unknown apply whose blocks are all done presents a fresh removal", func(t *testing.T) {
 		h := unknownApplyWithEveryBlockDone(t)
 		applied := currentOperation(t, h)
-		h.service.options.Confirmer = nil
+		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 		records, evidence, mutations, presented := h.workspace.area.clone(), slices.Clone(h.workspace.evidence), h.workspace.mutations, len(h.presenter.presented)
 		_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName})
 		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "authorize.missing" {
@@ -606,7 +610,7 @@ func TestAnUnknownOperationWhoseBlocksAreAllDoneIsFinalizedByItsOwnVerb(t *testi
 	t.Run("a destroy over its unknown destroy completes, releases and publishes pristine", func(t *testing.T) {
 		h := unknownDestroyWithEveryBlockDone(t)
 		removal := currentOperation(t, h)
-		h.service.options.Confirmer = nil
+		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 		destroys, observes, presented := len(h.capability.destroys), len(h.capability.observes), len(h.presenter.presented)
 		result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName})
 		if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.State != "done" || result.Receipt.Operation != removal {
@@ -713,12 +717,14 @@ func TestAFreshApplyOverAnUnfinalizedRemovalFinishesItFirst(t *testing.T) {
 	service, _ := run.repairing()
 	w, binder := run.snapshot.workspace, run.snapshot.binder
 	var seen []string
-	service.options.Presenter = presenterFunc(func(_ context.Context, result PlanResult) error {
-		seen = append(seen, result.Verb, killRest(w), strings.TrimSpace(string(w.evidence)))
-		if killUnreleased(binder) != 0 || len(w.reservations) != 0 {
-			seen = append(seen, "still held")
-		}
-		return nil
+	service = service.reconfigured(func(c *TestConfig) {
+		c.Options.Presenter = presenterFunc(func(_ context.Context, result PlanResult) error {
+			seen = append(seen, result.Verb, killRest(w), strings.TrimSpace(string(w.evidence)))
+			if killUnreleased(binder) != 0 || len(w.reservations) != 0 {
+				seen = append(seen, "still held")
+			}
+			return nil
+		})
 	})
 	result, err := service.Apply(ctx, ApplyRequest{ContextName: testContextName, Authorizations: dataLoss(), SkipConfirmation: true})
 	if err != nil || result.Settled || result.Receipt.State != "done" {
@@ -758,7 +764,7 @@ func TestAFinalizationThatLeavesAnotherBehindRefuses(t *testing.T) {
 	}
 	pending := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
 	h.workspace.evidence = pending
-	h.service.workspace = forgetfulWorkspace{h.workspace}
+	h.reconfigure(func(c *TestConfig) { c.Workspace = forgetfulWorkspace{h.workspace} })
 	applies, presented, mutations := len(h.capability.applies), len(h.presenter.presented), h.workspace.mutations
 	result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, Authorizations: dataLoss(), SkipConfirmation: true})
 	reported := diagnostics.Of(err)

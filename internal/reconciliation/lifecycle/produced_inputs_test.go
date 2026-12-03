@@ -91,8 +91,10 @@ func lendingHarness(t *testing.T) (*harness, *lendingCapability) {
 	}
 	refs := []ProducedInput{{Kind: h.capability.definitions[0].Kind, Object: "producer-a", Output: "access"}, {Kind: h.capability.definitions[1].Kind, Object: "producer-b", Output: "access"}}
 	c := &lendingCapability{testCapability: h.capability, references: map[string][]ProducedInput{"consumer": refs}}
-	h.service.capabilities = testResolver{capability: c}
-	h.service.options.Concurrency = 1
+	h.reconfigure(func(cfg *TestConfig) {
+		cfg.Capabilities = testResolver{capability: c}
+		cfg.Options.Concurrency = 1
+	})
 	h.capability.outcomeFor = map[string]Result{}
 	for _, name := range []string{"producer-a", "producer-b"} {
 		h.capability.outcomeFor[name] = Result{Outcome: reconciliation.OutcomeChanged, Evidence: []byte(`{"ok":true}`), Produced: []Produced{{Name: "access", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(name + "-private-material")})}}}
@@ -235,7 +237,7 @@ func TestAStagedDestroyLendsTheEntriesOfTheProducersItKeeps(t *testing.T) {
 	ctx := context.Background()
 	h, c := lendingHarness(t)
 	h.capability.definitions[2].Stage = reconciliation.StageClusters
-	h.service.capabilities = testResolver{capability: probingLender{c}}
+	h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = testResolver{capability: probingLender{c}} })
 	if _, err := apply(h); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +339,7 @@ func TestProducedInputsLendAcrossProducerKinds(t *testing.T) {
 	h, c := lendingHarness(t)
 	h.capability.definitions[1].Kind = "CephConsumer"
 	c.references["consumer"][1].Kind = "CephConsumer"
-	h.service.capabilities = multiKindLendingResolver{testResolver{capability: c}}
+	h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = multiKindLendingResolver{testResolver{capability: c}} })
 	if _, err := apply(h); err != nil {
 		t.Fatal(err)
 	}

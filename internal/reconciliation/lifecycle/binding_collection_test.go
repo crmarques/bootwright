@@ -49,7 +49,7 @@ func requireTheLaterBindingKept(ctx context.Context, t *testing.T, run killedRun
 		}
 		registered = record.Bindings[0]
 	}
-	service.workspace = hook
+	service = service.reconfigured(func(c *TestConfig) { c.Workspace = hook })
 	result, err := repair(service)
 	if err != nil || !result.Settled || registered == "" {
 		t.Fatalf("the repair = %+v (%v), with an apply registering %q after its pristine publication", result, err, registered)

@@ -32,7 +32,9 @@ func (c *abandoningTestCapability) Abandon(_ context.Context, block reconciliati
 func unprovedEnrollment(t *testing.T) *harness {
 	t.Helper()
 	h := scheduled(t, 1, definition("provider"), dependent("enrollment", "provider"), definition("artifact"))
-	h.service.capabilities = testResolver{capability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"enrollment": true}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"enrollment": true}}}
+	})
 	h.capability.secrets = []string{"lab-bmc-credentials"}
 	h.capability.outcomeFor = map[string]Result{"enrollment": {Outcome: reconciliation.OutcomeUnknown}}
 	if _, err := apply(h); err == nil {
@@ -150,7 +152,9 @@ func TestKeepGoingDefersAnEnrollmentAccessRefusalUntilItIsAbandoned(t *testing.T
 func TestAnAbandoningDestroyDefersNoOtherEnrollmentProof(t *testing.T) {
 	t.Parallel()
 	h := scheduled(t, 2, definition("provider"), dependent("enrollment", "provider"), dependent("enrollmenttwo", "provider"), definition("artifact"))
-	h.service.capabilities = testResolver{capability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"enrollment": true, "enrollmenttwo": true}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"enrollment": true, "enrollmenttwo": true}}}
+	})
 	h.capability.secrets = []string{"lab-bmc-credentials"}
 	h.capability.outcomeFor = map[string]Result{"enrollment": {Outcome: reconciliation.OutcomeUnknown}, "enrollmenttwo": {Outcome: reconciliation.OutcomeUnknown}}
 	var started sync.WaitGroup
@@ -243,7 +247,9 @@ func TestACapabilityCannotReportAnAbandonment(t *testing.T) {
 func TestAnAbandoningReplacementRepeatsItsAbandonmentWhenResolutionProvesNothing(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, chainedDefinitions())
-	h.service.capabilities = testResolver{capability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"bravo": true}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"bravo": true}}}
+	})
 	completeApply(t, h)
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
 	if _, err := destroy(h); err == nil {

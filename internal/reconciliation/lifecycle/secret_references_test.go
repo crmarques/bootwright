@@ -58,7 +58,9 @@ func TestPlanningRefusesACapabilityThatBindsASecretNoBlockNames(t *testing.T) {
 	if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil {
 		t.Fatalf("a capability naming what it binds does not plan: %v", diagnostics.Of(err))
 	}
-	h.service.capabilities = testResolver{capability: overbindingCapability{testCapability: h.capability, extra: "unnamed-key"}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: overbindingCapability{testCapability: h.capability, extra: "unnamed-key"}}
+	})
 	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
 	if issues := diagnostics.Of(err); len(issues) != 1 || !strings.Contains(issues[0].Message, "binds Secret unnamed-key, which none of its blocks") {
 		t.Fatalf("plan = %+v", issues)

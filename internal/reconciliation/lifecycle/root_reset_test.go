@@ -382,13 +382,15 @@ func TestAContinuedRootDiskResetIsReprovedBeforeAnyEffect(t *testing.T) {
 	t.Parallel()
 	moved := func(h *harness, moves func(reconciliation.Block) bool) {
 		current := h.service.options.Contracts
-		h.service.options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
-			contract, ok := current(block)
-			if moves(block) {
-				contract.Fingerprint = strings.Repeat("8", 64)
+		h.reconfigure(func(c *TestConfig) {
+			c.Options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
+				contract, ok := current(block)
+				if moves(block) {
+					contract.Fingerprint = strings.Repeat("8", 64)
+				}
+				return contract, ok
 			}
-			return contract, ok
-		}
+		})
 	}
 	for name, test := range map[string]struct {
 		arrange       func(*harness, *blankingNodeMachine)
@@ -480,13 +482,15 @@ func TestARemovalThatBlanksKeepsItsOwnOutcomeAndEvidence(t *testing.T) {
 	}
 	execution.Log, runs = nil, 0
 	current := h.service.options.Contracts
-	h.service.options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
-		contract, ok := current(block)
-		if block.ID == "node-2" {
-			contract.Fingerprint = strings.Repeat("8", 64)
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
+			contract, ok := current(block)
+			if block.ID == "node-2" {
+				contract.Fingerprint = strings.Repeat("8", 64)
+			}
+			return contract, ok
 		}
-		return contract, ok
-	}
+	})
 	_, err = h.service.removeBlanking(context.Background(), run, removed, execution)
 	if firstCode(err) != engineOtherBuild.Code || runs != 0 || len(machine.resetsOf()) != resets {
 		t.Fatalf("a removal under another node Machine contract returned %v after %d removals and %d resets", diagnostics.Of(err), runs, len(machine.resetsOf())-resets)

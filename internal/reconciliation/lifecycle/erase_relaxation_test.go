@@ -42,7 +42,7 @@ func relaxingHarness(t *testing.T) (*harness, *relaxingTestCapability) {
 	t.Helper()
 	h := newPlannedHarness(t, chainedDefinitions())
 	relaxer := &relaxingTestCapability{testCapability: h.capability, relaxable: map[string]bool{"bravo": true}}
-	h.service.capabilities = testResolver{capability: relaxer}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: relaxer} })
 	h.capability.consumes = map[string][]string{"bravo": {reconciliation.AuthorizationDataLoss}}
 	return h, relaxer
 }

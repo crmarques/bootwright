@@ -145,7 +145,7 @@ func TestAContinuationWithMovedSurvivorsRefusesBeforeAnyEffect(t *testing.T) {
 				removes:              map[string]bool{"machine": true},
 			}
 			cleans := map[string][]string{}
-			h.service.capabilities = survivorResolver(c, cleans)
+			h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = survivorResolver(c, cleans) })
 			completeApply(t, h)
 			h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
 			requireFired(t, func() error { _, err := destroy(h); return err }())
@@ -276,7 +276,7 @@ func TestAnAbandonedProvidedMachineLetsEveryOtherStepRun(t *testing.T) {
 				hosts:                map[string][]string{"storage": {"arbiter", "rhel-01"}},
 				removes:              map[string]bool{"machine": true},
 			}
-			h.service.capabilities = survivorResolver(c, maps.Clone(cleans))
+			h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = survivorResolver(c, maps.Clone(cleans)) })
 			completeApply(t, h)
 			if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: map[string]string{"arbiter": Abandon}}); err != nil {
 				t.Fatalf("an abandonment of a provided Machine refused: %v", diagnostics.Of(err))

@@ -104,7 +104,7 @@ func TestPreparationAdvancesWithOneSharedMediaReservation(t *testing.T) {
 func TestSharedReservationsKeepEverySSHHostQualifierAfterComposition(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, nestedDefinitions())
-	h.service.compiler = testCompiler{state: withControllerAddress()}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: withControllerAddress()} })
 	h.capability.reservations = []infrastructureservices.HostReservation{sharedMedia("media:boot.iso"), sharedMedia("media:dvd.iso")}
 	claim := infrastructureservices.HostReservation{Context: testContextName, Kind: "host-use", Service: "files", Shared: true, Keys: []string{"path:/srv/files"}}
 	h.capability.sshClaims = []SSHReservation{sshClaim("services", claim), sshClaim("storage", claim)}

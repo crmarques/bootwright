@@ -144,17 +144,19 @@ func cephAdminHarness(t *testing.T, extra ...reconciliation.BlockDefinition) (*h
 	}
 	h := newPlannedHarness(t, blocks)
 	h.capability.secrets = append(h.capability.secrets, grafanaSecret)
-	h.service.options.PasswordMatches = func(password, hash []byte) bool { return true }
+	h.reconfigure(func(c *TestConfig) { c.Options.PasswordMatches = func(password, hash []byte) bool { return true } })
 	old := h.service.compiler.(testCompiler).state.Effective()
 	catalog := api.NewCatalog(append(old.Objects(), api.NewObject(api.CephCluster, "edge", api.Value{}, api.MapValue()), grafanaDeclaration))
-	h.service.compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 	capability := &credentialCapability{testCapability: h.capability, logins: map[string][]AdminLogin{
 		"edge-cluster": {dashboardLogin}, "edge-gateway": {alertmanagerLogin, prometheusLogin}, "edge-monitoring": {grafanaLogin},
 	}, failing: map[string]bool{}}
 	for _, block := range extra {
 		capability.logins[block.ID] = nil
 	}
-	h.service.capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: string(api.CephCluster), Implementation: blocks[0].Implementation}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: string(api.CephCluster), Implementation: blocks[0].Implementation}}}
+	})
 	h.binder.versions = map[string]string{grafanaSecret: grafanaSecret + "-v1"}
 	h.binder.versionMaterial = map[string]secrets.Material{grafanaSecret + "-v1": secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("grafana-bound-password")})}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
@@ -541,7 +543,7 @@ func withGrafanaDeclaration(h *harness, spec api.Value) {
 		}
 	}
 	catalog := api.NewCatalog(append(objects, api.NewObject(api.Secret, grafanaSecret, api.Value{}, spec)))
-	h.service.compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 }
 
 func generatedToken(bytes string) api.Value {

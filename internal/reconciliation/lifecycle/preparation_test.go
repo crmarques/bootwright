@@ -81,7 +81,7 @@ func recordingPreparations(h *harness, attempts ...int) *preparingRecorder {
 	for _, attempt := range attempts {
 		recorder.prepareOn[attempt] = true
 	}
-	h.service.capabilities = testResolver{capability: recorder}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: recorder} })
 	return recorder
 }
 

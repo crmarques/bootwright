@@ -29,7 +29,7 @@ func removalLeftUnknown(t *testing.T, replaySafe bool) *harness {
 	t.Helper()
 	h := newHarness(t, "install")
 	if replaySafe {
-		h.service.capabilities = testResolver{capability: replaySafeCapability{h.capability}}
+		h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: replaySafeCapability{h.capability}} })
 	}
 	if _, err := apply(h); err != nil {
 		t.Fatal(err)

@@ -131,7 +131,7 @@ func TestAStageBlockRefusedOnEntryNamesTheStageCommand(t *testing.T) {
 		block := destructive("clients")
 		block.Stage = test.stage
 		h := newPlannedHarness(t, []reconciliation.BlockDefinition{block})
-		h.service.guard = refusingGuard{failure}
+		h.reconfigure(func(c *TestConfig) { c.Guard = refusingGuard{failure} })
 		reported := diagnostics.Of(authorizedApply(h))
 		if len(reported) == 0 || reported[0].Code != "controller.state" || reported[0].Remediation != test.want {
 			t.Errorf("%s: reported %+v, want remediation %q", test.name, reported, test.want)
@@ -153,7 +153,7 @@ func TestAStageResolutionRefusedOnEntryNamesTheStageCommand(t *testing.T) {
 		t.Fatal("an apply whose stage block is unknown completed")
 	}
 	h.capability.outcomeFor = nil
-	h.service.guard = refusingGuard{failure}
+	h.reconfigure(func(c *TestConfig) { c.Guard = refusingGuard{failure} })
 	reported := diagnostics.Of(authorizedApply(h))
 	want := "Run bootwright install, then run bootwright apply --stage controller --context lab."
 	if len(reported) == 0 || reported[0].Code != "controller.state" || reported[0].Remediation != want {
@@ -174,7 +174,7 @@ func TestADestroyRefusedOnAStageBlockEntryKeepsItsOwnRemedy(t *testing.T) {
 		t.Fatalf("the stage apply = %+v", diagnostics.Of(err))
 	}
 	guard := &admittingThenRefusingGuard{admit: 1, err: failure}
-	h.service.guard = guard
+	h.reconfigure(func(c *TestConfig) { c.Guard = guard })
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	want := "Run bootwright install, then repeat this command."

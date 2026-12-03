@@ -143,7 +143,7 @@ func exclusive(id, resource string) reconciliation.BlockDefinition {
 func scheduled(t *testing.T, bound int, definitions ...reconciliation.BlockDefinition) *harness {
 	t.Helper()
 	h := newPlannedHarness(t, definitions)
-	h.service.options.Concurrency = bound
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = bound })
 	return h
 }
 
@@ -439,7 +439,7 @@ func TestIndependentFailedBlocksAreRetriedTogether(t *testing.T) {
 		t.Fatalf("the first apply worked %v", first)
 	}
 	h.capability.errorFor = nil
-	h.service.options.Concurrency = 8
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 8 })
 	watch := newOverlap(5)
 	h.capability.hold, h.capability.released = watch.enter, watch.leave
 	finished := make(chan error, 1)
@@ -729,7 +729,7 @@ func TestABlockItsResolutionLeavesFailedIsRetriedByTheSameApply(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := scheduled(t, 4, definition("alpha"), dependent("bravo", "alpha"))
 			progress := &testProgress{}
-			h.service.options.Progress = progress
+			h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 			h.capability.outcomeFor = map[string]Result{"alpha": {Outcome: reconciliation.OutcomeUnknown}}
 			if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
 				t.Fatal("an unproved operation succeeded")
@@ -815,7 +815,7 @@ func TestABlockAResolutionLeavesFailedOutsideTheSelectionIsNotRetried(t *testing
 	second.Stage = reconciliation.StageMachines
 	h := scheduled(t, 4, first, second)
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	h.capability.outcomeFor = map[string]Result{"alpha": {Outcome: reconciliation.OutcomeUnknown}}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
 		t.Fatal("an unproved operation succeeded")

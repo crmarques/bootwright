@@ -12,7 +12,7 @@ func TestReadUnfinishedNamesTheRegisteringBuild(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, "alpha")
-	h.service.options.Executable = Executable{Version: "0.4.0", Commit: "abcdef1"}
+	h.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "0.4.0", Commit: "abcdef1"} })
 	if _, found, err := ReadUnfinished(ctx, h.workspace, h.service.options.Operations, testContextName); err != nil || found {
 		t.Fatalf("a context with no operation reported one unfinished (%v)", err)
 	}
@@ -21,7 +21,7 @@ func TestReadUnfinishedNamesTheRegisteringBuild(t *testing.T) {
 		t.Fatal("an apply whose block failed reported no failure")
 	}
 	record, _ := durableOperation(t, h)
-	h.service.options.Executable = Executable{Version: "0.5.0", Commit: "1234567"}
+	h.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "0.5.0", Commit: "1234567"} })
 	found, unfinished, err := ReadUnfinished(ctx, h.workspace, h.service.options.Operations, testContextName)
 	if err != nil || !unfinished || found != (UnfinishedOperation{ID: record.ID, Verb: "apply", State: "failed", Build: "0.4.0 (abcdef1)"}) {
 		t.Fatalf("the failed apply read as %+v, %v (%v)", found, unfinished, err)

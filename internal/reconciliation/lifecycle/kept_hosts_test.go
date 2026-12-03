@@ -169,13 +169,15 @@ func keptClusterHarness(t *testing.T, physical bool, addonOn string) keptCluster
 		media:   &testCapability{definitions: []reconciliation.BlockDefinition{media}},
 		addon:   &testCapability{definitions: []reconciliation.BlockDefinition{addon}},
 	}
-	h.service.capabilities = keptResolver{
-		{Kind: "InfraProvider", Implementation: "host-v1"}:                                                &testCapability{definitions: []reconciliation.BlockDefinition{host}},
-		{Kind: "Machine", Implementation: "node-machine-v1", Family: reconciliation.ManagedMachineFamily}: cluster.machine,
-		{Kind: "ClusterMedia", Implementation: "media-v1"}:                                                keptNodeMedia{cluster.media},
-		{Kind: "OpenShiftCluster", Implementation: "install-v1"}:                                          cluster.install,
-		{Kind: "OpenShiftAddon", Implementation: "addon-v1"}:                                              keptNodeAddon{cluster.addon},
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = keptResolver{
+			{Kind: "InfraProvider", Implementation: "host-v1"}:                                                &testCapability{definitions: []reconciliation.BlockDefinition{host}},
+			{Kind: "Machine", Implementation: "node-machine-v1", Family: reconciliation.ManagedMachineFamily}: cluster.machine,
+			{Kind: "ClusterMedia", Implementation: "media-v1"}:                                                keptNodeMedia{cluster.media},
+			{Kind: "OpenShiftCluster", Implementation: "install-v1"}:                                          cluster.install,
+			{Kind: "OpenShiftAddon", Implementation: "addon-v1"}:                                              keptNodeAddon{cluster.addon},
+		}
+	})
 	h.capability = cluster.install.testCapability
 	return cluster
 }

@@ -72,9 +72,11 @@ func counted(t *testing.T, h *harness) (context.Context, *startCounter) {
 	t.Cleanup(cancel)
 	counter := &startCounter{starts: map[string]int{}, repeat: cancel, refused: make(chan struct{})}
 	base := h.service.options.Operations
-	h.service.options.Operations = func(area, logs operationstore.Area) OperationStore {
-		return countedStore{OperationStore: base(area, logs), counter: counter}
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Operations = func(area, logs operationstore.Area) OperationStore {
+			return countedStore{OperationStore: base(area, logs), counter: counter}
+		}
+	})
 	return ctx, counter
 }
 
@@ -291,7 +293,7 @@ func TestAnAttemptWithoutItsCapabilityMovesNothing(t *testing.T) {
 		t.Fatalf("an apply whose attempt never started = %v after %d starts", err, counter.count("alpha"))
 	}
 	allowStart(h)
-	h.service.capabilities = testResolver{missing: true}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{missing: true} })
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if code := firstCode(err); !refusedAsStop(code, engineOtherBuild) || result != nil {
 		t.Fatalf("continuation = %+v (%q, %v)", result, code, err)

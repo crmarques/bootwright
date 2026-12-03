@@ -24,9 +24,9 @@ func TestOriginalApplyDependenciesSurviveResolutionAndRemoval(t *testing.T) {
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
 		definition("alpha"), dependent("bravo", "alpha"), dependent("charlie", "bravo"), definition("unrelated"),
 	})
-	h.service.options.Concurrency = 1
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	recorder := recordingProof(h)
-	h.service.capabilities = testResolver{capability: originalProofRecorder{recorder}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: originalProofRecorder{recorder}} })
 	h.capability.outcomeFor = map[string]Result{
 		"alpha": {Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"host":"original"}`)},
 		"bravo": {Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"disk":"original"}`)},

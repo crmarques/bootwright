@@ -57,16 +57,20 @@ func TestInvocationScopeClosesOnlyAfterEveryCanceledAdapterSettles(t *testing.T)
 			watch := newOverlap(2)
 			defer watch.open()
 			seen := make(chan chan struct{}, 2)
-			h.service.capabilities = testResolver{capability: scopedCapability{h.capability, t, watch, seen}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = testResolver{capability: scopedCapability{h.capability, t, watch, seen}}
+			})
 			var opened, closed atomic.Int32
-			h.service.options.BeginInvocation = func(ctx context.Context) (context.Context, func()) {
-				opened.Add(1)
-				scope := make(chan struct{})
-				return context.WithValue(ctx, invocationTestKey{}, scope), func() {
-					closed.Add(1)
-					close(scope)
+			h.reconfigure(func(c *TestConfig) {
+				c.Options.BeginInvocation = func(ctx context.Context) (context.Context, func()) {
+					opened.Add(1)
+					scope := make(chan struct{})
+					return context.WithValue(ctx, invocationTestKey{}, scope), func() {
+						closed.Add(1)
+						close(scope)
+					}
 				}
-			}
+			})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan error, 1)

@@ -149,10 +149,12 @@ func TestBlocksRunAgainstTheImplementationThatPlannedThem(t *testing.T) {
 	h := newPlannedHarness(t, nil)
 	nginx := &testCapability{definitions: []reconciliation.BlockDefinition{primary}, secrets: []string{"artifact-server-tls"}}
 	caddy := &testCapability{definitions: []reconciliation.BlockDefinition{secondary}, secrets: []string{"artifact-server-tls"}}
-	h.service.capabilities = boundResolver{
-		{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: nginx,
-		{Kind: "ArtifactServer", Implementation: "artifact-server-caddy-v1"}: caddy,
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = boundResolver{
+			{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: nginx,
+			{Kind: "ArtifactServer", Implementation: "artifact-server-caddy-v1"}: caddy,
+		}
+	})
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err != nil || result == nil || result.Receipt.State != "done" {
 		t.Fatalf("apply = %+v (%v)", result, err)
@@ -167,7 +169,7 @@ func TestBlocksRunAgainstTheImplementationThatPlannedThem(t *testing.T) {
 func TestAKindWithNoBindingIsNamedBeforeRegistration(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("artifacts")})
-	h.service.capabilities = boundResolver{}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = boundResolver{} })
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if code := firstCode(err); code != "plan.capability-missing" {
 		t.Fatalf("empty binding set refusal = %q", code)
@@ -215,7 +217,7 @@ func TestAnUnattendedAuthorizationIsBoundToTheStepsItAuthorizes(t *testing.T) {
 	refused(ApplyRequest{ContextName: "lab", Authorizations: []string{stale}},
 		"--authorize "+stale+" does not match the effects this plan freezes: its data-loss steps are now step 1 (serve artifacts)",
 		"review them with bootwright apply --dry-run --context lab, then repeat bootwright apply --context lab --authorize data-loss")
-	h.service.options.Confirmer = pipedConfirmer{h.confirmer}
+	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = pipedConfirmer{h.confirmer} })
 	refused(ApplyRequest{ContextName: "lab", Authorizations: []string{"data-loss"}},
 		"an unattended apply must bind --authorize data-loss to the steps it authorizes: step 1 (serve artifacts)", review)
 	result, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", Authorizations: []string{bound}, SkipConfirmation: true, Unattended: true})

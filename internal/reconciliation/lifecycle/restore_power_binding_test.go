@@ -94,31 +94,35 @@ func keptMachineHarness(t *testing.T, base, cluster string) (*harness, *keptPowe
 	node.Kind, node.Object, node.Implementation = "Machine", "node-a", "machine-v1"
 	node.Request = json.RawMessage(`{"credentialsRef":"bmc","name":"node-a"}`)
 	machine := &keptPowerMachine{testCapability: &testCapability{definitions: []reconciliation.BlockDefinition{node}, secrets: []string{"bmc"}, access: map[string][]string{"node-a": {"bmc"}}}, state: Quiescent}
-	h.service.capabilities = kindResolver{
-		bindings: []CapabilityBinding{
-			{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"},
-			{Kind: "Machine", Implementation: "machine-v1", Family: reconciliation.ManagedMachineFamily},
-		},
-		capabilities: map[string]Capability{"ArtifactServer": h.capability, "Machine": machine},
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = kindResolver{
+			bindings: []CapabilityBinding{
+				{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"},
+				{Kind: "Machine", Implementation: "machine-v1", Family: reconciliation.ManagedMachineFamily},
+			},
+			capabilities: map[string]Capability{"ArtifactServer": h.capability, "Machine": machine},
+		}
+	})
 	h.binder.material = map[string]secrets.Material{"bmc": password("first"), "pull": password("pull"), "keep": password("keep")}
 	h.binder.versions = map[string]string{"bmc": "ver-1", "pull": "pull-1", "keep": "keep-1"}
 	h.binder.versionMaterial = map[string]secrets.Material{"ver-1": password("first"), "ver-2": password("second"), "pull-1": password("pull"), "keep-1": password("keep")}
 	var mutex sync.Mutex
 	var driven []string
-	h.service.options.DriveMachine = func(_ context.Context, execution Execution, _ BlockEvidence, on bool) error {
-		mutex.Lock()
-		defer mutex.Unlock()
-		direction := "off:"
-		if on {
-			direction = "on:"
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.DriveMachine = func(_ context.Context, execution Execution, _ BlockEvidence, on bool) error {
+			mutex.Lock()
+			defer mutex.Unlock()
+			direction := "off:"
+			if on {
+				direction = "on:"
+			}
+			driven = append(driven, direction+presentedMaterial(execution.Material))
+			if !on {
+				machine.set(Quiescent)
+			}
+			return nil
 		}
-		driven = append(driven, direction+presentedMaterial(execution.Material))
-		if !on {
-			machine.set(Quiescent)
-		}
-		return nil
-	}
+	})
 	return h, machine, func() []string {
 		mutex.Lock()
 		defer mutex.Unlock()
@@ -278,10 +282,10 @@ func TestAnObservedDiffDuringAnUnfinishedRemovalReadsItsRebind(t *testing.T) {
 	t.Parallel()
 	h := restoreBindingHarness(t)
 	compiler := sourcesCompiler{states: map[string]*compilation.State{digestOf(h.workspace.inputs): diffState(servers("v1", "base", "cluster")...)}, errs: map[string]error{}}
-	h.service.compiler = compiler
+	h.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
 	observer := &presentingObserver{projectingCapability: &projectingCapability{testCapability: h.capability, answers: map[string]scriptedObservation{},
 		paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}, seen: map[string]string{}}
-	h.service.capabilities = testResolver{capability: observer}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: observer} })
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
@@ -335,10 +339,12 @@ func TestASignOnOfAKeptClusterReadsTheStagedRebind(t *testing.T) {
 	h.binder.versions = map[string]string{"bmc": "ver-1"}
 	h.binder.versionMaterial = map[string]secrets.Material{"ver-1": password("first"), "ver-2": password("second")}
 	resumed := &presentedSignOn{signOnCapability: capability}
-	h.service.capabilities = kindResolver{
-		bindings:     []CapabilityBinding{{Kind: "CephCluster", Implementation: addition.Implementation}, {Kind: "ArtifactServer", Implementation: addition.Implementation}},
-		capabilities: map[string]Capability{"CephCluster": resumed, "ArtifactServer": added},
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = kindResolver{
+			bindings:     []CapabilityBinding{{Kind: "CephCluster", Implementation: addition.Implementation}, {Kind: "ArtifactServer", Implementation: addition.Implementation}},
+			capabilities: map[string]Capability{"CephCluster": resumed, "ArtifactServer": added},
+		}
+	})
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageAddOns), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {

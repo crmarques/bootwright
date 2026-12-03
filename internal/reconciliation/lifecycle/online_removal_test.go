@@ -50,7 +50,7 @@ func onlineHarness(t *testing.T, unrelated bool) (*harness, *onlineTestCapabilit
 	}
 	h := newPlannedHarness(t, definitions)
 	c := &onlineTestCapability{testCapability: h.capability, online: map[string]bool{"storage": true}}
-	h.service.capabilities = testResolver{capability: c}
+	h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = testResolver{capability: c} })
 	return h, c
 }
 
@@ -137,7 +137,7 @@ func TestOnlineRemovalWaitsForEveryOnlineBranchBeforeMachineProof(t *testing.T) 
 		stagedDefinition("machine-z", reconciliation.StageMachines, "host"),
 		stagedDefinition("storage-z", reconciliation.StageClusters, "machine-z"))
 	capability.online["storage-z"] = true
-	h.service.options.Concurrency = 1
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	completeApply(t, h)
 	capability.onProbe = func(probe Probe) {
 		if probe.Block.Stage == reconciliation.StageMachines && (!slices.Contains(h.capability.destroys, "storage") || !slices.Contains(h.capability.destroys, "storage-z")) {
@@ -270,10 +270,12 @@ func retiringHarness(t *testing.T, definitions []reconciliation.BlockDefinition,
 		hosts:                map[string][]string{"storage": hosts},
 		removes:              map[string]bool{"machine": true, "machine-z": true},
 	}
-	h.service.capabilities = boundResolver{
-		{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c,
-		{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}:        machineBinding{c},
-	}
+	h.reconfigure(func(cfg *TestConfig) {
+		cfg.Capabilities = boundResolver{
+			{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: c,
+			{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}:        machineBinding{c},
+		}
+	})
 	return h, c
 }
 

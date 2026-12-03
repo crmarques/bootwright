@@ -195,9 +195,11 @@ func TestARemovalRefusesAnImplementationThisExecutableNoLongerProvides(t *testin
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	h.service.capabilities = boundResolver{
-		{Kind: "ArtifactServer", Implementation: "artifact-server-caddy-v1"}: h.capability,
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = boundResolver{
+			{Kind: "ArtifactServer", Implementation: "artifact-server-caddy-v1"}: h.capability,
+		}
+	})
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
 	if code := firstCode(err); !refusedAsStop(code, engineOtherBuild) {
 		t.Fatalf("destroy of an unprovided implementation = %q (%v)", code, err)
@@ -315,7 +317,9 @@ func TestDestroyConfirmsBeforeItsLockHoldingProofsAndRefusesBeforeRegistration(t
 	}
 	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
 	recorder := &orderRecorder{}
-	h.service.options.Presenter, h.service.options.Confirmer, h.service.options.Progress = recorder, recorder, recorder
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Presenter, c.Options.Confirmer, c.Options.Progress = recorder, recorder, recorder
+	})
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab"}); err != nil {
 		t.Fatalf("destroy: %v", err)
 	}
@@ -332,7 +336,9 @@ func TestDestroyConfirmsBeforeItsLockHoldingProofsAndRefusesBeforeRegistration(t
 	}
 	registered := live.workspace.area.clone()
 	recorder = &orderRecorder{}
-	live.service.options.Presenter, live.service.options.Confirmer, live.service.options.Progress = recorder, recorder, recorder
+	live.reconfigure(func(c *TestConfig) {
+		c.Options.Presenter, c.Options.Confirmer, c.Options.Progress = recorder, recorder, recorder
+	})
 	_, err := live.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab"})
 	if code := firstCode(err); code != "destroy.in-use" {
 		t.Fatalf("destroy over a running machine = %q (%v)", code, err)
@@ -361,10 +367,12 @@ func TestADestroyPlanNamesTheMachinesToStop(t *testing.T) {
 	h := newPlannedHarness(t, nil)
 	artifacts := &testCapability{definitions: []reconciliation.BlockDefinition{definition("artifacts")}, secrets: []string{"artifact-server-tls"}}
 	machines := &testCapability{definitions: []reconciliation.BlockDefinition{machine}}
-	h.service.capabilities = boundResolver{
-		{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: artifacts,
-		{Kind: "Machine", Implementation: "machine-test-v1"}:                 probingCapability{machines},
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = boundResolver{
+			{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: artifacts,
+			{Kind: "Machine", Implementation: "machine-test-v1"}:                 probingCapability{machines},
+		}
+	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatalf("apply: %v", err)
 	}

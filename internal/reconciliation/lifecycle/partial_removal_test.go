@@ -25,10 +25,12 @@ func TestADestroyPausedAtTheOnlineBoundaryReadsAPartlyRemovedObjectUnknown(t *te
 	}
 	definitions[0].Object = "installation"
 	h := newPlannedHarness(t, definitions)
-	h.service.capabilities = testResolver{capability: &onlineTestCapability{testCapability: h.capability, online: map[string]bool{"storage": true}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &onlineTestCapability{testCapability: h.capability, online: map[string]bool{"storage": true}}}
+	})
 	compiler := sourcesCompiler{states: map[string]*compilation.State{}, errs: map[string]error{}}
 	compiler.states[digestOf(h.workspace.inputs)] = diffState(servers("v1", "machine", "installation", "storage")...)
-	h.service.compiler = compiler
+	h.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
 	h.capability.outcomeFor = map[string]Result{"storage": changedWithKubeconfig()}
 	completeApply(t, h)
 	h.capability.quiescence = map[string]Quiescence{

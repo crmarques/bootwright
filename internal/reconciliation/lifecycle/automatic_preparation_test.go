@@ -65,19 +65,23 @@ func automaticHarnessFor(t *testing.T, inventory reconciliation.ObjectRef) *harn
 	}
 	h.capability.definitions[1].Object, h.capability.definitions[2].Object = inventory.Object, inventory.Object
 	resolver := testResolver{capability: h.capability, bindings: []CapabilityBinding{{Kind: inventory.Kind, Implementation: "artifact-server-nginx-v1"}}}
-	h.service.capabilities = automaticResolver{resolver, automaticCapability{h.capability, inventory}}
-	h.service.options.Preparations = []PreparationDefinition{{Kind: "example-inventory", Command: "machine discover", Bindings: h.service.capabilities.Bindings(), Bearing: h.service.options.EffectBearing,
-		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil }, Advance: func(context.Context, PreparationAdvance) error { return nil },
-		Automatic: func(ctx context.Context, input PlanInput, _ reconciliation.Selection) ([]string, error) {
-			records, err := input.AppliedEvidence(ctx, inventory.Kind, inventory.Object)
-			if err != nil {
-				return nil, err
-			}
-			if slices.ContainsFunc(records, func(r BlockEvidence) bool { return r.State == reconciliation.BlockDone }) {
-				return nil, nil
-			}
-			return []string{"example-node"}, nil
-		}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = automaticResolver{resolver, automaticCapability{h.capability, inventory}}
+	})
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Preparations = []PreparationDefinition{{Kind: "example-inventory", Command: "machine discover", Bindings: h.service.capabilities.Bindings(), Bearing: h.service.options.EffectBearing,
+			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil }, Advance: func(context.Context, PreparationAdvance) error { return nil },
+			Automatic: func(ctx context.Context, input PlanInput, _ reconciliation.Selection) ([]string, error) {
+				records, err := input.AppliedEvidence(ctx, inventory.Kind, inventory.Object)
+				if err != nil {
+					return nil, err
+				}
+				if slices.ContainsFunc(records, func(r BlockEvidence) bool { return r.State == reconciliation.BlockDone }) {
+					return nil, nil
+				}
+				return []string{"example-node"}, nil
+			}}}
+	})
 	return h
 }
 func TestAutomaticPreparationPreviewAndControllerStageHaveNoInventoryEffects(t *testing.T) {
@@ -157,10 +161,12 @@ func TestAutomaticPreparationRequiresConfirmationAndResumesFrozenScope(t *testin
 		t.Fatal("fixture did not interrupt")
 	}
 	h.capability.errorFor = nil
-	h.service.options.Preparations[0].Automatic = func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
-		t.Fatal("resumption reselected targets")
-		return nil, nil
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Preparations[0].Automatic = func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
+			t.Fatal("resumption reselected targets")
+			return nil, nil
+		}
+	})
 	second, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	if err == nil || second == nil || strings.Contains(second.NextCommand, "machine discover") {
 		t.Fatalf("resumption: %v %+v", err, second)
@@ -181,12 +187,14 @@ func TestScopedPreparationPreservesClusterMachineOwnershipAcrossPhases(t *testin
 		api.NewObject(api.Environment, "lab", api.Value{}, api.MapValue(api.FieldValue{Name: "controller", Value: controller})),
 		api.NewObject(api.CephCluster, "storage", api.Value{}, spec),
 	})
-	h.service.compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 	core := stagedDefinition("storage-core", reconciliation.StageClusters, "installation")
 	core.Kind, core.Object = string(api.CephCluster), "storage"
 	h.capability.definitions = append(h.capability.definitions, core)
-	h.service.options.EffectBearing = func(api.Object) (Bearing, bool) { return Bearing{}, false }
-	h.service.options.Preparations[0].Bearing = h.service.options.EffectBearing
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.EffectBearing = func(api.Object) (Bearing, bool) { return Bearing{}, false }
+	})
+	h.reconfigure(func(c *TestConfig) { c.Options.Preparations[0].Bearing = h.service.options.EffectBearing })
 	request := ApplyRequest{ContextName: testContextName, Clusters: []string{"another"}, SkipConfirmation: true, Unattended: true}
 	ctx := context.Background()
 	if _, err := h.service.Apply(ctx, request); firstCode(err) != "apply.target-before-preparation" || len(h.capability.applies) != 0 {
@@ -228,10 +236,12 @@ func TestExplicitDiscoveryFinishesPausedAutomaticPreparationWithoutInstallation(
 
 	record, _ := durableOperation(t, h)
 	request := requestPreparation()
-	h.service.options.Preparations[0].Automatic = func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
-		t.Fatal("explicit discovery reevaluated automatic targets")
-		return nil, nil
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Preparations[0].Automatic = func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
+			t.Fatal("explicit discovery reevaluated automatic targets")
+			return nil, nil
+		}
+	})
 	const review = "bootwright machine discover --context lab --name example-node --stage controller --dry-run"
 	before := previewEffects(h)
 	wrongTargets := request

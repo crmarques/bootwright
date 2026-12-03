@@ -69,7 +69,7 @@ func TestAMissingConfirmerNamesTheBoundRepeat(t *testing.T) {
 	ctx := context.Background()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{destructive("artifacts")})
 	shown := shownBinding(t, h, "lab")
-	h.service.options.Confirmer = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", Authorizations: []string{"data-loss"}})
 	reported := diagnostics.Of(err)
 	want := "review the plan, then repeat bootwright apply --context lab --authorize " + shown + " with --yes"

@@ -117,7 +117,7 @@ func TestADestroyAfterAFailedPublicationCapturesBeforeAnyInverse(t *testing.T) {
 		stagedDefinition("machine-sno-01", reconciliation.StageMachines),
 		stagedDefinition("cluster-install-sno", reconciliation.StageClusters, "cluster-media-sno", "machine-sno-01"),
 	})
-	h.service.options.Concurrency = 1
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	changed := Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"ok":true}`)}
 	h.capability.outcomeFor = map[string]Result{"cluster-media-sno": changed, "machine-sno-01": changed, "cluster-install-sno": changedWithKubeconfig()}
 	refusal := secretstore.Failure("store.conflict", "secret publication was not committed")
@@ -381,7 +381,7 @@ func TestProducedMaterialNeverReachesRecordsLogsOrAdapterOutput(t *testing.T) {
 			h.binder.produceErr = secretstore.Failure("store.conflict", "secret publication was not committed")
 		}
 		progress := &testProgress{}
-		h.service.options.Progress = progress
+		h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 		_, err := apply(h)
 		canary := []byte("kubeconfig-canary-4f2a9c")
 		for _, area := range []*memoryArea{h.workspace.area, h.workspace.runArea} {
@@ -462,7 +462,7 @@ func (c dashboardKeeper) Keep(context.Context, Execution) ([]Produced, error) {
 func TestARemovalKeepsAnyOutputUnproved(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "install")
-	h.service.capabilities = testResolver{capability: dashboardKeeper{h.capability}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: dashboardKeeper{h.capability}} })
 	if _, err := apply(h); err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +519,7 @@ func TestApplyReceiptAndRunLogCarryNoProducedMaterial(t *testing.T) {
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"ok":true}`),
 		Produced: []Produced{{Name: "client", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(clientCanary)})}}}}
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	result, err := apply(h)
 	if err != nil || !slices.Equal(kept(h), []string{"install/client=" + clientCanary}) {
 		t.Fatalf("apply = %v with custody %v", err, kept(h))
@@ -599,7 +599,7 @@ func TestARecaptureOfAnotherIdentityRefusesBetweenAttempts(t *testing.T) {
 func TestARecaptureThroughAWrappedBinderStillChecksItsIdentity(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "install")
-	h.service.binder = &countingBinder{SecretBinder: h.service.binder}
+	h.reconfigure(func(c *TestConfig) { c.Binder = &countingBinder{SecretBinder: h.service.binder} })
 	h.capability.identity = func(_ string, material secrets.Material) string {
 		value, _ := material.Part(secrets.ValuePart)
 		return strings.SplitN(string(value), "\n", 2)[0]

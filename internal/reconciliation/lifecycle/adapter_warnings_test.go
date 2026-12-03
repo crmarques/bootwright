@@ -96,10 +96,10 @@ func TestAdapterWarningsReachTheRunAndStatusOncePerAttempt(t *testing.T) {
 			Message: "alpha names an object outside the plan", Object: &operationstore.WarningObject{Kind: "InfraProvider", Name: "lab-host"}}},
 		"bravo": {{Code: "substrate.unregistered", Message: "dropped"}, shadowed("bravo finished first")},
 	}}
-	h.service.capabilities = testResolver{capability: recorder}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: recorder} })
 	// bravo finishes before alpha, so the report's order is the plan's, not
 	// the order the attempts settled in.
-	h.service.options.Concurrency = 2
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 2 })
 	bravoDone := make(chan struct{})
 	h.capability.hold = func(id string) {
 		if id == "alpha" {
@@ -150,7 +150,7 @@ func TestAdapterWarningsNeverChangeAFailedAttempt(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "alpha")
 	recorder := &warningRecorder{testCapability: h.capability, warnFor: map[string][]operationstore.Warning{"alpha": {shadowed("still warned")}}}
-	h.service.capabilities = testResolver{capability: recorder}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: recorder} })
 	h.capability.errorFor = map[string]error{"alpha": errors.New("the attempt failed")}
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err == nil {
@@ -175,7 +175,7 @@ func TestARemovalAttemptIsHandedAWarn(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "alpha")
 	recorder := &warningRecorder{testCapability: h.capability}
-	h.service.capabilities = testResolver{capability: recorder}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: recorder} })
 	if err := applyOnce(h); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestARetriedRemovalsReadIsHandedNoWarn(t *testing.T) {
 	t.Parallel()
 	h := removalLeftUnknown(t, true)
 	recorder := &warningRecorder{testCapability: h.capability}
-	h.service.capabilities = testResolver{capability: replaySafeRecorder{recorder}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: replaySafeRecorder{recorder}} })
 	h.capability.observations = []Observation{inconclusive, {Effect: reconciliation.EffectNoEffect, Evidence: json.RawMessage(`{"present":true}`)}}
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"absent":true}`)}}
 	h.capability.calls = nil

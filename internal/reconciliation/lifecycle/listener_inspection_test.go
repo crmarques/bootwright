@@ -14,13 +14,15 @@ func TestPublicInspectionReportsUnknownWithoutBlockingPurePreview(t *testing.T) 
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	calls := 0
-	h.service.options.PlanInspection = func(_ context.Context, name string, _ api.Catalog, full reconciliation.Plan, starting []reconciliation.Block) ([]PlanCheck, error) {
-		calls++
-		if name != testContextName || len(full.Blocks) != 1 || len(starting) != 1 {
-			t.Fatal("inspection lost its complete plan and selection")
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.PlanInspection = func(_ context.Context, name string, _ api.Catalog, full reconciliation.Plan, starting []reconciliation.Block) ([]PlanCheck, error) {
+			calls++
+			if name != testContextName || len(full.Blocks) != 1 || len(starting) != 1 {
+				t.Fatal("inspection lost its complete plan and selection")
+			}
+			return []PlanCheck{{ID: "listener-firewall", Status: "unknown", Summary: "runtime firewall unavailable", Remedy: "verify manually"}}, nil
 		}
-		return []PlanCheck{{ID: "listener-firewall", Status: "unknown", Summary: "runtime firewall unavailable", Remedy: "verify manually"}}, nil
-	}
+	})
 	result, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
 	if err != nil || calls != 1 || result.Checks[0].Status != "unknown" {
 		t.Fatal(result, err, calls)
@@ -36,16 +38,18 @@ func TestListenerAdmissionRefusesBeforeRegistrationAndRechecksExclusive(t *testi
 		h := newHarness(t, "artifact-server-lab")
 		calls := 0
 		refused := errors.New("listener firewall closed")
-		h.service.options.ListenerAdmission = func(_ context.Context, name string, _ api.Catalog, plan reconciliation.Plan, starting []reconciliation.Block) error {
-			calls++
-			if name != testContextName || len(plan.Blocks) != 1 || len(starting) != 1 {
-				t.Fatal("listener admission lost frozen plan")
+		h.reconfigure(func(c *TestConfig) {
+			c.Options.ListenerAdmission = func(_ context.Context, name string, _ api.Catalog, plan reconciliation.Plan, starting []reconciliation.Block) error {
+				calls++
+				if name != testContextName || len(plan.Blocks) != 1 || len(starting) != 1 {
+					t.Fatal("listener admission lost frozen plan")
+				}
+				if calls == reject {
+					return refused
+				}
+				return nil
 			}
-			if calls == reject {
-				return refused
-			}
-			return nil
-		}
+		})
 		if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); !errors.Is(err, refused) {
 			t.Fatal(err)
 		}
@@ -61,13 +65,15 @@ func TestBlockAdmissionRefusesBeforeTheEffectAndCanBeRetried(t *testing.T) {
 	h := newHarness(t, "artifact-server-lab")
 	refused := failure("preflight.failed", "live prerequisite disappeared", "restore the prerequisite and retry")
 	calls := 0
-	h.service.options.BlockAdmission = func(_ context.Context, plan reconciliation.Plan, block reconciliation.Block) error {
-		calls++
-		if len(plan.Blocks) != 1 || block.ID != "artifact-server-lab" {
-			t.Fatal("lost frozen block")
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.BlockAdmission = func(_ context.Context, plan reconciliation.Plan, block reconciliation.Block) error {
+			calls++
+			if len(plan.Blocks) != 1 || block.ID != "artifact-server-lab" {
+				t.Fatal("lost frozen block")
+			}
+			return refused
 		}
-		return refused
-	}
+	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 		t.Fatal("live admission passed")
 	} else if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "preflight.failed" {
@@ -76,7 +82,7 @@ func TestBlockAdmissionRefusesBeforeTheEffectAndCanBeRetried(t *testing.T) {
 	if calls != 1 || len(h.capability.applies) != 0 {
 		t.Fatal("effect crossed failed live admission")
 	}
-	h.service.options.BlockAdmission = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.BlockAdmission = nil })
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}

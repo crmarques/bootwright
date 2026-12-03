@@ -17,13 +17,15 @@ func discoveryEntryHarness(t *testing.T) (*harness, *powerMachine) {
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
-	h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
-	h.service.options.Preparations = []PreparationDefinition{{
-		Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
-		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-		Advance:  func(context.Context, PreparationAdvance) error { return nil },
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+		c.Options.Preparations = []PreparationDefinition{{
+			Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
+			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+			Advance:  func(context.Context, PreparationAdvance) error { return nil },
+		}}
+	})
 	return h, machine
 }
 
@@ -69,7 +71,9 @@ func TestThePreviewStopsTheEntrySetAdmissionReads(t *testing.T) {
 	bindings := claimResolver{}.Bindings()
 	first := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a", "node-b"), state: Quiescent}
 	second := &powerMachine{testCapability: claimingCapability("machine-second-v1", "node-c"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: first, bindings[1]: second, bindings[2]: claimingCapability("os-install-v1", "node-a")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: first, bindings[1]: second, bindings[2]: claimingCapability("os-install-v1", "node-a")}
+	})
 	admitted := func() []string {
 		var names []string
 		for _, machine := range []*powerMachine{first, second} {
@@ -133,7 +137,9 @@ func TestAnOwnedRunningMachineBlocksNoExplicitPreparation(t *testing.T) {
 			bindings := claimResolver{}.Bindings()
 			machine := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-c"), live: map[string]bool{}}
 			provided := claimingCapability("os-install-v1")
-			h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: provided}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: provided}
+			})
 			if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 				t.Fatal(diagnostics.Of(err))
 			}
@@ -145,12 +151,14 @@ func TestAnOwnedRunningMachineBlocksNoExplicitPreparation(t *testing.T) {
 				machine.definitions = nil
 				provided.definitions = claimingCapability("os-install-v1", target).definitions
 			}
-			h.service.options.Preparations = []PreparationDefinition{{
-				Kind: "example-inventory", Command: command, Bindings: prepared,
-				Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-				Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-				Advance:  func(context.Context, PreparationAdvance) error { return nil },
-			}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Options.Preparations = []PreparationDefinition{{
+					Kind: "example-inventory", Command: command, Bindings: prepared,
+					Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+					Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+					Advance:  func(context.Context, PreparationAdvance) error { return nil },
+				}}
+			})
 			request := PrepareRequest{ContextName: testContextName, Kind: "example-inventory", Targets: []string{target}, SkipConfirmation: true}
 			result, err := h.service.Prepare(ctx, request)
 			if err != nil || result == nil || slices.Contains(machine.readings, "node-c") {
@@ -180,16 +188,18 @@ func TestAnAutomaticPreparationPreviewStopsTheFleetItsAdmissionReads(t *testing.
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	fleet := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-a", "node-b"), live: map[string]bool{}}
-	h.service.capabilities = claimResolver{bindings[0]: preparedFleet{fleet}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
-	h.service.options.Preparations = []PreparationDefinition{{
-		Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
-		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-		Advance:  func(context.Context, PreparationAdvance) error { return nil },
-		Automatic: func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
-			return []string{"node-a"}, nil
-		},
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: preparedFleet{fleet}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+		c.Options.Preparations = []PreparationDefinition{{
+			Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
+			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+			Advance:  func(context.Context, PreparationAdvance) error { return nil },
+			Automatic: func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
+				return []string{"node-a"}, nil
+			},
+		}}
+	})
 	preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err != nil || preview == nil {
 		t.Fatalf("the automatic preparation preview = %+v, %v", preview, diagnostics.Of(err))
@@ -253,16 +263,18 @@ func TestAnAutomaticPreparationSettlesAContainedMachineByTheFullPlan(t *testing.
 	hosts := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-h1", "node-h2"), live: map[string]bool{"node-h2": true}}
 	hosted := preparedHosted{hostedPower{&fleetPower{testCapability: claimingCapability("machine-second-v1", "node-v"), live: map[string]bool{}}}}
 	cluster := nodeCluster{testCapability: &testCapability{definitions: []reconciliation.BlockDefinition{definition("host-cluster")}}, nodes: []string{"node-h1", "node-h2"}}
-	h.service.capabilities = containingResolver{claimResolver{bindings[0]: preparedFleet{hosts}, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
-	h.service.options.Preparations = []PreparationDefinition{{
-		Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
-		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-		Advance:  func(context.Context, PreparationAdvance) error { return nil },
-		Automatic: func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
-			return []string{"node-h1"}, nil
-		},
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = containingResolver{claimResolver{bindings[0]: preparedFleet{hosts}, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
+		c.Options.Preparations = []PreparationDefinition{{
+			Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
+			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+			Advance:  func(context.Context, PreparationAdvance) error { return nil },
+			Automatic: func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
+				return []string{"node-h1"}, nil
+			},
+		}}
+	})
 	apply := ApplyRequest{ContextName: testContextName, SkipConfirmation: true}
 	_, err := h.service.Apply(ctx, apply)
 	if ds := diagnostics.Of(err); len(ds) != 1 || ds[0].Code != "lifecycle.start-power" || !strings.Contains(ds[0].Message, "Machine/node-v (its host cluster's node Machine/node-h2 was not proved off in this check)") ||
@@ -289,7 +301,9 @@ func TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff(t *testing.T) {
 	hosts := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-h1", "node-h2"), live: map[string]bool{}}
 	hosted := hostedPower{&fleetPower{testCapability: claimingCapability("machine-second-v1", "node-v"), live: map[string]bool{"node-v": true}}}
 	cluster := nodeCluster{testCapability: &testCapability{definitions: []reconciliation.BlockDefinition{definition("host-cluster")}}, nodes: []string{"node-h1", "node-h2", "node-x"}}
-	h.service.capabilities = containingResolver{claimResolver{bindings[0]: hosts, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = containingResolver{claimResolver{bindings[0]: hosts, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
+	})
 	apply := ApplyRequest{ContextName: testContextName, SkipConfirmation: true}
 	refused := func(want string) {
 		t.Helper()
@@ -303,7 +317,9 @@ func TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff(t *testing.T) {
 		t.Fatalf("the refusal over an undeclared node names no exit: %v", diagnostics.Of(err))
 	}
 	cluster.nodes = cluster.nodes[:2]
-	h.service.capabilities = containingResolver{claimResolver{bindings[0]: hosts, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = containingResolver{claimResolver{bindings[0]: hosts, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
+	})
 	hosts.live["node-h2"] = true
 	refused("Machine/node-v (its host cluster's node Machine/node-h2 was not proved off in this check)")
 	hosts.live["node-h2"] = false

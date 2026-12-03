@@ -115,7 +115,7 @@ func TestARefusedRemovalReportsOnlyTheBlocksItsCheckCouldNotProve(t *testing.T) 
 	}
 	h.capability.outcomeFor = nil
 	leaveRunning(t, h, "alpha")
-	h.service.options.Concurrency = 1
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	h.capability.observations = []Observation{{Effect: reconciliation.EffectUnknown}, {Effect: reconciliation.EffectCompleted}, {Effect: reconciliation.EffectUnknown}, {Effect: reconciliation.EffectUnknown}}
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
@@ -146,7 +146,7 @@ func (removalReader) Unresolved(verb reconciliation.Verb, block reconciliation.B
 func TestAnApplyBlockTheRemovalLeftUnknownIsExplainedByTheRemovalsReading(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "alpha")
-	h.service.capabilities = testResolver{capability: removalReader{h.capability}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: removalReader{h.capability}} })
 	unknownApply(t, h)
 	h.capability.observations = []Observation{{Effect: reconciliation.EffectUnknown}, {Effect: reconciliation.EffectUnknown, Evidence: json.RawMessage(`{"foreign":true}`)}}
 	want := Unresolved{Reason: "the removal cannot read alpha as this context's own", Remedy: "restore alpha"}
@@ -191,7 +191,7 @@ func TestAResolutionIsExplainedForTheVerbThatRecordedIt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, "alpha")
-			h.service.capabilities = testResolver{capability: bothVerbsReader{h.capability}}
+			h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: bothVerbsReader{h.capability}} })
 			unknownApply(t, h)
 			err := tc.run(h)
 			if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Message != "the outcome of alpha is still unknown: "+tc.want.Reason {

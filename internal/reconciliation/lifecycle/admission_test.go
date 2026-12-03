@@ -15,13 +15,15 @@ func TestApplyAdmissionRefusesBeforeClaimBindingAndNativeEffects(t *testing.T) {
 	h := newHarness(t, "artifact-server-lab")
 	refused := errors.New("capacity unknown")
 	calls := 0
-	h.service.options.ApplyAdmission = func(_ context.Context, name string, catalog api.Catalog, owned map[string]ObjectOwnership, _ []reconciliation.Block) error {
-		calls++
-		if name != testContextName || len(catalog.OfKind(api.Environment)) != 1 || len(owned) != 0 {
-			t.Fatal("admission did not receive the fresh locked snapshot")
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.ApplyAdmission = func(_ context.Context, name string, catalog api.Catalog, owned map[string]ObjectOwnership, _ []reconciliation.Block) error {
+			calls++
+			if name != testContextName || len(catalog.OfKind(api.Environment)) != 1 || len(owned) != 0 {
+				t.Fatal("admission did not receive the fresh locked snapshot")
+			}
+			return refused
 		}
-		return refused
-	}
+	})
 	if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil {
 		t.Fatal(err)
 	}
@@ -34,16 +36,20 @@ func TestApplyAdmissionRefusesBeforeClaimBindingAndNativeEffects(t *testing.T) {
 	if calls != 1 || len(h.workspace.area.files) != 0 || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
 		t.Fatal("refused admission claimed, bound or performed an effect")
 	}
-	h.service.options.ApplyAdmission = func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error {
-		return nil
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.ApplyAdmission = func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error {
+			return nil
+		}
+	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
-	h.service.options.ApplyAdmission = func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error {
-		t.Fatal("settled apply or destroy ran admission")
-		return refused
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.ApplyAdmission = func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error {
+			t.Fatal("settled apply or destroy ran admission")
+			return refused
+		}
+	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -57,13 +63,15 @@ func TestApplyRechecksAdmissionUnderTheExclusiveTransaction(t *testing.T) {
 	h := newHarness(t, "artifact-server-lab")
 	refused := errors.New("capacity changed")
 	calls := 0
-	h.service.options.ApplyAdmission = func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error {
-		calls++
-		if calls == 1 {
-			return nil
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.ApplyAdmission = func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error {
+			calls++
+			if calls == 1 {
+				return nil
+			}
+			return refused
 		}
-		return refused
-	}
+	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); !errors.Is(err, refused) {
 		t.Fatalf("apply = %v", err)
 	}
@@ -83,14 +91,16 @@ func TestApplyAdmissionReceivesOnlyTheBlocksTheTransitionMayStart(t *testing.T) 
 	bravo.Stage = reconciliation.StageMachines
 	record := func(h *harness) *[][]string {
 		seen := &[][]string{}
-		h.service.options.ApplyAdmission = func(_ context.Context, _ string, _ api.Catalog, _ map[string]ObjectOwnership, starting []reconciliation.Block) error {
-			ids := []string{}
-			for _, block := range starting {
-				ids = append(ids, block.ID)
+		h.reconfigure(func(c *TestConfig) {
+			c.Options.ApplyAdmission = func(_ context.Context, _ string, _ api.Catalog, _ map[string]ObjectOwnership, starting []reconciliation.Block) error {
+				ids := []string{}
+				for _, block := range starting {
+					ids = append(ids, block.ID)
+				}
+				*seen = append(*seen, ids)
+				return nil
 			}
-			*seen = append(*seen, ids)
-			return nil
-		}
+		})
 		return seen
 	}
 	full := newPlannedHarness(t, []reconciliation.BlockDefinition{alpha, bravo})

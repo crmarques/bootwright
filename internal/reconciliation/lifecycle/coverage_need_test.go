@@ -85,7 +85,7 @@ func coverageHarness(t *testing.T, coverage, need string) (*harness, *string, *s
 	t.Helper()
 	h, c := retiringHarness(t, hostedDefinitions(), []string{"rhel-01"})
 	covers, needs := &coverage, &need
-	h.service.capabilities = coverageResolver(c, covers, needs)
+	h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = coverageResolver(c, covers, needs) })
 	return h, covers, needs
 }
 
@@ -246,7 +246,9 @@ func TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses(t *testing.T) {
 			resolver := h.service.capabilities.(boundResolver)
 			machine := CapabilityBinding{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}
 			resolver[machine] = poweredMachine{resolver[machine].(abandoningInstallation)}
-			h.service.capabilities = familyResolver{boundResolver: resolver, families: map[CapabilityBinding]string{machine: reconciliation.ManagedMachineFamily}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = familyResolver{boundResolver: resolver, families: map[CapabilityBinding]string{machine: reconciliation.ManagedMachineFamily}}
+			})
 			abandon := map[string]string{"rhel-01": Abandon}
 			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: abandon})
 			if !test.refuses {

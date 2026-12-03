@@ -52,7 +52,7 @@ func TestAProbeCarriesItsContext(t *testing.T) {
 	}
 	h := newHarness(t, "artifact-server-lab")
 	recorder := &probeRecorder{testCapability: h.capability}
-	h.service.capabilities = testResolver{capability: recorder}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: recorder} })
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}

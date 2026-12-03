@@ -45,13 +45,17 @@ func (c preparationTestCapability) Plan(ctx context.Context, input PlanInput) (C
 
 func prepareHarness(t *testing.T, blocks ...string) *harness {
 	h := newHarness(t, blocks...)
-	h.service.capabilities = preparationTestResolver{h.service.capabilities, &preparationTestCapability{h.capability}}
-	h.service.options.Preparations = []PreparationDefinition{{
-		Kind: "example-inventory", Command: "machine discover", Bindings: h.service.capabilities.Bindings(),
-		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-		Advance:  func(context.Context, PreparationAdvance) error { return nil },
-	}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = preparationTestResolver{h.service.capabilities, &preparationTestCapability{h.capability}}
+	})
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Preparations = []PreparationDefinition{{
+			Kind: "example-inventory", Command: "machine discover", Bindings: h.service.capabilities.Bindings(),
+			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+			Advance:  func(context.Context, PreparationAdvance) error { return nil },
+		}}
+	})
 	return h
 }
 
@@ -179,7 +183,7 @@ func TestPreparationAdditionRefusesIncompleteOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.capability.definitions = append(h.capability.definitions, definition("installation"))
-	h.service.options.Preparations[0].Advance = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.Preparations[0].Advance = nil })
 	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 		t.Fatal("incomplete owner admitted")
 	}
@@ -213,7 +217,7 @@ func TestPreparationAdditionRefusesForeignReservationBeforeEffects(t *testing.T)
 		t.Fatal(err)
 	}
 	old := slices.Clone(h.workspace.reservations)
-	h.service.workspace = conflictingPreparationWorkspace{h.service.workspace}
+	h.reconfigure(func(c *TestConfig) { c.Workspace = conflictingPreparationWorkspace{h.service.workspace} })
 	h.capability.definitions = append(h.capability.definitions, definition("inventory"))
 	h.capability.reservations = reservationOf("beta")
 	if _, err := h.service.Prepare(ctx, requestPreparation()); err == nil {
@@ -228,9 +232,11 @@ func TestAPreparationJudgesUnclaimedObjectsByItsOwnEffectBearing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := prepareHarness(t, "inventory")
-	h.service.options.Preparations[0].Bearing = func(object api.Object) (Bearing, bool) {
-		return Bearing{Reason: "the preparation bears every object"}, object.Kind() == api.Environment
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Preparations[0].Bearing = func(object api.Object) (Bearing, bool) {
+			return Bearing{Reason: "the preparation bears every object"}, object.Kind() == api.Environment
+		}
+	})
 	if _, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName}); err != nil {
 		t.Fatalf("an ordinary plan = %v: %+v", err, diagnostics.Of(err))
 	}

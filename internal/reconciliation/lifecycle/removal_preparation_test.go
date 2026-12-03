@@ -47,7 +47,7 @@ func TestRemovalReceiptIsDurableBeforeContinuationAndReadOnlyOnResolution(t *tes
 	t.Parallel()
 	h := newHarness(t, "alpha")
 	r := &removalRecorder{testCapability: h.capability}
-	h.service.capabilities = testResolver{capability: r}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: r} })
 	if err := applyOnce(h); err != nil {
 		t.Fatal(err)
 	}

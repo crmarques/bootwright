@@ -121,7 +121,7 @@ func TestALookupFindsAToolInEitherControllerBlock(t *testing.T) {
 	locator := splitLocator{toolLocator: toolLocator{testCapability: h.capability, answers: &sync.Map{}},
 		holder: map[string]string{installer.Executable: "controller-mirrored-clients", kubectl.Executable: "controller-prerequisites"},
 		asked:  []evidence.InstalledTool{installer, kubectl, absent}}
-	h.service.capabilities = testResolver{capability: locator}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: locator} })
 	h.capability.outcomeFor = map[string]Result{
 		"controller-prerequisites":    {Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"area":"packages"}`)},
 		"controller-mirrored-clients": {Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(stageProof)},

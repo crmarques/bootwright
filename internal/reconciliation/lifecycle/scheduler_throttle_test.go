@@ -66,7 +66,7 @@ func TestAThrottleBoundsItsHoldersWhileUnthrottledBlocksFillTheBound(t *testing.
 		definitions = append(definitions, throttled(member, "ceph/example"))
 	}
 	h := scheduled(t, 8, definitions...)
-	h.service.options.Throttle = 4
+	h.reconfigure(func(c *TestConfig) { c.Options.Throttle = 4 })
 	watch := watchThrottle(len(definitions), members...)
 	h.capability.hold, h.capability.released = watch.enter, watch.leave
 	finished := make(chan error, 1)
@@ -126,7 +126,7 @@ func TestAnExclusiveClaimStillAdmitsOneHolderInsideAThrottle(t *testing.T) {
 	t.Parallel()
 	h := scheduled(t, 8, throttled("settings", "ceph/example", "ceph/example"), throttled("unit-a", "ceph/example", "ceph/example"),
 		throttled("unit-b", "ceph/example", "ceph/example"), throttled("pool-a", "ceph/example"), throttled("pool-b", "ceph/example"))
-	h.service.options.Throttle = 3
+	h.reconfigure(func(c *TestConfig) { c.Options.Throttle = 3 })
 	watch := watchThrottle(5, "settings", "unit-a", "unit-b", "pool-a", "pool-b")
 	h.capability.hold, h.capability.released = watch.enter, watch.leave
 	finished := make(chan error, 1)
@@ -154,7 +154,7 @@ func TestAnExclusiveClaimStillAdmitsOneHolderInsideAThrottle(t *testing.T) {
 func TestAThrottleDrainsOnAFailureAndACancellation(t *testing.T) {
 	t.Parallel()
 	h := scheduled(t, 8, throttled("pool-a", "ceph/example"), throttled("pool-b", "ceph/example"), throttled("pool-c", "ceph/example"))
-	h.service.options.Throttle = 1
+	h.reconfigure(func(c *TestConfig) { c.Options.Throttle = 1 })
 	h.capability.errorFor = map[string]error{"pool-a": diagnostics.NewFailure("lifecycle.state", "pool-a could not be served", "")}
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err == nil || result == nil {

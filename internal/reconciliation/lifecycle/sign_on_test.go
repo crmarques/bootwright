@@ -99,9 +99,11 @@ func signOnHarness(t *testing.T, external bool) (*harness, *signOnCapability) {
 	}
 	objects := append(old.Objects(), api.NewObject(api.CephCluster, "edge", api.Value{}, spec))
 	catalog := api.NewCatalog(objects)
-	h.service.compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 	capability := &signOnCapability{testCapability: h.capability, h: h}
-	h.service.capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: block.Kind, Implementation: block.Implementation}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: block.Kind, Implementation: block.Implementation}}}
+	})
 	return h, capability
 }
 
@@ -164,7 +166,7 @@ func TestSignOnOfAClusterWithoutASignOnIsAbsent(t *testing.T) {
 	h, _ := appliedSignOn(t)
 	old := h.service.compiler.(testCompiler).state.Effective()
 	catalog := api.NewCatalog(append(old.Objects(), api.NewObject(api.CephCluster, "plain", api.Value{}, api.MapValue())))
-	h.service.compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 	_, err := h.service.SignOn().Suspend(context.Background(), SignOnRequest{ContextName: testContextName, Name: "plain", SkipConfirmation: true})
 	signOnRefused(t, err, "engine.sign-on-absent")
 }

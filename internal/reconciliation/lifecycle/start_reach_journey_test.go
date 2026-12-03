@@ -29,18 +29,20 @@ func TestARefusedStartIsContinuedByRepeatingTheApply(t *testing.T) {
 	var mutex sync.Mutex
 	var started []string
 	refuse := true
-	h.service.options.DriveMachine = func(_ context.Context, _ Execution, proof BlockEvidence, on bool) error {
-		mutex.Lock()
-		defer mutex.Unlock()
-		if !on {
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.DriveMachine = func(_ context.Context, _ Execution, proof BlockEvidence, on bool) error {
+			mutex.Lock()
+			defer mutex.Unlock()
+			if !on {
+				return nil
+			}
+			if refuse {
+				return errors.New("management controller unreachable")
+			}
+			started = append(started, proof.Object)
 			return nil
 		}
-		if refuse {
-			return errors.New("management controller unreachable")
-		}
-		started = append(started, proof.Object)
-		return nil
-	}
+	})
 	cluster.addon.applies = nil
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	if firstCode(err) != startPowerRefused.Code || len(cluster.addon.applies) != 0 {

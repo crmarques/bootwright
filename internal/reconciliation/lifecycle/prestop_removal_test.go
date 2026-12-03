@@ -220,8 +220,10 @@ func preStopPairHarness(t *testing.T) (*harness, *onlineTestCapability) {
 		stagedDefinition("storage", reconciliation.StageClusters, "installation"),
 	})
 	c := &onlineTestCapability{testCapability: h.capability, online: map[string]bool{}, preStop: map[string]bool{"installation": true, "installation-b": true}}
-	h.service.capabilities = testResolver{capability: c}
-	h.service.options.Concurrency = 1
+	h.reconfigure(func(cfg *TestConfig) {
+		cfg.Capabilities = testResolver{capability: c}
+		cfg.Options.Concurrency = 1
+	})
 	return h, c
 }
 

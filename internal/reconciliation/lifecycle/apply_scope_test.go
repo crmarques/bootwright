@@ -91,8 +91,10 @@ func TestMachineTargetsKeepAuthorizationAndRecoveryWithinTheFrozenGraph(t *testi
 		definitions[i].Kind = "Machine"
 	}
 	h := newPlannedHarness(t, definitions)
-	h.service.capabilities = testResolver{capability: h.capability,
-		bindings: []CapabilityBinding{{Kind: "Machine", Implementation: base.Implementation}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: h.capability,
+			bindings: []CapabilityBinding{{Kind: "Machine", Implementation: base.Implementation}}}
+	})
 	full, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
 	if err != nil || len(full.Authorizations) != 1 {
 		t.Fatalf("full preview = %+v, %v", full, err)

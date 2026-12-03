@@ -86,18 +86,22 @@ func physicalHarness(t *testing.T, extra ...reconciliation.BlockDefinition) (*ha
 	}, extra...)
 	h := newPlannedHarness(t, definitions)
 	physical := &physicalTestCapability{testCapability: h.capability}
-	h.service.capabilities = physicalResolver{testResolver{capability: physical}, &releasedNodeInstall{testCapability: h.capability}}
-	h.service.options.Preparations = []PreparationDefinition{{Kind: "example-inventory", Command: "machine discover", Bindings: h.service.capabilities.Bindings(),
-		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
-		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
-		Advance:  func(context.Context, PreparationAdvance) error { return nil },
-		Automatic: func(ctx context.Context, input PlanInput, _ reconciliation.Selection) ([]string, error) {
-			inventoried, err := physical.inventoried(ctx, input)
-			if err != nil || inventoried {
-				return nil, err
-			}
-			return []string{"node"}, nil
-		}}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = physicalResolver{testResolver{capability: physical}, &releasedNodeInstall{testCapability: h.capability}}
+	})
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Preparations = []PreparationDefinition{{Kind: "example-inventory", Command: "machine discover", Bindings: h.service.capabilities.Bindings(),
+			Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+			Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+			Advance:  func(context.Context, PreparationAdvance) error { return nil },
+			Automatic: func(ctx context.Context, input PlanInput, _ reconciliation.Selection) ([]string, error) {
+				inventoried, err := physical.inventoried(ctx, input)
+				if err != nil || inventoried {
+					return nil, err
+				}
+				return []string{"node"}, nil
+			}}}
+	})
 	return h, physical
 }
 
@@ -423,7 +427,9 @@ func TestAStorageStepOnAReleasedPhysicalMachineRefusesTheStagedDestroy(t *testin
 	storage := physicalDefinition("storage", reconciliation.StageClusters, "os-install-node")
 	storage.Implementation = "store-v1"
 	h, _ := physicalHarness(t, storage)
-	h.service.capabilities = releasedStorageResolver{h.service.capabilities.(physicalResolver), releasedStorage{h.capability}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = releasedStorageResolver{h.service.capabilities.(physicalResolver), releasedStorage{h.capability}}
+	})
 	completeApply(t, h)
 	before := untouchedOf(h)
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})

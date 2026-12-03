@@ -165,12 +165,14 @@ func keptOnlineHarness(t *testing.T, options keptOnlineOptions) keptOnline {
 	if options.share {
 		resolver[CapabilityBinding{Kind: "StorageShare", Implementation: "share-v1"}] = &testCapability{definitions: []reconciliation.BlockDefinition{shareBlock(stored[1])}}
 	}
-	h.service.capabilities = resolver
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = resolver })
 	h.capability = cluster.storage.testCapability
 	operations := h.service.options.Operations
-	h.service.options.Operations = func(records, logs operationstore.Area) OperationStore {
-		return operations(records, logs).(*operationstore.Store).KeptContracts(operationstore.KeepsHosts, "store-kept-v1")
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Operations = func(records, logs operationstore.Area) OperationStore {
+			return operations(records, logs).(*operationstore.Store).KeptContracts(operationstore.KeepsHosts, "store-kept-v1")
+		}
+	})
 	return cluster
 }
 
@@ -324,13 +326,15 @@ func TestAStagedDestroyRecordsItsKeptHostContractAndRefusesItMoved(t *testing.T)
 		t.Fatalf("the staged destroy recorded the contracts %v", removal.Contracts)
 	}
 	current := h.service.options.Contracts
-	h.service.options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
-		contract, ok := current(block)
-		if block.Implementation == "store-kept-v1" {
-			contract.Fingerprint = strings.Repeat("6", 64)
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
+			contract, ok := current(block)
+			if block.Implementation == "store-kept-v1" {
+				contract.Fingerprint = strings.Repeat("6", 64)
+			}
+			return contract, ok
 		}
-		return contract, ok
-	}
+	})
 	cluster.storage.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
 	before := untouchedOf(h)
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
@@ -468,15 +472,17 @@ func TestAnAttemptOnKeptHostsProvesItsKeptHostContract(t *testing.T) {
 	h := cluster.h
 	cluster.failApply(t)
 	current, reads := h.service.options.Contracts, 0
-	h.service.options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
-		contract, ok := current(block)
-		if block.Implementation == "store-kept-v1" {
-			if reads++; reads > 1 {
-				contract.Fingerprint = strings.Repeat("6", 64)
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
+			contract, ok := current(block)
+			if block.Implementation == "store-kept-v1" {
+				if reads++; reads > 1 {
+					contract.Fingerprint = strings.Repeat("6", 64)
+				}
 			}
+			return contract, ok
 		}
-		return contract, ok
-	}
+	})
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != engineOtherBuild.Code || !strings.Contains(reported[0].Message, "kept-host contract of block storage") {
 		t.Fatalf("an attempt under a moved kept-host contract returned %v", reported)

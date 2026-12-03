@@ -20,99 +20,18 @@ import (
 // until the entry is lowered, a file at zero loses its entry, and a file not
 // listed must hold none.
 var lifecycleSeamExceptions = map[string]int{
-	"abandon_test.go":                   3,
-	"adapter_warnings_test.go":          5,
-	"admin_credentials_test.go":         4,
-	"admin_logins_test.go":              4,
-	"admin_rebound_test.go":             3,
-	"admission_test.go":                 5,
-	"apply_evidence_test.go":            2,
-	"apply_scope_test.go":               1,
-	"authorization_test.go":             3,
-	"automatic_preparation_test.go":     7,
-	"binding_proof_test.go":             10,
-	"bound_remedy_test.go":              1,
-	"claims_test.go":                    4,
-	"closure_test.go":                   6,
-	"compact_removal_journey_test.go":   1,
-	"consumer_survival_test.go":         2,
-	"continuation_proof_test.go":        3,
-	"controller_split_test.go":          1,
-	"coverage_need_test.go":             2,
-	"decision_memo_test.go":             2,
-	"dependency_evidence_test.go":       1,
-	"destroy_start_test.go":             7,
-	"discovery_preview_test.go":         2,
-	"entry_targets_test.go":             11,
-	"erase_relaxation_test.go":          1,
-	"execution_contracts_test.go":       5,
-	"finalization_test.go":              8,
-	"fresh_destroy_host_test.go":        2,
-	"inconclusive_removal_test.go":      1,
-	"invocation_scope_test.go":          2,
-	"invocation_test.go":                1,
-	"job_identity_test.go":              1,
-	"keep_going_test.go":                4,
-	"kept_hosts_test.go":                1,
-	"kept_online_test.go":               4,
-	"lagging_records_test.go":           1,
-	"listener_inspection_test.go":       4,
-	"lost_binding_test.go":              5,
-	"lost_records_test.go":              1,
-	"machine_family_test.go":            1,
-	"next_steps_test.go":                1,
-	"online_removal_test.go":            3,
-	"other_build_test.go":               7,
-	"outdated_clients_test.go":          1,
-	"parallelism_test.go":               1,
-	"partial_removal_test.go":           2,
-	"phases_test.go":                    1,
-	"physical_restore_test.go":          3,
-	"preparation_closure_test.go":       10,
-	"preparation_scope_test.go":         5,
-	"preparation_test.go":               1,
-	"prestop_removal_test.go":           2,
-	"produced_inputs_test.go":           4,
-	"produced_test.go":                  5,
-	"rebind_test.go":                    2,
-	"reconciliation_inspection_test.go": 7,
-	"registered_power_drive_test.go":    5,
-	"registration_test.go":              12,
-	"release_guard_test.go":             2,
-	"remedy_commands_test.go":           3,
-	"removal_check_resolution_test.go":  3,
-	"removal_inverse_test.go":           3,
-	"removal_preparation_test.go":       1,
-	"removal_test.go":                   8,
-	"renamed_context_test.go":           2,
-	"restore_power_binding_test.go":     5,
-	"restore_test.go":                   8,
-	"root_reset_test.go":                2,
-	"runtime_location_test.go":          3,
-	"runtime_test.go":                   3,
-	"scheduler_liveness_test.go":        2,
-	"scheduler_test.go":                 4,
-	"scheduler_throttle_test.go":        3,
-	"secret_references_test.go":         1,
-	"shared_reservations_test.go":       1,
-	"sign_on_test.go":                   3,
-	"staged_arms_test.go":               2,
-	"staged_clusters_test.go":           2,
-	"staged_destroy_test.go":            5,
-	"staged_widening_test.go":           6,
-	"start_power_test.go":               13,
-	"start_reach_journey_test.go":       1,
-	"survivors_test.go":                 2,
-	"tool_location_test.go":             1,
-	"transitions_spec_test.go":          3,
-	"unfinished_test.go":                2,
-	"unproved_power_exit_test.go":       13,
+	"keep_going_test.go":       4,
+	"registration_test.go":     12,
+	"restore_test.go":          8,
+	"staged_destroy_test.go":   5,
+	"staged_widening_test.go":  6,
+	"transitions_spec_test.go": 3,
 }
 
 // lifecycleSeamWrites counts the statements of one file that assign, op-assign
 // or step a selector chain through a Service value into one of its private
 // fields. A Service value is a field of the package's structs typed Service, a
-// parameter, result or variable declared Service, or a name defined from one.
+// parameter, result or variable declared Service, or a name defined from one, or a variable named service.
 func lifecycleSeamWrites(syntax *ast.File, fields, private map[string]bool) int {
 	count := 0
 	for _, declaration := range syntax.Decls {
@@ -181,7 +100,7 @@ func lifecycleIsServiceType(expression ast.Expr) bool {
 
 // lifecycleServiceNames are the identifiers one declaration holds as a Service.
 func lifecycleServiceNames(declaration ast.Decl, fields map[string]bool) map[string]bool {
-	names := map[string]bool{}
+	names := map[string]bool{"service": true}
 	add := func(list []*ast.Ident) {
 		for _, name := range list {
 			names[name.Name] = true

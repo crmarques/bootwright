@@ -519,7 +519,7 @@ func requireSetupRefuses(t *testing.T, h *harness, verb reconciliation.Verb) {
 // presented plan, whatever the controller setup reads.
 func requireFinalizes(t *testing.T, h *harness) {
 	t.Helper()
-	h.service.options.Confirmer = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 	applies, observes, presented := len(h.capability.applies), len(h.capability.observes), len(h.presenter.presented)
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName})
 	if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.State != "done" {

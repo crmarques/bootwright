@@ -64,17 +64,21 @@ func TestAFreshApplyAsksForEveryPasswordBeforeItReadsMachinePowerAndShowsEachRea
 	ctx := context.Background()
 	h := newHarness(t)
 	progress := &testProgress{}
-	h.service.options.Progress = progress
+	h.reconfigure(func(c *TestConfig) { c.Options.Progress = progress })
 	var events []string
-	h.service.options.BeginPrompts = func(ctx context.Context) (context.Context, func()) {
-		events = append(events, "begin prompts")
-		return ctx, func() { events = append(events, "end prompts") }
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.BeginPrompts = func(ctx context.Context) (context.Context, func()) {
+			events = append(events, "begin prompts")
+			return ctx, func() { events = append(events, "end prompts") }
+		}
+	})
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
-	h.service.capabilities = claimResolver{
-		bindings[0]: &promptedPowerMachine{machine, &events}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{
+			bindings[0]: &promptedPowerMachine{machine, &events}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+		}
+	})
 	reading := "check:prove Machine/node-a is powered off, changing nothing::"
 	result, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if ds := diagnostics.Of(err); result != nil || len(ds) != 1 || ds[0].Code != "lifecycle.start-power" {
@@ -104,9 +108,11 @@ func TestFreshMachineAdmissionLeavesNoStateOnRefusalAndRecoveryKeepsItsIdentity(
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
-	h.service.capabilities = claimResolver{
-		bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{
+			bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+		}
+	})
 	apply := func() (*OperationResult, error) {
 		return h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	}
@@ -158,9 +164,11 @@ func TestPowerAdmissionGuardsNewRemovalOverPartialApplyAndExemptsRegisteredRecov
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{
-		bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{
+			bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+		}
+	})
 	machine.applyErr = errors.New("interrupted")
 	_, err := h.service.Apply(ctx, ApplyRequest{SkipConfirmation: true})
 	if err == nil {
@@ -200,7 +208,9 @@ func TestReplacementDestroyStopsAProvedLiveMachineInsideARegisteredAttempt(t *te
 	h := newHarness(t)
 	bindings := claimResolver{}.Bindings()
 	m := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
-	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	})
 	completeApply(t, h)
 	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
 	if err := destroyWith(h); err == nil {
@@ -209,14 +219,16 @@ func TestReplacementDestroyStopsAProvedLiveMachineInsideARegisteredAttempt(t *te
 	first, _ := durableOperation(t, h)
 	m.state = Live
 	stops := 0
-	h.service.options.DriveMachine = func(_ context.Context, e Execution, proof BlockEvidence, on bool) error {
-		if on || ReadOnlyRun(e) || e.Operation == first.ID || proof.Object != "node-a" || proof.State != reconciliation.BlockDone || len(proof.Evidence) == 0 {
-			t.Fatalf("invalid stop: %+v, %+v", e, proof)
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.DriveMachine = func(_ context.Context, e Execution, proof BlockEvidence, on bool) error {
+			if on || ReadOnlyRun(e) || e.Operation == first.ID || proof.Object != "node-a" || proof.State != reconciliation.BlockDone || len(proof.Evidence) == 0 {
+				t.Fatalf("invalid stop: %+v, %+v", e, proof)
+			}
+			stops++
+			m.state = Quiescent
+			return nil
 		}
-		stops++
-		m.state = Quiescent
-		return nil
-	}
+	})
 	if err := destroyWith(h); err != nil || stops != 1 {
 		t.Fatalf("replacement issued %d registered stops: %v", stops, err)
 	}
@@ -251,20 +263,24 @@ func TestInvocationParallelismBoundsApplyAndDestroyStartPower(t *testing.T) {
 				}
 				bindings := claimResolver{}.Bindings()
 				machine := &concurrentPowerMachine{testCapability: claimingCapability("machine-first-v1", nodes...)}
-				h.service.capabilities = claimResolver{
-					bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
-				}
+				h.reconfigure(func(c *TestConfig) {
+					c.Capabilities = claimResolver{
+						bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+					}
+				})
 				if verb == reconciliation.Destroy {
 					completeApply(t, h)
 				}
-				h.service.options.Concurrency = 0
+				h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 0 })
 				checks := &testProgress{}
-				h.service.options.Progress = checks
+				h.reconfigure(func(c *TestConfig) { c.Options.Progress = checks })
 				type scopeKey struct{}
 				var released bool
-				h.service.options.BeginInvocation = func(ctx context.Context) (context.Context, func()) {
-					return context.WithValue(ctx, scopeKey{}, true), func() { released = true }
-				}
+				h.reconfigure(func(c *TestConfig) {
+					c.Options.BeginInvocation = func(ctx context.Context) (context.Context, func()) {
+						return context.WithValue(ctx, scopeKey{}, true), func() { released = true }
+					}
+				})
 				watch := newOverlap(len(nodes))
 				t.Cleanup(watch.open)
 				machine.read = func(ctx context.Context, probe Probe) (Quiescence, error) {
@@ -338,9 +354,11 @@ func TestCanceledStartPowerJoinsInFlightReadingsWithoutAdmittingMore(t *testing.
 	defer cancel()
 	entered, exited := make(chan string, 3), make(chan string, 3)
 	joined := 0
-	h.service.options.BeginInvocation = func(ctx context.Context) (context.Context, func()) {
-		return ctx, func() { joined = len(exited) }
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.BeginInvocation = func(ctx context.Context) (context.Context, func()) {
+			return ctx, func() { joined = len(exited) }
+		}
+	})
 	bindings := claimResolver{}.Bindings()
 	machine := &concurrentPowerMachine{
 		testCapability: claimingCapability("machine-first-v1", "node-a", "node-b", "node-c"),
@@ -353,9 +371,11 @@ func TestCanceledStartPowerJoinsInFlightReadingsWithoutAdmittingMore(t *testing.
 			return Quiescence{State: Quiescent}, nil
 		},
 	}
-	h.service.capabilities = claimResolver{
-		bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
-	}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{
+			bindings[0]: machine, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+		}
+	})
 	finished := make(chan error, 1)
 	go func() {
 		_, err := h.service.Apply(ctx, ApplyRequest{SkipConfirmation: true, Parallelism: 2})

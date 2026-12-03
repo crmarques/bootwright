@@ -126,7 +126,9 @@ func TestARemovalStepThatStatesNoInverseRefusesBeforeRegistration(t *testing.T) 
 	h := newHarness(t, "service")
 	completeApply(t, h)
 	applied, _ := durableOperation(t, h)
-	h.service.capabilities = boundResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: unstatedCapability{h.capability}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = boundResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: unstatedCapability{h.capability}}
+	})
 	_, err := destroy(h)
 	if firstCode(err) != "destroy.inverse-unstated" || !strings.Contains(diagnostics.Of(err)[0].Message, "service") || len(h.capability.destroys) != 0 {
 		t.Fatalf("an unstated inverse = %v, removed %v", diagnostics.Of(err), h.capability.destroys)
@@ -151,10 +153,12 @@ func TestAStepWithNothingToTakeBackThatLeavesWithItsHostsRefusesBeforeRegistrati
 	h, c := retiringHarness(t, hostedDefinitions(), []string{"rhel-01"})
 	completeApply(t, h)
 	applied, _ := durableOperation(t, h)
-	h.service.capabilities = boundResolver{
-		{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: nothingRetiring{c},
-		{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}:        machineBinding{c},
-	}
+	h.reconfigure(func(cfg *TestConfig) {
+		cfg.Capabilities = boundResolver{
+			{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: nothingRetiring{c},
+			{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}:        machineBinding{c},
+		}
+	})
 	_, err := destroy(h)
 	if firstCode(err) != "destroy.inverse-unstated" || !strings.Contains(diagnostics.Of(err)[0].Message, "storage") || len(h.capability.destroys) != 0 {
 		t.Fatalf("nothing beside leaves-with = %v, removed %v", diagnostics.Of(err), h.capability.destroys)
@@ -216,7 +220,9 @@ func recordedHarness(t *testing.T, nothing map[string]bool) (*harness, *recorded
 	h.capability.consumes = map[string][]string{"service": {reconciliation.AuthorizationDataLoss}}
 	completeApply(t, h)
 	recorded := &recordedCapability{testCapability: h.capability, nothing: nothing}
-	h.service.capabilities = boundResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: recorded}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = boundResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: recorded}
+	})
 	return h, recorded
 }
 

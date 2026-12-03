@@ -282,7 +282,7 @@ func TestAFailedRemovalWhoseBlocksAreAllDoneIsFinalizedByTheDestroy(t *testing.T
 		t.Fatalf("the apply = %+v (%v)", reported, err)
 	}
 	before.require(t, h)
-	h.service.options.Confirmer = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 	destroys, observes, presented := len(h.capability.destroys), len(h.capability.observes), len(h.presenter.presented)
 	result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName})
 	if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.Operation != removal || result.Receipt.State != "done" {
