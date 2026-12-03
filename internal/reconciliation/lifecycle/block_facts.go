@@ -40,6 +40,33 @@ type StagedKept struct {
 	Refusal error
 }
 
+type BlockReach struct {
+	Block     string
+	Placement []string
+	Reach     []string
+	Entry     EntryPower
+}
+
+func ContractReach(capabilities CapabilityResolver, applied reconciliation.Plan) ([]BlockReach, error) {
+	s := Service{capabilities: capabilities}
+	var reaches []BlockReach
+	for _, block := range applied.Blocks {
+		row := BlockReach{Block: block.ID}
+		if declared, declares := s.capabilityOf(block).(EntryPowerDeclarer); declares {
+			row.Entry = declared.EntryPower(block)
+		}
+		var err error
+		if row.Placement, err = s.placement(applied, block); err != nil {
+			return nil, err
+		}
+		if row.Reach, err = s.reach(applied, block); err != nil {
+			return nil, err
+		}
+		reaches = append(reaches, row)
+	}
+	return reaches, nil
+}
+
 func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied, removal reconciliation.Plan) ([]BlockFacts, []StagedKept, error) {
 	s := Service{capabilities: capabilities}
 	bindings := capabilities.Bindings()
@@ -50,7 +77,7 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 		if fact.Names, err = s.namedMachines(applied, block); err != nil {
 			return nil, nil, err
 		}
-		if fact.RunsOn, err = s.runsOn(applied, block); err != nil {
+		if fact.RunsOn, err = s.reach(applied, block); err != nil {
 			return nil, nil, err
 		}
 		if fact.ContainedBy, _, err = s.containers(applied.Blocks, block); err != nil {

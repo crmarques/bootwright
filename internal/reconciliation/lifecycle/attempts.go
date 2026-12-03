@@ -113,7 +113,7 @@ func (s Service) runAttempt(ctx context.Context, run invocation, block reconcili
 			return s.removeBlanking(inner, run, capability, execution)
 		}
 		execution.Warn = warnings.collect
-		return s.applyAdmitted(inner, plan, capability, execution, operation.Predecessor != "")
+		return s.applyAdmitted(inner, plan, capability, execution, operation)
 	})
 	runErr = stageReading(runErr, block, operation.Verb, tx.Identity().Name)
 	outcome := result.Outcome
@@ -210,14 +210,14 @@ func logOutcome(ctx context.Context, boundary *logBoundary, log *operationstore.
 	return outcome, failure
 }
 
-func (s Service) applyAdmitted(ctx context.Context, plan reconciliation.Plan, capability Capability, execution Execution, adds bool) (Result, error) {
+func (s Service) applyAdmitted(ctx context.Context, plan reconciliation.Plan, capability Capability, execution Execution, operation operationstore.Operation) (Result, error) {
 	if s.options.BlockAdmission != nil {
 		if err := s.options.BlockAdmission(ctx, plan, execution.Block); err != nil {
 			return Result{Outcome: reconciliation.OutcomeFailed}, err
 		}
 	}
-	if adds {
-		if err := s.startClusterNodes(ctx, capability, execution); err != nil {
+	if operation.Predecessor != "" {
+		if err := s.startReach(ctx, capability, execution, operation.ID); err != nil {
 			return Result{Outcome: reconciliation.OutcomeFailed}, err
 		}
 	}

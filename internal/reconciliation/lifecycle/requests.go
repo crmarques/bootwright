@@ -217,6 +217,7 @@ type PlanResult struct {
 	AddsTo       string
 	Restores     string
 	TakesBack    []string
+	PowersOn     []string
 	Scope        *StagedScope
 	Widens       *Widening
 	// Finalizes marks a preview whose verb only completes the operation's

@@ -504,7 +504,7 @@ func (s Service) keptRunsOn(whole reconciliation.Plan, steps []string, fleet kep
 	bound, parted := map[string][]string{}, map[string]bool{}
 	for _, id := range steps {
 		block, _ := whole.Block(id)
-		machines, err := s.runsOn(whole, block)
+		machines, err := s.placement(whole, block)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -641,7 +641,7 @@ func (s Service) unblankable(whole reconciliation.Plan, steps, machines []string
 			if slices.Contains(steps, block.ID) || own {
 				continue
 			}
-			if lives, err := s.runsOn(whole, block); err != nil {
+			if lives, err := s.placement(whole, block); err != nil {
 				return "", err
 			} else if slices.Contains(lives, machine) {
 				return "the step " + block.ID + ", which stays, lives on Machine/" + machine, nil
@@ -747,7 +747,18 @@ func powerWord(power string) string {
 	return "powered " + power
 }
 
-func (s Service) runsOn(plan reconciliation.Plan, block reconciliation.Block) ([]string, error) {
+func (s Service) reach(plan reconciliation.Plan, block reconciliation.Block) ([]string, error) {
+	return s.walkMachines(plan, block, func(reconciliation.Block, reconciliation.Block) bool { return true })
+}
+
+func (s Service) placement(plan reconciliation.Plan, block reconciliation.Block) ([]string, error) {
+	return s.walkMachines(plan, block, func(step, dependency reconciliation.Block) bool {
+		owners, theirs := reconciliation.ClusterOwners(plan, step), reconciliation.ClusterOwners(plan, dependency)
+		return len(owners) == 0 || len(theirs) == 0 || slices.ContainsFunc(owners, func(owner string) bool { return slices.Contains(theirs, owner) })
+	})
+}
+
+func (s Service) walkMachines(plan reconciliation.Plan, block reconciliation.Block, lands func(step, dependency reconciliation.Block) bool) ([]string, error) {
 	var machines []string
 	seen, pending := map[string]bool{}, []reconciliation.Block{block}
 	for len(pending) != 0 {
@@ -766,7 +777,7 @@ func (s Service) runsOn(plan reconciliation.Plan, block reconciliation.Block) ([
 		}
 		machines = append(machines, named...)
 		for _, id := range step.Dependencies {
-			if dependency, found := plan.Block(id); found && dependency.Kind != string(api.Machine) && dependency.Stage.AtOrAbove(reconciliation.StageClusters) {
+			if dependency, found := plan.Block(id); found && dependency.Kind != string(api.Machine) && dependency.Stage.AtOrAbove(reconciliation.StageClusters) && lands(step, dependency) {
 				pending = append(pending, dependency)
 			}
 		}

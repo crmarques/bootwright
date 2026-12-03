@@ -273,3 +273,7 @@ var _ lifecycle.ProvingClaimer = MachineCapability{}
 func (MachineCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
 }
+
+func (MachineCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryOff
+}

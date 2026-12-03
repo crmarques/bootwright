@@ -581,3 +581,7 @@ func (SMBCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, er
 	}
 	return hostUses(r.Machines, capability.Listens), nil
 }
+
+func (SMBCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

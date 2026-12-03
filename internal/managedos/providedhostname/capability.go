@@ -220,3 +220,7 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }
+
+func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

@@ -842,3 +842,7 @@ func (HostCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, e
 	host, _ := r.target()
 	return hostListUses([]Host{host}, capability.Placed), nil
 }
+
+func (HostCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

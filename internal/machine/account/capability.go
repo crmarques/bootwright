@@ -307,3 +307,7 @@ func evidence(e lifecycle.Execution, condition string) json.RawMessage {
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }
+
+func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

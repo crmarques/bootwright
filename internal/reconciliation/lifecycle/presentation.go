@@ -44,6 +44,11 @@ func (s Service) presentation(ctx context.Context, decided operationPlan) (PlanR
 	if decided.restores != "" {
 		result.AddsTo = ""
 	}
+	powers, err := s.powersOn(decided)
+	if err != nil {
+		return PlanResult{}, err
+	}
+	result.PowersOn = powers
 	if decided.verb == reconciliation.Destroy && len(decided.takes) > 1 {
 		result.TakesBack = slices.Clone(decided.takes)
 	}

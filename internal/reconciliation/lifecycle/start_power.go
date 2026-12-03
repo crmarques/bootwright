@@ -298,22 +298,70 @@ func (s Service) powerTargets(decided operationPlan) ([]reconciliation.Block, er
 	if decided.restores == "" {
 		return blocks, nil
 	}
-	for _, added := range decided.plan.Blocks {
-		block, _ := decided.lineagePlan.Block(added.ID)
-		machines, err := s.runsOn(decided.lineagePlan, block)
+	needs, err := s.reachTable(decided.lineagePlan, decided.plan, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, need := range needs {
+		if !slices.Contains(decided.running, need.Machine) && !slices.ContainsFunc(blocks, func(held reconciliation.Block) bool { return held.ID == need.Block.ID }) {
+			blocks = append(blocks, need.Block)
+		}
+	}
+	return blocks, nil
+}
+
+type reachNeed struct {
+	Machine string
+	Block   reconciliation.Block
+	For     []string
+}
+
+func (s Service) reachTable(lineage, added reconciliation.Plan, running bool) ([]reachNeed, error) {
+	bindings := s.capabilities.Bindings()
+	var needs []reachNeed
+	for _, step := range added.Blocks {
+		block, found := lineage.Block(step.ID)
+		if !found {
+			continue
+		}
+		if declared, declares := s.capabilityOf(block).(EntryPowerDeclarer); running && (!declares || declared.EntryPower(block) != EntryRunning) {
+			continue
+		}
+		machines, err := s.reach(lineage, block)
 		if err != nil {
 			return nil, err
 		}
 		for _, machine := range machines {
-			for _, kept := range decided.lineagePlan.Blocks {
-				if kept.Kind == string(api.Machine) && kept.Object == machine && managedPowerTarget(bindings, kept) && !slices.Contains(decided.running, machine) &&
-					!slices.ContainsFunc(blocks, func(held reconciliation.Block) bool { return held.ID == kept.ID }) {
-					blocks = append(blocks, kept)
+			for _, kept := range lineage.Blocks {
+				if kept.Kind != string(api.Machine) || kept.Object != machine || !managedPowerTarget(bindings, kept) {
+					continue
 				}
+				if _, readded := added.Block(kept.ID); readded {
+					continue
+				}
+				index := slices.IndexFunc(needs, func(need reachNeed) bool { return need.Block.ID == kept.ID })
+				if index < 0 {
+					needs = append(needs, reachNeed{Machine: machine, Block: kept})
+					index = len(needs) - 1
+				}
+				needs[index].For = append(needs[index].For, block.ID)
 			}
 		}
 	}
-	return blocks, nil
+	slices.SortFunc(needs, func(a, b reachNeed) int { return strings.Compare(a.Machine, b.Machine) })
+	return needs, nil
+}
+
+func (s Service) powersOn(decided operationPlan) ([]string, error) {
+	if decided.verb != reconciliation.Apply || !decided.fresh || decided.predecessor == "" {
+		return nil, nil
+	}
+	needs, err := s.reachTable(decided.lineagePlan, decided.plan, true)
+	var lines []string
+	for _, need := range needs {
+		lines = append(lines, "Machine/"+need.Machine+" for "+strings.Join(need.For, ", "))
+	}
+	return lines, err
 }
 
 func startOwners(ctx context.Context, store recordReader, decided operationPlan) (lineage, error) {

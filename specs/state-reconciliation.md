@@ -1774,7 +1774,7 @@ rule, and the engine step that reads it.
 | Facet | Ports | Rule | Read by |
 | --- | --- | --- | --- |
 | Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). | planning, before the graph freezes |
-| Host relations | `Hosts` (every capability), `HostBound`, `RetirementNeed`, `RetainedRootRelease`, `SurvivorCleanup`, `NodeBound`, `HostedConsumer`, `HostRetirement`, `OfflineRetirement` | A block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
+| Host relations | `Hosts` (every capability), `HostBound`, `RetirementNeed`, `RetainedRootRelease`, `SurvivorCleanup`, `NodeBound`, `HostedConsumer`, `EntryPowerDeclarer` (every capability), `HostRetirement`, `OfflineRetirement` | A block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
 | Machine power | `MachineStartPower`, `PowerContainment`, `QuiescenceProber`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Removal phase | `OnlineRemoval`, `OnlineRetirement`, `PreStopRemoval`, `RemovalPrerequisites` | A removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `OnlineKeptHosts`, `KeptHostsContract`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
@@ -2678,10 +2678,17 @@ set, its own scope with what every staged destroy it `replaces` took back.
   Machine a step of this context names, a substrate machine or the hardware
   or enrollment step of a physical, provided or bootstrap Machine, whose
   deletion step (`lifecycle.MachineDeletion`) is outside the scope. A step
-  runs on its own Machine when it is a Machine step, on each Machine step it
-  depends on, on its hosts (`lifecycle.HostBound`) and nodes
-  (`lifecycle.NodeBound`), and on what each cluster or add-on step it depends
-  on runs on (`TestAnAddonOfAKeptInstallationRunsOnItsNodes`). Any other
+  runs on (its placement) its own Machine when it is a Machine step, each
+  Machine step it depends on, its hosts (`lifecycle.HostBound`) and nodes
+  (`lifecycle.NodeBound`), and the placement of each cluster or add-on step
+  it depends on that shares a cluster owner with it
+  (`reconciliation.ClusterOwners`; a step with no owner shares every one). A
+  cluster or add-on step of another cluster is one it uses: an add-on lands
+  on its own cluster's nodes and uses the Ceph hosts of its consumer
+  (`TestAnAddonOfAKeptInstallationRunsOnItsNodes`). Its reach follows every
+  such dependency whatever its owner; reach decides
+  [power](#power-before-a-new-apply-or-destroy), placement the kept-host
+  proof (`TestPlacementAndReachMatchTheirGolden`). Any other
   dependency, an infrastructure service such as DNS, NTP, a proxy or an
   artifact server, or a substrate, and what a Machine it depends on depends
   on, such as a KubeVirt node's host cluster or a nested guest's host, is one
@@ -3617,7 +3624,7 @@ regardless of completion order.
 
 A staged or additive apply checks its managed fleet. A
 [restoring apply](#restoring-apply) checks the Machines it realizes and each
-kept Machine an added step [runs on](#staged-destroy); any
+kept Machine an added step [reaches](#staged-destroy); any
 other kept Machine reads in either state, as a continuation of its lineage
 reads it. A staged destroy refuses a step it takes back, started or not, that
 runs on a Machine it keeps unless its removal is complete there and that
@@ -3663,7 +3670,15 @@ re-reads a released bare-metal node's power, and a continuation resumes at
 the power state the failed run left.
 
 After admission a registered attempt may start an identified Machine to reach
-a guest or cluster that its work needs. Cleanup revalidates identity, records
+a guest or cluster that its work needs. Each capability declares its steps'
+entry power (`lifecycle.EntryPowerDeclarer`): `off` when the step powers or
+boots its own Machines, `running` otherwise. Before a `running` step a
+restoring or additive apply adds runs, the attempt starts each kept managed
+Machine the step reaches, such as an fdf binding's nodes and Ceph hosts; one
+that does not start refuses `lifecycle.start-power` before the step's effect
+(`TestAnAddedStepStartsTheKeptMachinesItReaches`). The restore's proof-off
+set and this start set read one table (`TestRestoreAndAdditionShareOneReachTable`),
+which the preview lists as `powersOn`. Cleanup revalidates identity, records
 its release before shutting down the Machine, and proves the required power
 state before destructive work continues. An interruption after release can
 therefore repeat shutdown without registering or unregistering the consumer

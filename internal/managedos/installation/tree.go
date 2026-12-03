@@ -349,3 +349,7 @@ func (TreeCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, e
 	}
 	return []capability.HostUse{{Machine: request.Placement.Machine, Use: capability.Placed}}, nil
 }
+
+func (TreeCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

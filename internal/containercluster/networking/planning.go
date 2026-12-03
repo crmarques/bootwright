@@ -120,3 +120,7 @@ func (c Capability) ProducedInputs(block reconciliation.Block) ([]lifecycle.Prod
 func (Capability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{}, nil
 }
+
+func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

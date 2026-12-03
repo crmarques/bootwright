@@ -668,3 +668,7 @@ func (Capability) CleansSurvivors(block reconciliation.Block) ([]string, error) 
 	}
 	return providedMachines(r), nil
 }
+
+func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

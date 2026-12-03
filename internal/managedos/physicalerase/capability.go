@@ -574,3 +574,5 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
 }
+
+func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower { return lifecycle.EntryOff }

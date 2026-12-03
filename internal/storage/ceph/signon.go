@@ -726,3 +726,7 @@ func (SignOnCapability) Hosts(block reconciliation.Block) ([]capability.HostUse,
 	}
 	return hostUses(r.Machines, capability.Placed), nil
 }
+
+func (SignOnCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

@@ -100,6 +100,7 @@ type planPresentation struct {
 	AddsTo             string                  `json:"addsTo,omitempty"`
 	Restores           string                  `json:"restores,omitempty"`
 	TakesBack          []string                `json:"takesBack,omitempty"`
+	PowersOn           []string                `json:"powersOn,omitempty"`
 	Scope              *scopePresentation      `json:"scope,omitempty"`
 	Widens             *wideningPresentation   `json:"widens,omitempty"`
 	AnotherBuild       *planBuildPresentation  `json:"anotherBuild,omitempty"`
@@ -121,7 +122,7 @@ func displayPlan(result *lifecycle.PlanResult) planPresentation {
 	shown.Later, shown.Blocked, shown.Excluded = result.Later, result.Blocked, result.Excluded
 	shown.AuthorizationSteps = slices.Clone(result.AuthorizationSteps)
 	shown.AddsTo, shown.TakesBack, shown.Scope = escapeDisplayLine(result.AddsTo), displayLines(result.TakesBack), displayScope(result.Scope)
-	shown.Restores = escapeDisplayLine(result.Restores)
+	shown.Restores, shown.PowersOn = escapeDisplayLine(result.Restores), displayLines(result.PowersOn)
 	if w := result.Widens; w != nil {
 		shown.Widens = &wideningPresentation{Operation: escapeDisplayLine(w.Operation), From: escapeDisplayLine(w.From), FromClusters: displayLines(w.FromClusters)}
 	}

@@ -7,43 +7,46 @@ import (
 	"strings"
 	"sync"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 )
 
-// A hosted addition reaches its cluster through the original installation's node set.
-func (s Service) startClusterNodes(ctx context.Context, capability Capability, execution Execution) error {
-	hosted, ok := capability.(HostedConsumer)
-	if !ok {
+func (s Service) startReach(ctx context.Context, capability Capability, execution Execution, current string) error {
+	if declared, declares := capability.(EntryPowerDeclarer); !declares || declared.EntryPower(execution.Block) != EntryRunning {
 		return nil
 	}
-	cluster, err := hosted.HostObject(execution.Block)
+	known := reconciliation.Plan{Blocks: []reconciliation.Block{execution.Block}}
+	bindings, kept := s.capabilities.Bindings(), map[string]bool{}
+	for _, proof := range execution.ApplyProved {
+		known.Blocks = append(known.Blocks, proof.Block)
+		if proof.Block.Kind == string(api.Machine) && managedPowerTarget(bindings, proof.Block) && proof.Operation != current {
+			kept[proof.Block.Object] = true
+		}
+	}
+	machines, err := s.reach(known, execution.Block)
 	if err != nil {
 		return err
 	}
-	for _, proof := range execution.ApplyProved {
-		if proof.Kind != cluster.Kind || proof.Object != cluster.Object {
+	for _, machine := range machines {
+		if !kept[machine] {
 			continue
 		}
-		resolved, _ := s.capabilities.Resolve(proof.Kind, proof.Implementation)
-		owner, ok := resolved.(NodeBound)
-		if !ok {
-			continue
-		}
-		nodes, err := owner.NodeMachines(proof.Block)
-		if err != nil {
-			return err
-		}
-		for _, name := range slices.Sorted(slices.Values(nodes)) {
-			if err := execution.PowerMachine(ctx, name, true); err != nil {
+		if err := execution.PowerMachine(ctx, machine, true); err != nil {
+			if ctx.Err() != nil {
 				return err
 			}
+			reason := err.Error()
+			if reported := diagnostics.Of(err); len(reported) != 0 {
+				reason = reported[0].Message
+			}
+			return startPowerRefused.Fail("cannot start Machine/"+machine+", which "+execution.Block.ID+" needs running, before it runs: "+reason,
+				"start Machine/"+machine+" or restore access to its power, then repeat "+contextCommand(execution.Context, string(reconciliation.Apply)))
 		}
-		return nil
 	}
-	return engineRecordsDamaged.Fail("the added block lacks its cluster's original installation proof", "")
+	return nil
 }
 
 func (s Service) machinePower(run invocation, execution Execution) func(context.Context, string, bool) error {

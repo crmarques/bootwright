@@ -1,4 +1,5 @@
 binding OpenShiftClusterNetwork cluster-network-v1 cluster-network
+  EntryPowerDeclarer
   Hosts
   OfflineRetirement
   ProducedInputConsumer
@@ -11,6 +12,7 @@ binding ClusterAddonBinding addon-instance-v1 addon-instance
   AddedUnresolvedReporter
   ApplyOnlyMaterial
   DeltaAdmitter
+  EntryPowerDeclarer
   HostedConsumer
   Hosts
   OfflineRetirement
@@ -22,6 +24,7 @@ binding ClusterAddonBinding addon-instance-v1 addon-instance
   UnsupportedReporter
   retires-offline=true
 binding Environment controller-prerequisites controller-prerequisites
+  EntryPowerDeclarer
   Hosts
   ProvedClientReader
   SecretClassifier
@@ -30,6 +33,7 @@ binding Environment controller-prerequisites controller-prerequisites
   UnsupportedReporter
 binding Machine machine-libvirt-v1 substrate-machine
   ControllerPrecursor
+  EntryPowerDeclarer
   HostCoverage
   Hosts
   MachineDeletion
@@ -45,6 +49,7 @@ binding Machine machine-libvirt-v1 substrate-machine
   probes-quiescence=true
   root-reset-contract=machine-libvirt-root-reset-v1
 binding Machine machine-vsphere-v1 substrate-machine
+  EntryPowerDeclarer
   HostCoverage
   Hosts
   MachineDeletion
@@ -55,6 +60,7 @@ binding Machine machine-vsphere-v1 substrate-machine
   bindingProver
   probes-quiescence=true
 binding Machine machine-baremetal-v1 substrate-machine
+  EntryPowerDeclarer
   Hosts
   MachineRelease
   MachineStartPower
@@ -64,6 +70,7 @@ binding Machine machine-baremetal-v1 substrate-machine
   UnresolvedReporter
   bindingProver
 binding Machine machine-kubevirt-v1 substrate-machine
+  EntryPowerDeclarer
   HostCoverage
   Hosts
   MachineDeletion
@@ -81,6 +88,7 @@ binding Machine machine-kubevirt-v1 substrate-machine
   probes-quiescence=true
   root-reset-contract=machine-kubevirt-root-reset-v1
 binding InfraProvider substrate-host-kubevirt-v1 substrate-host
+  EntryPowerDeclarer
   Hosts
   ProducedInputConsumer
   SecretClassifier
@@ -90,12 +98,14 @@ binding InfraProvider substrate-host-kubevirt-v1 substrate-host
   bindingProver
 binding MachineInstallProfile os-package-tree-v1 os-package-tree
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
   bindingProver
 binding Machine physical-erase-v1 physical-erase
+  EntryPowerDeclarer
   HostCoverage
   Hosts
   RecordedRemoval
@@ -106,6 +116,7 @@ binding Machine physical-erase-v1 physical-erase
   decided-at-run=true
 binding Machine os-install-anaconda-v1 os-install
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   KeyRoleReferencer
   PreStopRemoval
@@ -120,6 +131,7 @@ binding Machine os-install-anaconda-v1 os-install
   bindingProver
   carries-removal-preparation=true
 binding Machine os-provided-update-v1 os-provided-update
+  EntryPowerDeclarer
   Hosts
   KeptHostAnswerer
   SecretClassifier
@@ -127,6 +139,7 @@ binding Machine os-provided-update-v1 os-provided-update
   UnresolvedReporter
   bindingProver
 binding Machine os-provided-hostname-v1 os-provided-hostname
+  EntryPowerDeclarer
   Hosts
   KeptHostAnswerer
   SecretClassifier
@@ -134,6 +147,7 @@ binding Machine os-provided-hostname-v1 os-provided-hostname
   UnresolvedReporter
   bindingProver
 binding Machine os-provided-registration-v1 os-provided-registration
+  EntryPowerDeclarer
   Hosts
   KeptHostAnswerer
   SecretClassifier
@@ -141,6 +155,7 @@ binding Machine os-provided-registration-v1 os-provided-registration
   UnresolvedReporter
   bindingProver
 binding Machine os-provided-time-v1 os-provided-time
+  EntryPowerDeclarer
   Hosts
   KeptHostAnswerer
   SecretClassifier
@@ -149,6 +164,7 @@ binding Machine os-provided-time-v1 os-provided-time
   bindingProver
 binding Machine os-host-firewall-v1 os-host-firewall
   ControllerPrecursor
+  EntryPowerDeclarer
   HostBound
   Hosts
   OnlineRemoval
@@ -162,6 +178,7 @@ binding Machine os-host-firewall-v1 os-host-firewall
 binding InfraProvider substrate-host-libvirt-v1 substrate-host
   Carrier
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
@@ -170,6 +187,7 @@ binding InfraProvider substrate-host-libvirt-v1 substrate-host
   UnsupportedReporter
   bindingProver
 binding OpenShiftCluster cluster-media-agent-v1 cluster-media
+  EntryPowerDeclarer
   Hosts
   Keeper
   KeptHostAnswerer
@@ -182,6 +200,7 @@ binding OpenShiftCluster cluster-media-agent-v1 cluster-media
   bindingProver
 binding OpenShiftCluster cluster-install-agent-v1 cluster-install
   AdminCredentialUpdater
+  EntryPowerDeclarer
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
@@ -198,6 +217,7 @@ binding OpenShiftCluster cluster-install-agent-v1 cluster-install
 binding CephCluster storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -222,6 +242,7 @@ binding CephCluster storage-ceph-core-v1 storage-core
 binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -246,6 +267,7 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
 binding CephPool storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -270,6 +292,7 @@ binding CephPool storage-ceph-core-v1 storage-core
 binding CephRBDImage storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -294,6 +317,7 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
 binding CephFilesystem storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -318,6 +342,7 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
 binding CephSubvolume storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -342,6 +367,7 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
 binding CephClient storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -366,6 +392,7 @@ binding CephClient storage-ceph-core-v1 storage-core
 binding CephObjectGateway storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -390,6 +417,7 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
 binding CephObjectUser storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -414,6 +442,7 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
 binding CephObjectBucket storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -438,6 +467,7 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
 binding CephNFSExport storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -462,6 +492,7 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
 binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -484,6 +515,7 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-image-v1 storage-image
+  EntryPowerDeclarer
   Hosts
   MaterialRuleExemption
   NothingLive
@@ -491,6 +523,7 @@ binding CephCluster storage-ceph-image-v1 storage-image
   SecretReferencer
   UnresolvedReporter
 binding CephConsumer ceph-export-v1 storage-consumer
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -506,6 +539,7 @@ binding CephConsumer ceph-export-v1 storage-consumer
   retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-host-v1 storage-host
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -523,12 +557,14 @@ binding CephCluster storage-ceph-host-v1 storage-host
   retirement-need=host-released
   kept-hosts-contract=storage-ceph-host-kept-release-v1
 binding CephCluster storage-ceph-physical-retirement-v1 storage-physical-retirement
+  EntryPowerDeclarer
   HostRetirement
   Hosts
   RemovalPrerequisites
   SecretClassifier
   SecretReferencer
 binding CephSMBResource storage-ceph-smb-v1 storage-smb
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -547,6 +583,7 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   AddedUnresolvedReporter
   ApplyOnlyMaterial
   DeltaAdmitter
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -562,6 +599,7 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephReplication storage-ceph-replication-v1 storage-replication
+  EntryPowerDeclarer
   HostBound
   Hosts
   KeptHostAnswerer
@@ -577,6 +615,7 @@ binding CephReplication storage-ceph-replication-v1 storage-replication
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding Proxy proxy-squid-v1 managed-service
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
@@ -585,6 +624,7 @@ binding Proxy proxy-squid-v1 managed-service
   bindingProver
 binding DNSServer dns-server-dnsmasq-v1 managed-service
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
@@ -593,6 +633,7 @@ binding DNSServer dns-server-dnsmasq-v1 managed-service
   bindingProver
 binding NTPServer ntp-server-chrony-v1 managed-service
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
@@ -601,6 +642,7 @@ binding NTPServer ntp-server-chrony-v1 managed-service
   bindingProver
 binding Registry registry-distribution-v1 managed-service
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
@@ -609,6 +651,7 @@ binding Registry registry-distribution-v1 managed-service
   bindingProver
 binding ArtifactServer artifact-server-nginx-v1 managed-service
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
@@ -617,6 +660,7 @@ binding ArtifactServer artifact-server-nginx-v1 managed-service
   bindingProver
 binding ArtifactServer mirror-files-v1 mirror-fill
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
@@ -626,6 +670,7 @@ binding ArtifactServer mirror-files-v1 mirror-fill
 binding Machine machine-hardware-v1 machine-hardware
   ControllerIndependent
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   ProvingClaimer
   SecretClassifier
@@ -634,12 +679,14 @@ binding Machine machine-hardware-v1 machine-hardware
   applyStartPrompter
   bindingProver
 binding Registry mirror-images-v1 mirror-fill
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
   bindingProver
 binding OpenShiftCluster mirror-release-v1 mirror-fill
+  EntryPowerDeclarer
   Hosts
   SecretClassifier
   SecretReferencer
@@ -648,6 +695,7 @@ binding OpenShiftCluster mirror-release-v1 mirror-fill
 binding Machine machine-enrollment-v1 machine-enrollment
   ControllerIndependent
   ControllerPrecursor
+  EntryPowerDeclarer
   Hosts
   RemovalAbandoner
   SecretClassifier
@@ -660,6 +708,7 @@ binding Machine machine-enrollment-v1 machine-enrollment
   startChecker
 binding Machine os-disk-discovery-v1 os-disk-discovery
   DiskRereading
+  EntryPowerDeclarer
   HostBound
   Hosts
   PreStopRemoval

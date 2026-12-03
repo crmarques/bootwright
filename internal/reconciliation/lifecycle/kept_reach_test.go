@@ -143,17 +143,26 @@ func TestAStagedDestroyTakesBackAnInstallationWhateverItsServicesRunOn(t *testin
 	}
 }
 
-// A step still runs on the Machines of a cluster step it depends on: an
-// add-on of a kept installation refuses an add-ons floor naming the nodes,
-// and not the host of the DNS server the installation uses.
+// An add-on lands on the nodes of its own cluster's installation and only
+// uses the Ceph host of the consumer another cluster owns: an add-ons floor
+// refuses naming the kept nodes, never the Ceph host or the DNS server's host.
 func TestAnAddonOfAKeptInstallationRunsOnItsNodes(t *testing.T) {
 	t.Parallel()
 	cluster := keptClusterHarness(t, false, "")
 	serviceReach("DNSServer")(cluster)
+	cluster.machine.definitions = append(cluster.machine.definitions, reachMachine("ceph-1", reconciliation.StageMachines, "host"))
+	host := keptBlock("ceph-host", "CephCluster", "ceph-host-v1", reconciliation.StageClusters, "ceph-1")
+	host.Object = "ceph"
+	cluster.bind("CephCluster", "ceph-host-v1", host)
+	consumer := keptBlock("consumer", "StorageConsumer", "consumer-v1", reconciliation.StageClusters, "ceph-host")
+	consumer.Object, consumer.ClusterOwners = "edge-storage", []string{"ceph"}
+	cluster.bind("StorageConsumer", "consumer-v1", consumer)
+	cluster.addon.definitions[0].Dependencies = []string{"consumer", "install"}
+	cluster.addon.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "edge"}}
 	completeApply(t, cluster.h)
 	before := untouchedOf(cluster.h)
 	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageAddOns), SkipConfirmation: true})
-	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step addon runs on Machine/node-1, Machine/node-2:") {
+	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step addon runs on Machine/node-1, Machine/node-2:") || strings.Contains(reported[0].Message, "ceph-1") {
 		t.Fatalf("destroy --stage add-ons over an add-on of a kept installation returned %v", reported)
 	}
 	before.require(t, cluster.h)

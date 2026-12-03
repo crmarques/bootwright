@@ -547,3 +547,7 @@ func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, err
 	}
 	return uses, nil
 }
+
+func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

@@ -369,3 +369,7 @@ func (ReplicationCapability) Hosts(block reconciliation.Block) ([]capability.Hos
 	}
 	return hostUses(append(slices.Clone(r.Primary.Machines), r.Secondary.Machines...), capability.Placed), nil
 }
+
+func (ReplicationCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}

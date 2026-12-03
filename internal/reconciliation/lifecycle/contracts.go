@@ -479,6 +479,17 @@ type HostedConsumer interface {
 	HostObject(reconciliation.Block) (reconciliation.ObjectRef, error)
 }
 
+type EntryPower string
+
+const (
+	EntryOff     EntryPower = "off"
+	EntryRunning EntryPower = "running"
+)
+
+type EntryPowerDeclarer interface {
+	EntryPower(reconciliation.Block) EntryPower
+}
+
 type NodeBound interface {
 	NodeMachines(reconciliation.Block) ([]string, error)
 }

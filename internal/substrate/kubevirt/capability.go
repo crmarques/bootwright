@@ -771,3 +771,11 @@ func (MachineCapability) ProveBinding(_ context.Context, contextName string, blo
 	}
 	return request.Placement.ProveHostPin(contextName, material)
 }
+
+func (HostCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryRunning
+}
+
+func (MachineCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
+	return lifecycle.EntryOff
+}

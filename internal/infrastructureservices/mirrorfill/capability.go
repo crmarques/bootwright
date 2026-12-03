@@ -269,3 +269,5 @@ func filesClaimed(catalog api.Catalog) []string {
 	}
 	return []string{mirror.Server.Identity()}
 }
+
+func (Files) EntryPower(reconciliation.Block) lifecycle.EntryPower { return lifecycle.EntryRunning }

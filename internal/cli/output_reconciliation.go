@@ -219,6 +219,9 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 	if len(result.TakesBack) != 0 {
 		closing = append(closing, field{Label: "Takes back", Value: strings.Join(result.TakesBack, ", then ")})
 	}
+	for _, line := range result.PowersOn {
+		closing = append(closing, field{Label: "Powers on", Value: line})
+	}
 	if scope := result.Scope; scope != nil {
 		closing = append(closing, field{Label: "Floor", Value: scope.Floor + " and every stage built on it"})
 		if len(scope.Clusters) != 0 {
