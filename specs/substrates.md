@@ -1247,8 +1247,6 @@ and storage preflight report the same checks.
 | `kubevirt` | Not gated; a start the host cluster cannot place is refused at start, naming the instance's scheduling condition ([KubeVirt power](#kubevirt-machine-realization)). |
 | `vsphere`, `baremetal` | Not gated; Bootwright reads no capacity of the host. |
 
-This page states no reason for an arm without a gate.
-
 Each backing filesystem's disk check also counts what the apply itself writes
 there beside the guests' disks ([D242](milestones/backlog.md#d242)): each hosted package tree publication path, once, while its
 tree block may still start, and, for each Bootwright-installed Machine whose
@@ -2388,9 +2386,11 @@ boundary: it is fixed in the adapter, never derived from a request, and every
 addition is a deliberate widening of what the channel can ever read.
 
 **Delivered key**, for a Machine with no out-of-band channel into it, which is
-every physical server and every vSphere Machine, and for a libvirt Machine or a
-KubeVirt template-snapshot Machine that authors `os.install.hostKeyRef`
-([delivered identity](managed-os.md#delivered-identity-off-the-hypervisor)). The installation delivers the host
+every physical server and every vSphere Machine, every KubeVirt
+template-snapshot Machine, and a libvirt Machine that authors
+`os.install.hostKeyRef`
+([delivered identity](managed-os.md#delivered-identity-off-the-hypervisor));
+any other KubeVirt Machine uses neither channel. The installation delivers the host
 key the installed system will present, so the key is known before the machine
 is ever contacted, and the operation reads the machine over SSH pinned to
 exactly that key and to the fleet identity. What makes this a proof is the
