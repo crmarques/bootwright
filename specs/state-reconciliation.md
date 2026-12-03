@@ -1799,7 +1799,7 @@ reviewed golden difference.
 | `storage-consumer` `CephConsumer` | `CephFilesystem` | `spec.dataFoundation.filesystemRef` |
 | `storage-consumer` `CephConsumer` | `CephObjectGateway` | `spec.dataFoundation.objectGatewayRef` |
 | `storage-consumer` `CephConsumer` | `DNSServer` | every DNSServer of the selection, when the export names an object gateway |
-| `storage-host` `CephCluster` | `Machine` | `spec.topology.nodes[].machineRef` |
+| `storage-host` `CephCluster` | `Machine` | `spec.topology.nodes[].machineRef`: every block of a node Bootwright installs; each host block also requires every physical peer node on the same terms |
 | `storage-host` `CephCluster` | `MachineInstallProfile` | each node Machine's `spec.os.install.profileRef` |
 | `storage-host` `CephCluster` | `Machine` from `machine-hardware` | each provided node Machine other than the controller, reached over SSH |
 | `storage-host` `CephCluster` | `Machine` from `os-host-firewall` | each provided node Machine that declares an SSH firewall |
