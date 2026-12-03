@@ -390,7 +390,9 @@ hints](https://docs.redhat.com/en/documentation/openshift_container_platform/4.2
 
 Planning derives the complete installer input set from effective state alone,
 and freezes its canonical bytes with the plan, so the plan digest covers
-exactly the cluster this operation would install.
+exactly the cluster this operation would install, except a logical-volume
+root's `wwn`, the one value bound at run time, from the Machine proof the
+frozen binding names ([hint projection](#root-device-hint-projection)).
 
 `install-config.yaml` carries the base domain from
 [the container-cluster zone](api/environment.md#domains), the cluster name, the

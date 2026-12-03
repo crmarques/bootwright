@@ -2112,7 +2112,7 @@ argument, a record, evidence or a diagnostic. An answer that is not one
 successful result for the resource refuses `smb-result` without quoting the
 manager, whose answer can echo its input. A resource without this operation's
 attempt record, or one this operation applied that is gone or changed, refuses
-`smb-identity`; Bootwright never adopts an SMB resource. The remedies of
+`smb-identity`; Bootwright never adopts a foreign SMB resource. The remedies of
 these refusals name only corrections outside Bootwright followed by an apply
 with the same input, or a destroy before a changed CephSMBResource, because
 a failed apply continues only with the input it froze

@@ -821,9 +821,10 @@ abandon what it owns instead) and create the context again, which starts a
 keyring with no reservations
 (`TestAFullReservationRecordRefusesNewIdentitiesBeforeEffects`). Only a
 publication issues identities: one version per secret value written (set,
-generate, renew) and one binding per fresh operation registration or
-rebind, so an apply issues about one binding plus the versions of the
-declarations it newly materializes, and a registration retried after an
+generate, renew), one per produced output whose material changes, and one
+binding per fresh operation registration or rebind, so an apply issues about
+one binding plus the versions of the declarations it newly materializes and of
+the produced outputs it captures, and a registration retried after an
 interruption issues another. The reservations publish with
 `store.json` under the exclusive lock (staged, synced, renamed, then the
 directory synced); a publication killed between stage and rename leaves the

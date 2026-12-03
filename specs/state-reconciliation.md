@@ -1983,9 +1983,12 @@ of its own differences are convergible and names them beside its replay rules.
 
 ### Resolving an unknown outcome
 
-A lost response, cancellation, required-log failure, or contradictory
+A lost response, required-log failure, or contradictory
 observation moves the attempt effect state, block, and operation to durable
 `unknown` unless positive evidence already proves completion or no effect. A
+cancellation records the attempt `canceled` with its effect and block `unknown`
+whatever it reported ([attempt outcomes](#attempt-outcomes)), so completion or
+no effect is proved only by an outcome already recorded or a later resolution. A
 dead executor records nothing and leaves its block `running`, which every later
 invocation treats as `unknown` ([block transitions](#block-transitions)). Once
 an attempt's outcome is decided, the records that state it are written under a
@@ -2347,7 +2350,9 @@ a block waits on its own dependents, because what it provided stays in use
 until they are gone. Narrowing a removal to the owned set drops the edges to
 blocks outside that set. Both results are ordered by the one canonical rule
 every plan obeys, so a frozen removal is rebuilt from its own record exactly as
-it was written.
+it was written; the one exception is the
+[pre-stop phase](#online-and-pre-stop-removal-order), which runs the inverses of
+the blocks that opted into it ahead of dependency order.
 
 A fresh removal may supersede any apply that has not completed, and a failed
 destroy, which is removed over what it has not yet proved gone and is never
@@ -3242,6 +3247,11 @@ An apply is ready for handoff exactly when:
 - the context's selected input is the revision, with the bytes, that apply
   froze, so ready never describes an input the apply did not realize.
 
+The predicate reads the latest apply's own plan. After an
+[additive apply](#additive-apply), whose plan holds only the added blocks, that
+suffices because its admission required every predecessor and every block of
+their plans `done`.
+
 Resolved earlier failures, retries, and `no-effect` attempts remain in the
 audit history but do not independently make a completed apply unready. The
 predicate is derived from authoritative operation state and evidence; it does
@@ -3298,13 +3308,18 @@ and an artifact-server path derive their identity from the context and Machine
 names, so an object an abandoned context of the same name left reads as this
 context's own; tracked as [B568](milestones/backlog.md#b568).
 
-Lost-reply adoption is the one case where a record and a shape together prove
-an object: a Ceph placement rule, profile, image, filesystem, subvolume
-or export whose create lost its reply is adopted only beside the attempt record
-written before the create and only at exactly the frozen shape
-([storage resources](ceph.md#resources-readiness-and-access)); a Ceph pool
-that lost its create reply is [never adopted](ceph.md#evidence-pools-images-cephfs). That
-proof holds only because Bootwright is the one writer of such objects: one
+Lost-reply recovery is the one case where something other than a recorded
+identity proves an object, in two forms. A Ceph resource whose create lost its
+reply, such as a placement rule, profile, image, filesystem, subvolume, export
+or client, is adopted only beside the attempt record written before the create
+and only at exactly the frozen shape
+([storage resources](ceph.md#resources-readiness-and-access)), each kind's
+section adding the proofs it needs; a Ceph pool that lost its create reply is
+[never adopted](ceph.md#evidence-pools-images-cephfs). A KubeVirt Machine
+object or an add-on cluster object is recovered by its owner mark and a
+`creationTimestamp` not earlier than the operation's registration
+([KubeVirt realization](substrates.md#kubevirt-machine-realization),
+[ownership receipts](add-ons.md#ownership-receipts)). The Ceph proof holds only because Bootwright is the one writer of such objects: one
 block per native name, under the cluster's
 [claims](ceph.md#claims-and-throttle); a writer outside Bootwright on a managed
 cluster is outside the guarantee, and adoption never authorizes a removal.
