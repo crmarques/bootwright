@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,14 +21,18 @@ import (
 var (
 	decisionTokenPattern = regexp.MustCompile(`\bO?D[0-9]+\b|\bM[0-9]+[a-e]?\b|\bX[0-9]+\b|\bB[0-9]+(?:\.[0-9]+|\s+clause\b)`)
 	backupRestorePattern = regexp.MustCompile(`(?i)\brestor\w*\b[^.;]*\bbackup\b|\bbackup\b[^.;]*\brestor\w*\b`)
+	formatVerbPattern    = regexp.MustCompile(`%(\[[0-9]+\])?[-+# 0]*[0-9]*(\.[0-9]*)?[a-zA-Z]`)
 	recordRestorePattern = regexp.MustCompile(`(?i)\brestor\w*\s+(the|its)\s+((original|recorded|retained|owning|context)\b|(\w+\s+){0,2}(store|records?|evidence|proofs?|custody|binding|keyring|receipts?)\b)`)
 	vendorReleasePattern = regexp.MustCompile(`(?i)\bIBM(?: Storage Ceph)?\s+v?[0-9]+(?:\.[0-9]+)+|\btech(?:nology)?\s+preview\b|\bpinned release\b|\bv?[0-9]+\.[0-9]+\.[0-9]+-[0-9]+(?:\.el[0-9]+(?:cp)?)?\b`)
 )
 
+const foldedValue = "value"
+
 type operatorString struct {
-	path string
-	line int
-	text string
+	path   string
+	line   int
+	text   string
+	folded bool
 }
 
 const pythonLiteralScript = `
@@ -62,6 +67,18 @@ func operatorStrings(t *testing.T) []operatorString {
 	if operatorStringsFailed != nil {
 		t.Fatal(operatorStringsFailed)
 	}
+	var literals []operatorString
+	for _, literal := range operatorStringsFound {
+		if !literal.folded {
+			literals = append(literals, literal)
+		}
+	}
+	return literals
+}
+
+func foldedOperatorStrings(t *testing.T) []operatorString {
+	t.Helper()
+	operatorStrings(t)
 	return operatorStringsFound
 }
 
@@ -96,23 +113,8 @@ func goOperatorStrings(root string) ([]operatorString, error) {
 			if err != nil {
 				return err
 			}
-			imports := map[*ast.BasicLit]bool{}
-			for _, spec := range syntax.Imports {
-				imports[spec.Path] = true
-			}
-			ast.Inspect(syntax, func(node ast.Node) bool {
-				literal, ok := node.(*ast.BasicLit)
-				if !ok || literal.Kind != token.STRING || imports[literal] {
-					return true
-				}
-				text, unquoteErr := strconv.Unquote(literal.Value)
-				if unquoteErr != nil {
-					err = unquoteErr
-					return false
-				}
-				found = append(found, operatorString{path: filepath.ToSlash(relative), line: fileSet.Position(literal.Pos()).Line, text: text})
-				return true
-			})
+			literals, err := goFileStrings(fileSet, syntax, filepath.ToSlash(relative))
+			found = append(found, literals...)
 			return err
 		})
 		if err != nil {
@@ -120,6 +122,54 @@ func goOperatorStrings(root string) ([]operatorString, error) {
 		}
 	}
 	return found, nil
+}
+
+func goFileStrings(fileSet *token.FileSet, syntax *ast.File, relative string) ([]operatorString, error) {
+	var found []operatorString
+	var err error
+	imports := map[*ast.BasicLit]bool{}
+	for _, spec := range syntax.Imports {
+		imports[spec.Path] = true
+	}
+	folded := map[*ast.BinaryExpr]bool{}
+	ast.Inspect(syntax, func(node ast.Node) bool {
+		if sum, ok := node.(*ast.BinaryExpr); ok && sum.Op == token.ADD && !folded[sum] {
+			if text, literal := foldSum(sum, folded); literal {
+				found = append(found, operatorString{path: relative, line: fileSet.Position(sum.Pos()).Line, text: text, folded: true})
+			}
+			return true
+		}
+		literal, ok := node.(*ast.BasicLit)
+		if !ok || literal.Kind != token.STRING || imports[literal] {
+			return true
+		}
+		text, unquoteErr := strconv.Unquote(literal.Value)
+		if unquoteErr != nil {
+			err = unquoteErr
+			return false
+		}
+		found = append(found, operatorString{path: relative, line: fileSet.Position(literal.Pos()).Line, text: text})
+		return true
+	})
+	return found, err
+}
+
+func foldSum(expression ast.Expr, folded map[*ast.BinaryExpr]bool) (string, bool) {
+	switch operand := ast.Unparen(expression).(type) {
+	case *ast.BinaryExpr:
+		if operand.Op != token.ADD {
+			return foldedValue, false
+		}
+		folded[operand] = true
+		left, leftLiteral := foldSum(operand.X, folded)
+		right, rightLiteral := foldSum(operand.Y, folded)
+		return left + right, leftLiteral || rightLiteral
+	case *ast.BasicLit:
+		if text, err := strconv.Unquote(operand.Value); err == nil && operand.Kind == token.STRING {
+			return text, true
+		}
+	}
+	return foldedValue, false
 }
 
 func pythonOperatorStrings(root string) ([]operatorString, error) {
@@ -263,15 +313,17 @@ func TestNoOperatorStringOffersABackupRestore(t *testing.T) {
 // TestNoOperatorStringOffersARecordRestore holds every Go product string,
 // runtime remedies passed to Stop.Fail included, to the restore boundary:
 // Bootwright restores no store, record, evidence, proof, custody, binding or
-// keyring, so no remedy may ask the operator to restore one.
+// keyring, so no remedy may ask the operator to restore one. A concatenation
+// is folded with each non-literal operand read as a word, and so is each fmt
+// verb.
 func TestNoOperatorStringOffersARecordRestore(t *testing.T) {
-	literals := operatorStrings(t)
+	literals := foldedOperatorStrings(t)
 	requireOperatorStringScanned(t, literals, "internal/reconciliation/lifecycle/lineage.go")
 	for _, literal := range literals {
 		if !strings.HasSuffix(literal.path, ".go") {
 			continue
 		}
-		if match := recordRestorePattern.FindString(literal.text); match != "" {
+		if match := recordRestoreOffer(literal.text); match != "" {
 			t.Errorf("%s:%d: product string %q asks for %q, which Bootwright does not support; name a supported exit or pass no remedy to use the catalog's", literal.path, literal.line, literal.text, match)
 		}
 	}
@@ -287,9 +339,42 @@ func TestNoOperatorStringOffersARecordRestore(t *testing.T) {
 		"restore access to their power state and repeat the command":        false,
 		"restore the resource to its declared state outside Bootwright":     false,
 		"declare the recorded discovery settings again":                     false,
+		"restore the %s records":                                            true,
+		"restore %[1]s to its declared state outside Bootwright":            false,
 	} {
-		if got := recordRestorePattern.MatchString(text); got != refused {
+		if got := recordRestoreOffer(text) != ""; got != refused {
 			t.Errorf("%q refused %t, want %t", text, got, refused)
 		}
 	}
+	planted := `package planted
+
+import "fmt"
+
+func remedies(kind string) []string {
+	return []string{fmt.Sprintf("restore the %s records", kind), "restore the " + kind + " records", "restore " + ("the " + kind) + " evidence", "declare " + kind + " again"}
+}
+`
+	fileSet := token.NewFileSet()
+	syntax, err := parser.ParseFile(fileSet, "planted.go", planted, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := goFileStrings(fileSet, syntax, "planted.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refused []string
+	for _, literal := range found {
+		if recordRestoreOffer(literal.text) != "" {
+			refused = append(refused, literal.text)
+		}
+	}
+	want := []string{"restore the %s records", "restore the value records", "restore the value evidence"}
+	if !slices.Equal(refused, want) {
+		t.Errorf("planted remedies refused %q, want %q", refused, want)
+	}
+}
+
+func recordRestoreOffer(text string) string {
+	return recordRestorePattern.FindString(formatVerbPattern.ReplaceAllString(text, foldedValue))
 }

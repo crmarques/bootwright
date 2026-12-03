@@ -227,7 +227,7 @@ func (s AdminCredentialService) reopenLogins(ctx context.Context, name string, l
 			continue
 		}
 		if login.pinned = versions[login.binding][login.login.Secret]; login.pinned == "" {
-			return materials, engineCredentialCustody.Fail("the Secret bound as the "+login.login.Name+" administrator password is not held by its binding", "")
+			return materials, engineBindingLost.Fail("the Secret bound as the "+login.login.Name+" administrator password is not held by its binding", "")
 		}
 	}
 	return materials, nil
@@ -474,7 +474,7 @@ func bindingIssuer(ctx context.Context, store recordReader, applied operationsto
 			return store.ReadOperation(ctx, member.operation.ID)
 		}
 	}
-	return operationstore.Operation{}, engineCredentialCustody.Fail("no operation record names the binding "+binding+" that presents the administrator password", "")
+	return operationstore.Operation{}, engineBindingLost.Fail("no operation record names the binding "+binding+" that presents the administrator password", "")
 }
 
 func (s AdminCredentialService) sharedSecret(ctx context.Context, store recordReader, operation operationstore.Operation, owner reconciliation.Block, secret string) (bool, error) {
@@ -888,7 +888,7 @@ func (s AdminCredentialService) publishBound(ctx context.Context, tx Transaction
 	}
 	replaced := slices.Index(record.Bindings, login.binding)
 	if replaced < 0 {
-		return engineCredentialCustody.Fail("no operation record names the binding of the "+login.login.Name+" administrator password", "")
+		return engineBindingLost.Fail("no operation record names the binding of the "+login.login.Name+" administrator password", "")
 	}
 	record.Bindings = slices.Clone(record.Bindings)
 	record.Bindings[replaced] = issued.ID

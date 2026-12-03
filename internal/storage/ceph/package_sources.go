@@ -196,7 +196,7 @@ func bindPackageSources(e lifecycle.Execution, packages *PackageRequest, readers
 			return nil, err
 		}
 		if tree.Context == "" || tree.Media != source.Media || tree.Path != source.PublicationPath || tree.MediaSize <= 0 || len(tree.MediaSHA256) != 64 || strings.Trim(tree.MediaSHA256, "0123456789abcdef") != "" {
-			return nil, cephProofMismatch.Fail("the DVD package source differs from its original apply publication", "restore the frozen hosted DVD publication")
+			return nil, cephProofMismatch.Fail("the DVD package source differs from its original apply publication", "")
 		}
 		bound.Sources[i].MediaSHA256, bound.Sources[i].MediaSize = tree.MediaSHA256, tree.MediaSize
 	}
