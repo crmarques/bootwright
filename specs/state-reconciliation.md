@@ -465,7 +465,8 @@ next settling destroy, so none is left to count toward the
 operation area's entry bound when a removal registers, and a destroy frees a
 context whose claims that hold nothing fill that bound, where every fresh
 apply refuses before it raises anything. A directory holding
-anything else is kept, and a reclaim that fails is housekeeping: it refuses
+anything else, such as the plan or record of a registration stopped before
+its index write, is kept and counts toward the retained-operation bound, and a reclaim that fails is housekeeping: it refuses
 nothing and leaves the rest for the next pristine publication, settling
 destroy or registration. A trimmed context's evidence, `{none, retained}`,
 reads as pristine reads here: a restoration of it, a
@@ -505,13 +506,13 @@ records its outcome.
 | `none` | `none` | `context init`; a completed removal's pristine publication, after its releases; a destroy's release of what an interrupted registration left; a restoration over no operation | yes | yes | `apply` starts fresh; `destroy` settles, or first releases a reservation no operation owns |
 | `none` | `retained` | a staged destroy's completion, in its execution or finalization transaction; a restoration over it | yes | no | `apply` restores; `destroy` replaces the staged destroy |
 | `pending` | `none` | nothing | no | no | beside no operation both verbs refuse it as evidence no index accounts for |
-| `pending` | `retained` | each raise: a fresh apply's claiming transaction, a fresh removal's or a continuation's execution transaction; a paused outcome | no | no | the operation's own verb continues it; beside no operation, `apply` registers over it and `destroy` releases what an interrupted registration left |
+| `pending` | `retained` | each raise: a fresh apply's claiming transaction, a fresh removal's or a continuation's execution transaction; a paused outcome; a restoration over a running or paused operation | no | no | the operation's own verb continues it; beside no operation, `apply` registers over it and `destroy` releases what an interrupted registration left |
 | `failed` | `none` | nothing | no | no | as `pending` and `none` |
-| `failed` | `retained` | a failed outcome | no | no | the operation's [state machine](#state-machine) row |
+| `failed` | `retained` | a failed outcome; a restoration over it | no | no | the operation's [state machine](#state-machine) row |
 | `unknown` | `none` | nothing | no | no | as `pending` and `none` |
-| `unknown` | `retained` | an unknown outcome | no | no | the operation's state machine row |
+| `unknown` | `retained` | an unknown outcome; a restoration over it | no | no | the operation's state machine row |
 | `applied` | `none` | nothing | yes | no | as `pending` and `none` |
-| `applied` | `retained` | a completed apply's outcome or finalization | yes | no | the completed apply's state machine row |
+| `applied` | `retained` | a completed apply's outcome or finalization; a restoration over it | yes | no | the completed apply's state machine row |
 
 ### Registration writes
 
@@ -530,19 +531,16 @@ offers converge it too.
 
 Invariants:
 
-- A fresh apply claims before it raises, raises before it binds a Secret or
-  its controller host, binds before it reserves, and reserves before it writes
+- A fresh apply, once it claimed and raised as
+  [above](#context-mutation-evidence), binds a Secret, then its controller
+  host, then reserves, and only then writes its plan.
+- A fresh removal that is not staged re-proves its reservations before it
+  raises; every fresh removal raises before it claims its directory and writes
   its plan.
-- A fresh removal re-proves its reservations before it raises, and raises
-  before it claims its directory and writes its plan.
 - A continuation restores its log and raises before it marks its operation
   running.
-- A reclaim removes a claim only under resting evidence, pristine or trimmed,
-  or in the transaction whose index write moved the index.
 
-A directory that holds a plan or an operation record no index names is not a
-claim that holds nothing, so no reclaim removes it and it counts toward the
-retained-operation bound.
+Claims are reclaimed only as [above](#context-mutation-evidence) says.
 
 #### Fresh apply writes
 
@@ -567,18 +565,28 @@ transaction.
 An [additive apply](#additive-apply) over a completed apply and a
 [restoring apply](#restoring-apply) over a trimmed context write as the fresh
 apply does, without row 5; an additive apply writes row 6 only when its
-addition reserves. Their crashes differ where the index names an operation:
+addition reserves. The index names an operation throughout, so their crashes
+leave what these rows say, not the fresh apply's:
 
 | Step | Write | A crash after it leaves | Next `apply`; `destroy` | Kill point |
 | --- | --- | --- | --- | --- |
+| 1 | `replace apply-invocations.json` | an open receipt no operation names | `apply` admits its own receipt; `destroy` starts a fresh destroy of what the context owns | `additive/ensure <op>#1`, `restore/ensure <op>#1` |
 | 2 | `ensure <op>`, `ensure <op>/blocks` | a claim that holds nothing | the next registration reclaims it | `additive/publish evidence#1`, `restore/publish evidence#1` |
 | 3 | `publish evidence` | running evidence that is not the implied evidence of the operation the index names | either verb finalizes that operation first, giving its evidence back, then decides | `additive/publish secret binding#1`, `restore/publish secret binding#1` |
 | 4 | `publish secret binding` | also a Secret binding no operation names | the next fresh registration other than a staged destroy's releases it | `additive/write <op>/plan.json#1`, `restore/publish reservations#1` |
+| 6 | `publish reservations` | also reservations no operation owns | as row 3: either verb finalizes first; `apply` then reserves again and `destroy` registers a removal | `restore/write <op>/plan.json#1` |
+| 7 | `write <op>/plan.json` | also a directory holding a plan no index names | as row 3; the directory stays | `additive/write <op>/operation.json#1`, `restore/write <op>/operation.json#1` |
+| 8 | `write <op>/operation.json` | the same with its record | as row 7 | `additive/replace index.json#1`, `restore/replace index.json#1` |
 | 9 | `replace index.json` | the transition running, no block started | `apply` continues it; `destroy` starts a fresh destroy of what the context owns | `additive/ensure <op>#2`, `restore/ensure <op>#2` |
 
 #### Fresh removal writes
 
-Over a completed apply, in the execution transaction:
+Over a completed apply, in the execution transaction. A removal that rebinds a
+rotated credential first has custody issue a Secret binding under its own
+lock, which leaves a binding no operation names when it crashes there, for the
+next fresh registration other than a staged destroy's to release; no kill
+journey covers that write. A [staged destroy](#staged-destroy) re-proves no
+reservation, so its row 1 is absent.
 
 | Step | Write | Store | A crash after it leaves | Next `destroy` | Kill point |
 | --- | --- | --- | --- | --- | --- |
@@ -1186,7 +1194,7 @@ member, fails the test.
 | destroy running | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it |
 | destroy paused | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it; one paused on a source proof a keep-going destroy deferred admits the blocks it holds only once that proof reads positive, and an [abandoned removal](#abandoned-removal) ends it without that proof |
 | destroy failed | start a fresh destroy of what it has not removed; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it |
-| staged destroy done (trimmed) | `apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares nothing the staged destroy took back, or that declares a step no staged destroy took back, and then the preview and next action name `destroy`; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal while kept steps remain |
+| staged destroy done (trimmed) | `apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares nothing the staged destroy took back, or that declares a step no staged destroy took back, and then the preview and next action name `destroy`; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal over its retained ownership, which the staged destroy keeps for the steps the context keeps |
 | staged destroy running, paused, unknown or failed | the row of that destroy's state, at the stage and clusters it froze: `destroy --stage` at that stage with those clusters continues it, or replaces a failed one with a fresh staged destroy of what it has not removed; `destroy` without `--stage` replaces it with a fresh destroy of what the context still owns, and `destroy --stage` at an earlier stage, or naming more clusters or none, with a fresh staged destroy of what the context still owns, each [widening](#staged-destroy) it and resolving its unproved blocks first; at a later stage, or naming clusters that leave out one it froze, it refuses |
 | restoring apply running, paused, unknown or failed | the row of that apply's state: `apply` continues it; `destroy` starts a fresh destroy of what the context owns, the steps it started and every step it keeps; `destroy --stage` starts a fresh staged destroy of what the context owns, which also takes back the steps it never started |
 | destroy unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves them first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it |
