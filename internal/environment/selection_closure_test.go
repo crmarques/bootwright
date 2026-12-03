@@ -45,7 +45,7 @@ func TestSelectingEitherEndOfAReplicationRetainsBothClustersWhole(t *testing.T) 
 			if slices.Contains(kept, "CephCluster/s2") {
 				t.Errorf("the replication retained an unrelated cluster: %v", kept)
 			}
-			assertReachedRoot(t, selection, "$.spec.storageClusters", row.omitted, "CephReplication/s1-to-s3")
+			assertReachedRoot(t, selection, "$.spec.storageClusters", row.omitted, "CephReplication/s1-to-s3", "remove CephReplication/s1-to-s3")
 		})
 	}
 	t.Run("an export-only cluster keeps its node closure", func(t *testing.T) {
@@ -162,14 +162,14 @@ func TestSelectingANestedClusterRetainsItsHostCluster(t *testing.T) {
 	if !slices.Equal(selection.ExcludedContainerClusters, []string{"ocp-multidc-02"}) {
 		t.Errorf("excluded container clusters = %v, want only ocp-multidc-02", selection.ExcludedContainerClusters)
 	}
-	assertReachedRoot(t, selection, "$.spec.containerClusters", "OpenShiftCluster/ocp-multidc-01", "InfraProvider/kubevirt-ocp-multidc-01")
+	assertReachedRoot(t, selection, "$.spec.containerClusters", "OpenShiftCluster/ocp-multidc-01", "InfraProvider/kubevirt-ocp-multidc-01", "remove the clusters hosted on InfraProvider/kubevirt-ocp-multidc-01")
 	objects[0] = selectionEnvironment("multidc", "containerClusters", []string{"hub-multidc-01", "ocp-multidc-01"})
-	assertReachedRoot(t, environment.Select(api.NewCatalog(objects), nil, testClusterMembers), "$.spec.containerClusters", "", "")
+	assertReachedRoot(t, environment.Select(api.NewCatalog(objects), nil, testClusterMembers), "$.spec.containerClusters", "", "", "")
 }
 
 // assertReachedRoot holds the omitted-root refusal: only root, when named, is
 // refused on field, naming the object that reached it and the exits.
-func assertReachedRoot(t *testing.T, selection environment.Selection, field, root, through string) {
+func assertReachedRoot(t *testing.T, selection environment.Selection, field, root, through, exit string) {
 	t.Helper()
 	var refused []environment.SelectionIssue
 	for _, problem := range selection.Problems {
@@ -185,7 +185,7 @@ func assertReachedRoot(t *testing.T, selection environment.Selection, field, roo
 	}
 	_, name, _ := strings.Cut(root, "/")
 	if len(refused) != 1 || refused[0].Target != root || !strings.Contains(refused[0].Issue.Message, "reached through "+through) ||
-		!strings.Contains(refused[0].Issue.Remediation, "add "+name+" to spec.") || !strings.Contains(refused[0].Issue.Remediation, "remove the reference from "+through) {
+		!strings.Contains(refused[0].Issue.Remediation, "add "+name+" to spec.") || !strings.HasSuffix(refused[0].Issue.Remediation, ", or "+exit) {
 		t.Errorf("the omitted root %s is refused as %+v", root, refused)
 	}
 }

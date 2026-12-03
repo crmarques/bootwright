@@ -36,7 +36,7 @@ func TestSelectingOneReplicationEndRefusesNamingTheReplication(t *testing.T) {
 			for _, diagnostic := range diagnostics.Of(err) {
 				refused = refused || diagnostic.Field == "$.spec.storageClusters" &&
 					strings.Contains(diagnostic.Message, "CephCluster/"+omitted+" is reached through CephReplication/volumes-to-secondary") &&
-					strings.Contains(diagnostic.Remediation, "add "+omitted+" to spec.storageClusters")
+					diagnostic.Remediation == "add "+omitted+" to spec.storageClusters, or remove CephReplication/volumes-to-secondary"
 			}
 			if !refused {
 				t.Errorf("selecting %s alone admits or refuses otherwise: %+v", end, diagnostics.Of(err))

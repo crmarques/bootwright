@@ -36,7 +36,7 @@ func Select(catalog api.Catalog, attachments []Attachment, members func(api.Obje
 	if len(authoredLists(env)) == 0 {
 		return result
 	}
-	closure := &retention{catalog: catalog, retained: map[string]bool{}, full: map[string]bool{}, attached: map[string]string{}, members: Members(members)}
+	closure := &retention{catalog: catalog, retained: map[string]bool{}, full: map[string]bool{}, attached: map[string]reached{}, members: Members(members)}
 	result.Problems = append(result.Problems, closure.selectRoots(catalog, env)...)
 	closure.expand(catalog, attachments)
 	excludedRoots := []string{}
@@ -101,7 +101,7 @@ type retention struct {
 	catalog  api.Catalog
 	retained map[string]bool
 	full     map[string]bool
-	attached map[string]string
+	attached map[string]reached
 	listed   map[string]bool
 	members  func(api.Object) (Membership, bool)
 }
@@ -265,8 +265,8 @@ func (r *retention) omittedRoots(env api.Object) []SelectionIssue {
 		category, _ := api.CategoryOf(api.Kind(kind))
 		field := category.SelectionField()
 		problems = append(problems, SelectionIssue{Object: env, Target: identity, Issue: api.Issue{Code: "api.invariant", Field: "$.spec." + field,
-			Message:     identity + " is reached through " + r.attached[identity] + " of the selection, but spec." + field + " omits it",
-			Remediation: "add " + name + " to spec." + field + ", or remove the reference from " + r.attached[identity]}})
+			Message:     identity + " is reached through " + r.attached[identity].through + " of the selection, but spec." + field + " omits it",
+			Remediation: "add " + name + " to spec." + field + ", or " + r.attached[identity].exit}})
 	}
 	return problems
 }
@@ -330,10 +330,10 @@ func (r *retention) expand(catalog api.Catalog, attachments []Attachment) {
 			}
 			storage := r.parentOf(attached.Kind(), attached.Spec())
 			if r.retained[consumer] {
-				r.reach(storage, attached.Identity())
+				r.reach(storage, attached.Identity(), "remove the attachment")
 			}
 			if r.full[storage] {
-				r.reach(consumer, attached.Identity())
+				r.reach(consumer, attached.Identity(), "remove the attachment")
 				r.keepFull(r.clusterKind(api.ContainerClusterCategory, attachment.ClusterRef), attachment.ClusterRef)
 			}
 		}
@@ -343,9 +343,11 @@ func (r *retention) expand(catalog api.Catalog, attachments []Attachment) {
 	}
 }
 
-func (r *retention) reach(identity, export string) {
+type reached struct{ through, exit string }
+
+func (r *retention) reach(identity, through, exit string) {
 	if _, recorded := r.attached[identity]; !recorded && !r.listed[identity] {
-		r.attached[identity] = export
+		r.attached[identity] = reached{through: through, exit: exit}
 	}
 }
 
@@ -386,7 +388,7 @@ func (r *retention) retainDependencies(catalog api.Catalog, object api.Object) {
 			return referenced == api.Machine || root && category == api.ContainerClusterCategory
 		}, func(referenced api.Kind, name string) {
 			if api.IsClusterKind(referenced) {
-				r.reach(string(referenced)+"/"+name, object.Identity())
+				r.reach(string(referenced)+"/"+name, object.Identity(), "remove the clusters hosted on "+object.Identity())
 			}
 			r.keepCluster(referenced, name)
 		})
@@ -400,7 +402,7 @@ func (r *retention) retainDependencies(catalog api.Catalog, object api.Object) {
 	}
 	if peer, category := peerCluster(kind, spec); peer != "" {
 		for _, end := range []string{spec.Get("clusterRef").Text(), peer} {
-			r.reach(r.clusterIdentity(category, end), object.Identity())
+			r.reach(r.clusterIdentity(category, end), object.Identity(), "remove "+object.Identity())
 			r.keepFull(r.clusterKind(category, end), end)
 		}
 	}

@@ -209,7 +209,8 @@ closure alone. When an attachment, a `CephReplication` end or a KubeVirt
 provider's `hostClusterRef` reaches a cluster root that its authored list
 omits, `validate` refuses with an error on that list naming the root and the
 export, replication or provider that reached it, with the exits of adding the
-root to the list or removing the reference, because the selection of a
+root to the list or of removing the attachment, the `CephReplication`, or the
+clusters hosted on the provider, because the selection of a
 completed apply cannot change
 ([lifecycle unit](../state-reconciliation.md#lifecycle-unit),
 [D153](../milestones/backlog.md#d153)); a cluster retained only through one
