@@ -2024,9 +2024,9 @@ A revoke that fails changes no run's result. A block's attempt reports it as
 the warning `substrate.lend-not-revoked`, naming the Secret and the lifetime
 that still bounds the token, which then expires at that lifetime as an
 unbound token would. A power command and a power or media reading report the
-same warning in their result: on standard error in human output and among the
-diagnostics of the JSON envelope; a later recorded lend's sweep removes the
-Secret.
+same warning in their result, a failed power command beside its error: on
+standard error in human output and among the diagnostics of the JSON envelope;
+a later recorded lend's sweep removes the Secret.
 
 A Secret a crashed controller or a failed revoke left behind is found by its
 mark. A lend whose request sets `sweep`, which only a recorded attempt that

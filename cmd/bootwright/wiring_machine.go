@@ -318,8 +318,12 @@ type hostCustody interface {
 	ReadProduced(context.Context, custody.ReadProducedRequest) (secretstore.ProducedMaterial, bool, error)
 }
 
+type hostLender interface {
+	LendHostAccess(context.Context, lifecycle.Execution, string, string, machine.Placement, time.Duration) (secrets.Material, func(), error)
+}
+
 type hostedAccess struct {
-	lender  kubevirt.Lender
+	lender  hostLender
 	custody hostCustody
 }
 

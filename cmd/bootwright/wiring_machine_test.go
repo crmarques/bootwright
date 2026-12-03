@@ -19,6 +19,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -443,5 +444,31 @@ func TestRegisteredVSpherePowerAndInstallerUseTheSameOperationBoundVM(t *testing
 				t.Fatalf("unproved Machine yielded a power request: %+v, %+v, %v", req, pin, err)
 			}
 		})
+	}
+}
+
+type warningLender struct{}
+
+func (warningLender) LendHostAccess(ctx context.Context, execution lifecycle.Execution, _, _ string, _ machine.Placement, _ time.Duration) (secrets.Material, func(), error) {
+	return secrets.Material{}, func() {
+		execution.Warn(ctx, []operationstore.Warning{
+			{Code: "storage.health", Message: "a warning another code reports"},
+			{Code: kubevirt.LendNotRevoked, Message: "the token lent from host cluster host was not revoked"},
+		})
+	}, nil
+}
+
+func TestAHostedLendHandsThePowerServiceOnlyItsNotRevokedWarning(t *testing.T) {
+	t.Parallel()
+	var reported []string
+	lend := power.HostLend{Runtime: lifecycle.Runtime{Context: lifecycle.ContextIdentity{Name: "lab"}}, Cluster: "host", Namespace: "nested",
+		Machine: "node-0", Digest: strings.Repeat("c", 64), Deadline: time.Minute, NotRevoked: func(message string) { reported = append(reported, message) }}
+	_, back, err := hostedAccess{lender: warningLender{}, custody: &hostCustodyStub{found: true}}.LendHostAccess(context.Background(), lend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back()
+	if !slices.Equal(reported, []string{"the token lent from host cluster host was not revoked"}) {
+		t.Fatalf("NotRevoked received %q", reported)
 	}
 }

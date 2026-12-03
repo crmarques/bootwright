@@ -293,3 +293,26 @@ func TestAFailedRevokeIsShownByThePowerCommandsAndTheReadings(t *testing.T) {
 		}
 	}
 }
+
+func TestAFailedSingleMachinePowerCommandShowsItsRevokeWarning(t *testing.T) {
+	revoke := []diagnostics.Diagnostic{{Severity: "warning", Code: "substrate.lend-not-revoked", Message: "Secret nested/bootwright-lend-1 may remain"}}
+	for _, structured := range []bool{false, true} {
+		t.Run(fmt.Sprintf("json=%t", structured), func(t *testing.T) {
+			record := &dispatchRecord{err: diagnostics.NewFailureWithRemediation("power.failed", "Machine/a did not stop", "", "repeat the stop")}
+			record.result.power = &power.Results{Context: "lab", Verb: "stop", Warnings: revoke}
+			args := []string{"machine", "stop", "--name", "a", "--yes"}
+			if structured {
+				args = append(args, "--output", "json")
+			}
+			var out, errOut bytes.Buffer
+			code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), args)
+			shown := errOut.String()
+			if structured {
+				shown = out.String()
+			}
+			if code != 1 || !strings.Contains(shown, "power.failed") || !strings.Contains(shown, "substrate.lend-not-revoked") || !strings.Contains(shown, "bootwright-lend-1") {
+				t.Fatalf("code=%d out=%q err=%q", code, out.String(), errOut.String())
+			}
+		})
+	}
+}

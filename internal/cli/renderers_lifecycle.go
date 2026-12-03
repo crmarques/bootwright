@@ -284,7 +284,10 @@ func renderMachinePower() commandRenderer {
 			return true, writeMachinePower(r.config.Out, c.path, c.result.power, selectedJSON(c.command))
 		},
 		failed: func(r *Runner, c renderCall, reported []diagnostic) (bool, error) {
-			return r.writeFailedPowerBatch(c.command, c.path, c.result, reported)
+			if handled, err := r.writeFailedPowerBatch(c.command, c.path, c.result, reported); handled || c.result.power == nil || len(c.result.power.Warnings) == 0 {
+				return handled, err
+			}
+			return true, writeDiagnostics(r.config.Out, r.config.ErrOut, c.path, append(reported, c.result.power.Warnings...), refusalStatus(c.path), selectedJSON(c.command), c.result.createdLogs())
 		},
 	}
 }
