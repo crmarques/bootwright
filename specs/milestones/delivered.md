@@ -20242,3 +20242,90 @@ names, `key-` and 32 hex digits, match the legacy Mailgun API key pattern.
 None is a credential. `.github/secret_scanning.yml` now excludes that corpus
 from secret scanning, with its reason beside the path. The delivering commit
 records the gate results.
+
+## X917 — A host-bound step retires only where its hosts' coverage meets its need
+
+**Item:** B1640, in-tree work delivered; it awaits operator acceptance. **Owner:** Machine and State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 3, package WP3.2 (finding C07-F01).
+WP3.1, the read-only list of contexts with an unfinished operation, is delivered by existing evidence and
+has no slice: `bootwright context list` reports each unfinished operation with its registering build
+(commit 03402627f).
+
+A host-bound step no longer retires with its hosts on one yes-or-no answer. Each Machine-level removal
+declares what it covers of its Machine (deleted, root-erased, root-cleared, data-disks or waived), and
+each host-bound step declares its need: `root-gone` for an effect that lives on the root (the host
+firewall, disk discovery), `host-released` for every Ceph host-bound step. The removal plan retires a
+step only where each host's coverage meets the need, and freezes both as `covers` and `needs`; a
+Ceph core or host step answers per block through the `RetainedRootRelease` port and needs `root-gone`
+where the API selects a physical host's root for erase. A firewall on a physical Machine whose root a
+data-only or waived erase keeps is no longer recorded removed: it runs its own online removal after
+the Ceph host cleanup, and the interim warning `destroy.retained-root-residue` is deleted. A
+`leavesWith` record is final only once every step it leaves with is done, and a replacement takes
+over a done step that leaves with a step that is not. Rules:
+[retirement need and host coverage](../state-reconciliation.md#retirement-need-and-host-coverage),
+[firewall requests and removal](../managed-os.md#firewall-requests-and-removal) and
+[stateful mutation](../security.md#stateful-mutation).
+
+**Behavior changes.** BREAKING (OD9): a destroy registered by an earlier build refuses
+`destroy.inverse-moved`; continue or replace it with that build. New refusal
+`destroy.abandon-unsafe`: an abandonment of an installed Machine whose root the destroy keeps refuses
+before registration while a step that is not abandoned and performs an effect still reaches it;
+abandonment follows D283 again, so a provided Machine (the arbiter) abandons as before. A Ceph cluster
+whose API-selected root erase is waived completed before and recorded the cluster retired while its
+state stayed on the kept root; it now refuses before any effect, naming the exit (repeat the destroy
+without `--authorize erase=<machine>:retain`).
+
+**Commits:** `feat(lifecycle)!: match host coverage against each step's retirement need`;
+`fix(lifecycle)!: close the coverage and survivor gaps two reviews found`;
+`fix(lifecycle)!: keep a provided abandonment and name a waived ceph erase`. **Gates:** each commit
+passed `make docs-check` and `make focus`, its package tests and a planted case per rule, each reverted
+after; the first commit's focus run timed out in the Go lane under load and passed alone. No contract
+golden, content digest, apply or facts section moved; the removal section of the plan goldens
+and the facets bindings golden did. **Limitations:**
+[B2061](m1.md#b2061) (a managed service, artifact server or file fill with an installed placement),
+[B2062](m1.md#b2062) (`HostBound` into `Hosts`), [B2063](m1.md#b2063) (abandoning the host firewall;
+until then abandoning a physical host whose firewall runs its online removal refuses
+`destroy.abandon-unsafe`), [B2064](m3.md#b2064) (agent installation host-bound), [B2065](m2.md#b2065)
+(the Ceph host step's `HostMachines`), [B2066](m2.md#b2066) (a removal that cleans a waived kept root
+stays owed) and [B2067](m2.md#b2067) (Ceph auxiliary requests carry no retain-root fact).
+**Exit evidence:** `TestRemainingSubsetReopensADoneStepLeavingWithAPendingOne`,
+`TestAClusterWhoseSelectedRootEraseIsWaivedNamesTheErase`,
+`TestAnAbandonedProvidedMachineLetsEveryOtherStepRun` and
+`TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses`, each failing with its rule removed; contract
+unchanged. **Open:** the WP3.4 owner run named in [B1640](m2.md#b1640).
+
+## X918 — The hosts that survive a destroy are frozen in its inverse
+
+**Carries:** B941 and B892, each still awaiting operator acceptance under X205 and X203.
+**Owner:** Storage and State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 3, package WP3.3 (findings D03-F01, R14-F01).
+
+Every capability answers the mandatory `Hosts` port: the Machines its block's effects live on and how
+(boot, placed or listens), as the value type `HostUse`; a capability never says whether a host is
+installed or provided. The removal plan derives each host's role (installed when it holds a Machine
+block of the managed family for it, provided when it holds the host's hardware claim or the step's
+`HostBound` answer leaves the host out, otherwise unknown) and retires a host-bound step with its
+hosts only when it has an installed host and every host that is not provided has a witness. Each
+step's provided hosts are frozen in its inverse as survivors, each naming the step that removes the
+step's effects there or none; the `SurvivorCleanup` port names the cleanup the Ceph cluster block does
+for its provided tiebreaker, and every Ceph step now names it for the arbiter. The preview, the
+destroy result and the human plan list each step's survivors, and a continuation whose build computes
+another survivor set refuses `destroy.inverse-moved` before any effect. B941's and B892's rule, a
+provided tiebreaker left out of a block's binding, is now one every Ceph step follows. Rules:
+[retirement need and host coverage](../state-reconciliation.md#retirement-need-and-host-coverage)
+and [a provided tiebreaker's removal](../ceph.md#a-provided-tiebreakers-removal). BREAKING (OD9): a
+destroy registered by an earlier build refuses `destroy.inverse-moved`; continue or replace it with
+that build. In env-ha-shape the Ceph sign-on step now leaves with the installed hosts, and each Ceph
+host step names only its own host.
+
+**Commits:** `feat(lifecycle)!: freeze the hosts that survive a destroy`; the two follow-ups of
+[X917](#x917--a-host-bound-step-retires-only-where-its-hosts-coverage-meets-its-need). **Gates:**
+`make docs-check` and `make focus` passed on each commit, with the package tests of every package
+gaining `Hosts` and a planted case per rule; the removal section of 13 plan goldens and the facets
+bindings golden moved, and no content digest, apply or facts section or contract golden did.
+**Limitations:** [B2061](m1.md#b2061), [B2062](m1.md#b2062) and [B2065](m2.md#b2065), named in X917.
+**Exit evidence:** the retained B941 and B892 evidence in
+`internal/reconciliation/lifecycle/ceph_tiebreaker_consumer_journey_test.go` and
+`internal/storage/ceph/tiebreaker_removal_test.go`, plus the env-ha-shape plan golden. **Open:** B488's
+emulated rehearsal and the WP3.4 owner run named in [B1640](m2.md#b1640), where the whole destroy of
+an environment-ha context lists the arbiter as surviving with what removes it.
