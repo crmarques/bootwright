@@ -33,6 +33,7 @@ example's listing is in `exampleRefusals`.
 | `artifact-server-through-mirror` | An ArtifactServer pulling a public image through the managed image mirror. |
 | `ceph-filesystem-smb` | A CephClient and a CephSMBResource bound to a whole CephFilesystem. |
 | `ceph-filesystem-nfs` | A CephNFSExport bound to a whole CephFilesystem. |
+| `ceph-object-gateway-pools` | A CephObjectGateway naming its index, data and data-extra CephPools. |
 | `lab-rhel+provided-update-pin` | A provided update pinned to a hosted DVD profile. |
 | `lab-baremetal+discovery`, `lab-baremetal+erase`, `lab-rhel+*`, `libvirt-3-nodes-ceph-object+*` | The capability contract suite's inputs, one per binding no example declares. |
 
@@ -45,9 +46,19 @@ controller's catalog.
 ## Invented values
 
 Every name, address and domain here is invented; none comes from an operator's
-value file. `TestThePlanningCorpusHoldsNoRealLookingValue` admits only
-addresses in the documentation, private, loopback and link-local ranges, domains
-under the reserved `.test`, `.example`, `.invalid` and `.localhost` names, and
-these reviewed public hosts: `bootwright.io`, `cp.icr.io`, `icr.io`, `quay.io`,
-`registry.access.redhat.com` and `registry.redhat.io`. A new public host needs
-a review and a line in `corpusReviewedHosts`.
+value file. `TestThePlanningCorpusHoldsNoRealLookingValue` reads every YAML
+document and comment here, and every plan golden under `../plans`, line by
+line. It admits addresses in the documentation, loopback and link-local
+ranges, the private proxy-bypass supernets `10.0.0.0/8`, `172.16.0.0/12` and
+`192.168.0.0/16` exactly, and prefixes within the OpenShift default networks
+`10.128.0.0/14` and `172.30.0.0/16`. A name of three labels or more, or of two
+whose last label is a public or country suffix, is a domain and must end in
+the reserved `.test`, `.example`, `.invalid`, `.localhost`, `example.com`,
+`example.net` or `example.org`, or be one of these reviewed public hosts:
+`bootwright.io`, `cp.icr.io`, `icr.io`, `quay.io`, `registry.access.redhat.com`
+and `registry.redhat.io`; a Ceph service or resource type name is not. A MAC
+is in the documentation block `00:00:5e:00:53:00/24` or locally administered,
+a `serialNumber` starts with `EXAMPLE-` or `SYNTHETIC-`, a `wwn` has the form
+`0x60000000000000nn`, and a `release` skips the address check only when it is
+a version. A new public host needs a review and a line in
+`corpusReviewedHosts`.

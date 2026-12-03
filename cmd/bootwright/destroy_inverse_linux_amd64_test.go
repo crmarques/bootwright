@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -23,7 +24,7 @@ func removalArms(resolver lifecycle.CapabilityResolver, applied reconciliation.P
 			continue
 		}
 		if relaxer, relaxes := capability.(lifecycle.RemovalRelaxer); relaxes && relaxer.RelaxesMachine(block) {
-			for _, method := range []string{lifecycle.EraseRetain, lifecycle.EraseMetadataClear} {
+			for _, method := range relaxationsThatChange(block) {
 				if arms[method] == nil {
 					arms[method] = map[string]string{}
 				}
@@ -40,16 +41,25 @@ func removalArms(resolver lifecycle.CapabilityResolver, applied reconciliation.P
 	return arms
 }
 
+// relaxationsThatChange are the erase relaxations that change one relaxable
+// erase: retain always, metadataClear only while some target erases more.
+func relaxationsThatChange(block reconciliation.Block) []string {
+	methods := []string{lifecycle.EraseRetain}
+	request, err := physicalerase.DecodeEraseRequest(block.Request)
+	if err != nil || slices.ContainsFunc(request.Targets, func(target physicalerase.EraseTarget) bool { return target.Method != physicalerase.EraseMetadataClear }) {
+		methods = append(methods, lifecycle.EraseMetadataClear)
+	}
+	return methods
+}
+
 // TestEveryExampleRemovalStepStatesItsInverse is the step-pairing guard: every
 // example's apply plan, removed whole through this build's composition, plainly
 // and under each erase relaxation and abandonment its capabilities offer (no
 // example yet plans an abandonable block, so that arm runs only once one does),
 // freezes a removal whose every step states an effect, what it keeps, the steps
 // it leaves with or why it has nothing to take back, and whose frozen
-// leaves-with answer is the one the removal phases compute from it. An input
-// whose Machines already erase as a relaxation asks is refused that
-// relaxation (erase.relaxation-inapplicable, specs/cli/stops.md) and skips
-// that arm.
+// leaves-with answer is the one the removal phases compute from it. An arm
+// relaxes only the Machines whose erase it changes, so every arm plans.
 func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
@@ -58,9 +68,6 @@ func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 		applied := planned.plan.Plan
 		for arm, relaxations := range removalArms(resolver, applied) {
 			preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, relaxations)
-			if arm != "plain" && err != nil && !slices.ContainsFunc(refusalCodes(err), func(code string) bool { return code != "erase.relaxation-inapplicable" }) {
-				continue
-			}
 			if err != nil {
 				t.Errorf("%s: the %s removal refuses: %v", planned.name, arm, diagnostics.Of(err))
 				continue
@@ -91,5 +98,36 @@ func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 		if !exercised[arm] {
 			t.Errorf("no example plans its removal under %s", arm)
 		}
+	}
+}
+
+// env-ha-shape's metadataClear arm relaxes only the Machines whose erase still
+// overwrites more than metadata, and plans; relaxing every relaxable Machine,
+// as the arm once did, is refused erase.relaxation-inapplicable.
+func TestTheMetadataClearArmRelaxesOnlyMachinesItChanges(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	corpus := plannedCorpus(t)
+	index := slices.IndexFunc(corpus, func(p plannedExample) bool { return p.name == "env-ha-shape" })
+	if index < 0 {
+		t.Fatal("env-ha-shape does not plan")
+	}
+	applied := corpus[index].plan.Plan
+	every := map[string]string{}
+	for _, block := range applied.Blocks {
+		capability, _ := resolver.Resolve(block.Kind, block.Implementation)
+		if relaxer, relaxes := capability.(lifecycle.RemovalRelaxer); relaxes && relaxer.RelaxesMachine(block) {
+			every[block.Object] = lifecycle.EraseMetadataClear
+		}
+	}
+	arm := removalArms(resolver, applied)[lifecycle.EraseMetadataClear]
+	if len(every) == 0 || len(arm) == len(every) {
+		t.Fatalf("env-ha-shape relaxes %v, and its metadataClear arm %v", every, arm)
+	}
+	if _, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, arm); err != nil {
+		t.Fatalf("the arm refuses: %v", diagnostics.Of(err))
+	}
+	if _, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, every); !slices.Contains(refusalCodes(err), "erase.relaxation-inapplicable") {
+		t.Fatalf("relaxing every Machine answers %v", refusalCodes(err))
 	}
 }

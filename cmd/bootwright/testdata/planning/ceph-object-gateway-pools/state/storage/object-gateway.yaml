@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephObjectGateway
+metadata:
+  name: objects
+
+spec:
+  clusterRef: ceph-lab
+  serviceRef: rgw.objects
+  realm: objects
+  zoneGroup: objects
+  zone: objects
+
+  pools:
+    indexPoolRef: objects-index
+    dataPoolRef: objects-data
+    dataExtraPoolRef: objects-data-extra
+
+  endpoint:
+    fqdn: s3.lab.example.test
+
+  authentication:
+    ldap:
+      ldapServerRef: lab-directory
+    sts:
+      keyRef: rgw-objects-sts-key
+      oidcProviderRefs:
+        - lab-sso

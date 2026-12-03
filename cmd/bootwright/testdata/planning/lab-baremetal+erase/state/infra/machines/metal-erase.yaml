@@ -15,7 +15,7 @@ spec:
         macAddress: 52:54:00:9a:1b:02
 
     rootDisk:
-      wwn: '0x5000c500a1b2c3e1'
+      wwn: '0x60000000000000e1'
       serialNumber: EXAMPLE-ROOT-01
       sizeBytes: 107374182400
       onRemoval: logicalOverwrite

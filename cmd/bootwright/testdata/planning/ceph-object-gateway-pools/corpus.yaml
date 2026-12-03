@@ -1,0 +1,3 @@
+base: libvirt-3-nodes-ceph-object
+omit:
+  - storage/object-gateway.yaml

@@ -4,52 +4,72 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"io/fs"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 )
 
-// corpusAddressRanges are the ranges a planning corpus address may fall in:
-// documentation (RFC 5737, RFC 3849), private (RFC 1918, RFC 4193), loopback
-// and link-local.
-var corpusAddressRanges = func() []netip.Prefix {
-	var ranges []netip.Prefix
-	for _, text := range []string{
-		"192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32",
-		"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
-		"127.0.0.0/8", "::1/128", "169.254.0.0/16", "fe80::/10",
-	} {
-		ranges = append(ranges, netip.MustParsePrefix(text))
+// corpusAddressRanges are the ranges any planning corpus address may fall in:
+// documentation (RFC 5737, RFC 3849), loopback and link-local.
+var corpusAddressRanges = corpusPrefixes("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32", "127.0.0.0/8", "::1/128", "169.254.0.0/16", "fe80::/10")
+
+// corpusReviewedPrefixes are the private prefixes a corpus value may name
+// exactly, the proxy bypass supernets, and corpusClusterRanges the OpenShift
+// default cluster and service networks a corpus value may name within.
+var (
+	corpusReviewedPrefixes = corpusPrefixes("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+	corpusClusterRanges    = corpusPrefixes("10.128.0.0/14", "172.30.0.0/16")
+)
+
+func corpusPrefixes(texts ...string) []netip.Prefix {
+	var prefixes []netip.Prefix
+	for _, text := range texts {
+		prefixes = append(prefixes, netip.MustParsePrefix(text))
 	}
-	return ranges
-}()
+	return prefixes
+}
 
 // corpusReviewedHosts are the public registry, vendor and API group hosts a
 // planning corpus input may name (testdata/planning/README.md).
 var corpusReviewedHosts = []string{"bootwright.io", "cp.icr.io", "icr.io", "quay.io", "registry.access.redhat.com", "registry.redhat.io"}
 
-// corpusPublicSuffixes are the last labels that make a dotted name a public
-// domain; any two-letter last label is a country code.
-var corpusPublicSuffixes = []string{"ai", "app", "biz", "cloud", "com", "dev", "edu", "gov", "info", "int", "io", "mil", "net", "org"}
+// corpusPublicSuffixes are the last labels that make a two-label name a domain;
+// any two-letter last label is a country code. A name of three labels or more
+// is a domain whatever its last label.
+var corpusPublicSuffixes = []string{"ai", "app", "biz", "cloud", "com", "dev", "edu", "gov", "info", "int", "io", "mil", "net", "org", "xyz"}
+
+// corpusCephNameKeys hold Ceph service and resource type names, which are
+// dotted but name no host.
+var corpusCephNameKeys = []string{"backend_service", "resource_type", "serviceRef", "service_id"}
+
+// corpusReservedNames are the reserved top-level names (RFC 2606, RFC 6761) and
+// example second-level domains a corpus domain may end in.
+var corpusReservedNames = []string{"test", "example", "invalid", "localhost", "example.com", "example.net", "example.org"}
 
 var (
-	corpusIPv4   = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?\b`)
-	corpusIPv6   = regexp.MustCompile(`[0-9A-Fa-f]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*(?:/\d{1,3})?`)
-	corpusDomain = regexp.MustCompile(`(?i)\b[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+\b`)
+	corpusIPv4    = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?\b`)
+	corpusIPv6    = regexp.MustCompile(`[0-9A-Fa-f]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*(?:/\d{1,3})?`)
+	corpusMAC     = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b`)
+	corpusDomain  = regexp.MustCompile(`(?i)\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b`)
+	corpusVersion = regexp.MustCompile(`^v?\d+(?:\.\d+)*$`)
+	corpusWWN     = regexp.MustCompile(`^0x60000000000000[0-9a-f]{2}$`)
 )
 
 func corpusAddressAllowed(prefix netip.Prefix) bool {
 	if prefix.Bits() == 0 && prefix.Addr().IsUnspecified() {
 		return true
 	}
-	return slices.ContainsFunc(corpusAddressRanges, func(allowed netip.Prefix) bool {
+	return slices.Contains(corpusReviewedPrefixes, prefix) || slices.ContainsFunc(slices.Concat(corpusAddressRanges, corpusClusterRanges), func(allowed netip.Prefix) bool {
 		return allowed.Contains(prefix.Addr()) && prefix.Bits() >= allowed.Bits()
 	})
 }
@@ -58,30 +78,33 @@ func corpusDomainAllowed(name string) bool {
 	name = strings.ToLower(name)
 	labels := strings.Split(name, ".")
 	last := labels[len(labels)-1]
-	if last == "test" || last == "example" || last == "invalid" || last == "localhost" {
+	if len(labels) == 2 && len(last) != 2 && !slices.Contains(corpusPublicSuffixes, last) {
 		return true
 	}
-	if len(labels) >= 2 && labels[len(labels)-2] == "example" && slices.Contains([]string{"com", "net", "org"}, last) {
-		return true
-	}
-	public := len(last) == 2 && strings.Trim(last, "abcdefghijklmnopqrstuvwxyz") == "" || slices.Contains(corpusPublicSuffixes, last)
-	return !public || slices.ContainsFunc(corpusReviewedHosts, func(host string) bool { return name == host || strings.HasSuffix(name, "."+host) })
+	return slices.ContainsFunc(corpusReservedNames, func(reserved string) bool { return name == reserved || strings.HasSuffix(name, "."+reserved) }) ||
+		slices.ContainsFunc(corpusReviewedHosts, func(host string) bool { return name == host || strings.HasSuffix(name, "."+host) })
 }
 
-// corpusLeaks names each value of one corpus file that may be real: the name
-// of the owner's organization, an address outside corpusAddressRanges, and a
-// public domain off the reviewed list. A release string is no address.
+// corpusMACAllowed admits the documentation MAC block (RFC 7042) and a
+// locally administered address.
+func corpusMACAllowed(mac string) bool {
+	mac = strings.ToLower(mac)
+	first, err := strconv.ParseUint(mac[:2], 16, 8)
+	return strings.HasPrefix(mac, "00:00:5e:00:53:") || err == nil && first&0x02 != 0
+}
+
+// corpusLeaks names each value or comment of one corpus YAML file, in every
+// document, that may be real.
 func corpusLeaks(data []byte) []string {
 	var leaks []string
 	if bytes.Contains(bytes.ToLower(data), []byte("bndes")) {
 		leaks = append(leaks, "the organization name bndes")
 	}
-	var document yaml.Node
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return append(leaks, "unparsable YAML: "+err.Error())
-	}
 	var walk func(node *yaml.Node, key string)
 	walk = func(node *yaml.Node, key string) {
+		for _, comment := range []string{node.HeadComment, node.LineComment, node.FootComment} {
+			leaks = append(leaks, corpusValueLeaks("", comment)...)
+		}
 		switch node.Kind {
 		case yaml.DocumentNode, yaml.SequenceNode:
 			for _, child := range node.Content {
@@ -96,26 +119,53 @@ func corpusLeaks(data []byte) []string {
 			leaks = append(leaks, corpusValueLeaks(key, node.Value)...)
 		}
 	}
-	walk(&document, "")
-	return leaks
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	for {
+		var document yaml.Node
+		err := decoder.Decode(&document)
+		if errors.Is(err, io.EOF) {
+			return leaks
+		}
+		if err != nil {
+			return append(leaks, "unparsable YAML: "+err.Error())
+		}
+		walk(&document, "")
+	}
 }
 
 func corpusValueLeaks(key, value string) []string {
 	var leaks []string
-	if key != "release" {
-		for _, match := range corpusIPv4.FindAllString(value, -1) {
-			if prefix, ok := corpusPrefix(match); ok && !corpusAddressAllowed(prefix) {
-				leaks = append(leaks, "the address "+match)
-			}
+	switch key {
+	case "release":
+		if corpusVersion.MatchString(value) {
+			return nil
+		}
+	case "serialNumber":
+		if !strings.HasPrefix(value, "EXAMPLE-") && !strings.HasPrefix(value, "SYNTHETIC-") {
+			leaks = append(leaks, "the serial number "+value)
+		}
+	case "wwn":
+		if !corpusWWN.MatchString(strings.ToLower(value)) {
+			leaks = append(leaks, "the WWN "+value)
 		}
 	}
-	for _, match := range corpusIPv6.FindAllString(value, -1) {
+	for _, match := range corpusMAC.FindAllString(value, -1) {
+		if !corpusMACAllowed(match) {
+			leaks = append(leaks, "the MAC "+match)
+		}
+	}
+	for _, match := range corpusIPv4.FindAllString(value, -1) {
+		if prefix, ok := corpusPrefix(match); ok && !corpusAddressAllowed(prefix) {
+			leaks = append(leaks, "the address "+match)
+		}
+	}
+	for _, match := range corpusIPv6.FindAllString(corpusMAC.ReplaceAllString(value, ""), -1) {
 		if prefix, ok := corpusPrefix(match); ok && !corpusAddressAllowed(prefix) {
 			leaks = append(leaks, "the address "+match)
 		}
 	}
 	for _, match := range corpusDomain.FindAllString(value, -1) {
-		if !corpusDomainAllowed(match) {
+		if !corpusDomainAllowed(match) && !slices.Contains(corpusCephNameKeys, key) {
 			leaks = append(leaks, "the domain "+match)
 		}
 	}
@@ -132,56 +182,88 @@ func corpusPrefix(text string) (netip.Prefix, bool) {
 	return netip.Prefix{}, false
 }
 
-// No planning corpus file names the owner's organization, an address outside
-// the documentation, private, loopback and link-local ranges, or a public
-// domain off the reviewed list (OD3: the inputs are invented).
+// corpusTextLeaks reads a file that is not YAML, such as a plan golden, line
+// by line as values with no key.
+func corpusTextLeaks(data []byte) []string {
+	var leaks []string
+	if bytes.Contains(bytes.ToLower(data), []byte("bndes")) {
+		leaks = append(leaks, "the organization name bndes")
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		leaks = append(leaks, corpusValueLeaks("", line)...)
+	}
+	return leaks
+}
+
+// No planning corpus file and no plan golden names the owner's organization,
+// a public or unreviewed private address, a public domain off the reviewed
+// list, a vendor MAC, a serial number or a WWN that is not synthetic (OD3: the
+// inputs are invented).
 func TestThePlanningCorpusHoldsNoRealLookingValue(t *testing.T) {
 	t.Parallel()
 	files := 0
-	err := filepath.WalkDir(planningCorpus, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		files++
-		if strings.HasSuffix(path, ".md") {
-			if bytes.Contains(bytes.ToLower(data), []byte("bndes")) {
-				t.Errorf("%s names the organization bndes", path)
+	for _, root := range []string{planningCorpus, filepath.Join("testdata", "plans")} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			files++
+			leaks := corpusTextLeaks(data)
+			switch {
+			case strings.HasSuffix(path, ".md"):
+				leaks = slices.DeleteFunc(leaks, func(leak string) bool { return leak != "the organization name bndes" })
+			case strings.HasSuffix(path, ".yaml"):
+				leaks = corpusLeaks(data)
+			}
+			for _, leak := range leaks {
+				t.Errorf("%s holds %s", path, leak)
 			}
 			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-		for _, leak := range corpusLeaks(data) {
-			t.Errorf("%s holds %s", path, leak)
-		}
-		return nil
-	})
-	if err != nil || files == 0 {
-		t.Fatalf("walked %d files: %v", files, err)
+	}
+	if files == 0 {
+		t.Fatal("walked no file")
 	}
 }
 
-// The guard fails on a planted public address, a planted public domain off the
-// reviewed list and the organization's name, and passes on a private range,
-// a reviewed registry host and a release string.
+// The guard fails on each planted real-looking value and passes on the
+// invented forms the corpus uses.
 func TestTheCorpusGuardRefusesPlantedRealValues(t *testing.T) {
 	t.Parallel()
-	clean := []byte("release: \"9.9.1.2\"\nnetwork: 10.132.0.0/14\nimage: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9\nhost: ceph-01.machines.example.test\nv6: 2001:db8::10/64\nmac: 02:00:00:01:01:01\n")
+	clean := []byte("# hosts live under example.test\nrelease: \"9.9.1.2\"\nnetwork: 10.128.0.0/14\nnoProxy: [10.0.0.0/8]\nimage: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9\nhost: ceph-01.machines.example.test\n" +
+		"v6: 2001:db8::10/64\nmac: 02:00:00:01:01:01\nother: 00:00:5e:00:53:0a\nserialNumber: SYNTHETIC-0001\nwwn: \"0x6000000000000001\"\n---\nkind: Secret\n")
 	if leaks := corpusLeaks(clean); len(leaks) != 0 {
 		t.Fatalf("the clean values leak %v", leaks)
 	}
 	for planted, want := range map[string]string{
-		"address: 8.8.8.8\n":                    "the address 8.8.8.8",
-		"network: 100.64.0.0/10\n":              "the address 100.64.0.0/10",
-		"v6: 2a00:1450::1\n":                    "the address 2a00:1450::1",
-		"url: https://portal.bank.gov.br/api\n": "the domain portal.bank.gov.br",
-		"host: mirror.corp.com\n":               "the domain mirror.corp.com",
-		"name: BNDES-mirror\n":                  "the organization name bndes",
+		"address: 8.8.8.8\n":                              "the address 8.8.8.8",
+		"network: 100.64.0.0/10\n":                        "the address 100.64.0.0/10",
+		"bmc: https://10.20.30.40/redfish/v1\n":           "the address 10.20.30.40",
+		"v6: 2a00:1450::1\n":                              "the address 2a00:1450::1",
+		"url: https://portal.bank.gov.br/api\n":           "the domain portal.bank.gov.br",
+		"host: mirror.corp.com\n":                         "the domain mirror.corp.com",
+		"host: bmc01.datacenter.intra\n":                  "the domain bmc01.datacenter.intra",
+		"kind: Secret\n---\nhost: mirror.corp.com\n":      "the domain mirror.corp.com",
+		"# mirrored from mirror.corp.com\nkind: Secret\n": "the domain mirror.corp.com",
+		"kind: Secret # at 8.8.8.8\n":                     "the address 8.8.8.8",
+		"macAddress: 3c:ec:ef:12:34:56\n":                 "the MAC 3c:ec:ef:12:34:56",
+		"serialNumber: S3Z9NX0M123456\n":                  "the serial number S3Z9NX0M123456",
+		"wwn: \"0x5000c500a1b2c3d4\"\n":                   "the WWN 0x5000c500a1b2c3d4",
+		"release: 4.18 at 8.8.8.8\n":                      "the address 8.8.8.8",
+		"name: BNDES-mirror\n":                            "the organization name bndes",
 	} {
 		if leaks := corpusLeaks([]byte(planted)); !slices.Contains(leaks, want) {
 			t.Errorf("%q leaks %v, want %q", planted, leaks, want)
 		}
+	}
+	if leaks := corpusTextLeaks([]byte("block mirror\n  names mirror.corp.com\n")); !slices.Contains(leaks, "the domain mirror.corp.com") {
+		t.Errorf("a golden line leaks %v", leaks)
 	}
 }

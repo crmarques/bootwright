@@ -30,7 +30,7 @@ block os-package-tree-rhel-9-8
   exclusive path:/var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends artifact-server-lab-artifacts controller-prerequisites
 block physical-erase-metal-erase
-  physical-erase Machine/metal-erase physical-erase-v1 stage machines request 52e90121db38013f
+  physical-erase Machine/metal-erase physical-erase-v1 stage machines request 5a5c0645a9bd18e9
   exclusive bmc-media:bmc-erase.metal.example.test:443
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-erase ntp-lab-ntp
 block os-install-metal-01
@@ -39,7 +39,7 @@ block os-install-metal-01
   consumes data-loss
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-01 ntp-lab-ntp os-package-tree-rhel-9-8
 block os-install-metal-erase
-  os-install Machine/metal-erase os-install-anaconda-v1 stage machines request 50bc5321fb621a15
+  os-install Machine/metal-erase os-install-anaconda-v1 stage machines request 6b06b2eba7ce22f6
   exclusive bmc-media:bmc-erase.metal.example.test:443
   consumes data-loss
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-erase ntp-lab-ntp os-package-tree-rhel-9-8 physical-erase-metal-erase
@@ -49,7 +49,7 @@ block os-install-metal-01
   exclusive bmc-media:bmc-01.metal.example.test:443
   retains the installed operating system of metal-01, which leaves only with its Machine's own removal or erase
 block os-install-metal-erase
-  Machine/metal-erase os-install-anaconda-v1 stage machines request 50bc5321fb621a15
+  Machine/metal-erase os-install-anaconda-v1 stage machines request 6b06b2eba7ce22f6
   exclusive bmc-media:bmc-erase.metal.example.test:443
   retains the installed operating system of metal-erase, which leaves only with its Machine's own removal or erase
 block machine-metal-01
@@ -61,7 +61,7 @@ block os-package-tree-rhel-9-8
   exclusive path:/var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-metal-01 os-install-metal-erase
 block physical-erase-metal-erase
-  Machine/metal-erase physical-erase-v1 stage machines request 52e90121db38013f
+  Machine/metal-erase physical-erase-v1 stage machines request 5a5c0645a9bd18e9
   exclusive bmc-media:bmc-erase.metal.example.test:443
   consumes data-loss
   depends os-install-metal-erase

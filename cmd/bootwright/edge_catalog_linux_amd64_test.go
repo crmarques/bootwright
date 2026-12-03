@@ -162,7 +162,7 @@ func catalogViolations(rows []edgeRow, corpus []plannedExample) []string {
 						if target == "" || len(ids) == 0 {
 							continue
 						}
-						if !edgeSatisfied(family, row, target, ids) {
+						if !edgeSatisfied(catalog, family, row, target, ids) {
 							violations = append(violations, fmt.Sprintf("%s: %s %s/%s omits its %s requirement on %s/%s named by %s", name, row.family, row.kind, object.Name(), row.target, row.target, target, path))
 						}
 					}
@@ -202,10 +202,17 @@ func TestTheEdgeCatalogFailsOnAnUnlistedClassAndAnUnwitnessedRow(t *testing.T) {
 	}
 }
 
-func edgeSatisfied(family []familyBlock, row edgeRow, target string, realizers []string) bool {
+func edgeSatisfied(catalog map[string]edgeRow, family []familyBlock, row edgeRow, target string, realizers []string) bool {
 	for _, block := range family {
 		if slices.ContainsFunc(block.definition.Requires, func(requirement reconciliation.ObjectRef) bool {
-			return requirement.Kind == row.target && requirement.Object == target && (row.targetFamily == "" || requirement.Family == row.targetFamily)
+			if requirement.Kind != row.target || requirement.Object != target {
+				return false
+			}
+			if requirement.Family == row.targetFamily {
+				return true
+			}
+			_, sibling := catalog[edgeRow{family: row.family, kind: row.kind, target: row.target, targetFamily: requirement.Family}.key()]
+			return row.targetFamily == "" && sibling
 		}) {
 			return true
 		}
@@ -418,5 +425,23 @@ func TestTheReferenceFieldRuleRejectsAnUnorderedReference(t *testing.T) {
 		"unorderedReferences excuses Machine spec.example.secretRef, which a row names, the examples show ordered, or which names no realized kind; remove it",
 	}) {
 		t.Fatalf("excused violations = %q", got)
+	}
+}
+
+// A requirement narrowed to a family satisfies a row that names no family only
+// when the catalog lists that family's own row.
+func TestAFamilyRequirementSatisfiesANoFamilyRowOnlyThroughItsOwnRow(t *testing.T) {
+	t.Parallel()
+	row := edgeRow{family: "storage-core", kind: "CephObjectGateway", target: "CephPool"}
+	family := []familyBlock{{family: "storage-core", definition: reconciliation.BlockDefinition{ID: "gateway", Kind: "CephObjectGateway", Object: "objects",
+		Requires: []reconciliation.ObjectRef{{Kind: "CephPool", Object: "index", Family: "planted-family"}}}}}
+	catalog := map[string]edgeRow{row.key(): row}
+	if edgeSatisfied(catalog, family, row, "index", []string{"pool-index"}) {
+		t.Error("a requirement of an unlisted family satisfies the row")
+	}
+	sibling := edgeRow{family: row.family, kind: row.kind, target: row.target, targetFamily: "planted-family"}
+	catalog[sibling.key()] = sibling
+	if !edgeSatisfied(catalog, family, row, "index", []string{"pool-index"}) {
+		t.Error("a requirement of a listed sibling family does not satisfy the row")
 	}
 }

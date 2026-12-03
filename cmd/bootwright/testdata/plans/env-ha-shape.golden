@@ -115,7 +115,7 @@ block cluster-media-ocp-east
   cluster-media OpenShiftCluster/ocp-east cluster-media-agent-v1 stage clusters request b51194a3b28ca61b
   depends artifact-server-artifact-server controller-mirrored-clients controller-prerequisites machine-ocp-east-02 machine-ocp-east-03 mirror-files-env-ha-shape
 block cluster-media-ocp-west
-  cluster-media OpenShiftCluster/ocp-west cluster-media-agent-v1 stage clusters request 06d3be6995f87c05
+  cluster-media OpenShiftCluster/ocp-west cluster-media-agent-v1 stage clusters request 692a069a8807fb81
   depends artifact-server-artifact-server controller-mirrored-clients controller-prerequisites machine-ocp-west-01 machine-ocp-west-02 machine-ocp-west-03 mirror-files-env-ha-shape
 block os-firewall-ceph-dc3-arbiter
   os-host-firewall Machine/ceph-dc3-arbiter os-host-firewall-v1 stage infrastructure-services request 55eade99cb4ec31e
@@ -142,67 +142,67 @@ block os-time-ceph-dc3-arbiter
   depends controller-mirrored-clients controller-prerequisites machine-enrollment-ceph-dc3-arbiter machine-hardware-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-registration-ceph-dc3-arbiter
   cluster-owner ceph-shape
 block physical-erase-ceph-dc1-01
-  physical-erase Machine/ceph-dc1-01 physical-erase-v1 stage machines request 44468be3b4723e17
+  physical-erase Machine/ceph-dc1-01 physical-erase-v1 stage machines request 3cf3b7743a38b81f
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc1-01 mirror-files-env-ha-shape
   cluster-owner ceph-shape
 block physical-erase-ceph-dc1-02
-  physical-erase Machine/ceph-dc1-02 physical-erase-v1 stage machines request a62e1b79bbc5ba90
+  physical-erase Machine/ceph-dc1-02 physical-erase-v1 stage machines request 598c1e5765799aac
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc1-02 mirror-files-env-ha-shape
   cluster-owner ceph-shape
 block physical-erase-ceph-dc1-03
-  physical-erase Machine/ceph-dc1-03 physical-erase-v1 stage machines request 8a96e164465b61ed
+  physical-erase Machine/ceph-dc1-03 physical-erase-v1 stage machines request 75b235afd3c4740e
   exclusive bmc-media:bmc-ceph-dc1-03.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc1-03 mirror-files-env-ha-shape
   cluster-owner ceph-shape
 block physical-erase-ceph-dc2-01
-  physical-erase Machine/ceph-dc2-01 physical-erase-v1 stage machines request f6198788aa979387
+  physical-erase Machine/ceph-dc2-01 physical-erase-v1 stage machines request ebfaf1fff8c25e8a
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc2-01 mirror-files-env-ha-shape
   cluster-owner ceph-shape
 block physical-erase-ceph-dc2-02
-  physical-erase Machine/ceph-dc2-02 physical-erase-v1 stage machines request be8bab6d8645875e
+  physical-erase Machine/ceph-dc2-02 physical-erase-v1 stage machines request 29b56e7c2c50d3a7
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc2-02 mirror-files-env-ha-shape
   cluster-owner ceph-shape
 block physical-erase-ceph-dc2-03
-  physical-erase Machine/ceph-dc2-03 physical-erase-v1 stage machines request b2d0f2db2427091a
+  physical-erase Machine/ceph-dc2-03 physical-erase-v1 stage machines request 3e8287a7796f642e
   exclusive bmc-media:bmc-ceph-dc2-03.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc2-03 mirror-files-env-ha-shape
   cluster-owner ceph-shape
 block os-install-ceph-dc1-01
-  os-install Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request 79b65f445b75f985
+  os-install Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request b71ac30247c032f8
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc1-01 mirror-files-env-ha-shape physical-erase-ceph-dc1-01
   cluster-owner ceph-shape
 block os-install-ceph-dc1-02
-  os-install Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request bd12caa7b086d0d8
+  os-install Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 08a03f785d24b499
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc1-02 mirror-files-env-ha-shape physical-erase-ceph-dc1-02
   cluster-owner ceph-shape
 block os-install-ceph-dc1-03
-  os-install Machine/ceph-dc1-03 os-install-anaconda-v1 stage machines request 315d4e6dc9594cd5
+  os-install Machine/ceph-dc1-03 os-install-anaconda-v1 stage machines request b1d66cc58e4348f9
   exclusive bmc-media:bmc-ceph-dc1-03.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc1-03 mirror-files-env-ha-shape physical-erase-ceph-dc1-03
   cluster-owner ceph-shape
 block os-install-ceph-dc2-01
-  os-install Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request 2de293ba3ae86ce0
+  os-install Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request d21b0a19a3938be3
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc2-01 mirror-files-env-ha-shape physical-erase-ceph-dc2-01
   cluster-owner ceph-shape
 block os-install-ceph-dc2-02
-  os-install Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 1ea2fc33f658d960
+  os-install Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 505aa9ed84b41907
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc2-02 mirror-files-env-ha-shape physical-erase-ceph-dc2-02
   cluster-owner ceph-shape
 block os-install-ceph-dc2-03
-  os-install Machine/ceph-dc2-03 os-install-anaconda-v1 stage machines request 62b8eb9af95fb6f3
+  os-install Machine/ceph-dc2-03 os-install-anaconda-v1 stage machines request 27254ef926c718c8
   exclusive bmc-media:bmc-ceph-dc2-03.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-mirrored-clients controller-prerequisites machine-ceph-dc2-03 mirror-files-env-ha-shape physical-erase-ceph-dc2-03
@@ -498,7 +498,7 @@ block cluster-media-ocp-east
   OpenShiftCluster/ocp-east cluster-media-agent-v1 stage clusters request b51194a3b28ca61b
   depends addon-fdf-ocp-east cluster-install-ocp-east
 block cluster-media-ocp-west
-  OpenShiftCluster/ocp-west cluster-media-agent-v1 stage clusters request 06d3be6995f87c05
+  OpenShiftCluster/ocp-west cluster-media-agent-v1 stage clusters request 692a069a8807fb81
   depends addon-fdf-ocp-west cluster-install-ocp-west
 block machine-ocp-east-01
   Machine/ocp-east-01 machine-baremetal-v1 stage machines request 4f79c7aa4839b46e
@@ -635,32 +635,32 @@ block os-firewall-prepare-ceph-dc3-arbiter
   depends ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc3-arbiter
   retains the shared host firewall daemon of ceph-dc3-arbiter
 block os-install-ceph-dc1-01
-  Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request 79b65f445b75f985
+  Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request b71ac30247c032f8
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01
   retains the installed operating system of ceph-dc1-01, which leaves only with its Machine's own removal or erase
 block os-install-ceph-dc1-02
-  Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request bd12caa7b086d0d8
+  Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 08a03f785d24b499
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-02
   retains the installed operating system of ceph-dc1-02, which leaves only with its Machine's own removal or erase
 block os-install-ceph-dc1-03
-  Machine/ceph-dc1-03 os-install-anaconda-v1 stage machines request 315d4e6dc9594cd5
+  Machine/ceph-dc1-03 os-install-anaconda-v1 stage machines request b1d66cc58e4348f9
   exclusive bmc-media:bmc-ceph-dc1-03.example.test:443
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-03
   retains the installed operating system of ceph-dc1-03, which leaves only with its Machine's own removal or erase
 block os-install-ceph-dc2-01
-  Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request 2de293ba3ae86ce0
+  Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request d21b0a19a3938be3
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-01
   retains the installed operating system of ceph-dc2-01, which leaves only with its Machine's own removal or erase
 block os-install-ceph-dc2-02
-  Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 1ea2fc33f658d960
+  Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 505aa9ed84b41907
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-02
   retains the installed operating system of ceph-dc2-02, which leaves only with its Machine's own removal or erase
 block os-install-ceph-dc2-03
-  Machine/ceph-dc2-03 os-install-anaconda-v1 stage machines request 62b8eb9af95fb6f3
+  Machine/ceph-dc2-03 os-install-anaconda-v1 stage machines request 27254ef926c718c8
   exclusive bmc-media:bmc-ceph-dc2-03.example.test:443
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-03
   retains the installed operating system of ceph-dc2-03, which leaves only with its Machine's own removal or erase
@@ -674,32 +674,32 @@ block os-registration-ceph-dc3-arbiter
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter
   retains the Satellite registration of ceph-dc3-arbiter
 block physical-erase-ceph-dc1-01
-  Machine/ceph-dc1-01 physical-erase-v1 stage machines request 44468be3b4723e17
+  Machine/ceph-dc1-01 physical-erase-v1 stage machines request 3cf3b7743a38b81f
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01
 block physical-erase-ceph-dc1-02
-  Machine/ceph-dc1-02 physical-erase-v1 stage machines request a62e1b79bbc5ba90
+  Machine/ceph-dc1-02 physical-erase-v1 stage machines request 598c1e5765799aac
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-02
 block physical-erase-ceph-dc1-03
-  Machine/ceph-dc1-03 physical-erase-v1 stage machines request 8a96e164465b61ed
+  Machine/ceph-dc1-03 physical-erase-v1 stage machines request 75b235afd3c4740e
   exclusive bmc-media:bmc-ceph-dc1-03.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-03
 block physical-erase-ceph-dc2-01
-  Machine/ceph-dc2-01 physical-erase-v1 stage machines request f6198788aa979387
+  Machine/ceph-dc2-01 physical-erase-v1 stage machines request ebfaf1fff8c25e8a
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-01
 block physical-erase-ceph-dc2-02
-  Machine/ceph-dc2-02 physical-erase-v1 stage machines request be8bab6d8645875e
+  Machine/ceph-dc2-02 physical-erase-v1 stage machines request 29b56e7c2c50d3a7
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-02
 block physical-erase-ceph-dc2-03
-  Machine/ceph-dc2-03 physical-erase-v1 stage machines request b2d0f2db2427091a
+  Machine/ceph-dc2-03 physical-erase-v1 stage machines request 3e8287a7796f642e
   exclusive bmc-media:bmc-ceph-dc2-03.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-03

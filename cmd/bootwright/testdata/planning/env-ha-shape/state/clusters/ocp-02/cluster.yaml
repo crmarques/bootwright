@@ -63,7 +63,7 @@ spec:
       - "example-machine-west"
 
     clusterNetwork:
-      - cidr: "10.132.0.0/16"
+      - cidr: "10.130.0.0/16"
         hostPrefix: 23
 
     serviceNetwork:
