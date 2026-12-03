@@ -729,6 +729,9 @@ History reads at every interrupted publication boundary:
 history page at every durable write of every journey, whether the process is
 killed there, the invocation is cancelled there, or that one write fails and
 the invocation continues, and again after the retry or the exit status names.
+Its kill points are a reviewed list, and every operation-store function that
+makes a durable write names the kill points that judge it, so a new durable
+write with none fails `TestEveryDurableWriteHasAKillPoint`.
 `TestInvocationHistoryAtApplyPublicationBoundaries` checks the receipt
 and operation at interrupted publication boundaries.
 `TestApplyInvocationLimitsLeaveDestroyAvailable` checks the cap and

@@ -203,3 +203,53 @@ def test_a_root_the_runner_issued_here_is_never_marked(tmp_path):
     scratch.manage(str(root), "libvirt-host", "present", str(tmp_path), os.getuid())
     assert [path.name for path in root.iterdir()] == ["libvirt-host"]
     assert [path.name for path in tmp_path.iterdir()] == [root.name]
+
+
+class Killed(BaseException):
+    """The issuer's process dying at a durable write: nothing after it runs."""
+
+
+@pytest.mark.parametrize("point", ["mkdtemp", "open", "rename"])
+def test_an_issuer_killed_at_each_write_of_a_remote_root_leaves_what_its_remedy_removes(tmp_path, monkeypatch, point):
+    real = {"mkdtemp": scratch.tempfile.mkdtemp, "open": scratch.os.open, "rename": scratch.os.rename}
+    killed = []
+
+    def dying(name):
+        def write(*arguments, **keywords):
+            if name == point and not killed:
+                killed.append(name)
+                if name == "mkdtemp":
+                    real[name](*arguments, **keywords)
+                raise Killed(name)
+            return real[name](*arguments, **keywords)
+
+        return write
+
+    def dead(original):
+        def after(*arguments, **keywords):
+            if killed:
+                raise Killed("dead")
+            return original(*arguments, **keywords)
+
+        return after
+
+    monkeypatch.setattr(scratch.tempfile, "mkdtemp", dying("mkdtemp"))
+    monkeypatch.setattr(scratch.os, "open", dying("open"))
+    monkeypatch.setattr(scratch.os, "rename", dying("rename"))
+    monkeypatch.setattr(scratch.os, "unlink", dead(os.unlink))
+    monkeypatch.setattr(scratch.os, "rmdir", dead(os.rmdir))
+    with pytest.raises(Killed):
+        call(tmp_path, 1, "libvirt-host")
+    assert killed == [point]
+    root = tmp_path / "bootwright-scratch-1-1"
+    staged = sorted(path.name for path in tmp_path.iterdir() if path.name.startswith(scratch.STAGING_PREFIX))
+    assert not root.exists() and len(staged) == 1
+    monkeypatch.undo()
+    call(tmp_path, 1, "libvirt-host")
+    assert sorted(path.name for path in root.iterdir()) == [scratch.REMOTE_MARK, "libvirt-host"]
+    call(tmp_path, 1, "libvirt-host", "absent")
+    for leftover in staged:
+        for name in os.listdir(tmp_path / leftover):
+            os.unlink(tmp_path / leftover / name)
+        os.rmdir(tmp_path / leftover)
+    assert list(tmp_path.iterdir()) == []

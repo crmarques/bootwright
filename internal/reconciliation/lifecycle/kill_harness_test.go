@@ -106,6 +106,12 @@ const (
 	// every independent block and fails, and the second removes the rest. One
 	// killed after the refusal needs only one.
 	killBoundKeepGoing = 2
+	// killBoundLostOnce is two applies, for the same reason: its host loses
+	// one apply's result once, after realizing it part way, so an apply killed
+	// before that effect reached the host loses it on the first retry, which
+	// records the attempt unknown, and the second observes it partial and
+	// converges it. One killed after the loss needs only one.
+	killBoundLostOnce = 2
 )
 
 // killLedger names every kill point whose store fails the harness today, by
@@ -1350,8 +1356,10 @@ func TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry(t *testin
 	}
 	reached := map[string]bool{}
 	var listed strings.Builder
+	swept := 0
 	for _, journey := range killJourneys() {
 		t.Run(journey.name, func(t *testing.T) {
+			swept++
 			outcomes, keys := killJourneyOutcomes(ctx, t, journey, pristine)
 			killCheckJourney(t, journey, outcomes, ledger, reached)
 			listed.WriteString(journey.name + "\n")
@@ -1360,11 +1368,13 @@ func TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry(t *testin
 			}
 		})
 	}
-	if !t.Failed() {
+	// The kill points are a reviewed list: a new durable write changes it, so
+	// it fails here until the list is reviewed and rewritten with -update.
+	if !t.Failed() && swept == len(killJourneys()) {
 		matchesTextGolden(t, "kill-points", []byte(listed.String()))
 	}
 	for _, reference := range slices.Sorted(maps.Keys(ledger)) {
-		if !reached[reference] {
+		if swept == len(killJourneys()) && !reached[reference] {
 			t.Errorf("ledger entry %s names a point no journey reaches: remove it", reference)
 		}
 	}

@@ -26,9 +26,13 @@ func (killAbandoner) Abandon(_ context.Context, block reconciliation.Block) (Rem
 
 // killFlowJourneys are the journeys whose flows take their own branch through
 // the engine: a destroy that keeps going past a removal its host refuses, one
-// that abandons a block no observation proves, and the continuation of an
-// apply an --until paused.
+// that abandons a block no observation proves, the continuation of an apply
+// an --until paused, and an apply whose host link is lost after the request
+// loaded, which records the attempt unknown.
 func killFlowJourneys() []killJourney {
+	lostLink := func(_ context.Context, _ *testing.T, rig *killRig) {
+		rig.host.lost["b"] = 1
+	}
 	refusing := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		rig.host.local = true
@@ -65,6 +69,7 @@ func killFlowJourneys() []killJourney {
 	return []killJourney{
 		{name: "keep-going", bound: killBoundKeepGoing, start: refusing, run: reconciliation.Destroy, retry: reconciliation.Destroy, finish: reconciliation.Destroy, keepGoing: true, fails: true},
 		{name: "abandon", bound: killBoundDestroy, start: unproved, run: reconciliation.Destroy, retry: reconciliation.Destroy, relaxations: map[string]string{"c": Abandon}},
+		{name: "lost-link", bound: killBoundLostOnce, start: lostLink, run: reconciliation.Apply, retry: reconciliation.Apply, finish: reconciliation.Apply, fails: true},
 		{name: "paused-continuation", bound: killBoundContinuation, start: paused, run: reconciliation.Apply, retry: reconciliation.Apply},
 	}
 }
