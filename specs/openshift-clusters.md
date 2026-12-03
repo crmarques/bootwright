@@ -358,8 +358,8 @@ run. The preflights of one installation's nodes share that hold and run
 together, each under its own BMC media key. Two clusters' media builds still overlap, but
 another cluster's installation that shares the install key waits for this
 cluster's to start (`TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts`);
-two on the managed mirror share no key, so their preflights and installations
-run together (`TestManagedMirrorInstallationsAndTheirPreflightsRunTogether`).
+two that share no key, as on the managed mirror, run their preflights and
+installations together (`TestInstallationsSharingNoKeyRunTogetherWithTheirPreflights`).
 This is a temporary scheduling guard, read from the frozen graph and blocks
 alone; a continuation keeps no such hold, and a later design keeps the proof
 and its installation in one scheduling unit. A candidate receipt from a
@@ -814,14 +814,13 @@ because no block of this product realizes it. The
 blocks' requirements.
 
 **One installation at a time.** An installation block holds the exclusive key
-`container-cluster-install`, so a context installs one cluster at a time while
-image builds overlap: parallel payload pulls on one uplink can strand a host
-(v1; re-verify:
+`container-cluster-install`, so a context installs one cluster at once; image
+builds overlap. Pulls sharing an uplink can strand a host (v1; re-verify:
 [knowledge](../.agents/knowledge/openshift-agent-install-waits.md)). Planning
-omits it when every node pulls the release only from the managed
-[image mirror](api/environment.md#image-mirror) with no proxy between
-(`TestInstallationsOnTheManagedMirrorShareNoKey`); a registered apply keeps
-its frozen keys. Contexts on one controller are not coordinated.
+omits it when all nodes pull the release from the managed
+[image mirror](api/environment.md#image-mirror) alone: no authored source maps
+it, no proxy is between (`TestInstallationsOnTheManagedMirrorShareNoKey`). A
+registered apply keeps frozen keys. Contexts on one controller do not coordinate.
 
 A node whose realized target is
 [physical](substrates.md#physical-machine-realization) makes this block consume

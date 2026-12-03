@@ -113,10 +113,10 @@ func TestAKeptLeaseNeedsEveryOtherDependencyOfItsInstallationAdmitted(t *testing
 	}
 }
 
-// Installations whose nodes pull from the context's managed mirror hold their
-// own BMC media keys and no one-install key, so both clusters' preflights run
+// Two installations that share no key, each holding only its own BMC media
+// key as planning gives one on the managed mirror, run their preflights
 // together under their leases, and then both installations.
-func TestManagedMirrorInstallationsAndTheirPreflightsRunTogether(t *testing.T) {
+func TestInstallationsSharingNoKeyRunTogetherWithTheirPreflights(t *testing.T) {
 	t.Parallel()
 	keyed := func(value reconciliation.BlockDefinition, key string) reconciliation.BlockDefinition {
 		value.Exclusive = []string{key}

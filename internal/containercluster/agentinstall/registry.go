@@ -138,10 +138,41 @@ func MirroredRelease(catalog api.Catalog, cluster api.Object) (digest string, ok
 // fills, never contacting the source, and not through an installation proxy.
 // It reads the requests planning derived, never a host.
 func pullsFromTheManagedMirror(media MediaRequest, needs Requirements) bool {
-	if needs.MirroredRelease == "" || media.RegistryMirror == nil {
+	if needs.MirroredRelease == "" || media.RegistryMirror == nil || !releaseOnlyFrom(media.InstallConfig, media.RegistryMirror.Host) {
 		return false
 	}
 	return media.InstallProxy == nil || bypassed(media.InstallProxy.NoProxy, media.RegistryMirror.Host)
+}
+
+// releaseOnlyFrom reports whether every release repository maps to the mirror
+// host alone and never contacts its source, so no authored source sends a
+// release pull elsewhere.
+func releaseOnlyFrom(config map[string]any, host string) bool {
+	sources, _ := config["imageDigestSources"].([]any)
+	for _, repository := range releaseRepositories["openshift"] {
+		covered := false
+		for _, value := range sources {
+			entry, _ := value.(map[string]any)
+			source, _ := entry["source"].(string)
+			if !mapped([]string{source}, repository) {
+				continue
+			}
+			mirrors, _ := entry["mirrors"].([]any)
+			if entry["sourcePolicy"] != "NeverContactSource" || len(mirrors) == 0 {
+				return false
+			}
+			for _, mirror := range mirrors {
+				if location, _ := mirror.(string); !strings.HasPrefix(location, host+"/") {
+					return false
+				}
+			}
+			covered = true
+		}
+		if !covered {
+			return false
+		}
+	}
+	return true
 }
 
 // bypassed reads an installer bypass list the way the nodes' clients do: an

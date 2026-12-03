@@ -74,7 +74,9 @@ read at master, not per release.
   that pull from the source, an external mirror or through a proxy; clusters
   on the context's managed image mirror install together, and the owner
   accepted that a slow host may again strand in "Joined" there. Record any such
-  stranding as evidence for this observation
+  stranding as evidence for this observation, but the default OperatorHub
+  catalogs may still pull operator index images from the internet during the
+  final wait, so it is not automatically a release-pull problem
   ([One installation at a time](../../specs/openshift-clusters.md#installation)).
 
 ## Certificate signing requests and tokens

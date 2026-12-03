@@ -3,6 +3,7 @@ package agentinstall
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -74,6 +75,17 @@ func throughProxy(catalog api.Catalog, noProxy ...string) api.Catalog {
 		api.MapValue(text("management", "external"), field("connection", api.MapValue(text("httpProxy", "http://proxy.example.test:3128")))))))
 }
 
+func authoredReleaseSource(catalog api.Catalog, source, policy, mirror string) api.Catalog {
+	objects := catalog.Objects()
+	for i, object := range objects {
+		if object.Kind() == api.OpenShiftCluster {
+			entry := api.MapValue(text("source", source), field("mirrors", api.StringList(mirror)), text("sourcePolicy", policy))
+			objects[i] = object.WithSpec(object.Spec().WithPath(api.ListValue(entry), "install", "registries", "imageDigestSources"))
+		}
+	}
+	return api.NewCatalog(objects)
+}
+
 func installKeys(t *testing.T, catalog api.Catalog, clusters int) map[string][]string {
 	t.Helper()
 	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: compilation.NewState(catalog, catalog, nil),
@@ -113,6 +125,10 @@ func TestInstallationsOnTheManagedMirrorShareNoKey(t *testing.T) {
 		"external mirror":         underTheImageMirror(twoClusterCatalog()),
 		"managed mirror, proxied": throughProxy(underTheManagedImageMirror(twoClusterCatalog(), ""), "*.example.test"),
 		"source, proxied":         throughProxy(twoClusterCatalog(), "*"),
+		"managed mirror, authored source contacted": authoredReleaseSource(underTheManagedImageMirror(twoClusterCatalog(), ""),
+			"quay.io/openshift-release-dev", "AllowContactingSource", "203.0.113.20:5000/ocp"),
+		"managed mirror, authored external mirror": authoredReleaseSource(underTheManagedImageMirror(twoClusterCatalog(), ""),
+			"quay.io/openshift-release-dev/ocp-release", "NeverContactSource", "other-mirror.example.test/ocp"),
 	} {
 		for id, keys := range installKeys(t, catalog, 2) {
 			if !slices.Equal(keys, []string{"container-cluster-install"}) {
@@ -120,9 +136,29 @@ func TestInstallationsOnTheManagedMirrorShareNoKey(t *testing.T) {
 			}
 		}
 	}
-	physical := installKeys(t, underTheManagedImageMirror(physicalCatalog(), ""), 1)["cluster-install-metal"]
-	if len(physical) != 3 || slices.Contains(physical, "container-cluster-install") {
-		t.Errorf("a physical installation on the managed mirror holds %v, want its BMC media keys alone", physical)
+	objects := append(physicalCatalog().Objects(),
+		server("iron-01", "198.51.100.51", "aa:bb:cc:dd:ee:11"),
+		server("iron-02", "198.51.100.52", "aa:bb:cc:dd:ee:12"),
+		server("iron-03", "198.51.100.53", "aa:bb:cc:dd:ee:13"),
+		cluster("iron",
+			installSelection(
+				endpoints("198.51.100.30", "198.51.100.30", "198.51.100.31", "external"),
+				field("platform", api.MapValue(field("baremetal", api.MapValue()))),
+			),
+			node("master-0", "controlPlane", "iron-01", "master-0.iron.lab.example.test"),
+			node("master-1", "controlPlane", "iron-02", "master-1.iron.lab.example.test"),
+			node("master-2", "controlPlane", "iron-03", "master-2.iron.lab.example.test")))
+	physical := installKeys(t, underTheManagedImageMirror(api.NewCatalog(objects), ""), 2)
+	metal, iron := physical["cluster-install-metal"], physical["cluster-install-iron"]
+	if len(metal) != 3 || len(iron) != 3 || slices.ContainsFunc(metal, func(key string) bool { return slices.Contains(iron, key) }) {
+		t.Errorf("physical installations on the managed mirror hold %v and %v, want each its own BMC media keys alone", metal, iron)
+	}
+	for _, keys := range [][]string{metal, iron} {
+		for _, key := range keys {
+			if !strings.HasPrefix(key, "bmc-media:") {
+				t.Errorf("physical installation key %q is not a BMC media key", key)
+			}
+		}
 	}
 }
 
