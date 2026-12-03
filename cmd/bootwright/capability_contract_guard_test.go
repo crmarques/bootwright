@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -265,5 +267,163 @@ func TestEveryProductionMachineBindingReadsPowerExactlyInTheManagedFamily(t *tes
 	}
 	if managed == 0 {
 		t.Fatal("the build binds no managed machine")
+	}
+}
+
+// contractPlanted is one binding's row, example, capability, first frozen
+// block and the execution its dependencies' evidence gives it, for a test that
+// holds the suite to a defect planted in that binding.
+func contractPlanted(t *testing.T, implementation, example string) (contractRow, lifecycle.Capability, reconciliation.Block, lifecycle.Execution, *contractRunner) {
+	t.Helper()
+	runner := &contractRunner{}
+	resolver := withContractHostPorts(buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{}), runner)
+	index := slices.IndexFunc(append(contractRows(), contractRowVariants()...), func(row contractRow) bool {
+		return row.implementation == implementation && (example == "" || row.example == example)
+	})
+	row := append(contractRows(), contractRowVariants()...)[index]
+	planned := contractExampleOf(t, resolver, runner, row.example)
+	capability, _ := resolver.Resolve(row.kind, row.implementation)
+	block := planned.frozen(row.binding())[0]
+	return row, capability, block, contractExecutionOf(t, row, planned, block, newContractSeed(planned)), runner
+}
+
+type contractAlwaysChanged struct{ lifecycle.Capability }
+
+func (c contractAlwaysChanged) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	result, err := c.Capability.Apply(ctx, execution)
+	if err == nil {
+		result.Outcome = reconciliation.OutcomeChanged
+	}
+	return result, err
+}
+
+// TestTheEvidenceControlsCatchAnApplyThatAlwaysReportsChanged holds the host
+// firewall row's controls to an apply that reports changed over evidence it
+// recorded unchanged.
+func TestTheEvidenceControlsCatchAnApplyThatAlwaysReportsChanged(t *testing.T) {
+	t.Parallel()
+	row, capability, block, execution, runner := contractPlanted(t, hostfirewall.FirewallImplementation, "")
+	if clean := contractEvidenceControls(t, row, block, capability, execution, runner); len(clean) != 0 {
+		t.Fatalf("the unplanted firewall binding already fails its controls: %v", clean)
+	}
+	found := contractEvidenceControls(t, row, block, contractAlwaysChanged{capability}, execution, runner)
+	if len(found) == 0 || !strings.Contains(found[0], `want "unchanged"`) {
+		t.Fatalf("the controls missed an apply that reports changed over unchanged evidence: %v", found)
+	}
+}
+
+type contractOtherOwner struct{ lifecycle.Capability }
+
+func (c contractOtherOwner) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	execution.ApplyOperation = "op-ffffffffffffffffffffffffffffffff"
+	return c.Capability.Apply(ctx, execution)
+}
+
+// TestTheRequestPropertyHoldsACompletedRequestToItsEvidence holds the Ceph
+// host row to an apply that completes its request with another operation's
+// owner than the one its evidence names.
+func TestTheRequestPropertyHoldsACompletedRequestToItsEvidence(t *testing.T) {
+	t.Parallel()
+	row, capability, block, execution, runner := contractPlanted(t, ceph.HostImplementation, "libvirt-3-nodes-ceph")
+	clean := &contractFindings{failures: map[string][]string{}}
+	contractRequests(t, row, block, capability, execution, runner, clean)
+	if len(clean.failures) != 0 {
+		t.Fatalf("the unplanted Ceph host binding already deviates: %v", clean.failures)
+	}
+	found := &contractFindings{failures: map[string][]string{}}
+	contractRequests(t, row, block, contractOtherOwner{capability}, execution, runner, found)
+	if got := found.failures[ceph.HostImplementation+"/apply-request"]; len(got) == 0 || !strings.Contains(strings.Join(got, ";"), "owner") {
+		t.Fatalf("the request property missed a request completed with another owner; it found %v", found.failures)
+	}
+}
+
+type contractUnboundedDeadline struct {
+	lifecycle.Capability
+	runner *contractRunner
+}
+
+func (c contractUnboundedDeadline) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	var request map[string]any
+	if err := json.Unmarshal(execution.Block.Request, &request); err != nil {
+		return lifecycle.Result{}, err
+	}
+	request["cluster"].(map[string]any)["fsid"] = ceph.FSIDFor(execution.ApplyOperation, "contract")
+	canonical, err := json.Marshal(request)
+	if err != nil {
+		return lifecycle.Result{}, err
+	}
+	_, err = c.runner.Run(ctx, lifecycle.RunRequest{Implementation: execution.Block.Implementation, Operation: "apply", Digest: execution.Block.RequestDigest,
+		Canonical: canonical, Deadline: lifecycle.MaxDeadline + 1})
+	return lifecycle.Result{}, err
+}
+
+// TestTheRequestPropertyBoundsTheDeadlineOfACompletedRequest holds the Ceph
+// host row to an apply that sends a request completed from evidence under an
+// unbounded deadline: the deadline is held whatever bytes the request carries.
+func TestTheRequestPropertyBoundsTheDeadlineOfACompletedRequest(t *testing.T) {
+	t.Parallel()
+	row, capability, block, execution, runner := contractPlanted(t, ceph.HostImplementation, "libvirt-3-nodes-ceph")
+	if bytes.Equal(block.Request, nil) {
+		t.Fatal("the block froze no request")
+	}
+	found := &contractFindings{failures: map[string][]string{}}
+	contractRequests(t, row, block, contractUnboundedDeadline{capability, runner}, execution, runner, found)
+	if got := found.failures[ceph.HostImplementation+"/apply-request"]; !strings.Contains(strings.Join(got, ";"), "deadline") {
+		t.Fatalf("the request property missed an unbounded deadline on a completed request; it found %v", found.failures)
+	}
+}
+
+type contractUnerasedRelease struct{ lifecycle.Capability }
+
+func (c contractUnerasedRelease) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	if !slices.ContainsFunc(execution.RemovalProved, func(pair lifecycle.RemovalEvidence) bool {
+		return pair.Applied.Implementation == physicalerase.EraseImplementation
+	}) {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged}, nil
+	}
+	return c.Capability.Destroy(ctx, execution)
+}
+
+// TestTheRunnerFreePropertyRefusesAPhysicalRetirementWithoutItsEraseReceipt
+// holds the physical retirement row to a destroy that releases claims when the
+// completed apply is proved but the removal carries no erase receipt.
+func TestTheRunnerFreePropertyRefusesAPhysicalRetirementWithoutItsEraseReceipt(t *testing.T) {
+	t.Parallel()
+	row, capability, block, execution, runner := contractPlanted(t, ceph.PhysicalRetirementImplementation, "")
+	if len(execution.RemovalProved) == 0 || len(execution.ApplyProved) == 0 {
+		t.Fatalf("the retirement row hands its removal %d removal and %d apply proofs", len(execution.RemovalProved), len(execution.ApplyProved))
+	}
+	clean := &contractFindings{failures: map[string][]string{}}
+	contractRunnerFree(row, block, capability, execution, runner, clean)
+	if len(clean.failures) != 0 {
+		t.Fatalf("the unplanted retirement binding already deviates: %v", clean.failures)
+	}
+	found := &contractFindings{failures: map[string][]string{}}
+	contractRunnerFree(row, block, contractUnerasedRelease{capability}, execution, runner, found)
+	if got := found.failures[ceph.PhysicalRetirementImplementation+"/runner-free-refuses-without-evidence"]; len(got) == 0 {
+		t.Fatalf("the runner-free property missed a release without an erase receipt; it found %v", found.failures)
+	}
+}
+
+type contractRunnerReacher struct {
+	lifecycle.Capability
+	runner *contractRunner
+}
+
+func (c contractRunnerReacher) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	_, err := c.runner.Run(ctx, lifecycle.RunRequest{Implementation: execution.Block.Implementation, Operation: "destroy"})
+	return lifecycle.Result{}, err
+}
+
+// TestTheRunnerFreePropertyRecordsAnOperationThatReachesTheRunner holds the
+// physical retirement row to a destroy its row says needs no runner and that
+// reaches it.
+func TestTheRunnerFreePropertyRecordsAnOperationThatReachesTheRunner(t *testing.T) {
+	t.Parallel()
+	row, capability, block, execution, runner := contractPlanted(t, ceph.PhysicalRetirementImplementation, "")
+	found := &contractFindings{failures: map[string][]string{}}
+	contractRunnerFree(row, block, contractRunnerReacher{capability, runner}, execution, runner, found)
+	if _, caught := found.failures[ceph.PhysicalRetirementImplementation+"/runner-free-never-reaches-the-runner"]; !caught {
+		t.Fatalf("the runner-free property missed a destroy that reached the runner; it found %v", found.failures)
 	}
 }

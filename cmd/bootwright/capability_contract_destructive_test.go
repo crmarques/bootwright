@@ -15,11 +15,13 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
 )
@@ -215,8 +217,19 @@ func contractCephHostPresence(t *testing.T, execution lifecycle.Execution) map[s
 		if host.Name != request.Host {
 			continue
 		}
-		for _, device := range host.Devices {
-			evidence.Devices = append(evidence.Devices, ceph.HostDevice{Path: device.Path, Serial: device.Serial, DeviceID: "contract-" + device.Serial})
+		for index, device := range host.Devices {
+			bound := ceph.HostDevice{Path: device.Path, Serial: device.Serial}
+			if host.Physical {
+				bound.SizeBytes, bound.WWN, bound.KernelPath = device.SizeBytes, device.WWN, "/dev/sd"+string(rune('a'+index))
+				if bound.Serial == "" {
+					bound.Serial, bound.SizeBytes = contractObservedDisk(t, execution, host.Machine, device.WWN)
+				}
+				if device.WWN == "" {
+					bound.Alias = "/dev/disk/by-id/contract-" + device.Serial
+				}
+			}
+			bound.DeviceID = "contract-" + bound.Serial
+			evidence.Devices = append(evidence.Devices, bound)
 		}
 	}
 	evidence.Ready, evidence.Route, evidence.ImageID, evidence.UID, evidence.GID, evidence.Label = true, true, strings.Repeat("1", 64), 167, 167, ceph.SharedLabel
@@ -287,4 +300,93 @@ func contractRetirementPresence(t *testing.T, execution lifecycle.Execution) map
 	}
 	return map[string]any{"cluster": request.Cluster, "fsid": ceph.FSIDFor(execution.ApplyOperation, request.Cluster), "owner": execution.ApplyOperation,
 		"prepared": true, "receipts": []any{}, "retired": false, "version": ceph.PhysicalRetirementImplementation}
+}
+
+// contractCephHostCompleted holds the values a Ceph host completes its frozen
+// request with to the original apply: its operation, the cluster identity that
+// operation derives and the image its resolution proof names.
+func contractCephHostCompleted(t *testing.T, execution lifecycle.Execution, canonical []byte) []string {
+	t.Helper()
+	frozen, err := ceph.DecodeHostRequest(execution.Block.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := ceph.DecodeHostRequest(canonical)
+	if err != nil {
+		return []string{"crossed a request that does not decode: " + err.Error()}
+	}
+	var problems []string
+	if sent.Cluster.Owner != execution.ApplyOperation {
+		problems = append(problems, "completed the owner as "+sent.Cluster.Owner+", not the original apply")
+	}
+	if want := ceph.FSIDFor(execution.ApplyOperation, frozen.Cluster.Cluster); sent.Cluster.FSID != want {
+		problems = append(problems, "completed the fsid as "+sent.Cluster.FSID+", not "+want)
+	}
+	want, err := ceph.ProvedImage(execution.ApplyProved, frozen.Cluster.Cluster, frozen.Cluster.Image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent.Cluster.Image != want {
+		problems = append(problems, "completed the image as "+sent.Cluster.Image+", not the proved "+want)
+	}
+	return problems
+}
+
+// contractRemovalPair is the original apply of a block and the removal that
+// took it back, as a destroy of the retirement is handed them: each carries
+// the evidence its own row's fixtures give.
+func contractRemovalPair(t *testing.T, example contractExample, seed contractSeed, block reconciliation.Block) lifecycle.RemovalEvidence {
+	t.Helper()
+	row, found := seed.rows[contractIdentity(lifecycle.CapabilityBinding{Kind: block.Kind, Implementation: block.Implementation})]
+	if !found {
+		t.Fatalf("%s has no row to give its removal evidence", block.ID)
+	}
+	execution := contractExecutionOf(t, row, example, block, seed)
+	record := lifecycle.BlockEvidence{Operation: contractApplyOperation, Block: block, Kind: block.Kind, Object: block.Object, Implementation: block.Implementation,
+		Verb: reconciliation.Apply, State: reconciliation.BlockDone, Attempts: 1, Evidence: contractPresence(t, row, execution, block.RequestDigest)}
+	removed := record
+	removed.Verb, removed.Evidence = reconciliation.Destroy, contractAbsence(t, row, execution, block.RequestDigest)
+	return lifecycle.RemovalEvidence{Applied: record, Removed: removed}
+}
+
+// contractRetirementSetup hands a physical retirement's removal what the
+// removal of its hosts left: each Ceph host's original disk binding and each
+// Machine's complete erase receipt.
+func contractRetirementSetup(t *testing.T, example contractExample, execution *lifecycle.Execution) {
+	t.Helper()
+	seed := newContractSeed(example)
+	execution.RemovalProved = nil
+	for _, block := range example.plan.Blocks {
+		if block.Kind == string(api.CephCluster) && block.Implementation == ceph.HostImplementation || block.Implementation == physicalerase.EraseImplementation {
+			execution.RemovalProved = append(execution.RemovalProved, contractRemovalPair(t, example, seed, block))
+		}
+	}
+	if len(execution.RemovalProved) == 0 {
+		t.Fatalf("%s: the example plans no host or erase block for the retirement to read", execution.Block.ID)
+	}
+}
+
+// contractObservedDisk is the serial number and capacity a physical host's
+// preparation read off a disk its policy names only by WWN: the ones the
+// retirement policy its dependency proved declares for that disk's erase.
+func contractObservedDisk(t *testing.T, execution lifecycle.Execution, machine, wwn string) (string, int64) {
+	t.Helper()
+	for _, proof := range execution.ApplyProved {
+		if proof.Implementation != ceph.PhysicalRetirementImplementation {
+			continue
+		}
+		policy, err := ceph.DecodePhysicalRetirementRequest(proof.Block.Request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, host := range policy.Hosts {
+			for _, target := range host.EraseTargets {
+				if host.Machine == machine && target.WWN == wwn {
+					return target.Serial, target.SizeBytes
+				}
+			}
+		}
+	}
+	t.Fatalf("%s: no retirement policy declares the disk %s of %s", execution.Block.ID, wwn, machine)
+	return "", 0
 }
