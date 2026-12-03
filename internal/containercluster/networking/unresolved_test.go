@@ -40,7 +40,7 @@ func TestAnUnreadNetworkObjectIsObservedAgainAndOnlyAForeignOneIsTakenBack(t *te
 		co.Unknown: "let the cluster's API answer its reads, then repeat apply, which observes it again",
 		co.Foreign: "destroy and apply again",
 	} {
-		evidence := driver.Evidence{Version: evidenceVersion, Request: block.RequestDigest, Evidence: co.Evidence{Receipts: []co.Receipt{}, OLM: []co.OLMFacts{}, Dependents: []co.DependentFacts{}, Checks: []co.CheckResult{},
+		evidence := driver.Evidence{Version: EvidenceVersion, Request: block.RequestDigest, Evidence: co.Evidence{Receipts: []co.Receipt{}, OLM: []co.OLMFacts{}, Dependents: []co.DependentFacts{}, Checks: []co.CheckResult{},
 			Observations: []co.ObjectObservation{{Ref: ref, Ownership: ownership}}}}
 		raw, err := co.Canonical(evidence)
 		if err != nil {

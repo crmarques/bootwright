@@ -12,11 +12,11 @@ const (
 	Kind            = "OpenShiftClusterNetwork"
 	Implementation  = "cluster-network-v1"
 	RequestVersion  = "cluster-network-request-v1"
-	evidenceVersion = "cluster-network-evidence-v1"
+	EvidenceVersion = "cluster-network-evidence-v1"
 )
 
 func BlockID(cluster string) string { return reconciliation.BlockIdentity("cluster-network-", cluster) }
 func ContentDigest() string {
-	sum := sha256.Sum256([]byte(Implementation + "\x00" + RequestVersion + "\x00" + evidenceVersion + "\x00" + co.Version))
+	sum := sha256.Sum256([]byte(Implementation + "\x00" + RequestVersion + "\x00" + EvidenceVersion + "\x00" + co.Version))
 	return hex.EncodeToString(sum[:])
 }

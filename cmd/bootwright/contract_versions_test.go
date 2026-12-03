@@ -27,8 +27,12 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/dnsserver"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/mirrorfill"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/ntpserver"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/proxy"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/registry"
 	"github.com/crmarques/bootwright/internal/machine/account"
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/machine/hardware"
@@ -200,6 +204,12 @@ func automationFormats() map[string]automationFormat {
 		ceph.ConsumerVersion:                 {class: formatMirrored},
 		ceph.ConsumerEvidenceVersion:         {class: formatMirrored},
 		networking.RequestVersion:            {class: formatMirrored},
+		networking.EvidenceVersion:           {class: formatMirrored},
+		instance.EvidenceVersion:             {class: formatMirrored},
+		dnsserver.Implementation:             {class: formatMirrored},
+		ntpserver.Implementation:             {class: formatMirrored},
+		proxy.Implementation:                 {class: formatMirrored},
+		registry.Implementation:              {class: formatMirrored},
 		providedupdate.Version:               {class: formatMirrored},
 		providedupdate.EvidenceVersion:       {class: formatMirrored},
 		providedhostname.Version:             {class: formatMirrored},
@@ -652,6 +662,9 @@ const automationCollection = "collections/ansible_collections/bootwright/core/"
 var (
 	automationTexts  = []string{".py", ".yml", ".yaml", ".j2"}
 	versionedLiteral = regexp.MustCompile(`"([^"\\\n]*-v[0-9]+)(?:\\[nrt0])?"|'([^'\\\n]*-v[0-9]+)(?:\\[nrt0])?'`)
+	// plainVersionedLiteral is a YAML scalar written without quotes, as a
+	// mapping value or a list item.
+	plainVersionedLiteral = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?(?:[A-Za-z0-9_.-]+:[ \t]+)?([A-Za-z0-9][A-Za-z0-9._]*(?:-[A-Za-z0-9_.]+)*-v[0-9]+)[ \t]*(?:#.*)?$`)
 	// identityLiteral is a token, quoted or not, naming a bootwright.io URI or
 	// key, a host path with bootwright in it, a name, prefix or mark beginning
 	// with bootwright and a separator, or a quoted bootwright name.
@@ -705,6 +718,11 @@ func automationLiterals() (map[string][]string, []string) {
 		for _, match := range versionedLiteral.FindAllStringSubmatch(string(assets[name]), -1) {
 			literals = append(literals, match[1]+match[2])
 		}
+		if ext := filepath.Ext(name); ext == ".yml" || ext == ".yaml" {
+			for _, match := range plainVersionedLiteral.FindAllStringSubmatch(string(assets[name]), -1) {
+				literals = append(literals, match[1])
+			}
+		}
 		literals = append(literals, identityLiterals(string(assets[name]))...)
 		for _, literal := range literals {
 			if !slices.Contains(found[literal], name) {
@@ -747,7 +765,7 @@ func TestEveryAutomationVersionLiteralIsClassified(t *testing.T) {
 	for _, name := range unread {
 		t.Errorf("%s is embedded automation the scan does not read: read its extension in automationTexts, or make it collection documentation", name)
 	}
-	for _, sentinel := range []string{"ceph-tunnel-v1", "/var/lib/bootwright/ceph", "bootwright.io/owner", "/var/lib/bootwright-hosted", "bootwright-network-apply.service"} {
+	for _, sentinel := range []string{"ceph-tunnel-v1", "addon-instance-evidence-v1", "cluster-network-evidence-v1", "/var/lib/bootwright/ceph", "bootwright.io/owner", "/var/lib/bootwright-hosted", "bootwright-network-apply.service"} {
 		if _, ok := found[sentinel]; !ok {
 			t.Errorf("the scan no longer finds %q: the scan is broken, or the literal moved and another sentinel must replace it", sentinel)
 		}

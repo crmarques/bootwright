@@ -17,13 +17,13 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	if err != nil {
 		return lifecycle.RunResult{}, request, err
 	}
-	config := driver.Config{Implementation: Implementation, Variable: "bootwright_cluster_network", EvidenceVersion: evidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, BudgetSeconds: request.BudgetSeconds, ProducedInput: request.ProducedInputs[0]}
+	config := driver.Config{Implementation: Implementation, Variable: "bootwright_cluster_network", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, BudgetSeconds: request.BudgetSeconds, ProducedInput: request.ProducedInputs[0]}
 	result, err := driver.Run(ctx, c.runner, execution, operation, config)
 	return result, request, err
 }
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	result, request, err := c.run(ctx, execution, "apply")
-	safe := driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, evidenceVersion)
+	safe := driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, EvidenceVersion)
 	if err != nil {
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err), Evidence: safe}, err
 	}
@@ -31,7 +31,7 @@ func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (l
 	if err != nil {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown, Evidence: safe}, err
 	}
-	effect, err := driver.Effect(result.Evidence, program, execution.Block.RequestDigest, evidenceVersion)
+	effect, err := driver.Effect(result.Evidence, program, execution.Block.RequestDigest, EvidenceVersion)
 	if err != nil || effect != reconciliation.EffectCompleted {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown, Evidence: safe}, fmt.Errorf("cluster network adapter did not prove completion")
 	}
@@ -43,7 +43,7 @@ func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (l
 }
 func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	result, request, err := c.run(ctx, execution, "observe")
-	safe := driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, evidenceVersion)
+	safe := driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, EvidenceVersion)
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Evidence: safe}, err
 	}
@@ -51,7 +51,7 @@ func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) 
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Evidence: safe}, err
 	}
-	effect, err := driver.Effect(result.Evidence, program, execution.Block.RequestDigest, evidenceVersion)
+	effect, err := driver.Effect(result.Evidence, program, execution.Block.RequestDigest, EvidenceVersion)
 	if err != nil {
 		effect = reconciliation.EffectUnknown
 	}
@@ -75,7 +75,7 @@ func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecyc
 	if _, err := DecodeRequest(e.Block.Request); err != nil {
 		return lifecycle.Result{}, err
 	}
-	data, err := driver.Retirement(e.Block.RequestDigest, evidenceVersion)
+	data, err := driver.Retirement(e.Block.RequestDigest, EvidenceVersion)
 	return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: data}, err
 }
 func (c Capability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
@@ -101,7 +101,7 @@ func (c Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bl
 	if _, err := DecodeRequest(block.Request); err != nil {
 		return lifecycle.Unresolved{}, false
 	}
-	e, err := driver.DecodeEvidence(data, block.RequestDigest, evidenceVersion)
+	e, err := driver.DecodeEvidence(data, block.RequestDigest, EvidenceVersion)
 	if err != nil {
 		return lifecycle.Unresolved{}, false
 	}

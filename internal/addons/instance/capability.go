@@ -130,7 +130,7 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 }
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	result, request, err := c.run(ctx, execution, "apply")
-	safe := driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, evidenceVersion)
+	safe := driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, EvidenceVersion)
 	if err != nil {
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err), Evidence: safe}, err
 	}
@@ -146,7 +146,7 @@ func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (l
 }
 func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	result, request, err := c.run(ctx, execution, "observe")
-	result.Evidence = driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, evidenceVersion)
+	result.Evidence = driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, EvidenceVersion)
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Evidence: result.Evidence}, err
 	}
@@ -200,7 +200,7 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 			placements = append(placements, step.Place.SecretPlacement)
 		}
 	}
-	result, err := driver.Run(ctx, c.runner, execution, operation, driver.Config{Placements: placements, Implementation: Implementation, Variable: "bootwright_addon_instance", EvidenceVersion: evidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, BudgetSeconds: request.BudgetSeconds, ProducedInput: request.ProducedInputs[0]})
+	result, err := driver.Run(ctx, c.runner, execution, operation, driver.Config{Placements: placements, Implementation: Implementation, Variable: "bootwright_addon_instance", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, BudgetSeconds: request.BudgetSeconds, ProducedInput: request.ProducedInputs[0]})
 	return result, request, err
 }
 func (c Capability) ReadsMaterialOnlyInApply(block reconciliation.Block) bool {
