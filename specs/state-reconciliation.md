@@ -59,7 +59,7 @@ reported, not repaired.
 
 Not yet met: no field declares whether a step reads it, so an edit that
 changes only fields no step reads refuses as any changed input does, where it
-is to settle with no step; tracked as [B2141](milestones/m1.md#b2141).
+is to settle with no step; tracked as [B2145](milestones/m1.md#b2145).
 
 A verb whose work durable state already proves performs none of it and
 succeeds: an `apply` repeated over the unchanged input its completed apply
