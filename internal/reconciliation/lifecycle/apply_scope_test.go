@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -139,7 +140,7 @@ func TestMachineTargetsKeepAuthorizationAndRecoveryWithinTheFrozenGraph(t *testi
 		t.Fatalf("effects = %v", h.capability.applies)
 	}
 	request.Machines = []string{"unknown"}
-	if _, err := h.service.Apply(ctx, request); firstCode(err) != "apply.stage-empty" {
+	if _, err := h.service.Apply(ctx, request); firstCode(err) != applyTargetUnknown.Code {
 		t.Fatalf("unknown target in a settled context = %v", err)
 	}
 }
@@ -159,7 +160,7 @@ func TestAClusterSelectionRequiresFrozenOwnershipAndACompatibleAddOnBoundary(t *
 		}
 		return plan
 	}
-	if _, err := bindSelection(testContextName, build(), selection); firstCode(err) != "apply.stage-empty" {
+	if _, err := bindSelection(testContextName, build(), selection); firstCode(err) != applyTargetOwnershipMissing.Code {
 		t.Fatalf("legacy ownership was accepted: %+v", diagnostics.Of(err))
 	}
 	side.ClusterOwners = []string{"peer"}
@@ -180,7 +181,71 @@ func TestASelectedTargetThePlanHoldsNoBlockForRefusesNamingIt(t *testing.T) {
 	selection, _ = selection.WithTargets([]string{"absent"}, nil)
 	_, err = bindSelection(testContextName, plan, selection)
 	reported := diagnostics.Of(err)
-	if firstCode(err) != "apply.stage-empty" || !strings.Contains(reported[0].Message, "absent") {
+	if firstCode(err) != applyTargetUnknown.Code || !strings.Contains(reported[0].Message, "absent") {
 		t.Fatalf("a target no block realizes was accepted: %+v", reported)
+	}
+	selection, _ = reconciliation.ParseSelection(nil, "")
+	selection, _ = selection.WithTargets([]string{"host"}, nil)
+	if _, err := bindSelection(testContextName, plan, selection); err != nil {
+		t.Fatalf("the target the remedy names was refused: %+v", diagnostics.Of(err))
+	}
+}
+
+// A selection that leaves out the controller stage while one of its effects is
+// unproved names the apply that observes it: the same selection widened by the
+// controller stage, with the plan's authorizations and no dry run. That apply
+// is admitted and resolves the effect.
+func TestAnApplyExcludingAnUnprovedControllerStageNamesTheControllerContinuation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	tools := stagedDefinition("tools", reconciliation.StageController)
+	install := destructive("install")
+	install.Stage = reconciliation.StageMachines
+	install.Dependencies = []string{tools.ID}
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{install, tools})
+	h.capability.outcomeFor = map[string]Result{"tools": {Outcome: reconciliation.OutcomeUnknown}}
+	first := ApplyRequest{ContextName: testContextName, Stages: []string{"controller"}, SkipConfirmation: true, Unattended: true}
+	if _, err := h.service.Apply(ctx, first); err == nil {
+		t.Fatal("an unproved controller effect completed")
+	}
+	narrow := ApplyRequest{ContextName: testContextName, Stages: []string{"machines"}, Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true, Unattended: true}
+	_, err := h.service.Apply(ctx, narrow)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != applyControllerUnproved.Code || reported[0].Certainty != diagnostics.CertaintyNone ||
+		!strings.HasPrefix(reported[0].Remediation, "repeat bootwright apply --context lab --stage controller,machines --authorize data-loss=") || strings.Contains(reported[0].Remediation, "--dry-run") {
+		t.Fatalf("the apply excluding the unproved controller stage returned %+v", reported)
+	}
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
+	fields := strings.Fields(reported[0].Remediation)
+	narrow.Stages, narrow.Authorizations = []string{"controller", "machines"}, []string{fields[len(fields)-1]}
+	result, err := h.service.Apply(ctx, narrow)
+	if err != nil || result.Receipt.State != "done" {
+		t.Fatalf("the continuation the stop names = %+v (%v)", result, diagnostics.Of(err))
+	}
+}
+
+// A cluster selection over a frozen plan that records no ownership for a
+// cluster child names that, never an empty stage; the stage continuation its
+// remedy offers is admitted.
+func TestAClusterSelectionOverAPlanWithoutClusterOwnershipRefusesTargetOwnershipMissing(t *testing.T) {
+	t.Parallel()
+	host := stagedDefinition("host", reconciliation.StageClusters)
+	host.Kind = "OpenShiftCluster"
+	side := stagedDefinition("addon", reconciliation.StageAddOns, host.ID)
+	side.Kind, side.Object = "ClusterAddonBinding", "peer.gitops"
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{host, side})
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection, _ := reconciliation.ParseSelection(nil, "")
+	selection, _ = selection.WithTargets([]string{"host"}, nil)
+	_, err = bindSelection(testContextName, plan, selection)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != applyTargetOwnershipMissing.Code || !strings.Contains(reported[0].Message, "addon") || !strings.Contains(reported[0].Remediation, "continue the recorded apply by stage") {
+		t.Fatalf("a cluster selection over legacy ownership returned %+v", reported)
+	}
+	stages, _ := reconciliation.ParseSelection([]string{"clusters"}, "")
+	if _, err := bindSelection(testContextName, plan, stages); err != nil {
+		t.Fatalf("the stage continuation the remedy names was refused: %+v", diagnostics.Of(err))
 	}
 }

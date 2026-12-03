@@ -447,8 +447,8 @@ func refuseStageBoundary(contextName string, plan reconciliation.Plan, states ma
 	if !selection.Stages.Selects(reconciliation.StageController) {
 		for _, block := range plan.Blocks {
 			if block.Stage == reconciliation.StageController && unproved(states[block.ID]) {
-				return applyStageEmpty.Fail("the controller stage has an unproved effect",
-					"resolve it with "+contextCommand(contextName, string(reconciliation.Apply), "--dry-run", "--stage", "controller"))
+				return applyControllerUnproved.Fail("the controller stage has an unproved effect",
+					"repeat "+widenedApply(contextName, plan, states, selection, reconciliation.StageController))
 			}
 		}
 	}
@@ -532,13 +532,13 @@ func checkTargets(contextName string, plan reconciliation.Plan, selection reconc
 	if len(selection.Clusters) != 0 {
 		for _, block := range plan.Blocks {
 			if len(block.ClusterOwners) == 0 && clusterChild(block.BlockDefinition) {
-				return applyStageEmpty.Fail("the frozen plan lacks cluster ownership for "+block.ID,
+				return applyTargetOwnershipMissing.Fail("the frozen plan lacks cluster ownership for "+block.ID,
 					"continue the recorded apply by stage, or destroy it and review a fresh apply with --clusters")
 			}
 		}
 	}
 	if missing := selection.MissingTargets(plan); len(missing) != 0 {
-		return applyStageEmpty.Fail("the plan has no blocks for selected targets: "+strings.Join(missing, ", "),
+		return applyTargetUnknown.Fail("the plan has no blocks for selected targets: "+strings.Join(missing, ", "),
 			"inspect this context with "+contextCommand(contextName, "status")+" and select a target with planned work")
 	}
 	return nil

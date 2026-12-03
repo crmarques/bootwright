@@ -2700,11 +2700,13 @@ abandonments the plan already holds.
 `--clusters` selects a cluster's realizing blocks and its cluster-owned
 resources, networks and add-ons. `--machines` selects the named Machines'
 realizing blocks. A name the plan the apply registers or continues holds no block for refuses
-`apply.stage-empty`, naming it, before any effect
+`apply.target-unknown`, naming it, before any effect
 (`TestASelectedTargetThePlanHoldsNoBlockForRefusesNamingIt`).
 The planner freezes generated and child blocks' cluster ownership alongside
 their typed object identity. A cluster selector refuses a frozen plan whose
-child blocks lack that ownership. The operator can continue it by stage. A block with two cluster owners, such as Ceph
+child blocks lack that ownership with `apply.target-ownership-missing`
+(`TestAClusterSelectionOverAPlanWithoutClusterOwnershipRefusesTargetOwnershipMissing`).
+The operator can continue it by stage. A block with two cluster owners, such as Ceph
 replication, requires both names when a target selection is supplied.
 
 The selected goals bring the transitive closure of their frozen dependencies,
@@ -2715,6 +2717,11 @@ selection can require sibling hardware claims through a common retirement
 policy. A shared block executes its full frozen request.
 
 The stage gate and any add-on boundary intersect the target closure.
+A selection that leaves out the controller stage while one of its effects is
+unproved refuses `apply.controller-unproved`, naming the same selection
+widened by `controller` with its authorizations and no `--dry-run`, which
+observes that effect first
+(`TestAnApplyExcludingAnUnprovedControllerStageNamesTheControllerContinuation`).
 A completed block satisfies its edges. An unfinished excluded dependency
 blocks its consumers. A selector leaves full-context validation, registration,
 Secret binding, reservations and fleet power admission in force. The
