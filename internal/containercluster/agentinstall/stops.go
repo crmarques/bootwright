@@ -28,10 +28,10 @@ var (
 	openshiftMachineProofMissing = diagnostics.Stop{Code: "openshift.machine-proof-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a Machine the cluster installs on has no recorded proof the installation needs, so nothing began", Remedy: "apply the Machine stage, then repeat the operation"}
-	openshiftEvidenceInvalid = diagnostics.Stop{Code: "openshift.evidence-invalid", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	openshiftEvidenceInvalid = diagnostics.Stop{Code: "openshift.evidence-invalid", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the evidence of an OpenShift cluster adapter is incomplete or names another request", Remedy: "repeat the operation, which observes the cluster again"}
-	openshiftEvidenceUnsettled = diagnostics.Stop{Code: "openshift.evidence-unsettled", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	openshiftEvidenceUnsettled = diagnostics.Stop{Code: "openshift.evidence-unsettled", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the evidence of an OpenShift cluster adapter does not prove the state its block expects", Remedy: "repeat the operation, which observes the cluster again"}
 	openshiftEvidenceMismatch = diagnostics.Stop{Code: "openshift.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,

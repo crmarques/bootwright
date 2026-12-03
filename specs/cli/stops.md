@@ -50,20 +50,24 @@ A row's Recovery names the first step its Remedy asks. Every value of a catalog
 column is defined here.
 
 When a stop fires inside an apply or
-destroy attempt, the attempt records the outcome its capability returns, as
+destroy attempt, the attempt records the cautious join that
 [attempt outcomes](../state-reconciliation.md#attempt-outcomes) defines: a
-failure whose stops include one of certainty `unproved` records `unknown`, any
-other failure `failed`, and an attempt the invocation's cancellation
-interrupted `canceled`, whatever its stops say. The engine's own effects inside
-an attempt (moving produced material into custody before a removal, the
-readiness and power-off of a removal's stop group) record `failed` whatever
-the certainty of their stop.
+failure whose stops include one of certainty `unproved` records `unknown`,
+whether its capability or the engine's own effect inside the attempt raised
+it, any other failure `failed`, and an attempt the invocation's cancellation
+interrupted `canceled`, whatever its stops say. A stop a capability raises when
+the proof of a finished run refuses is `unproved`, unless it is a declared
+retry boundary: a stop of certainty `possible`, raised only once every effect
+of its run has returned and is journaled, whose attempt records `failed` so
+its retry converges without an observation first. These stops, and no other,
+are retry boundaries:
 
-Not yet met: a stop's certainty agrees with the outcome its attempt records;
-`baremetal.postcondition-unproved`, `libvirt.postcondition-unproved` and the
-`*.evidence-mismatch` stops are `possible` while their attempt records
-`unknown`, and an `unproved` stop of the engine's own effects records `failed`;
-tracked as [B1797](../milestones/m1.md#b1797).
+- `artifact.certificate-mismatch`
+- `ceph.readiness-timeout`
+- `service.certificate-mismatch`
+
+A stop raised both before an effect and after one is split into two codes,
+the one raised before any effect of certainty `none`.
 
 An adapter-run stop a declared reason raises is selected by that reason, and an
 optional detail, a closed token, only fills its message; neither is the stop's
@@ -307,8 +311,8 @@ The managed OS disk discovery capability's stops (`internal/managedos/diskdiscov
 | `discovery.inventory-missing` | context | none | input | - | other-verb | the Machine has no completed disk discovery for its current policy and media | run bootwright machine discover --context <context> --name <machine> with --stage controller |
 | `discovery.inventory-stale` | context | none | input | - | change-input | an owned inventory belongs to a different discovery request | declare the recorded discovery settings again or review removal of the current lifecycle ownership before discovering again |
 | `discovery.root-unprovable` | context | none | input | - | change-input | the recorded inventory cannot prove the protected disks and exactly one eligible root | inspect the recorded inventory and correct the protected storage claim or root match named by the refusal, then update the context |
-| `discovery.evidence-mismatch` | block | possible | records | - | repeat | the disk discovery evidence names another contract or request than the block froze | repeat the operation, which observes the discovery again |
-| `discovery.incomplete` | block | possible | target | - | repeat | the disk discovery adapter ended without proving its inventory and the cleanup of its boot | repeat the operation, which converges the discovery boot |
+| `discovery.evidence-mismatch` | block | unproved | records | - | repeat | the disk discovery evidence names another contract or request than the block froze | repeat the operation, which observes the discovery again |
+| `discovery.incomplete` | block | unproved | target | - | repeat | the disk discovery adapter ended without proving its inventory and the cleanup of its boot | repeat the operation, which converges the discovery boot |
 
 ## Physical erase stops
 
@@ -320,7 +324,7 @@ The physical erase capability's stops (`internal/managedos/physicalerase`).
 | `erase.custody-unavailable` | block | none | defect | - | repeat | a physical erase was asked to run without durable removal receipt custody, so nothing began | continue the original destroy through the lifecycle engine |
 | `erase.records-missing` | block | none | records | - | abandon-context | the original apply or removal records the physical erase rests on are missing or do not prove it | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `erase.evidence-mismatch` | block | possible | records | - | abandon-context | an erase receipt or waiver names another machine, MAC set or preparation than the records froze | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
-| `erase.receipt-incomplete` | block | possible | target | - | repeat | the erase evidence does not prove every byte its method erases or the withdrawal of its custody | continue the same removal |
+| `erase.receipt-incomplete` | block | unproved | target | - | repeat | the erase evidence does not prove every byte its method erases or the withdrawal of its custody | continue the same removal |
 | `erase.machine-running` | adapter-run | none | target | - | fix-then-repeat | the machine is running, so the offline erase inserted no media into it and did not boot it | stop the machine, then repeat the destroy |
 | `erase.target-mismatch` | adapter-run | none | target | - | fix-then-repeat | the controller answers as another system, or the machine reports other hardware, than the apply proved, so the erase stopped before it acted | correct the controller or the hardware, then repeat the destroy |
 | `erase.controller-unanswered` | adapter-run | none | environment | `unreachable` | fix-then-repeat | the management controller did not answer the system read, so the erase stopped before it acted | restore the controller's access, then repeat the destroy |
@@ -362,7 +366,8 @@ The mirror fill capability's stops (`internal/infrastructureservices/mirrorfill`
 
 | Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `vsphere.machine-unproved` | block | possible | target | - | repeat | vCenter could not prove the requested Machine identity, devices or state | restore access to the original vCenter and Machine and repeat the operation |
+| `vsphere.machine-unproved` | block | unproved | target | - | repeat | vCenter could not prove the requested Machine identity, devices or state | restore access to the original vCenter and Machine and repeat the operation |
+| `vsphere.machine-refused` | block | none | records | - | fix-then-repeat | the recorded vCenter Machine receipt or its operation does not admit the operation, so no adapter ran | continue the operation that recorded the VM receipt; when none of this context can, delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 
 ## KubeVirt substrate stops
 
@@ -382,9 +387,9 @@ The KubeVirt substrate's stops (`internal/substrate/kubevirt`).
 | `kubevirt.proof-unrecorded` | block | none | records | - | fix-then-repeat | the proof of the host cluster a Machine is realized on is not recorded for the operation, so no adapter ran | run the apply again so the provider's proof precedes its Machines |
 | `kubevirt.host-changed` | block | none | target | - | fix-then-repeat | the host cluster a provider now reaches is not the one its VirtualMachine was realized on, so no adapter ran | restore the host cluster the Machine was realized on, or destroy and apply again |
 | `kubevirt.outcome-unusable` | adapter-run | unproved | defect | - | repeat | the KubeVirt adapter reported no outcome the capability can use | repeat the operation, which observes the effect again |
-| `kubevirt.evidence-mismatch` | block | possible | records | - | repeat | the KubeVirt evidence names another request, VirtualMachine or cluster than the block froze | repeat the operation, which observes the effect again |
+| `kubevirt.evidence-mismatch` | block | unproved | records | - | repeat | the KubeVirt evidence names another request, VirtualMachine or cluster than the block froze | repeat the operation, which observes the effect again |
 | `kubevirt.lend-unproved` | block | possible | target | - | fix-then-repeat | the host access a run was lent did not prove its postcondition on the host cluster | repeat the operation, which lends the access again |
-| `kubevirt.host-unproved` | block | possible | target | - | fix-then-repeat | the KubeVirt provider's proof does not hold the host as OpenShift Virtualization ready for virtual machines | correct the host or spec.kubevirt of the provider, then run the apply again |
+| `kubevirt.host-unproved` | block | unproved | target | - | fix-then-repeat | the KubeVirt provider's proof does not hold the host as OpenShift Virtualization ready for virtual machines | correct the host or spec.kubevirt of the provider, then run the apply again |
 | `kubevirt.host-silent` | block | possible | environment | `unreachable` | fix-then-repeat | the host cluster did not answer for the VirtualMachine, so the evidence proves nothing | restore access to the host cluster, then repeat the operation |
 | `kubevirt.machine-unproved` | block | possible | target | - | repeat | the KubeVirt machine evidence does not prove the VirtualMachine in the state the block asked for | repeat the operation, which observes the VirtualMachine again |
 | `kubevirt.machine-foreign` | block | possible | target | - | fix-then-repeat | a VirtualMachine of the Machine's name exists on the host that this context does not own | remove or rename the VirtualMachine the message names, then repeat the operation |
@@ -403,8 +408,8 @@ The OpenShift agent-based installation capability's stops (`internal/containercl
 | `openshift.outcome-unusable` | block | unproved | defect | - | repeat | an OpenShift cluster adapter ended and reported no outcome the capability can use | repeat the operation, which observes the cluster again |
 | `openshift.request-invalid` | block | none | defect | - | none | the frozen request of an OpenShift cluster block breaks its bounds or its shape, so no adapter ran | report the message as a defect |
 | `openshift.machine-proof-missing` | block | none | records | - | fix-then-repeat | a Machine the cluster installs on has no recorded proof the installation needs, so nothing began | apply the Machine stage, then repeat the operation |
-| `openshift.evidence-invalid` | block | possible | records | - | repeat | the evidence of an OpenShift cluster adapter is incomplete or names another request | repeat the operation, which observes the cluster again |
-| `openshift.evidence-unsettled` | block | possible | target | - | repeat | the evidence of an OpenShift cluster adapter does not prove the state its block expects | repeat the operation, which observes the cluster again |
+| `openshift.evidence-invalid` | block | unproved | records | - | repeat | the evidence of an OpenShift cluster adapter is incomplete or names another request | repeat the operation, which observes the cluster again |
+| `openshift.evidence-unsettled` | block | unproved | target | - | repeat | the evidence of an OpenShift cluster adapter does not prove the state its block expects | repeat the operation, which observes the cluster again |
 | `openshift.evidence-mismatch` | block | possible | target | - | fix-then-repeat | the evidence of an OpenShift cluster adapter names another cluster, release, image or node than its block froze | find what replaced the cluster the block installed, then repeat the operation |
 | `openshift.node-refused` | adapter-run | possible | target | - | fix-then-repeat | the installation adapter stopped on a node whose management controller, boot image or network refused it | read the message, repair what it names, then repeat the operation |
 | `openshift.kubeconfig-unnamed` | block | possible | target | - | fix-then-repeat | an administrator kubeconfig the cluster produced names no single cluster authority and principal | repeat the operation, which reads the cluster's kubeconfig again |
@@ -422,8 +427,8 @@ The managed infrastructure service capability's stops (`internal/infrastructures
 | `service.unconfigured` | block | none | defect | - | none | the managed service capability runs without an adapter or a certificate check it needs | report the message as a defect |
 | `service.password-file-failed` | block | none | defect | - | none | the password file a service authenticates its clients with could not be derived from its credential | report the message as a defect |
 | `service.outcome-unusable` | block | unproved | defect | - | repeat | the managed service adapter ended without an outcome the block can settle on | repeat the operation, which observes the service again |
-| `service.evidence-mismatch` | block | possible | records | - | repeat | the evidence a managed service adapter returned names another request or is not a form it may take | repeat the operation, which observes the service again |
-| `service.postcondition-unmet` | block | possible | target | - | repeat | the observed managed service is not in the state the operation leaves it in | repeat the operation, which converges the service |
+| `service.evidence-mismatch` | block | unproved | records | - | repeat | the evidence a managed service adapter returned names another request or is not a form it may take | repeat the operation, which observes the service again |
+| `service.postcondition-unmet` | block | unproved | target | - | repeat | the observed managed service is not in the state the operation leaves it in | repeat the operation, which converges the service |
 | `service.certificate-mismatch` | block | possible | target | - | fix-then-repeat | a listener presented a different certificate than the operation bound | restore the certificate the operation bound, then repeat the operation |
 | `service.foreign-listener` | adapter-run | none | target | - | fix-then-repeat | something other than the service already holds a socket the service binds, so its unit was not started | stop what listens there, or choose another bind address |
 | `service.container-runtime-missing` | adapter-run | none | target | - | fix-then-repeat | the placement host has no working container runtime, so nothing was pulled, published or started | install podman on the placement host, then repeat the operation |
@@ -442,12 +447,12 @@ The bare-metal substrate's stops (`internal/substrate/baremetal`).
 | `baremetal.name-unsafe` | operation | none | input | - | change-input | a physical Machine's name cannot name a host, so no adapter ran | rename the Machine |
 | `baremetal.unconfigured` | block | none | defect | - | none | the physical Machine capability runs without its adapter | report the message as a defect |
 | `baremetal.no-usable-outcome` | block | unproved | target | - | repeat | the machine adapter ended without an outcome the block can use | repeat the operation, which observes the machine again |
-| `baremetal.postcondition-unproved` | block | possible | target | - | repeat | the machine adapter ended without proving the postcondition of its verb | repeat the operation, which observes the machine again |
+| `baremetal.postcondition-unproved` | block | unproved | target | - | repeat | the machine adapter ended without proving the postcondition of its verb | repeat the operation, which observes the machine again |
 | `baremetal.controller-report-incomplete` | block | possible | target | - | fix-then-repeat | the management controller reported a fault, or reported no identity or no power state | check the management controller of the Machine, then repeat the operation |
 | `baremetal.inventory-mismatch` | block | possible | target | - | fix-then-repeat | the machine reports an inventory other than the one its Machine declares | check that the machine behind the management controller is the one the Machine declares, then repeat the operation |
 | `baremetal.addresses-undeclared` | block | possible | input | - | change-input | a physical Machine declares no hardware address to prove it by | declare the hardware addresses of the Machine in spec.hardware.nics |
 | `baremetal.claim-unnameable` | block | none | input | - | change-input | what the machine reports and its Machine declares cannot name one host claim, so no adapter ran | correct the hardware the Machine declares |
-| `baremetal.evidence-mismatch` | block | possible | records | - | repeat | the machine evidence names another request or another Machine block than the block froze | repeat the operation, which observes the machine again |
+| `baremetal.evidence-mismatch` | block | unproved | records | - | repeat | the machine evidence names another request or another Machine block than the block froze | repeat the operation, which observes the machine again |
 | `baremetal.identity-unproved` | block | possible | records | - | repeat | the recorded machine evidence proves no identity the context may pin | repeat the operation, which observes the machine again |
 
 ## Libvirt substrate stops
@@ -462,8 +467,8 @@ The libvirt substrate's stops (`internal/substrate/libvirt`).
 | `libvirt.unconfigured` | block | none | defect | - | none | a libvirt capability runs without its adapter | report the message as a defect |
 | `libvirt.records-missing` | block | none | records | - | abandon-context | the applied revision places no libvirt profile under a machine whose evidence it holds | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `libvirt.outcome-unusable` | block | unproved | target | - | repeat | a libvirt adapter ended without a usable outcome | repeat the operation, which observes the host before anything else starts |
-| `libvirt.postcondition-unproved` | block | possible | target | - | repeat | a libvirt adapter ended without proving the postcondition of its apply or its removal | repeat the operation, which observes the host again |
-| `libvirt.evidence-mismatch` | block | possible | records | - | repeat | libvirt evidence names another request than the block froze, or reports a shape that request does not allow | repeat the operation, which observes the host again |
+| `libvirt.postcondition-unproved` | block | unproved | target | - | repeat | a libvirt adapter ended without proving the postcondition of its apply or its removal | repeat the operation, which observes the host again |
+| `libvirt.evidence-mismatch` | block | unproved | records | - | repeat | libvirt evidence names another request than the block froze, or reports a shape that request does not allow | repeat the operation, which observes the host again |
 | `libvirt.host-drifted` | block | possible | target | - | repeat | the provider host or machine does not hold what the frozen libvirt request declares | repeat the apply, which restores what the request declares |
 | `libvirt.host-silent` | block | possible | target | - | fix-then-repeat | the libvirt connection, a driver or NetworkManager did not answer for what the evidence asks about, so nothing is proved | restore the service the message names on the provider host, then repeat the operation |
 | `libvirt.removal-incomplete` | block | possible | target | - | repeat | removal evidence still reports something the removal owns, or does not prove it gone | repeat the destroy, which takes back what remains |
@@ -539,8 +544,8 @@ The managed OS installation capability's stops (`internal/managedos/installation
 | `install.media-unusable` | operation | none | input | - | fix-then-repeat | the host media store holds no usable image of the installation media a profile names | import the image again with bootwright catalog media add |
 | `install.unsupported` | operation | none | input | - | change-input | the declared installation names a shape this build cannot install | change the declaration the message names |
 | `install.records-missing` | block | none | records | - | abandon-context | the apply records no longer prove the installation, publication or discovery a later step depends on | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
-| `install.evidence-invalid` | block | possible | records | - | repeat | the installation evidence is malformed or names another request, address, marker or state than the block froze | repeat the operation, which observes the installation again |
-| `install.postcondition-unmet` | block | possible | target | - | repeat | the installation evidence does not show the state the check requires | repeat the operation, which observes the installation again |
+| `install.evidence-invalid` | block | unproved | records | - | repeat | the installation evidence is malformed or names another request, address, marker or state than the block froze | repeat the operation, which observes the installation again |
+| `install.postcondition-unmet` | block | unproved | target | - | repeat | the installation evidence does not show the state the check requires | repeat the operation, which observes the installation again |
 | `install.foreign-state` | block | possible | target | - | other-verb | the installed machine holds an installation, registration or update record this installation did not create | take the context back with bootwright destroy --context <context> and apply again |
 | `install.no-outcome` | block | unproved | defect | - | repeat | the installation adapter reported no usable outcome after it ran | repeat the operation, which observes the installation again |
 | `install.host-key-mismatch` | block | none | records | - | other-verb | the host key type a request froze is not the one the bound Secret or this build delivers | take the context back with bootwright destroy --context <context>, then plan and apply it again |
@@ -593,6 +598,8 @@ The Ceph storage capability's stops (`internal/storage/ceph`).
 | `ceph.identity-foreign` | adapter-run | unproved | target | - | fix-then-repeat | the cluster holds a resource of a declared name that this operation did not create | rename the declared resource, or remove the foreign one outside Bootwright, then apply again |
 | `ceph.identity-drifted` | adapter-run | unproved | target | - | fix-then-repeat | a resource this operation created is gone or no longer matches what the operation froze | restore the resource to its declared state outside Bootwright, then apply again |
 | `ceph.prerequisite` | adapter-run | unproved | target | - | fix-then-repeat | the cluster or its hosts lack a state the operation needs before it may continue | restore the state the message names, then apply again |
+| `ceph.precondition-unmet` | adapter-run | none | target | - | fix-then-repeat | a Ceph host lacks a state the block reads before its first effect, so the block changed nothing | restore the state the message names, then apply again |
+| `ceph.readiness-timeout` | adapter-run | possible | deadline | - | repeat | the cluster did not reach readiness within the bound of a read-only wait that runs once every effect of the block's run has returned | apply again, which continues the wait without repeating an effect; the native error names the health checks that still blocked readiness |
 | `ceph.not-ready` | adapter-run | unproved | target | - | fix-then-repeat | a native Ceph command refused the operation or its daemons did not reach readiness within the bound | correct the cause the native error names outside Bootwright, then apply again |
 | `ceph.osd-unproved` | adapter-run | unproved | target | - | fix-then-repeat | an OSD disk this operation prepared or cleared did not prove its state | inspect the disk with wipefs --no-act and lvmdevices, then apply again |
 | `ceph.cryptsetup-missing` | adapter-run | none | target | - | fix-then-repeat | a Ceph host that runs an encrypted OSD service lacks /usr/sbin/cryptsetup, which no Bootwright step installs yet, so its preparation refused before any package or OSD effect | install the cryptsetup package on that host by hand from its own repositories, then continue the apply or apply again |
@@ -657,8 +664,8 @@ The Machine hardware capability's stops (`internal/machine/hardware`).
 | `hardware.request-invalid` | block | none | records | - | registering-build | the frozen machine hardware request names no Machine reached over SSH, so no adapter ran | destroy it with the build that applied it |
 | `hardware.request-mismatch` | block | none | defect | - | none | the frozen machine hardware request names another Machine than its block, so no adapter ran | report the message as a defect |
 | `hardware.unconfigured` | block | none | defect | - | none | the machine hardware capability runs without its adapter | report the message as a defect |
-| `hardware.evidence-malformed` | block | possible | records | - | repeat | the machine hardware evidence breaks its shape or its bounds | repeat the operation, which reads the Machine's hardware again |
-| `hardware.evidence-incomplete` | block | possible | target | - | repeat | the machine hardware evidence proves no complete read of its host's permanent hardware addresses | repeat the operation, which reads the Machine's hardware again |
+| `hardware.evidence-malformed` | block | unproved | records | - | repeat | the machine hardware evidence breaks its shape or its bounds | repeat the operation, which reads the Machine's hardware again |
+| `hardware.evidence-incomplete` | block | unproved | target | - | repeat | the machine hardware evidence proves no complete read of its host's permanent hardware addresses | repeat the operation, which reads the Machine's hardware again |
 | `hardware.unproved` | block | unproved | target | - | repeat | the machine hardware adapter ended without proving its postcondition | repeat the operation, which observes the effect before anything else starts |
 | `hardware.removal-evidence-unencoded` | block | none | defect | - | none | the evidence of the machine hardware removal could not be encoded | report the message as a defect |
 | `hardware.addresses-too-many` | block | possible | input | - | change-input | a Machine's host reports more permanent hardware addresses than one claim holds | place the work on a Machine whose host reports fewer physical network interfaces |

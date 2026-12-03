@@ -35,6 +35,7 @@ options:
       - device-identity
       - runtime-profile
       - not-ready
+      - readiness-timeout
       - package-acquisition
       - package-resolution
       - package-signature

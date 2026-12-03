@@ -365,7 +365,7 @@ func TestAnIngressFirewallRefusalNamesItsNextStep(t *testing.T) {
 	unit := diagnostics.Of(err)
 	effect, gateway := gatewayRefusal(t, "ingress-firewall")
 	for _, d := range [][]diagnostics.Diagnostic{unit, gateway} {
-		if len(d) != 1 || d[0].Code != cephPrerequisite.Code || d[0].Message != message || d[0].Remediation != remedy {
+		if len(d) != 1 || d[0].Code != cephPreconditionUnmet.Code || d[0].Message != message || d[0].Remediation != remedy {
 			t.Fatalf("an ingress-firewall refusal reached the operator as %+v", d)
 		}
 	}
@@ -445,9 +445,9 @@ func TestEachSMBBlockNamesExactlyTheRefusalsItsModuleMayPublish(t *testing.T) {
 func TestResourceRefusalsNameTheirNextStep(t *testing.T) {
 	refusals := adapterRefusals()
 	generic := diagnostics.Of(refusals["native-output"])[0].Remediation
-	for reason, code := range map[string]string{"foreign-pool": "ceph.identity-foreign", "foreign-profile": "ceph.identity-foreign", "foreign-rule": "ceph.identity-foreign", "crush-capacity": "ceph.prerequisite", "pg-budget": "ceph.prerequisite", "foreign-rbd-image": "ceph.identity-foreign", "rbd-image-identity": "ceph.identity-drifted", "foreign-subvolume": "ceph.identity-foreign", "subvolume-identity": "ceph.identity-drifted", "pool-drift": "ceph.identity-drifted", "nfs-module-disabled": "ceph.prerequisite", "nfs-pool-foreign": "ceph.identity-foreign", "object-realm-foreign": "ceph.identity-foreign", "object-zone-pools": "ceph.identity-drifted", "object-endpoint-certificate": "ceph.identity-drifted", "nfs-export-foreign": "ceph.identity-foreign", "nfs-export-apply": "ceph.not-ready", "nfs-export-path-escape": "ceph.prerequisite", "nfs-export-realm-default": "ceph.prerequisite", "ingress-firewall": "ceph.prerequisite", "sso-unverified": "ceph.prerequisite", "sign-on-provider-unreachable": "ceph.prerequisite", "sign-on-unenforced": "ceph.not-ready", "sign-on-unprotected": "ceph.prerequisite"} {
+	for reason, code := range map[string]string{"foreign-pool": "ceph.identity-foreign", "foreign-profile": "ceph.identity-foreign", "foreign-rule": "ceph.identity-foreign", "crush-capacity": "ceph.prerequisite", "pg-budget": "ceph.prerequisite", "foreign-rbd-image": "ceph.identity-foreign", "rbd-image-identity": "ceph.identity-drifted", "foreign-subvolume": "ceph.identity-foreign", "subvolume-identity": "ceph.identity-drifted", "pool-drift": "ceph.identity-drifted", "nfs-module-disabled": "ceph.prerequisite", "nfs-pool-foreign": "ceph.identity-foreign", "object-realm-foreign": "ceph.identity-foreign", "object-zone-pools": "ceph.identity-drifted", "object-endpoint-certificate": "ceph.identity-drifted", "nfs-export-foreign": "ceph.identity-foreign", "nfs-export-apply": "ceph.not-ready", "nfs-export-path-escape": "ceph.prerequisite", "nfs-export-realm-default": "ceph.prerequisite", "ingress-firewall": "ceph.precondition-unmet", "sso-unverified": "ceph.prerequisite", "sign-on-provider-unreachable": "ceph.prerequisite", "sign-on-unenforced": "ceph.not-ready", "sign-on-unprotected": "ceph.prerequisite"} {
 		d := diagnostics.Of(refusals[reason])
-		if len(d) != 1 || d[0].Code != code || !diagnostics.Unproved(refusals[reason]) || d[0].Remediation == generic || strings.Contains(d[0].Message, "could not prove its") {
+		if len(d) != 1 || d[0].Code != code || diagnostics.Unproved(refusals[reason]) != (code != cephPreconditionUnmet.Code) || d[0].Remediation == generic || strings.Contains(d[0].Message, "could not prove its") {
 			t.Fatalf("%s reaches the operator as %+v", reason, d)
 		}
 	}
@@ -467,7 +467,8 @@ func TestAHostnameMismatchNamesTheHostnameToSet(t *testing.T) {
 	d := diagnostics.Of(refused)
 	const message = "a Ceph host reports a hostname other than the name the cluster registers it as, its topology node's fqdn, which defaults to its Machine's fqdn address, and cephadm admits a host only under its own hostname"
 	const remedy = "the native error names the Machine, the hostname it reports and the registered name; set that host's hostname to the registered name, for example with sudo hostnamectl set-hostname <registered name> on it, then apply again; the block changed nothing on any Ceph host before the check"
-	if len(d) != 1 || d[0].Code != cephPrerequisite.Code || d[0].Message != message || d[0].Remediation != remedy || !diagnostics.Unproved(refused) {
+	if len(d) != 1 || d[0].Code != cephPreconditionUnmet.Code || d[0].Message != message || d[0].Remediation != remedy || diagnostics.Unproved(refused) ||
+		lifecycle.AttemptOutcome(refused) != reconciliation.OutcomeFailed {
 		t.Fatalf("a hostname-mismatch refusal reached the operator as %+v", d)
 	}
 }
@@ -477,8 +478,33 @@ func TestAnUnsynchronizedClockNamesTheTimeSourceToCheck(t *testing.T) {
 	d := diagnostics.Of(refused)
 	const message = "a Ceph host's clock is not synchronized to a time source: timedatectl does not report NTPSynchronized=yes there, and Ceph monitors need clocks that agree"
 	const remedy = "the native error names the Machine and what timedatectl reported; on that host, chronyc sources must show a reachable source selected with *; a Bootwright-installed Machine takes its servers from its install profile's ntp selections, a provided Machine from spec.os.provided.ntp, or from its own chrony configuration when it declares none; once timedatectl reports NTPSynchronized=yes there, apply again; the block changed nothing on any Ceph host before the check"
-	if len(d) != 1 || d[0].Code != cephPrerequisite.Code || d[0].Message != message || d[0].Remediation != remedy || !diagnostics.Unproved(refused) {
+	if len(d) != 1 || d[0].Code != cephPreconditionUnmet.Code || d[0].Message != message || d[0].Remediation != remedy || diagnostics.Unproved(refused) ||
+		lifecycle.AttemptOutcome(refused) != reconciliation.OutcomeFailed {
 		t.Fatalf("a time-unsynchronized refusal reached the operator as %+v", d)
+	}
+}
+
+// A refusal the adapter raises before the block's first effect is split onto
+// its own code of certainty none, so its attempt records failed and the next
+// apply retries it without an observation round.
+func TestEveryPreEffectRefusalHasCertaintyNone(t *testing.T) {
+	refusals := adapterRefusals()
+	for _, reason := range []string{"hostname-mismatch", "time-unsynchronized", "ingress-firewall"} {
+		refused := refusals[reason]
+		d := diagnostics.Of(refused)
+		if len(d) != 1 || d[0].Code != cephPreconditionUnmet.Code || d[0].Certainty != diagnostics.CertaintyNone ||
+			lifecycle.AttemptOutcome(refused) != reconciliation.OutcomeFailed {
+			t.Errorf("the pre-effect refusal %s reached the operator as %+v", reason, d)
+		}
+	}
+	for reason, refused := range refusals {
+		if found := diagnostics.Of(refused); len(found) == 1 && found[0].Code == cephPreconditionUnmet.Code &&
+			(!strings.Contains(found[0].Remediation, "changed nothing") || !strings.Contains(found[0].Remediation, "before the check")) {
+			t.Errorf("%s is filed as a pre-effect refusal without saying the block changed nothing", reason)
+		}
+	}
+	if cephPreconditionUnmet.Certainty != diagnostics.CertaintyNone {
+		t.Fatalf("the split pre-effect code has certainty %s", cephPreconditionUnmet.Certainty)
 	}
 }
 
@@ -588,5 +614,22 @@ func TestADashboardTLSRefusalNamesTheRetainedPairAndRefusesReset(t *testing.T) {
 		!strings.Contains(d[0].Message, "dashboard TLS pair") ||
 		!strings.Contains(d[0].Remediation, "never adopts or resets") || strings.Contains(d[0].Message, "admin") {
 		t.Fatalf("a dashboard TLS refusal reached the operator as %+v %+v", observation, d)
+	}
+}
+
+// A readiness wait that ends at its bound once every effect of its run has
+// returned is a declared retry boundary: its attempt records failed, so the
+// next apply retries it without an observation round, and its remedy is that
+// apply, never an inspection of retained evidence.
+func TestAReadinessTimeoutIsADeclaredRetryBoundary(t *testing.T) {
+	refused := adapterRefusals()["readiness-timeout"]
+	d := diagnostics.Of(refused)
+	if len(d) != 1 || d[0].Code != cephReadinessTimeout.Code || d[0].Certainty != diagnostics.CertaintyPossible || cephReadinessTimeout.RetryBoundary == "" ||
+		!diagnostics.OnlyRetryBoundaries(refused) || lifecycle.AttemptOutcome(refused) != reconciliation.OutcomeFailed ||
+		!strings.HasPrefix(d[0].Remediation, "apply again") {
+		t.Fatalf("a readiness timeout reached the operator as %+v", d)
+	}
+	if notReady := diagnostics.Of(adapterRefusals()["not-ready"]); len(notReady) != 1 || notReady[0].Code != cephNotReady.Code {
+		t.Fatalf("a native not-ready refusal reached the operator as %+v", notReady)
 	}
 }

@@ -786,7 +786,7 @@ def test_core_unit_readiness_timeout_names_the_missing_daemons(monkeypatch):
     transport = Transport(request, ready_after=99, blocking=["nfs@nfs.files"])
     with pytest.raises(ceph_core.ReadinessRefusal) as caught:
         ceph_core.execute(request, "apply", "d" * 64, transport, now=lambda: next(clock), pause=lambda seconds: None)
-    assert ceph_core.refusal(caught.value, ceph_core.CLUSTER_REASONS) == ("not-ready", "not-ready:nfs@nfs.files")
+    assert ceph_core.refusal(caught.value, ceph_core.CLUSTER_REASONS) == ("readiness-timeout", "not-ready:nfs@nfs.files")
 
 
 def test_core_evidence_admits_only_unit_daemons_on_their_document_hosts():

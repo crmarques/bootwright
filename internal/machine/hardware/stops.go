@@ -19,10 +19,10 @@ var (
 	hardwareUnconfigured = diagnostics.Stop{Code: "hardware.unconfigured", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
 		Meaning: "the machine hardware capability runs without its adapter", Remedy: "report the message as a defect"}
-	hardwareEvidenceMalformed = diagnostics.Stop{Code: "hardware.evidence-malformed", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	hardwareEvidenceMalformed = diagnostics.Stop{Code: "hardware.evidence-malformed", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the machine hardware evidence breaks its shape or its bounds", Remedy: "repeat the operation, which reads the Machine's hardware again"}
-	hardwareEvidenceIncomplete = diagnostics.Stop{Code: "hardware.evidence-incomplete", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	hardwareEvidenceIncomplete = diagnostics.Stop{Code: "hardware.evidence-incomplete", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the machine hardware evidence proves no complete read of its host's permanent hardware addresses", Remedy: "repeat the operation, which reads the Machine's hardware again"}
 	hardwareUnproved = diagnostics.Stop{Code: "hardware.unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,

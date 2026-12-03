@@ -25,15 +25,16 @@ var (
 	serviceOutcomeUnusable = diagnostics.Stop{Code: "service.outcome-unusable", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the managed service adapter ended without an outcome the block can settle on", Remedy: "repeat the operation, which observes the service again"}
-	serviceEvidenceMismatch = diagnostics.Stop{Code: "service.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	serviceEvidenceMismatch = diagnostics.Stop{Code: "service.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the evidence a managed service adapter returned names another request or is not a form it may take", Remedy: "repeat the operation, which observes the service again"}
-	servicePostconditionUnmet = diagnostics.Stop{Code: "service.postcondition-unmet", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	servicePostconditionUnmet = diagnostics.Stop{Code: "service.postcondition-unmet", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the observed managed service is not in the state the operation leaves it in", Remedy: "repeat the operation, which converges the service"}
 	serviceCertificateMismatch = diagnostics.Stop{Code: "service.certificate-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a listener presented a different certificate than the operation bound", Remedy: "restore the certificate the operation bound, then repeat the operation"}
+		Meaning: "a listener presented a different certificate than the operation bound", Remedy: "restore the certificate the operation bound, then repeat the operation",
+		RetryBoundary: "the listener is read once the run that bound its certificate has journaled every effect, and a repeat converges the same service"}
 	serviceForeignListener = diagnostics.Stop{Code: "service.foreign-listener", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "something other than the service already holds a socket the service binds, so its unit was not started", Remedy: "stop what listens there, or choose another bind address"}

@@ -476,6 +476,7 @@ var contractProperties = []string{
 	"observe-unknown-explained", "runner-free-accepts-its-evidence", "runner-free-repeats-its-answer", "runner-free-refuses-without-evidence", "runner-free-never-reaches-the-runner", "observation-read-only", "probe-read-only", "diff-observation",
 	"apply-outcome-of-cancellation", "destroy-outcome-of-cancellation", "cancellation-reaches-runner",
 	"observe-cancellation-unproved", "apply-replay-identical", "destroy-replay-identical",
+	"apply-proof-slot-unproved", "destroy-proof-slot-unproved",
 }
 
 // contractRunner is a scripted runner: it records every request and answers
@@ -1179,11 +1180,12 @@ func contractEvidence(t *testing.T, row contractRow, example contractExample, bl
 		for _, outcome := range []reconciliation.Outcome{reconciliation.OutcomeChanged, reconciliation.OutcomeUnchanged} {
 			for _, evidence := range append([]json.RawMessage{json.RawMessage(`{}`)}, foreign...) {
 				runner.script(lifecycle.RunResult{Outcome: outcome, Evidence: evidence}, nil)
-				result, _, _ := contractCall(capability, operation, execution)
+				result, _, err := contractCall(capability, operation, execution)
 				if result.Outcome == reconciliation.OutcomeChanged || result.Outcome == reconciliation.OutcomeUnchanged {
 					findings.record(row, operation+"-evidence-proves-request",
 						fmt.Sprintf("%s: %s on %s gave %q", block.ID, outcome, evidence, result.Outcome))
 				}
+				contractProofSlot(row, operation, block, evidence, result, err, findings)
 			}
 		}
 	}
@@ -1206,6 +1208,32 @@ func contractEvidence(t *testing.T, row contractRow, example contractExample, bl
 	}
 	contractEvidenceKinds(t, row, block, capability, execution, runner, findings)
 	contractRemovalObservations(t, row, block, capability, execution, runner, findings)
+}
+
+// contractProofSlot holds a refused proof of a finished run to the outcome
+// join (specs/cli/stops.md, Stop vocabulary): every stop it raises is
+// unproved, unless each is a declared retry boundary, and the outcome it
+// returns is unknown, or failed only for such a boundary, so the attempt the
+// engine records agrees with the certainty its stops declare.
+func contractProofSlot(row contractRow, operation string, block reconciliation.Block, evidence json.RawMessage, result lifecycle.Result, err error, findings *contractFindings) {
+	if result.Outcome == reconciliation.OutcomeChanged || result.Outcome == reconciliation.OutcomeUnchanged {
+		return
+	}
+	boundary := diagnostics.OnlyRetryBoundaries(err)
+	for _, entry := range diagnostics.Of(err) {
+		if entry.Certainty != diagnostics.CertaintyUnproved && !boundary {
+			findings.record(row, operation+"-proof-slot-unproved",
+				fmt.Sprintf("%s: a refused proof of %s raised %s of certainty %q", block.ID, evidence, entry.Code, entry.Certainty))
+		}
+	}
+	outcome := result.Outcome
+	if !reconciliation.ValidOutcome(outcome) {
+		outcome = reconciliation.OutcomeUnknown
+	}
+	if want := lifecycle.ProofOutcome(err); outcome != want {
+		findings.record(row, operation+"-proof-slot-unproved",
+			fmt.Sprintf("%s: a refused proof of %s gave %q, want %q (%v)", block.ID, evidence, result.Outcome, want, diagnostics.Of(err)))
+	}
 }
 
 // contractRemovalObservations holds a destroy's resolution to what the
@@ -1311,10 +1339,11 @@ func contractEvidenceKinds(t *testing.T, row contractRow, block reconciliation.B
 		for _, outcome := range []reconciliation.Outcome{reconciliation.OutcomeChanged, reconciliation.OutcomeUnchanged} {
 			for _, evidence := range attempt.evidence {
 				runner.script(lifecycle.RunResult{Outcome: outcome, Evidence: evidence}, nil)
-				result, _, _ := contractCall(capability, attempt.operation, execution)
+				result, _, err := contractCall(capability, attempt.operation, execution)
 				if result.Outcome == reconciliation.OutcomeChanged || result.Outcome == reconciliation.OutcomeUnchanged {
 					findings.record(row, attempt.property, fmt.Sprintf("%s: %s on %s gave %q", block.ID, outcome, evidence, result.Outcome))
 				}
+				contractProofSlot(row, attempt.operation, block, evidence, result, err, findings)
 			}
 		}
 	}

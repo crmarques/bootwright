@@ -297,6 +297,9 @@ func (c TreeCapability) mutate(ctx context.Context, execution lifecycle.Executio
 	}
 	return lifecycle.Result{Outcome: outcome, Evidence: result.Evidence}, nil
 }
+
+const treeSubject = "the installation package tree"
+
 func (c TreeCapability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	return c.observe(ctx, execution, false)
 }
@@ -312,6 +315,7 @@ func (c TreeCapability) observe(ctx context.Context, execution lifecycle.Executi
 	observation.Evidence = result.Evidence
 	evidence, err := decodeTreeEvidence(result.Evidence, execution.Block.RequestDigest)
 	if err != nil {
+		observation.Unknown = lifecycle.Undecodable(treeSubject, err)
 		return observation, nil
 	}
 	observation.Effect = treeEffect(evidence, request, removal)
@@ -326,6 +330,9 @@ func (TreeCapability) Unresolved(verb reconciliation.Verb, block reconciliation.
 		return lifecycle.Unresolved{}, false
 	}
 	evidence, err := decodeTreeEvidence(data, block.RequestDigest)
+	if err != nil && len(data) != 0 {
+		return lifecycle.Undecodable(treeSubject, err).Unresolved(), true
+	}
 	if err != nil || treeEffect(evidence, request, verb == reconciliation.Destroy) != reconciliation.EffectUnknown {
 		return lifecycle.Unresolved{}, false
 	}

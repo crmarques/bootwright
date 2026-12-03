@@ -120,6 +120,7 @@ func (s Service) runAttempt(ctx context.Context, run invocation, block reconcili
 	if !reconciliation.ValidOutcome(outcome) || outcome == reconciliation.OutcomeAbandoned {
 		outcome = reconciliation.OutcomeUnknown
 	}
+	outcome = joinedOutcome(outcome, runErr)
 	if runErr != nil && errors.Is(runErr, context.Canceled) {
 		outcome = reconciliation.OutcomeCanceled
 	}
@@ -139,6 +140,13 @@ func (s Service) runAttempt(ctx context.Context, run invocation, block reconcili
 	}
 	s.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Status: string(state), Position: position, Total: total})
 	return state, runErr
+}
+
+func joinedOutcome(outcome reconciliation.Outcome, err error) reconciliation.Outcome {
+	if outcome == reconciliation.OutcomeFailed && diagnostics.Unproved(err) {
+		return reconciliation.OutcomeUnknown
+	}
+	return outcome
 }
 
 // abandonAttempt records a step the operator left in place without its

@@ -100,6 +100,14 @@ var (
 	cephPrerequisite = diagnostics.Stop{Code: "ceph.prerequisite", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the cluster or its hosts lack a state the operation needs before it may continue", Remedy: "restore the state the message names, then apply again"}
+	cephPreconditionUnmet = diagnostics.Stop{Code: "ceph.precondition-unmet", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "a Ceph host lacks a state the block reads before its first effect, so the block changed nothing", Remedy: "restore the state the message names, then apply again"}
+	cephReadinessTimeout = diagnostics.Stop{Code: "ceph.readiness-timeout", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseDeadline, Recovery: diagnostics.RecoveryRepeat,
+		Meaning:       "the cluster did not reach readiness within the bound of a read-only wait that runs once every effect of the block's run has returned",
+		Remedy:        "apply again, which continues the wait without repeating an effect; the native error names the health checks that still blocked readiness",
+		RetryBoundary: "the wait is read-only and starts once every effect of its run has returned and is journaled, so the block records failed and its retry converges"}
 	cephNotReady = diagnostics.Stop{Code: "ceph.not-ready", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a native Ceph command refused the operation or its daemons did not reach readiness within the bound", Remedy: "correct the cause the native error names outside Bootwright, then apply again"}
@@ -158,7 +166,7 @@ var stops = []diagnostics.Stop{
 	cephRequestInvalid, cephUnconfigured, cephRecordsMissing, cephSignOnSuspensionDamaged, cephEvidenceMismatch, cephProofMismatch, cephOtherBuild, cephHostKeyInvalid, cephDisksShared, cephFipsUnproved,
 	cephUnsupportedRelease, cephLicenseUnaccepted, cephImageInvalid, cephUnsupportedProfile, cephUnsupportedTopology, cephUnsupportedService, cephUnsupportedDisk, cephUnsupportedPool,
 	cephPackageSourceUnsupported, cephBudgetExceeded, cephRetirementRefused, cephHostsSurvive, cephSecretInvalid, cephStretchIntent, cephSSHPolicyExcluded, cephSSHPolicyUnreadable,
-	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
+	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephPreconditionUnmet, cephReadinessTimeout, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
 	cephConsumerIncomplete, cephUnproved, cephResultInvalid, cephEvidenceUnproved, cephTiebreakerUnproved, cephSignOnUnaddable, cephSignOnFirewallUnmanaged, cephSignOnBypassOpen,
 }
 

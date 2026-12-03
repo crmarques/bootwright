@@ -420,3 +420,29 @@ func mustJSON(t *testing.T, value any) []byte {
 	}
 	return data
 }
+
+// A refusal raised before the adapter runs has its own stop of certainty none,
+// so its attempt records failed; one raised after the adapter ran stays
+// unproved, so its attempt records unknown and is observed before any retry.
+func TestARefusalBeforeTheAdapterIsSplitFromOneAfterIt(t *testing.T) {
+	r, e, obs := fixture(t)
+	f := &fakeRunner{e: obs}
+	c := NewMachine(f)
+	result, err := c.Destroy(t.Context(), e)
+	found := diagnostics.Of(err)
+	if len(f.calls) != 0 || len(found) != 1 || found[0].Code != refused.Code || found[0].Certainty != diagnostics.CertaintyNone || result.Outcome != reconciliation.OutcomeFailed {
+		t.Fatalf("a removal with no recorded VM refused as %+v (%s)", found, result.Outcome)
+	}
+	f.e = obs
+	f.e.Owner = r.Owner + ":foreign"
+	result, err = c.Apply(t.Context(), e)
+	found = diagnostics.Of(err)
+	if len(f.calls) != 1 || len(found) != 1 || found[0].Code != unproved.Code || result.Outcome != reconciliation.OutcomeUnknown {
+		t.Fatalf("a foreign receipt after the adapter refused as %+v (%s)", found, result.Outcome)
+	}
+	for _, stop := range Stops() {
+		if (stop.Code == refused.Code) != (stop.Certainty == diagnostics.CertaintyNone) {
+			t.Fatalf("stop %s has certainty %s", stop.Code, stop.Certainty)
+		}
+	}
+}

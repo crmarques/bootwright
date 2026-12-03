@@ -1,7 +1,6 @@
 package managedservice
 
 import (
-	"errors"
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -20,10 +19,6 @@ type Answer struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 	Port        int    `json:"port"`
 }
-
-// ErrCertificateMismatch marks a listener presenting another certificate than
-// the operation bound, which is a definite failure rather than an unknown.
-var ErrCertificateMismatch = errors.New("managed service certificate mismatch")
 
 const AnyCertificate = "*"
 
@@ -64,8 +59,8 @@ func (e Evidence) Ready(request Request, fingerprint string) error {
 			return servicePostconditionUnmet.Fail("a managed service listener did not answer its declared socket", "")
 		}
 		if request.TLS != nil && fingerprint != AnyCertificate && (fingerprint == "" || answer.Fingerprint != fingerprint) {
-			return errors.Join(ErrCertificateMismatch, serviceCertificateMismatch.Fail("the managed service presented a different certificate than the operation bound",
-				"restore the certificate of Secret "+request.TLS.Secret+" this operation bound, or destroy this apply and apply again with the new one"))
+			return serviceCertificateMismatch.Fail("the managed service presented a different certificate than the operation bound",
+				"restore the certificate of Secret "+request.TLS.Secret+" this operation bound, or destroy this apply and apply again with the new one")
 		}
 		if request.TLS == nil && answer.Fingerprint != "" {
 			return serviceEvidenceMismatch.Fail("the managed service evidence names a certificate its request serves none of", "")

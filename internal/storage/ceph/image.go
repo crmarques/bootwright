@@ -361,6 +361,8 @@ func (c ImageCapability) mutate(ctx context.Context, e lifecycle.Execution, oper
 	return lifecycle.Result{Outcome: outcome, Evidence: result.Evidence}, nil
 }
 
+const imageSubject = "the selected Ceph image resolution"
+
 func (c ImageCapability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
 	result, r, err := c.run(ctx, e, "observe")
@@ -370,6 +372,7 @@ func (c ImageCapability) Observe(ctx context.Context, e lifecycle.Execution) (li
 	unknown.Evidence = result.Evidence
 	evidence, err := decodeImageEvidence(result.Evidence, e.Block.RequestDigest)
 	if err != nil {
+		unknown.Unknown = lifecycle.Undecodable(imageSubject, err)
 		return unknown, nil
 	}
 	return lifecycle.Observation{Effect: imageEffect(evidence, r, false), Evidence: result.Evidence}, nil
@@ -412,6 +415,9 @@ func (ImageCapability) Unresolved(verb reconciliation.Verb, block reconciliation
 		return lifecycle.Unresolved{}, false
 	}
 	evidence, err := decodeImageEvidence(data, block.RequestDigest)
+	if err != nil && len(data) != 0 {
+		return lifecycle.Undecodable(imageSubject, err).Unresolved(), true
+	}
 	if err != nil || imageEffect(evidence, r, verb == reconciliation.Destroy) != reconciliation.EffectUnknown {
 		return lifecycle.Unresolved{}, false
 	}

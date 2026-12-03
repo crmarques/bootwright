@@ -103,7 +103,7 @@ func (c MachineCapability) prepare(ctx context.Context, e lifecycle.Execution) (
 
 func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, operation string, r Request) (lifecycle.RunResult, error) {
 	if e.ApplyOperation == "" || operation != "observe" && e.ApplyRegistered == "" {
-		return lifecycle.RunResult{}, unproved.Fail("the original VM creation operation is unavailable", "")
+		return lifecycle.RunResult{}, refused.Fail("the original VM creation operation is unavailable", "")
 	}
 	data, err := r.Canonical()
 	if err != nil {
@@ -121,25 +121,25 @@ func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, opera
 	if len(e.PreviousEvidence) > 0 && string(e.PreviousEvidence) != "null" {
 		held, err = decode(e.PreviousEvidence, e.Block.RequestDigest)
 		if err != nil {
-			return lifecycle.RunResult{}, err
+			return lifecycle.RunResult{}, beforeRun(err)
 		}
 		if held.Absent {
 			if err := validateAbsence(e.PreviousEvidence, e.Block.RequestDigest); err != nil {
-				return lifecycle.RunResult{}, err
+				return lifecycle.RunResult{}, beforeRun(err)
 			}
 		} else if err := validateOwned(e.PreviousEvidence, r, e.Block.RequestDigest, held.phase()); err != nil {
-			return lifecycle.RunResult{}, err
+			return lifecycle.RunResult{}, beforeRun(err)
 		}
 		if held.Owned && held.Owner != r.Owner+":"+e.ApplyOperation {
-			return lifecycle.RunResult{}, unproved.Fail("the VM receipt belongs to another operation", "")
+			return lifecycle.RunResult{}, refused.Fail("the VM receipt belongs to another operation", "")
 		}
 		values["pinned"] = string(e.PreviousEvidence)
 	}
 	if operation == "apply" && held.Retiring {
-		return lifecycle.RunResult{}, unproved.Fail("the VM has already started retiring its recorded disks", "continue the original destroy operation")
+		return lifecycle.RunResult{}, refused.Fail("the VM has already started retiring its recorded disks", "continue the original destroy operation")
 	}
 	if operation == "destroy" && !held.Owned {
-		return lifecycle.RunResult{}, unproved.Fail("removal has no recorded owned VM and VMDK set", "repeat the destroy, which first reads the VM vCenter holds for this Machine")
+		return lifecycle.RunResult{}, refused.Fail("removal has no recorded owned VM and VMDK set", "repeat the destroy, which first reads the VM vCenter holds for this Machine")
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(e, lifecycle.Invocation{Implementation: Implementation, Operation: operation, Variable: "bootwright_substrate_vsphere", Canonical: data, Placement: r.Placement, Materials: materials, Values: values, Deadline: machineDeadline}))
 	if err != nil {

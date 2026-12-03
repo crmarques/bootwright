@@ -470,4 +470,4 @@ def test_apply_proves_the_mounts_on_every_rgw_host_inside_its_readiness_wait():
     transport = RoundTransport(request, [mounted("node-1")])
     with pytest.raises(ceph_core.ReadinessRefusal) as caught:
         ceph_core.execute(request, "apply", "d" * 64, transport, now=lambda: next(clock), pause=lambda seconds: None)
-    assert ceph_core.refusal(caught.value, ceph_core.CLUSTER_REASONS) == ("not-ready", "not-ready:mount@rgw.objects")
+    assert ceph_core.refusal(caught.value, ceph_core.CLUSTER_REASONS) == ("readiness-timeout", "not-ready:mount@rgw.objects")

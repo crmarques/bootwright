@@ -492,3 +492,32 @@ func TestAStagedRemovalStopNamesTheStagedRepeat(t *testing.T) {
 		t.Fatalf("a whole removal stop repeats %q", got)
 	}
 }
+
+// A stop group whose power-off lost its reply cannot tell whether the Machine
+// stopped: the attempt that ran it records unknown, never failed, because the
+// outcome is the cautious join of what the engine returned and the certainty
+// of the stop it raised.
+func TestALostStopGroupReplyRecordsTheAttemptUnknown(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bindings := claimResolver{}.Bindings()
+	m := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}
+	h.service.capabilities = claimResolver{bindings[0]: m, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	completeApply(t, h)
+	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
+	if err := destroyWith(h); err == nil {
+		t.Fatal("destroy should have been interrupted")
+	}
+	m.state = Live
+	lost := diagnostics.Stop{Code: "test.reply-lost", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseEnvironment, Fault: diagnostics.FaultUnreachable, Recovery: diagnostics.RecoveryRepeat, Meaning: "a power reply was lost", Remedy: "repeat"}
+	h.service.options.DriveMachine = func(context.Context, Execution, BlockEvidence, bool) error {
+		return lost.Fail("the power controller stopped answering after the stop was sent", "")
+	}
+	if err := destroyWith(h); err == nil {
+		t.Fatal("a lost power-off reply let the destroy finish")
+	}
+	if state := blockState(t, h, "machine-first-v1-node-a"); state != reconciliation.BlockUnknown {
+		t.Fatalf("the attempt behind a lost power-off reply recorded %q, want unknown", state)
+	}
+}

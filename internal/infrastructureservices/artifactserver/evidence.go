@@ -1,7 +1,6 @@
 package artifactserver
 
 import (
-	"errors"
 	"slices"
 	"strings"
 
@@ -121,7 +120,7 @@ func (e Evidence) Ready(request Request, fingerprint string) error {
 			return artifactCertificateEvidenceInvalid.Fail("an artifact-server listener supplied no usable certificate fingerprint", "")
 		}
 		if target.Protocol == "https" && listener.Fingerprint != fingerprint {
-			return errors.Join(managedservice.ErrCertificateMismatch, artifactCertificateMismatch.Fail("an artifact-server listener presented a different certificate than the operation bound", ""))
+			return artifactCertificateMismatch.Fail("an artifact-server listener presented a different certificate than the operation bound", "")
 		}
 		if target.Protocol == "http" && listener.Fingerprint != "" {
 			return artifactCertificateEvidenceInvalid.Fail("an HTTP artifact-server listener reported a certificate", "")

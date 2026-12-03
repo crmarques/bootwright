@@ -1190,8 +1190,10 @@ the same host count as the cluster.
 
 Each readiness wait counts 900 s ([OSD creation wait](#osd-creation-wait)).
 A readiness timeout after the services call
-is recoverable: once cephadm has converged, the next apply observes a ready
-cluster, every host's stage is complete, and the apply passes.
+is recoverable: it refuses `readiness-timeout`, which records the block
+`failed` ([named refusal outcomes](#named-refusal-outcomes)), and once cephadm
+has converged, the next apply observes a ready cluster, every host's stage is
+complete, and the apply passes.
 
 | An apply that stops | The next apply |
 | --- | --- |
@@ -1406,6 +1408,15 @@ A token's stop depends on the block that raises it:
 - `native-option-undeclared` refuses `ceph.unqualified` (failed) from the cluster
   adapter when the selected cephadm package does not declare a bootstrap option,
   and `ceph.boundary-unproved` (unknown) from a host block for a cleanup option.
+- `hostname-mismatch`, `time-unsynchronized` and `ingress-firewall` refuse
+  `ceph.precondition-unmet` (failed) from the cluster adapter: each is read
+  before the block's first effect, so the next apply retries the block without
+  observing it first.
+- `readiness-timeout` refuses `ceph.readiness-timeout` (failed) from the cluster
+  adapter, a declared retry boundary: the controller publishes it for a
+  read-only readiness wait that reached its bound once every effect of the run
+  had returned, and the next apply continues the wait without repeating an
+  effect. `not-ready` from a native command refuses `ceph.not-ready` (unknown).
 
 ## Devices and destructive ownership
 

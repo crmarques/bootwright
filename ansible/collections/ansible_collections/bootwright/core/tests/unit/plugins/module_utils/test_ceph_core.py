@@ -1990,7 +1990,7 @@ def test_a_read_the_readiness_deadline_cuts_short_is_the_readiness_timeout_namin
     with pytest.raises(ceph_core.ReadinessRefusal, match="^not-ready$") as refused:
         ceph_core.wait_ready(core_request, "d" * 64, core_request["hosts"][0], transport, clock.now, clock.pause)
     assert refused.value.checks == ["OSD_DOWN"]
-    assert ceph_core.refusal(refused.value, ceph_core.CLUSTER_REASONS) == ("not-ready", "not-ready:OSD_DOWN")
+    assert ceph_core.refusal(refused.value, ceph_core.CLUSTER_REASONS) == ("readiness-timeout", "not-ready:OSD_DOWN")
     assert transport.calls[-1][1] == "observe" and transport.calls[-1][2] < 660
     assert all(phase in ("observe", "host_state") for unused, phase, unused in transport.calls)
 
@@ -2287,7 +2287,7 @@ def test_a_readiness_timeout_names_the_checks_still_blocking(core_request):
 
     with pytest.raises(ceph_native.Refusal, match="^not-ready$") as refused:
         ceph_core.wait_ready(core_request, "d" * 64, core_request["hosts"][0], BlockedTransport(), clock.now, clock.pause)
-    assert ceph_core.refusal(refused.value, ceph_core.CLUSTER_REASONS) == ("not-ready", "not-ready:OSD_DOWN.PG_DEGRADED")
+    assert ceph_core.refusal(refused.value, ceph_core.CLUSTER_REASONS) == ("readiness-timeout", "not-ready:OSD_DOWN.PG_DEGRADED")
     assert ceph_core.readiness_detail(["CHECK_" + str(index).rjust(40, "X") for index in range(9)]).count(".") == 2
     assert len(ceph_core.readiness_detail(["CHECK_" + str(index).rjust(40, "X") for index in range(9)])) <= 160
 
@@ -2341,7 +2341,7 @@ def test_a_host_that_never_settles_times_out_naming_it(core_request):
     transport = NeverSettled()
     with pytest.raises(ceph_native.Refusal, match="^not-ready$") as refused:
         ceph_core.wait_ready(core_request, "d" * 64, core_request["hosts"][0], transport, clock.now, clock.pause)
-    assert ceph_core.refusal(refused.value, ceph_core.CLUSTER_REASONS) == ("not-ready", "not-ready:unsettled@node-2.OSD_DOWN")
+    assert ceph_core.refusal(refused.value, ceph_core.CLUSTER_REASONS) == ("readiness-timeout", "not-ready:unsettled@node-2.OSD_DOWN")
     assert clock.value == ceph_core.READINESS_TIMEOUT and len(clock.pauses) > 100
     assert all(phase in ("observe", "host_state") and 0 < timeout <= 660 for unused, phase, timeout in transport.calls)
     assert not any(host == "node-3" for host, unused, unused in transport.calls)
@@ -3051,3 +3051,48 @@ def test_a_ready_cluster_whose_hosts_are_complete_passes_the_partial_cluster_gat
     lagging[core_request["hosts"][-1]["name"]] = "prepared"
     with pytest.raises(ceph_native.Refusal, match="^partial-cluster$"):
         ceph_core.tunnel_before(core_request, "a" * 64, bootstrap, state, preparations())
+
+
+class JournaledPool:
+    """A pool block's transport: each call it answers is recorded in order; the pool's own phase is its one effect."""
+
+    def __init__(self, request, ready_before):
+        self.request, self.ready_before, self.calls = request, ready_before, []
+
+    def call(self, host, phase, private=None, *, timeout=None, **_):
+        del private, timeout
+        self.calls.append(phase)
+        if phase == "prerequisites":
+            return {"name": host["name"], "owned": True, "exists": True}
+        if phase == "observe":
+            return dict(observation(self.request, ready=self.ready_before), owned=True, exists=True, partial=not self.ready_before)
+        if phase == "pool":
+            return {"changed": True}
+        raise AssertionError("unexpected phase " + phase)
+
+
+def test_a_readiness_timeout_is_a_retry_boundary_raised_after_every_effect_and_its_retry_repeats_none(core_request, monkeypatch):
+    core_request.update(action="pool", pool=replicated_pool())
+    clock, reads = ReadinessClock(), []
+
+    def unready(request, request_digest, bootstrap, transport, deadline=None, now=None, blocking=None, *args, **kwargs):
+        reads.append(len(transport.calls))
+        clock.value += 100
+        if transport.ready_before:
+            return dict(observation(request, ready=True), owned=True, exists=True)
+        blocking[:] = ["OSD_DOWN"]
+        return dict(observation(request), owned=True, exists=True, partial=True)
+
+    monkeypatch.setattr(ceph_core, "observe_state", unready)
+    first = JournaledPool(core_request, ready_before=False)
+    with pytest.raises(ceph_core.ReadinessRefusal) as refused:
+        ceph_core.execute_resource(core_request, "apply", "d" * 64, first, core_request["hosts"][0], {}, now=clock.now, pause=clock.pause,
+                                   reading=None, shared=None)
+    assert ceph_core.refusal(refused.value, ceph_core.CLUSTER_REASONS) == ("readiness-timeout", "not-ready:OSD_DOWN")
+    effect = first.calls.index("pool")
+    assert first.calls.count("pool") == 1 and reads and all(read > effect for read in reads)
+    retry = JournaledPool(core_request, ready_before=True)
+    reads.clear()
+    ceph_core.execute_resource(core_request, "apply", "d" * 64, retry, core_request["hosts"][0], {}, now=clock.now, pause=clock.pause,
+                               reading=None, shared=None)
+    assert "pool" not in retry.calls and reads

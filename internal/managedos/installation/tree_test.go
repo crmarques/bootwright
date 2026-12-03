@@ -226,3 +226,23 @@ func TestAPinnedTreeIsPublishedOnlyOnTheController(t *testing.T) {
 		t.Fatalf("refusal = %+v", got)
 	}
 }
+
+// Evidence a tree observation cannot decode leaves it unknown with the
+// undecodable cause, and the reason status gives names it (B588).
+func TestATreeObservationOfUndecodableEvidenceNamesItsCause(t *testing.T) {
+	execution, _ := treeFixture(t)
+	malformed := json.RawMessage(`{"version":"another"}`)
+	capability := NewTree(&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: malformed}})
+	for name, observe := range map[string]func(context.Context, lifecycle.Execution) (lifecycle.Observation, error){
+		"apply": capability.Observe, "removal": capability.ObserveRemoval,
+	} {
+		observation, err := observe(context.Background(), execution)
+		if err != nil || observation.Effect != reconciliation.EffectUnknown || observation.Unknown == nil || observation.Unknown.Kind != lifecycle.UnknownUndecodable {
+			t.Fatalf("%s: an undecodable observation read %+v (%v)", name, observation, err)
+		}
+	}
+	unresolved, explains := capability.Unresolved(reconciliation.Apply, execution.Block, malformed)
+	if !explains || !strings.HasPrefix(unresolved.Reason, "its evidence of the installation package tree could not be read") {
+		t.Fatalf("an undecodable tree record explains itself as %+v (%t)", unresolved, explains)
+	}
+}

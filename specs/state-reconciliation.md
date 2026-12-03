@@ -916,10 +916,30 @@ Only the engine records `abandoned`, for a removal step the operator
 An attempt whose required log failed before its outcome was logged records a
 reported `failed` as `unknown`, because a typed failure proves less than
 completion, and one whose log could not be created records `unknown` without
-running its effect. A failure a capability reports leaves its attempt
-`unknown` when one of its diagnostics is a [stop](cli/stops.md) of certainty
-`unproved`, and `failed` otherwise;
-the adapter run's own endings are the stops of the catalog's
+running its effect. The recorded outcome is the cautious join of the outcome
+the attempt returned and the certainty of every [stop](cli/stops.md) in its
+error, whether its capability or the engine's own effect inside the attempt
+raised it (moving produced material into custody before a removal, the
+readiness and power-off of a removal's stop group, block admission, the
+power-on before an added block): a failure is recorded `failed` only when none
+of its stops is of certainty `unproved`, and `unknown` otherwise. A
+capability's refused proof of a finished run (its postcondition, its
+`Proved` check or an unusable outcome) returns `unknown`, unless every stop it
+raised is a declared retry boundary, which records `failed`
+(`TestTransitionTablesMatchSpec`, the second table below). A retry boundary is
+a stop of certainty `possible` that names why it is one and is raised only
+once every effect of its run has returned and is journaled, so the retry
+converges without an observation first: a listener presenting another
+certificate than the one its run bound (`service.certificate-mismatch`,
+`artifact.certificate-mismatch`) and a Ceph readiness wait that reached its
+bound (`ceph.readiness-timeout`). A refusal its adapter raises before its
+block's first effect has its own stop of certainty `none`, such as
+`ceph.precondition-unmet` and `vsphere.machine-refused`, so its attempt records
+`failed` and the next apply retries it without observing it. The contract
+suite holds every capability to the join: a stop a refused proof raises is
+`unproved` unless it is a declared retry boundary
+(`TestEveryCapabilityHonoursTheCapabilityContract`).
+The adapter run's own endings are the stops of the catalog's
 [adapter run section](cli/stops.md#adapter-run-stops). A run its own deadline
 ended reports `runner.deadline`, naming its block and the deadline. A failed exit the runner did not cause
 names how the adapter ended, `(exit status N)` or `(signal NAME)`, and, as a
@@ -944,6 +964,14 @@ not admit it.
 | `canceled` | `unknown` | `unknown` |
 | `unknown` | `unknown` | `unknown` |
 | `abandoned` | `no-effect` | `done` |
+
+| Returned outcome | Its error carries | Recorded outcome |
+| --- | --- | --- |
+| `failed` | a stop of certainty `unproved` | `unknown` |
+| `failed` | no stop of certainty `unproved` | `failed` |
+| `unknown` | anything | `unknown` |
+| a refused proof of a finished run | only declared retry boundaries | `failed` |
+| a refused proof of a finished run | any stop but a declared retry boundary | `unknown` |
 
 A typed failure proves nothing about the target, so its effect stays `unknown`,
 yet its block is `failed` rather than `unknown`: the retry that follows

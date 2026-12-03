@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -42,6 +43,7 @@ func TestTransitionTablesMatchSpec(t *testing.T) {
 	for name, check := range map[string]func(*testing.T, []string){
 		"state machine":              checkStateMachine,
 		"attempt outcomes":           checkAttemptOutcomes,
+		"outcome join":               checkOutcomeJoin,
 		"resolution outcomes":        checkResolutionOutcomes,
 		"removal checks":             checkRemovalChecks,
 		"block transitions":          checkBlockTransitions,
@@ -799,6 +801,49 @@ func checkAttemptOutcomes(t *testing.T, lines []string) {
 	requireVocabulary(t, covered, "Outcome")
 }
 
+// checkOutcomeJoin drives the join of a returned outcome with the certainty
+// of the stops in its error, and the outcome a refused proof of a finished run
+// justifies, with every row of the state owner's join table.
+func checkOutcomeJoin(t *testing.T, lines []string) {
+	possible := diagnostics.Stop{Code: "test.possible", Certainty: diagnostics.CertaintyPossible}
+	unproved := diagnostics.Stop{Code: "test.unproved", Certainty: diagnostics.CertaintyUnproved}
+	boundary := diagnostics.Stop{Code: "test.boundary", Certainty: diagnostics.CertaintyPossible, RetryBoundary: "journaled"}
+	carries := map[string][]error{
+		"a stop of certainty `unproved`":         {unproved.Fail("x", "")},
+		"no stop of certainty `unproved`":        {possible.Fail("x", ""), boundary.Fail("x", ""), diagnostics.NewFailure("test.plain", "x", "")},
+		"anything":                               {nil, possible.Fail("x", ""), unproved.Fail("x", "")},
+		"only declared retry boundaries":         {boundary.Fail("x", "")},
+		"any stop but a declared retry boundary": {nil, possible.Fail("x", ""), unproved.Fail("x", ""), errors.New("lost")},
+	}
+	rows := specTableHeaded(t, lines, "### Attempt outcomes", "Returned outcome", "Its error carries", "Recorded outcome")
+	covered := map[string]bool{}
+	for _, row := range rows {
+		errs, ok := carries[row[1]]
+		if !ok {
+			t.Fatalf("row %q: the test builds no error for %q", row, row[1])
+		}
+		want := reconciliation.Outcome(specCode(t, row[2]))
+		for _, err := range errs {
+			var got reconciliation.Outcome
+			if row[0] == "a refused proof of a finished run" {
+				got = ProofOutcome(err)
+			} else {
+				got = joinedOutcome(reconciliation.Outcome(specCode(t, row[0])), err)
+			}
+			if got != want {
+				t.Errorf("row %q: the code records %q for %v", row, got, err)
+			}
+		}
+		covered[row[0]+"/"+row[1]] = true
+	}
+	for _, required := range []string{"`failed`/a stop of certainty `unproved`", "`failed`/no stop of certainty `unproved`",
+		"a refused proof of a finished run/only declared retry boundaries"} {
+		if !covered[required] {
+			t.Errorf("the join table holds no row %q", required)
+		}
+	}
+}
+
 func checkResolutionOutcomes(t *testing.T, lines []string) {
 	covered := map[string]bool{}
 	for _, row := range specTable(t, lines, "### Resolution outcomes", "Observation proves", "Effect state", "Block") {
@@ -927,7 +972,7 @@ func checkOperationPrecedence(t *testing.T, lines []string) {
 func checkEveryTableRead(t *testing.T, lines []string) {
 	read := map[string][]string{
 		"## State machine":               {"Durable state"},
-		"### Attempt outcomes":           {"Adapter outcome"},
+		"### Attempt outcomes":           {"Adapter outcome", "Returned outcome"},
 		"### Resolution outcomes":        {"Observation proves", "Removal's check proves, after an apply observation that did not prove completion"},
 		"### Block transitions":          {"Block state"},
 		"### Operation state precedence": {"Operation state"},

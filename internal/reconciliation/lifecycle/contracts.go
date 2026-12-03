@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -929,6 +930,67 @@ type Observation struct {
 	Outcome  reconciliation.Outcome
 	Evidence json.RawMessage
 	Produced []Produced
+	Unknown  *UnknownCause
+}
+
+type UnknownKind string
+
+const (
+	UnknownUnanswered    UnknownKind = "unanswered"
+	UnknownUndecodable   UnknownKind = "undecodable"
+	UnknownForeign       UnknownKind = "foreign"
+	UnknownContradictory UnknownKind = "contradictory"
+	UnknownDriftedFrozen UnknownKind = "drifted-frozen"
+	UnknownInFlight      UnknownKind = "in-flight"
+)
+
+type UnknownCause struct {
+	Kind                   UnknownKind
+	Subject, Host, Sibling string
+	Detail                 string
+}
+
+var unknownReasons = map[UnknownKind]Unresolved{
+	UnknownUnanswered:    {Reason: "nothing answered its read of %s", Remedy: "restore the target it ran against so an observation can read it"},
+	UnknownUndecodable:   {Reason: "its evidence of %s could not be read", Remedy: "repeat the operation, which observes it again before anything else starts"},
+	UnknownForeign:       {Reason: "%s is held by an owner other than this block", Remedy: "remove or correct the object outside Bootwright, then repeat the operation"},
+	UnknownContradictory: {Reason: "its evidence of %s contradicts every reading of the frozen request", Remedy: "restore the target it ran against so an observation can read it"},
+	UnknownDriftedFrozen: {Reason: "a proved field of %s no longer holds the value the block froze", Remedy: "restore the field outside Bootwright, then repeat the operation"},
+	UnknownInFlight:      {Reason: "an effect on %s was still in flight", Remedy: "wait until the effect ends, then repeat the operation"},
+}
+
+func UnknownKinds() []UnknownKind {
+	return []UnknownKind{UnknownUnanswered, UnknownUndecodable, UnknownForeign, UnknownContradictory, UnknownDriftedFrozen, UnknownInFlight}
+}
+
+func (c UnknownCause) Unresolved() Unresolved {
+	known, ok := unknownReasons[c.Kind]
+	if !ok {
+		return unexplained
+	}
+	subject := c.Subject
+	if subject == "" {
+		subject = "its target"
+	}
+	if c.Host != "" {
+		subject += " on " + c.Host
+	}
+	if c.Sibling != "" {
+		subject += " (held by " + c.Sibling + ")"
+	}
+	reason := strings.Replace(known.Reason, "%s", subject, 1)
+	if c.Detail != "" {
+		reason += ": " + c.Detail
+	}
+	return Unresolved{Reason: reason, Remedy: known.Remedy}
+}
+
+func Undecodable(subject string, err error) *UnknownCause {
+	cause := &UnknownCause{Kind: UnknownUndecodable, Subject: subject}
+	if found := diagnostics.Of(err); len(found) != 0 {
+		cause.Detail = found[0].Message
+	}
+	return cause
 }
 
 type SignOnSuspender interface {

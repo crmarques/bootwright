@@ -19,7 +19,7 @@ var (
 	baremetalNoUsableOutcome = diagnostics.Stop{Code: "baremetal.no-usable-outcome", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the machine adapter ended without an outcome the block can use", Remedy: "repeat the operation, which observes the machine again"}
-	baremetalPostconditionUnproved = diagnostics.Stop{Code: "baremetal.postcondition-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	baremetalPostconditionUnproved = diagnostics.Stop{Code: "baremetal.postcondition-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the machine adapter ended without proving the postcondition of its verb", Remedy: "repeat the operation, which observes the machine again"}
 	baremetalControllerReport = diagnostics.Stop{Code: "baremetal.controller-report-incomplete", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
@@ -34,7 +34,7 @@ var (
 	baremetalClaimUnnameable = diagnostics.Stop{Code: "baremetal.claim-unnameable", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "what the machine reports and its Machine declares cannot name one host claim, so no adapter ran", Remedy: "correct the hardware the Machine declares"}
-	baremetalEvidenceMismatch = diagnostics.Stop{Code: "baremetal.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	baremetalEvidenceMismatch = diagnostics.Stop{Code: "baremetal.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the machine evidence names another request or another Machine block than the block froze", Remedy: "repeat the operation, which observes the machine again"}
 	baremetalIdentityUnproved = diagnostics.Stop{Code: "baremetal.identity-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,

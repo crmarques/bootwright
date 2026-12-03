@@ -92,7 +92,8 @@ CLUSTER_REASONS = (
     "dashboard-manager", "hostname-mismatch", "time-unsynchronized",
     "request", "artifact", "ownership", "evidence", "material", "packages", "package-artifact", "package-drift", "package-journal", "package-license",
     "package-limit", "package-timeout", "package-platform", "package-host", "call-home-drift", "config-drift", "partial-cluster", "not-ready",
-    "not-removed", "cluster-unavailable", "device", "foreign-cluster", "native-command", "native-timeout", "native-output", "unknown", "transport",
+    "readiness-timeout", "not-removed", "cluster-unavailable", "device", "foreign-cluster", "native-command", "native-timeout", "native-output", "unknown",
+    "transport",
     "remote-refusal", "adapter-exception", "foreign-client", "foreign-pool", "foreign-profile", "foreign-rule", "crush-capacity", "pg-budget",
     "foreign-rbd-image", "rbd-image-identity", "foreign-filesystem", "filesystem-identity", "filesystem-multiple-disabled", "foreign-subvolume-group",
     "mds-coverage", "foreign-subvolume", "subvolume-identity", "foreign-image", "nfs-module-disabled", "nfs-pool-foreign", "object-realm-foreign",
@@ -121,6 +122,9 @@ SMB_REASONS = (
     "native-timeout", "native-output", "unknown", "foreign-cluster", "foreign-image", "foreign-service", "smb-identity", "smb-result",
     "smb-unavailable", "smb-directory", "smb-module-disabled", "ssh-policy-host-excluded", "ssh-policy-unavailable",
 )
+
+
+READINESS_TIMEOUT_REASON = "readiness-timeout"
 
 
 class ReadinessRefusal(ceph_native.Refusal):
@@ -204,12 +208,14 @@ def refusal(error, reasons):
     A native worker's refusal is named by the token its endpoint raised when
     the block names that token. Any other refusal is `unknown`, or
     `remote-refusal` from a worker, and its detail still carries the token.
-    A readiness timeout's detail names the native health checks that blocked it.
+    A readiness timeout's detail names the native health checks that blocked it. Every wait that raises one is read-only and runs once
+    each effect of its run has returned, so a block that names it publishes it as readiness-timeout, a declared retry boundary.
     """
     if isinstance(error, SharedRefusal):
         return str(error), error.detail
-    if isinstance(error, ReadinessRefusal) and error.checks:
-        return (str(error) if str(error) in reasons else "unknown"), readiness_detail(error.checks)
+    if isinstance(error, ReadinessRefusal):
+        reason = READINESS_TIMEOUT_REASON if READINESS_TIMEOUT_REASON in reasons else str(error) if str(error) in reasons else "unknown"
+        return reason, readiness_detail(error.checks) if error.checks else ceph_native_worker.cause(error)
     if isinstance(error, ceph_native.RemoteRefusal):
         named = str(error.detail or "").split(":", 1)
         token = named[-1].partition("@")[0] if named[0] == "native-refusal" else named[0]

@@ -756,7 +756,7 @@ def test_gateway_readiness_timeout_names_the_backend(monkeypatch):
     transport = Transport(request, ready_after=99)
     with pytest.raises(ceph_core.ReadinessRefusal) as caught:
         ceph_core.execute(request, "apply", "d" * 64, transport, now=lambda: next(clock), pause=lambda seconds: None)
-    assert ceph_core.refusal(caught.value, ceph_core.CLUSTER_REASONS) == ("not-ready", "not-ready:rgw@rgw.objects")
+    assert ceph_core.refusal(caught.value, ceph_core.CLUSTER_REASONS) == ("readiness-timeout", "not-ready:rgw@rgw.objects")
     assert ceph_core.blocking_entry("http@rgw.objects") and not ceph_core.blocking_entry("http@ingress.objects")
 
 

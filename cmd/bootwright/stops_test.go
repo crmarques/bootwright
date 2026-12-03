@@ -34,6 +34,17 @@ func TestEveryCatalogedStopIsComposedAndExplained(t *testing.T) {
 	if len(confining) == 0 {
 		t.Fatal("specs/cli/stops.md lists no stop that confines a failed removal")
 	}
+	_, boundaries, _ := strings.Cut(head, "are retry boundaries:\n")
+	boundaries, _, _ = strings.Cut(boundaries, "\nA stop raised both before")
+	retrying := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(boundaries), "\n") {
+		if code, ok := strings.CutPrefix(line, "- `"); ok {
+			retrying[strings.TrimSuffix(code, "`")] = true
+		}
+	}
+	if len(retrying) == 0 {
+		t.Fatal("specs/cli/stops.md lists no retry boundary")
+	}
 	_, vocabulary, _ := strings.Cut(head, "## Stop vocabulary")
 	listed := map[string]bool{}
 	rows := map[string][]string{}
@@ -80,6 +91,13 @@ func TestEveryCatalogedStopIsComposedAndExplained(t *testing.T) {
 		if stop.LocalRemovalFailure && (stop.Certainty != diagnostics.CertaintyNone || stop.Cause != diagnostics.CauseTarget) {
 			t.Errorf("stop %s confines a failed removal with certainty %s and cause %s", stop.Code, stop.Certainty, stop.Cause)
 		}
+		if (stop.RetryBoundary != "") != retrying[stop.Code] {
+			t.Errorf("stop %s is a retry boundary: declared %q, catalog %t", stop.Code, stop.RetryBoundary, retrying[stop.Code])
+		}
+		if stop.RetryBoundary != "" && (stop.Certainty != diagnostics.CertaintyPossible || !diagnostics.OnlyRetryBoundaries(stop.Fail("x", ""))) {
+			t.Errorf("stop %s is a retry boundary of certainty %s", stop.Code, stop.Certainty)
+		}
+		delete(retrying, stop.Code)
 		delete(confining, stop.Code)
 		if seen[stop.Code] {
 			t.Errorf("two packages declare the stop %s", stop.Code)
@@ -89,6 +107,9 @@ func TestEveryCatalogedStopIsComposedAndExplained(t *testing.T) {
 		if code := cli.New(cli.Config{Out: &out, ErrOut: &errOut, Stops: stopCatalog}).Run(context.Background(), []string{"explain", "--code", stop.Code}); code != 0 || !strings.Contains(strings.Join(strings.Fields(out.String()), " "), stop.Meaning) {
 			t.Errorf("explain --code %s exited %d: %s%s", stop.Code, code, out.String(), errOut.String())
 		}
+	}
+	for code := range retrying {
+		t.Errorf("specs/cli/stops.md says %s is a retry boundary, which no composed stop declares", code)
 	}
 	for code := range confining {
 		t.Errorf("specs/cli/stops.md says %s confines a failed removal, which no composed stop declares", code)

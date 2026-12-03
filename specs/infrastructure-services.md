@@ -474,7 +474,9 @@ listener is probed at the bind address, or under a wildcard bind at each
 endpoint address that names it; admission refuses a wildcard bind with a
 listener no endpoint names, so every listener has a probe target. A certificate
 mismatch or a refused connection after the service reports started is a
-definite failure. A socket that never answers within the bounded readiness
+definite failure; the certificate mismatch is a declared
+[retry boundary](state-reconciliation.md#attempt-outcomes), since the listener
+is read once every effect of the run has returned. A socket that never answers within the bounded readiness
 window is unknown, not failure. A listener left unproved is reported with its
 last attempt's cause: the error's name, with the system's number and message
 when it carries them, and a timeout named `TimeoutError` on every Python a

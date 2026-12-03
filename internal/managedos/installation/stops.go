@@ -25,10 +25,10 @@ var (
 	installRecordsMissing = diagnostics.Stop{Code: "install.records-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
 		Meaning: "the apply records no longer prove the installation, publication or discovery a later step depends on", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
-	installEvidenceInvalid = diagnostics.Stop{Code: "install.evidence-invalid", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	installEvidenceInvalid = diagnostics.Stop{Code: "install.evidence-invalid", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the installation evidence is malformed or names another request, address, marker or state than the block froze", Remedy: "repeat the operation, which observes the installation again"}
-	installPostconditionUnmet = diagnostics.Stop{Code: "install.postcondition-unmet", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	installPostconditionUnmet = diagnostics.Stop{Code: "install.postcondition-unmet", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the installation evidence does not show the state the check requires", Remedy: "repeat the operation, which observes the installation again"}
 	installForeignState = diagnostics.Stop{Code: "install.foreign-state", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -76,14 +77,21 @@ func MutateBlock[R any](ctx context.Context, m Mutation[R], execution Execution,
 		return unknown, engineRecordsDamaged.Fail("the "+operation+" evidence has no check", "")
 	}
 	if err := proof(result.Evidence); err != nil {
-		return unknown, err
+		return Result{Outcome: ProofOutcome(err)}, err
 	}
 	if m.Proved != nil {
 		if err := m.Proved(execution, request, result); err != nil {
-			return unknown, err
+			return Result{Outcome: ProofOutcome(err)}, err
 		}
 	}
 	return Result{Outcome: result.Outcome, Evidence: result.Evidence}, nil
+}
+
+func ProofOutcome(err error) reconciliation.Outcome {
+	if diagnostics.OnlyRetryBoundaries(err) {
+		return reconciliation.OutcomeFailed
+	}
+	return reconciliation.OutcomeUnknown
 }
 
 func ObserveBlock[R any](ctx context.Context, m Mutation[R], execution Execution, verb reconciliation.Verb) (Observation, error) {
@@ -97,8 +105,15 @@ func ObserveBlock[R any](ctx context.Context, m Mutation[R], execution Execution
 	if err != nil {
 		return unknown, err
 	}
-	effect, _ := ReadEffect(m.Reading(request, execution.Block.RequestDigest), verb, result.Evidence)
-	return Observation{Effect: effect, Evidence: result.Evidence}, nil
+	effect, refused := ReadEffect(m.Reading(request, execution.Block.RequestDigest), verb, result.Evidence)
+	observation := Observation{Effect: effect, Evidence: result.Evidence}
+	if effect == reconciliation.EffectUnknown && refused != nil {
+		observation.Unknown = &UnknownCause{Kind: UnknownContradictory, Subject: execution.Block.Description}
+		if found := diagnostics.Of(refused); len(found) != 0 {
+			observation.Unknown.Detail = found[0].Message
+		}
+	}
+	return observation, nil
 }
 
 func StepGroups(steps [][2]string, machines []string) []reconciliation.Group {

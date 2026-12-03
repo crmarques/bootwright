@@ -30,7 +30,8 @@ var (
 		Meaning: "an artifact server's listener reported a certificate it should not have, or none it should have", Remedy: "repeat the operation, which observes the artifact server again"}
 	artifactCertificateMismatch = diagnostics.Stop{Code: "artifact.certificate-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "an artifact server's listener presented a different certificate than the operation bound", Remedy: "restore the certificate the operation bound, then repeat the operation"}
+		Meaning: "an artifact server's listener presented a different certificate than the operation bound", Remedy: "restore the certificate the operation bound, then repeat the operation",
+		RetryBoundary: "the listener is read once the run that bound its certificate has journaled every effect, and a repeat converges the same service"}
 )
 
 var stops = []diagnostics.Stop{artifactContextInvalid, artifactNameUnsafe, artifactServerUnmanaged, artifactPrivateUnverified,

@@ -37,6 +37,7 @@ type Failure struct {
 	Diagnostics         []Diagnostic
 	Usage               bool
 	LocalRemovalFailure bool
+	RetryBoundary       bool
 }
 
 func (f *Failure) Error() string { return "failed with diagnostics" }

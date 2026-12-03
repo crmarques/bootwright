@@ -46,10 +46,10 @@ var (
 	discoveryRootUnprovable = diagnostics.Stop{Code: "discovery.root-unprovable", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the recorded inventory cannot prove the protected disks and exactly one eligible root", Remedy: "inspect the recorded inventory and correct the protected storage claim or root match named by the refusal, then update the context"}
-	discoveryEvidenceMismatch = diagnostics.Stop{Code: "discovery.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	discoveryEvidenceMismatch = diagnostics.Stop{Code: "discovery.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the disk discovery evidence names another contract or request than the block froze", Remedy: "repeat the operation, which observes the discovery again"}
-	discoveryIncomplete = diagnostics.Stop{Code: "discovery.incomplete", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	discoveryIncomplete = diagnostics.Stop{Code: "discovery.incomplete", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the disk discovery adapter ended without proving its inventory and the cleanup of its boot", Remedy: "repeat the operation, which converges the discovery boot"}
 )

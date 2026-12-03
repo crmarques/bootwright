@@ -19,7 +19,7 @@ var (
 	stopEvidenceMismatch = diagnostics.Stop{Code: "erase.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
 		Meaning: "an erase receipt or waiver names another machine, MAC set or preparation than the records froze", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine"}
-	stopReceiptIncomplete = diagnostics.Stop{Code: "erase.receipt-incomplete", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	stopReceiptIncomplete = diagnostics.Stop{Code: "erase.receipt-incomplete", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the erase evidence does not prove every byte its method erases or the withdrawal of its custody", Remedy: "continue the same removal"}
 	stopMachineRunning = diagnostics.Stop{Code: "erase.machine-running", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,

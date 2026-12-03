@@ -43,13 +43,13 @@ var (
 	kubevirtOutcomeUnusable = diagnostics.Stop{Code: "kubevirt.outcome-unusable", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the KubeVirt adapter reported no outcome the capability can use", Remedy: "repeat the operation, which observes the effect again"}
-	kubevirtEvidenceMismatch = diagnostics.Stop{Code: "kubevirt.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	kubevirtEvidenceMismatch = diagnostics.Stop{Code: "kubevirt.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the KubeVirt evidence names another request, VirtualMachine or cluster than the block froze", Remedy: "repeat the operation, which observes the effect again"}
 	kubevirtLendUnproved = diagnostics.Stop{Code: "kubevirt.lend-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the host access a run was lent did not prove its postcondition on the host cluster", Remedy: "repeat the operation, which lends the access again"}
-	kubevirtHostUnproved = diagnostics.Stop{Code: "kubevirt.host-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+	kubevirtHostUnproved = diagnostics.Stop{Code: "kubevirt.host-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the KubeVirt provider's proof does not hold the host as OpenShift Virtualization ready for virtual machines", Remedy: "correct the host or spec.kubevirt of the provider, then run the apply again"}
 	kubevirtHostSilent = diagnostics.Stop{Code: "kubevirt.host-silent", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,

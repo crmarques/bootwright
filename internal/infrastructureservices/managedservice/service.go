@@ -3,7 +3,6 @@ package managedservice
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"time"
 
@@ -219,11 +218,7 @@ func (s Service[R, E]) Destroy(ctx context.Context, execution lifecycle.Executio
 }
 
 func (s Service[R, E]) mutate(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.Result, error) {
-	result, err := lifecycle.MutateBlock(ctx, s.mutation(operation), execution, operation)
-	if errors.Is(err, ErrCertificateMismatch) && result.Outcome == reconciliation.OutcomeUnknown {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
-	}
-	return result, err
+	return lifecycle.MutateBlock(ctx, s.mutation(operation), execution, operation)
 }
 
 type prepared[R any] struct {

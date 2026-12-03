@@ -1,5 +1,10 @@
 package diagnostics
 
+import (
+	"errors"
+	"slices"
+)
+
 type StopLevel string
 
 const (
@@ -75,13 +80,14 @@ type Stop struct {
 	Meaning             string
 	Remedy              string
 	LocalRemovalFailure bool
+	RetryBoundary       string
 }
 
 func (s Stop) Fail(message, remediation string) error {
 	if remediation == "" {
 		remediation = s.Remedy
 	}
-	return &Failure{LocalRemovalFailure: s.LocalRemovalFailure, Diagnostics: []Diagnostic{{Severity: "error", Code: s.Code, Message: message, Remediation: remediation, Cause: s.Cause, Recovery: s.Recovery, Certainty: s.Certainty}}}
+	return &Failure{LocalRemovalFailure: s.LocalRemovalFailure, RetryBoundary: s.RetryBoundary != "", Diagnostics: []Diagnostic{{Severity: "error", Code: s.Code, Message: message, Remediation: remediation, Cause: s.Cause, Recovery: s.Recovery, Certainty: s.Certainty}}}
 }
 
 func Unproved(err error) bool {
@@ -91,4 +97,12 @@ func Unproved(err error) bool {
 		}
 	}
 	return false
+}
+
+func OnlyRetryBoundaries(err error) bool {
+	var failure *Failure
+	if !errors.As(err, &failure) || !failure.RetryBoundary || len(failure.Diagnostics) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(failure.Diagnostics, func(entry Diagnostic) bool { return entry.Certainty != CertaintyPossible })
 }

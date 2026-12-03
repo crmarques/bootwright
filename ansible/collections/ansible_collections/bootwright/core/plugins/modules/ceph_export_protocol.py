@@ -59,6 +59,7 @@ options:
       - config-drift
       - partial-cluster
       - not-ready
+      - readiness-timeout
       - not-removed
       - cluster-unavailable
       - device
