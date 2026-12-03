@@ -22,6 +22,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/ansiblerunner"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -326,6 +327,13 @@ func (a hostedAccess) LendHostAccess(ctx context.Context, lend power.HostLend) (
 	execution := kubevirt.UtilityExecution(lifecycle.Execution{
 		Context: lend.Runtime.Context.Name, Launch: lend.Runtime.Launch, Output: lend.Runtime.Output,
 		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: string(api.Machine), Object: lend.Machine}, RequestDigest: lend.Digest},
+		Warn: func(_ context.Context, reported []operationstore.Warning) {
+			for _, warning := range reported {
+				if warning.Code == kubevirt.LendNotRevoked {
+					lend.NotRevoked(warning.Message)
+				}
+			}
+		},
 	}, lend.Cluster, a.administrator)
 	return a.lender.LendHostAccess(ctx, execution, lend.Cluster, lend.Namespace, lend.Placement, lend.Deadline)
 }

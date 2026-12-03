@@ -52,6 +52,7 @@ type hostLender struct {
 	lent     []secrets.Material
 	returned int
 	err      error
+	revoke   string
 }
 
 func (l *hostLender) LendHostAccess(_ context.Context, lend HostLend) (secrets.Material, func(), error) {
@@ -61,7 +62,39 @@ func (l *hostLender) LendHostAccess(_ context.Context, lend HostLend) (secrets.M
 	}
 	material := secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(token)})
 	l.lent = append(l.lent, material)
-	return material, func() { l.returned++; material.Clear() }, nil
+	return material, func() {
+		l.returned++
+		material.Clear()
+		if l.revoke != "" {
+			lend.NotRevoked("Secret nested/" + l.revoke + " may remain")
+		}
+	}, nil
+}
+
+func TestAFailedRevokeReachesThePowerCommandAndTheReadings(t *testing.T) {
+	revoked := func(t *testing.T, warnings []diagnostics.Diagnostic) {
+		t.Helper()
+		if len(warnings) != 1 || warnings[0].Severity != "warning" || warnings[0].Code != "substrate.lend-not-revoked" || !strings.Contains(warnings[0].Message, "Secret nested/lend-1") {
+			t.Fatalf("warnings = %+v", warnings)
+		}
+	}
+	results, err := hostedService(&boundary{}, &hostedAdapter{}, &hostLender{revoke: "lend-1"}).converge(context.Background(),
+		PowerRequest{ContextName: "lab", Names: []string{"node-0"}, Verb: Start, SkipConfirmation: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoked(t, results.Warnings)
+	_, reported, err := hostedService(&boundary{}, &hostedAdapter{power: map[string]string{"node-0": "on", "node-1": "off", "vm-0": "on"}}, &hostLender{revoke: "lend-1"}).
+		Read(context.Background(), "lab", []string{"node-0", "node-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoked(t, reported)
+	results, err = hostedService(&boundary{}, &hostedAdapter{}, &hostLender{}).converge(context.Background(),
+		PowerRequest{ContextName: "lab", Names: []string{"node-0"}, Verb: Start, SkipConfirmation: true})
+	if err != nil || len(results.Warnings) != 0 {
+		t.Fatalf("a returned lend warned %+v (%v)", results.Warnings, err)
+	}
 }
 
 // cleared proves every lent token was returned, so its revoke ran, once its
@@ -262,7 +295,7 @@ func TestAHostedPowerRunWaitsOnItsLend(t *testing.T) {
 func TestTheLiveReadReportsPinnedKubeVirtMachinesAndAnUnlentHostUnknown(t *testing.T) {
 	names := []string{"node-0", "node-1", "vm-0"}
 	runner, access := &hostedAdapter{power: map[string]string{"node-0": "on", "node-1": "off", "vm-0": "on"}}, &hostLender{}
-	readings, err := hostedService(&boundary{}, runner, access).Read(context.Background(), "lab", names)
+	readings, _, err := hostedService(&boundary{}, runner, access).Read(context.Background(), "lab", names)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,12 +322,12 @@ func TestTheLiveReadReportsPinnedKubeVirtMachinesAndAnUnlentHostUnknown(t *testi
 	access.cleared(t)
 
 	runner, access = &hostedAdapter{power: map[string]string{"vm-0": "off"}}, &hostLender{err: errors.New("the host does not answer")}
-	readings, err = hostedService(&boundary{}, runner, access).Read(context.Background(), "lab", names)
+	readings, _, err = hostedService(&boundary{}, runner, access).Read(context.Background(), "lab", names)
 	if err != nil || readings["node-0"] != machine.PowerUnknown || readings["node-1"] != machine.PowerUnknown || readings["vm-0"] != "off" || len(runner.runs) != 1 {
 		t.Fatalf("an unreachable host read %v (%v) over %d runs", readings, err, len(runner.runs))
 	}
 	failing := &failingHosted{hostedAdapter: hostedAdapter{power: map[string]string{"vm-0": "on"}}}
-	readings, err = hostedService(&boundary{}, failing, &hostLender{}).Read(context.Background(), "lab", names)
+	readings, _, err = hostedService(&boundary{}, failing, &hostLender{}).Read(context.Background(), "lab", names)
 	if err != nil || readings["node-0"] != machine.PowerUnknown || readings["vm-0"] != "on" {
 		t.Fatalf("a hosted run that ended unanswered read %v (%v)", readings, err)
 	}

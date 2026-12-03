@@ -86,13 +86,13 @@ type controllers struct {
 	refuse   error
 }
 
-func (c *controllers) Read(_ context.Context, contextName string, names []string) (map[string]string, error) {
+func (c *controllers) Read(_ context.Context, contextName string, names []string) (map[string]string, []diagnostics.Diagnostic, error) {
 	c.calls++
 	c.context, c.asked = contextName, slices.Clone(names)
 	if c.refuse != nil {
-		return nil, c.refuse
+		return nil, nil, c.refuse
 	}
-	return c.readings, nil
+	return c.readings, nil, nil
 }
 
 func service(power PowerReader) Service {

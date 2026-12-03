@@ -51,7 +51,7 @@ func writeMachineList(out io.Writer, command string, result *inventory.ListResul
 	if jsonMode {
 		return writeEnvelope(out, commandEnvelope{
 			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: displayMachineList(result), Diagnostics: []diagnostic{}, Logs: []string{},
+			Result: displayMachineList(result), Diagnostics: displayDiagnostics(result.Warnings), Logs: []string{},
 		})
 	}
 	if short {
@@ -153,7 +153,7 @@ func writeMachineInfo(out io.Writer, command string, result *inventory.ListResul
 			info.Machines[i] = machineInfoRowPresentation{machineRowPresentation: list.Machines[i], Session: displayMachineAccess(row.Session), Placement: displayMachineAccess(row.Placement)}
 		}
 		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: info, Diagnostics: []diagnostic{}, Logs: []string{}})
+			Result: info, Diagnostics: displayDiagnostics(result.Warnings), Logs: []string{}})
 	}
 	var text display
 	if len(result.Machines) == 0 {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	machineaccess "github.com/crmarques/bootwright/internal/machine/access"
+	"github.com/crmarques/bootwright/internal/machine/inventory"
 	"github.com/crmarques/bootwright/internal/machine/power"
 )
 
@@ -250,6 +252,44 @@ func TestRenderClustersTreatsEmptyAsOmissionAndRefusesOnlySeparators(t *testing.
 		code, _, errOut, record := runRecorded([]string{"render", command, "--clusters=,"})
 		if code != 2 || record.calls != 0 || !strings.Contains(errOut, "--clusters must not contain only separators") {
 			t.Errorf("render %s --clusters=,: code=%d calls=%d err=%q", command, code, record.calls, errOut)
+		}
+	}
+}
+
+func TestAFailedRevokeIsShownByThePowerCommandsAndTheReadings(t *testing.T) {
+	revoke := []diagnostics.Diagnostic{{Severity: "warning", Code: "substrate.lend-not-revoked", Message: "Secret nested/bootwright-lend-1 may remain"}}
+	for name, tc := range map[string]struct {
+		args string
+		set  func(*dispatchRecord)
+	}{
+		"power": {"machine stop --name a --yes", func(r *dispatchRecord) {
+			r.result.power = &power.Results{Context: "lab", Verb: "stop", Warnings: revoke, Machines: []power.Result{{Machine: "a", Power: "off", Previous: "on", Changed: true}}}
+		}},
+		"media status": {"machine media status --name a", func(r *dispatchRecord) {
+			r.result.mediaStatus = &power.MediaStatusResult{Context: "lab", Warnings: revoke, Machines: []power.MediaStatusRow{{Machine: "a", Media: power.MediaNone}}}
+		}},
+		"power reading": {"machine list --power-status", func(r *dispatchRecord) {
+			r.result.machines = &inventory.ListResult{Context: "lab", PowerRead: true, Warnings: revoke, Machines: []inventory.MachineRow{{Name: "a", Lifecycle: "applied", Power: "on"}}}
+		}},
+	} {
+		for _, structured := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s json=%t", name, structured), func(t *testing.T) {
+				record := &dispatchRecord{}
+				tc.set(record)
+				args := strings.Fields(tc.args)
+				if structured {
+					args = append(args, "--output", "json")
+				}
+				var out, errOut bytes.Buffer
+				code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), args)
+				shown := errOut.String()
+				if structured {
+					shown = out.String()
+				}
+				if code != 0 || !strings.Contains(shown, "substrate.lend-not-revoked") || !strings.Contains(shown, "bootwright-lend-1") {
+					t.Fatalf("code=%d out=%q err=%q", code, out.String(), errOut.String())
+				}
+			})
 		}
 	}
 }

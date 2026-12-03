@@ -69,13 +69,14 @@ type HostAccess interface {
 }
 
 type HostLend struct {
-	Runtime   lifecycle.Runtime
-	Cluster   string
-	Namespace string
-	Machine   string
-	Placement machine.Placement
-	Digest    string
-	Deadline  time.Duration
+	Runtime    lifecycle.Runtime
+	Cluster    string
+	Namespace  string
+	Machine    string
+	Placement  machine.Placement
+	Digest     string
+	Deadline   time.Duration
+	NotRevoked func(message string)
 }
 
 // Confirmer is the confirmation capability the composition supplies. Power

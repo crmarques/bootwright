@@ -193,7 +193,7 @@ func TestEachReadTargetReadsItsOwnBundle(t *testing.T) {
 		"rack":  m("trustBundleRef", "rack-bmc-ca"),
 	}
 	runtime, runner := &boundary{}, &surveyor{}
-	if _, err := New(stateSource{tls: tls}, evidenceSource{}, &pins{}, runtime, runner, nil, nil, nil, nil).
+	if _, _, err := New(stateSource{tls: tls}, evidenceSource{}, &pins{}, runtime, runner, nil, nil, nil, nil).
 		Read(context.Background(), "lab", []string{"metal", "rack", "zero"}); err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestReadingEvidenceMustAnswerTheExactSurvey(t *testing.T) {
 func TestAReadingCrossesTheAdapterOncePerHostInsideOneRuntime(t *testing.T) {
 	runtime := &boundary{}
 	runner := &surveyor{reports: map[string]string{"guest": machine.PowerOn, "metal": machine.PowerOff}}
-	readings, err := service(runtime, runner, nil).Read(context.Background(), "lab", selected())
+	readings, _, err := service(runtime, runner, nil).Read(context.Background(), "lab", selected())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +395,7 @@ func TestAReadingSurveysEveryHostAtOnceInsideOneScope(t *testing.T) {
 		close(runner.both)
 	}()
 	scoped := &scope{fleet: &fleet{}}
-	readings, err := New(stateSource{}, evidenceSource{}, &pins{}, &boundary{}, runner, scoped.begin, nil, nil, nil).Read(context.Background(), "lab", selected())
+	readings, _, err := New(stateSource{}, evidenceSource{}, &pins{}, &boundary{}, runner, scoped.begin, nil, nil, nil).Read(context.Background(), "lab", selected())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +411,7 @@ func TestAReadingSurveysEveryHostAtOnceInsideOneScope(t *testing.T) {
 // controller answers with no readings rather than opening a runtime.
 func TestAReadingWithNoReachableControllerOpensNoRuntime(t *testing.T) {
 	runtime, runner := &boundary{}, &surveyor{}
-	readings, err := service(runtime, runner, nil).Read(context.Background(), "lab", []string{"controller", "host"})
+	readings, _, err := service(runtime, runner, nil).Read(context.Background(), "lab", []string{"controller", "host"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +426,7 @@ func TestAReadingRefusesEvidenceThatAnswersBeyondItsOwnSurvey(t *testing.T) {
 	runner := &surveyor{corrupt: func(evidence *ReadEvidence) {
 		evidence.Machines = append(evidence.Machines, Reading{Machine: "host", Power: machine.PowerOn})
 	}}
-	if _, err := service(&boundary{}, runner, nil).Read(context.Background(), "lab", selected()); err == nil {
+	if _, _, err := service(&boundary{}, runner, nil).Read(context.Background(), "lab", selected()); err == nil {
 		t.Fatal("a reading accepted evidence beyond its own survey")
 	}
 }

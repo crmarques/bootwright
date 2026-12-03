@@ -93,7 +93,7 @@ func TestAMachineTheCurrentDestroyHasNotRemovedIsReachedWithItsPin(t *testing.T)
 // the destroy keeps are read through their host with their own pin.
 func TestAReadingDuringADestroyReportsEachMachineByWhatStands(t *testing.T) {
 	runner, identities := &hostedAdapter{power: map[string]string{"node-1": machine.PowerOn, "vm-0": machine.PowerOff}}, &pins{identity: vmPin, found: true}
-	readings, err := removalService(&boundary{}, runner, &hostLender{}, identities).Read(context.Background(), "lab", []string{"node-0", "node-1", "vm-0"})
+	readings, _, err := removalService(&boundary{}, runner, &hostLender{}, identities).Read(context.Background(), "lab", []string{"node-0", "node-1", "vm-0"})
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}

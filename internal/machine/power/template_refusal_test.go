@@ -64,7 +64,7 @@ func TestAPowerVerbRefusesATemplateDelimiterBeforeAnyBinding(t *testing.T) {
 func TestAPowerReadRefusesATemplateDelimiterBeforeAnyBinding(t *testing.T) {
 	runtime, runner := &boundary{}, &surveyor{}
 	state := templatedState{machine: "rack", reference: "rack-{% raw %}"}
-	_, err := New(state, evidenceSource{}, &pins{}, runtime, runner, nil, nil, nil, nil).
+	_, _, err := New(state, evidenceSource{}, &pins{}, runtime, runner, nil, nil, nil, nil).
 		Read(context.Background(), "lab", []string{"metal", "rack"})
 	refused := onlyRefusal(t, err)
 	if refused.Code != "plan.template-value" || refused.Object == nil || refused.Object.Name != "rack" {

@@ -233,6 +233,9 @@ func renderMachineList() commandRenderer {
 		if !validMachineList(c.result.machines) {
 			return false, nil
 		}
+		if err := r.writeHumanWarnings(c, c.result.machines.Warnings); err != nil {
+			return true, err
+		}
 		return true, writeMachineList(r.config.Out, c.path, c.result.machines, boolValue(c.command.Flags(), "short"), selectedJSON(c.command))
 	}}
 }
@@ -250,6 +253,11 @@ func renderMachineInfo() commandRenderer {
 	return commandRenderer{human: func(r *Runner, c renderCall) (bool, error) {
 		if !validMachineList(c.result.machines) {
 			return false, nil
+		}
+		if !selectedStructured(c.command) {
+			if err := writeHumanDiagnostics(r.config.ErrOut, displayDiagnostics(c.result.machines.Warnings)); err != nil {
+				return true, err
+			}
 		}
 		return true, writeMachineInfo(r.config.Out, c.path, c.result.machines, selectedStructured(c.command))
 	}}
@@ -270,6 +278,9 @@ func renderMachinePower() commandRenderer {
 			if !validMachinePower(c.result.power, false) {
 				return false, nil
 			}
+			if err := r.writeHumanWarnings(c, c.result.power.Warnings); err != nil {
+				return true, err
+			}
 			return true, writeMachinePower(r.config.Out, c.path, c.result.power, selectedJSON(c.command))
 		},
 		failed: func(r *Runner, c renderCall, reported []diagnostic) (bool, error) {
@@ -278,10 +289,20 @@ func renderMachinePower() commandRenderer {
 	}
 }
 
+func (r *Runner) writeHumanWarnings(c renderCall, warnings []diagnostic) error {
+	if selectedJSON(c.command) {
+		return nil
+	}
+	return writeHumanDiagnostics(r.config.ErrOut, displayDiagnostics(warnings))
+}
+
 func renderMachineMediaStatus() commandRenderer {
 	return commandRenderer{human: func(r *Runner, c renderCall) (bool, error) {
 		if c.result.mediaStatus == nil {
 			return false, nil
+		}
+		if err := r.writeHumanWarnings(c, c.result.mediaStatus.Warnings); err != nil {
+			return true, err
 		}
 		return true, writeMachineMediaStatus(r.config.Out, c.path, c.result.mediaStatus, selectedJSON(c.command))
 	}}

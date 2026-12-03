@@ -255,7 +255,7 @@ func TestAPowerRunNamesItsContextAndStep(t *testing.T) {
 		}
 	}
 	surveys := &surveyor{reports: map[string]string{"guest": machine.PowerOn}}
-	if _, err := New(stateSource{}, evidenceSource{}, &pins{}, &boundary{}, surveys, nil, nil, nil, nil).
+	if _, _, err := New(stateSource{}, evidenceSource{}, &pins{}, &boundary{}, surveys, nil, nil, nil, nil).
 		Read(context.Background(), "lab", selected()); err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestAPowerRunReportsOneStepWithTheRolesGroups(t *testing.T) {
 		})
 	}
 	reporter := &announced{}
-	if _, err := New(stateSource{}, evidenceSource{}, &pins{}, &boundary{}, &surveyor{reports: map[string]string{"guest": machine.PowerOn}}, nil, nil, reporter, nil).
+	if _, _, err := New(stateSource{}, evidenceSource{}, &pins{}, &boundary{}, &surveyor{reports: map[string]string{"guest": machine.PowerOn}}, nil, nil, reporter, nil).
 		Read(context.Background(), "lab", selected()); err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +390,7 @@ func TestOnlyARunThatNamesItsOutputPointsAFailureAtIt(t *testing.T) {
 		t.Fatalf("the power run's request says %q, not what its lender named", runner.seen.OutputRemediation)
 	}
 	surveyor := &surveyor{reports: map[string]string{"guest": machine.PowerOn}}
-	if _, err := service(&boundary{}, surveyor, nil).Read(context.Background(), "lab", selected()); err != nil {
+	if _, _, err := service(&boundary{}, surveyor, nil).Read(context.Background(), "lab", selected()); err != nil {
 		t.Fatal(err)
 	}
 	if len(surveyor.runs) == 0 {
@@ -415,7 +415,7 @@ func TestOnlyARunThatNamesItsOutputAsksToRetainIt(t *testing.T) {
 		t.Fatalf("a power run asked to retain its output %v", converging.retaining)
 	}
 	reading, surveyor := &boundary{}, &surveyor{reports: map[string]string{"guest": machine.PowerOn}}
-	if _, err := service(reading, surveyor, nil).Read(context.Background(), "lab", selected()); err != nil {
+	if _, _, err := service(reading, surveyor, nil).Read(context.Background(), "lab", selected()); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(reading.retaining, []bool{false}) {
@@ -772,7 +772,7 @@ func TestAnUnreadableProofRefusesBeforeAnyPromptOrRun(t *testing.T) {
 func TestAReadingConsultsNoPin(t *testing.T) {
 	proved := &pins{identity: machine.HardwareIdentity{UUID: "4C4C4544-0042-3510-8052-B4C04F4D4E31"}, found: true}
 	runner := &surveyor{reports: map[string]string{"guest": machine.PowerOn, "metal": machine.PowerOff}}
-	readings, err := New(stateSource{}, evidenceSource{}, proved, &boundary{}, runner, nil, nil, nil, nil).
+	readings, _, err := New(stateSource{}, evidenceSource{}, proved, &boundary{}, runner, nil, nil, nil, nil).
 		Read(context.Background(), "lab", selected())
 	if err != nil {
 		t.Fatal(err)

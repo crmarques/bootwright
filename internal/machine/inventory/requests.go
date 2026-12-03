@@ -1,5 +1,7 @@
 package inventory
 
+import "github.com/crmarques/bootwright/internal/diagnostics"
+
 type ListRequest struct {
 	ContextName string
 	Clusters    []string
@@ -18,6 +20,7 @@ type ListResult struct {
 	// can tell a reading that was never taken from one that came back with no
 	// answer. Both leave MachineRow.Power empty.
 	PowerRead bool
+	Warnings  []diagnostics.Diagnostic
 }
 
 // MachineRow is one Machine as desired state declares it and durable evidence

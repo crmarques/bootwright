@@ -2,6 +2,7 @@ package power
 
 import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -25,6 +26,7 @@ type MediaStatusRequest struct {
 type MediaStatusResult struct {
 	Context  string
 	Machines []MediaStatusRow
+	Warnings []diagnostics.Diagnostic
 }
 
 type MediaStatusRow struct {
@@ -98,6 +100,7 @@ type Results struct {
 	Context  string
 	Verb     Verb
 	Machines []Result
+	Warnings []diagnostics.Diagnostic
 }
 
 // Canonical encodes the request exactly as the adapter consumes it, refusing

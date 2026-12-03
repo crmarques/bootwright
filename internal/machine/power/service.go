@@ -90,9 +90,9 @@ func (s Service) EjectMedia(ctx context.Context, request PowerRequest) (*Results
 // never outlives the invocation that asked for it. A Machine this context
 // resolves no reachable controller for is absent from the result rather than
 // reported in a state nothing proved.
-func (s Service) Read(ctx context.Context, contextName string, names []string) (map[string]string, error) {
-	_, readings, err := s.read(ctx, contextName, names, false)
-	return readings, err
+func (s Service) Read(ctx context.Context, contextName string, names []string) (map[string]string, []diagnostics.Diagnostic, error) {
+	_, readings, reported, err := s.read(ctx, contextName, names, false)
+	return readings, reported, err
 }
 
 // MediaStatus reports a live reading for each exact Machine in canonical order.
@@ -101,11 +101,11 @@ func (s Service) MediaStatus(ctx context.Context, request MediaStatusRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	name, readings, err := s.read(ctx, request.ContextName, names, true)
+	name, readings, reported, err := s.read(ctx, request.ContextName, names, true)
 	if err != nil {
 		return nil, err
 	}
-	result := &MediaStatusResult{Context: name, Machines: make([]MediaStatusRow, 0, len(names))}
+	result := &MediaStatusResult{Context: name, Machines: make([]MediaStatusRow, 0, len(names)), Warnings: reported}
 	for _, machine := range names {
 		state, answered := readings[machine]
 		if !answered {
@@ -116,40 +116,41 @@ func (s Service) MediaStatus(ctx context.Context, request MediaStatusRequest) (*
 	return result, nil
 }
 
-func (s Service) read(ctx context.Context, contextName string, names []string, media bool) (string, map[string]string, error) {
+func (s Service) read(ctx context.Context, contextName string, names []string, media bool) (string, map[string]string, []diagnostics.Diagnostic, error) {
 	if err := ctx.Err(); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	if s.state == nil || s.realization == nil || s.runtime == nil || s.runner == nil {
-		return "", nil, availability.ErrNotImplemented
+		return "", nil, nil, availability.ErrNotImplemented
 	}
 	name, err := machine.SelectedContext(ctx, s.selection, contextName)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	effective, err := s.state.RenderEffective(ctx, compilation.EffectiveRequest{ContextName: name})
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	if media {
 		if err := undeclared(effective.Effective, name, names); err != nil {
-			return "", nil, err
+			return "", nil, nil, err
 		}
 	}
 	surveys, err := readSurveysFor(effective.Effective, name, names, s.realized(ctx, name), s.pinned(ctx, name))
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	for index := range surveys {
 		surveys[index].Media = media
 	}
 	if err := refuseSurveyTemplateValues(name, readCommand(name, media, names), surveys); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	readings := map[string]string{}
 	if len(surveys) == 0 {
-		return name, readings, nil
+		return name, readings, nil, nil
 	}
+	reported := &warnings{}
 	var references []string
 	for _, survey := range surveys {
 		for _, reference := range readReferences(survey) {
@@ -176,7 +177,7 @@ func (s Service) read(ctx context.Context, contextName string, names []string, m
 			survey := surveys[index]
 			step := readStep(survey, index+1, len(surveys))
 			s.progress(ctx, step, "running", "")
-			answered, err := s.observe(ctx, runtime, survey, step)
+			answered, err := s.observe(ctx, runtime, survey, step, reported)
 			if err != nil {
 				s.progress(ctx, step, settlement(ctx, err), "")
 				return nil, err
@@ -193,9 +194,9 @@ func (s Service) read(ctx context.Context, contextName string, names []string, m
 		return nil
 	})
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
-	return name, readings, nil
+	return name, readings, reported.list(), nil
 }
 
 func (s Service) pinned(ctx context.Context, contextName string) func(string) (machine.HardwareIdentity, error) {
@@ -213,7 +214,7 @@ func (s Service) pinned(ctx context.Context, contextName string) func(string) (m
 
 // observe runs one bounded reading against every controller a single host
 // reaches; a hosted survey whose lend or run fails reads unknown alone.
-func (s Service) observe(ctx context.Context, runtime lifecycle.Runtime, frozen ReadSurvey, step lifecycle.ProgressEvent) (map[string]string, error) {
+func (s Service) observe(ctx context.Context, runtime lifecycle.Runtime, frozen ReadSurvey, step lifecycle.ProgressEvent, reported *warnings) (map[string]string, error) {
 	canonical, err := frozen.Canonical()
 	if err != nil {
 		return nil, err
@@ -228,7 +229,7 @@ func (s Service) observe(ctx context.Context, runtime lifecycle.Runtime, frozen 
 	request := readInvocation(runtime, frozen, canonical, digest, s.readGroups(step))
 	if access := frozen.Targets[0].Controller; access.HostCluster != "" {
 		request.Deadline = readDeadline(frozen)
-		material, release, err := s.lend(ctx, runtime, access, frozen.Targets[0].Object, frozen.Placement, digest, request.Deadline)
+		material, release, err := s.lend(ctx, runtime, access, frozen.Targets[0].Object, frozen.Placement, digest, request.Deadline, reported)
 		defer release()
 		if err != nil {
 			if ctx.Err() != nil {
@@ -348,7 +349,7 @@ func batchCommand(contextName string, verb Verb, names []string, force bool) str
 }
 
 // execute runs one Machine; only a lone run names its log location.
-func (s Service) execute(ctx context.Context, name string, resolved target, position, total int) (*Result, error) {
+func (s Service) execute(ctx context.Context, name string, resolved target, position, total int, reported *warnings) (*Result, error) {
 	frozen := resolved.frozen
 	if resolved.removed {
 		removed := &Result{Context: name, Machine: frozen.Identity.Object, Verb: frozen.Verb, Power: machine.PowerOff}
@@ -378,7 +379,7 @@ func (s Service) execute(ctx context.Context, name string, resolved target, posi
 		}
 		step := powerStep(frozen, position, total)
 		s.progress(inner, step, "running", "")
-		evidence, err := s.run(inner, runtime, resolved, canonical, digest, step)
+		evidence, err := s.run(inner, runtime, resolved, canonical, digest, step, reported)
 		if err != nil {
 			s.progress(inner, step, settlement(inner, err), "")
 			return err
@@ -399,13 +400,13 @@ func (s Service) execute(ctx context.Context, name string, resolved target, posi
 }
 
 func (s Service) run(ctx context.Context, runtime lifecycle.Runtime, resolved target, canonical []byte, digest string,
-	step lifecycle.ProgressEvent) (Evidence, error) {
+	step lifecycle.ProgressEvent, reported *warnings) (Evidence, error) {
 	frozen := resolved.frozen
 	request := invocation(runtime, frozen, canonical, digest, resolved.pin, s.groups(step, frozen.Force))
 	physicalProofs(&request, resolved)
 	if frozen.Controller.HostCluster != "" {
 		request.Deadline = powerDeadline(frozen.Arm, frozen.Verb)
-		material, release, err := s.lend(ctx, runtime, frozen.Controller, frozen.Identity.Object, frozen.Placement, digest, request.Deadline)
+		material, release, err := s.lend(ctx, runtime, frozen.Controller, frozen.Identity.Object, frozen.Placement, digest, request.Deadline, reported)
 		defer release()
 		if err != nil {
 			return Evidence{}, err

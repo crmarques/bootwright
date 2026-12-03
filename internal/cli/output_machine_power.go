@@ -67,7 +67,7 @@ func writeMachinePower(out io.Writer, command string, result *power.Results, jso
 	if jsonMode {
 		return writeEnvelope(out, commandEnvelope{
 			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: displayMachinePower(result), Diagnostics: []diagnostic{}, Logs: displayLines(powerLogs(result)),
+			Result: displayMachinePower(result), Diagnostics: displayDiagnostics(result.Warnings), Logs: displayLines(powerLogs(result)),
 		})
 	}
 	if len(result.Machines) == 1 {
@@ -181,7 +181,7 @@ func (r *Runner) writeFailedPowerBatch(command *cobra.Command, path string, resu
 	if requested < 2 || !validMachinePower(result.power, true) {
 		return false, nil
 	}
-	return true, writeMachinePowerFailure(r.config.Out, r.config.ErrOut, path, result.power, requested, diagnostics, selectedJSON(command))
+	return true, writeMachinePowerFailure(r.config.Out, r.config.ErrOut, path, result.power, requested, append(diagnostics, result.power.Warnings...), selectedJSON(command))
 }
 
 type machineMediaStatusPresentation struct {
@@ -207,7 +207,7 @@ func writeMachineMediaStatus(out io.Writer, command string, result *power.MediaS
 		return writeEnvelope(out, commandEnvelope{
 			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
 			Result:      machineMediaStatusPresentation{Context: escapeDisplayLine(result.Context), Machines: rows},
-			Diagnostics: []diagnostic{}, Logs: []string{},
+			Diagnostics: displayDiagnostics(result.Warnings), Logs: []string{},
 		})
 	}
 	var text display

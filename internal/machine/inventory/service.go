@@ -83,12 +83,12 @@ func (s Service) List(ctx context.Context, request ListRequest) (*ListResult, er
 	if s.power == nil {
 		return nil, availability.ErrNotImplemented
 	}
-	readings, err := s.power.Read(ctx, name, Names(rows))
+	readings, reported, err := s.power.Read(ctx, name, Names(rows))
 	if err != nil {
 		return nil, err
 	}
 	for index, row := range rows {
 		rows[index].Power = readings[row.Name]
 	}
-	return &ListResult{Context: name, Machines: rows, PowerRead: true}, nil
+	return &ListResult{Context: name, Machines: rows, PowerRead: true, Warnings: reported}, nil
 }

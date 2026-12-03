@@ -29,7 +29,7 @@ type Ownership interface {
 // a Machine it returns no answer for is one this context reaches no management
 // controller for.
 type PowerReader interface {
-	Read(ctx context.Context, contextName string, names []string) (map[string]string, error)
+	Read(ctx context.Context, contextName string, names []string) (map[string]string, []diagnostics.Diagnostic, error)
 }
 
 func failure(code, message, remediation string) error {
