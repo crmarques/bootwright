@@ -90,8 +90,9 @@ func stagedArms(t *testing.T) string {
 }
 
 // The staged destroy's Machine arms, derived from this build's capabilities,
-// match their golden, and the Capabilities table of the staged-destroy page
-// gives every virtual arm a row: vSphere states its refusal.
+// match their golden, and every virtual arm whose kept root disk refuses has a
+// row in the staged-destroy page's table of what a staged scope still refuses:
+// vSphere states its refusal.
 func TestTheStagedDestroyMachineArmsMatchTheirGolden(t *testing.T) {
 	t.Parallel()
 	arms := stagedArms(t)
@@ -100,15 +101,28 @@ func TestTheStagedDestroyMachineArmsMatchTheirGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const refusals = "## What a staged scope still refuses"
+	start := strings.Index(string(page), refusals)
+	if start < 0 {
+		t.Fatalf("the staged-destroy page has no %q section", refusals)
+	}
 	var rows []string
-	for _, line := range strings.Split(string(page)[strings.Index(string(page), "## Capabilities"):], "\n") {
+	for _, line := range strings.Split(string(page)[start:], "\n") {
 		if cells := strings.Split(line, "|"); len(cells) > 2 {
-			rows = append(rows, cells[1])
+			rows = append(rows, cells[1]+"|"+cells[2])
 		}
 	}
-	for _, arm := range []string{"libvirt", "KubeVirt", "vSphere"} {
-		if !slices.ContainsFunc(rows, func(row string) bool { return strings.Contains(row, arm) }) {
-			t.Errorf("the Capabilities table gives the %s arm no row", arm)
+	names := map[string]string{"machine-libvirt-v1": "libvirt", "machine-kubevirt-v1": "KubeVirt", "machine-vsphere-v1": "vSphere"}
+	lines := strings.Split(arms, "\n")
+	for index, line := range lines {
+		arm, virtual := names[strings.TrimPrefix(line, "Machine ")]
+		if !virtual || index+2 >= len(lines) || !strings.Contains(lines[index+2], "refuses destroy.stage-keeps-host") {
+			continue
+		}
+		if !slices.ContainsFunc(rows, func(row string) bool {
+			return strings.Contains(row, arm) && strings.Contains(row, "`destroy.stage-keeps-host`")
+		}) {
+			t.Errorf("the table of what a staged scope still refuses gives the %s arm's refusal no row", arm)
 		}
 	}
 	if !strings.Contains(arms, "machine-vsphere") || !strings.Contains(arms, "no root disk reset") {
