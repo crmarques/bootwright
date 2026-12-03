@@ -146,9 +146,111 @@ its modifier wherever two of its senses can meet; elsewhere context decides. A n
   completion evidence
   ([handoff](state-reconciliation.md#bootstrap-completion-and-gitops-readiness))
   or ownership evidence.
-- **Receipt**: an acknowledged durable record that an effect step completed.
-  Its kinds are written with their qualifier, such as the lifecycle receipt,
-  the four final lines of an operation ([cli](cli.md#lifecycle-receipt)), the
-  setup receipt, which names the interpreter setup prepared
-  ([controller](controller.md#the-controller-runtime)), or an
-  [ownership receipt](add-ons.md#ownership-receipts).
+- **Receipt**: a durable record that something completed, always written with
+  its qualifier: the lifecycle receipt, the four final lines of an operation
+  ([cli](cli.md#lifecycle-receipt)); the setup receipt, which names the
+  interpreter setup prepared
+  ([controller](controller.md#the-controller-runtime)); an
+  [ownership receipt](add-ons.md#ownership-receipts); a block's evidence,
+  which its capability alone decodes
+  ([attempt outcomes](state-reconciliation.md#attempt-outcomes)); a removal
+  receipt, a destroy attempt's preparation
+  ([operation records](state-reconciliation.md#operation-records)); a
+  selection receipt, one change of a context's selected revision
+  ([contexts](contexts.md#desired-revision-selection-history)); and an
+  invocation receipt, one admitted apply command in the apply invocation
+  ledger ([operation records](state-reconciliation.md#operation-records)).
+
+## Lifecycle terms
+
+Each lifecycle word below names one concept; the word in backticks is the one
+the operator reads in output.
+
+- **Operation**: one registered run of a verb over one frozen plan, an apply
+  or a removal (`destroy`), with its records under `operations/<id>`; output
+  names it `op-<id>` ([operation records](state-reconciliation.md#operation-records)).
+- **Invocation**: one command run of a verb. One operation may take several:
+  an apply's continuations each add an invocation receipt to its ledger,
+  which `status` counts as `applyInvocations`
+  ([traversal and bounds](contexts.md#traversal-and-bounds)).
+- **Attempt**: one numbered try of one block's effect, recorded `running`
+  before its first side effect and settled with the outcome the table assigns
+  ([attempts](state-reconciliation.md#attempts-and-unknown-outcomes)).
+- **Resolution**: the read-only observation that moves an `unknown` block,
+  started only by repeating the operation's verb
+  ([resolution outcomes](state-reconciliation.md#resolution-outcomes)).
+- **Preparation**: always qualified. An attempt's preparation, the prepared
+  record, is the one bounded object a running attempt publishes before it may
+  change the host: an apply's before-state or a destroy's removal receipt
+  ([operation records](state-reconciliation.md#operation-records)). An
+  explicit or automatic preparation is the discovery run that plans the
+  closure of a Machine's inventory steps before installation
+  ([root-disk discovery](managed-os.md#automatic-root-disk-discovery)).
+- **Revision**: one immutable snapshot of a context's selected input,
+  `rev-<id>` ([contexts](contexts.md#frozen-input-and-provenance)).
+- **Lineage**: an apply with every apply that names it as `predecessor`, such
+  as an additive or restoring apply; a fresh destroy takes back the whole
+  lineage ([removal over a lineage](state-reconciliation.md#removal-over-a-lineage)).
+- **Ownership fold**: the one reading, `reconciliation.Fold`, of what a
+  context's operations own; every reader of a lineage asks it
+  ([step life](state-reconciliation.md#step-life)).
+- **Settle**: a verb settles when durable state already proves its work: it
+  reports the completed operation `done` and registers nothing
+  ([lifecycle unit](state-reconciliation.md#lifecycle-unit)).
+- **Finalize**: record an operation whose blocks are all `done` as `done`,
+  then release its reservations and Secret bindings and publish its evidence
+  ([lifecycle unit](state-reconciliation.md#lifecycle-unit)).
+- **Pristine**: context mutation evidence that proves the context owns
+  nothing, which admits a deletion without `--allow-orphans`
+  ([evidence](state-reconciliation.md#context-mutation-evidence)).
+- **Supersede** and **replace**: a fresh removal supersedes an apply that has
+  not completed, removing every block it started, and replaces a failed
+  removal, which is never continued
+  ([supersession](state-reconciliation.md#removal-order-and-supersession)); a
+  staged destroy `replaces` the staged destroy it widens
+  ([staged destroy](state-reconciliation.md#staged-destroy)).
+- **Stage**: one of `substrates`, `machines`, `clusters` and `add-ons`, which
+  `--stage` selects for an apply and names as a floor for a destroy; the
+  `infrastructure-services` token selects only an apply
+  ([stages](state-reconciliation.md#stages-and-the-pause-boundary)).
+- **Phase**: always qualified. An attempt or resolution record's `phase` says
+  how far it went ([operation records](state-reconciliation.md#operation-records));
+  a removal phase is one step of the online and pre-stop removal order
+  ([quiescence](state-reconciliation.md#quiescence-before-removal)); a stop at
+  level `removal-phase` ends one such phase ([stops](cli/stops.md#stop-vocabulary)).
+- **Floor**, **scope**, **kept** and **taken back**: `destroy --stage <floor>`
+  takes back the floor and every stage built on it. Its scope is the owned
+  steps at or above the floor and every owned step that depends on one; every
+  other step and Machine is kept, left as it is. A step taken back is one a
+  destroy removed; output lists the applies a destroy takes back as `takesBack`,
+  and a refusal names the floor whose staged destroy takes a step back
+  ([staged destroy](state-reconciliation.md#staged-destroy)).
+- **Widening**: a `destroy --stage` at a lower floor, or naming more clusters,
+  over an unfinished staged destroy, which it replaces
+  ([staged destroy](state-reconciliation.md#staged-destroy)).
+- **Trimmed**: the rest of a context after a staged destroy, some stages taken
+  back and the rest kept; an apply over it is a restoring apply
+  ([restoring apply](state-reconciliation.md#restoring-apply)).
+- **Released**: always qualified. An operation releases its reservations and
+  Secret bindings when it finalizes ([lifecycle unit](state-reconciliation.md#lifecycle-unit));
+  a released Machine is a physical Machine whose own step, which only releases
+  its claim on the server, a staged destroy takes back
+  ([staged destroy](state-reconciliation.md#staged-destroy)).
+- **Relaxation**: an `--authorize erase=<machine>:<method>` token that lowers
+  one Machine's declared erase for one destroy
+  ([erase relaxation](state-reconciliation.md#erase-relaxation)).
+- **Claim**: one host [reservation](#core-terms) entry a context publishes, exclusive or
+  shared; a shared claim, such as `media:<filename.iso>`, conflicts with no
+  other claim ([host reservations](infrastructure-services.md#host-reservations)).
+- **Containment**: a Machine whose power the node Machines of its host
+  cluster contain, such as a KubeVirt Machine, is read through them, never
+  natively
+  ([power](state-reconciliation.md#power-before-a-new-apply-or-destroy)).
+- **Host readiness**: Ceph's read-only proof of a host's prepared devices
+  before and after OSD creation
+  ([Ceph devices](ceph.md#devices-and-destructive-ownership)).
+- **Directory birth**: the birth time or inode generation a context incarnation
+  records beside device and inode
+  ([recorded directory identity](contexts.md#recorded-directory-identity)).
+- **ownershipId**: the opaque random context identity of a deferred design,
+  not built ([context ownership](deferred/context-ownership.md)).

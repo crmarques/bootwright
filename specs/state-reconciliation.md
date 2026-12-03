@@ -1,7 +1,8 @@
 # State and Reconciliation Contract
 
 This file owns mutation and durable state; [cli.md](cli.md) owns invocation
-and presentation.
+and presentation. The [lifecycle terms](glossary.md#lifecycle-terms) define
+each word it uses for operations, attempts and staged destroys once.
 
 ## Lifecycle unit
 
