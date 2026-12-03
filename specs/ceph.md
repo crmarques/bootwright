@@ -595,10 +595,11 @@ service-unit request refuses with `api.invariant` when the
 not one declared service, and a filesystem request when the
 `mds.<filesystem>` name its `spec.mdsServiceRef` names is not.
 
-Each host block depends by ID on its cluster's image block and, when any host
-of the cluster is physical, on its physical-retirement block, beside the
-Machine requirements the [reference edges](state-reconciliation.md#reference-edges)
-list. Each [host preparation](#bootstrap-identity-and-continuation) block freezes
+Each host preparation block depends by ID on its cluster's image block, whose
+resolved digest its frozen request pulls, and, when any host of the cluster is
+physical, on its physical-retirement block, so that retirement's verification
+follows the release of every host's preparation; the Machine requirements are
+the [reference edges](state-reconciliation.md#reference-edges) list. Each [host preparation](#bootstrap-identity-and-continuation) block freezes
 [presentation groups](cli/output.md#multi-machine-presentation) of its
 Machine, one per step it runs in this order as its own native call resuming
 from the journals: `install-packages`, `pull-ceph-image`, one group per pull
