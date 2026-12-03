@@ -176,7 +176,7 @@ func (s Service) proveStartPower(ctx context.Context, name string, decided opera
 		}
 	}
 	if len(blocked) != 0 {
-		remedies = append(remedies, "prove the named machines powered off or absent and repeat "+startPowerRepeat(name, decided))
+		remedies = append(remedies, "prove the named machines powered off or absent and repeat "+s.startPowerRepeat(name, decided))
 		if unproved {
 			remedies = append(remedies, unprovedPowerExit(name))
 		}
@@ -185,12 +185,15 @@ func (s Service) proveStartPower(ctx context.Context, name string, decided opera
 	return nil
 }
 
-func startPowerRepeat(name string, decided operationPlan) string {
+func (s Service) startPowerRepeat(name string, decided operationPlan) string {
+	if prep := decided.removed().Preparation; decided.verb == reconciliation.Apply && prep != nil && prep.Command != string(reconciliation.Apply) {
+		return preparationScopeCommand(name, *prep)
+	}
 	tokens := authorizing(decided.authorizationPlan())
 	for _, secret := range decided.rebinds {
 		tokens = append(tokens, "--authorize", RebindAuthorization+secret)
 	}
-	return contextCommand(name, string(decided.verb), invocationFlags(decided.floor(), decided.selection, tokens)...)
+	return s.preparationRetry(name, contextCommand(name, string(decided.verb), invocationFlags(decided.floor(), decided.selection, tokens)...))
 }
 
 func unprovedPowerExit(name string) string {
@@ -258,7 +261,10 @@ func (s Service) entryTargets(ctx context.Context, view View, decided operationP
 	}
 	bindings := s.capabilities.Bindings()
 	prep := decided.removed().Preparation
-	if decided.verb != reconciliation.Apply || decided.restores != "" || prep == nil || prep.Command != string(reconciliation.Apply) {
+	if decided.verb == reconciliation.Apply && prep != nil && prep.Command != string(reconciliation.Apply) {
+		return slices.DeleteFunc(blocks, func(block reconciliation.Block) bool { return !slices.Contains(prep.Targets, block.Object) }), nil
+	}
+	if decided.verb != reconciliation.Apply || decided.restores != "" || prep == nil {
 		return blocks, nil
 	}
 	// Automatic discovery's frozen plan can select fewer machines than the

@@ -443,6 +443,7 @@ func TestEveryCorpusPreviewStopsWhatAdmissionReads(t *testing.T) {
 	for _, input := range plannedCorpus(t) {
 		removal, err := lifecycle.RemovalPreview(context.Background(), resolver, input.plan.Plan, nil)
 		if err != nil {
+			t.Errorf("%s: the removal preview: %v", input.name, diagnostics.Of(err))
 			continue
 		}
 		entry, err := lifecycle.ContractEntry(context.Background(), resolver, input.plan.Plan, removal.Plan)

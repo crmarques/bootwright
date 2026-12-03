@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -40,8 +41,12 @@ func TestExplicitDiscoveryRefusesARunningTargetBeforeRegistration(t *testing.T) 
 	}
 	mutations, files := h.workspace.mutations, maps.Clone(h.workspace.area.files)
 	result, err := h.service.Prepare(ctx, request)
-	if ds := diagnostics.Of(err); result != nil || len(ds) != 1 || ds[0].Code != "lifecycle.start-power" {
+	ds := diagnostics.Of(err)
+	if result != nil || len(ds) != 1 || ds[0].Code != "lifecycle.start-power" {
 		t.Fatalf("a running discovery target gave %+v, %v", result, ds)
+	}
+	if exit := "repeat bootwright machine discover --context lab --name node-a"; !strings.Contains(ds[0].Remediation, exit) || strings.Contains(ds[0].Remediation, "bootwright apply") {
+		t.Fatalf("the refusal names %q, not %q", ds[0].Remediation, exit)
 	}
 	if mutations != h.workspace.mutations || !reflect.DeepEqual(files, h.workspace.area.files) || len(machine.applies) != 0 {
 		t.Fatal("a refused discovery registered or ran a step")
@@ -51,7 +56,7 @@ func TestExplicitDiscoveryRefusesARunningTargetBeforeRegistration(t *testing.T) 
 	}
 	machine.state = Quiescent
 	if result, err := h.service.Prepare(ctx, request); err != nil || result == nil || result.Receipt.State != "done" {
-		t.Fatalf("a stopped discovery target gave %+v, %v", result, diagnostics.Of(err))
+		t.Fatalf("the named exit, a stopped discovery target, gave %+v, %v", result, diagnostics.Of(err))
 	}
 }
 
@@ -96,5 +101,105 @@ func TestThePreviewStopsTheEntrySetAdmissionReads(t *testing.T) {
 	}
 	if got := admitted(); !slices.Equal(got, removal.Stops) {
 		t.Fatalf("the destroy admission read %v, its preview stops %v", got, removal.Stops)
+	}
+}
+
+type fleetPower struct {
+	*testCapability
+	live     map[string]bool
+	readings []string
+}
+
+func (m *fleetPower) StartPower(_ context.Context, probe Probe) (Quiescence, error) {
+	m.readings = append(m.readings, probe.Block.Object)
+	if m.live[probe.Block.Object] {
+		return Quiescence{State: Live, Reason: "native state"}, nil
+	}
+	return Quiescence{State: Quiescent, Reason: "native state"}, nil
+}
+
+// An explicit preparation proves off only the Machines it names: a running
+// Machine an earlier apply owns, which the preparation's plan retains, blocks
+// neither machine discover of a stopped new Machine nor machine enroll.
+func TestAnOwnedRunningMachineBlocksNoExplicitPreparation(t *testing.T) {
+	t.Parallel()
+	for _, command := range []string{"machine discover", "machine enroll"} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			h := newHarness(t)
+			bindings := claimResolver{}.Bindings()
+			machine := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-c"), live: map[string]bool{}}
+			provided := claimingCapability("os-install-v1")
+			h.service.capabilities = claimResolver{bindings[0]: machine, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: provided}
+			if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+				t.Fatal(diagnostics.Of(err))
+			}
+			machine.live["node-c"], machine.readings = true, nil
+			target, prepared := "node-a", bindings[:1]
+			machine.definitions = claimingCapability("machine-first-v1", target).definitions
+			if command == "machine enroll" {
+				target, prepared = "node-p", bindings[2:]
+				machine.definitions = nil
+				provided.definitions = claimingCapability("os-install-v1", target).definitions
+			}
+			h.service.options.Preparations = []PreparationDefinition{{
+				Kind: "example-inventory", Command: command, Bindings: prepared,
+				Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+				Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+				Advance:  func(context.Context, PreparationAdvance) error { return nil },
+			}}
+			request := PrepareRequest{ContextName: testContextName, Kind: "example-inventory", Targets: []string{target}, SkipConfirmation: true}
+			result, err := h.service.Prepare(ctx, request)
+			if err != nil || result == nil || slices.Contains(machine.readings, "node-c") {
+				t.Fatalf("%s of %s beside the running owned node-c gave %+v, %v (read %v)", command, target, result, diagnostics.Of(err), machine.readings)
+			}
+		})
+	}
+}
+
+type preparedFleet struct{ *fleetPower }
+
+func (c preparedFleet) Plan(ctx context.Context, input PlanInput) (CapabilityPlan, error) {
+	p, err := c.testCapability.Plan(ctx, input)
+	if input.Preparation != nil {
+		p.Definitions = slices.DeleteFunc(slices.Clone(p.Definitions), func(d reconciliation.BlockDefinition) bool {
+			return !slices.Contains(input.Preparation.Targets, d.Object)
+		})
+	}
+	return p, err
+}
+
+// B1624: an automatic preparation's frozen plan selects fewer Machines than
+// the fleet its admission reads; the preview stops that whole fleet.
+func TestAnAutomaticPreparationPreviewStopsTheFleetItsAdmissionReads(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t)
+	bindings := claimResolver{}.Bindings()
+	fleet := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-a", "node-b"), live: map[string]bool{}}
+	h.service.capabilities = claimResolver{bindings[0]: preparedFleet{fleet}, bindings[1]: claimingCapability("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	h.service.options.Preparations = []PreparationDefinition{{
+		Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
+		Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+		Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+		Advance:  func(context.Context, PreparationAdvance) error { return nil },
+		Automatic: func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
+			return []string{"node-a"}, nil
+		},
+	}}
+	preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
+	if err != nil || preview == nil {
+		t.Fatalf("the automatic preparation preview = %+v, %v", preview, diagnostics.Of(err))
+	}
+	if steps := len(preview.Steps); steps != 1 {
+		t.Fatalf("the frozen preparation plan holds %d steps, want node-a's alone", steps)
+	}
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	read := slices.Compact(slices.Sorted(slices.Values(fleet.readings)))
+	if !slices.Equal(read, []string{"node-a", "node-b"}) || !slices.Equal(preview.Stops, read) {
+		t.Fatalf("admission read %v, its preview stops %v", read, preview.Stops)
 	}
 }

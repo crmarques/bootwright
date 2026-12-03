@@ -3363,12 +3363,19 @@ it (`TestThePreviewStopsTheEntrySetAdmissionReads`). Automatic preparation
 proves off every Machine of the managed fleet, and its immediately following
 installation shares that check. An explicit `machine discover` proves off the
 Machines it names before it registers, refusing a running one with
-`lifecycle.start-power` and leaving no record
+`lifecycle.start-power` and leaving no record; the refusal names the same
+`machine discover --name` command
 (`TestExplicitDiscoveryRefusesARunningTargetBeforeRegistration`); its step
-still refuses a target found running later. `machine inventory` reads saved
+still refuses a target found running later. An explicit preparation reads only
+the managed Machines it names, never the owned Machines its plan retains, so
+a running owned Machine blocks neither `machine discover` of another Machine
+nor `machine enroll`, whose provided targets need no reading
+(`TestAnOwnedRunningMachineBlocksNoExplicitPreparation`). `machine inventory` reads saved
 records, registers nothing and reads no power. The plan golden of every
-corpus input pins the apply and destroy entry sets
-(`TestEveryCorpusPreviewStopsWhatAdmissionReads`).
+corpus input pins the fresh apply and destroy entry sets
+(`TestEveryCorpusPreviewStopsWhatAdmissionReads`); the preview of an
+automatic preparation stops the fleet its admission reads
+(`TestAnAutomaticPreparationPreviewStopsTheFleetItsAdmissionReads`).
 The same entry proof admits OpenShift and Ceph Machines alike (D293). A
 fresh destroy proves every managed target off at entry, and a destroy over a
 destroy stops every managed target before its first effect
