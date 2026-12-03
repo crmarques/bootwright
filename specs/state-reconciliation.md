@@ -3609,26 +3609,25 @@ leaves a partial or unknown result and retains the claim.
 
 #### Unbooted installations
 
-An original installation block proved never to have booted its installer is
-retained without booting or writing disks: one never attempted, or one whose
-every attempt failed with a stop raised only before any installer image is
-inserted (`install.foreign-installation`, `install.source-changed` and the
-`preboot.*` refusals of a target that answered). The removal plan freezes that
-proof as the policy step's `nothing`
-([frozen inverse](#frozen-requests-and-contract-guards)), which then
-consumes no `data-loss`, and its removal records retention, never an erase
-receipt. A failed attempt that recorded no code or another one, or an
-unanswered pre-boot read, counts as booted, and so does any installation whose
-erase this removal or one it replaces attempted, unless that attempt proved no
-effect, ran under the `retain` waiver, or recorded no erase receipt and stopped
-with a stop raised before the erase image is inserted, by Go, the image build or
-start phase's target proof (`physicalerase.RefusedBeforeErase`): its disks
-may be written, so the erase is planned and run, and never reported as
-skipped.
-Missing original records refuse; they never imply no installer booted. A
-removal an earlier build froze with an erase over such an installation, no
-attempt having begun it, refuses it with `erase.install-unbooted` before any
-effect; the repeated destroy replaces it with one erasing nothing.
+An installation proved never to have booted its installer is retained without
+booting or writing disks: never attempted, or every attempt failed with a stop
+raised only before any installer image is inserted
+(`install.foreign-installation`, `install.source-changed`, or a `preboot.*`
+refusal of a target that answered). The removal plan freezes that as the policy
+step's `nothing` ([frozen inverse](#frozen-requests-and-contract-guards)),
+consuming no `data-loss`; its removal records retention, never an erase receipt.
+Any other failed attempt, or an unanswered pre-boot read, counts as booted. So
+does an erase this removal or one it replaces attempted, unless that attempt
+proved no effect, ran under the `retain` waiver, or recorded no erase receipt
+and ended in a stop of `physicalerase.RefusedBeforeErase`, raised before the
+erase image is inserted; an attempt's own stop counts, never a resolution's.
+Such disks may be written, so the erase is planned and run. Missing original
+records refuse, never implying no installer booted. An erase an earlier build
+froze over such an installation, no attempt having begun it, refuses with
+`erase.install-unbooted` before any effect, and the repeated destroy replaces it
+with one erasing nothing. A lost-outcome `erase.install-unbooted` attempt counts
+as possibly written, so the next attempt runs the frozen erase under its
+data-loss authorization.
 
 #### Erase image
 

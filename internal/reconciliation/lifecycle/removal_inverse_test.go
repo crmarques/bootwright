@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -168,14 +169,16 @@ type recordedCapability struct {
 	nothing        map[string]bool
 	decidedAtRun   bool
 	attemptsDecide bool
+	relaxes        bool
 	refuse         map[string]error
+	prepare        map[string]bool
 	read           []RemovalRecords
 }
 
 func (c *recordedCapability) NothingRecorded(block reconciliation.Block, records RemovalRecords) bool {
 	c.read = append(c.read, records)
 	if c.attemptsDecide && slices.ContainsFunc(records.RemovalAttempts, func(attempt RemovalAttempt) bool {
-		return attempt.Prepared || attempt.Code != unbootedErase.Code && attempt.Code != runningMachine.Code
+		return attempt.Prepared || !slices.Contains([]string{unbootedErase.Code, runningMachine.Code, targetMismatch.Code}, attempt.Code)
 	}) {
 		return false
 	}
@@ -185,9 +188,20 @@ func (c *recordedCapability) NothingRecorded(block reconciliation.Block, records
 func (c *recordedCapability) Destroy(ctx context.Context, execution Execution) (Result, error) {
 	if refusal := c.refuse[execution.Block.ID]; refusal != nil {
 		c.recordExecution(execution)
+		if c.prepare[execution.Block.ID] {
+			if err := execution.PrepareRemoval(ctx, json.RawMessage(`{"receipt":true}`)); err != nil {
+				return Result{Outcome: reconciliation.OutcomeFailed}, err
+			}
+		}
 		return Result{Outcome: AttemptOutcome(refusal)}, refusal
 	}
 	return c.testCapability.Destroy(ctx, execution)
+}
+
+func (c *recordedCapability) RelaxesMachine(reconciliation.Block) bool { return c.relaxes }
+
+func (c *recordedCapability) Relax(_ context.Context, block reconciliation.Block, _ string) (Removal, error) {
+	return Removal{Description: "retain " + block.Object, Retains: []string{"what " + block.Object + " holds"}}, nil
 }
 
 func (c *recordedCapability) NothingRemoval(_ context.Context, block reconciliation.Block) (Removal, error) {
@@ -298,6 +312,8 @@ var (
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRepeat, Meaning: "nothing was erased", Remedy: "repeat the destroy"}
 	runningMachine = diagnostics.Stop{Code: "erase.machine-running", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Meaning: "no media was inserted", Remedy: "stop the machine"}
+	targetMismatch = diagnostics.Stop{Code: "erase.target-mismatch", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Meaning: "the controller answers as another system", Remedy: "correct the controller"}
 	partialErase = diagnostics.Stop{Code: "erase.worker-failed", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Meaning: "no target is proved erased", Remedy: "repeat the destroy"}
 )
@@ -363,6 +379,78 @@ func TestAReplacedRemovalsRefusalBeforeAnyEffectLetsTheReplacementTakeNothingBac
 		return slices.Contains(read.RemovalAttempts, RemovalAttempt{Code: runningMachine.Code})
 	}) {
 		t.Fatal("the replacement read no record of the refused attempt")
+	}
+}
+
+// An attempt that recorded its removal preparation may have acted, whatever
+// stop ended it, so the replacement keeps the effect.
+func TestAReplacedRemovalsPreparedAttemptKeepsItsEffectWhateverItsStop(t *testing.T) {
+	t.Parallel()
+	h, recorded := recordedHarness(t, map[string]bool{})
+	recorded.decidedAtRun, recorded.attemptsDecide = true, true
+	recorded.refuse = map[string]error{"service": targetMismatch.Fail("the controller answers as another system after the receipt", targetMismatch.Remedy)}
+	recorded.prepare = map[string]bool{"service": true}
+	authorized := DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}
+	if _, err := h.service.Destroy(context.Background(), authorized); firstCode(err) != targetMismatch.Code {
+		t.Fatalf("the removal = %v (%v), want %s", diagnostics.Of(err), err, targetMismatch.Code)
+	}
+	registered, _ := durableOperation(t, h)
+	recorded.refuse, recorded.nothing = nil, map[string]bool{"service": true}
+	if result, err := h.service.Destroy(context.Background(), authorized); err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("the repeated destroy = %+v, %v (%v)", result, diagnostics.Of(err), err)
+	}
+	replacement, _ := durableOperation(t, h)
+	if service, _ := frozenPlan(t, h, replacement.ID).Block("service"); replacement.ID == registered.ID || TakesNothingBack(service) {
+		t.Fatalf("the replacement %s froze service %+v, want its effect taken back", replacement.ID, service.BlockDefinition)
+	}
+}
+
+// A replaced removal that waived the effect only withdrew what it left, so
+// its failed attempt leaves the replacement free to take nothing back.
+func TestAReplacedRemovalsWaivedAttemptLetsTheReplacementTakeNothingBack(t *testing.T) {
+	t.Parallel()
+	h, recorded := recordedHarness(t, map[string]bool{})
+	recorded.attemptsDecide, recorded.relaxes = true, true
+	recorded.refuse = map[string]error{"service": partialErase.Fail("the withdrawal did not complete", partialErase.Remedy)}
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true,
+		Relaxations: map[string]string{"service": EraseRetain}, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
+	if firstCode(err) != partialErase.Code {
+		t.Fatalf("the waived removal = %v (%v), want %s", diagnostics.Of(err), err, partialErase.Code)
+	}
+	registered, _ := durableOperation(t, h)
+	if service, _ := frozenPlan(t, h, registered.ID).Block("service"); service.Relaxation != EraseRetain {
+		t.Fatalf("the removal froze service %+v, want it waived", service.BlockDefinition)
+	}
+	recorded.refuse, recorded.nothing = nil, map[string]bool{"service": true}
+	if result, err := destroy(h); err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("the repeated destroy = %+v, %v (%v)", result, diagnostics.Of(err), err)
+	}
+	replacement, _ := durableOperation(t, h)
+	if service, _ := frozenPlan(t, h, replacement.ID).Block("service"); replacement.ID == registered.ID || !TakesNothingBack(service) {
+		t.Fatalf("the replacement %s froze service %+v, want nothing to take back", replacement.ID, service.BlockDefinition)
+	}
+}
+
+// An attempt whose outcome was lost names no stop, and an observation that
+// later failed does not lend it one.
+func TestALostAttemptNamesNoStopWhateverItsResolutionReports(t *testing.T) {
+	t.Parallel()
+	h, recorded := recordedHarness(t, map[string]bool{})
+	recorded.decidedAtRun, recorded.attemptsDecide = true, true
+	pausedRemoval(t, h, reconciliation.AuthorizationDataLoss)
+	h.capability.observeErr = unbootedErase.Fail("the observation could not read its records", unbootedErase.Remedy)
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); err == nil {
+		t.Fatal("a failed observation settled the lost attempt")
+	}
+	h.capability.observeErr = nil
+	read := len(recorded.read)
+	if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil {
+		t.Fatalf("the preview = %v (%v)", diagnostics.Of(err), err)
+	}
+	if !slices.ContainsFunc(recorded.read[read:], func(records RemovalRecords) bool {
+		return slices.Equal(records.RemovalAttempts, []RemovalAttempt{{}})
+	}) {
+		t.Fatalf("the lost attempt read as %+v, want one attempt with no stop", recorded.read[read:])
 	}
 }
 

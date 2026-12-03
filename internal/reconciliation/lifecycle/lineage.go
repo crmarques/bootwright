@@ -518,8 +518,8 @@ func removalAttempts(ctx context.Context, store recordReader, operation operatio
 				return nil, err
 			}
 			attempt := RemovalAttempt{Prepared: len(attempted.Preparation) != 0}
-			if settled.Failure != nil {
-				attempt.Code = settled.Failure.Code
+			if attempted.Failure != nil {
+				attempt.Code = attempted.Failure.Code
 			}
 			attempts = append(attempts, attempt)
 		}
