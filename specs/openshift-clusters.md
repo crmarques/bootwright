@@ -348,18 +348,18 @@ and off state before each new insert. Root Storage inventory from Redfish
 is unnecessary for this route.
 
 A new Agent handoff can start for one hour following the controller's durable
-RAM boot preparation. So that no other installation slips into that hour, an
-apply starts a node's preflight only while every exclusive key of the
-installation waiting on it, its BMC media keys and the context's install key
-when it holds one, is free; the preflight holds those keys while it runs and, once
+RAM boot preparation. So that no other installation on the same BMC slips into
+that hour, an apply starts a node's preflight only while every exclusive key of
+the installation waiting on it, its BMC media keys, is free; the preflight holds
+those keys while it runs and, once
 done, keeps them for that installation until it starts, when the apply's
 selection admits it and every other block it waits on is done or still to
 run. The preflights of one installation's nodes share that hold and run
-together, each under its own BMC media key. Two clusters' media builds still overlap, but
-another cluster's installation that shares the install key waits for this
-cluster's to start (`TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts`);
-two that share no key, as on the managed mirror, run their preflights and
-installations together (`TestInstallationsSharingNoKeyRunTogetherWithTheirPreflights`).
+together, each under its own BMC media key. Another cluster's installation that
+shares a BMC media key waits for this cluster's to start
+(`TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts`); clusters that
+share no BMC run their preflights and installations together
+(`TestInstallationsSharingNoKeyRunTogetherWithTheirPreflights`).
 This is a temporary scheduling guard, read from the frozen graph and blocks
 alone; a continuation keeps no such hold, and a later design keeps the proof
 and its installation in one scheduling unit. A candidate receipt from a
@@ -815,14 +815,15 @@ because no block of this product realizes it. The
 [reference edges](state-reconciliation.md#reference-edges) catalog lists both
 blocks' requirements.
 
-**One installation at a time.** An installation block holds the exclusive key
-`container-cluster-install`, so a context installs one cluster at once; image
-builds overlap. Pulls sharing an uplink can strand a host (v1; re-verify:
-[knowledge](../.agents/knowledge/openshift-agent-install-waits.md)). Planning
-omits it when all nodes pull the release from the managed
-[image mirror](api/environment.md#image-mirror) alone: no authored source maps
-it, no proxy is between (`TestInstallationsOnTheManagedMirrorShareNoKey`). A
-registered apply keeps frozen keys. Contexts on one controller do not coordinate.
+**Installations run side by side.** An installation holds no context-wide key;
+its edges alone order it, so a cluster on another cluster's nodes waits for it,
+and clusters with no edge between them install together
+(`TestInstallationsHoldNoContextKey`). Only a physical node's BMC media key
+serializes installations sharing a BMC.
+Pulls sharing an uplink can strand a host (v1; re-verify:
+[knowledge](../.agents/knowledge/openshift-agent-install-waits.md)); the owner
+accepts that risk. A registered apply keeps its frozen keys. Contexts on one
+controller do not coordinate.
 
 A node whose realized target is
 [physical](substrates.md#physical-machine-realization) makes this block consume

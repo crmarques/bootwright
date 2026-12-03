@@ -11,12 +11,13 @@ import (
 // D12c-F01: east's Linux preflight and west's installation become ready
 // together and share no key. The preflight holds east's installation keys from
 // its start and keeps them for that installation, so west's installation, which
-// shares the install key, never starts between east's proof and its consumer.
+// shares a BMC media key with it, never starts between east's proof and its
+// consumer.
 func TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts(t *testing.T) {
 	t.Parallel()
 	west := dependent("cluster-install-west", "cluster-media-west", "cluster-media-east")
 	east := dependent("cluster-install-east", "preflight-east")
-	west.Exclusive, east.Exclusive = []string{"container-cluster-install"}, []string{"container-cluster-install"}
+	west.Exclusive, east.Exclusive = []string{"bmc-media:shared"}, []string{"bmc-media:shared"}
 	h := scheduled(t, 4, definition("cluster-media-west"), definition("cluster-media-east"), dependent("preflight-east", "cluster-media-east"), west, east)
 	h.capability.lessors = []string{"preflight-east"}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
@@ -41,7 +42,7 @@ func TestPreflightsOfOneInstallationEachStartUnderTheLease(t *testing.T) {
 	}
 	west := dependent("cluster-install-west", "cluster-media-west", "cluster-media-east")
 	east := dependent("cluster-install-east", "preflight-one", "preflight-two")
-	west.Exclusive, east.Exclusive = []string{"container-cluster-install"}, []string{"container-cluster-install", "controller-media"}
+	west.Exclusive, east.Exclusive = []string{"bmc-media:shared"}, []string{"bmc-media:shared", "controller-media"}
 	h := scheduled(t, 4, definition("cluster-media-west"), definition("cluster-media-east"), preflight("preflight-one"), preflight("preflight-two"), west, east)
 	h.capability.lessors = []string{"preflight-one", "preflight-two"}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
@@ -65,7 +66,7 @@ func TestSiblingPreflightsWithTheirOwnMediaKeysRunTogether(t *testing.T) {
 		return value
 	}
 	east := dependent("cluster-install-east", "preflight-one", "preflight-two")
-	east.Exclusive = []string{"bmc-media-one", "bmc-media-two", "container-cluster-install"}
+	east.Exclusive = []string{"bmc-media-one", "bmc-media-two"}
 	h := scheduled(t, 4, preflight("preflight-one", "bmc-media-one"), preflight("preflight-two", "bmc-media-two"), east)
 	h.capability.lessors = []string{"preflight-one", "preflight-two"}
 	watch := newOverlap(3)
@@ -114,7 +115,7 @@ func TestAKeptLeaseNeedsEveryOtherDependencyOfItsInstallationAdmitted(t *testing
 }
 
 // Two installations that share no key, each holding only its own BMC media
-// key as planning gives one on the managed mirror, run their preflights
+// key as planning gives every installation, run their preflights
 // together under their leases, and then both installations.
 func TestInstallationsSharingNoKeyRunTogetherWithTheirPreflights(t *testing.T) {
 	t.Parallel()

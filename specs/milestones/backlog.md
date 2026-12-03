@@ -10199,3 +10199,27 @@ for a foreign add-on object; no supported route to change an existing object; an
 closure of B260; an `aes` default, a key type derived from the monitors' preference, and waiting
 for B628. Each slice of phase 2 lands on its focused checks, with one full gate and `make race`
 before the fast-forward. No real-host operation, release or push is authorized.
+
+Superseded in part: (3) by [D299](#d299).
+
+### D299
+
+**owner** (2026-12-03): shown that on prd ocp-prd-02's discovery and installation wait for
+ocp-prd-01's, because every installation not on the managed image mirror holds the context's
+one-install key and the Linux preflight leases it (audit 010 finding S2-F03, decision OD65), says
+"there must be no lock at all. the only thing DAG engine must check are the dependencies. for
+instance, hub-prd-01 will run over ocp-prd-01. so this must be ready before provisioning the virtual
+cluster", and asks to implement it now, ahead of phase 5. No Agent installation holds a context-wide
+key: its graph edges alone order it, so a cluster whose nodes run on another cluster waits for that
+cluster, and clusters with no edge between them install together whatever their release source; a
+physical node's BMC media key stays. This answers OD65 of
+[audit 010](../../audits/010-lifecycle-coherence/report-fable.md) with its "nothing" option, closes
+owner question Q5, and authorizes, out of sequence, slice X956, which redefines
+[B2057](m3.md#b2057). The owner accepts the risk the key guarded against: a host stranded in "Joined"
+when installations share an uplink. Reason: the key was a throughput policy, not a resource; it
+serialized independent clusters and, through the preflight lease, their discovery too. The owning
+rule is [installations run side by side](../openshift-clusters.md#installation).
+
+Rejected: one installation per context (OD65's recommendation); one per site; keeping the managed-mirror
+exception of D298 (3). WP8.39's claim catalog no longer carries an install class. No real-host
+operation, release or push is authorized.

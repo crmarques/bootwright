@@ -102,7 +102,6 @@ block machine-sno-01
   cluster-owner sno
 block cluster-install-sno
   cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 5eaec3d0bdd52e55
-  exclusive container-cluster-install
   depends cluster-media-sno controller-prerequisites dns-lab-dns machine-sno-01 ntp-lab-ntp
   impact enable-bmc-media-verification sno-01 (BMC-wide; retained)
   impact install-cluster sno-01
@@ -133,7 +132,6 @@ block proxy-lab-proxy
   group verify-absence machines controller
 block cluster-install-sno
   OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 5eaec3d0bdd52e55
-  exclusive container-cluster-install
   depends addon-widgets-sno
   impact eject-media sno-01
   group release-media machines sno-01

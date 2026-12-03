@@ -23,7 +23,6 @@ apply:
     waits for controller-prerequisites: engine:controller
     waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
   cluster-install-compact (clusters OpenShiftCluster/compact, cluster-install-agent-v1)
-    exclusive container-cluster-install
     waits for cluster-media-compact: declared
     waits for controller-prerequisites: engine:controller
     waits for dns-lab-dns: requires DNSServer/lab-dns

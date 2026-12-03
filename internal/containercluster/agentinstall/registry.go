@@ -1,7 +1,6 @@
 package agentinstall
 
 import (
-	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -130,78 +129,6 @@ func MirroredRelease(catalog api.Catalog, cluster api.Object) (digest string, ok
 	}
 	_, digest, _ = strings.Cut(cluster.Spec().Get("distribution", "release", "image").Text(), "@")
 	return digest, true
-}
-
-func pullsFromTheManagedMirror(media MediaRequest, needs Requirements) bool {
-	if needs.MirroredRelease == "" || media.RegistryMirror == nil || !releaseOnlyFrom(media.InstallConfig, media.RegistryMirror.Host) {
-		return false
-	}
-	return media.InstallProxy == nil || bypassed(media.InstallProxy.NoProxy, media.RegistryMirror.Host)
-}
-
-func releaseOnlyFrom(config map[string]any, host string) bool {
-	sources, _ := config["imageDigestSources"].([]any)
-	for _, repository := range releaseRepositories["openshift"] {
-		covered := false
-		for _, value := range sources {
-			entry, _ := value.(map[string]any)
-			source, _ := entry["source"].(string)
-			if !mapped([]string{source}, repository) {
-				continue
-			}
-			mirrors, _ := entry["mirrors"].([]any)
-			if entry["sourcePolicy"] != "NeverContactSource" || len(mirrors) == 0 {
-				return false
-			}
-			for _, mirror := range mirrors {
-				if location, _ := mirror.(string); !strings.HasPrefix(location, host+"/") {
-					return false
-				}
-			}
-			covered = true
-		}
-		if !covered {
-			return false
-		}
-	}
-	return true
-}
-
-func bypassed(noProxy, hostPort string) bool {
-	host := strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(hostWithoutPort(hostPort), "["), "]"))
-	address, literal := netip.ParseAddr(host)
-	for _, entry := range strings.Split(noProxy, ",") {
-		entry = strings.ToLower(strings.TrimSpace(entry))
-		switch {
-		case entry == "*":
-			return true
-		case entry == "":
-		case literal == nil:
-			if other, err := netip.ParseAddr(entry); err == nil && other == address {
-				return true
-			}
-			if prefix, err := netip.ParsePrefix(entry); err == nil && prefix.Contains(address) {
-				return true
-			}
-		case strings.HasPrefix(entry, "."):
-			if strings.HasSuffix(host, entry) {
-				return true
-			}
-		case host == entry || strings.HasSuffix(host, "."+entry):
-			return true
-		}
-	}
-	return false
-}
-
-func hostWithoutPort(hostPort string) string {
-	if endpoint, err := netip.ParseAddrPort(hostPort); err == nil {
-		return endpoint.Addr().String()
-	}
-	if cut := strings.LastIndexByte(hostPort, ':'); cut >= 0 && !strings.Contains(hostPort[:cut], ":") {
-		return hostPort[:cut]
-	}
-	return hostPort
 }
 
 func trustBundleRefs(catalog api.Catalog, cluster api.Object) []string {

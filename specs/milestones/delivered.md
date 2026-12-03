@@ -21308,3 +21308,25 @@ the text was cut and the tests extended; a planted group-writable CA directory r
 `TestRegistrationTrustPathNamesThePathAndWhatStandsThere`,
 `TestAnUnfinishedInstallerNamesItsBudgetPowerAndEveryConsoleStop` and the CA directory and file cases of the
 registration worker tests; the contract golden test passes unchanged. **Open:** none.
+
+## X956 — Every cluster installation runs side by side
+
+**Item:** B2057, in-tree work delivered; it awaits operator acceptance. **Owner:** Container cluster.
+**Date:** 2026-12-03. **Authority:** [D299](backlog.md#d299) (answers audit 010 OD65 and Q5; finding S2-F03).
+
+No Agent installation block holds the context's exclusive key `container-cluster-install` any more,
+whatever its release source: X914's managed-mirror qualification is removed with it. Graph edges alone
+order installations, so a cluster whose nodes are KubeVirt VMs on another cluster still waits for that
+cluster's installation, add-ons and VMs, and clusters with no edge between them, with their Linux root
+preflights, run together. A physical node's BMC media key stays, so installations and preflights that
+share a BMC origin still serialize under the proof lease. No frozen request, request digest or contract
+golden moves; new plan digests and the plan goldens of every example with a cluster lose the key, and a
+registered apply keeps the keys it froze. The owner accepts the risk the key guarded against, a host
+stranded in "Joined" when installations share an uplink
+([installations run side by side](../openshift-clusters.md#installation)).
+**Commits:** `feat(agentinstall): install every cluster side by side`.
+**Gates:** the new planning test failed on the previous code; `make focus`, `make check` and `make race`
+passed before the fast-forward. **Exit evidence:** `TestInstallationsHoldNoContextKey`,
+`TestTwoClusterPlanHoldsNoInstallationKeyGolden`, `TestInstallationsSharingABMCSerializeWhileMediaBuildsOverlap`
+and the corpus plan goldens; contract unchanged. **Open:** the owner's environment-ha apply on real
+bare metal ([B2057](m3.md#b2057)).

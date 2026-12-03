@@ -75,7 +75,6 @@ block machine-kubevirt-03
   cluster-owner kubevirt
 block cluster-install-kubevirt
   cluster-install OpenShiftCluster/kubevirt cluster-install-agent-v1 stage clusters request b37076e7ce636a37
-  exclusive container-cluster-install
   depends cluster-media-kubevirt controller-prerequisites dns-lab-dns machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 ntp-lab-ntp
   impact install-cluster kubevirt-01
   impact install-cluster kubevirt-02
@@ -91,7 +90,6 @@ block cluster-install-kubevirt
 # removal
 block cluster-install-kubevirt
   OpenShiftCluster/kubevirt cluster-install-agent-v1 stage clusters request b37076e7ce636a37
-  exclusive container-cluster-install
   impact eject-media kubevirt-01
   impact eject-media kubevirt-02
   impact eject-media kubevirt-03

@@ -208,7 +208,7 @@ block os-registration-ceph-dc3-arbiter
   cluster-owner ceph-shape
 block cluster-install-ocp-east
   cluster-install OpenShiftCluster/ocp-east cluster-install-agent-v1 stage clusters request 5251d75d6268e364
-  exclusive bmc-media:east-bmc-01.example.test:443 bmc-media:east-bmc-02.example.test:443 bmc-media:east-bmc-03.example.test:443 container-cluster-install
+  exclusive bmc-media:east-bmc-01.example.test:443 bmc-media:east-bmc-02.example.test:443 bmc-media:east-bmc-03.example.test:443
   consumes data-loss
   depends cluster-media-ocp-east controller-mirrored-clients controller-prerequisites machine-ocp-east-01 machine-ocp-east-02 machine-ocp-east-03
   impact enable-bmc-media-verification ocp-east-01 (BMC-wide; retained)
@@ -227,7 +227,7 @@ block cluster-install-ocp-east
   group release-media machines ocp-east-01 ocp-east-02 ocp-east-03
 block cluster-install-ocp-west
   cluster-install OpenShiftCluster/ocp-west cluster-install-agent-v1 stage clusters request 0bcf5f659736f7ad
-  exclusive bmc-media:west-bmc-01.example.test:443 bmc-media:west-bmc-02.example.test:443 bmc-media:west-bmc-03.example.test:443 container-cluster-install
+  exclusive bmc-media:west-bmc-01.example.test:443 bmc-media:west-bmc-02.example.test:443 bmc-media:west-bmc-03.example.test:443
   consumes data-loss
   depends cluster-media-ocp-west controller-mirrored-clients controller-prerequisites machine-ocp-west-01 machine-ocp-west-02 machine-ocp-west-03
   impact enable-bmc-media-verification ocp-west-01 (BMC-wide; retained)
@@ -867,7 +867,7 @@ block ceph-pool-rgw-default
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
 block cluster-install-ocp-east
   OpenShiftCluster/ocp-east cluster-install-agent-v1 stage clusters request 5251d75d6268e364
-  exclusive bmc-media:east-bmc-01.example.test:443 bmc-media:east-bmc-02.example.test:443 bmc-media:east-bmc-03.example.test:443 container-cluster-install
+  exclusive bmc-media:east-bmc-01.example.test:443 bmc-media:east-bmc-02.example.test:443 bmc-media:east-bmc-03.example.test:443
   depends addon-fdf-ocp-east
   impact eject-media ocp-east-01
   impact eject-media ocp-east-02
@@ -877,7 +877,7 @@ block cluster-install-ocp-east
   retains the installed cluster ocp-east on its nodes' disks, which leaves with node Machines this removal deletes
 block cluster-install-ocp-west
   OpenShiftCluster/ocp-west cluster-install-agent-v1 stage clusters request 0bcf5f659736f7ad
-  exclusive bmc-media:west-bmc-01.example.test:443 bmc-media:west-bmc-02.example.test:443 bmc-media:west-bmc-03.example.test:443 container-cluster-install
+  exclusive bmc-media:west-bmc-01.example.test:443 bmc-media:west-bmc-02.example.test:443 bmc-media:west-bmc-03.example.test:443
   depends addon-fdf-ocp-west
   impact eject-media ocp-west-01
   impact eject-media ocp-west-02

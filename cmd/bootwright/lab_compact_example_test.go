@@ -79,8 +79,8 @@ func TestLabCompactExamplePlansThreeMastersAndInstallerVIPsGolden(t *testing.T) 
 				t.Fatal("compact deadline changed", request.Deadline(), err)
 			}
 			deadline = request.Deadline()
-			if !slices.Equal(block.Exclusive, []string{"container-cluster-install"}) || len(block.Impacts) != 9 {
-				t.Fatal("compact installation lost exclusivity or per-node impacts", block)
+			if len(block.Exclusive) != 0 || len(block.Impacts) != 9 {
+				t.Fatal("compact installation holds a key or lost per-node impacts", block)
 			}
 		default:
 			continue
@@ -95,14 +95,4 @@ func TestLabCompactExamplePlansThreeMastersAndInstallerVIPsGolden(t *testing.T) 
 		t.Fatal(err)
 	}
 	matchesTextGolden(t, "plan-lab-compact", append(data, '\n'))
-	before, _ := plan.Digest()
-	for i := range plan.Blocks {
-		if plan.Blocks[i].Implementation == agentinstall.InstallImplementation {
-			plan.Blocks[i].Exclusive = nil
-		}
-	}
-	after, _ := plan.Digest()
-	if before == after {
-		t.Fatal("installation serialization did not move the plan digest")
-	}
 }

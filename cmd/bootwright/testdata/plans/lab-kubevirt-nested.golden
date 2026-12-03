@@ -142,7 +142,6 @@ block machine-host-03
   cluster-owner host
 block cluster-install-host
   cluster-install OpenShiftCluster/host cluster-install-agent-v1 stage clusters request 97cc0c4013bae38b
-  exclusive container-cluster-install
   depends cluster-media-host controller-prerequisites dns-lab-dns machine-host-01 machine-host-02 machine-host-03 ntp-lab-ntp
   impact enable-bmc-media-verification host-01 (BMC-wide; retained)
   impact enable-bmc-media-verification host-02 (BMC-wide; retained)
@@ -208,7 +207,6 @@ block machine-child-03
   cluster-owner child
 block cluster-install-child
   cluster-install OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619
-  exclusive container-cluster-install
   depends cluster-install-host cluster-media-child controller-prerequisites dns-lab-dns machine-child-01 machine-child-02 machine-child-03 ntp-lab-ntp
   impact install-cluster child-01
   impact install-cluster child-02
@@ -224,7 +222,6 @@ block cluster-install-child
 # removal
 block cluster-install-child
   OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619
-  exclusive container-cluster-install
   impact eject-media child-01
   impact eject-media child-02
   impact eject-media child-03
@@ -300,7 +297,6 @@ block addon-nmstate-host
   retains the objects of add-on nmstate on host, which leave with the cluster disks or stay on a cluster that keeps running
 block cluster-install-host
   OpenShiftCluster/host cluster-install-agent-v1 stage clusters request 97cc0c4013bae38b
-  exclusive container-cluster-install
   depends addon-kubevirt-host addon-nmstate-host cluster-install-child cluster-network-host machine-child-01 machine-child-02 machine-child-03 substrate-host-lab-kubevirt-nested
   impact eject-media host-01
   impact eject-media host-02

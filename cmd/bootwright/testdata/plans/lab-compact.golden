@@ -128,7 +128,6 @@ block machine-compact-03
   cluster-owner compact
 block cluster-install-compact
   cluster-install OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 402e3288baee67a3
-  exclusive container-cluster-install
   depends cluster-media-compact controller-prerequisites dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp
   impact enable-bmc-media-verification compact-01 (BMC-wide; retained)
   impact enable-bmc-media-verification compact-02 (BMC-wide; retained)
@@ -147,7 +146,6 @@ block cluster-install-compact
 # removal
 block cluster-install-compact
   OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 402e3288baee67a3
-  exclusive container-cluster-install
   impact eject-media compact-01
   impact eject-media compact-02
   impact eject-media compact-03

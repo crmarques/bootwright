@@ -160,7 +160,6 @@ block machine-networks-05
   cluster-owner networks
 block cluster-install-networks
   cluster-install OpenShiftCluster/networks cluster-install-agent-v1 stage clusters request 12b0f5cf3899c8e4
-  exclusive container-cluster-install
   depends cluster-media-networks controller-prerequisites dns-lab-dns machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05 ntp-lab-ntp
   impact enable-bmc-media-verification networks-01 (BMC-wide; retained)
   impact enable-bmc-media-verification networks-02 (BMC-wide; retained)
@@ -224,7 +223,6 @@ block addon-nmstate-networks
   retains the objects of add-on nmstate on networks, which leave with the cluster disks or stay on a cluster that keeps running
 block cluster-install-networks
   OpenShiftCluster/networks cluster-install-agent-v1 stage clusters request 12b0f5cf3899c8e4
-  exclusive container-cluster-install
   depends addon-metallb-networks addon-nmstate-networks cluster-network-networks
   impact eject-media networks-01
   impact eject-media networks-02

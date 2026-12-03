@@ -9,15 +9,11 @@
       "id": "cluster-media-sno"
     },
     {
-      "exclusive": [
-        "container-cluster-install"
-      ],
+      "exclusive": null,
       "id": "cluster-install-other"
     },
     {
-      "exclusive": [
-        "container-cluster-install"
-      ],
+      "exclusive": null,
       "id": "cluster-install-sno"
     }
   ]

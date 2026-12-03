@@ -127,7 +127,6 @@ block machine-features-03
   cluster-owner features
 block cluster-install-features
   cluster-install OpenShiftCluster/features cluster-install-agent-v1 stage clusters request cb4d54df5c961ffd
-  exclusive container-cluster-install
   depends cluster-media-features controller-prerequisites dns-lab-dns machine-features-01 machine-features-02 machine-features-03 ntp-lab-ntp proxy-lab-proxy
   impact enable-bmc-media-verification features-01 (BMC-wide; retained)
   impact enable-bmc-media-verification features-02 (BMC-wide; retained)
@@ -146,7 +145,6 @@ block cluster-install-features
 # removal
 block cluster-install-features
   OpenShiftCluster/features cluster-install-agent-v1 stage clusters request cb4d54df5c961ffd
-  exclusive container-cluster-install
   impact eject-media features-01
   impact eject-media features-02
   impact eject-media features-03

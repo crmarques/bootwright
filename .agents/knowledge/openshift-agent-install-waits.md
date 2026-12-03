@@ -69,15 +69,14 @@ read at master, not per release.
   owns the release rule.
 - Two clusters installing at once on one controller converged slower and missed
   the installer's window (observed by the v1 implementation (main-v1);
-  re-verify on this tree). [B712](../../specs/milestones/delivered.md#b712) owns the
-  one-at-a-time rule. Since audit 010 WP2.19 the rule covers only installations
-  that pull from the source, an external mirror or through a proxy; clusters
-  on the context's managed image mirror install together, and the owner
-  accepted that a slow host may again strand in "Joined" there. Record any such
-  stranding as evidence for this observation, but the default OperatorHub
-  catalogs may still pull operator index images from the internet during the
-  final wait, so it is not automatically a release-pull problem
-  ([One installation at a time](../../specs/openshift-clusters.md#installation)).
+  re-verify on this tree). [B712](../../specs/milestones/delivered.md#b712) made
+  installations one at a time; since [D299](../../specs/milestones/backlog.md#d299)
+  no installation holds that key, so clusters with no edge between them install
+  together, and the owner accepted that a slow host may again strand in
+  "Joined". Record any such stranding as evidence for this observation, but the
+  default OperatorHub catalogs may still pull operator index images from the
+  internet during the final wait, so it is not automatically a release-pull
+  problem ([Installations run side by side](../../specs/openshift-clusters.md#installation)).
 
 ## Certificate signing requests and tokens
 

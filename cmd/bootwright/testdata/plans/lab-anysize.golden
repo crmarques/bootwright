@@ -221,7 +221,6 @@ block machine-anysize-10
   cluster-owner anysize
 block cluster-install-anysize
   cluster-install OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request 433075ca78a56d59
-  exclusive container-cluster-install
   depends cluster-media-anysize controller-prerequisites dns-lab-dns machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10 ntp-lab-ntp
   impact enable-bmc-media-verification anysize-01 (BMC-wide; retained)
   impact enable-bmc-media-verification anysize-02 (BMC-wide; retained)
@@ -261,7 +260,6 @@ block cluster-install-anysize
 # removal
 block cluster-install-anysize
   OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request 433075ca78a56d59
-  exclusive container-cluster-install
   impact eject-media anysize-01
   impact eject-media anysize-02
   impact eject-media anysize-03

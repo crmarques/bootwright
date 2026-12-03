@@ -922,11 +922,11 @@ func TestAFailedResolutionIsRetriedButAFailedAttemptIsNot(t *testing.T) {
 // beyond the moment an unserialized scheduler admits its peer.
 const heldInstallationWindow = time.Second
 
-func TestClusterInstallationsSerializeWhileMediaBuildsOverlap(t *testing.T) {
+func TestInstallationsSharingABMCSerializeWhileMediaBuildsOverlap(t *testing.T) {
 	t.Parallel()
 	first := dependent("cluster-install-alpha", "cluster-media-alpha")
 	second := dependent("cluster-install-bravo", "cluster-media-bravo")
-	first.Exclusive, second.Exclusive = []string{"container-cluster-install"}, []string{"container-cluster-install"}
+	first.Exclusive, second.Exclusive = []string{"bmc-media:shared"}, []string{"bmc-media:shared"}
 	h := scheduled(t, 4, definition("cluster-media-alpha"), definition("cluster-media-bravo"), first, second)
 	watch := newOverlap(4)
 	t.Cleanup(watch.open)

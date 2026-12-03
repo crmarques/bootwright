@@ -582,7 +582,7 @@ var docsHistoryAllowances = map[string]historyAllowance{
 	"specs/ceph-native-api.md":    {links: 1},
 	"specs/ceph.md":               {links: 1},
 	"specs/index.md":              {links: 1},
-	"specs/openshift-coverage.md": {links: 17},
+	"specs/openshift-coverage.md": {links: 16},
 	"specs/security.md":           {links: 1},
 	"specs/storage-api-review.md": {links: 2, ids: 1},
 }

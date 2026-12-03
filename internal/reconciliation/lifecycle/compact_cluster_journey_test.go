@@ -58,7 +58,7 @@ func compactJourney(t *testing.T) (*lifecycle.CapabilityJourney, *compactInstall
 	adapter := &compactInstaller{}
 	definition := reconciliation.BlockDefinition{ID: request.Identity.Block, Description: "install the compact cluster", Stage: reconciliation.StageClusters,
 		Kind: agentinstall.Kind, Object: request.Identity.Cluster, Implementation: agentinstall.InstallImplementation,
-		ContentDigest: strings.Repeat("c", 64), Request: canonical, Exclusive: []string{"container-cluster-install"}}
+		ContentDigest: strings.Repeat("c", 64), Request: canonical}
 	journey := lifecycle.NewCapabilityJourney(t, retainedInstaller{agentinstall.NewInstall(adapter)},
 		lifecycle.CapabilityBinding{Kind: agentinstall.Kind, Implementation: agentinstall.InstallImplementation},
 		lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{definition}, Secrets: request.SecretReferences()})

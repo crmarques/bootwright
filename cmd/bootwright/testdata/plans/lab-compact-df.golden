@@ -191,7 +191,6 @@ block os-package-tree-rhel-9-8
   impact publish-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block cluster-install-compact
   cluster-install OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 7a2ad10433a1253a
-  exclusive container-cluster-install
   depends cluster-media-compact controller-prerequisites dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp
   impact enable-bmc-media-verification compact-01 (BMC-wide; retained)
   impact enable-bmc-media-verification compact-02 (BMC-wide; retained)
@@ -487,7 +486,6 @@ block ceph-consumer-compact-storage
   needs host-released
 block cluster-install-compact
   OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 7a2ad10433a1253a
-  exclusive container-cluster-install
   depends addon-fdf-compact
   impact eject-media compact-01
   impact eject-media compact-02

@@ -13,7 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/material"
 )
 
-func TestTwoClusterPlanSerializesInstallationsOnlyGolden(t *testing.T) {
+func TestTwoClusterPlanHoldsNoInstallationKeyGolden(t *testing.T) {
 	objects := singleNodeCatalog().Objects()
 	objects = append(objects, guest("other-01", "198.51.100.22"), cluster("other",
 		installSelection(endpoints("198.51.100.22", "198.51.100.22", "198.51.100.22", "node")),
@@ -36,11 +36,8 @@ func TestTwoClusterPlanSerializesInstallationsOnlyGolden(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, block := range plan.Definitions {
-			if block.Implementation == InstallImplementation && !slices.Equal(block.Exclusive, []string{"container-cluster-install"}) {
-				t.Fatal("installation does not hold context key", block)
-			}
-			if block.Implementation == MediaImplementation && len(block.Exclusive) != 0 {
-				t.Fatal("media build is serialized", block)
+			if len(block.Exclusive) != 0 {
+				t.Fatal("a block of a cluster on virtual nodes is serialized", block)
 			}
 			blocks = append(blocks, blockView{block.Exclusive, block.ID})
 		}
@@ -104,34 +101,22 @@ func installKeys(t *testing.T, catalog api.Catalog, clusters int) map[string][]s
 	return keys
 }
 
-// Two clusters whose nodes pull the release only from the image mirror this
-// context manages and fills share no key, so they install side by side; one
-// that pulls from the source, from a mirror the context does not manage, or
-// through a proxy that does not bypass the mirror keeps the one-install key.
-func TestInstallationsOnTheManagedMirrorShareNoKey(t *testing.T) {
+// No installation holds a context-wide key, wherever its nodes pull the
+// release from: the graph alone orders clusters, and a physical installation
+// holds only the media keys of its own BMCs.
+func TestInstallationsHoldNoContextKey(t *testing.T) {
 	for name, catalog := range map[string]api.Catalog{
-		"managed mirror":                    underTheManagedImageMirror(twoClusterCatalog(), ""),
-		"managed mirror, proxy bypassed":    throughProxy(underTheManagedImageMirror(twoClusterCatalog(), ""), "203.0.113.0/24"),
-		"managed mirror, everything bypass": throughProxy(underTheManagedImageMirror(twoClusterCatalog(), ""), "*"),
+		"source":                         twoClusterCatalog(),
+		"source, proxied":                throughProxy(twoClusterCatalog(), "*"),
+		"external mirror":                underTheImageMirror(twoClusterCatalog()),
+		"managed mirror":                 underTheManagedImageMirror(twoClusterCatalog(), ""),
+		"managed mirror, proxied":        throughProxy(underTheManagedImageMirror(twoClusterCatalog(), ""), "*.example.test"),
+		"managed mirror, proxy bypassed": throughProxy(underTheManagedImageMirror(twoClusterCatalog(), ""), "203.0.113.0/24"),
+		"managed mirror, authored source contacted": authoredReleaseSource(underTheManagedImageMirror(twoClusterCatalog(), ""),
+			"quay.io/openshift-release-dev", "AllowContactingSource", "203.0.113.20:5000/ocp"),
 	} {
 		for id, keys := range installKeys(t, catalog, 2) {
 			if len(keys) != 0 {
-				t.Errorf("%s: %s holds %v", name, id, keys)
-			}
-		}
-	}
-	for name, catalog := range map[string]api.Catalog{
-		"source":                  twoClusterCatalog(),
-		"external mirror":         underTheImageMirror(twoClusterCatalog()),
-		"managed mirror, proxied": throughProxy(underTheManagedImageMirror(twoClusterCatalog(), ""), "*.example.test"),
-		"source, proxied":         throughProxy(twoClusterCatalog(), "*"),
-		"managed mirror, authored source contacted": authoredReleaseSource(underTheManagedImageMirror(twoClusterCatalog(), ""),
-			"quay.io/openshift-release-dev", "AllowContactingSource", "203.0.113.20:5000/ocp"),
-		"managed mirror, authored external mirror": authoredReleaseSource(underTheManagedImageMirror(twoClusterCatalog(), ""),
-			"quay.io/openshift-release-dev/ocp-release", "NeverContactSource", "other-mirror.example.test/ocp"),
-	} {
-		for id, keys := range installKeys(t, catalog, 2) {
-			if !slices.Equal(keys, []string{"container-cluster-install"}) {
 				t.Errorf("%s: %s holds %v", name, id, keys)
 			}
 		}
@@ -148,58 +133,16 @@ func TestInstallationsOnTheManagedMirrorShareNoKey(t *testing.T) {
 			node("master-0", "controlPlane", "iron-01", "master-0.iron.lab.example.test"),
 			node("master-1", "controlPlane", "iron-02", "master-1.iron.lab.example.test"),
 			node("master-2", "controlPlane", "iron-03", "master-2.iron.lab.example.test")))
-	physical := installKeys(t, underTheManagedImageMirror(api.NewCatalog(objects), ""), 2)
+	physical := installKeys(t, api.NewCatalog(objects), 2)
 	metal, iron := physical["cluster-install-metal"], physical["cluster-install-iron"]
 	if len(metal) != 3 || len(iron) != 3 || slices.ContainsFunc(metal, func(key string) bool { return slices.Contains(iron, key) }) {
-		t.Errorf("physical installations on the managed mirror hold %v and %v, want each its own BMC media keys alone", metal, iron)
+		t.Errorf("physical installations hold %v and %v, want each its own BMC media keys alone", metal, iron)
 	}
 	for _, keys := range [][]string{metal, iron} {
 		for _, key := range keys {
 			if !strings.HasPrefix(key, "bmc-media:") {
 				t.Errorf("physical installation key %q is not a BMC media key", key)
 			}
-		}
-	}
-}
-
-func TestHostWithoutPort(t *testing.T) {
-	for hostPort, want := range map[string]string{
-		"mirror.example.test:5000": "mirror.example.test",
-		"203.0.113.20:5000":        "203.0.113.20",
-		"[2001:db8::20]:5000":      "2001:db8::20",
-		"2001:db8::20":             "2001:db8::20",
-		"[2001:db8::20]":           "[2001:db8::20]",
-		"mirror.example.test":      "mirror.example.test",
-	} {
-		if got := hostWithoutPort(hostPort); got != want {
-			t.Errorf("hostWithoutPort(%q) = %q, want %q", hostPort, got, want)
-		}
-	}
-}
-
-func TestTheBypassListReadsAsTheNodesClientsReadIt(t *testing.T) {
-	for _, entry := range []struct {
-		noProxy, host string
-		bypassed      bool
-	}{
-		{"*", "mirror.example.test:5000", true},
-		{"203.0.113.20", "203.0.113.20:5000", true},
-		{"203.0.113.0/24", "203.0.113.20:5000", true},
-		{"2001:db8::/32", "[2001:db8::20]:5000", true},
-		{"example.test", "mirror.example.test:5000", true},
-		{".example.test", "mirror.example.test", true},
-		{".example.test", "example.test:5000", false},
-		{"ample.test", "mirror.example.test:5000", false},
-		{"198.51.100.0/24,.cluster.example.test", "203.0.113.20:5000", false},
-		{"203.0.113.20", "mirror.example.test:5000", false},
-		{"2001:db8::20", "2001:db8::20", true},
-		{"2001:db8::/32", "[2001:db8::20]", true},
-		{"mirror.example.test", "mirror.example.test", true},
-		{"mirror.example.test", "mirror.example.test:5000", true},
-		{"203.0.113.20", "203.0.113.21:5000", false},
-	} {
-		if got := bypassed(entry.noProxy, entry.host); got != entry.bypassed {
-			t.Errorf("bypassed(%q, %q) = %v", entry.noProxy, entry.host, got)
 		}
 	}
 }

@@ -103,7 +103,7 @@ block cluster-media-physical
   group publish-image machines controller
 block cluster-install-physical
   cluster-install OpenShiftCluster/physical cluster-install-agent-v1 stage clusters request 29088e5d1a7d2a25
-  exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443 container-cluster-install
+  exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443
   consumes data-loss
   depends cluster-media-physical controller-prerequisites dns-lab-dns machine-physical-01 machine-physical-02 machine-physical-03 machine-physical-04 machine-physical-05 ntp-lab-ntp
   impact enable-bmc-media-verification physical-01 (BMC-wide; retained)
@@ -129,7 +129,7 @@ block cluster-install-physical
 # removal
 block cluster-install-physical
   OpenShiftCluster/physical cluster-install-agent-v1 stage clusters request 29088e5d1a7d2a25
-  exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443 container-cluster-install
+  exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443
   impact eject-media physical-01
   impact eject-media physical-02
   impact eject-media physical-03

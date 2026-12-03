@@ -61,9 +61,8 @@ func TestPlanOrderAndDigestIgnoreInputOrder(t *testing.T) {
 	}
 }
 
-func TestOneClusterCanHoldItsExecutionKeyAndEightBMCOrigins(t *testing.T) {
+func TestOneClusterCanHoldEightBMCOrigins(t *testing.T) {
 	block := definition("cluster")
-	block.Exclusive = []string{"container-cluster-install"}
 	for index := range 8 {
 		block.Exclusive = append(block.Exclusive, "bmc-media:bmc-"+string(rune('a'+index))+".example.test:443")
 	}

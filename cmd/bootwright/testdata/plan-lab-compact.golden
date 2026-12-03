@@ -21,9 +21,7 @@
       "machine-compact-03",
       "ntp-lab-ntp"
     ],
-    "exclusive": [
-      "container-cluster-install"
-    ],
+    "exclusive": null,
     "id": "cluster-install-compact",
     "impacts": [
       "enable-bmc-media-verification compact-01 (BMC-wide; retained)",

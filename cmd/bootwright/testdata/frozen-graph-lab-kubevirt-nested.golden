@@ -25,7 +25,6 @@ apply:
     waits for controller-prerequisites: engine:controller
     waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
   cluster-install-host (clusters OpenShiftCluster/host, cluster-install-agent-v1)
-    exclusive container-cluster-install
     waits for cluster-media-host: declared
     waits for controller-prerequisites: engine:controller
     waits for dns-lab-dns: requires DNSServer/lab-dns
@@ -66,7 +65,6 @@ apply:
     waits for controller-prerequisites: engine:controller
     waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested
   cluster-install-child (clusters OpenShiftCluster/child, cluster-install-agent-v1)
-    exclusive container-cluster-install
     waits for cluster-install-host: engine:produced-input
     waits for cluster-media-child: declared
     waits for controller-prerequisites: engine:controller

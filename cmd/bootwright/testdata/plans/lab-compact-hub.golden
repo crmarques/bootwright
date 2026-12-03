@@ -129,7 +129,6 @@ block machine-compact-03
   cluster-owner compact
 block cluster-install-compact
   cluster-install OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 205c44980874045d
-  exclusive container-cluster-install
   depends cluster-media-compact controller-prerequisites dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp
   impact enable-bmc-media-verification compact-01 (BMC-wide; retained)
   impact enable-bmc-media-verification compact-02 (BMC-wide; retained)
@@ -177,7 +176,6 @@ block addon-acm-compact
   retains the objects of add-on acm on compact, which leave with the cluster disks or stay on a cluster that keeps running
 block cluster-install-compact
   OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 205c44980874045d
-  exclusive container-cluster-install
   depends addon-acm-compact addon-gitops-compact
   impact eject-media compact-01
   impact eject-media compact-02
