@@ -356,8 +356,6 @@ values qualify validation but remain native or policy defaults unless an owning
 normalization rule explicitly materializes them; the pool and placement-policy
 requests the plan builds carry the same default for a size they leave unset.
 
-Not yet met: the gateway's derived zone pools and its placement-group budget take their size from `zonePoolReplicas` in `internal/storage/ceph/gateway.go`, which yields `4/2` under stretch, `2/2` under `singleHostDefaults` or a declared global `osd_pool_default_size` of 2, and `3/2` otherwise, so a declared pair of another value never reaches them; tracked as [B1789](milestones/m2.md#b1789).
-
 The [single-host test profile](api/ceph.md#single-host-testing) places a pool
 without a policy, and gateway-derived pools, across explicitly selected OSD
 disks instead of hosts. The selected disk count must be at least its replica

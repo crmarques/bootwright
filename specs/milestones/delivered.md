@@ -4946,7 +4946,7 @@ were checked on the controller's 5.8.8, not the guests' 5.8.2. A manager whose
 unit is starting or stopping while its container exists is pending in that
 snapshot, and its mounts are proved by the next one. The independent review's
 seven minor findings, each transient and recovered by a later apply, are
-parked as [B533](backlog.md#b533). The first live run of every phase after
+parked as [B533](#x931--placement-group-checks-are-scoped-and-seed-restarts-are-waited-out). The first live run of every phase after
 `authorize` is the next continuation of [B476](delivered.md#x94--post-destroy-cluster-inspection)'s run.
 
 ### X77 — Device reads on a host claimed before its authorization
@@ -6656,7 +6656,7 @@ commit body.
 
 **Remaining scope:** M2c to M2e remain open; full M2 is not done. B315 to B317,
 B494 and surviving-host removal retain their full-M2 gates. Parked
-[B537](backlog.md#b537), [B616](backlog.md#b616) and [B617](backlog.md#b617)
+[B537](backlog.md#b537), [B616](backlog.md#b616) and [B617](#x923--only-the-ssh-connect-is-retried-and-the-pull-socket-has-one-owner)
 remain registered follow-ups and do not reopen M2b; B618 was delivered later by
 [X102](#x102--audit-defects-for-full-ibm-ceph-m2).
 No later implementation or publication is authorized by this completion.
@@ -12597,7 +12597,7 @@ with a test, and the reviewer confirmed the fixes. Gates: `make focus` passed;
 push occurred. **Limitations:** the API server stops accepting the token
 within seconds of the Secret's deletion, not at once; a power command or
 reading reports a failed revoke only in the retained adapter output
-([B1230](backlog.md#b1230)); the sweep reads one page of 64.
+([B1230](#x936--power-commands-and-readings-show-a-failed-token-revoke)); the sweep reads one page of 64.
 
 ### X332 — Reachable DNS answers and refused VLAN subnets
 
@@ -14619,7 +14619,7 @@ application).
 
 Decisions taken by the session, pending the owner's review, are [D286](backlog.md#d286) (1) to (3). The independent review's findings were applied before
 integration; a hand pool's PG checks still gate every block, parked as
-[B1328](backlog.md#b1328).
+[B1328](#x931--placement-group-checks-are-scoped-and-seed-restarts-are-waited-out).
 
 ### X411 — One host reading per cluster scope in a diff
 
@@ -17821,7 +17821,7 @@ goldens. The kernel CephFS and RBD client checks of the
 [selected release run](../../e2e/lab-3-nodes-ceph/runbook.md#native-cryptography-and-client-protocols)
 and the external consumer's gate ([B761](m4.md#b761)) still qualify the
 clients; the consumer's `aes` default is parked as
-[B1612](backlog.md#b1612).
+[B1612](m4.md#b1612).
 
 ## X621 — The host firewall's unused refusal helper is removed
 
@@ -19275,7 +19275,7 @@ a continuation and a destroy are never refused this way, and the continuation
 preview shows each unmet row as a warning. The physical erase reads its network
 line through the whole grammar the image's boot arguments carry; a shared vector
 file keeps the Go and the Ansible grammars equal. The image carrying such a line
-as keyfiles stays [B1990](m1.md#b1990). **Exit evidence:** `TestAFreshApplyRefusesABlockItsDestroyCouldNotRemoveAndAdmitsTheDeclaredExit`
+as keyfiles stays [B1990](#x937--the-erase-image-raises-the-install-network-from-keyfiles). **Exit evidence:** `TestAFreshApplyRefusesABlockItsDestroyCouldNotRemoveAndAdmitsTheDeclaredExit`
 and its sibling, the physical erase vector tests,
 `TestEveryExampleMeetsTheRemovalPrerequisitesOfWhatItBuilds` and `test_physical_erase_boot.py`.
 Contract unchanged ([erase image](../state-reconciliation.md#erase-image)).
@@ -20329,3 +20329,982 @@ bindings golden moved, and no content digest, apply or facts section or contract
 `internal/storage/ceph/tiebreaker_removal_test.go`, plus the env-ha-shape plan golden. **Open:** B488's
 emulated rehearsal and the WP3.4 owner run named in [B1640](m2.md#b1640), where the whole destroy of
 an environment-ha context lists the arbiter as surviving with what removes it.
+
+## X922 — Every stop an attempt raised joins into its recorded outcome
+
+**Carries:** B1797 and B588 completed; [B1807](m2.md#b1807) awaits operator acceptance; [B589](backlog.md#b589) partly met. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.1 (TF-W4).
+
+The recorded outcome of an attempt is the cautious join of what the attempt returned and the certainty of
+every stop in its error: a failure carrying a stop of certainty unproved records unknown, whether its
+capability or the engine's own effect inside the attempt raised it. A lost stop-group reply of certainty
+unproved recorded the block failed and now records unknown, observed before a retry. A capability's refused
+proof of a finished run returns unknown unless every stop it raised is a declared retry boundary
+(`diagnostics.Stop.RetryBoundary`: `service.certificate-mismatch` and `artifact.certificate-mismatch`); the
+private certificate-mismatch rewrite is gone. Seventeen proof-slot stops that were possible while their
+attempt recorded unknown are now unproved, the capability contract suite gains `apply-proof-slot-unproved` and
+`destroy-proof-slot-unproved`, and the pre-effect sites take their own codes of certainty none
+(`ceph.precondition-unmet`, `vsphere.machine-refused`). `ceph.readiness-timeout` is unproved and no retry
+boundary: its attempt records unknown and the next apply observes the block, then continues the wait; a native
+not-ready inside the window stays `ceph.not-ready`. An unknown observation carries a closed cause (unanswered,
+undecodable, foreign, contradictory, drifted-frozen, in-flight) rendered per kind, and the Ceph image and
+installation tree hooks name an undecodable record. Rules: [attempt
+outcomes](../state-reconciliation.md#attempt-outcomes) and the [stop
+vocabulary](../cli/stops.md#stop-vocabulary). The automation edit moves the bundle identity only; no contract
+golden, effect pin, plan digest, stored record or content digest moved, and a test golden
+(`artifactserver/testdata/evidence-readings.golden`) moved for the flipped certainties.
+
+**Commits:** `fix(lifecycle): record the cautious outcome join and retry boundaries`; `fix(lifecycle): observe
+a ceph readiness timeout and walk joined stops`. **Gates:** each commit passed `make docs-check` and `make
+focus`, with its package tests and a planted case per rule that failed before the change; where the
+changed-package Go tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed,
+and the package passed rerun alone; the join removed from `runAttempt` fails
+`TestALostStopGroupReplyRecordsTheAttemptUnknown`, and before the flips the contract suite flagged exactly the
+17 proof-slot codes. **Limitations:** [B2180](m1.md#b2180) (a failed block of unknown effect is observed
+before its retry; no path yet resolves one to unknown and failed), [B2186](m1.md#b2186) (the cause an
+observation carries is not journaled beside its resolution) and [B589](backlog.md#b589) (per-capability
+unresolved reasons beyond the closed causes stay with audit 010 package WP5.3, which also carries it). **Exit
+evidence:** `TestALostStopGroupReplyRecordsTheAttemptUnknown`,
+`TestAReadinessTimeoutIsObservedBeforeItsRetry`, `TestEveryFailureInAJoinedErrorCountsTowardsItsCertainty`,
+the two contract-suite properties and the B588 undecodable-record tests; contract unchanged. **Open:**
+[B1807](m2.md#b1807) awaits the operator run in its section: a Ceph readiness timeout reaching its bound on a
+lab cluster, then repeating to completion.
+
+## X923 — Only the ssh connect is retried and the pull socket has one owner
+
+**Carries:** B617 completed; B1045 narrowed to the adapters' own SSH clients. **Owner:** Reconciliation and Storage.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.2 (K15-R).
+
+The runner's SSH arm carries `ConnectionAttempts=3`, so OpenSSH makes a refused or timed-out TCP connect
+again, one second apart, before any session exists; a connection accepted and then lost is never retried, so
+no command is sent twice, and ansible-core's reconnection retry stays off. The worst case is two added connect
+timeouts and two seconds per task connect (at most 32 seconds), inside the run's deadline. The adapters' own
+SSH clients keep one connect attempt. The pull broker's `RegistryConnection` publishes each socket under one
+lock before it blocks and again after the TLS wrap, and `close()` marks the connection closed under that lock
+and shuts a connecting socket down outside it, so a close from another thread interrupts a blocked connect,
+tunnel or handshake and no socket is published late or lost. The follow-up restricts the shutdown to a
+connecting socket: shutting a finished connection down cut a `Connection: close` response short and failed
+every Ceph pull through a registry, proxy or CDN that answers it. Rules: [network, remote systems and
+privilege](../security.md#network-remote-systems-and-privilege); the knowledge page records the OpenSSH
+behavior.
+
+**Commits:** `fix(transport): retry only the ssh connect and own the pull socket`; `fix(ceph): shut down only
+a connecting registry socket on close`. **Gates:** each commit passed `make docs-check` and `make focus`, with
+its package tests and a planted case per rule that failed before the change; where the changed-package Go
+tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed, and the package
+passed rerun alone; `internal/workspace/contextfs` timed out at 10 minutes under a load average near 100 and
+passed alone with a 45-minute limit in 767 s (selected only because its tests name `ansible/` paths), and the
+Python suite of the pull broker passed (197). **Limitations:** B1045 stays open for the adapters' own SSH
+clients (`managedos_guest_ssh` options, the Ceph tunnel's outer configuration), which keep one connect attempt
+until their frozen session bounds count a retry; the commit body named this remainder B2146, and it is held
+there instead of as a second item. **Exit evidence:** `TestTheSSHArmRetriesOnlyTheConnectItself` (real OpenSSH
+against a loopback port refused first, then accepting and closing: exactly one accepted connection),
+`test_a_close_at_any_step_of_connect_leaves_no_late_and_no_lost_socket` and
+`test_a_response_that_closes_the_connection_is_read_whole`; contract unchanged. **Open:** none.
+
+## X924 — Engine stops declare typed exits and the dead ends are listed
+
+**Carries:** B2053 completed; [B1563](m1.md#b1563), [B1565](m1.md#b1565) and [B1566](m1.md#b1566) narrowed; [B1562](m1.md#b1562), [B235](backlog.md#b235), [B324](backlog.md#b324) and [B589](backlog.md#b589) keep their status. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.3 (TF-W9).
+
+`diagnostics.Stop` gains `Exits`, an ordered list of closed kinds (repeat, run with its command, observe,
+staged-destroy, destroy, abandon, unregistered, wait, registering-build, fix-target, change-input, authorize,
+delete-context, defect). Every engine stop declares its exits, its recovery is held equal to the projection of
+its first exit, and a stop whose only exit repeats the same command must have a cause that moves by itself.
+`Stop.Variable` marks the rows a raise site may replace: after the review's tightening, ten rows that only
+repeated their catalog remedy lost the mark, 32 sites pass none, and the constants that drifted moved into the
+catalog. [Dead ends](../state-reconciliation.md#dead-ends) holds the accepted terminals (every stop whose
+every exit deletes the context) and the defect stops, generated from the composed catalog and held equal to it
+by `TestTheDeadEndTablesAreTheCatalogs`. The defect the kill harness found, B2053: status offered the frozen
+`--authorize abandon=<machine>`, which finalized an operation killed after its last block settled and then
+refused `authorize.unneeded`; a relaxation the operation this invocation finalizes froze is admitted, on the
+run and on its `--dry-run`, and the harness's exit mode fails any offered command refused as
+`authorize.unneeded` or `authorize.missing`. No frozen request, record or digest moved; the exits are Go
+declarations.
+
+**Commits:** `feat(lifecycle): give engine stops typed exits and list the dead ends`; `fix(lifecycle): tighten
+variable remedies and the finalized relaxations`. **Gates:** each commit passed `make docs-check` and `make
+focus`, with its package tests and a planted case per rule that failed before the change; where the
+changed-package Go tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed,
+and the package passed rerun alone; `TestEveryStopExitIsAdmitted` flagged two repeat-only loops and
+`TestOnlyAVariableStopTakesARaiseSiteRemedy` 277 raise sites over 93 stops before they were declared, and the
+abandon and erase-relaxation kill journeys failed on `authorize.unneeded` before the fix. **Limitations:**
+[B2183](m1.md#b2183) (remedies are still written at the raise site), [B2177](m1.md#b2177) (the exit check
+proves the projection only), [B2187](m1.md#b2187) (the variable-row rule holds the engine package only),
+[B2175](m1.md#b2175) (70 constant remedies over 16 variable stops) and [B2185](m1.md#b2185) (networking and
+add-ons keep their own unresolved reasons). [B1563](m1.md#b1563), [B1565](m1.md#b1565) and
+[B1566](m1.md#b1566) stay open with this slice added to what they delivered; [B1562](m1.md#b1562) (the closed
+role reasons and the transport fault classifier stay with audit 010 package WP7.17), [B235](backlog.md#b235)
+(the diagnostic's Subject and Origin members are a public JSON change for a later package) and
+[B324](backlog.md#b324) (the orphan-acknowledged delete's list waits for B591's inventory) keep what they owe.
+**Exit evidence:** `TestEveryStopExitIsAdmitted`, `TestOnlyAVariableStopTakesARaiseSiteRemedy`,
+`TestTheDeadEndTablesAreTheCatalogs`, `TestAFinalizedOperationAdmitsExactlyTheRelaxationsItFroze` and the
+kill-harness exit mode; contract unchanged. **Open:** none.
+
+## X925 — A keep-going failure declares its confinement and fences its domain
+
+**Carries:** [B1672](m1.md#b1672) and [B1673](m1.md#b1673) keep their statuses; their Live acceptance moves to the lab run below. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.4 (TF-W11).
+
+`diagnostics.Stop` and `Failure` replace `LocalRemovalFailure` with a closed `Confinement` (none, target,
+target-access), and every catalog stop of certainty none and cause target at the block, adapter-run or
+removal-phase level declares one with its reason: three confined before (`erase.machine-running`,
+`firewall.foreign-service`, `firewall.inactive`), the enrollment stops declare target-access, and the other 29
+declare none. The keep-going source-proof deferral reads the target-access class, and
+`machine.IsEnrollmentRefusal` is gone. Under `destroy --keep-going` a confined failure now fences its domain:
+a removal sharing one of its exclusive keys, or on a Machine it names (Machine dependencies, hosts and nodes),
+waits while unrelated removals go on; before, every independent removal ran after a confined failure,
+including one sharing its exclusive key. Two engine journeys hold the same-Machine fence and the
+unread-Machines stop. Rules: [keep-going removal](../state-reconciliation.md#keep-going-removal) and the [stop
+vocabulary](../cli/stops.md#stop-vocabulary). No contract golden, effect pin, plan digest, stored record or
+content digest moved.
+
+**Commits:** `feat(lifecycle): declare confinement and fence a keep-going failure`; `test(lifecycle): hold the
+keep-going machine fence and state its bounds`. **Gates:** each commit passed `make docs-check` and `make
+focus`, with its package tests and a planted case per rule that failed before the change; where the
+changed-package Go tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed,
+and the package passed rerun alone; `TestKeepGoingHoldsBackOnlyTheConfinedFailuresDomain` removed `worker-b`,
+which shares the failed `worker-a`'s exclusive key, before the fence. **Limitations:** [B2178](m1.md#b2178)
+(the help and preview name the confined stops in prose) and [B2188](m1.md#b2188) (the fenced domain counts
+direct Machine dependencies, hosts, nodes and exclusive keys only, and an unproved block holds back all
+admission). **Exit evidence:** `TestKeepGoingHoldsBackOnlyTheConfinedFailuresDomain`,
+`TestKeepGoingHoldsBackARemovalOnTheConfinedFailuresMachine` and
+`TestKeepGoingStopsAdmissionWhenTheConfinedFailuresMachinesAreUnreadable`; contract unchanged. **Open:**
+[B1672](m1.md#b1672) and [B1673](m1.md#b1673) await the lab run in their sections: a two-cluster context with
+a foreign pool injected on one cluster under `destroy --keep-going`, where the other cluster is removed fully.
+The same-host journey asked of the first commit is delivered by the second.
+
+## X926 — Take-back and restore are repaired arm by arm
+
+**Carries:** B1646 completed; [B537](backlog.md#b537) stays open and narrowed; [B2179](m3.md#b2179) and [B2190](m3.md#b2190) await operator acceptance. **Owner:** State reconciliation and Substrate.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.5 (TE-W2).
+
+Four arms that turned an admitted staged exit into a refusal or a stalled install are repaired.
+`KeptHostsRefusal` takes the hosts' closed fate (kept, blanked or released) and returns a closed answer
+(untouched, admitted, or refused with a reason); a provided Machine's retain-only hostname, time, registration
+and update steps answer untouched, so the machines and substrates floors take them back instead of calling the
+provided Machine physical, and `physicalInScope` asks the Machine's own arm. libvirt writes the disk-first,
+media-second boot order before every boot of an installer that reboots, so after an eject and a staged destroy
+that blanks the root the restoring apply's installer boots (B1646). A Ceph bootstrap host whose `mon.<id>`
+directories hold no `store.db` before the kept-unused pass record exists refuses the closed reason
+`kept-no-store` without a read, naming only the whole destroy; the reason joins the cluster refusals. vSphere
+is a stated refusal row of the [staged destroy](../deferred/staged-destroy.md) refusals table, tied to
+[B733](m9.md#b733), and a test derives the Machine arms from the build's bindings into
+`cmd/bootwright/testdata/staged-arms.golden` and requires a row per refusing virtual arm. The "# staged kept
+hosts" section of eleven plan goldens moved from a refusal to an admitted scope; no "# facts", content digest
+or contract golden did.
+
+**Commits:** `fix(lifecycle): repair take-back and restore arm by arm`; `fix(ceph): refuse a storeless monitor
+with only the whole destroy`; `fix(test): read the staged-destroy refusals table for the vsphere arm`.
+**Gates:** each commit passed `make docs-check` and `make focus`, with its package tests and a planted case
+per rule that failed before the change; where the changed-package Go tests hit the 10-minute limit under a
+load average near 100 to 190 no assertion had failed, and the package passed rerun alone; the third `make
+focus` run passed after gofmt, the facet golden, the comment ceilings and the docs list were fixed, and the
+integration run after the refusals table moved passed. **Limitations:** [B2170](m9.md#b2170) (vSphere
+`RootDiskReset` under the guarded revision, with [B733](m9.md#b733)) and [B537](backlog.md#b537), which stays
+open: proving such a seed empty is audit 010 package WP9.5. **Exit evidence:**
+`TestAProvidedMachinesRetainOnlyStepsAreTakenBackUntouched`, `TestAProvidedMachineIsNeverNamedPhysical`,
+`TestPhysicalInScopeAsksEachMachinesArm`,
+`test_the_agent_installer_boots_the_disk_first_and_the_inserted_media_after_it`, the `kept-no-store` tests of
+the Ceph kept removal and the arms golden; contract unchanged. **Open:** [B2179](m3.md#b2179) (the emulated
+rehearsal of a fresh node, a stopped node with replaced media and `destroy --stage clusters` then `apply`) and
+[B2190](m3.md#b2190) (the single-node emulated lab) await the operator runs in their sections.
+
+## X927 — Placement is split from reach and an addition starts what it needs
+
+**Carries:** no item; [B2191](m1.md#b2191) awaits operator acceptance. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.6 (TE-W1).
+
+`runsOn` becomes two relations over the frozen plan. Placement follows a cluster or add-on dependency only
+when it shares a cluster owner, so an add-on lands on its own cluster's nodes and uses the Ceph hosts behind
+its consumer; reach is the former walk. The staged destroy's kept-host proof and root-blank check read
+placement; the "runs-on" fact, the restore's proof-off set and the start set read reach. Every capability
+declares its steps' entry power (`lifecycle.EntryPowerDeclarer`): off for the steps that power or boot their
+own Machines, running for the rest. Before a step a restoring or additive apply adds runs, when it declares
+running, the attempt starts each kept managed Machine it reaches, through the existing drive, and a Machine
+that does not start refuses `lifecycle.start-power` naming it and the step before the step's effect; a
+provided Machine is never started. The preview lists each start as "Powers on Machine/<m> for <step>".
+`startClusterNodes` is deleted. The `lifecycle.start-power` row now covers a start for an added step and is
+certainty possible, since an earlier Machine of the step may have started. A guard test holds that a step
+reaching beyond its placement retires offline. No plan golden moved;
+`cmd/bootwright/testdata/reach/env-ha-shape.golden` and the facets bindings golden are new. Rule: [restoring
+apply](../state-reconciliation.md#restoring-apply).
+
+**Commits:** `fix(lifecycle): split placement from reach and start what an addition needs`; `fix(lifecycle):
+prove the start set and its continuation exit`. **Gates:** each commit passed `make docs-check` and `make
+focus`, with its package tests and a planted case per rule that failed before the change; where the
+changed-package Go tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed,
+and the package passed rerun alone; with placement planted back to reach
+`TestPlacementStopsAtAStepOfAnotherCluster` fails, and with the start set planted empty
+`TestAnAddedStepStartsTheKeptMachinesItReaches` and `TestARefusedStartIsContinuedByRepeatingTheApply` fail.
+**Limitations:** [B2192](m1.md#b2192) (no corpus input holds a converged OpenShift and Ceph node),
+[B2193](m1.md#b2193) (a start failure refuses inside the first added step's attempt, not before registration)
+and the whole-fleet proof-off of an additive apply, which stays (the audit's OD20 belongs to a later package).
+**Exit evidence:** `TestRestoreAndAdditionShareOneReachTable`, `TestEveryCapabilityDeclaresEntryPower`,
+`TestAnAddedStepNeverStartsAProvidedMachine`, `TestARefusedStartIsContinuedByRepeatingTheApply` and
+`TestAStepReachingBeyondItsPlacementRetiresOffline`; contract unchanged. **Open:** [B2191](m1.md#b2191) awaits
+the run in its section; a physical environment-ha run is owed before the bare-metal behaviour counts.
+
+## X928 — A refused take-back names the least harmful exit it admits
+
+**Carries:** B2151 found and completed here; [B1895](m2.md#b1895), [B623](m1.md#b623) and [B2045](m1.md#b2045) stay open. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.7 (TE-W3).
+
+The staged destroy scope becomes `takeBackScope(seeds)`, and a `destroy.stage-keeps-host` refusal gains an
+exit search: read-only and before registration it plans each floor alone and narrowed to the refused clusters,
+keeps the admitted candidates whose scope holds every refused seed, ranks them by impact (none, release,
+erase), then by step count, and appends the first as a `--dry-run` command with its step count and impacts.
+When no candidate holds every seed an admitted higher floor of the same clusters is named first, which is the
+[B1895](m2.md#b1895) journey. A candidate's impact is read over the records the destroy reads (the
+nothing-recorded reader, the erase relaxations and the unregistered Machines); one whose removal cannot be
+planned is dropped, and the remedy names a candidate's first three impacts. `foreignClusters` no longer loops
+forever when widening drops the clusters. Found by the review and completed here, a defect on main since
+704b3d768: a staged destroy that takes a never-used Ceph cluster back from kept physical hosts failed
+`records.plan-invalid`, because its removal impacts ran past the plan's 200-character description bound. The
+cluster's kept removal now writes one impact per host for the daemons, data, logs and units, one for the key
+line, drop-in, credential and records, and one per zapped device, and a dependent's removal writes two
+impacts, not one; impacts are in no kept content digest. [B2045](m1.md#b2045) (the whole destroy offered after
+a killed staged destroy that keeps a Machine running) is not delivered by this slice: its commits change only
+the refusals of `destroy.stage-keeps-host`, so it stays open. No golden moved.
+
+**Commits:** `feat(lifecycle): name the least harmful take-back a refusal admits`; `fix(lifecycle): plan exit
+impacts over the records the destroy reads`; `fix(ceph): keep each kept-teardown impact within the plan's
+bound`. **Gates:** each commit passed `make docs-check` and `make focus`, with its package tests and a planted
+case per rule that failed before the change; where the changed-package Go tests hit the 10-minute limit under
+a load average near 100 to 190 no assertion had failed, and the package passed rerun alone;
+`TestEveryKeptHostRemovalFreezesIntoAValidPlan` fails 35 times with the old impacts planted back, and
+`TestForeignClustersEndWhenTheWideningStopsNarrowing` fails on its 10-second guard with the old loop.
+**Limitations:** [B2194](m1.md#b2194), [B2195](m1.md#b2195) and [B2196](m1.md#b2196) (the other refusals, the
+whole-destroy remedies and the typed exit); the refusal of a corpus plan that cannot be read was caused by the
+Ceph impact bound fixed here, so that owed item is withdrawn. [B1895](m2.md#b1895), [B623](m1.md#b623) and
+[B2045](m1.md#b2045) stay open. **Exit evidence:** `TestEveryKeptHostRefusalNamesTheComputedExit`,
+`TestTheExitSearchRanksByImpactBeforeSize`, `TestTheExitImpactReadsTheContextsRecords` and
+`TestEveryKeptHostRemovalFreezesIntoAValidPlan`; contract unchanged. **Open:** none.
+
+## X929 — One cluster is taken back down to its own Machines
+
+**Carries:** [B2163](m1.md#b2163) and [B2198](m1.md#b2198) to [B2200](m1.md#b2200) found here; [B2197](m1.md#b2197) awaits operator acceptance. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.8 (TE-W4).
+
+`destroy --stage machines --clusters <c>` rebuilds one OpenShift cluster while Ceph and the other cluster
+stay. `--clusters` narrows the machines floor too (the CLI, the engine's floor check and
+`reconciliation.NarrowsToClusters`): a cluster seed also seeds each Machine step whose frozen owners are all
+named clusters, so the nodes only those clusters own are released (bare metal) or deleted with the
+installation, media and add-ons on them. A kept step that lands on such a Machine, as a Ceph host step on a
+converged node, refuses `destroy.stage-keeps-host` naming it before anything registers; the remedy names the
+whole destroy as a dry run, and the exit search of
+[X928](delivered.md#x928--a-refused-take-back-names-the-least-harmful-exit-it-admits) appends the least
+harmful take-back, here `--stage machines`, which a test plans and requires to be admitted. A step of another
+cluster that depends on the Machine still refuses `destroy.stage-other-cluster`. The agent installation is
+admitted on released nodes after a recorded boot and refused on kept physical nodes. The entry proves the
+released nodes off and the restore re-creates exactly the taken-back set. A stage record with floor machines
+and clusters now validates where it was damaged; no field was added, and an older build reads it as damaged. A
+take-back from the clusters stage widens to the machines stage and keeps the union. The exit search naming
+this seed for a rebuild is delivered by
+[X928](delivered.md#x928--a-refused-take-back-names-the-least-harmful-exit-it-admits). No plan golden moved;
+`cmd/bootwright/testdata/staged/env-ha-shape-machines-ocp-east.golden` pins the scope.
+
+**Commits:** `feat(lifecycle): take back one cluster down to its own machines`; `fix(lifecycle): name only an
+admitted exit for a converged node`. **Gates:** each commit passed `make docs-check` and `make focus`, with
+its package tests and a planted case per rule that failed before the change; where the changed-package Go
+tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed, and the package
+passed rerun alone; with the Machine seed planted off `TestOneClustersTakeBackReleasesTheNodesOnlyItOwns`
+fails, and with the landing check off a converged node is released under a kept Ceph step. **Limitations:**
+[B2163](m1.md#b2163) (a stage record the build cannot validate should name the writer), [B2198](m1.md#b2198)
+(the kept consumer's key and volumes are not named as residue), [B2200](m1.md#b2200) (no machines-floor
+interruption, continuation or widening journey) and the one-cluster take-back of physical nodes after a boot,
+whose exit [B1895](m2.md#b1895) and [B623](m1.md#b623) keep. **Exit evidence:**
+`TestOneClustersTakeBackReachesItsOwnMachines`, `TestOneClustersTakeBackRefusesARunningOrConvergedNode`,
+`TestATakeBackWidensFromOneClustersClustersStageToItsMachines` and
+`TestAKeptPhysicalNodeRefusalNamesTheClustersOwnTakeBack`; contract unchanged. **Open:** [B2197](m1.md#b2197)
+awaits the real bare-metal run of the environment-ha class in its section; it is the phase's main live run.
+
+## X930 — The Ceph fences are declared in one settlement table
+
+**Carries:** no item closed; [B659](m2.md#b659), [B537](backlog.md#b537), [B630](backlog.md#b630), [B629](m2.md#b629), [B1790](m2.md#b1790), [B920](m2.md#b920) and [B1811](m2.md#b1811) stay open; [B2172](m2.md#b2172) awaits operator acceptance. **Owner:** Storage.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.9 (TF-W10, the fence table only).
+
+A refactor: `ceph_native.FENCES` names, per fence, its attempt and completion record stems, one settle class
+from `SETTLES` and the reason a repeat refuses. The classes are observe-complete (the bootstrap attempt, the
+four cephadm SSH settings and Call Home acceptance: an attempt goes on only from its observed effect,
+otherwise `partial-cluster`), reissue-idempotent (Call Home initialization, the only row whose attempt repeats
+its enable while its result is missing) and retry-after-proved-absent (the Call Home route, per-host
+enrollment, the license and the per-service documents). `fence(row, name)` returns a row's record names, but
+the code sites keep their record literals: routing them through it moved marker literals out of five extracted
+proof ids, a contract golden move, so that part was reverted and tests hold each site to its row by running
+it. When a fence is written, what a repeat does and which reason it refuses did not change. [Bootstrap
+identity and continuation](../ceph.md#bootstrap-identity-and-continuation) states the classes. The plan's
+other gates of the package (the proved `partial-cluster` exit, the kept-teardown journey, the emulated
+rehearsal, the OSD attribution and the manager-retirement exit) belong to audit 010 packages WP9.5, WP8.60,
+WP8.58 and WP6.9.
+
+**Commits:** `refactor(ceph): declare each fence's records and settle class in a table`; `test(ceph): hold the
+unpinned fence rows to their settle class`. **Gates:** each commit passed `make docs-check` and `make focus`,
+with its package tests and a planted case per rule that failed before the change; where the changed-package Go
+tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed, and the package
+passed rerun alone; the first run failed `TestEveryCephMarkerNameIsDeclared` (fixed by recording stems, not
+quoted names) and the `ansiblerunner` test hit the 600-second limit under load, and both passed alone; the
+collection's whole unit tree passed (14816). **Limitations:** The items named above stay open: the proved
+`partial-cluster` exit and the kept-teardown journey, the tunnel setters' reissue class, the OSD attribution
+and the manager-retirement exit are later packages. [B2172](m2.md#b2172) holds the lab acceptance of what the
+refactor touched. **Exit evidence:** `test_ceph_native_fences.py` (the table's shape and one behaviour test
+per row) and the `KeptUsage.check` tests of `test_ceph_kept_removal.py` (an attempt fence written last and one
+with later fences present are proved unused by the same reads); contract unchanged. **Open:**
+[B2172](m2.md#b2172) awaits the lab run in its section, after the proved `partial-cluster` exit of WP9.5. OSD
+attribution and [B1811](m2.md#b1811) are accepted only on real hardware.
+
+## X931 — Placement group checks are scoped and seed restarts are waited out
+
+**Carries:** B1328 and B533 completed. **Owner:** Storage.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.10 (K22-R).
+
+B1328: `SCOPED_HEALTH` gains a third kind, pg, for the placement group checks (`PG_AVAILABILITY`,
+`PG_DEGRADED`, `PG_RECOVERY_FULL`, `PG_BACKFILL_FULL`, `PG_DAMAGED`, `PG_NOT_SCRUBBED`,
+`PG_NOT_DEEP_SCRUBBED`). Each detail line names a pool id; the observation maps the ids to pool names through
+one bounded `ceph osd pool ls detail` read, and the check keeps from ready only the holders of those pools. It
+fails closed: an unmapped id, an unmatched or truncated line, a detail cut from its summary count, a listing
+that repeats a pool id and a system pool other than `.rgw.root` keep every block from ready. The published
+facts keep their shape, so the Go predicate is unchanged. B533: the seed proof reads `orch host ls` and the
+service inventory through `manager_retry`, `bootstrap_state` no longer refuses `native-command` while the
+manager restarts, `tunnel_mount` waits for the redeployed manager before it proves its mounts, and the spec
+states the implemented repeat (any native-command, native-timeout or native-output until the manager wait
+ends) and the pending manager. A fitness guard fails a manager-served command that runs in `bootstrap_state`,
+`observe`, `prove_seed` or `prove_mounted_seed` outside a manager scope. Rules: [scoped health
+checks](../ceph.md#scoped-health-checks) and the [cluster execution
+budget](../ceph.md#cluster-execution-budget). `tests/unit/goldens/ceph_readiness_cases.json` gained fourteen
+pg cases and Go's readiness test reaches the worker's verdict on each; no contract golden, effect pin or plan
+digest moved.
+
+**Commits:** `fix(ceph): scope placement group checks and wait out seed restarts`; `test(ceph): fail a bare
+manager read in an observation or seed proof`; `fix(ceph): fail closed on a cut pg detail or a repeated pool
+id`; `docs(specs): hold the ceph readiness section to its byte ceiling`. **Gates:** each commit passed `make
+docs-check` and `make focus` after fixes (a byte budget, a line length); the collection's whole unit tree
+passed (14829) except two files that are flaky in parallel under load and passed alone. **Limitations:**
+[B2152](m2.md#b2152) (the cluster-wide `active+clean` count still gates every block), [B2153](m2.md#b2153)
+(`Transport.call(phase="bootstrap")` ignores its timeout) and [B2173](m2.md#b2173) (`readiness_detail` joins
+its entries with a separator daemon names contain), the leftovers of B533's seven edges. **Exit evidence:**
+`test_a_placement_group_check_keeps_from_ready_only_the_holders_of_the_pools_its_pgs_belong_to`,
+`test_a_proved_seed_reads_its_orchestrator_through_a_restarting_manager`,
+`test_the_initial_manager_redeploy_waits_for_the_restarted_manager_before_any_proof` and the cut-detail and
+repeated-pool-id tests; contract unchanged. **Open:** none.
+
+## X932 — Bound material is proved on bind and rebind and admission refuses what the cluster step would
+
+**Carries:** B1175 and B1789 completed; [B1612](m4.md#b1612) moved to M4 and awaits operator acceptance. **Owner:** Storage and Container cluster.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.11 (TA-W2).
+
+Every capability whose frozen request names a Secret proves its bound material before registration or declares
+why it checks none. The engine proves a fresh, additive or restoring apply's planned blocks as before and now
+also every block that presents a rebound Secret, before the first attempt; a refused rebind releases the
+binding it issued, so the operation keeps the pinned version. `CephSignOn` gains a binding proof (client
+secret, cookie secret, certificate and key pairing, trust bundle) whose cookie rule one vector file pins for
+Go and Python; the KubeVirt host and machine prove their host pins; the Ceph image, SMB and replication
+capabilities declare, with a spec anchor, why they check no material. Admission refuses, before any effect,
+two stretch data sites whose installed bare-metal OSD hosts select data devices of unequal declared size
+(naming both sums) or a path device with no declared size; an OSD service that selects other than paths leaves
+the proof to the cluster step. A FIPS cluster whose generated node key is Ed25519 refuses at
+`spec.install.nodeSSH` (B1175), through a predicate the managed OS shares. B1789: the gateway's zone pools and
+the placement-group budget take the default pair from `cephcluster.DefaultReplicas`, and a guard keeps request
+planning from reading `osd_pool_default_size`. [B1612](m4.md#b1612), as the owner amended OD86: an omitted
+`dataFoundation.cephxKeyType` takes its cluster's declared `security.cephx.keyType`, else `aes256k`; a
+declared type that differs from the cluster's still refuses and the run-time MON proof stays. The goldens
+`effective-lab-compact-df.golden`, `plans/lab-compact-df.golden` (the consumer request digest on its apply and
+removal rows only), `facets/bindings.golden` and the new `tests/unit/goldens/ceph_signon_cookie_secrets.json`
+moved. An applied lab-compact-df context sees a changed consumer request (pre-1.0, OD9).
+
+**Commits:** `fix(admission): prove bound material on bind and rebind early`; `fix(admission): leave stretch
+weight to the cluster step on non-paths`. **Gates:** each commit passed `make docs-check` and `make focus`,
+with its package tests and a planted case per rule that failed before the change; where the changed-package Go
+tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed, and the package
+passed rerun alone; the rebind test failed (`engine.escaped`) against the previous `binding_proof.go`, and the
+`all` and filter rows of the stretch test failed with a false "site-b declares 0" before the second commit.
+**Limitations:** none; a cookie secret is effect material, so its rebind stays refused by the
+access-credential rule. **Exit evidence:** `TestEveryBindingThatReferencesSecretsProvesThem`,
+`TestStretchDataSitesDeclareEqualOSDCapacityAtAdmission`, the rebind and cookie-vector tests and the FIPS
+admission test; contract unchanged. **Open:** [B1612](m4.md#b1612) awaits the next lab-compact-df run in its
+section: the Data Foundation client accepting the `aes256k` default.
+
+## X933 — The artifact server lends its serving key pair to an apply alone
+
+**Carries:** no item. **Owner:** Infrastructure services.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.12 (TH-W5, narrowed by the orchestrator).
+
+The artifact server's `materials()` appended `tls.crt` and `tls.key` before its apply check, so every observe
+and destroy run was lent the serving private key, which `artifact_server_observe.yml`,
+`artifact_server_destroy.yml` and the shared plays they import never read; readiness compares a fingerprint Go
+computes. The serving pair is now lent to an apply alone, as the shared managed service's `Request.Materials`
+already does, and the variable stays defined (empty) for the other runs. The lend contract test of the
+package, which checks every consumer kind's declared parts against its Go reads and run files, is not built
+here: the per-consumer lend declaration it checks against is a later package's. No golden moved.
+
+**Commits:** `fix(artifactserver): lend the serving key pair to an apply alone`. **Gates:** each commit passed
+`make docs-check` and `make focus`, with its package tests and a planted case per rule that failed before the
+change; where the changed-package Go tests hit the 10-minute limit under a load average near 100 to 190 no
+assertion had failed, and the package passed rerun alone; `TestOnlyAnApplyIsLentTheServingKeyPair` failed
+before the fix and the comment-ceiling test of the package passed. **Limitations:** [B2158](m1.md#b2158) (the
+lend contract test waits for the per-consumer lend declaration). **Exit evidence:**
+`TestOnlyAnApplyIsLentTheServingKeyPair`; contract unchanged. **Open:** none.
+
+## X934 — Ceph native failures are labelled from one command table
+
+**Carries:** B1601 and B1129 completed. **Owner:** Storage.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.13 (TA-W15).
+
+The Ceph runner gains one native command table, `NATIVE_COMMANDS` in `ceph_native.py`: for `ceph`, `rbd`,
+`radosgw-admin` and `cephadm` it maps each command's leading words to what serves it (mgr, mon, rados or host)
+and to its diagnostic label. A bounded native-timeout, native-output or native-command failure carries the
+redacted projection whose coordinate is "command <label>", never an operand, so a timeout of `ceph orch
+accept-license --image <image>` names "ceph orch accept-license" (B1601). The raised exception keeps its type,
+a manager refusal keeps its cause's diagnostic, a command no entry declares is labelled by its program
+basename and still runs, and retry stays the caller's declared choice: `FENCED_DECLARATIONS` names the core
+block's two fenced `orch apply` calls as the declared exception to `manager_declare`. A recording runner in
+the collection's conftest fails any test that issues a cluster command with no table entry, and the follow-up
+fails a manager-served command run in an observation or seed proof outside a manager scope. B1129's own fix
+(the export's subvolume-group listing through the manager retry,
+`test_subvolumegroup_listing_is_retried_while_the_manager_restarts`) was in place; this slice generalizes it.
+[Named refusal outcomes](../ceph.md#named-refusal-outcomes) states the label rule. No golden changed.
+
+**Commits:** `feat(ceph): label native failures from one native command table`; `test(ceph): fail a bare
+manager read in an observation or seed proof` (shared with
+[X931](delivered.md#x931--placement-group-checks-are-scoped-and-seed-restarts-are-waited-out)). **Gates:**
+each commit passed the collection's whole unit tree (14748 to 14829); `make focus` passed except the
+`internal/workspace/contextfs` test, which hit the 600-second limit under load (no Go changed) and whose named
+test passed alone in 65 s. **Limitations:** [B2154](m2.md#b2154) (the service-unit declarations
+`grafana_reconfig` and `reconfigure_ports` run outside `manager_declare`). **Exit evidence:**
+`test_ceph_native_commands.py` (table shape, labels without operands, the basename fallback, the timeout label
+of B1601, no automatic repeat in an observation or probe, the AST check of `orch apply`); contract unchanged.
+**Open:** none.
+
+## X935 — Controller release reads go to the mirrors only
+
+**Carries:** B1326 partly met: its in-tree part is delivered and it completes with [B2189](m3.md#b2189), which awaits operator acceptance. **Owner:** Container cluster.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.14 (TH-W11).
+
+`oc` hands the installer's `--icsp-file` strategy a source repository as the last alternate, and its
+architecture read passes no mirror file, so a failing mirror let the controller's image build read `quay.io`
+while the nodes, under `NeverContactSource`, failed on the mirror. The `oc` the image build finds is now a
+Python wrapper rendered by `bootwright.core.oc_route_wrapper` from the frozen install configuration's
+`imageDigestSources` and the published client's path, with the module `containercluster_oc_route`: it drops
+every `--insecure` spelling and `--icsp-file`, reads an image whose repository is a source, or lies under one
+by namespace, from each listed mirror in order and from the source last only where no matching entry says
+`NeverContactSource`, compares sources and references with the host in lower case and a default `:443`
+stripped, and refuses an unknown call that names a mapped source, and every `oc adm release` call that is not
+a known shape while a source is never contacted. The frozen request is unchanged. [Adapter
+boundary](../openshift-clusters.md#adapter-boundary) states the rule and [security](../security.md) that a
+mapped source is never dialled; the knowledge page records what `oc` does. No golden changed.
+
+**Commits:** `fix(openshift): read release images from the mirrors only`; `fix(openshift): match a mirrored
+source in any host spelling`. **Gates:** each commit passed `make docs-check` and `make focus`, with its
+package tests and a planted case per rule that failed before the change; where the changed-package Go tests
+hit the 10-minute limit under a load average near 100 to 190 no assertion had failed, and the package passed
+rerun alone; the review's ten planted failures against the first module pass now (55 passed, 1 skipped), and
+the gated pinned-`oc` test ran directly with `oc` 4.21.11 behind a CONNECT-recording proxy: unwrapped, `oc`
+dialled `quay.io:443`, through the wrapper only the two mirrors were dialled. **Limitations:**
+[B2181](m3.md#b2181) (the pinned-`oc` integration test runs only where `BOOTWRIGHT_TEST_OC` names a client and
+no gate sets it). **Exit evidence:**
+`test_every_release_read_goes_to_the_mirrors_in_order_and_never_to_a_mapped_source`,
+`test_an_unknown_call_naming_a_mapped_source_refuses_and_runs_nothing`,
+`test_a_source_spelled_with_another_case_or_its_default_port_is_still_read_from_the_mirrors` and the gated
+pinned-`oc` test; contract unchanged. **Open:** [B2189](m3.md#b2189) awaits the operator run in its section: a
+media build of `lab-sno-installed-mirror-host` with a mirror whose certificate fails.
+
+## X936 — Power commands and readings show a failed token revoke
+
+**Carries:** B1230 completed. **Owner:** Machine power and Substrate.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.15 (TH-W16).
+
+A power command, a media status reading and the machine list power reading now carry the
+`substrate.lend-not-revoked` warning a failed revoke of a lent KubeVirt token reports: the hosted lend hands
+the power service a `NotRevoked` callback, called for that code alone, and the warnings collect into the
+result, which the CLI writes to standard error in human output and into the JSON envelope's diagnostics. A
+failed power batch adds them to its diagnostics, and the review's follow-up shows them on a failed
+single-machine command, which handled a batch alone. `hostedAccess` takes its lender through a small interface
+so a test lender pins that `NotRevoked` receives the revoke message only. [Lent KubeVirt access
+revocation](../substrates.md#lent-kubevirt-access-revocation) names the channel. No golden changed.
+
+**Commits:** `feat(power): show a failed token revoke on power commands and reads`; `fix(power): show a revoke
+warning on a failed single-machine command`. **Gates:** each commit passed `make docs-check` and `make focus`,
+with its package tests and a planted case per rule that failed before the change; where the changed-package Go
+tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed, and the package
+passed rerun alone; the architecture checks refused an `operationstore` import and a dynamic diagnostic code
+in `internal/machine/power`, fixed before the commit, and a planted filter that drops every code fails
+`TestAHostedLendHandsThePowerServiceOnlyItsNotRevokedWarning`. **Limitations:** none. **Exit evidence:**
+`TestAFailedRevokeReachesThePowerCommandAndTheReadings`,
+`TestAFailedRevokeIsShownByThePowerCommandsAndTheReadings` and
+`TestAFailedSingleMachinePowerCommandShowsItsRevokeWarning`; contract unchanged. **Open:** none.
+
+## X937 — The erase image raises the install network from keyfiles
+
+**Carries:** B1990 completed; [B2176](m1.md#b2176) awaits operator acceptance. **Owner:** Managed OS.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.16 (N23).
+
+The erase image carried the frozen Kickstart network line as dracut `bond=`, `vlan=` and `ip=` boot arguments,
+whose grammar refuses bond option values such as `xmit_hash_policy=layer3+4` or a comma-valued `arp_ip_target`
+that install admission accepts, so a physical Machine with such a bond and an erase policy was refused at plan
+time or at destroy. The erase controller now renders that line, unchanged in the frozen request, into
+NetworkManager keyfiles: one per bond port, the bond with every option, a VLAN under the line's own interface
+name, the static address and gateway where they belong, IPv6 off, each UUID derived from its name so a rebuild
+renders the same bytes. The `%pre` loads them privately, starts NetworkManager and activates the bond or base
+interface and then the VLAN with `nmcli --wait 120` before the erase services start; a network that does not
+come up fails the `%pre` closed. The image carries no network boot argument. The interface grammar is the
+API's `LexicalIfname`, so every admitted name (a `+`, or a leading `-` or `.`) is carried. The Go
+boot-argument grammar and the physical erase `RemovalPrerequisites` check built on it are removed; a frozen
+line the installer never writes still refuses `install-network-unsupported` before the build, and
+`erase.worker-unreachable`'s remedy names the retained-root release when the network did not come up. The
+frozen request, `EraseContentDigest` and the `physical-erase-v1` contract golden did not move; the collection
+vector `physical_erase_network_lines.json` and the facets bindings golden did. [Erase
+image](../state-reconciliation.md#erase-image) owns the contract.
+
+**Commits:** `fix(erase): raise the install network from keyfiles in the erase image`; `fix(erase): carry
+every admitted interface name in the erase network`. **Gates:** each commit passed `make docs-check` and `make
+focus`, with its package tests and a planted case per rule that failed before the change; where the
+changed-package Go tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed,
+and the package passed rerun alone; `TestEraseNetworkVectorsAreTheInstallersOwnLines` and the frozen-request
+digest test passed on the unchanged request code, and the bond and VLAN vectors refused `install-network`
+under the old grammar. **Limitations:** [B2157](m1.md#b2157) (the `%pre`'s `nmcli --wait 120` per profile is
+not in the erase deadline algebra; the controller's receipt wait bounds it today). **Exit evidence:**
+`TestEraseNetworkVectorsAreTheInstallersOwnLines`,
+`TestTheEraseRequestFreezesTheInstallersNetworkLineAndItsDigestStays` and `NetworkProfileTests` in
+`test_physical_erase_boot.py`; contract unchanged. **Open:** [B2176](m1.md#b2176) awaits a real bare-metal
+erase of a Machine whose install network is a bond with `xmit_hash_policy=layer3+4` (and one over a VLAN); no
+lab check was possible in-tree.
+
+## X938 — The durable records are cataloged and every remedy names a supported exit
+
+**Carries:** [B103](backlog.md#b103) and [B522](backlog.md#b522) stay parked; B2160 found and completed here. **Owner:** Workspace and State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.17 (TR-W1, absorbing audit 009 P3.3).
+
+Bootwright supports no restore of its store, records, keyrings or catalog and does not detect one (the audit's
+OD17), yet some thirty remedies named a backup restore and the store spec defined a "matching backup" exit.
+Every remedy that offered one now names the supported exit that remains: the abandon-context stops name the
+context deletion with `--allow-orphans` unless the evidence is pristine, a lost keyring names the orphan
+deletion alone, a damaged sign-on suspension record names `bootwright destroy --context <context>` (and says
+it takes the Ceph cluster back with its data; the Ceph site raises the new `ceph.sign-on-suspension-damaged`,
+class other-verb), and a store damage the deletion cannot run over says no supported command recovers it. The
+follow-ups reach the runtime sites: `Stop.Fail` replaces the catalog remedy with any non-empty runtime remedy,
+so about 100 runtime refusals that asked to restore the store, the apply records, the evidence or the Machine
+proof now pass no remedy or name the real exit (B2160, the installation's remedies that asked to restore the
+original Machine proof, discovery proof or apply records, is closed by this); a lost credential binding stops
+on `engine.binding-lost`; a plain purge of a context that still owns objects no longer offers a destroy that
+cannot run over damaged records. [Contexts](../contexts.md) states the restore boundary as unsupported and
+undetected and adds the Durable records catalog (owner, bound, retirement and exit at the bound and when
+damaged, for every record kind, including the context configuration, the host trust, the session policy and
+the setup subtree), owner and what-frees-one columns on the bounds tables, and a Traversal and bounds section
+of its own; the managed OS page gains Host-side records. The state-reconciliation page states today's receipt
+rule, the CLI output page the Machine lifecycle position rule ([B522](backlog.md#b522) stays parked), and the
+secrets page counts one version per changed produced output. Changed goldens are lifecycle presentation
+goldens (the remedies only); no contract, plan, digest or record fixture moved.
+
+**Commits:** `fix(contexts): catalog durable records and name only supported exits`; `fix(remedies): name only
+supported exits at every runtime refusal`; `docs(contexts): catalog every durable and host-side record kind`;
+`fix(remedies): stop a lost credential binding on binding-lost`. **Gates:** each commit passed `make
+docs-check` and `make focus`, with its package tests and a planted case per rule that failed before the
+change; where the changed-package Go tests hit the 10-minute limit under a load average near 100 to 190 no
+assertion had failed, and the package passed rerun alone; `TestEveryCatalogedRemedyNamesASupportedExit` had 28
+failures and `TestNoOperatorStringOffersABackupRestore` matched 22 files (119 strings at the first scan of the
+runtime remedies) on the base code, and the contextfs package passed with a 20-minute limit after one remedy
+expectation was fixed. **Limitations:** [B2150](m1.md#b2150) (a damaged artifact catalog entry has no
+supported exit), [B2159](m1.md#b2159) (two Python guards still say "restore its identity proof"; editing
+`ansible/` moves the automation digest), [B2162](m2.md#b2162) (a supported rewrite of a damaged sign-on
+suspension record), [B2167](m1.md#b2167) (store damage with no supported exit), [B2168](m1.md#b2168) (unsafe
+store entries still ask for a removal by hand). [B103](backlog.md#b103) (explicit complete-store restore) and
+[B522](backlog.md#b522) stay parked. **Exit evidence:** `TestDocumentedBoundsMatchCode`,
+`TestACountingRowNamesItsOwnerAndWhatFreesOne`, `TestTheRecordCatalogNamesEveryDurableRecordKind` (with
+`TestAnUncatalogedHostPathFails`), `TestEveryCatalogedRemedyNamesASupportedExit` and
+`TestNoOperatorStringOffersABackupRestore`; contract unchanged. **Open:** none.
+
+## X939 — The audit 010 direction is recorded and every later package has an item
+
+**Carries:** no item closed; [B2086](m1.md#b2086), [B568](backlog.md#b568) and the decisions D153, D155, D211 and D288 gain pointers. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.18 (audit 009 P3.1).
+
+The orchestrator records the owner's direction of [D298](backlog.md#d298) in the specs and gives every later
+package an item. project.md states the change route of D298 (19): taking an object back with `destroy
+--stage`, or the whole destroy, editing the input and applying again is the one supported way to change what
+an apply realized; the lifecycle unit, the expansion rule and the add-on, add-on coverage and OpenShift
+coverage pages say the same. The two rules D298 (8) and (19) add (an inert-only edit settling with no step,
+and the restoring apply refusing an edit no step carries out) are Not yet met paragraphs tracked as
+[B2145](m1.md#b2145) and [B2086](m1.md#b2086), and the random `ownershipId` of D298 (9) is the target of the
+context identity paragraph tracked as [B568](backlog.md#b568); Q130 reads answered by D298, and D153, D155,
+D211 and D288 each gain a "Revised by D298" line. Items [B2068](m1.md#b2068) to [B2140](m1.md#b2140), 73 in
+all, open one item for each package of phases 5 to 9 that carried none (68 on M1, two on M2, three on M3),
+each row needing the owner's authorization of its phase and each section carrying the package's full outcome;
+the field-class item opened as B2141 and was renumbered [B2145](m1.md#b2145) when other sessions landed B2141
+to B2144. The deferred pages keep only undelivered design: `staged-destroy.md` keeps the log-area bound, the
+per-stage preview header and one table of what a staged scope still refuses; the apply-scenario seam moves to
+an "Adding an apply scenario" section of the state-reconciliation page, written to the code. The open session
+clauses are cut into nine review batches, lifecycle first: 63 decisions, 61 to review in nine batches and two
+under "nothing left to answer"; no clause is answered, the review is the owner's (the audit's OD14).
+
+**Commits:** `docs(milestones): open an item for each later audit 010 package`; `docs(specs): record the
+change route and the ownership direction`; `docs(specs): keep only undelivered design on the deferred pages`;
+`docs(milestones): cut the open session clauses into review batches`; `docs(specs): carry full package
+outcomes and the field-class item`; `docs(milestones): renumber the field-class item to b2145`. **Gates:**
+each commit passed `make docs-check`; a probe over the 73 items found none with a dropped outcome sentence;
+`git grep B2141` found only main's rows after the renumbering. **Limitations:** The batched review of the open
+session clauses is the owner's work and authorizes nothing here; each opened item waits for the owner's
+authorization of its phase. **Exit evidence:** `make docs-check` over the new rows, sections and links.
+**Open:** none.
+
+## X940 — The lifecycle contract states the apply scenarios and lineage rules as built
+
+**Carries:** no item; [B2147](m1.md#b2147) and [B2149](m1.md#b2149) found here. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.19 (audit 009 P3.2).
+
+The lifecycle contract says what the code does, corrected in place. The operation-mode list is one closed
+table of scenarios (fresh, continuation, finalization, settle, additive, the apply after a preparation,
+restoring, whole and staged destroy) that the changed-input, expansion and restoring-apply sentences point to.
+A context owns nothing only after a completed whole destroy; a completed staged destroy still owns what it
+kept. The settle rule names the reclaim transaction a settling destroy opens. Removal over a lineage takes its
+owned set from the ownership fold, and the stale additive-apply rationale is replaced by the rule as built (no
+whole removal is sourced below the head; a staged destroy at add-ons leaves the add-on objects on the running
+cluster as stated residue). `replaces` covers a removal that widens another; `--until` is recorded in the
+invocation receipt; the erase identity proof is split into the controller's pre-insertion proof and the RAM
+worker's disk proof; cli.md says apply and destroy accept the catalog's selectors; only incarnation-carrying
+records detect a recreated name; and the operator guide links the build-change rule. The whole destroy row of
+the scenario table is admitted over an unfinished removal it replaces, and the glossary's Stage entry names
+the four destroy floors. Text only.
+
+**Commits:** `docs(lifecycle): state the apply scenarios and lineage rules as built`; `docs(glossary): name
+every stage and defer staged-destroy words` (shared with
+[X941](delivered.md#x941--each-lifecycle-word-is-defined-once-in-the-glossary)). **Gates:** each commit passed
+`make docs-check`; `make focus` ran once over the lane's final tree and again over the integrated tree, where
+it failed only on a spec section over its byte budget (fixed without raising a budget) and then passed.
+**Limitations:** [B2147](m1.md#b2147) (the additive admission as one closed table) and [B2149](m1.md#b2149) (a
+test holding the scenario table to `admittedApply`); the `trimmed()` lost-record change (B1564), the preview
+Next after a scoped apply and the renames stay out of scope. **Exit evidence:** `make docs-check` over the
+table and its links. **Open:** none.
+
+## X941 — Each lifecycle word is defined once in the glossary
+
+**Carries:** no item. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.20 (audit 009 P3.4).
+
+The glossary gains a Lifecycle terms section that defines, each once with its owning section and the word
+output shows: operation, invocation, attempt, resolution, preparation, revision, lineage, ownership fold,
+settle, finalize, pristine, supersede and replace, stage, phase, floor, scope, kept and taken back, widening,
+trimmed, released, relaxation, claim, containment, host readiness, directory birth and `ownershipId`. Receipt
+lists every receipt kind. The state-reconciliation page links the section from its opening. The split words
+"reach and influence" and "creation witness" name no concept any spec states, so they get no entry, and no
+word is renamed. Text only.
+
+**Commits:** `docs(glossary): define each lifecycle word once`; `docs(glossary): name every stage and defer
+staged-destroy words`. **Gates:** each commit passed `make docs-check`; `make focus` ran once over the lane's
+final tree and again over the integrated tree, where it failed only on a spec section over its byte budget
+(fixed without raising a budget) and then passed. **Limitations:** none. **Exit evidence:** `make docs-check`
+over the glossary and its links. **Open:** none.
+
+## X942 — The state table is completed and a destroy pause is defined
+
+**Carries:** no item; [B2155](m1.md#b2155), [B2161](m1.md#b2161) and [B2169](m1.md#b2169) found here. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.21 (audit 009 P3.5, with OD16).
+
+The state machine table holds a `destroy --stage` cell for every durable state: over every apply state it
+starts a fresh staged destroy of its scope, settles when the apply started no step there (a paused apply), and
+refuses `destroy.stage-keeps-unfinished` while a step it would keep is not done; over every unfinished whole
+destroy it refuses `destroy.stage-changed`; over no operation, a completed destroy, unindexed records or a
+completed destroy with a lost record it decides as `destroy` does. `TestTransitionTablesMatchSpec` drives each
+new cell at the clusters floor (29 cases carry one) and `decisionAtFloor` reports any before-effect refusal by
+its code. Paused is defined with no format change (OD16): nothing is startable, nothing runs, nothing failed
+or unknown and pending blocks remain; what holds them is unrecorded. A paused destroy still ends with the stop
+that held it and admits the held blocks only once that stop clears. Dependency safety during recovery is a
+section of its own so Plan and execution fits its budget. Text and one test table.
+
+**Commits:** `docs(lifecycle): complete the state table and define a destroy pause`. **Gates:** `make
+docs-check` and `make focus` passed; a planted wrong cell fails `TestTransitionTablesMatchSpec`.
+**Limitations:** [B2169](m1.md#b2169) (one table of attempt and resolution decisions), [B2161](m1.md#b2161)
+(`NextOperationState` records running, not paused, while a block is durably running) and [B2155](m1.md#b2155)
+(the cause of a pause is not recorded). **Exit evidence:** `TestTransitionTablesMatchSpec` and
+`TestApplyAdmitsOnly`; contract unchanged. **Open:** none.
+
+## X943 — A safety catalog holds the mutation rules and the erase proof chain
+
+**Carries:** no item; [B2182](m1.md#b2182) and [B2184](m1.md#b2184) found here. **Owner:** State reconciliation.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.22 (audit 009 P3.6).
+
+The new [safety catalog](../safety-rules.md) lists the mutation safety rules as rows of risk, precondition,
+proof, stop, exit and the test that holds each: one mutator, the frozen plan and input, authorization, unknown
+never read as absence, the cautious outcome join, power before a new operation, quiescence before removal,
+abandonment, erase identity, erase targets, unbooted installations, the erase receipt and disk discovery
+ownership. It states the chain from a declared disk to an erased device as a numbered list, each link pointing
+to the section that owns it, and points the dead ends at the accepted terminals table of
+[X924](delivered.md#x924--engine-stops-declare-typed-exits-and-the-dead-ends-are-listed). No rule moves owner.
+The review's follow-up corrects the first link (only the frozen erase request enforces the device and WWN
+pairing), names the tests that raise three rows' stops and removes the restore-from-backup exit from the Dead
+ends paragraph.
+
+**Commits:** `docs(specs): add the safety catalog and the erase proof chain`; `docs(specs): correct the safety
+catalog's erase link and held tests`. **Gates:** each commit passed `make docs-check` (every cited test
+exists) and `make focus`. **Limitations:** [B2184](m1.md#b2184) (no docs gate yet requires a stop, an exit and
+a held-by test on every row) and [B2182](m1.md#b2182) (the narrower exits of the dead ends wait for the
+owner's answer). **Exit evidence:** `make docs-check` over the catalog's cited tests. **Open:** none.
+
+## X944 — A destroy whose Ceph hosts survive names its own stop
+
+**Carries:** [B491](m2.md#b491) stays open; [B2171](m1.md#b2171) found here. **Owner:** State reconciliation and Storage.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.23 (audit 009 P3.10, finding C6-02).
+
+The Ceph spec and the stop catalog promise `ceph.hosts-survive` when a destroy would remove a Ceph cluster
+whose hosts outlive it, but the removal's quiescence gate always reported `destroy.in-use`, so the catalog's
+stop was unreachable. A Quiescence answer now carries `Refusal`, the capability's own catalog stop for a
+refusal by design; every Ceph refusal for surviving hosts (core, host, sign-on, SMB, replication, consumer,
+the physical retirement without erase authority and the waived root erase) names `ceph.hosts-survive`, and
+when every finding of the gate is a refusal naming the same stop the gate reports that stop with its message
+and remedies. A live, unread, unnamed or differently named finding keeps `destroy.in-use`; the two stops share
+their level, cause and recovery, so the exit is unchanged. The catalog row names every step that reports it
+and the waived root erase. What a destroy keeps on a provided host is the frozen survivors of
+[X918](delivered.md#x918--the-hosts-that-survive-a-destroy-are-frozen-in-its-inverse); a declared erase the
+image cannot reach is [X937](delivered.md#x937--the-erase-image-raises-the-install-network-from-keyfiles)'s;
+the physical-node and kubeconfig texts and the provided-host retention are later packages. The three
+mirrorfill behaviour goldens return byte for byte. [B491](m2.md#b491) (a serving cluster's online teardown) is
+not delivered by this: the stop is reachable only.
+
+**Commits:** `fix(lifecycle): report ceph.hosts-survive for a surviving-host destroy`; `test(lifecycle): pin
+the gate clauses that keep destroy.in-use`. **Gates:** each commit passed `make docs-check` and `make focus`,
+with its package tests and a planted case per rule that failed before the change; where the changed-package Go
+tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed, and the package
+passed rerun alone; each dropped clause of the gate (`Refusal.Code == ""`, live, unanswered) and each dropped
+`Refusal` of the host and sign-on capabilities fails its test. **Limitations:** [B2171](m1.md#b2171) (a test
+that every stop row of the catalog has a reachable emitter) and the later packages named above;
+[B491](m2.md#b491) stays open. **Exit evidence:**
+`TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop`,
+`TestACephClusterWhoseHostsSurviveNamesItsOwnRemedy`,
+`TestASurvivingInstalledHostStillRefusesTheConsumerAndReplication` and
+`TestAHostAndASignOnWhoseHostsSurviveNameTheCatalogStop`; contract unchanged. **Open:** none.
+
+## X945 — Removal texts say what stays on disk
+
+**Carries:** no item. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.24 (TS-P02).
+
+Inverse and disposition texts say what leaves with a Machine only when the disks are deleted or erased:
+libvirt deletes its owned disks, KubeVirt deletes them under data-loss, vSphere removes each owned VMDK and a
+bare-metal removal retains the system unless its erase policy selects erase. managed-os.md, secrets.md,
+add-on-coverage.md and ceph-resources.md no longer say a placed Secret copy, a retired add-on's objects or a
+cluster's pools "keep running" or leave "with the Machines" on a physical cluster; they stay on the released
+nodes' disks. The Operation records sentence of the state-reconciliation page lists the inverse members once,
+and infrastructure-services.md gains the release row of a done staged destroy. Text only.
+
+**Commits:** `docs(specs): state what a removal leaves on disk where it stays`; `docs(specs): place a stopped
+cluster's pools on its nodes' disks`. **Gates:** each commit passed `make docs-check`; `make focus` ran once
+over the lane's final tree and again over the integrated tree, where it failed only on a spec section over its
+byte budget (fixed without raising a budget) and then passed. **Limitations:** [B2148](m4.md#b2148) (the
+add-on removal description string and the nine plan goldens that show it) and [B2174](m3.md#b2174) (the
+environment-ha chart README sentence, in a sibling repository). **Exit evidence:** `make docs-check` over the
+corrected pages. **Open:** none.
+
+## X946 — Selector and relaxation sentences name their exceptions
+
+**Carries:** no item. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.25 (TS-P03).
+
+The cli.md Lifecycle behavior sentence no longer says apply and destroy accept no partial selector: the
+catalog gives apply `--stage`, `--clusters`, `--machines` and `--until`, and destroy `--stage` and
+`--clusters`, which only gate which blocks of the complete plan an invocation may start or take back. "A flag
+bypasses no state or safety gate" names the two stated exceptions, `erase=` and `abandon=`, with their owners.
+The Confirmation and authorization and Erase relaxation sections say what "irreversible authorization" means,
+that the tokens name a Machine already in the plan (otherwise `authorize.unneeded`) and that `--unregistered`
+is the third relaxation an invocation can name. Text only.
+
+**Commits:** `docs(specs): scope the absolute sentences on selectors and relaxations`. **Gates:** each commit
+passed `make docs-check`; `make focus` ran once over the lane's final tree and again over the integrated tree,
+where it failed only on a spec section over its byte budget (fixed without raising a budget) and then passed.
+**Limitations:** none. **Exit evidence:** `make docs-check` over the corrected sections. **Open:** none.
+
+## X947 — Two Not yet met lines and a removal order sentence match the code
+
+**Carries:** [B571](backlog.md#b571) and [B1304](backlog.md#b1304) stay open and narrowed in text. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.26 (TS-P04).
+
+The Not yet met line of [B571](backlog.md#b571) predated the entry power check: every managed target Machine,
+a bare-metal one included, must read off once at entry, so a retained bare-metal host cannot be running under
+a destroy, while the capability still answers quiescent because its removal retains the Machine. What remains
+is a provided host, which the check leaves available and proves no stop. The substrates routing-table
+removal-order sentence is scoped to apply and removal order and names [B1304](backlog.md#b1304) for the
+boot-time gap. Text only.
+
+**Commits:** `docs(specs): rewrite the stale quiescence and isolation lines`; `docs(specs): say the entry
+power reading is the only stop proof it gives`. **Gates:** each commit passed `make docs-check`; `make focus`
+ran once over the lane's final tree and again over the integrated tree, where it failed only on a spec section
+over its byte budget (fixed without raising a budget) and then passed. **Limitations:** none;
+[B571](backlog.md#b571) and [B1304](backlog.md#b1304) keep their outcomes. **Exit evidence:** `make
+docs-check` over the Not yet met links. **Open:** none.
+
+## X948 — What a done staged destroy releases and withdraws is listed
+
+**Carries:** no item. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.27 (TS-P06).
+
+A done staged destroy completes by withdrawing the produced custody of the taken-back producers and by
+narrowing or dropping the context's shared claims and marking the claims of the objects it took back
+releasing, as [Staged destroy](../state-reconciliation.md#staged-destroy) states. The pages that restate
+release and custody rules now say so: infrastructure-services.md gains the release row for a done staged
+destroy and its bridge-use row names the restoring apply as the other way the releasing mark clears,
+managed-os.md links the owner for the shared `media:<filename.iso>` reservation, secrets.md names the staged
+discard in its withdrawal list, and openshift-clusters.md says the kept kubeconfig is withdrawn when the
+removal that takes the installation block back completes, whole or staged. Text only.
+
+**Commits:** `docs(specs): add what a done staged destroy releases and withdraws`; `docs(specs): point the
+staged-destroy release rows at their owner`. **Gates:** each commit passed `make docs-check`; `make focus` ran
+once over the lane's final tree and again over the integrated tree, where it failed only on a spec section
+over its byte budget (fixed without raising a budget) and then passed. **Limitations:** none. **Exit
+evidence:** `make docs-check` over the corrected rows. **Open:** none.
+
+## X949 — Lifecycle mode lists name the restoring apply the staged destroy and the sign-on
+
+**Carries:** no item; [B2164](m1.md#b2164) and [B2166](m1.md#b2166) found here. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.28 (TS-P07).
+
+The Lifecycle unit mode list, the lifecycle sentence of project.md, the plan immutability sentence, the
+changed-input sentence and the "apply done" state table row named only a fresh apply, an additive apply of
+add-on instances, continuation and a whole destroy. They now also name the restoring apply, the apply after a
+preparation and the staged destroy, and the additive admission's `CephSignOn` (`AddedObjectsAdmitter`,
+implemented by the management sign-on). `TestTransitionTablesMatchSpec` pins the state table row's text, so
+the same words changed in `transitions_spec_test.go` (text only). Text and one test string.
+
+**Commits:** `docs(specs): list every lifecycle mode and what an additive apply admits`. **Gates:** `make
+docs-check` passed (including `TestTransitionTablesMatchSpec`); `make focus` ran once over the lane's final
+tree and the integrated tree, as for the other text packages. **Limitations:** [B2166](m1.md#b2166) (the
+remedy of `apply.restore-adds-new` names only an add-on instance) and [B2164](m1.md#b2164) (the meaning of
+`input.added-since-apply`): each is a Go string the stop catalog test pins. **Exit evidence:**
+`TestTransitionTablesMatchSpec`; contract unchanged. **Open:** none.
+
+## X950 — General contract sentences name their exceptions
+
+**Carries:** [B104](backlog.md#b104) and B1797 keep their statuses. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.29 (TS-P08).
+
+General contract sentences name their stated exceptions. Mutation safety's "lost-reply adoption is the one
+case" becomes "Lost-reply recovery" in two forms (a Ceph resource adopted only beside its attempt record and
+exact shape, a pool never; a KubeVirt Machine object or an add-on cluster object recovered by its owner mark
+and a creation timestamp bounded by the registration, the clock-skew allowance left to the add-ons page). The
+SMB rule says a foreign SMB resource; the removal order names the pre-stop phase; the plan digest covers
+exactly the cluster except a logical-volume root's WWN; cancellation records the attempt canceled, effect and
+block unknown; the GitOps readiness predicate reads one plan and additive admission makes that sufficient; the
+secrets identity budget counts one identity per changed produced output. Text only.
+
+**Commits:** `docs(specs): name the exception beside each general contract sentence`; `docs(specs): leave the
+recovery timestamp bound to the section that owns it`; `docs(specs): hold the ceph readiness section to its
+byte ceiling` and `docs(specs): hold the mutation safety section to its byte ceiling` (shared with
+[X931](delivered.md#x931--placement-group-checks-are-scoped-and-seed-restarts-are-waited-out) and
+[X944](delivered.md#x944--a-destroy-whose-ceph-hosts-survive-names-its-own-stop)). **Gates:** each commit
+passed `make docs-check`; `make focus` ran once over the lane's final tree and again over the integrated tree,
+where it failed only on a spec section over its byte budget (fixed without raising a budget) and then passed.
+**Limitations:** none. **Exit evidence:** `make docs-check` over the corrected sentences and the section byte
+budgets. **Open:** none.
+
+## X951 — The per-arm facts of the substrates page are corrected
+
+**Carries:** no item. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.30 (TS-P09).
+
+substrates.md states the identity channels by the rule target selection applies: a libvirt Machine uses the
+guest agent unless it authors `os.install.hostKeyRef`, then the delivered key; a KubeVirt template-snapshot
+Machine takes the delivered key and any other KubeVirt Machine uses neither channel; a physical server and
+every vSphere Machine use the delivered key. The physical pin is read from the done proof block the context's
+lineage holds. Capacity admission is promoted to its own section with a per-arm table (libvirt is gated; no
+code under the vSphere, bare-metal or KubeVirt arms reads a capacity, and KubeVirt refuses at start naming the
+scheduling condition) and ceph.md no longer frames the gate as a Ceph trigger. The bridge-use rule is a link
+to its owning row. Text only.
+
+**Commits:** `docs(specs): correct the per-arm facts of substrates.md`; `docs(specs): state the delivered-key
+and capacity facts as the code has them`. **Gates:** each commit passed `make docs-check`; `make focus` ran
+once over the lane's final tree and again over the integrated tree, where it failed only on a spec section
+over its byte budget (fixed without raising a budget) and then passed. **Limitations:** A reason for an arm
+without a capacity gate waits for the owner to confirm each is a decision. **Exit evidence:** `make
+docs-check` over the corrected sections and the moved literals. **Open:** none.
+
+## X952 — The storage-host edge row and its dependencies are complete
+
+**Carries:** B969 already completed; no item. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.31 (TS-P10).
+
+The storage-host row of the reference edge catalog gives its family and condition and the peer fan-in: the
+host preparation block requires its own host (the whole Machine for a node Bootwright installs, the
+machine-hardware family for a provided node other than the controller), adds the host firewall family only for
+a provided host that declares `firewall.ssh`, repeats the requirement for every physical peer, and depends by
+id on the cluster's image block and, when any host is physical, on its physical-retirement block, whose
+verification waits for each node's claim. ceph.md gives the host block's dependencies once, under the one
+name. `TestEveryRequirementMatchesTheEdgeCatalog` stays green. Text only.
+
+**Commits:** `docs(specs): complete the storage-host edge row and its dependencies`; `docs(specs): name the
+host preparation block once and give its dependencies a reason`. **Gates:** each commit passed `make
+docs-check` and the edge-catalog tests; `make focus` ran once over the lane's final tree and the integrated
+tree. **Limitations:** [B2156](m1.md#b2156) (the `InfraProvider spec.libvirt.machineRef` entry of the
+unordered-references table names no item). **Exit evidence:** `TestEveryRequirementMatchesTheEdgeCatalog` and
+`TestEveryReferenceFieldHasAnEdgeRowOrAReason`. **Open:** none.
+
+## X953 — The deferred pages agree with the live rules
+
+**Carries:** [B90](m4.md#b90), [B769](backlog.md#b769), [B600](m2.md#b600) and [B102](backlog.md#b102) keep their statuses. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.32 (TS-P11).
+
+The deferred pages agree with the live rules they defer to. The add-ons design page gives the custom package
+the qualification suite and a built-in package the live one (retirement contacts nothing); the reconciliation
+scenarios page says what the read-only projection port does (it receives the evidence Observe returned, which
+the Ceph pool projection reads) and drops the claim about its own version, bound and digest exclusion that
+nothing states or tests; the custom playbooks page keeps both the reserved shape's anchor ordering and the
+dependency ordering that [B102](backlog.md#b102) defines, and the API page says [B102](backlog.md#b102)
+replaces the reserved ordering graph rather than reviving it. Removing one instance from a running cluster
+stays parked as [B769](backlog.md#b769). Text only.
+
+**Commits:** `docs(specs): align the deferred pages with the live rules they defer to`; `docs(specs): say the
+deferred playbook page keeps both orderings`. **Gates:** each commit passed `make docs-check`; `make focus`
+ran once over the lane's final tree and again over the integrated tree, where it failed only on a spec section
+over its byte budget (fixed without raising a budget) and then passed. **Limitations:** none. **Exit
+evidence:** `make docs-check` over the deferred pages. **Open:** none.
+
+## X954 — Four terms are disambiguated and three reasons are stated
+
+**Carries:** no item; the proposed B2165 is withdrawn. **Owner:** Specification maintenance.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.33 (TS-P12).
+
+The glossary gains "Preparation", qualified: the attempt preparation is the bounded record a running attempt
+publishes before it may change the host; a preparation operation is an apply whose plan carries a preparation
+scope and only the blocks it needs, such as disk discovery; host preparation is the relation of the host
+preparation section. controller.md says the controller stage creates no binding of a context and only names a
+tool area on the one that exists. The who-runs-it axis of api.md is scoped to the kinds that carry it (a
+shared service, a CephCluster, the RHSM Entitlement, a Machine's host firewall, with the Network's `provided`
+boolean and the Machine's `os.provided` arm). The routing-table rule says only a unit's stop deletes the
+table. The data disks and disk actions section says what each Machine refuses and that an explicit `onRemoval:
+retain` on a virtual Machine is admitted. The commit's proposed item for the disk-discovery stop text is
+withdrawn: the term now exists in the glossary and the stop text is not wrong. Text only.
+
+**Commits:** `docs(specs): disambiguate four terms and state three unstated reasons`; `docs(specs): scope the
+disk-action, axis and preparation sentences`. **Gates:** each commit passed `make docs-check`; `make focus`
+ran once over the lane's final tree and again over the integrated tree, where it failed only on a spec section
+over its byte budget (fixed without raising a budget) and then passed. **Limitations:** none; renaming the
+attempt record is a code change and was not done. **Exit evidence:** `make docs-check` over the glossary and
+the corrected pages. **Open:** none.
+
+## X955 — Registration trust-path and unfinished-installer refusals name their cause
+
+**Carries:** B1785 and B1788 completed. **Owner:** Managed OS.
+**Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.34 (K13-R).
+
+Neither moves a format: the refusal reasons and their details travel through the existing adapter refusal
+record and no frozen request, evidence, record field, content-digest input or effect pin moves; the role edits
+change the automation bundle identity only. B1785: an unsafe Satellite CA directory or file no longer reads as
+`registration-unavailable`. The installed worker's `ca_parent` and `present_ca`, and the provided worker's
+`prior_ca`, refuse `registration-trust-path` with a closed cause, directory or file, then missing, unopenable,
+link, not-directory, not-regular, too-large, `owner:<uid>` or `mode:<octal>` (a mode below `0o100` is written
+with three octal digits); Go renders "the CA trust path of Machine/<machine> is not safe: <path> is <found>"
+under the new stop `install.registration-trust-path` for an installation and `osregistration.refused` for a
+provided registration. B1788: `await.yml` names an installer that did not power the Machine off within its
+budget as the declared refusal `installer-unfinished` with the last power state (on, other, unread), which Go
+maps to the new stop `install.installer-unfinished` (cause environment): its message names the Machine, its
+budget and the last answer and, for a subscription-sourced installation, the `%pre`'s three stops and the five
+Satellite causes. The effect stays unknown and is resolved from the marker. The managed-os,
+subscription-source and stop pages state this and both Not yet met lines are removed.
+
+**Commits:** `fix(managedos): name an unsafe CA path and an unfinished installer`; `fix(managedos): name a low
+CA directory mode with three octal digits`. **Gates:** each commit passed `make docs-check` and `make focus`,
+with its package tests and a planted case per rule that failed before the change; where the changed-package Go
+tests hit the 10-minute limit under a load average near 100 to 190 no assertion had failed, and the package
+passed rerun alone; 442 and then 225 collection tests of the registration workers passed, the first `make
+focus` failed `docs-check` (`## Installation` over its byte budget) and two collection tests, and passed after
+the text was cut and the tests extended; a planted group-writable CA directory row failed before the mode fix.
+**Limitations:** none. **Exit evidence:** `TestTrustPathFindingNamesThePathAndWhatStandsThere`,
+`TestRegistrationTrustPathNamesThePathAndWhatStandsThere`,
+`TestAnUnfinishedInstallerNamesItsBudgetPowerAndEveryConsoleStop` and the CA directory and file cases of the
+registration worker tests; the contract golden test passes unchanged. **Open:** none.
