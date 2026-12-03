@@ -50,15 +50,20 @@ value file. `TestThePlanningCorpusHoldsNoRealLookingValue` reads every YAML
 document and comment here, and every plan golden under `../plans`, line by
 line. It admits addresses in the documentation, loopback and link-local ranges,
 the private proxy-bypass supernets `10.0.0.0/8`, `172.16.0.0/12` and
-`192.168.0.0/16` exactly, and prefixes within the OpenShift default networks
-`10.128.0.0/14` and `172.30.0.0/16`. A name of three labels or more, or of two
-whose last label is a public or country suffix, is a domain and must end in the
+`192.168.0.0/16` exactly, and CIDR prefixes under a `cidr`, `clusterNetwork`,
+`machineNetwork` or `serviceNetwork` key within the OpenShift default networks
+`10.128.0.0/14` and `172.30.0.0/16`; a host address there is refused. A name of three labels or more, or of two
+whose last label is a public, country or internal (`.corp`, `.intra`, `.internal`,
+`.lan`, `.local`) suffix, is a domain and must end in the
 reserved `.test`, `.example`, `.invalid`, `.localhost`, `example.com`,
 `example.net` or `example.org`, or be one of these reviewed public hosts:
 `bootwright.io`, `docker.io`, `cp.icr.io`, `icr.io`, `quay.io`,
 `registry.access.redhat.com` and `registry.redhat.io`; a Ceph service, resource
-type, zone pool or NVMe-oF name is not. A MAC is in the documentation block
-`00:00:5e:00:53:00/24` or locally administered, a `serialNumber` starts with
+type, zone pool or NVMe-oF name is not unless it ends in a public suffix. A MAC
+(colon, dash, dotted or, under a `mac` key, bare) is in the documentation block
+`00:00:5e:00:53:00/24` or locally administered, a `/dev/disk/by-id/` path names
+a `wwn-0x50000000000000nn` or `wwn-0x60000000000000nn` identifier or one with `EXAMPLE-`, a `serialNumber` starts with
 `EXAMPLE-` or `SYNTHETIC-`, a `wwn` has the form `0x60000000000000nn`, and a
-`release` skips the address check only when it is a version. A new public host
+`release` skips the address check only when it is a version of at most three
+parts. A new public host
 needs a review and a line in `corpusReviewedHosts`.

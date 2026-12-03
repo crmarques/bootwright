@@ -18,7 +18,7 @@ spec:
       callHome: enabled
       packages:
         source: vendor
-  release: "9.9.1.2"
+  release: "9.9.1"
   packageVersion: "20.2.1-405.el9cp"
   image:
     base: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9

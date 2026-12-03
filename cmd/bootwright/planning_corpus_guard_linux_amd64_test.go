@@ -25,10 +25,12 @@ var corpusAddressRanges = corpusPrefixes("192.0.2.0/24", "198.51.100.0/24", "203
 
 // corpusReviewedPrefixes are the private prefixes a corpus value may name
 // exactly, the proxy bypass supernets, and corpusClusterRanges the OpenShift
-// default cluster and service networks a corpus value may name within.
+// default cluster and service networks a corpus CIDR under a network key may
+// name within; a host address in them is not a network.
 var (
 	corpusReviewedPrefixes = corpusPrefixes("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 	corpusClusterRanges    = corpusPrefixes("10.128.0.0/14", "172.30.0.0/16")
+	corpusNetworkKeys      = []string{"cidr", "clusterNetwork", "machineNetwork", "serviceNetwork"}
 )
 
 func corpusPrefixes(texts ...string) []netip.Prefix {
@@ -48,9 +50,13 @@ var corpusReviewedHosts = []string{"bootwright.io", "docker.io", "cp.icr.io", "i
 // is a domain whatever its last label.
 var corpusPublicSuffixes = []string{"ai", "app", "biz", "cloud", "com", "dev", "edu", "gov", "info", "int", "io", "mil", "net", "org", "xyz"}
 
+// corpusInternalSuffixes are the last labels of a private network's names: a
+// two-label name ending in one is a real host, not a Ceph or YAML name.
+var corpusInternalSuffixes = []string{"corp", "home", "internal", "intra", "intranet", "lan", "local", "localdomain", "private"}
+
 // corpusCephNameKeys hold Ceph service and resource type names, and
 // corpusCephNative matches a zone pool or NVMe-oF name a plan golden shows:
-// each is dotted but names no host.
+// each is dotted but names no host unless it ends in a public suffix.
 var (
 	corpusCephNameKeys = []string{"backend_service", "resource_type", "serviceRef", "service_id"}
 	corpusCephNative   = regexp.MustCompile(`^[a-z0-9-]+\.rgw\.|^nvmeof\.`)
@@ -63,26 +69,39 @@ var corpusReservedNames = []string{"test", "example", "invalid", "localhost", "e
 var (
 	corpusIPv4    = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?\b`)
 	corpusIPv6    = regexp.MustCompile(`[0-9A-Fa-f]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*(?:/\d{1,3})?`)
-	corpusMAC     = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b`)
+	corpusMAC     = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b|\b[0-9a-f]{2}(?:-[0-9a-f]{2}){5}\b|\b[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}\b`)
+	corpusBareMAC = regexp.MustCompile(`(?i)^[0-9a-f]{12}$`)
+	corpusByID    = regexp.MustCompile(`/dev/disk/by-id/[^\s"'\x60]+`)
+	corpusByIDOK  = regexp.MustCompile(`^wwn-0x[56]0{13}[0-9a-f]{2}$|(?:EXAMPLE|SYNTHETIC)-`)
 	corpusDomain  = regexp.MustCompile(`(?i)\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b`)
-	corpusVersion = regexp.MustCompile(`^v?\d+(?:\.\d+)*$`)
+	corpusVersion = regexp.MustCompile(`^v?\d+(?:\.\d+){0,2}$`)
 	corpusWWN     = regexp.MustCompile(`^0x60000000000000[0-9a-f]{2}$`)
 )
 
-func corpusAddressAllowed(prefix netip.Prefix) bool {
+func corpusAddressAllowed(key string, prefix netip.Prefix) bool {
 	if prefix.Bits() == 0 && prefix.Addr().IsUnspecified() {
 		return true
 	}
-	return slices.Contains(corpusReviewedPrefixes, prefix) || slices.ContainsFunc(slices.Concat(corpusAddressRanges, corpusClusterRanges), func(allowed netip.Prefix) bool {
+	within := func(allowed netip.Prefix) bool {
 		return allowed.Contains(prefix.Addr()) && prefix.Bits() >= allowed.Bits()
-	})
+	}
+	if slices.Contains(corpusReviewedPrefixes, prefix) || slices.ContainsFunc(corpusAddressRanges, within) {
+		return true
+	}
+	return slices.Contains(corpusNetworkKeys, key) && prefix.Bits() < prefix.Addr().BitLen() && slices.ContainsFunc(corpusClusterRanges, within)
+}
+
+func corpusPublicSuffix(name string) bool {
+	labels := strings.Split(strings.ToLower(name), ".")
+	last := labels[len(labels)-1]
+	return len(last) == 2 || slices.Contains(corpusPublicSuffixes, last)
 }
 
 func corpusDomainAllowed(name string) bool {
 	name = strings.ToLower(name)
 	labels := strings.Split(name, ".")
 	last := labels[len(labels)-1]
-	if len(labels) == 2 && len(last) != 2 && !slices.Contains(corpusPublicSuffixes, last) {
+	if len(labels) == 2 && len(last) != 2 && !slices.Contains(corpusPublicSuffixes, last) && !slices.Contains(corpusInternalSuffixes, last) {
 		return true
 	}
 	return slices.ContainsFunc(corpusReservedNames, func(reserved string) bool { return name == reserved || strings.HasSuffix(name, "."+reserved) }) ||
@@ -92,7 +111,12 @@ func corpusDomainAllowed(name string) bool {
 // corpusMACAllowed admits the documentation MAC block (RFC 7042) and a
 // locally administered address.
 func corpusMACAllowed(mac string) bool {
-	mac = strings.ToLower(mac)
+	hex := strings.NewReplacer(":", "", "-", "", ".", "").Replace(strings.ToLower(mac))
+	var pairs []string
+	for i := 0; i+2 <= len(hex); i += 2 {
+		pairs = append(pairs, hex[i:i+2])
+	}
+	mac = strings.Join(pairs, ":")
 	first, err := strconv.ParseUint(mac[:2], 16, 8)
 	return strings.HasPrefix(mac, "00:00:5e:00:53:") || err == nil && first&0x02 != 0
 }
@@ -158,18 +182,27 @@ func corpusValueLeaks(key, value string) []string {
 			leaks = append(leaks, "the MAC "+match)
 		}
 	}
+	if bare := strings.TrimSpace(value); corpusBareMAC.MatchString(bare) && (strings.Contains(strings.ToLower(key), "mac") || strings.Contains(strings.ToLower(key), "hwaddr")) && !corpusMACAllowed(bare) {
+		leaks = append(leaks, "the MAC "+bare)
+	}
+	for _, match := range corpusByID.FindAllString(value, -1) {
+		if !corpusByIDOK.MatchString(strings.TrimPrefix(match, "/dev/disk/by-id/")) {
+			leaks = append(leaks, "the disk identifier "+match)
+		}
+	}
 	for _, match := range corpusIPv4.FindAllString(value, -1) {
-		if prefix, ok := corpusPrefix(match); ok && !corpusAddressAllowed(prefix) {
+		if prefix, ok := corpusPrefix(match); ok && !corpusAddressAllowed(key, prefix) {
 			leaks = append(leaks, "the address "+match)
 		}
 	}
 	for _, match := range corpusIPv6.FindAllString(corpusMAC.ReplaceAllString(value, ""), -1) {
-		if prefix, ok := corpusPrefix(match); ok && !corpusAddressAllowed(prefix) {
+		if prefix, ok := corpusPrefix(match); ok && !corpusAddressAllowed(key, prefix) {
 			leaks = append(leaks, "the address "+match)
 		}
 	}
 	for _, match := range corpusDomain.FindAllString(value, -1) {
-		if !corpusDomainAllowed(match) && !slices.Contains(corpusCephNameKeys, key) && !corpusCephNative.MatchString(match) {
+		cephName := (slices.Contains(corpusCephNameKeys, key) || corpusCephNative.MatchString(match)) && !corpusPublicSuffix(match)
+		if !corpusDomainAllowed(match) && !cephName {
 			leaks = append(leaks, "the domain "+match)
 		}
 	}
@@ -241,27 +274,43 @@ func TestThePlanningCorpusHoldsNoRealLookingValue(t *testing.T) {
 // invented forms the corpus uses.
 func TestTheCorpusGuardRefusesPlantedRealValues(t *testing.T) {
 	t.Parallel()
-	clean := []byte("# hosts live under example.test\nrelease: \"9.9.1.2\"\nnetwork: 10.128.0.0/14\nnoProxy: [10.0.0.0/8]\nimage: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9\nhost: ceph-01.machines.example.test\n" +
-		"v6: 2001:db8::10/64\nmac: 02:00:00:01:01:01\nother: 00:00:5e:00:53:0a\nserialNumber: SYNTHETIC-0001\nwwn: \"0x6000000000000001\"\n---\nkind: Secret\n")
+	clean := []byte("# hosts live under example.test\nrelease: \"9.9.1\"\nclusterNetwork:\n  - cidr: 10.128.0.0/16\nserviceNetwork: [172.30.0.0/20]\nnoProxy: [10.0.0.0/8]\nimage: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9\nhost: ceph-01.machines.example.test\n" +
+		"v6: 2001:db8::10/64\nmac: 02:00:00:01:01:01\nother: 00:00:5e:00:53:0a\nserialNumber: SYNTHETIC-0001\nwwn: \"0x6000000000000001\"\nmacAddress: 020000010101\npath: /dev/disk/by-id/wwn-0x5000000000000001\nbackend_service: ingress.rgw.default\nhost: mirror.example.test\n---\nkind: Secret\n")
 	if leaks := corpusLeaks(clean); len(leaks) != 0 {
 		t.Fatalf("the clean values leak %v", leaks)
 	}
 	for planted, want := range map[string]string{
-		"address: 8.8.8.8\n":                              "the address 8.8.8.8",
-		"network: 100.64.0.0/10\n":                        "the address 100.64.0.0/10",
-		"bmc: https://10.20.30.40/redfish/v1\n":           "the address 10.20.30.40",
-		"v6: 2a00:1450::1\n":                              "the address 2a00:1450::1",
-		"url: https://portal.bank.gov.br/api\n":           "the domain portal.bank.gov.br",
-		"host: mirror.corp.com\n":                         "the domain mirror.corp.com",
-		"host: bmc01.datacenter.intra\n":                  "the domain bmc01.datacenter.intra",
-		"kind: Secret\n---\nhost: mirror.corp.com\n":      "the domain mirror.corp.com",
-		"# mirrored from mirror.corp.com\nkind: Secret\n": "the domain mirror.corp.com",
-		"kind: Secret # at 8.8.8.8\n":                     "the address 8.8.8.8",
-		"macAddress: 3c:ec:ef:12:34:56\n":                 "the MAC 3c:ec:ef:12:34:56",
-		"serialNumber: S3Z9NX0M123456\n":                  "the serial number S3Z9NX0M123456",
-		"wwn: \"0x5000c500a1b2c3d4\"\n":                   "the WWN 0x5000c500a1b2c3d4",
-		"release: 4.18 at 8.8.8.8\n":                      "the address 8.8.8.8",
-		"name: BNDES-mirror\n":                            "the organization name bndes",
+		"address: 8.8.8.8\n":                                      "the address 8.8.8.8",
+		"network: 100.64.0.0/10\n":                                "the address 100.64.0.0/10",
+		"bmc: https://10.20.30.40/redfish/v1\n":                   "the address 10.20.30.40",
+		"v6: 2a00:1450::1\n":                                      "the address 2a00:1450::1",
+		"url: https://portal.bank.gov.br/api\n":                   "the domain portal.bank.gov.br",
+		"host: mirror.corp.com\n":                                 "the domain mirror.corp.com",
+		"host: bmc01.datacenter.intra\n":                          "the domain bmc01.datacenter.intra",
+		"kind: Secret\n---\nhost: mirror.corp.com\n":              "the domain mirror.corp.com",
+		"# mirrored from mirror.corp.com\nkind: Secret\n":         "the domain mirror.corp.com",
+		"kind: Secret # at 8.8.8.8\n":                             "the address 8.8.8.8",
+		"macAddress: 3c:ec:ef:12:34:56\n":                         "the MAC 3c:ec:ef:12:34:56",
+		"serialNumber: S3Z9NX0M123456\n":                          "the serial number S3Z9NX0M123456",
+		"wwn: \"0x5000c500a1b2c3d4\"\n":                           "the WWN 0x5000c500a1b2c3d4",
+		"release: 4.18 at 8.8.8.8\n":                              "the address 8.8.8.8",
+		"name: BNDES-mirror\n":                                    "the organization name bndes",
+		"bmc: https://10.129.30.40/redfish/v1\n":                  "the address 10.129.30.40",
+		"bmc: https://172.30.4.5/redfish/v1\n":                    "the address 172.30.4.5",
+		"cidr: 10.129.30.40/32\n":                                 "the address 10.129.30.40/32",
+		"release: 10.20.30.40\n":                                  "the address 10.20.30.40",
+		"host: mirror.intra\n":                                    "the domain mirror.intra",
+		"host: mirror.corp\n":                                     "the domain mirror.corp",
+		"host: nas.local\n":                                       "the domain nas.local",
+		"host: git.internal\n":                                    "the domain git.internal",
+		"host: gw.lan\n":                                          "the domain gw.lan",
+		"macAddress: 3C-EC-EF-12-34-56\n":                         "the MAC 3C-EC-EF-12-34-56",
+		"macAddress: 3cec.ef12.3456\n":                            "the MAC 3cec.ef12.3456",
+		"macAddress: 3cecef123456\n":                              "the MAC 3cecef123456",
+		"path: /dev/disk/by-id/wwn-0x5000c500a1b2c3d4\n":          "the disk identifier /dev/disk/by-id/wwn-0x5000c500a1b2c3d4",
+		"path: /dev/disk/by-id/nvme-Samsung_SSD_S45NNA0M123456\n": "the disk identifier /dev/disk/by-id/nvme-Samsung_SSD_S45NNA0M123456",
+		"backend_service: mirror.corp.com\n":                      "the domain mirror.corp.com",
+		"name: zone.rgw.corp.com\n":                               "the domain zone.rgw.corp.com",
 	} {
 		if leaks := corpusLeaks([]byte(planted)); !slices.Contains(leaks, want) {
 			t.Errorf("%q leaks %v, want %q", planted, leaks, want)
