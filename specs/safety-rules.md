@@ -13,17 +13,17 @@ standing whose only exit is deleting the context is a row of
 
 | Rule | Risk | Precondition | Proof | Stop | Exit | Held by |
 | --- | --- | --- | --- | --- | --- | --- |
-| SR1 [one mutator](state-reconciliation.md#mutation-safety) | two commands change one context at once | the context's exclusive lease | the kernel lock the lease holds | `context.busy` | wait for the other command, then repeat | `TestMutatingSeesAnExclusiveLeaseAndNotASharedOne` |
+| SR1 [one mutator](state-reconciliation.md#mutation-safety) | two commands change one context at once | the context's exclusive lease | the kernel lock the lease holds | `context.busy` | wait for the other command, then repeat | `TestMutatingSeesAnExclusiveLeaseAndNotASharedOne`, `TestSecondLifecycleMutatorRefusesWhileOneHoldsTheStore`, `TestALifecycleReadRunsBesideAHeldLeaseAndRefusesBusyOnlyOnTheRootLock` |
 | SR2 [frozen plan and input](state-reconciliation.md#frozen-requests-and-contract-guards) | a continuation runs effects its operation did not freeze | the input revision and plan the operation froze | the recorded plan and input digests | `engine.input-moved`, `engine.plan-moved` | restore the frozen input, or repeat to plan from the context | `TestAContinuationUnderAnotherRevisionRefusesWithItsMessage` |
 | SR3 [authorization](state-reconciliation.md#plan-and-execution) | a destructive step runs that no operator approved | every token the plan's steps consume, bound to their digest when unattended | the authorization digest of the frozen steps | `authorize.missing`, `authorize.stale` | review the plan, then repeat with the tokens it prints | `TestAnUnattendedAuthorizationIsBoundToTheStepsItAuthorizes` |
-| SR4 [unknown is not absence](state-reconciliation.md#mutation-safety) | a failed probe reads as gone, and a removal skips or a create duplicates | a positive answer for every read | a decoded, owned observation | `apply.unresolved`, `destroy.unresolved` | repeat, which observes before anything else starts | `TestAnUnreachableTargetRendersUnknownNeverAbsent` |
+| SR4 [unknown is not absence](state-reconciliation.md#mutation-safety) | a failed probe reads as gone, and a removal skips or a create duplicates | a positive answer for every read | a decoded, owned observation | `apply.unresolved`, `destroy.unresolved` | repeat, which observes before anything else starts | `TestAnObservationThatCouldNotRunIsRecordedAndStatusNamesIt`, `TestAnUnreachableTargetRendersUnknownNeverAbsent` |
 | SR5 [the cautious outcome join](state-reconciliation.md#attempt-outcomes) | an attempt whose effect is unproved is retried without observing | every stop of the attempt names its certainty | the join of the returned outcome and each stop's certainty | the attempt records `unknown` | repeat, which observes it first | `TestALostStopGroupReplyRecordsTheAttemptUnknown` |
 | SR6 [power before a new apply or destroy](state-reconciliation.md#power-before-a-new-apply-or-destroy) | a Machine an earlier operation left running is acted on twice | each owned Machine's power read under its bound credential | the power reading of every owned Machine | `lifecycle.start-power` | stop the named Machines or restore access to their power, then repeat | `TestStartPowerRefusesAnOwnerWhoseBindingCannotSupplyTheCredentials` |
 | SR7 [quiescence before removal](state-reconciliation.md#quiescence-before-removal) | a removal runs under a consumer still using its target | every quiescence check of the removal plan | each probe settled before the first effect | `destroy.in-use` | stop what the message names as in use, then repeat the destroy | `TestTheQuiescenceGateReportsOneCheckAheadOfEveryEffect` |
 | SR8 [abandonment](state-reconciliation.md#abandoned-removal) | a step left in place keeps state another step needs gone | an operator confirmation and a Machine every remaining step can leave | the frozen relaxation and the retirement need of each step | `authorize.abandon-unattended`, `destroy.abandon-unsafe` | confirm on a terminal, or repeat without that abandonment | `TestAnAbandonmentRefusesAnUnattendedDestroyAndAMachineItCannotLeave` |
 | SR9 [erase identity](state-reconciliation.md#opt-in-physical-logical-overwrite) | an erase writes a disk of another machine | the original system UUID, MAC set and each target's serial, size and WWN | identity read before media insertion and again in the RAM worker | `erase.target-mismatch` | correct the target the message names, then repeat the destroy | `TestPhysicalEraseBindsOriginalUUIDAndRemovalLineageBeforeAcknowledgement` |
 | SR10 [erase targets](state-reconciliation.md#opt-in-physical-logical-overwrite) | an erase picks a disk nothing declared | the root and data disks the Machine declares for erase, each one whole disk | exact root agreement and distinct whole targets | `erase.target-mismatch` | correct the declaration or the disk, then repeat | `TestPhysicalEraseRequiresExactRootAndDistinctWholeTargets` |
-| SR11 [unbooted installations](state-reconciliation.md#unbooted-installations) | an installation that never booted is erased for nothing | its attempts' stops, raised before any installer image | the frozen `nothing` inverse | `erase.install-unbooted` | repeat the destroy, which replaces the frozen erase | `TestPhysicalEraseRetainsAnInstallationThatNeverStarted` |
+| SR11 [unbooted installations](state-reconciliation.md#unbooted-installations) | an installation that never booted is erased for nothing | its attempts' stops, raised before any installer image | the frozen `nothing` inverse | `erase.install-unbooted` | repeat the destroy, which replaces the frozen erase | `TestAFrozenEraseOverAnUnbootedInstallRefusesWithTheReplacementExit`, `TestPhysicalEraseRetainsAnInstallationThatNeverStarted` |
 | SR12 [erase receipt](state-reconciliation.md#erase-methods-and-coverage) | a removal records disks erased that were not | a complete receipt for every target's method and regions | the receipt's written and verified coverage | `erase.receipt-incomplete` | repeat the destroy, which reads the receipt again | `TestPhysicalEraseReceiptRequiresAllReadbackAndOriginalIdentity` |
 | SR13 [disk discovery ownership](managed-os.md#automatic-root-disk-discovery) | discovery boots over a disk an install or erase owns | no prior install or erase ownership of the Machine | the Machine's apply and removal records | `discovery.machine-installed` | retain the existing installation or remove it through its recorded lifecycle first | `TestDiscoveryRefusesEveryPriorInstallOrEraseOwnership` |
 
@@ -32,9 +32,11 @@ standing whose only exit is deleting the context is a row of
 A declared disk reaches an erased device only through each link below; a
 link that does not hold refuses before the next, as its section states.
 
-1. The Machine declares the disk's `onRemoval` with its serial number and
-   exact size, and either both device name and WWN or neither
-   ([disk actions](api/machines.md#data-disks-and-disk-actions)).
+1. The Machine declares the disk's `onRemoval` with its serial number, exact
+   size and an optional WWN
+   ([disk actions](api/machines.md#data-disks-and-disk-actions)); the frozen
+   erase request carries a device path only together with the WWN it derives
+   from, and otherwise names the disk by serial number and size alone.
 2. The removal plan freezes each target with its resolved method and names a
    `logical-overwrite` or `metadata-clear` impact for it; the plan consumes
    `data-loss` ([erase contract](state-reconciliation.md#opt-in-physical-logical-overwrite)).
@@ -64,7 +66,7 @@ link that does not hold refuses before the next, as its section states.
 
 ## Dead ends
 
-Every standing whose only exit is deleting the context, or restoring its
-records from a backup, is a row of the generated
-[accepted terminals](state-reconciliation.md#accepted-terminals) table, held
-equal to the catalog's `abandon-context` stops.
+Every standing whose only exit is deleting the context is a row of the
+generated [accepted terminals](state-reconciliation.md#accepted-terminals)
+table, held equal to the catalog's stops whose every exit deletes the
+context, or, with no exit declared, whose recovery is `abandon-context`.
