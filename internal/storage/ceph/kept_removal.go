@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -128,12 +127,11 @@ func (c Capability) KeptHostsRemoval(ctx context.Context, block reconciliation.B
 	removal.Description = "take the Ceph cluster " + r.Cluster + " back from its kept hosts, which stay running"
 	removal.Impacts = []string{"stop and disable every manager of the cluster on each host before any host is cleaned"}
 	for _, host := range r.Hosts {
-		volumes := "no OSD volume"
-		if paths := devicePaths(host); len(paths) != 0 {
-			volumes = "the OSD volumes tagged with the cluster's FSID on " + strings.Join(paths, ", ")
+		removal.Impacts = append(removal.Impacts, "remove the cluster's FSID from Machine/"+host.Machine+": its daemons, data, logs and units",
+			"remove the cluster-key line, the sshd drop-in, the registry credential and Bootwright's cluster records from Machine/"+host.Machine)
+		for _, path := range devicePaths(host) {
+			removal.Impacts = append(removal.Impacts, "zap the OSD volumes tagged with the cluster's FSID on "+path+" of Machine/"+host.Machine)
 		}
-		removal.Impacts = append(removal.Impacts, "remove the cluster's FSID from Machine/"+host.Machine+": its daemons, data, logs and units, "+volumes+
-			", the cluster-key line, the sshd drop-in, the registry credential and Bootwright's records of the cluster")
 	}
 	removal.Retains = []string{"the Ceph packages and the pulled image on each host, by design",
 		"each host's firewall openings, which its own host firewall step keeps",

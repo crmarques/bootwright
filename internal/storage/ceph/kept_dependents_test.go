@@ -72,7 +72,7 @@ func TestACephDependentIsTakenBackWithItsClustersTeardownWhileNothingHandedOutAc
 			t.Fatalf("%s: names the kept contract %s %s", name, implementation, digest)
 		}
 		removal, err := step.capability.KeptHostsRemoval(context.Background(), step.block)
-		if err != nil || !strings.Contains(removal.Description, "teardown") || len(removal.Impacts) != 1 || len(removal.Retains) != 1 {
+		if err != nil || !strings.Contains(removal.Description, "teardown") || len(removal.Impacts) != 2 || removal.Impacts[1] != keptWithCluster || len(removal.Retains) != 1 {
 			t.Fatalf("%s: its kept removal reads %+v (%v)", name, removal, err)
 		}
 		kept := step.block

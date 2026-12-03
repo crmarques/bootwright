@@ -29,23 +29,34 @@ func TestEveryKeptHostRefusalNamesTheComputedExit(t *testing.T) {
 		for name, test := range map[string]struct {
 			floor    reconciliation.Stage
 			clusters []string
-			want     string
+			want     []string
 		}{
 			"the add-ons floor": {floor: reconciliation.StageAddOns,
-				want: "; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --stage clusters --clusters ocp-east,ocp-west (6 steps, impact none)"},
+				want: []string{"; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --stage clusters --clusters ocp-east,ocp-west (6 steps, impact none)"}},
 			"one cluster's add-ons": {floor: reconciliation.StageAddOns, clusters: []string{"ocp-east"},
-				want: "; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --stage clusters --clusters ocp-east (3 steps, impact none)"},
+				want: []string{"; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --stage clusters --clusters ocp-east (3 steps, impact none)"}},
 			"the machines floor (B1895)": {floor: reconciliation.StageMachines,
-				want: "; or take back in two steps: first bootwright destroy --dry-run --context corpus --stage clusters (37 steps, impact erase: its removal plan cannot be read without the context's records), then bootwright destroy --dry-run --context corpus --stage machines"},
+				want: []string{"; or take back in two steps: first bootwright destroy --dry-run --context corpus --stage clusters (37 steps, impact erase: the removal of ceph-cluster-ceph-shape needs data-loss", "), then bootwright destroy --dry-run --context corpus --stage machines"}},
 		} {
 			kept := lifecycle.ContractStagedScope(context.Background(), resolver, input.plan.Plan, test.floor, test.clusters, true)
 			reported := diagnostics.Of(kept.Refusal)
-			if len(reported) != 1 || !strings.HasSuffix(reported[0].Remediation, test.want) {
-				t.Errorf("%s returned %+v, want the remedy to end %q", name, reported, test.want)
+			if len(reported) != 1 || !inOrder(reported[0].Remediation, test.want) {
+				t.Errorf("%s returned %+v, want the remedy to hold %q in order", name, reported, test.want)
 			}
 		}
 	}
 	if !found {
 		t.Fatal("the planning corpus plans no env-ha-shape")
 	}
+}
+
+func inOrder(text string, fragments []string) bool {
+	for _, fragment := range fragments {
+		at := strings.Index(text, fragment)
+		if at < 0 {
+			return false
+		}
+		text = text[at+len(fragment):]
+	}
+	return text == ""
 }
