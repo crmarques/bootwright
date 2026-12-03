@@ -3338,15 +3338,15 @@ names, so an object an abandoned context of the same name left reads as this
 context's own; tracked as [B568](milestones/backlog.md#b568).
 
 Lost-reply recovery is the one case where something other than a recorded
-identity proves an object, in two forms. A Ceph resource whose create lost its
-reply, such as a placement rule, profile, image, filesystem, subvolume, export
-or client, is adopted only beside the attempt record written before the create
-and only at exactly the frozen shape
-([storage resources](ceph.md#resources-readiness-and-access)), each kind's
-section adding the proofs it needs; a Ceph pool that lost its create reply is
+identity proves an object, in two forms. A Ceph resource (placement rule,
+profile, image, filesystem, subvolume, export or client) whose create lost its
+reply is adopted only beside the attempt record written before the create
+and only at the exact frozen shape
+([storage resources](ceph.md#resources-readiness-and-access)), each kind
+adding its own proofs; a Ceph pool that lost its create reply is
 [never adopted](ceph.md#evidence-pools-images-cephfs). A KubeVirt Machine
-object or an add-on cluster object is recovered by its owner mark and a
-`creationTimestamp` the linked section bounds by the operation's registration
+or an add-on cluster object is recovered by its owner mark and a
+`creationTimestamp` bounded by the operation's registration
 ([KubeVirt realization](substrates.md#kubevirt-machine-realization),
 [ownership receipts](add-ons.md#ownership-receipts)). The Ceph proof holds only because Bootwright is the one writer of such objects: one
 block per native name, under the cluster's
@@ -3519,20 +3519,16 @@ deletion left if it never answers, in the gate and in a stop group alike
 `TestAStopGroupNeverAsksToStopAnUnprovedMachine`). A capability that read the
 target and refuses its removal by design keeps its own remedy alone
 (`TestARemovalGateOverATargetRefusedByDesignKeepsOnlyItsOwnRemedy`). When
-every finding is such a refusal and each names the same stop of its
-capability's catalog, the gate reports that stop in place of
-`destroy.in-use`, with the same message and remedy, as
-[`ceph.hosts-survive`](cli/stops.md) for a Ceph cluster whose hosts outlive
-the destroy; any other finding keeps `destroy.in-use`
+every finding is such a refusal naming one catalog stop, the gate reports it,
+not `destroy.in-use`
 (`TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop`). Each Machine inverse revalidates its target
 just before removing it.
 
 Not yet met: a managed service, the artifact server or an installation
 derives its quiescence from its consumers' stop proofs. The [entry power
 check](#power-before-a-new-apply-or-destroy) reads every managed target Machine
-off, a retained bare-metal one included, but only once, and that Machine's
-capability still answers quiescent; a provided host, which that check leaves
-available, proves no stop, so a destroy removes a service such a host still
+off once, a retained bare-metal one too, whose capability still answers
+quiescent; a provided host, which that check leaves available, proves no stop, so a destroy removes a service such a host still
 uses; tracked as [B571](milestones/backlog.md#b571).
 
 #### Online and pre-stop removal order
