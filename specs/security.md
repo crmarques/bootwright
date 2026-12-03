@@ -688,11 +688,19 @@ paragraphs state. Such a configuration takes no system or personal configuration
 known hosts but the one entry the request binds, no proxy, control socket,
 agent, forwarding or ambient identity, and carries `ServerAliveInterval=15` and
 `ServerAliveCountMax=3`, so a peer that stops answering ends the connection
-rather than the run's deadline. The runner sets no SSH reconnection retry: a
-task whose connection ends is reported unreachable and never sent again,
-because ansible-core's retry repeats the whole command, effects included, and
-not only the connection that carries it
-([B1045](milestones/m2.md#b1045)).
+rather than the run's deadline. The runner's SSH arm retries the TCP connect
+alone: it carries `ConnectionAttempts=3`, so OpenSSH makes a refused or
+timed-out connect again, one second apart, before any session exists, and
+adds at most two connect timeouts and two seconds to a task's connect (with
+ansible-core's 10-second `ConnectTimeout`, at most 32 seconds, inside the
+run's deadline). A connection that was accepted and then lost, during key
+exchange, authentication or the command, is not retried: the task is reported
+unreachable and never sent again. The runner sets no ansible-core reconnection
+retry, because it repeats the whole command, effects included, and not only
+the connection that carries it
+([lesson](../.agents/knowledge/ansible-core-retries-and-timeouts.md)). The
+adapters' own clients below keep one connect attempt, inside the session
+bounds their requests freeze.
 
 The Ceph host, cluster and SMB blocks' controller sessions take the
 controller's crypto-policy back end, reduced to its crypto directives, and the

@@ -575,6 +575,9 @@ def test_numeric_connection_pins_address_and_preserves_tls_name(monkeypatch):
         def do_handshake(self):
             calls.append("handshake")
 
+        def shutdown(self, how):
+            calls.append("shutdown")
+
         def close(self):
             pass
 
@@ -590,7 +593,7 @@ def test_numeric_connection_pins_address_and_preserves_tls_name(monkeypatch):
     connection._context = TLS()
     connection.connect()
     connection.close()
-    assert calls == [("8.8.8.8", 443), "handshake"]
+    assert calls == [("8.8.8.8", 443), "handshake", "shutdown"]
 
 
 def test_connect_splits_budget_so_a_black_holed_first_address_falls_back(monkeypatch):
@@ -1321,3 +1324,89 @@ def test_a_later_reached_upstream_clears_an_earlier_connection_failure(tmp_path)
                         stream.read()
             causes.append(service.failure_cause)
     assert causes == ["broker could not connect to registry.example.test:443 directly: the connection was reset", ""]
+
+
+@pytest.mark.parametrize("barrier", ["allocation", "connect", "handshake"])
+def test_a_close_at_any_step_of_connect_leaves_no_late_and_no_lost_socket(monkeypatch, barrier):
+    """A close racing connect at allocation, TCP connect or TLS handshake ends it with no socket published or left open."""
+    made = []
+    connection = None
+
+    class Socket:
+        def __init__(self, family):
+            self.family, self.closed, self.shut = family, False, False
+            made.append(self)
+            if barrier == "allocation":
+                connection.close()
+
+        def settimeout(self, value):
+            pass
+
+        def connect(self, address):
+            if barrier == "connect":
+                connection.close()
+                if self.shut:
+                    raise OSError("interrupted by shutdown")
+
+        def do_handshake(self):
+            if barrier == "handshake":
+                connection.close()
+                if self.shut:
+                    raise OSError("interrupted by shutdown")
+
+        def shutdown(self, how):
+            assert how == socket.SHUT_RDWR
+            self.shut = True
+
+        def close(self):
+            self.closed = True
+
+    class TLS:
+        def wrap_socket(self, sock, *, server_hostname, do_handshake_on_connect):
+            return sock
+
+    addresses = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 443)),
+                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.2", 443))]
+    monkeypatch.setattr(socket, "socket", lambda family, kind, protocol: Socket(family))
+    connection = broker.RegistryConnection(REGISTRY, addresses=addresses, deadline=time.monotonic() + 60, port=443, timeout=30)
+    connection._context = TLS()
+    with pytest.raises(broker.BrokerError) as raised:
+        connection.connect()
+    assert not isinstance(raised.value, broker.Unreachable)
+    assert connection.sock is None
+    assert len(made) == 1 and made[0].closed
+    assert made[0].shut == (barrier != "allocation")
+
+
+def test_a_close_from_another_thread_interrupts_a_blocked_handshake():
+    """The socket is published before it blocks, so a close shuts it down and connect ends at once, not at its timeout."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    accepted = []
+    worker = threading.Thread(target=lambda: accepted.append(listener.accept()[0]))
+    worker.start()
+    connection = broker.RegistryConnection(REGISTRY, addresses=loopback(("127.0.0.1", port)), deadline=time.monotonic() + 30,
+                                           port=443, context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), timeout=30)
+    outcome = []
+
+    def attempt():
+        try:
+            connection.connect()
+        except Exception as error:  # noqa: BLE001 - the test records whatever ends the attempt
+            outcome.append(error)
+
+    started = time.monotonic()
+    connecting = threading.Thread(target=attempt)
+    connecting.start()
+    try:
+        worker.join(timeout=5)
+        time.sleep(0.2)
+        connection.close()
+        connecting.join(timeout=5)
+        assert not connecting.is_alive() and time.monotonic() - started < 5
+        assert len(outcome) == 1 and isinstance(outcome[0], broker.BrokerError) and not isinstance(outcome[0], broker.Unreachable)
+        assert connection.sock is None
+    finally:
+        for peer in accepted:
+            peer.close()
+        listener.close()

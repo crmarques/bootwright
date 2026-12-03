@@ -98,6 +98,7 @@ func inventory(placement machineref.Placement, interpreter string, paths map[str
 			"-o", "BatchMode=yes",
 			"-o", "ServerAliveInterval=15",
 			"-o", "ServerAliveCountMax=3",
+			"-o", "ConnectionAttempts=3",
 		}, " ")
 	}
 	return map[string]any{"all": map[string]any{"children": map[string]any{

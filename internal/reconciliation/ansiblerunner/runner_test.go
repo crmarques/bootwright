@@ -2,9 +2,15 @@ package ansiblerunner
 
 import (
 	"encoding/json"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -200,10 +206,74 @@ func TestTheSSHArmUsesAGeneratedConfigurationAndKeepalives(t *testing.T) {
 		"IdentitiesOnly=yes", "IdentityAgent=none", "PasswordAuthentication=no", "KbdInteractiveAuthentication=no",
 		"GSSAPIAuthentication=no", "HostbasedAuthentication=no", "ForwardAgent=no", "ProxyCommand=none",
 		"ProxyJump=none", "BatchMode=yes", "ServerAliveInterval=15", "ServerAliveCountMax=3",
+		"ConnectionAttempts=3",
 	} {
 		if !options[required] {
 			t.Fatalf("ssh arguments = %q, missing %q", arguments, required)
 		}
+	}
+}
+
+// The SSH arm's ssh, as the controller's OpenSSH runs it with ansible-core's
+// connect timeout, makes the TCP connect again when it is refused, and never
+// opens a second connection once one was accepted, so a loss after the connect
+// is reported unreachable rather than sent again.
+func TestTheSSHArmRetriesOnlyTheConnectItself(t *testing.T) {
+	binary, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("no OpenSSH client on this controller")
+	}
+	directory := t.TempDir()
+	paths := map[string]string{"id": filepath.Join(directory, "id"), "known_hosts": filepath.Join(directory, "known_hosts"), "ssh_config": filepath.Join(directory, "ssh_config")}
+	for _, name := range []string{"id", "known_hosts", "ssh_config"} {
+		if err := os.WriteFile(paths[name], nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	host := inventory(sshRequest().Placement, "/interpreter", paths)["all"].(map[string]any)["children"].(map[string]any)["bootwright_target"].(map[string]any)["hosts"].(map[string]any)["services"].(map[string]any)
+	connect := func(port int) error {
+		arguments := append([]string{"-o", "ConnectTimeout=10"}, strings.Fields(host["ansible_ssh_common_args"].(string))...)
+		arguments = append(arguments, "-p", strconv.Itoa(port), "-l", "root", "127.0.0.1", "true")
+		command := exec.Command(binary, arguments...)
+		command.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + directory}
+		return command.Run()
+	}
+	reserved, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := reserved.Addr().(*net.TCPAddr).Port
+	_ = reserved.Close()
+	opened := make(chan net.Listener, 1)
+	accepted := make(chan int, 1)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		listener, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil {
+			close(opened)
+			accepted <- -1
+			return
+		}
+		opened <- listener
+		count := 0
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				accepted <- count
+				return
+			}
+			count++
+			_ = connection.Close()
+		}
+	}()
+	if err := connect(port); err == nil {
+		t.Fatal("ssh reached a listener that speaks no SSH")
+	}
+	if listener, ok := <-opened; ok {
+		_ = listener.Close()
+	}
+	if count := <-accepted; count != 1 {
+		t.Fatalf("the listener accepted %d connections after a refused first connect, want exactly one", count)
 	}
 }
 

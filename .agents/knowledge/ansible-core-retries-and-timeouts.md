@@ -73,8 +73,14 @@ in the plugin tells a refused or timed-out connect from a session that dropped
 after the command started, so enabling it can run a non-idempotent effect
 twice, possibly while the first run still continues on the host. Bootwright's
 runner therefore leaves it at 0 (`ansible/ansible.cfg`, and the SSH arm of
-`inventory()` in `internal/reconciliation/ansiblerunner/runner.go`); a
-connection-only retry needs a mechanism that re-establishes the connection
-without resending an effect, which
-[B1045](../../specs/milestones/m2.md#b1045) records. The rule it informs is
-the [runner's SSH arm](../../specs/security.md#network-remote-systems-and-privilege).
+`inventory()` in `internal/reconciliation/ansiblerunner/runner.go`).
+
+OpenSSH's own `ConnectionAttempts` is the connection-only retry: it repeats
+only the TCP `connect()`, one second apart, and once a connect is accepted a
+lost key exchange, authentication or session is never tried again. Checked on
+2026-12-03 with OpenSSH 10.2p1 against a loopback port that refused the first
+connect and then accepted and closed: with `ConnectionAttempts=3` ssh opened
+exactly one accepted connection and exited 255; without it, none
+(`TestTheSSHArmRetriesOnlyTheConnectItself`). The runner's SSH arm carries it
+([B1045](../../specs/milestones/m2.md#b1045)); the rule it informs is the
+[runner's SSH arm](../../specs/security.md#ssh-client-configuration).

@@ -319,6 +319,25 @@ class RegistryConnection(http.client.HTTPSConnection):
         self.addresses, self.deadline, self.proxy = addresses, deadline, proxy
         self.label = label or connect_authority(host, self.port)
         self.cancelled = threading.Event()
+        self.ownership = threading.Lock()
+
+    def publish(self, sock, previous=None):
+        """Hand a socket to close(); a connection already closed closes it here instead."""
+        with self.ownership:
+            if not self.cancelled.is_set():
+                self.sock = sock
+                return sock
+            if self.sock is previous:
+                self.sock = None
+        sock.close()
+        raise BrokerError("registry connection cancelled")
+
+    def withdraw(self, sock):
+        with self.ownership:
+            if self.sock is sock:
+                self.sock = None
+        if sock is not None:
+            sock.close()
 
     def connect(self):
         require(not self._tunnel_host)
@@ -329,23 +348,26 @@ class RegistryConnection(http.client.HTTPSConnection):
             # Each remaining address gets an equal share, so a black-holed first
             # family cannot consume the budget before the next one is tried.
             share = min(deadline, time.monotonic() + (deadline - time.monotonic()) / (len(self.addresses) - index))
+            sock = None
             try:
-                self.sock = socket.socket(family, kind, protocol)
-                self.sock.settimeout(max(0.01, share - time.monotonic()))
-                self.sock.connect(address)
+                # Published before it blocks, so a close() from another thread
+                # shuts down the connect, the tunnel or the handshake.
+                sock = self.publish(socket.socket(family, kind, protocol))
+                sock.settimeout(max(0.01, share - time.monotonic()))
+                sock.connect(address)
                 if self.proxy is not None:
-                    open_tunnel(self.sock, self.host, self.port, share)
-                self.sock = self._context.wrap_socket(self.sock, server_hostname=self.host, do_handshake_on_connect=False)
-                self.sock.settimeout(max(0.01, share - time.monotonic()))
-                self.sock.do_handshake()
+                    open_tunnel(sock, self.host, self.port, share)
+                sock = self.publish(self._context.wrap_socket(sock, server_hostname=self.host, do_handshake_on_connect=False), sock)
+                sock.settimeout(max(0.01, share - time.monotonic()))
+                sock.do_handshake()
                 # The share bounds only connect and handshake; request I/O keeps the remaining budget.
-                self.sock.settimeout(max(0.01, deadline - time.monotonic()))
+                sock.settimeout(max(0.01, deadline - time.monotonic()))
                 return
             except OSError as error:
                 last = error
-                if self.sock is not None:
-                    self.sock.close()
-                self.sock = None
+                self.withdraw(sock)
+        if self.cancelled.is_set():
+            raise BrokerError("registry connection cancelled")
         if isinstance(last, ssl.SSLCertVerificationError):
             raise last
         if last is not None:
@@ -356,7 +378,13 @@ class RegistryConnection(http.client.HTTPSConnection):
         raise BrokerError("registry connection unavailable")
 
     def close(self):
-        self.cancelled.set()
+        with self.ownership:
+            self.cancelled.set()
+            sock, self.sock = self.sock, None
+        if sock is not None:
+            with contextlib.suppress(OSError):
+                sock.shutdown(socket.SHUT_RDWR)
+            sock.close()
         super().close()
 
 
