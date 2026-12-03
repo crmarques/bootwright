@@ -1258,8 +1258,7 @@ follows and the refusals belong to
 [reading operation history](../state-reconciliation.md#reading-operation-history);
 this section owns the shape of each row. A member a table calls optional is
 omitted when it has no value; every other member is always written, an empty
-array or string when there is nothing to say. `--history-cursor` requires
-`--history`.
+array or string when there is nothing to say.
 
 ### History object
 
@@ -1284,11 +1283,10 @@ array or string when there is nothing to say. `--history-cursor` requires
 | `selections` | array of [desired selection](#desired-selection) rows, newest first | always |
 | `nextCursor` | string, the value of `--history-cursor` | when older receipts remain |
 
-A page holds the latest 64 receipts (`contexts.SelectionPageSize`). The
-cursor resumes at the next older sequence for the same recorded directory
-identity and committed selection head; a cursor that is malformed or whose
-selection has changed refuses `context.state` and names the restart without a
-cursor. The text result prints the cursor as the command to repeat.
+The page size, the cursor and its refusal belong to
+[reading operation history](../state-reconciliation.md#reading-operation-history);
+`--history-cursor` is a [`status` flag](commands.md#command-and-flag-catalog).
+The text result prints the cursor as the command to repeat.
 
 ### Desired selection
 

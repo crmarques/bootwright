@@ -39,8 +39,15 @@ func historyResultsSection(t *testing.T) string {
 	return section
 }
 
-func historyLeaves(section string) map[string][]string {
-	leaves := map[string][]string{}
+type historyRow struct{ name, present string }
+
+func (row historyRow) optional() bool { return !strings.HasPrefix(row.present, "always") }
+
+// historyLeaves reads the rows of each table of the section, by its heading,
+// and the headings whose table is a member table.
+func historyLeaves(section string) (map[string][]historyRow, []string) {
+	leaves := map[string][]historyRow{}
+	var memberTables []string
 	title := ""
 	for _, line := range strings.Split(section, "\n") {
 		if heading, ok := strings.CutPrefix(line, "### "); ok {
@@ -48,74 +55,126 @@ func historyLeaves(section string) map[string][]string {
 			continue
 		}
 		cells := strings.Split(line, "|")
+		if title != "" && len(cells) > 3 && strings.TrimSpace(cells[1]) == "Member" {
+			memberTables = append(memberTables, title)
+		}
 		if title != "" && len(cells) > 2 && strings.HasPrefix(cells[1], " `") {
-			leaves[title] = append(leaves[title], strings.Trim(strings.TrimSpace(cells[1]), "`"))
+			row := historyRow{name: strings.Trim(strings.TrimSpace(cells[1]), "`")}
+			if len(cells) == 5 {
+				row.present = strings.TrimSpace(cells[3])
+			}
+			leaves[title] = append(leaves[title], row)
 		}
 	}
-	return leaves
+	return leaves, memberTables
 }
 
-func jsonMembers(shape reflect.Type) []string {
-	var members []string
+func jsonMembers(shape reflect.Type) []historyRow {
+	var members []historyRow
 	for index := range shape.NumField() {
-		name, _, _ := strings.Cut(shape.Field(index).Tag.Get("json"), ",")
-		if name != "" && name != "-" {
-			members = append(members, name)
+		name, options, _ := strings.Cut(shape.Field(index).Tag.Get("json"), ",")
+		if name == "" || name == "-" {
+			continue
 		}
+		present := "always"
+		if strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero") {
+			present = "when"
+		}
+		members = append(members, historyRow{name, present})
 	}
 	return members
 }
 
-func historyTableProblems(title string, shape reflect.Type, rows []string) []string {
+func historyTableProblems(title string, shape reflect.Type, rows []historyRow) []string {
 	var problems []string
 	members := jsonMembers(shape)
+	find := func(list []historyRow, name string) (historyRow, bool) {
+		at := slices.IndexFunc(list, func(row historyRow) bool { return row.name == name })
+		if at < 0 {
+			return historyRow{}, false
+		}
+		return list[at], true
+	}
 	for _, member := range members {
-		if !slices.Contains(rows, member) {
-			problems = append(problems, title+": member "+member+" has no row")
+		row, found := find(rows, member.name)
+		switch {
+		case !found:
+			problems = append(problems, title+": member "+member.name+" has no row")
+		case row.optional() != member.optional():
+			problems = append(problems, title+": member "+member.name+" is presented as \""+row.present+"\", which contradicts its tag")
 		}
 	}
 	for _, row := range rows {
-		if !slices.Contains(members, row) {
-			problems = append(problems, title+": row "+row+" names no member")
+		if _, found := find(members, row.name); !found {
+			problems = append(problems, title+": row "+row.name+" names no member")
 		}
 	}
-	if len(problems) == 0 && !slices.Equal(members, rows) {
+	names := func(list []historyRow) []string {
+		var result []string
+		for _, row := range list {
+			result = append(result, row.name)
+		}
+		return result
+	}
+	if len(problems) == 0 && !slices.Equal(names(members), names(rows)) {
 		problems = append(problems, title+": rows are not in the order of the members")
 	}
 	return problems
 }
 
 func TestTheHistoryResultTablesMatchTheirShapes(t *testing.T) {
-	leaves := historyLeaves(historyResultsSection(t))
+	leaves, memberTables := historyLeaves(historyResultsSection(t))
+	listed := map[string]bool{}
 	for _, table := range historyResultTables {
+		listed[table.title] = true
 		for _, problem := range historyTableProblems(table.title, table.shape, leaves[table.title]) {
 			t.Errorf("%s", problem)
 		}
 	}
+	for _, title := range memberTables {
+		if !listed[title] {
+			t.Errorf("%s: the spec table has no Go type in the table list", title)
+		}
+	}
 }
 
-func TestTheHistoryTableCheckNamesAMissingRowAnExtraRowAndAnOrderSlip(t *testing.T) {
+func TestTheHistoryTableCheckNamesAMissingRowAnExtraRowAnOrderSlipAndAPresenceSlip(t *testing.T) {
 	type shape struct {
 		First  string `json:"first"`
 		Second string `json:"second,omitempty"`
 		Hidden string `json:"-"`
 	}
-	if got := historyTableProblems("planted", reflect.TypeFor[shape](), []string{"first", "second"}); len(got) != 0 {
+	rows := func(cells ...string) []historyRow {
+		var result []historyRow
+		for i := 0; i < len(cells); i += 2 {
+			result = append(result, historyRow{cells[i], cells[i+1]})
+		}
+		return result
+	}
+	if got := historyTableProblems("planted", reflect.TypeFor[shape](), rows("first", "always", "second", "when set")); len(got) != 0 {
 		t.Fatalf("problems = %v", got)
 	}
-	got := historyTableProblems("planted", reflect.TypeFor[shape](), []string{"first", "extra"})
+	got := historyTableProblems("planted", reflect.TypeFor[shape](), rows("first", "always", "extra", "always"))
 	want := []string{"planted: member second has no row", "planted: row extra names no member"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("problems = %v, want %v", got, want)
 	}
-	got = historyTableProblems("planted", reflect.TypeFor[shape](), []string{"second", "first"})
+	got = historyTableProblems("planted", reflect.TypeFor[shape](), rows("second", "when set", "first", "always"))
 	if len(got) != 1 || !strings.Contains(got[0], "order") {
+		t.Fatalf("problems = %v", got)
+	}
+	got = historyTableProblems("planted", reflect.TypeFor[shape](), rows("first", "always", "second", "always"))
+	if len(got) != 1 || !strings.Contains(got[0], "contradicts its tag") {
 		t.Fatalf("problems = %v", got)
 	}
 }
 
 func TestTheInvocationOutcomeWordsAreListed(t *testing.T) {
-	listed := historyLeaves(historyResultsSection(t))["Invocation outcomes"]
+	leaves, _ := historyLeaves(historyResultsSection(t))
+	var listed []string
+	for _, row := range leaves["Invocation outcomes"] {
+		listed = append(listed, row.name)
+	}
 	for outcome := operationstore.InvocationOpen; outcome <= operationstore.InvocationUnknown; outcome++ {
 		if !slices.Contains(listed, outcome.String()) {
 			t.Errorf("the outcome %q has no row in the invocation outcomes table", outcome.String())
