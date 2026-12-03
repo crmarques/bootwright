@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -700,4 +701,18 @@ func (c InstallCapability) ProducedIdentity(_ reconciliation.Block, name string,
 	value, _ := material.Part(secrets.ValuePart)
 	defer clear(value)
 	return kubeconfigIdentity(value)
+}
+
+func (InstallCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	request, err := DecodeInstallRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	uses := make([]capability.HostUse, 0, len(request.Nodes))
+	for _, node := range request.Nodes {
+		if !slices.ContainsFunc(uses, func(use capability.HostUse) bool { return use.Machine == node.Machine }) {
+			uses = append(uses, capability.HostUse{Machine: node.Machine, Use: capability.Boot})
+		}
+	}
+	return uses, nil
 }

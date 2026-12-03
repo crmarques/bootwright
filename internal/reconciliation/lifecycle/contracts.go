@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
@@ -365,6 +366,14 @@ type RemovalAbandoner interface {
 
 type HostBound interface {
 	HostMachines(reconciliation.Block) ([]string, error)
+}
+
+type Hosts interface {
+	Hosts(reconciliation.Block) ([]capability.HostUse, error)
+}
+
+type SurvivorCleanup interface {
+	CleansSurvivors(reconciliation.Block) ([]string, error)
 }
 
 type RetirementNeed interface {

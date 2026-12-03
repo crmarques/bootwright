@@ -10,6 +10,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -27,6 +28,7 @@ type fillCapability interface {
 	SecretClasses(reconciliation.Block) (secrets.Classes, error)
 	ProveBinding(context.Context, string, reconciliation.Block, map[string]secrets.Material) error
 	Claimed(api.Catalog) []string
+	Hosts(reconciliation.Block) ([]capability.HostUse, error)
 	withHostKeys(lifecycle.InstalledHostKey) fillCapability
 }
 
@@ -285,4 +287,16 @@ func imageMirrorHost(catalog api.Catalog, mirror infrastructureservices.ImageMir
 		return mirrorHost{}, err
 	}
 	return mirrorHost{placement: placement, egress: egress, registry: registry, source: managedservice.MirrorSource(catalog, mirror)}, nil
+}
+
+func (c fill[R, E]) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	request, err := c.decode(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	placement := c.placement(request)
+	if placement.Local() || placement.Machine == "" {
+		return []capability.HostUse{}, nil
+	}
+	return []capability.HostUse{{Machine: placement.Machine, Use: capability.Placed}}, nil
 }

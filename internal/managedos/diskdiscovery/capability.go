@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -611,4 +612,16 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 func (Capability) LeasesProof(block reconciliation.Block) bool {
 	request, err := DecodeDiscoveryRequest(block.Request)
 	return err == nil && request.Agent != nil
+}
+
+func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	machines, err := c.HostMachines(block)
+	if err != nil {
+		return nil, err
+	}
+	uses := make([]capability.HostUse, 0, len(machines))
+	for _, machine := range machines {
+		uses = append(uses, capability.HostUse{Machine: machine, Use: capability.Boot})
+	}
+	return uses, nil
 }

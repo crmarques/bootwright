@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	hostuse "github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/contextguard"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -231,6 +232,10 @@ type boundTestCapability struct {
 
 func (c boundTestCapability) HostMachines(block reconciliation.Block) ([]string, error) {
 	return c.hosts[block.ID], nil
+}
+
+func (c boundTestCapability) Hosts(block reconciliation.Block) ([]hostuse.HostUse, error) {
+	return placedOn(c.HostMachines(block))
 }
 
 func (boundTestCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }

@@ -181,6 +181,7 @@ block os-time-mirror
   Machine/mirror os-provided-time-v1 stage machines request 883a04840cf73dfb
   exclusive provided-os/mirror
   retains the time synchronization of mirror
+  survives mirror (removed by os-time-mirror)
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 700a17ceaaf4be6b
   impact close-listener 192.0.2.1:3128
@@ -226,6 +227,7 @@ block os-hostname-mirror
   exclusive provided-os/mirror
   depends os-time-mirror
   retains the hostname of mirror
+  survives mirror (removed by os-hostname-mirror)
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 6dac198771b00ed4
   exclusive path:/var/lib/bootwright-hosted/artifact-server-through-mirror/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
@@ -244,6 +246,7 @@ block artifact-server-lab-artifacts
 block mirror-images-lab-rhel-mirror-host
   Registry/mirror-registry mirror-images-v1 stage infrastructure-services request 8c3286f2ebbee138
   depends artifact-server-mirrored-artifacts dns-lab-dns machine-rhel-01 ntp-lab-ntp proxy-lab-proxy
+  survives mirror (removed by mirror-images-lab-rhel-mirror-host)
   nothing the removal of Registry mirror-registry deletes the images this fill pushed into it
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6f838e3b5485587f
@@ -264,11 +267,13 @@ block registry-mirror-registry
   group stop-service machines mirror
   group remove-configuration machines mirror
   group verify-absence machines mirror
+  survives mirror (removed by registry-mirror-registry)
 block machine-hardware-mirror
   Machine/mirror machine-hardware-v1 stage infrastructure-services request 844e0bac1c4437ea
   depends os-hostname-mirror os-time-mirror registry-mirror-registry
   group release-claim machines mirror
   retains the server behind mirror, left as it is
+  survives mirror (removed by machine-hardware-mirror)
 block controller-prerequisites
   Environment/lab-rhel-mirror-host controller-prerequisites stage controller request fda74f3e7f334843
   depends artifact-server-lab-artifacts artifact-server-mirrored-artifacts dns-lab-dns machine-hardware-mirror machine-rhel-01 mirror-images-lab-rhel-mirror-host ntp-lab-ntp os-hostname-mirror os-install-rhel-01 os-package-tree-rhel-9-8 os-time-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt

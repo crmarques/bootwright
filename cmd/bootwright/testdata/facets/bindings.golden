@@ -1,4 +1,5 @@
 binding OpenShiftClusterNetwork cluster-network-v1 cluster-network
+  Hosts
   OfflineRetirement
   ProducedInputConsumer
   SecretClassifier
@@ -11,6 +12,7 @@ binding ClusterAddonBinding addon-instance-v1 addon-instance
   ApplyOnlyMaterial
   DeltaAdmitter
   HostedConsumer
+  Hosts
   OfflineRetirement
   ProducedInputConsumer
   SecretClassifier
@@ -20,6 +22,7 @@ binding ClusterAddonBinding addon-instance-v1 addon-instance
   UnsupportedReporter
   retires-offline=true
 binding Environment controller-prerequisites controller-prerequisites
+  Hosts
   ProvedClientReader
   SecretClassifier
   SecretReferencer
@@ -28,6 +31,7 @@ binding Environment controller-prerequisites controller-prerequisites
 binding Machine machine-libvirt-v1 substrate-machine
   ControllerPrecursor
   HostCoverage
+  Hosts
   MachineDeletion
   MachineStartPower
   Projector
@@ -42,6 +46,7 @@ binding Machine machine-libvirt-v1 substrate-machine
   root-reset-contract=machine-libvirt-root-reset-v1
 binding Machine machine-vsphere-v1 substrate-machine
   HostCoverage
+  Hosts
   MachineDeletion
   MachineStartPower
   QuiescenceProber
@@ -50,6 +55,7 @@ binding Machine machine-vsphere-v1 substrate-machine
   bindingProver
   probes-quiescence=true
 binding Machine machine-baremetal-v1 substrate-machine
+  Hosts
   MachineRelease
   MachineStartPower
   ProvingClaimer
@@ -59,6 +65,7 @@ binding Machine machine-baremetal-v1 substrate-machine
   bindingProver
 binding Machine machine-kubevirt-v1 substrate-machine
   HostCoverage
+  Hosts
   MachineDeletion
   MachineStartPower
   OnlineRemoval
@@ -73,6 +80,7 @@ binding Machine machine-kubevirt-v1 substrate-machine
   probes-quiescence=true
   root-reset-contract=machine-kubevirt-root-reset-v1
 binding InfraProvider substrate-host-kubevirt-v1 substrate-host
+  Hosts
   ProducedInputConsumer
   SecretClassifier
   SecretReferencer
@@ -80,12 +88,14 @@ binding InfraProvider substrate-host-kubevirt-v1 substrate-host
   UnsupportedReporter
 binding MachineInstallProfile os-package-tree-v1 os-package-tree
   ControllerPrecursor
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
   bindingProver
 binding Machine physical-erase-v1 physical-erase
   HostCoverage
+  Hosts
   RecordedRemoval
   RemovalPrerequisites
   RemovalRelaxer
@@ -95,6 +105,7 @@ binding Machine physical-erase-v1 physical-erase
   decided-at-run=true
 binding Machine os-install-anaconda-v1 os-install
   ControllerPrecursor
+  Hosts
   KeyRoleReferencer
   PreStopRemoval
   Projector
@@ -108,21 +119,25 @@ binding Machine os-install-anaconda-v1 os-install
   bindingProver
   carries-removal-preparation=true
 binding Machine os-provided-update-v1 os-provided-update
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
   bindingProver
 binding Machine os-provided-hostname-v1 os-provided-hostname
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
   bindingProver
 binding Machine os-provided-registration-v1 os-provided-registration
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
   bindingProver
 binding Machine os-provided-time-v1 os-provided-time
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
@@ -130,6 +145,7 @@ binding Machine os-provided-time-v1 os-provided-time
 binding Machine os-host-firewall-v1 os-host-firewall
   ControllerPrecursor
   HostBound
+  Hosts
   OnlineRemoval
   RemovalPreparationCarrier
   RetirementNeed
@@ -141,6 +157,7 @@ binding Machine os-host-firewall-v1 os-host-firewall
 binding InfraProvider substrate-host-libvirt-v1 substrate-host
   Carrier
   ControllerPrecursor
+  Hosts
   SecretClassifier
   SecretReferencer
   SharedClaimer
@@ -148,6 +165,7 @@ binding InfraProvider substrate-host-libvirt-v1 substrate-host
   UnsupportedReporter
   bindingProver
 binding OpenShiftCluster cluster-media-agent-v1 cluster-media
+  Hosts
   Keeper
   KeptHostRemoval
   KeyRoleReferencer
@@ -158,6 +176,7 @@ binding OpenShiftCluster cluster-media-agent-v1 cluster-media
   bindingProver
 binding OpenShiftCluster cluster-install-agent-v1 cluster-install
   AdminCredentialUpdater
+  Hosts
   KeptHostRemoval
   NodeBound
   ProducedIdentifier
@@ -173,6 +192,7 @@ binding CephCluster storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -184,6 +204,7 @@ binding CephCluster storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -193,6 +214,7 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -204,6 +226,7 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -213,6 +236,7 @@ binding CephPool storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -224,6 +248,7 @@ binding CephPool storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -233,6 +258,7 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -244,6 +270,7 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -253,6 +280,7 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -264,6 +292,7 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -273,6 +302,7 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -284,6 +314,7 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -293,6 +324,7 @@ binding CephClient storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -304,6 +336,7 @@ binding CephClient storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -313,6 +346,7 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -324,6 +358,7 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -333,6 +368,7 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -344,6 +380,7 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -353,6 +390,7 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -364,6 +402,7 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -373,6 +412,7 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -384,6 +424,7 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
@@ -393,6 +434,7 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -404,18 +446,21 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   RetirementNeed
   SecretClassifier
   SecretReferencer
+  SurvivorCleanup
   UnsupportedReporter
   bindingProver
   carries-removal-preparation=true
   retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-image-v1 storage-image
+  Hosts
   NothingLive
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
 binding CephConsumer ceph-export-v1 storage-consumer
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   OnlineKeptHosts
@@ -429,6 +474,7 @@ binding CephConsumer ceph-export-v1 storage-consumer
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-host-v1 storage-host
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   KeyRoleReferencer
@@ -443,11 +489,13 @@ binding CephCluster storage-ceph-host-v1 storage-host
   kept-hosts-contract=storage-ceph-host-kept-release-v1
 binding CephCluster storage-ceph-physical-retirement-v1 storage-physical-retirement
   HostRetirement
+  Hosts
   RemovalPrerequisites
   SecretClassifier
   SecretReferencer
 binding CephSMBResource storage-ceph-smb-v1 storage-smb
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   OnlineKeptHosts
@@ -463,6 +511,7 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   ApplyOnlyMaterial
   DeltaAdmitter
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   OnlineKeptHosts
@@ -475,6 +524,7 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephReplication storage-ceph-replication-v1 storage-replication
   HostBound
+  Hosts
   KeptHostRemoval
   KeptHostsContract
   OnlineKeptHosts
@@ -486,6 +536,7 @@ binding CephReplication storage-ceph-replication-v1 storage-replication
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding Proxy proxy-squid-v1 managed-service
   ControllerPrecursor
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
@@ -493,6 +544,7 @@ binding Proxy proxy-squid-v1 managed-service
   bindingProver
 binding DNSServer dns-server-dnsmasq-v1 managed-service
   ControllerPrecursor
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
@@ -500,6 +552,7 @@ binding DNSServer dns-server-dnsmasq-v1 managed-service
   bindingProver
 binding NTPServer ntp-server-chrony-v1 managed-service
   ControllerPrecursor
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
@@ -507,6 +560,7 @@ binding NTPServer ntp-server-chrony-v1 managed-service
   bindingProver
 binding Registry registry-distribution-v1 managed-service
   ControllerPrecursor
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
@@ -514,6 +568,7 @@ binding Registry registry-distribution-v1 managed-service
   bindingProver
 binding ArtifactServer artifact-server-nginx-v1 managed-service
   ControllerPrecursor
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
@@ -521,6 +576,7 @@ binding ArtifactServer artifact-server-nginx-v1 managed-service
   bindingProver
 binding ArtifactServer mirror-files-v1 mirror-fill
   ControllerPrecursor
+  Hosts
   SecretClassifier
   SecretReferencer
   SharedClaimer
@@ -529,6 +585,7 @@ binding ArtifactServer mirror-files-v1 mirror-fill
 binding Machine machine-hardware-v1 machine-hardware
   ControllerIndependent
   ControllerPrecursor
+  Hosts
   ProvingClaimer
   SecretClassifier
   SecretReferencer
@@ -536,11 +593,13 @@ binding Machine machine-hardware-v1 machine-hardware
   applyStartPrompter
   bindingProver
 binding Registry mirror-images-v1 mirror-fill
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
   bindingProver
 binding OpenShiftCluster mirror-release-v1 mirror-fill
+  Hosts
   SecretClassifier
   SecretReferencer
   UnresolvedReporter
@@ -548,6 +607,7 @@ binding OpenShiftCluster mirror-release-v1 mirror-fill
 binding Machine machine-enrollment-v1 machine-enrollment
   ControllerIndependent
   ControllerPrecursor
+  Hosts
   RemovalAbandoner
   SecretClassifier
   SecretReferencer
@@ -560,6 +620,7 @@ binding Machine machine-enrollment-v1 machine-enrollment
 binding Machine os-disk-discovery-v1 os-disk-discovery
   DiskRereading
   HostBound
+  Hosts
   PreStopRemoval
   ProofLessor
   RecordedRemoval

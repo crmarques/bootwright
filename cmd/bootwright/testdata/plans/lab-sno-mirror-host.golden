@@ -157,6 +157,7 @@ block os-hostname-mirror
   Machine/mirror os-provided-hostname-v1 stage machines request c6cb60128f46f596
   exclusive provided-os/mirror
   retains the hostname of mirror
+  survives mirror (removed by os-hostname-mirror)
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request d53958547f2ddbc1
   impact close-listener 192.0.2.1:3128
@@ -235,6 +236,7 @@ block mirror-files-lab-sno-mirror-host
   exclusive path:/var/lib/bootwright-hosted/lab-sno-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host
   depends controller-mirrored-clients
   impact remove-content /var/lib/bootwright-hosted/lab-sno-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host
+  survives mirror (removed by mirror-files-lab-sno-mirror-host)
 block artifact-server-mirror-artifacts
   ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request dd31516f23b582fe
   depends controller-mirrored-clients mirror-files-lab-sno-mirror-host
@@ -244,11 +246,13 @@ block artifact-server-mirror-artifacts
   group stop-service machines mirror
   group remove-configuration machines mirror
   group verify-absence machines mirror
+  survives mirror (removed by artifact-server-mirror-artifacts)
 block machine-hardware-mirror
   Machine/mirror machine-hardware-v1 stage infrastructure-services request 165a74b9e433c691
   depends artifact-server-mirror-artifacts os-hostname-mirror
   group release-claim machines mirror
   retains the server behind mirror, left as it is
+  survives mirror (removed by machine-hardware-mirror)
 block controller-prerequisites
   Environment/lab-sno-mirror-host controller-prerequisites stage controller request 9d8e4fabe0936dc4
   depends artifact-server-lab-artifacts artifact-server-mirror-artifacts cluster-install-sno cluster-media-sno controller-mirrored-clients dns-lab-dns machine-hardware-mirror machine-sno-01 mirror-files-lab-sno-mirror-host ntp-lab-ntp os-hostname-mirror proxy-lab-proxy substrate-host-lab-libvirt

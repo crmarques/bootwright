@@ -254,3 +254,30 @@ func TestEveryHostBoundCapabilityDeclaresItsRetirementNeed(t *testing.T) {
 		}
 	}
 }
+
+func unansweredHosts(resolver lifecycle.CapabilityResolver) []string {
+	var unanswered []string
+	for _, binding := range resolver.Bindings() {
+		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
+		if _, answers := capability.(lifecycle.Hosts); !answers {
+			unanswered = append(unanswered, binding.Kind+"/"+binding.Implementation)
+		}
+	}
+	return unanswered
+}
+
+// TestEveryCapabilityAnswersItsHosts holds every binding to the mandatory
+// Hosts answer the engine derives each host's role from, and fails a
+// planted capability that gives none.
+func TestEveryCapabilityAnswersItsHosts(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	if unanswered := unansweredHosts(resolver); len(unanswered) != 0 {
+		t.Fatalf("bindings give no Hosts answer: %v", unanswered)
+	}
+	with := slices.Clone(resolver)
+	with[0].capability = plantedHostBound{resolver[0].capability}
+	if unanswered := unansweredHosts(with); !slices.Equal(unanswered, []string{resolver[0].kind + "/" + resolver[0].implementation}) {
+		t.Fatalf("a planted capability with no Hosts answer is reported as %v", unanswered)
+	}
+}

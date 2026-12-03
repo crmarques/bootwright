@@ -143,6 +143,7 @@ block os-time-witness
   Machine/witness os-provided-time-v1 stage machines request 460aca6c298b71dd
   exclusive provided-os/witness
   retains the time synchronization of witness
+  survives witness (removed by os-time-witness)
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0701fba561ded0e9
   impact close-listener 192.0.2.1:3128
@@ -188,6 +189,7 @@ block os-hostname-witness
   exclusive provided-os/witness
   depends os-time-witness
   retains the hostname of witness
+  survives witness (removed by os-hostname-witness)
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 5696a00f4b8db1ac
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-provided-time/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
@@ -208,6 +210,7 @@ block machine-hardware-witness
   depends os-hostname-witness os-time-witness
   group release-claim machines witness
   retains the server behind witness, left as it is
+  survives witness (removed by machine-hardware-witness)
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 1004c71895c587e4
   depends machine-rhel-01

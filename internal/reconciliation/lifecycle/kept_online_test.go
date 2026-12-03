@@ -12,6 +12,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	hostuse "github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
@@ -30,6 +31,10 @@ func (*keptOnlineStorage) RetirementNeed() string { return reconciliation.NeedHo
 
 func (c *keptOnlineStorage) HostMachines(reconciliation.Block) ([]string, error) {
 	return slices.DeleteFunc(slices.Clone(c.hosts), func(machine string) bool { return machine == "provided-1" }), nil
+}
+
+func (c *keptOnlineStorage) Hosts(block reconciliation.Block) ([]hostuse.HostUse, error) {
+	return placedOn(c.HostMachines(block))
 }
 
 func (c *keptOnlineStorage) KeptHostsRefusal(_ reconciliation.Block, records RemovalRecords, _ bool) string {

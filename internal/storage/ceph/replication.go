@@ -11,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/cephcluster"
@@ -359,4 +360,12 @@ func (c ReplicationCapability) Quiescent(ctx context.Context, p lifecycle.Probe)
 		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
 	}
 	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
+}
+
+func (ReplicationCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	r, err := DecodeReplicationRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	return hostUses(append(slices.Clone(r.Primary.Machines), r.Secondary.Machines...), capability.Placed), nil
 }

@@ -12,6 +12,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/cephcluster"
@@ -716,4 +717,12 @@ func unselectedSignOnImage(c api.Catalog, cluster api.Object) (string, string, b
 	}
 	return "CephSignOn " + signOns[0].Name() + " needs cephadm's container_image_oauth2_proxy, and spec.images.oauth2_proxy of CephCluster " + cluster.Name() + " is not set; Bootwright keeps no default",
 		"set spec.images.oauth2_proxy of CephCluster " + cluster.Name() + " to an image beneath its Entitlement registry; on an installed cluster that is an input change: take back what this context owns with bootwright destroy --context <context>, then apply", true
+}
+
+func (SignOnCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	r, err := DecodeSignOnRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	return hostUses(r.Machines, capability.Placed), nil
 }

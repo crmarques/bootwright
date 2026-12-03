@@ -13,6 +13,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -822,4 +823,13 @@ func (HostCapability) HostMachines(block reconciliation.Block) ([]string, error)
 		return nil, nil
 	}
 	return installedMachines(Request{Hosts: r.Cluster.Hosts}), nil
+}
+
+func (HostCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	r, err := DecodeHostRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	host, _ := r.target()
+	return hostListUses([]Host{host}, capability.Placed), nil
 }

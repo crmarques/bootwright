@@ -10,6 +10,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -606,4 +607,41 @@ func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecyc
 		}
 	}
 	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
+}
+
+func hostUses(machines []string, use capability.Use) []capability.HostUse {
+	uses := make([]capability.HostUse, 0, len(machines))
+	for _, machine := range machines {
+		if machine != "" && !slices.ContainsFunc(uses, func(listed capability.HostUse) bool { return listed.Machine == machine }) {
+			uses = append(uses, capability.HostUse{Machine: machine, Use: use})
+		}
+	}
+	return uses
+}
+
+func hostListUses(hosts []Host, use capability.Use) []capability.HostUse {
+	machines := make([]string, 0, len(hosts))
+	for _, host := range hosts {
+		machines = append(machines, host.Machine)
+	}
+	return hostUses(machines, use)
+}
+
+func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	return hostListUses(r.Hosts, capability.Listens), nil
+}
+
+func (Capability) CleansSurvivors(block reconciliation.Block) ([]string, error) {
+	if block.Kind != string(api.CephCluster) || block.ID != ClusterBlockID(block.Object) {
+		return nil, nil
+	}
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	return providedMachines(r), nil
 }

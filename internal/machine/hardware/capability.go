@@ -10,6 +10,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -298,4 +299,8 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 		return lifecycle.Unresolved{}, false
 	}
 	return lifecycle.Drifted(verb, "the network interfaces of Machine "+block.Object, lifecycle.PlacedOn(request.Placement), refused)
+}
+
+func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }

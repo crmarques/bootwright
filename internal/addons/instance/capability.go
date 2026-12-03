@@ -10,6 +10,7 @@ import (
 	"github.com/crmarques/bootwright/internal/addons/clusterobjects/driver"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -223,3 +224,7 @@ func (c Capability) AdmitAdded(lineage reconciliation.Plan, added reconciliation
 }
 
 func (c Capability) RetiresOffline() bool { return true }
+
+func (Capability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{}, nil
+}

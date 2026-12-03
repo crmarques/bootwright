@@ -143,6 +143,7 @@ block os-hostname-witness
   Machine/witness os-provided-hostname-v1 stage machines request 2aeacea20117277f
   exclusive provided-os/witness
   retains the hostname of witness
+  survives witness (removed by os-hostname-witness)
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 813c4e59f11cc99a
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-provided-update-pin/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
@@ -153,6 +154,7 @@ block os-update-witness
   Machine/witness os-provided-update-v1 stage machines request 361f837108ead625
   exclusive provided-os/witness
   retains the installed updates on witness the persistent RHEL release lock on witness
+  survives witness (removed by os-update-witness)
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 12045c064ff3feac
   impact close-listener 192.0.2.1:3128
@@ -175,6 +177,7 @@ block machine-hardware-witness
   depends os-hostname-witness os-update-witness
   group release-claim machines witness
   retains the server behind witness, left as it is
+  survives witness (removed by machine-hardware-witness)
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request 6f953b1017f1a74b
   consumes data-loss

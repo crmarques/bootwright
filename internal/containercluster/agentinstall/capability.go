@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -427,4 +428,8 @@ func mediaDefinition(request MediaRequest, needs Requirements, verb reconciliati
 		ContentDigest:  MediaContentDigest(),
 		Request:        canonical,
 	}, nil
+}
+
+func (MediaCapability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{}, nil
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	hostuse "github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -256,6 +257,20 @@ func (p plannedCapability) Unresolved(verb reconciliation.Verb, block reconcilia
 func (p plannedCapability) HostMachines(block reconciliation.Block) ([]string, error) {
 	if bound, ok := p.Capability.(HostBound); ok {
 		return bound.HostMachines(block)
+	}
+	return nil, nil
+}
+
+func (p plannedCapability) Hosts(block reconciliation.Block) ([]hostuse.HostUse, error) {
+	if answering, ok := p.Capability.(Hosts); ok {
+		return answering.Hosts(block)
+	}
+	return placedOn(p.HostMachines(block))
+}
+
+func (p plannedCapability) CleansSurvivors(block reconciliation.Block) ([]string, error) {
+	if cleaner, ok := p.Capability.(SurvivorCleanup); ok {
+		return cleaner.CleansSurvivors(block)
 	}
 	return nil, nil
 }

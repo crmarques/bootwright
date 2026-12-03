@@ -12,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -114,4 +115,8 @@ func (c Capability) Unsupported(state *compilation.State) []lifecycle.Refusal {
 func (c Capability) ProducedInputs(block reconciliation.Block) ([]lifecycle.ProducedInput, error) {
 	r, err := DecodeRequest(block.Request)
 	return r.ProducedInputs, err
+}
+
+func (Capability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{}, nil
 }

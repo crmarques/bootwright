@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -329,4 +330,8 @@ func (TreeCapability) Unresolved(verb reconciliation.Verb, block reconciliation.
 		return lifecycle.Unresolved{}, false
 	}
 	return lifecycle.Drifted(verb, "the shared package tree", lifecycle.PlacedOn(request.Placement), installEvidenceInvalid.Fail("the tree identity differs from the frozen media source", ""))
+}
+
+func (TreeCapability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{}, nil
 }

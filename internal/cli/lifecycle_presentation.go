@@ -47,6 +47,7 @@ func (p *lifecyclePresentation) seed(result lifecycle.PlanResult) {
 		p.steps[i].Consumes = append([]string(nil), step.Consumes...)
 		p.steps[i].Retains = append([]string(nil), step.Retains...)
 		p.steps[i].LeavesWith = append([]string(nil), step.LeavesWith...)
+		p.steps[i].Survivors = append([]lifecycle.Survivor(nil), step.Survivors...)
 		p.states[step.ID] = step.State
 	}
 }
@@ -176,6 +177,9 @@ func (d *display) lifecycleSteps(result lifecycle.PlanResult) {
 			}
 			if planned.Nothing != "" {
 				r.paragraph("nothing to take back: "+planned.Nothing, "      ", "muted")
+			}
+			for _, survivor := range planned.Survivors {
+				r.paragraph("on surviving "+lifecycle.SurvivorLine(survivor), "      ", "muted")
 			}
 		}
 	})

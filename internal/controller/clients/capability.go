@@ -12,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -808,4 +809,8 @@ func report(ctx context.Context, execution lifecycle.Execution, group, status st
 // taken away from anything still using it.
 func (Capability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "its removal retains the shared closure"}, nil
+}
+
+func (Capability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{}, nil
 }

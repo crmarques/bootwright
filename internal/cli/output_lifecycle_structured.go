@@ -20,29 +20,46 @@ func displayReceipt(receipt lifecycle.Receipt) receiptPresentation {
 }
 
 type planStepPresentation struct {
-	ID              string         `json:"id"`
-	Description     string         `json:"description"`
-	Kind            string         `json:"kind"`
-	Object          string         `json:"object"`
-	Stage           string         `json:"stage"`
-	Impacts         []string       `json:"impacts"`
-	State           string         `json:"state"`
-	Selection       string         `json:"selection"`
-	WaitsOn         string         `json:"waitsOn"`
-	After           []int          `json:"after"`
-	PreviousFailure *statusFailure `json:"previousFailure,omitempty"`
-	Wave            int            `json:"wave"`
-	Consumes        []string       `json:"consumes"`
-	Retains         []string       `json:"retains,omitempty"`
-	LeavesWith      []string       `json:"leavesWith,omitempty"`
-	Nothing         string         `json:"nothing,omitempty"`
+	ID              string                 `json:"id"`
+	Description     string                 `json:"description"`
+	Kind            string                 `json:"kind"`
+	Object          string                 `json:"object"`
+	Stage           string                 `json:"stage"`
+	Impacts         []string               `json:"impacts"`
+	State           string                 `json:"state"`
+	Selection       string                 `json:"selection"`
+	WaitsOn         string                 `json:"waitsOn"`
+	After           []int                  `json:"after"`
+	PreviousFailure *statusFailure         `json:"previousFailure,omitempty"`
+	Wave            int                    `json:"wave"`
+	Consumes        []string               `json:"consumes"`
+	Retains         []string               `json:"retains,omitempty"`
+	LeavesWith      []string               `json:"leavesWith,omitempty"`
+	Nothing         string                 `json:"nothing,omitempty"`
+	Survivors       []survivorPresentation `json:"survivors,omitempty"`
+}
+
+type survivorPresentation struct {
+	Machine   string `json:"machine"`
+	RemovedBy string `json:"removedBy,omitempty"`
+}
+
+func displaySurvivors(survivors []lifecycle.Survivor) []survivorPresentation {
+	if len(survivors) == 0 {
+		return nil
+	}
+	shown := make([]survivorPresentation, 0, len(survivors))
+	for _, survivor := range survivors {
+		shown = append(shown, survivorPresentation{Machine: escapeDisplayLine(survivor.Machine), RemovedBy: escapeDisplayLine(survivor.RemovedBy)})
+	}
+	return shown
 }
 
 func displayPlanSteps(steps []lifecycle.PlanStep) []planStepPresentation {
 	shown := make([]planStepPresentation, 0, len(steps))
 	for _, s := range steps {
 		shown = append(shown, planStepPresentation{ID: escapeDisplayLine(s.ID), Description: escapeDisplayLine(s.Description), Kind: escapeDisplayLine(s.Kind), Object: escapeDisplayLine(s.Object), Stage: escapeDisplayLine(s.Stage), Impacts: displayLines(s.Impacts), State: escapeDisplayLine(s.State), Selection: escapeDisplayLine(s.Selection), WaitsOn: escapeDisplayLine(s.WaitsOn), After: append([]int{}, s.After...), Wave: s.Wave, PreviousFailure: displayFailure(s.PreviousFailure), Consumes: displayLines(s.Consumes),
-			Retains: displayLines(s.Retains), LeavesWith: displayLines(s.LeavesWith), Nothing: escapeDisplayLine(s.Nothing)})
+			Retains: displayLines(s.Retains), LeavesWith: displayLines(s.LeavesWith), Nothing: escapeDisplayLine(s.Nothing), Survivors: displaySurvivors(s.Survivors)})
 	}
 	return shown
 }

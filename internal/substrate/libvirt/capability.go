@@ -10,6 +10,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -562,4 +563,12 @@ func silentHypervisor(power, stop string) lifecycle.Quiescence {
 
 func unprovedStop(reason, stop string) lifecycle.Quiescence {
 	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: reason, Stop: stop}
+}
+
+func (HostCapability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{}, nil
+}
+
+func (MachineCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
 }

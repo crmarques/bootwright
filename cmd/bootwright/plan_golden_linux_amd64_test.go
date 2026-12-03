@@ -105,6 +105,9 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 			if inverse.Needs != "" {
 				fmt.Fprintf(&out, "  needs %s\n", inverse.Needs)
 			}
+			for _, survivor := range inverse.Survivors {
+				fmt.Fprintf(&out, "  survives %s\n", lifecycle.SurvivorLine(survivor))
+			}
 			if inverse.Nothing != "" {
 				fmt.Fprintf(&out, "  nothing %s\n", inverse.Nothing)
 			}

@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/cephcluster"
@@ -517,4 +518,11 @@ func authoredAuxiliary(c api.Catalog, cluster api.Object) ([]AuxiliaryImage, err
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+func (ImageCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	if _, err := DecodeImageRequest(block.Request); err != nil {
+		return nil, err
+	}
+	return []capability.HostUse{}, nil
 }

@@ -387,10 +387,17 @@ steps it waits for), `wave` (the earliest round it can start in, counted from
 one) and `consumes` (the authorizations its consequence needs). A `destroy`
 step also carries the [inverse](../state-reconciliation.md#frozen-requests-and-contract-guards)
 its block froze, each member only when it states something: `retains` (what it
-keeps), `leavesWith` (the IDs of the steps its effect leaves with) and
-`nothing` (why it has nothing to take back). The human plan lists them under
-the step's impacts as `keeps <retained>`, `leaves with <step>, <step>` and
-`nothing to take back: <reason>` (`TestADestroyPlanStatesEachStepsInverse`).
+keeps), `leavesWith` (the IDs of the steps its effect leaves with),
+`nothing` (why it has nothing to take back) and `survivors` (each provided
+host the destroy leaves in place that holds the step's effects, as
+`{machine, removedBy}`, `removedBy` naming the step that removes them there
+and absent when they are left;
+[survivors](../state-reconciliation.md#retirement-need-and-host-coverage)).
+The human plan lists them under
+the step's impacts as `keeps <retained>`, `leaves with <step>, <step>`,
+`nothing to take back: <reason>` and `on surviving <machine> (left)` or
+`on surviving <machine> (removed by <step>)`
+(`TestADestroyPlanStatesEachStepsInverse`).
 `blocks` lists
 what an `apply` or `destroy` reached for those blocks: `id`, `description`,
 `stage`, `state`, `outcome`, `attempts`, for an unproved block `unresolved`, and

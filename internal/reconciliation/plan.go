@@ -90,13 +90,19 @@ type BlockDefinition struct {
 }
 
 type Inverse struct {
-	Retains    []string `json:"retains,omitempty"`
-	LeavesWith []string `json:"leavesWith,omitempty"`
-	Nothing    string   `json:"nothing,omitempty"`
-	KeptHosts  []string `json:"keptHosts,omitempty"`
-	Blanks     []string `json:"blanks,omitempty"`
-	Covers     string   `json:"covers,omitempty"`
-	Needs      string   `json:"needs,omitempty"`
+	Retains    []string   `json:"retains,omitempty"`
+	LeavesWith []string   `json:"leavesWith,omitempty"`
+	Nothing    string     `json:"nothing,omitempty"`
+	KeptHosts  []string   `json:"keptHosts,omitempty"`
+	Blanks     []string   `json:"blanks,omitempty"`
+	Covers     string     `json:"covers,omitempty"`
+	Needs      string     `json:"needs,omitempty"`
+	Survivors  []Survivor `json:"survivors,omitempty"`
+}
+
+type Survivor struct {
+	Machine   string `json:"machine"`
+	RemovedBy string `json:"removedBy,omitempty"`
 }
 
 const (
@@ -125,7 +131,7 @@ func RootGone(coverage string) bool {
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.Retains) != 0 || len(i.LeavesWith) != 0 || i.Nothing != "" || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "")
+	return i != nil && (len(i.Retains) != 0 || len(i.LeavesWith) != 0 || i.Nothing != "" || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0)
 }
 
 type Block struct {
@@ -134,6 +140,8 @@ type Block struct {
 }
 
 const ManagedMachineFamily = "substrate-machine"
+
+const HardwareClaimFamily = "machine-hardware"
 
 type Plan struct {
 	Preparation *PreparationScope `json:"preparation,omitempty"`
@@ -719,6 +727,9 @@ func validateInverse(definition BlockDefinition) error {
 	if inverse.Covers != "" && !KnownCoverage(inverse.Covers) || inverse.Needs != "" && !KnownNeed(inverse.Needs) {
 		return planError("lifecycle block states a coverage or a retirement need outside the closed set")
 	}
+	if !validSurvivors(inverse.Survivors) {
+		return planError("lifecycle block survivors must be bounded, unique, ordered safe Machine names, each removed by a safe block identity or left")
+	}
 	if !uniqueSorted(inverse.Blanks) || slices.ContainsFunc(inverse.Blanks, func(machine string) bool { return !slices.Contains(inverse.KeptHosts, machine) }) {
 		return planError("lifecycle block blanks the root disk of a Machine it does not keep, or out of order")
 	}
@@ -831,4 +842,16 @@ func clone(definition BlockDefinition) BlockDefinition {
 func cloneBlock(block Block) Block {
 	block.BlockDefinition = clone(block.BlockDefinition)
 	return block
+}
+
+func validSurvivors(survivors []Survivor) bool {
+	if len(survivors) > MaxImpacts || !slices.IsSortedFunc(survivors, func(a, b Survivor) int { return strings.Compare(a.Machine, b.Machine) }) {
+		return false
+	}
+	if slices.ContainsFunc(survivors, func(survivor Survivor) bool {
+		return !ValidSegment(survivor.Machine) || survivor.RemovedBy != "" && !ValidSegment(survivor.RemovedBy)
+	}) {
+		return false
+	}
+	return len(slices.CompactFunc(slices.Clone(survivors), func(a, b Survivor) bool { return a.Machine == b.Machine })) == len(survivors)
 }

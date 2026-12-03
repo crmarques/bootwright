@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -233,4 +234,8 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 	}
 	return lifecycle.Drifted(verb, "the time synchronization of Machine "+block.Object, lifecycle.PlacedOn(request.Placement),
 		timeUnproved.Fail("Machine/"+block.Object+" did not prove its clock synchronized with "+strings.Join(request.Servers, ", "), "check the host's chrony configuration and /etc/bootwright/provided-time.json before repeating the operation"))
+}
+
+func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }

@@ -43,8 +43,8 @@ func RemovalPreview(ctx context.Context, capabilities CapabilityResolver, applie
 	return preview, nil
 }
 
-func inverseOf(retains []string, nothing string, leavesWith, keptHosts, blanks []string, covers, needs string) *reconciliation.Inverse {
-	inverse := &reconciliation.Inverse{Retains: slices.Clone(retains), Nothing: nothing, LeavesWith: slices.Clone(leavesWith), KeptHosts: slices.Clone(keptHosts), Blanks: slices.Clone(blanks), Covers: covers, Needs: needs}
+func inverseOf(retains []string, nothing string, leavesWith, keptHosts, blanks []string, covers, needs string, survivors []reconciliation.Survivor) *reconciliation.Inverse {
+	inverse := &reconciliation.Inverse{Retains: slices.Clone(retains), Nothing: nothing, LeavesWith: slices.Clone(leavesWith), KeptHosts: slices.Clone(keptHosts), Blanks: slices.Clone(blanks), Covers: covers, Needs: needs, Survivors: slices.Clone(survivors)}
 	if !inverse.Stated() {
 		return nil
 	}
@@ -65,8 +65,8 @@ func (s Service) freezeInverse(plan reconciliation.Plan) (reconciliation.Plan, e
 		if definition.Inverse != nil {
 			retains, nothing, keptHosts, blanks = definition.Inverse.Retains, definition.Inverse.Nothing, definition.Inverse.KeptHosts, definition.Inverse.Blanks
 		}
-		definition.Inverse = inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID])
-		if len(definition.Impacts) == 0 && inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, "", "") == nil {
+		definition.Inverse = inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID])
+		if len(definition.Impacts) == 0 && inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, "", "", nil) == nil {
 			unstated = append(unstated, block.ID)
 		}
 		if nothing != "" && len(phases.leavesWith[block.ID]) != 0 {
@@ -112,9 +112,32 @@ func proveInverse(plan reconciliation.Plan, phases removalPhases, operation oper
 				"the removal plan froze that the step "+block.ID+" needs "+factOrNone(frozen.Needs)+" of its hosts, and this executable computes "+factOrNone(computed),
 				remedy)
 		}
+		if computed := phases.survives[block.ID]; !slices.Equal(frozen.Survivors, computed) {
+			return phases, destroyInverseMoved.Fail(
+				"the removal plan froze that the step "+block.ID+" leaves on its surviving hosts "+survivorList(frozen.Survivors)+", and this executable computes "+survivorList(computed),
+				remedy)
+		}
 	}
 	phases.retired = frozenRetired(plan)
 	return phases, nil
+}
+
+func survivorList(survivors []reconciliation.Survivor) string {
+	if len(survivors) == 0 {
+		return "no host"
+	}
+	described := make([]string, 0, len(survivors))
+	for _, survivor := range survivors {
+		described = append(described, SurvivorLine(survivor))
+	}
+	return strings.Join(described, ", ")
+}
+
+func SurvivorLine(survivor reconciliation.Survivor) string {
+	if survivor.RemovedBy == "" {
+		return survivor.Machine + " (left)"
+	}
+	return survivor.Machine + " (removed by " + survivor.RemovedBy + ")"
 }
 
 func factOrNone(fact string) string {
@@ -158,11 +181,8 @@ func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases remova
 			if block.Relaxation == Abandon || phases.needs[block.ID] != reconciliation.NeedHostReleased {
 				continue
 			}
-			capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
-			if bound, binds := capability.(HostBound); binds {
-				if hosts, err := bound.HostMachines(block); err == nil && slices.Contains(hosts, machine) {
-					unsafe = append(unsafe, block.ID)
-				}
+			if slices.Contains(s.hostsOf(block), machine) {
+				unsafe = append(unsafe, block.ID)
 			}
 		}
 		if len(unsafe) != 0 {

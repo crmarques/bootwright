@@ -10,6 +10,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	hostuse "github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -42,6 +43,10 @@ type liveRetirementCluster struct {
 
 func (*liveRetirementCluster) HostMachines(reconciliation.Block) ([]string, error) {
 	return []string{"example-node-a", "example-node-b"}, nil
+}
+
+func (*liveRetirementCluster) Hosts(reconciliation.Block) ([]hostuse.HostUse, error) {
+	return []hostuse.HostUse{{Machine: "example-node-a", Use: hostuse.Placed}, {Machine: "example-node-b", Use: hostuse.Placed}}, nil
 }
 
 func (*liveRetirementCluster) RetirementNeed() string { return reconciliation.NeedHostReleased }

@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -571,4 +572,12 @@ func (SMBCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (life
 		}
 	}
 	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true}, nil
+}
+
+func (SMBCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	r, err := DecodeSMBRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	return hostUses(r.Machines, capability.Listens), nil
 }

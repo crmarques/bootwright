@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -582,4 +583,8 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 		return nil, err
 	}
 	return request.Install.SecretClasses(), nil
+}
+
+func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
 }

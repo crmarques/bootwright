@@ -37,7 +37,7 @@ func commentLineCeilings() map[string]int {
 		"internal/managedos/diskdiscovery": 5, "internal/managedos/providedupdate": 0, "internal/managedos/providedhostname": 0, "internal/managedos/providedregistration": 0, "internal/managedos/providedtime": 0, "internal/managedos/hostfirewall": 2, "internal/managedos/physicalerase": 4,
 		"internal/managedos/installfixtures": 0, "internal/managedos/installationtest": 0,
 		"internal/managedos/media/storecontract": 16, "internal/managedos/medialocal": 43,
-		"internal/nativeartifacts/rendering": 0, "internal/nativeartifacts/renderlocal": 0, "internal/nativeartifacts/comparisonlocal": 0, "internal/reconciliation": 139,
+		"internal/nativeartifacts/rendering": 0, "internal/nativeartifacts/renderlocal": 0, "internal/nativeartifacts/comparisonlocal": 0, "internal/reconciliation": 139, "internal/reconciliation/capability": 0,
 		"internal/reconciliation/ansiblerunner": 213, "internal/reconciliation/contextguard": 8,
 		"internal/reconciliation/lifecycle": 1790, "internal/reconciliation/logview": 10, "internal/reconciliation/lifecycle/workspacecontract": 20,
 		"internal/reconciliation/operationstore": 287, "internal/reconciliation/operationstore/areacontract": 12,

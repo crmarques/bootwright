@@ -10,6 +10,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
@@ -298,4 +299,16 @@ func usesPhysicalRetirement(block reconciliation.Block, cluster string) bool {
 		return err == nil && (r.Primary.Cluster == cluster || r.Secondary.Cluster == cluster)
 	}
 	return false
+}
+
+func (PhysicalRetirementCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	r, err := DecodePhysicalRetirementRequest(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	machines := make([]string, 0, len(r.Hosts))
+	for _, host := range r.Hosts {
+		machines = append(machines, host.Machine)
+	}
+	return hostUses(machines, capability.Boot), nil
 }

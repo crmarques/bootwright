@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -308,4 +309,8 @@ func (MachineCapability) ProveBinding(_ context.Context, name string, b reconcil
 		return err
 	}
 	return r.Placement.ProveHostPin(name, material)
+}
+
+func (MachineCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
 }

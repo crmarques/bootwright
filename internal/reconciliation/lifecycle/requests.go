@@ -161,7 +161,10 @@ type PlanStep struct {
 	Retains    []string
 	LeavesWith []string
 	Nothing    string
+	Survivors  []Survivor
 }
+
+type Survivor = reconciliation.Survivor
 
 // A stage selection's marker for one step. StepResolve marks the unproved
 // blocks the next apply works first, whatever else is ready, and StepRetry the

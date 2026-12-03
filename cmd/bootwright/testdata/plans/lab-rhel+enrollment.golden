@@ -136,6 +136,7 @@ block os-hostname-enrolled
   Machine/enrolled os-provided-hostname-v1 stage machines request bf3236ffbc7e222d
   exclusive provided-os/enrolled
   retains the hostname of enrolled
+  survives enrolled (removed by os-hostname-enrolled)
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 523e9bb7c5f19f0d
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-enrollment/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
@@ -165,6 +166,7 @@ block machine-enrollment-enrolled
   impact withdraw the managed SSH and sudo grants
   group withdraw machines enrolled
   retains the home data of bootwright
+  survives enrolled (removed by machine-enrollment-enrolled)
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request f41c7f47a3e0c5c7
   consumes data-loss
@@ -208,6 +210,7 @@ block machine-hardware-enrolled
   depends machine-enrollment-enrolled os-hostname-enrolled
   group release-claim machines enrolled
   retains the server behind enrolled, left as it is
+  survives enrolled (removed by machine-hardware-enrolled)
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request cb54bc56e8fb5f6b
   depends machine-rhel-01

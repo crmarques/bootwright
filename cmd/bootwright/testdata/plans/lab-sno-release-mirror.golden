@@ -181,6 +181,7 @@ block os-hostname-mirror
   Machine/mirror os-provided-hostname-v1 stage machines request 4087282fd0e0ffec
   exclusive provided-os/mirror
   retains the hostname of mirror
+  survives mirror (removed by os-hostname-mirror)
 block cluster-media-sno
   OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request 76c6dc53371894cb
   depends cluster-install-sno
@@ -235,6 +236,7 @@ block mirror-release-sno
   OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 4cdd0944e40d7a85
   exclusive registry-push:mirror-registry
   depends cluster-media-sno
+  survives mirror (removed by mirror-release-sno)
   nothing the removal of Registry mirror-registry deletes the release of sno this fill copied into it
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c7c262d1785ab975
@@ -258,6 +260,7 @@ block substrate-host-lab-libvirt
 block mirror-images-lab-sno-release-mirror
   Registry/mirror-registry mirror-images-v1 stage infrastructure-services request e91876c4bbdab7fc
   depends dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy
+  survives mirror (removed by mirror-images-lab-sno-release-mirror)
   nothing the removal of Registry mirror-registry deletes the images this fill pushed into it
 block registry-mirror-registry
   Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 1f58f8a4fd77a70c
@@ -268,6 +271,7 @@ block registry-mirror-registry
   group stop-service machines mirror
   group remove-configuration machines mirror
   group verify-absence machines mirror
+  survives mirror (removed by registry-mirror-registry)
 block controller-mirrored-clients
   Environment/lab-sno-release-mirror controller-prerequisites stage controller request 27f53295367dd77c
   depends artifact-server-lab-artifacts cluster-install-sno cluster-media-sno dns-lab-dns machine-sno-01 mirror-images-lab-sno-release-mirror mirror-release-sno ntp-lab-ntp os-hostname-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt
@@ -278,6 +282,7 @@ block mirror-files-lab-sno-release-mirror
   exclusive path:/var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-release-mirror
   depends controller-mirrored-clients
   impact remove-content /var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-release-mirror
+  survives mirror (removed by mirror-files-lab-sno-release-mirror)
 block artifact-server-mirror-artifacts
   ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request fccce8f6263565b6
   depends controller-mirrored-clients mirror-files-lab-sno-release-mirror
@@ -287,11 +292,13 @@ block artifact-server-mirror-artifacts
   group stop-service machines mirror
   group remove-configuration machines mirror
   group verify-absence machines mirror
+  survives mirror (removed by artifact-server-mirror-artifacts)
 block machine-hardware-mirror
   Machine/mirror machine-hardware-v1 stage infrastructure-services request 502d82821ee7d388
   depends artifact-server-mirror-artifacts os-hostname-mirror registry-mirror-registry
   group release-claim machines mirror
   retains the server behind mirror, left as it is
+  survives mirror (removed by machine-hardware-mirror)
 block controller-prerequisites
   Environment/lab-sno-release-mirror controller-prerequisites stage controller request ff0ff956ec383e02
   depends artifact-server-lab-artifacts artifact-server-mirror-artifacts cluster-install-sno cluster-media-sno controller-mirrored-clients dns-lab-dns machine-hardware-mirror machine-sno-01 mirror-files-lab-sno-release-mirror mirror-images-lab-sno-release-mirror mirror-release-sno ntp-lab-ntp os-hostname-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt

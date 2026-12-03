@@ -3279,9 +3279,8 @@ and needs neither the bootstrap host nor MON quorum.
   Machine it cleaned; a record of another version refuses by name (D142).
   Every other core block's record carries the version and no tiebreaker.
 
-Only the cluster block reaches the tiebreaker; every other core block of the
-cluster, its consumer export and its replications retire as before, with no
-native call. An export's principals and a replication's peer and bootstrap
+Only the cluster block reaches the tiebreaker; other Ceph steps leave it as a
+[survivor](state-reconciliation.md#retirement-need-and-host-coverage). An export's principals and a replication's peer and bootstrap
 credential live in the cluster's monitor store, whose copy on the tiebreaker
 goes with the FSID's data under `rm-cluster`, and their custody is on the
 bootstrap host, which is never the tiebreaker; no rbd-mirror daemon runs

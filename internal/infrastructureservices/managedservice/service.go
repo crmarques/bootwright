@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -415,4 +416,16 @@ func (s Service[R, E]) SecretClasses(block reconciliation.Block) (secrets.Classe
 // consumers are already gone.
 func (Service[R, E]) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "its consumers are probed in this removal"}, nil
+}
+
+func (s Service[R, E]) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	request, err := s.decode(block.Request)
+	if err != nil {
+		return nil, err
+	}
+	placement := request.Frame().Placement
+	if placement.Local() || placement.Machine == "" {
+		return []capability.HostUse{}, nil
+	}
+	return []capability.HostUse{{Machine: placement.Machine, Use: capability.Listens}}, nil
 }

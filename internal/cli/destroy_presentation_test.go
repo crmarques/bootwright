@@ -43,7 +43,8 @@ func TestADestroyPlanStatesEachStepsInverse(t *testing.T) {
 	result := previewResult()
 	result.Verb = "destroy"
 	result.Steps = []lifecycle.PlanStep{
-		{ID: "ceph-cluster-lab", Description: "remove Ceph cluster lab", Stage: "storage", State: "pending", Impacts: []string{"remove Ceph cluster lab"}, LeavesWith: []string{"machine-rhel-01", "machine-rhel-02"}},
+		{ID: "ceph-cluster-lab", Description: "remove Ceph cluster lab", Stage: "storage", State: "pending", Impacts: []string{"remove Ceph cluster lab"}, LeavesWith: []string{"machine-rhel-01", "machine-rhel-02"},
+			Survivors: []lifecycle.Survivor{{Machine: "arbiter"}, {Machine: "witness", RemovedBy: "ceph-cluster-lab"}}},
 		{ID: "os-hostname-rhel-01", Description: "retain the hostname of rhel-01", Stage: "machines", State: "pending", Retains: []string{"the hostname of rhel-01"}},
 		{ID: "substrate-host-kv", Description: "release the proof of the host cluster", Stage: "machines", State: "pending", Nothing: "its apply only proved the host cluster"},
 	}
@@ -51,7 +52,7 @@ func TestADestroyPlanStatesEachStepsInverse(t *testing.T) {
 	if err := writeLifecyclePlan(&out, result); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"      remove Ceph cluster lab\n      leaves with machine-rhel-01, machine-rhel-02\n", "      keeps the hostname of rhel-01\n", "      nothing to take back: its apply only proved the host cluster\n"} {
+	for _, want := range []string{"      remove Ceph cluster lab\n      leaves with machine-rhel-01, machine-rhel-02\n      on surviving arbiter (left)\n      on surviving witness (removed by ceph-cluster-lab)\n", "      keeps the hostname of rhel-01\n", "      nothing to take back: its apply only proved the host cluster\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("plan text = %q, missing %q", out.String(), want)
 		}
@@ -60,12 +61,12 @@ func TestADestroyPlanStatesEachStepsInverse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"leavesWith":["machine-rhel-01","machine-rhel-02"]`, `"retains":["the hostname of rhel-01"]`, `"nothing":"its apply only proved the host cluster"`} {
+	for _, want := range []string{`"leavesWith":["machine-rhel-01","machine-rhel-02"]`, `"retains":["the hostname of rhel-01"]`, `"nothing":"its apply only proved the host cluster"`, `"survivors":[{"machine":"arbiter"},{"machine":"witness","removedBy":"ceph-cluster-lab"}]`} {
 		if !strings.Contains(string(encoded), want) {
 			t.Fatalf("plan steps = %s, missing %s", encoded, want)
 		}
 	}
-	if encoded, err = json.Marshal(displayPlanSteps(previewResult().Steps)); err != nil || strings.Contains(string(encoded), "retains") || strings.Contains(string(encoded), "leavesWith") || strings.Contains(string(encoded), "nothing") {
+	if encoded, err = json.Marshal(displayPlanSteps(previewResult().Steps)); err != nil || strings.Contains(string(encoded), "retains") || strings.Contains(string(encoded), "leavesWith") || strings.Contains(string(encoded), "nothing") || strings.Contains(string(encoded), "survivors") {
 		t.Fatalf("a step stating no inverse encodes %s (%v)", encoded, err)
 	}
 }

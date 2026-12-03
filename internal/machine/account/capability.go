@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -301,4 +302,8 @@ type Evidence struct {
 func evidence(e lifecycle.Execution, condition string) json.RawMessage {
 	data, _ := json.Marshal(Evidence{e.Block.RequestDigest, condition})
 	return data
+}
+
+func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }

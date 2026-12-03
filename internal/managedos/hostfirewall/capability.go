@@ -12,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -533,4 +534,16 @@ func FirewallProviderRequirements(catalog api.Catalog, request FirewallRequest) 
 		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.InfraProvider), Object: provider})
 	}
 	return requires
+}
+
+func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
+	machines, err := c.HostMachines(block)
+	if err != nil {
+		return nil, err
+	}
+	uses := make([]capability.HostUse, 0, len(machines))
+	for _, machine := range machines {
+		uses = append(uses, capability.HostUse{Machine: machine, Use: capability.Placed})
+	}
+	return uses, nil
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	hostuse "github.com/crmarques/bootwright/internal/reconciliation/capability"
 )
 
 type onlineTestCapability struct {
@@ -231,6 +232,10 @@ func (c *retiringTestCapability) HostMachines(block reconciliation.Block) ([]str
 	return c.hosts[block.ID], nil
 }
 
+func (c *retiringTestCapability) Hosts(block reconciliation.Block) ([]hostuse.HostUse, error) {
+	return placedOn(c.HostMachines(block))
+}
+
 func (c *retiringTestCapability) Coverage(block reconciliation.Block) string {
 	return deletedIf(c.removes[block.ID])
 }
@@ -435,4 +440,12 @@ func TestAnOwnRemedyIsPrintedBesideTheGenericStopOfOtherLiveBlocks(t *testing.T)
 	if !strings.Contains(reported.Message, "its hosts outlive this removal") || !strings.Contains(reported.Message, "it serves a client") || !strings.HasPrefix(reported.Remediation, want) {
 		t.Fatalf("refusal = %+v, want the own remedy then %q", reported, want)
 	}
+}
+
+func placedOn(machines []string, err error) ([]hostuse.HostUse, error) {
+	uses := []hostuse.HostUse{}
+	for _, machine := range machines {
+		uses = append(uses, hostuse.HostUse{Machine: machine, Use: hostuse.Placed})
+	}
+	return uses, err
 }
