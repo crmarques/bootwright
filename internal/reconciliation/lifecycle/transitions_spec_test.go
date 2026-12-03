@@ -204,7 +204,7 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"apply done": {
-			transition: "start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`",
+			transition: "start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`",
 			cases: map[string]stateMachineCase{
 				"a completed apply": {arrange: func(t *testing.T, h *harness) { completeApply(t, h) }, apply: "settle", destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy")},
 				"a completed apply under an input that only adds an instance": {

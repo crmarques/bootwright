@@ -15,13 +15,18 @@ invocation may start. It allocates no new ownership unit or partial plan.
 Supported operation modes are:
 
 - a fresh full-context `apply`, optionally selecting targets, stages or a named add-on instance;
-- an [additive apply](#additive-apply) of add-on instances to a cluster a
-  completed apply installed, a second operation beside the completed one;
+- an [additive apply](#additive-apply) of add-on instances or a CephSignOn to a
+  cluster a completed apply installed, a second operation beside the completed
+  one;
+- a [restoring apply](#restoring-apply) of the steps a staged destroy took back,
+  and the apply after a [preparation](#selecting-apply-targets), each a new
+  operation that registers a plan of its own beside the one it follows;
 - continuation of a paused, interrupted or failed `apply`, or of an
   interrupted `destroy`, against its exact frozen plan; and
 - a `destroy` of everything the apply and the applies it adds to
   [own](#continuation-and-removal), whether that apply completed or stopped at
-  a boundary, at a failure, or at an interruption.
+  a boundary, at a failure, or at an interruption, or a [staged
+  destroy](#staged-destroy) of the stages above a floor, which keeps the rest.
 
 There is no reconciliation of changed desired state or of drift beyond the
 additive apply, and no partial planning, adoption, reclaim of ownership, or
@@ -29,7 +34,7 @@ force path. The one reclaim this
 contract performs is the [housekeeping](#context-mutation-evidence) of
 operation directories that hold nothing. A completed apply must be destroyed
 before an apply of *changed* desired state can start, unless the change only
-[adds add-on instances](#additive-apply), and an edited input refuses by naming
+[adds add-on instances or a CephSignOn](#additive-apply), and an edited input refuses by naming
 that removal.
 The refusal also names what changed: up to five objects the input adds,
 changes, with up to three field paths each, or removes. It says when the bytes
@@ -152,8 +157,9 @@ reports only that it settled.
 
 Plans remain complete and immutable; later artifact generation cannot append
 blocks or expand the operation. Expansion requires destroy followed by fresh
-apply, except the [additive apply](#additive-apply), which freezes a second
-plan and changes none.
+apply, except the [additive apply](#additive-apply), the
+[restoring apply](#restoring-apply) and the apply after a preparation, each of
+which registers a plan of its own and changes none.
 
 ### Additive apply
 
@@ -253,8 +259,8 @@ edge into an owned step frozen as a `prerequisite`.
   so a repeated `apply` settles over it.
   An added step is only one the staged destroy's cumulative taken-back set
   holds or no member started; any other refuses `apply.restore-adds-new`,
-  naming it, with the additive apply after the restore for an add-on instance
-  and otherwise the whole destroy. An input that declares nothing the staged
+  naming it, with the additive apply after the restore for what it admits, an
+  add-on instance or a CephSignOn, and otherwise the whole destroy. An input that declares nothing the staged
   destroy took back refuses `apply.restore-empty`, naming the whole destroy
   or declaring the taken-back objects again; settling on it is
   [B1869](milestones/backlog.md#b1869). The owned members' contracts are re-proved under this
@@ -796,7 +802,7 @@ sends the operator back to `status`, which needs the same unreadable record.
 | apply failed, every block `done` | an `apply` finalizes it, recording it `done` and publishing its projection, or start a fresh destroy of its whole frozen plan |
 | apply paused | continue that exact apply under any stage selection, or start a fresh destroy of the blocks it started |
 | apply unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first |
-| apply done | start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge` |
+| apply done | start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge` |
 | destroy running | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first |
 | destroy paused | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first |
 | destroy failed | start a fresh destroy of what it has not removed |

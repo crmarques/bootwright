@@ -175,8 +175,10 @@ explicit authorization after production readiness.
 
 Bootwright's lifecycle is the operation modes that
 [state reconciliation](state-reconciliation.md#lifecycle-unit) lists: bootstrap,
-the [additive apply](state-reconciliation.md#additive-apply) of add-on
-instances, exact continuation and removal of recorded owned state. Other day-2
+the [additive apply](state-reconciliation.md#additive-apply), the
+[restoring apply](state-reconciliation.md#restoring-apply) of what a staged
+destroy took back, exact continuation and whole or staged removal of recorded
+owned state. Other day-2
 operations, including ongoing drift repair and publication of application or
 fleet GitOps content, are non-goals; adding one needs the owner's request and
 its own specification ([D211](milestones/backlog.md#d211)).
