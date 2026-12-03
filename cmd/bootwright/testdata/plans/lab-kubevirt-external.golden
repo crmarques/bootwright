@@ -79,3 +79,33 @@ machines 0
 retired 0
 stops-first 3 kubevirt-01 kubevirt-02 kubevirt-03
 survivor-refusal none
+# facts
+block cluster-media-kubevirt
+  is keeps-hosts
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block machine-kubevirt-01
+  runs-on kubevirt-01
+  is power-target deletes-machine removes-host
+block machine-kubevirt-02
+  runs-on kubevirt-02
+  is power-target deletes-machine removes-host
+block machine-kubevirt-03
+  runs-on kubevirt-03
+  is power-target deletes-machine removes-host
+block cluster-install-kubevirt
+  names kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-01 kubevirt-02 kubevirt-03
+  runs-on kubevirt-01 kubevirt-02 kubevirt-03
+  produces kubeconfig console-password
+  is keeps-hosts
+# staged kept hosts
+floor substrates scope 6
+floor machines scope 5
+floor clusters scope 2
+  keeps cluster-install-kubevirt kubevirt-01 kubevirt-02 kubevirt-03
+  power machine-kubevirt-01 kubevirt-01 off
+  power machine-kubevirt-02 kubevirt-02 off
+  power machine-kubevirt-03 kubevirt-03 off
+floor add-ons scope 0

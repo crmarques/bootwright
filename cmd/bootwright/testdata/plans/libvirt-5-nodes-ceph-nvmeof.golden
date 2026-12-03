@@ -290,3 +290,146 @@ machines 0
 retired 8 ceph-nvmeof-application ceph-service-ceph-lab-crash ceph-rbd-rbd-disk ceph-service-ceph-lab-nvmeof-077c1307b375a958 ceph-pool-nvme-config ceph-pool-rbd-data ceph-settings-ceph-lab ceph-cluster-ceph-lab
 stops-first 6 initiator rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block machine-initiator
+  runs-on initiator
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-01
+  runs-on rhel-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-02
+  runs-on rhel-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-03
+  runs-on rhel-03
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-04
+  runs-on rhel-04
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-05
+  runs-on rhel-05
+  is controller-precursor power-target deletes-machine removes-host
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block os-install-initiator
+  names initiator
+  runs-on initiator
+  is controller-precursor
+block os-install-rhel-01
+  names rhel-01
+  runs-on rhel-01
+  is controller-precursor
+block os-install-rhel-02
+  names rhel-02
+  runs-on rhel-02
+  is controller-precursor
+block os-install-rhel-03
+  names rhel-03
+  runs-on rhel-03
+  is controller-precursor
+block os-install-rhel-04
+  names rhel-04
+  runs-on rhel-04
+  is controller-precursor
+block os-install-rhel-05
+  names rhel-05
+  runs-on rhel-05
+  is controller-precursor
+block ceph-host-ceph-lab-rhel-01
+  names rhel-01 rhel-01
+  runs-on rhel-01
+  is keeps-hosts
+  online-kept-hosts rhel-01
+block ceph-host-ceph-lab-rhel-02
+  names rhel-02 rhel-02
+  runs-on rhel-02
+  is keeps-hosts
+  online-kept-hosts rhel-02
+block ceph-host-ceph-lab-rhel-03
+  names rhel-03 rhel-03
+  runs-on rhel-03
+  is keeps-hosts
+  online-kept-hosts rhel-03
+block ceph-host-ceph-lab-rhel-04
+  names rhel-04 rhel-04
+  runs-on rhel-04
+  is keeps-hosts
+  online-kept-hosts rhel-04
+block ceph-host-ceph-lab-rhel-05
+  names rhel-05 rhel-05
+  runs-on rhel-05
+  is keeps-hosts
+  online-kept-hosts rhel-05
+block ceph-cluster-ceph-lab
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+block ceph-pool-nvme-config
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+block ceph-pool-rbd-data
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+block ceph-settings-ceph-lab
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+block ceph-rbd-rbd-disk
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+block ceph-service-ceph-lab-crash
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+block ceph-service-ceph-lab-nvmeof-077c1307b375a958
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+block ceph-nvmeof-application
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05
+# staged kept hosts
+floor substrates scope 28
+floor machines scope 27
+floor clusters scope 14
+  keeps ceph-host-ceph-lab-rhel-01 rhel-01 online
+  keeps ceph-host-ceph-lab-rhel-02 rhel-02 online
+  keeps ceph-host-ceph-lab-rhel-03 rhel-03 online
+  keeps ceph-host-ceph-lab-rhel-04 rhel-04 online
+  keeps ceph-host-ceph-lab-rhel-05 rhel-05 online
+  keeps ceph-cluster-ceph-lab rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 online
+  keeps ceph-pool-nvme-config rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 online
+  keeps ceph-pool-rbd-data rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 online
+  keeps ceph-settings-ceph-lab rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 online
+  keeps ceph-rbd-rbd-disk rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 online
+  keeps ceph-service-ceph-lab-crash rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 online
+  keeps ceph-service-ceph-lab-nvmeof-077c1307b375a958 rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 online
+  keeps ceph-nvmeof-application rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 online
+  power machine-rhel-01 rhel-01 on
+  power machine-rhel-02 rhel-02 on
+  power machine-rhel-03 rhel-03 on
+  power machine-rhel-04 rhel-04 on
+  power machine-rhel-05 rhel-05 on
+floor add-ons scope 0

@@ -54,3 +54,22 @@ machines 0
 retired 0
 stops-first 1 rhel-01
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block machine-rhel-01
+  runs-on rhel-01
+  is controller-precursor power-target deletes-machine removes-host
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block os-install-rhel-01
+  names rhel-01
+  runs-on rhel-01
+  is controller-precursor
+# staged kept hosts
+floor substrates scope 4
+floor machines scope 3
+floor clusters scope 0
+floor add-ons scope 0

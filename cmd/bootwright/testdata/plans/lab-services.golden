@@ -40,3 +40,17 @@ machines 0
 retired 0
 stops-first 0
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+# staged kept hosts
+floor substrates scope 0
+floor machines scope 0
+floor clusters scope 0
+floor add-ons scope 0

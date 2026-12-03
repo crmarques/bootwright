@@ -1649,6 +1649,53 @@ setup has not completed, or whose runtime for the running build is not
 prepared, refuses every verb that runs a block or registers, naming
 `run bootwright install`, and `status` offers it in their place.
 
+## Capability contract
+
+A capability is one binding of an API kind and implementation. Beside the
+mandatory `Capability` port in `internal/reconciliation/lifecycle/contracts.go`,
+it states the rest of its lifecycle contract through its block definitions
+and the optional lifecycle ports it implements. The engine finds each port by
+type assertion and reads it at one step; a capability that lacks a port gets
+the engine's default for that facet. Each row names one facet, its ports, the
+rule, and the engine step that reads it.
+
+| Facet | Ports | Rule | Read by |
+| --- | --- | --- | --- |
+| Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). | planning, before the graph freezes |
+| Host relations | `HostBound`, `NodeBound`, `HostedConsumer`, `HostRetirement`, `OfflineRetirement` | A block names the Machines it runs on or is a node of, the object hosting it, and whether it retires with its hosts. | removal phases and staged destroy |
+| Machine power | `MachineStartPower`, `QuiescenceProber`, `MachineDeletion`, `MachineRelease`, `HostRemoval`, `RootRetention`, `RetainedRootResidue`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy); it states whether its removal deletes, releases or removes its host, and what root it keeps or resets. | power admission, quiescence, staged destroy |
+| Removal phase | `OnlineRemoval`, `OnlineRetirement`, `PreStopRemoval`, `RemovalPrerequisites` | A removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
+| Kept hosts | `KeptHostRemoval`, `OnlineKeptHosts`, `KeptHostsContract`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
+| Removal settlement | `RecordedRemoval`, `RemovalPreparationCarrier`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
+| Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow and the [produced material](#produced-material-custody) it reads. | custody and attempts |
+| Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. | binding, reopening, rebind |
+| Admission and explanation | `UnsupportedReporter`, `UnresolvedReporter`, `AddedUnresolvedReporter`, `DeltaAdmitter`, `AddedObjectsAdmitter`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records. | admission, resolution, status |
+| Inspection | `Projector`, `Discoverer`, `Carrier` | A binding projects the fields it observes and carries objects it realizes without a block. | diff and status |
+
+`TestEveryBindingFacetMatchesItsGolden` pins each binding's ports and
+constant answers in `cmd/bootwright/testdata/facets/bindings.golden`, and
+`TestEveryBindingFacetIsAContractRow` fails on a port a binding holds that no
+row names. `TestEveryCorpusPlanMatchesItsGolden` pins, per corpus input, each
+block's facts as the engine reads them (the Machines it names and runs on,
+power target, removal modes, produced outputs, apply-only material) and a
+staged destroy's kept-host answer from every floor.
+
+### Host preparation relation
+
+`dependOnEnrollment` and `dependOnProvidedUpdates` add host-preparation waits
+for every block that requires a Machine's claim, by family. Enrollment: every
+other block requiring the claim waits for it, and the Machine's firewall does
+too. The provided update and registration are waited for always; the provided
+hostname and time only by a block in the machines stage or later. The update
+waits for registration always and for time from the machines stage; time
+waits for registration always and for the hostname from the machines stage;
+registration waits for the hostname from the machines stage; the hostname
+waits for no preparation; the firewall waits only for enrollment. The update,
+hostname and time open the key `provided-os/<machine>`; the firewall joins it
+only when one of them opens it; registration stays outside it.
+`TestTheHostPreparationTruthTableMatchesItsGolden` pins every combination in
+`internal/reconciliation/lifecycle/testdata/host-preparation.golden`.
+
 ## Reference edges
 
 Each row is one requirement class a capability family emits: the block (its

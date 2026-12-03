@@ -90,3 +90,35 @@ machines 0
 retired 0
 stops-first 0
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block machine-metal-01
+  runs-on metal-01
+  is power-target releases-machine
+block machine-metal-erase
+  runs-on metal-erase
+  is power-target releases-machine
+block ntp-lab-ntp
+  is controller-precursor
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block physical-erase-metal-erase
+  names metal-erase
+  runs-on metal-erase
+  is removes-host relaxes-machine
+block os-install-metal-01
+  names metal-01
+  runs-on metal-01
+  is controller-precursor
+block os-install-metal-erase
+  names metal-erase metal-erase
+  runs-on metal-erase
+  is controller-precursor
+# staged kept hosts
+floor substrates scope 6
+floor machines scope 6
+floor clusters scope 0
+floor add-ons scope 0

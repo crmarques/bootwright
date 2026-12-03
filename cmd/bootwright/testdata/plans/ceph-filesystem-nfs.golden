@@ -242,3 +242,123 @@ machines 0
 retired 10 ceph-nfs-export-docs ceph-nfs-export-files-root ceph-service-ceph-lab-crash ceph-service-ceph-lab-nfs-shares ceph-subvolume-docs ceph-filesystem-files ceph-settings-ceph-lab ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-cluster-ceph-lab
 stops-first 3 rhel-01 rhel-02 rhel-03
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block machine-rhel-01
+  runs-on rhel-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-02
+  runs-on rhel-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-03
+  runs-on rhel-03
+  is controller-precursor power-target deletes-machine removes-host
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block os-install-rhel-01
+  names rhel-01
+  runs-on rhel-01
+  is controller-precursor
+block os-install-rhel-02
+  names rhel-02
+  runs-on rhel-02
+  is controller-precursor
+block os-install-rhel-03
+  names rhel-03
+  runs-on rhel-03
+  is controller-precursor
+block ceph-host-ceph-lab-rhel-01
+  names rhel-01 rhel-01
+  runs-on rhel-01
+  is keeps-hosts
+  online-kept-hosts rhel-01
+block ceph-host-ceph-lab-rhel-02
+  names rhel-02 rhel-02
+  runs-on rhel-02
+  is keeps-hosts
+  online-kept-hosts rhel-02
+block ceph-host-ceph-lab-rhel-03
+  names rhel-03 rhel-03
+  runs-on rhel-03
+  is keeps-hosts
+  online-kept-hosts rhel-03
+block ceph-cluster-ceph-lab
+  names rhel-01 rhel-02 rhel-03 rhel-01 rhel-02 rhel-03 rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-pool-cephfs-data
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-pool-cephfs-metadata
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-settings-ceph-lab
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-filesystem-files
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-service-ceph-lab-crash
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-service-ceph-lab-nfs-shares
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-nfs-export-files-root
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-subvolume-docs
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-nfs-export-docs
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+# staged kept hosts
+floor substrates scope 22
+floor machines scope 21
+floor clusters scope 14
+  keeps ceph-host-ceph-lab-rhel-01 rhel-01 online
+  keeps ceph-host-ceph-lab-rhel-02 rhel-02 online
+  keeps ceph-host-ceph-lab-rhel-03 rhel-03 online
+  keeps ceph-cluster-ceph-lab rhel-01 rhel-02 rhel-03 online
+  keeps ceph-pool-cephfs-data rhel-01 rhel-02 rhel-03 online
+  keeps ceph-pool-cephfs-metadata rhel-01 rhel-02 rhel-03 online
+  keeps ceph-settings-ceph-lab rhel-01 rhel-02 rhel-03 online
+  keeps ceph-filesystem-files rhel-01 rhel-02 rhel-03 online
+  keeps ceph-service-ceph-lab-crash rhel-01 rhel-02 rhel-03 online
+  keeps ceph-service-ceph-lab-nfs-shares rhel-01 rhel-02 rhel-03 online
+  keeps ceph-nfs-export-files-root rhel-01 rhel-02 rhel-03 online
+  keeps ceph-subvolume-docs rhel-01 rhel-02 rhel-03 online
+  keeps ceph-nfs-export-docs rhel-01 rhel-02 rhel-03 online
+  power machine-rhel-01 rhel-01 on
+  power machine-rhel-02 rhel-02 on
+  power machine-rhel-03 rhel-03 on
+floor add-ons scope 0

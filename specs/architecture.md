@@ -472,22 +472,28 @@ matched anywhere else, and implementing a stub removes it from `stubCapabilities
 1. Create the package in the lifecycle-capability shape above, implementing
    every method of `Capability` in
    `internal/reconciliation/lifecycle/contracts.go`.
-2. In `test/architecture/boundaries_test.go`, add it to the capability list in
+2. Graph: state each facet of the [capability
+   contract](state-reconciliation.md#capability-contract) its blocks have:
+   requirements, each a [reference edges](state-reconciliation.md#reference-edges)
+   row, stage, the host resources they will not share, throttle, host
+   relations and removal phase; then refresh the facets and plan goldens with
+   `-update` and review the difference.
+3. In `test/architecture/boundaries_test.go`, add it to the capability list in
    `packageRoles` and give it an `applicationDependencies` entry naming exactly
    the application packages it imports, normally `capabilityDependencies()`,
    with the reason for any other edge.
-3. In `test/architecture/composition_test.go`, list in `applicationValues` each
+4. In `test/architecture/composition_test.go`, list in `applicationValues` each
    exported type with methods that an adapter constructs as a value rather than
    receives as a service.
-4. In `cmd/bootwright/wiring_reconciliation.go`, add its `boundCapability` to
+5. In `cmd/bootwright/wiring_reconciliation.go`, add its `boundCapability` to
    `buildCapabilitiesWith` in API kind order and bind each operation's
    playbook in `operationPlaybook`;
    `TestBoundPlaybooksCoverExactlyTheOfferedCapabilities` and
    `TestEveryBoundPlaybookExistsInTheEmbeddedCollection` fail until those
    agree with each other and the collection.
-5. Add its playbooks, role and protocol plugin to the
+6. Add its playbooks, role and protocol plugin to the
    [collection](#ansible-collection-structure).
-6. Optionally implement `Projector`, add its row to the [observable-field
+7. Optionally implement `Projector`, add its row to the [observable-field
    table](state-reconciliation.md#observable-fields-by-implementation), and its
    `Test<Name>ObservableFieldTableMatchesProjector`.
 
@@ -1496,8 +1502,9 @@ owning spec, which names the check.
   a reader that would join the working-tree walkers named below.
   `TestDocsCheckRecipeReadsTheList` fails on a Makefile recipe
   that names a test or does not read the list. The docs checks that list
-  production Go source, `TestDocsPackageTableNamesEveryTestOnlyPackage` and
-  `TestDiagnosticCodesMatchOutputSpec`, walk the working tree's sources,
+  production Go source, `TestDocsPackageTableNamesEveryTestOnlyPackage`,
+  `TestDiagnosticCodesMatchOutputSpec` and `TestEveryBindingFacetIsAContractRow`,
+  walk the working tree's sources,
   tracked or not, as a build reads them. So does every other architecture
   check that reads Go source, but none reads a directory Git ignores: they walk
   the tracked and the untracked unignored files through `sourceTree`, so an

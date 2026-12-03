@@ -101,3 +101,45 @@ machines 0
 retired 0
 stops-first 0
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block machine-physical-01
+  runs-on physical-01
+  is power-target releases-machine
+block machine-physical-02
+  runs-on physical-02
+  is power-target releases-machine
+block machine-physical-03
+  runs-on physical-03
+  is power-target releases-machine
+block machine-physical-04
+  runs-on physical-04
+  is power-target releases-machine
+block machine-physical-05
+  runs-on physical-05
+  is power-target releases-machine
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block cluster-media-physical
+  is keeps-hosts
+block cluster-install-physical
+  names physical-01 physical-02 physical-03 physical-04 physical-05 physical-01 physical-02 physical-03 physical-04 physical-05
+  runs-on physical-01 physical-02 physical-03 physical-04 physical-05
+  produces kubeconfig console-password
+  is keeps-hosts
+# staged kept hosts
+floor substrates scope 7
+floor machines scope 7
+floor clusters scope 2
+  keeps cluster-install-physical physical-01 physical-02 physical-03 physical-04 physical-05
+  power machine-physical-01 physical-01 off
+  power machine-physical-02 physical-02 off
+  power machine-physical-03 physical-03 off
+  power machine-physical-04 physical-04 off
+  power machine-physical-05 physical-05 off
+floor add-ons scope 0

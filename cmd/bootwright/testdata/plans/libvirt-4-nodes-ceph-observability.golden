@@ -275,3 +275,139 @@ machines 0
 retired 11 ceph-client-rbd-canary ceph-policy-ssd-hosts ceph-service-ceph-lab-crash ceph-signon-ceph-lab ceph-pool-rbd-data ceph-service-ceph-lab-mgmt-gateway ceph-service-ceph-lab-monitoring ceph-settings-ceph-lab ceph-cluster-ceph-lab os-firewall-rhel-01 os-firewall-rhel-02
 stops-first 4 rhel-03 rhel-04 rhel-01 rhel-02
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block machine-rhel-01
+  runs-on rhel-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-02
+  runs-on rhel-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-03
+  runs-on rhel-03
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-04
+  runs-on rhel-04
+  is controller-precursor power-target deletes-machine removes-host
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block os-install-rhel-01
+  names rhel-01
+  runs-on rhel-01
+  is controller-precursor
+block os-install-rhel-02
+  names rhel-02
+  runs-on rhel-02
+  is controller-precursor
+block os-install-rhel-03
+  names rhel-03
+  runs-on rhel-03
+  is controller-precursor
+block os-install-rhel-04
+  names rhel-04
+  runs-on rhel-04
+  is controller-precursor
+block ceph-host-ceph-lab-rhel-03
+  names rhel-03 rhel-03
+  runs-on rhel-03
+  is keeps-hosts
+  online-kept-hosts rhel-03
+block ceph-host-ceph-lab-rhel-04
+  names rhel-04 rhel-04
+  runs-on rhel-04
+  is keeps-hosts
+  online-kept-hosts rhel-04
+block os-firewall-rhel-01
+  names rhel-01 rhel-01
+  runs-on rhel-01
+  is controller-precursor online-removal
+block os-firewall-rhel-02
+  names rhel-02 rhel-02
+  runs-on rhel-02
+  is controller-precursor online-removal
+block ceph-host-ceph-lab-rhel-01
+  names rhel-01 rhel-01 rhel-01
+  runs-on rhel-01
+  is keeps-hosts
+  online-kept-hosts rhel-01
+block ceph-host-ceph-lab-rhel-02
+  names rhel-02 rhel-02 rhel-02
+  runs-on rhel-02
+  is keeps-hosts
+  online-kept-hosts rhel-02
+block ceph-cluster-ceph-lab
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-01 rhel-02 rhel-01 rhel-02 rhel-03 rhel-04 rhel-01 rhel-02 rhel-03 rhel-04
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04
+block ceph-policy-ssd-hosts
+  names rhel-01 rhel-02 rhel-03 rhel-04
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04
+block ceph-pool-rbd-data
+  names rhel-01 rhel-02 rhel-03 rhel-04
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04
+block ceph-settings-ceph-lab
+  names rhel-01 rhel-02 rhel-03 rhel-04
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04
+block ceph-client-rbd-canary
+  names rhel-01 rhel-02 rhel-03 rhel-04
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04
+block ceph-service-ceph-lab-crash
+  names rhel-01 rhel-02 rhel-03 rhel-04
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04
+block ceph-service-ceph-lab-monitoring
+  names rhel-01 rhel-02 rhel-03 rhel-04
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04
+block ceph-service-ceph-lab-mgmt-gateway
+  names rhel-01 rhel-02 rhel-03 rhel-04
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04
+block ceph-signon-ceph-lab
+  names rhel-01 rhel-02 rhel-03 rhel-04
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04
+  is apply-only-material online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04
+# staged kept hosts
+floor substrates scope 26
+floor machines scope 25
+floor clusters scope 14
+  keeps ceph-host-ceph-lab-rhel-03 rhel-03 online
+  keeps ceph-host-ceph-lab-rhel-04 rhel-04 online
+  keeps ceph-host-ceph-lab-rhel-01 rhel-01 online
+  keeps ceph-host-ceph-lab-rhel-02 rhel-02 online
+  keeps ceph-cluster-ceph-lab rhel-01 rhel-02 rhel-03 rhel-04 online
+  keeps ceph-policy-ssd-hosts rhel-01 rhel-02 rhel-03 rhel-04 online
+  keeps ceph-pool-rbd-data rhel-01 rhel-02 rhel-03 rhel-04 online
+  keeps ceph-settings-ceph-lab rhel-01 rhel-02 rhel-03 rhel-04 online
+  keeps ceph-client-rbd-canary rhel-01 rhel-02 rhel-03 rhel-04 online
+  keeps ceph-service-ceph-lab-crash rhel-01 rhel-02 rhel-03 rhel-04 online
+  keeps ceph-service-ceph-lab-monitoring rhel-01 rhel-02 rhel-03 rhel-04 online
+  keeps ceph-service-ceph-lab-mgmt-gateway rhel-01 rhel-02 rhel-03 rhel-04 online
+  keeps ceph-signon-ceph-lab rhel-01 rhel-02 rhel-03 rhel-04 online
+  power machine-rhel-01 rhel-01 on
+  power machine-rhel-02 rhel-02 on
+  power machine-rhel-03 rhel-03 on
+  power machine-rhel-04 rhel-04 on
+floor add-ons scope 0

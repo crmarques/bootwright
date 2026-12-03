@@ -418,3 +418,220 @@ machines 0
 retired 22 ceph-client-rbd-canary ceph-rbd-rbd-disk ceph-subvolume-docs ceph-consumer-compact-storage ceph-filesystem-files ceph-gateway-objects ceph-pool-rbd-data ceph-service-ceph-lab-crash ceph-service-ceph-lab-monitoring ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-settings-ceph-lab ceph-cluster-ceph-lab
 stops-first 6 compact-01 compact-02 compact-03 rhel-01 rhel-02 rhel-03
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block cluster-media-compact
+  is keeps-hosts
+block machine-compact-01
+  runs-on compact-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-compact-02
+  runs-on compact-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-compact-03
+  runs-on compact-03
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-01
+  runs-on rhel-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-02
+  runs-on rhel-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-03
+  runs-on rhel-03
+  is controller-precursor power-target deletes-machine removes-host
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block cluster-install-compact
+  names compact-01 compact-02 compact-03 compact-01 compact-02 compact-03
+  runs-on compact-01 compact-02 compact-03
+  produces kubeconfig console-password
+  is keeps-hosts
+block os-install-rhel-01
+  names rhel-01
+  runs-on rhel-01
+  is controller-precursor
+block os-install-rhel-02
+  names rhel-02
+  runs-on rhel-02
+  is controller-precursor
+block os-install-rhel-03
+  names rhel-03
+  runs-on rhel-03
+  is controller-precursor
+block ceph-host-ceph-lab-rhel-01
+  names rhel-01 rhel-01
+  runs-on rhel-01
+  is keeps-hosts
+  online-kept-hosts rhel-01
+block ceph-host-ceph-lab-rhel-02
+  names rhel-02 rhel-02
+  runs-on rhel-02
+  is keeps-hosts
+  online-kept-hosts rhel-02
+block ceph-host-ceph-lab-rhel-03
+  names rhel-03 rhel-03
+  runs-on rhel-03
+  is keeps-hosts
+  online-kept-hosts rhel-03
+block ceph-cluster-ceph-lab
+  names rhel-01 rhel-02 rhel-03 rhel-01 rhel-02 rhel-03 rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects-pool-buckets-data
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects-pool-buckets-index
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects-pool-buckets-non-ec
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects-pool-control
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects-pool-dedup
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects-pool-log
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects-pool-meta
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects-pool-otp
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-policy-ssd-hosts
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-pool-cephfs-data
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-pool-cephfs-metadata
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-settings-ceph-lab
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-filesystem-files
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-pool-rbd-data
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-service-ceph-lab-crash
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-service-ceph-lab-monitoring
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-client-rbd-canary
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-consumer-compact-storage
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  produces external-details
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-rbd-rbd-disk
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block ceph-subvolume-docs
+  names rhel-01 rhel-02 rhel-03
+  runs-on rhel-01 rhel-02 rhel-03
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03
+block addon-fdf-compact
+  runs-on compact-01 compact-02 compact-03 rhel-01 rhel-02 rhel-03
+  is apply-only-material retires-offline
+  hosted-on OpenShiftCluster/compact
+# staged kept hosts
+floor substrates scope 40
+floor machines scope 39
+floor clusters scope 29
+  keeps cluster-install-compact compact-01 compact-02 compact-03
+  keeps ceph-host-ceph-lab-rhel-01 rhel-01 online
+  keeps ceph-host-ceph-lab-rhel-02 rhel-02 online
+  keeps ceph-host-ceph-lab-rhel-03 rhel-03 online
+  keeps ceph-cluster-ceph-lab rhel-01 rhel-02 rhel-03 online
+  keeps ceph-gateway-objects-pool-buckets-data rhel-01 rhel-02 rhel-03 online
+  keeps ceph-gateway-objects-pool-buckets-index rhel-01 rhel-02 rhel-03 online
+  keeps ceph-gateway-objects-pool-buckets-non-ec rhel-01 rhel-02 rhel-03 online
+  keeps ceph-gateway-objects-pool-control rhel-01 rhel-02 rhel-03 online
+  keeps ceph-gateway-objects-pool-dedup rhel-01 rhel-02 rhel-03 online
+  keeps ceph-gateway-objects-pool-log rhel-01 rhel-02 rhel-03 online
+  keeps ceph-gateway-objects-pool-meta rhel-01 rhel-02 rhel-03 online
+  keeps ceph-gateway-objects-pool-otp rhel-01 rhel-02 rhel-03 online
+  keeps ceph-policy-ssd-hosts rhel-01 rhel-02 rhel-03 online
+  keeps ceph-pool-cephfs-data rhel-01 rhel-02 rhel-03 online
+  keeps ceph-pool-cephfs-metadata rhel-01 rhel-02 rhel-03 online
+  keeps ceph-settings-ceph-lab rhel-01 rhel-02 rhel-03 online
+  keeps ceph-filesystem-files rhel-01 rhel-02 rhel-03 online
+  keeps ceph-gateway-objects rhel-01 rhel-02 rhel-03 online
+  keeps ceph-pool-rbd-data rhel-01 rhel-02 rhel-03 online
+  keeps ceph-service-ceph-lab-crash rhel-01 rhel-02 rhel-03 online
+  keeps ceph-service-ceph-lab-monitoring rhel-01 rhel-02 rhel-03 online
+  keeps ceph-client-rbd-canary rhel-01 rhel-02 rhel-03 online
+  keeps ceph-consumer-compact-storage rhel-01 rhel-02 rhel-03 online
+  keeps ceph-rbd-rbd-disk rhel-01 rhel-02 rhel-03 online
+  keeps ceph-subvolume-docs rhel-01 rhel-02 rhel-03 online
+  power machine-compact-01 compact-01 off
+  power machine-compact-02 compact-02 off
+  power machine-compact-03 compact-03 off
+  power machine-rhel-01 rhel-01 on
+  power machine-rhel-02 rhel-02 on
+  power machine-rhel-03 rhel-03 on
+floor add-ons refuses destroy.stage-keeps-host

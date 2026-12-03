@@ -132,3 +132,58 @@ machines 0
 retired 0
 stops-first 5 networks-01 networks-02 networks-03 networks-04 networks-05
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block cluster-media-networks
+  is keeps-hosts
+block machine-networks-01
+  runs-on networks-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-networks-02
+  runs-on networks-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-networks-03
+  runs-on networks-03
+  is controller-precursor power-target deletes-machine removes-host
+block machine-networks-04
+  runs-on networks-04
+  is controller-precursor power-target deletes-machine removes-host
+block machine-networks-05
+  runs-on networks-05
+  is controller-precursor power-target deletes-machine removes-host
+block cluster-install-networks
+  names networks-01 networks-02 networks-03 networks-04 networks-05 networks-01 networks-02 networks-03 networks-04 networks-05
+  runs-on networks-01 networks-02 networks-03 networks-04 networks-05
+  produces kubeconfig console-password
+  is keeps-hosts
+block addon-metallb-networks
+  runs-on networks-01 networks-02 networks-03 networks-04 networks-05
+  is apply-only-material retires-offline
+  hosted-on OpenShiftCluster/networks
+block addon-nmstate-networks
+  runs-on networks-01 networks-02 networks-03 networks-04 networks-05
+  is apply-only-material retires-offline
+  hosted-on OpenShiftCluster/networks
+block cluster-network-networks
+  runs-on networks-01 networks-02 networks-03 networks-04 networks-05
+  is retires-offline
+# staged kept hosts
+floor substrates scope 11
+floor machines scope 10
+floor clusters scope 5
+  keeps cluster-install-networks networks-01 networks-02 networks-03 networks-04 networks-05
+  power machine-networks-01 networks-01 off
+  power machine-networks-02 networks-02 off
+  power machine-networks-03 networks-03 off
+  power machine-networks-04 networks-04 off
+  power machine-networks-05 networks-05 off
+floor add-ons refuses destroy.stage-keeps-host

@@ -275,3 +275,134 @@ machines 0
 retired 10 ceph-client-rbd-canary ceph-policy-ssd-hosts ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs ceph-filesystem-files ceph-pool-rbd-data ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-cluster-ceph-lab
 stops-first 0
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block machine-metal-01
+  runs-on metal-01
+  is power-target releases-machine
+block machine-metal-02
+  runs-on metal-02
+  is power-target releases-machine
+block machine-metal-03
+  runs-on metal-03
+  is power-target releases-machine
+block ntp-lab-ntp
+  is controller-precursor
+block ceph-erase-ceph-lab
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block physical-erase-metal-01
+  names metal-01
+  runs-on metal-01
+  is removes-host relaxes-machine
+block physical-erase-metal-02
+  names metal-02
+  runs-on metal-02
+  is removes-host relaxes-machine
+block physical-erase-metal-03
+  names metal-03
+  runs-on metal-03
+  is removes-host relaxes-machine
+block os-install-metal-01
+  names metal-01 metal-01
+  runs-on metal-01
+  is controller-precursor
+block os-install-metal-02
+  names metal-02 metal-02
+  runs-on metal-02
+  is controller-precursor
+block os-install-metal-03
+  names metal-03 metal-03
+  runs-on metal-03
+  is controller-precursor
+block ceph-host-ceph-lab-metal-01
+  names metal-01 metal-02 metal-03 metal-01 metal-02 metal-03 metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is keeps-hosts
+  online-kept-hosts metal-01
+block ceph-host-ceph-lab-metal-02
+  names metal-01 metal-02 metal-03 metal-01 metal-02 metal-03 metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is keeps-hosts
+  online-kept-hosts metal-02
+block ceph-host-ceph-lab-metal-03
+  names metal-01 metal-02 metal-03 metal-01 metal-02 metal-03 metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is keeps-hosts
+  online-kept-hosts metal-03
+block ceph-cluster-ceph-lab
+  names metal-01 metal-02 metal-03 metal-01 metal-02 metal-03 metal-01 metal-02 metal-03 metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+block ceph-policy-ssd-hosts
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+block ceph-pool-cephfs-data
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+block ceph-pool-cephfs-metadata
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+block ceph-pool-rbd-data
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+block ceph-service-ceph-lab-crash
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+block ceph-client-rbd-canary
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+block ceph-filesystem-files
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+block ceph-rbd-rbd-disk
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+block ceph-subvolume-docs
+  names metal-01 metal-02 metal-03
+  runs-on metal-01 metal-02 metal-03
+  is online-removal keeps-hosts
+  online-kept-hosts metal-01 metal-02 metal-03
+# staged kept hosts
+floor substrates scope 25
+floor machines scope 25
+floor clusters scope 14
+  keeps ceph-host-ceph-lab-metal-01 metal-01 metal-02 metal-03 online
+  keeps ceph-host-ceph-lab-metal-02 metal-01 metal-02 metal-03 online
+  keeps ceph-host-ceph-lab-metal-03 metal-01 metal-02 metal-03 online
+  keeps ceph-cluster-ceph-lab metal-01 metal-02 metal-03 online
+  keeps ceph-policy-ssd-hosts metal-01 metal-02 metal-03 online
+  keeps ceph-pool-cephfs-data metal-01 metal-02 metal-03 online
+  keeps ceph-pool-cephfs-metadata metal-01 metal-02 metal-03 online
+  keeps ceph-pool-rbd-data metal-01 metal-02 metal-03 online
+  keeps ceph-service-ceph-lab-crash metal-01 metal-02 metal-03 online
+  keeps ceph-client-rbd-canary metal-01 metal-02 metal-03 online
+  keeps ceph-filesystem-files metal-01 metal-02 metal-03 online
+  keeps ceph-rbd-rbd-disk metal-01 metal-02 metal-03 online
+  keeps ceph-subvolume-docs metal-01 metal-02 metal-03 online
+  power machine-metal-01 metal-01 on
+  power machine-metal-02 metal-02 on
+  power machine-metal-03 metal-03 on
+floor add-ons scope 0

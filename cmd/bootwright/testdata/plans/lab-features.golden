@@ -92,3 +92,39 @@ machines 0
 retired 0
 stops-first 3 features-01 features-02 features-03
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block cluster-media-features
+  is keeps-hosts
+block machine-features-01
+  runs-on features-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-features-02
+  runs-on features-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-features-03
+  runs-on features-03
+  is controller-precursor power-target deletes-machine removes-host
+block cluster-install-features
+  names features-01 features-02 features-03 features-01 features-02 features-03
+  runs-on features-01 features-02 features-03
+  produces kubeconfig console-password
+  is keeps-hosts
+# staged kept hosts
+floor substrates scope 6
+floor machines scope 5
+floor clusters scope 2
+  keeps cluster-install-features features-01 features-02 features-03
+  power machine-features-01 features-01 off
+  power machine-features-02 features-02 off
+  power machine-features-03 features-03 off
+floor add-ons scope 0

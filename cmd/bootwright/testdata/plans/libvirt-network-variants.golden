@@ -100,3 +100,42 @@ machines 0
 retired 0
 stops-first 3 nv-bond nv-vlan nv-vlan-bond
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block machine-nv-bond
+  runs-on nv-bond
+  is controller-precursor power-target deletes-machine removes-host
+block machine-nv-vlan
+  runs-on nv-vlan
+  is controller-precursor power-target deletes-machine removes-host
+block machine-nv-vlan-bond
+  runs-on nv-vlan-bond
+  is controller-precursor power-target deletes-machine removes-host
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block os-install-nv-bond
+  names nv-bond
+  runs-on nv-bond
+  is controller-precursor
+block os-install-nv-vlan
+  names nv-vlan
+  runs-on nv-vlan
+  is controller-precursor
+block os-install-nv-vlan-bond
+  names nv-vlan-bond
+  runs-on nv-vlan-bond
+  is controller-precursor
+# staged kept hosts
+floor substrates scope 8
+floor machines scope 7
+floor clusters scope 0
+floor add-ons scope 0

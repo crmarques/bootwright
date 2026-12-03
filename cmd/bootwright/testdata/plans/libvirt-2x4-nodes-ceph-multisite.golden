@@ -630,3 +630,344 @@ machines 0
 retired 34 ceph-filesystem-primary-files ceph-filesystem-secondary-files ceph-gateway-primary-objects ceph-gateway-secondary-objects ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror ceph-service-secondary-crash ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-rbd-replicated-disk ceph-service-secondary-rbd-mirror ceph-cluster-secondary ceph-pool-primary-volumes ceph-cluster-primary
 stops-first 9 client secondary-01 secondary-02 secondary-03 secondary-04 primary-01 primary-02 primary-03 primary-04
 survivor-refusal none
+# facts
+block substrate-host-lab-libvirt
+  is controller-precursor
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block machine-client
+  runs-on client
+  is controller-precursor power-target deletes-machine removes-host
+block machine-primary-01
+  runs-on primary-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-primary-02
+  runs-on primary-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-primary-03
+  runs-on primary-03
+  is controller-precursor power-target deletes-machine removes-host
+block machine-primary-04
+  runs-on primary-04
+  is controller-precursor power-target deletes-machine removes-host
+block machine-secondary-01
+  runs-on secondary-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-secondary-02
+  runs-on secondary-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-secondary-03
+  runs-on secondary-03
+  is controller-precursor power-target deletes-machine removes-host
+block machine-secondary-04
+  runs-on secondary-04
+  is controller-precursor power-target deletes-machine removes-host
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block os-install-client
+  names client
+  runs-on client
+  is controller-precursor
+block os-install-primary-01
+  names primary-01
+  runs-on primary-01
+  is controller-precursor
+block os-install-primary-02
+  names primary-02
+  runs-on primary-02
+  is controller-precursor
+block os-install-primary-03
+  names primary-03
+  runs-on primary-03
+  is controller-precursor
+block os-install-primary-04
+  names primary-04
+  runs-on primary-04
+  is controller-precursor
+block os-install-secondary-01
+  names secondary-01
+  runs-on secondary-01
+  is controller-precursor
+block os-install-secondary-02
+  names secondary-02
+  runs-on secondary-02
+  is controller-precursor
+block os-install-secondary-03
+  names secondary-03
+  runs-on secondary-03
+  is controller-precursor
+block os-install-secondary-04
+  names secondary-04
+  runs-on secondary-04
+  is controller-precursor
+block ceph-host-primary-primary-01
+  names primary-01 primary-01
+  runs-on primary-01
+  is keeps-hosts
+  online-kept-hosts primary-01
+block ceph-host-primary-primary-02
+  names primary-02 primary-02
+  runs-on primary-02
+  is keeps-hosts
+  online-kept-hosts primary-02
+block ceph-host-primary-primary-03
+  names primary-03 primary-03
+  runs-on primary-03
+  is keeps-hosts
+  online-kept-hosts primary-03
+block ceph-host-primary-primary-04
+  names primary-04 primary-04
+  runs-on primary-04
+  is keeps-hosts
+  online-kept-hosts primary-04
+block ceph-host-secondary-secondary-01
+  names secondary-01 secondary-01
+  runs-on secondary-01
+  is keeps-hosts
+  online-kept-hosts secondary-01
+block ceph-host-secondary-secondary-02
+  names secondary-02 secondary-02
+  runs-on secondary-02
+  is keeps-hosts
+  online-kept-hosts secondary-02
+block ceph-host-secondary-secondary-03
+  names secondary-03 secondary-03
+  runs-on secondary-03
+  is keeps-hosts
+  online-kept-hosts secondary-03
+block ceph-host-secondary-secondary-04
+  names secondary-04 secondary-04
+  runs-on secondary-04
+  is keeps-hosts
+  online-kept-hosts secondary-04
+block ceph-cluster-primary
+  names primary-01 primary-02 primary-03 primary-04 primary-01 primary-02 primary-03 primary-04 primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-cluster-secondary
+  names secondary-01 secondary-02 secondary-03 secondary-04 secondary-01 secondary-02 secondary-03 secondary-04 secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-primary-objects-pool-buckets-data
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-buckets-index
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-buckets-non-ec
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-control
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-dedup
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-log
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-meta
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-otp
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-secondary-objects-pool-buckets-data
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-buckets-index
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-buckets-non-ec
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-control
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-dedup
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-log
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-meta
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-otp
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-pool-primary-data
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-pool-primary-metadata
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-pool-primary-volumes
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-pool-secondary-data
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-pool-secondary-metadata
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-pool-secondary-volumes
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-service-primary-crash
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-service-primary-rbd-mirror
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-service-secondary-crash
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-service-secondary-rbd-mirror
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-filesystem-primary-files
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-filesystem-secondary-files
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-primary-objects
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-secondary-objects
+  names secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-rbd-replicated-disk
+  names primary-01 primary-02 primary-03 primary-04
+  runs-on primary-01 primary-02 primary-03 primary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04
+block ceph-replication-volumes-to-secondary
+  names primary-01 primary-02 primary-03 primary-04 secondary-01 secondary-02 secondary-03 secondary-04
+  runs-on primary-01 primary-02 primary-03 primary-04 secondary-01 secondary-02 secondary-03 secondary-04
+  is online-removal keeps-hosts
+  online-kept-hosts primary-01 primary-02 primary-03 primary-04 secondary-01 secondary-02 secondary-03 secondary-04
+# staged kept hosts
+floor substrates refuses destroy.stage-below-floor
+floor machines scope 63
+floor clusters scope 44
+  keeps ceph-host-primary-primary-01 primary-01 online
+  keeps ceph-host-primary-primary-02 primary-02 online
+  keeps ceph-host-primary-primary-03 primary-03 online
+  keeps ceph-host-primary-primary-04 primary-04 online
+  keeps ceph-host-secondary-secondary-01 secondary-01 online
+  keeps ceph-host-secondary-secondary-02 secondary-02 online
+  keeps ceph-host-secondary-secondary-03 secondary-03 online
+  keeps ceph-host-secondary-secondary-04 secondary-04 online
+  keeps ceph-cluster-primary primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-cluster-secondary secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-gateway-primary-objects-pool-buckets-data primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-gateway-primary-objects-pool-buckets-index primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-gateway-primary-objects-pool-buckets-non-ec primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-gateway-primary-objects-pool-control primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-gateway-primary-objects-pool-dedup primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-gateway-primary-objects-pool-log primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-gateway-primary-objects-pool-meta primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-gateway-primary-objects-pool-otp primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-gateway-secondary-objects-pool-buckets-data secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-gateway-secondary-objects-pool-buckets-index secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-gateway-secondary-objects-pool-buckets-non-ec secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-gateway-secondary-objects-pool-control secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-gateway-secondary-objects-pool-dedup secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-gateway-secondary-objects-pool-log secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-gateway-secondary-objects-pool-meta secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-gateway-secondary-objects-pool-otp secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-pool-primary-data primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-pool-primary-metadata primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-pool-primary-volumes primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-pool-secondary-data secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-pool-secondary-metadata secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-pool-secondary-volumes secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-service-primary-crash primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-service-primary-rbd-mirror primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-service-secondary-crash secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-service-secondary-rbd-mirror secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-filesystem-primary-files primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-filesystem-secondary-files secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-gateway-primary-objects primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-gateway-secondary-objects secondary-01 secondary-02 secondary-03 secondary-04 online
+  keeps ceph-rbd-replicated-disk primary-01 primary-02 primary-03 primary-04 online
+  keeps ceph-replication-volumes-to-secondary primary-01 primary-02 primary-03 primary-04 secondary-01 secondary-02 secondary-03 secondary-04 online
+  power machine-primary-01 primary-01 on
+  power machine-primary-02 primary-02 on
+  power machine-primary-03 primary-03 on
+  power machine-primary-04 primary-04 on
+  power machine-secondary-01 secondary-01 on
+  power machine-secondary-02 secondary-02 on
+  power machine-secondary-03 secondary-03 on
+  power machine-secondary-04 secondary-04 on
+floor add-ons scope 0

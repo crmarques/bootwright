@@ -84,3 +84,35 @@ machines 0
 retired 0
 stops-first 1 sno-01
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block cluster-media-sno
+  is keeps-hosts
+block machine-sno-01
+  runs-on sno-01
+  is controller-precursor power-target deletes-machine removes-host
+block cluster-install-sno
+  names sno-01 sno-01
+  runs-on sno-01
+  produces kubeconfig console-password
+  is keeps-hosts
+block addon-widgets-sno
+  runs-on sno-01
+  is apply-only-material retires-offline
+  hosted-on OpenShiftCluster/sno
+# staged kept hosts
+floor substrates scope 5
+floor machines scope 4
+floor clusters scope 3
+  keeps cluster-install-sno sno-01
+  power machine-sno-01 sno-01 off
+floor add-ons refuses destroy.stage-keeps-host

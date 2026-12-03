@@ -1,0 +1,209 @@
+//go:build linux && amd64
+
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+)
+
+// lifecycleFacets is every interface the lifecycle package declares beyond
+// the Capability port, by name, with its method names; an interface with an
+// unexported method is one no binding outside the package can have.
+func lifecycleFacets(t *testing.T) map[string][]string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join("..", "..", "internal", "reconciliation", "lifecycle", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := reflect.TypeFor[lifecycle.Capability]()
+	facets := map[string][]string{}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			spec, isType := node.(*ast.TypeSpec)
+			if !isType {
+				return true
+			}
+			declared, isInterface := spec.Type.(*ast.InterfaceType)
+			if !isInterface || spec.Name.Name == "Capability" {
+				return false
+			}
+			var methods []string
+			beyondPort := false
+			for _, field := range declared.Methods.List {
+				for _, name := range field.Names {
+					methods = append(methods, name.Name)
+					if _, inPort := port.MethodByName(name.Name); !inPort {
+						beyondPort = true
+					}
+				}
+			}
+			if len(methods) != 0 && beyondPort && !slices.ContainsFunc(methods, func(name string) bool { return !ast.IsExported(name) }) {
+				facets[spec.Name.Name] = methods
+			}
+			return false
+		})
+	}
+	return facets
+}
+
+// bindingFacets names each facet a capability's method set has, then each
+// constant a constant-valued facet answers.
+func bindingFacets(facets map[string][]string, capability lifecycle.Capability) []string {
+	value := reflect.TypeOf(capability)
+	var held []string
+	for _, name := range slices.Sorted(maps.Keys(facets)) {
+		if !slices.ContainsFunc(facets[name], func(method string) bool { _, found := value.MethodByName(method); return !found }) {
+			held = append(held, name)
+		}
+	}
+	if prober, probes := capability.(lifecycle.QuiescenceProber); probes {
+		held = append(held, fmt.Sprintf("probes-quiescence=%t", prober.ProbesQuiescence()))
+	}
+	if carrier, carries := capability.(lifecycle.RemovalPreparationCarrier); carries {
+		held = append(held, fmt.Sprintf("carries-removal-preparation=%t", carrier.CarryRemovalPreparation()))
+	}
+	if retirement, retires := capability.(lifecycle.OfflineRetirement); retires {
+		held = append(held, fmt.Sprintf("retires-offline=%t", retirement.RetiresOffline()))
+	}
+	if recorded, records := capability.(lifecycle.RecordedRemoval); records {
+		held = append(held, fmt.Sprintf("decided-at-run=%t", recorded.DecidedAtRun()))
+	}
+	if kept, keeps := capability.(lifecycle.KeptHostsContract); keeps {
+		implementation, _ := kept.KeptHostsContract()
+		held = append(held, "kept-hosts-contract="+implementation)
+	}
+	if reset, resets := capability.(lifecycle.RootDiskReset); resets {
+		implementation, _ := reset.RootResetContract()
+		held = append(held, "root-reset-contract="+implementation)
+	}
+	return held
+}
+
+func facetsGolden(facets map[string][]string, resolver lifecycle.CapabilityResolver) string {
+	var out strings.Builder
+	for _, binding := range resolver.Bindings() {
+		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
+		fmt.Fprintf(&out, "binding %s %s %s\n", binding.Kind, binding.Implementation, binding.Family)
+		for _, facet := range bindingFacets(facets, capability) {
+			fmt.Fprintf(&out, "  %s\n", facet)
+		}
+	}
+	return out.String()
+}
+
+// TestEveryBindingFacetMatchesItsGolden pins, for every binding this build
+// offers, each optional lifecycle interface its capability has and each
+// constant such an interface answers, in testdata/facets/bindings.golden.
+func TestEveryBindingFacetMatchesItsGolden(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	matchesTextGolden(t, filepath.Join("facets", "bindings"), []byte(facetsGolden(lifecycleFacets(t), resolver)))
+}
+
+type plantedDeletion struct{ lifecycle.Capability }
+
+func (plantedDeletion) DeletesMachine(reconciliation.Block) bool { return true }
+
+// A binding that gains a facet adds its line to the golden.
+func TestTheFacetsGoldenShowsAPlantedFacet(t *testing.T) {
+	t.Parallel()
+	facets := lifecycleFacets(t)
+	for _, facet := range []string{"MachineDeletion", "KeptHostRemoval", "HostBound", "OnlineRemoval", "ProducedOutputProvider", "bindingProver"} {
+		if _, found := facets[facet]; !found && facet != "bindingProver" {
+			t.Errorf("the facet list lacks %s", facet)
+		}
+	}
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	base := facetsGolden(facets, resolver)
+	planted := slices.Clone(resolver)
+	index := slices.IndexFunc(planted, func(bound boundCapability) bool {
+		_, deletes := bound.capability.(lifecycle.MachineDeletion)
+		return !deletes
+	})
+	planted[index].capability = plantedDeletion{planted[index].capability}
+	count := func(text string) int { return strings.Count(text, "\n  MachineDeletion\n") }
+	if got := facetsGolden(facets, planted); count(got) != count(base)+1 {
+		t.Errorf("a planted MachineDeletion moves the golden from %d to %d such lines", count(base), count(got))
+	}
+}
+
+// unexportedFacets names, in the contract's words, each facet whose port the
+// lifecycle package keeps unexported.
+var unexportedFacets = map[string]string{
+	"bindingProver": "the binding proof", "startChecker": "the start checks and prompts", "startAccountNamer": "the start checks and prompts",
+	"applyStartPrompter": "the start checks and prompts", "applyStartDescriber": "the start checks and prompts", "destroyStartPrompter": "the start checks and prompts",
+}
+
+// contractRowNames is the set of ports the Capability contract table names.
+func contractRowNames(t *testing.T) (string, []string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "specs", "state-reconciliation.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(string(data), "\n## Capability contract\n")
+	if !found {
+		t.Fatal("specs/state-reconciliation.md has no Capability contract section")
+	}
+	section, _, _ = strings.Cut(section, "\n### ")
+	var names []string
+	for _, line := range strings.Split(section, "\n") {
+		if cells := strings.Split(line, " | "); strings.HasPrefix(line, "| ") && len(cells) == 4 {
+			for index, field := range strings.Split(cells[1], "`") {
+				if index%2 == 1 {
+					names = append(names, field)
+				}
+			}
+		}
+	}
+	return section, names
+}
+
+// TestEveryBindingFacetIsAContractRow fails on a port a binding holds that no
+// row of the Capability contract names, and on a named port the lifecycle
+// package does not declare.
+func TestEveryBindingFacetIsAContractRow(t *testing.T) {
+	t.Parallel()
+	facets := lifecycleFacets(t)
+	section, named := contractRowNames(t)
+	for _, name := range named {
+		if _, declared := facets[name]; !declared {
+			t.Errorf("the Capability contract names %s, which the lifecycle package does not declare as a port", name)
+		}
+	}
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	for _, binding := range resolver.Bindings() {
+		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
+		for _, facet := range bindingFacets(facets, capability) {
+			if strings.Contains(facet, "=") {
+				continue
+			}
+			if words, unexported := unexportedFacets[facet]; unexported && strings.Contains(section, words) {
+				continue
+			}
+			if !slices.Contains(named, facet) {
+				t.Errorf("%s/%s holds %s, which no row of the Capability contract names", binding.Kind, binding.Implementation, facet)
+			}
+		}
+	}
+}

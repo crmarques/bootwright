@@ -1,0 +1,131 @@
+package lifecycle
+
+import (
+	"context"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+)
+
+type BlockFacts struct {
+	Block                      string
+	Names, RunsOn              []string
+	Produced                   []string
+	ApplyOnlyMaterial          bool
+	ControllerIndependent      bool
+	ControllerPrecursor        bool
+	PowerTarget                bool
+	DeletesMachine             bool
+	ReleasesMachine            bool
+	RemovesHost                bool
+	RetainsRoot                bool
+	OnlineRemoval, PreStop     bool
+	OnlineRetirement           []string
+	HostedOn                   string
+	KeepsHosts, RetiresOffline bool
+	OnlineKeptHosts            []string
+	RelaxesMachine             bool
+	AbandonsMachine            bool
+}
+
+// StagedKept is a staged destroy's kept-host answer from one floor over a finished apply.
+type StagedKept struct {
+	Floor   reconciliation.Stage
+	Scope   []string
+	Hosts   map[string][]string
+	Blanks  map[string][]string
+	Online  map[string]bool
+	Power   []operationstore.KeptPower
+	Refusal error
+}
+
+func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied, removal reconciliation.Plan) ([]BlockFacts, []StagedKept, error) {
+	s := Service{capabilities: capabilities}
+	bindings := capabilities.Bindings()
+	var facts []BlockFacts
+	for _, block := range applied.Blocks {
+		fact := BlockFacts{Block: block.ID}
+		var err error
+		if fact.Names, err = s.namedMachines(applied, block); err != nil {
+			return nil, nil, err
+		}
+		if fact.RunsOn, err = s.runsOn(applied, block); err != nil {
+			return nil, nil, err
+		}
+		capability := s.capabilityOf(block)
+		if provider, provides := capability.(ProducedOutputProvider); provides {
+			if fact.Produced, err = provider.ProducedOutputs(block); err != nil {
+				return nil, nil, err
+			}
+		}
+		scoped, scopes := capability.(ApplyOnlyMaterial)
+		fact.ApplyOnlyMaterial = scopes && scoped.ReadsMaterialOnlyInApply(block)
+		independent, isIndependent := capability.(ControllerIndependent)
+		fact.ControllerIndependent = isIndependent && independent.IndependentOfController(block.BlockDefinition)
+		precursor, precedes := capability.(ControllerPrecursor)
+		fact.ControllerPrecursor = precedes && precursor.PrecedesController(block.BlockDefinition)
+		if removed, found := removal.Block(block.ID); found {
+			if err := s.removalFacts(bindings, removed, &fact); err != nil {
+				return nil, nil, err
+			}
+		}
+		facts = append(facts, fact)
+	}
+	states := map[string]reconciliation.BlockState{}
+	for _, block := range applied.Blocks {
+		states[block.ID] = reconciliation.BlockDone
+	}
+	held := liveState{scope: removalScope{owned: applied}, states: states, whole: applied}
+	var kept []StagedKept
+	for _, floor := range reconciliation.Floors() {
+		scope, answer, err := s.stagedScope(ctx, "corpus", stagedFloor{stage: floor}, held)
+		kept = append(kept, StagedKept{Floor: floor, Scope: scope, Hosts: answer.hosts, Blanks: answer.blanks, Online: answer.online, Power: answer.power, Refusal: err})
+	}
+	return facts, kept, nil
+}
+
+func (s Service) removalFacts(bindings []CapabilityBinding, block reconciliation.Block, fact *BlockFacts) error {
+	capability := s.capabilityOf(block)
+	fact.PowerTarget = managedPowerTarget(bindings, block)
+	deletion, deletes := capability.(MachineDeletion)
+	fact.DeletesMachine = deletes && deletion.DeletesMachine(block)
+	release, releases := capability.(MachineRelease)
+	fact.ReleasesMachine = releases && release.ReleasesMachine(block)
+	host, removesHost := capability.(HostRemoval)
+	fact.RemovesHost = removesHost && host.RemovesHost(block)
+	retention, retains := capability.(RootRetention)
+	fact.RetainsRoot = retains && retention.RetainsRoot(block)
+	online, onlineRemoval := capability.(OnlineRemoval)
+	fact.OnlineRemoval = onlineRemoval && online.RequiresOnlineRemoval(block)
+	preStop, preStops := capability.(PreStopRemoval)
+	fact.PreStop = preStops && preStop.RequiresPreStopRemoval(block)
+	relaxer, relaxes := capability.(RemovalRelaxer)
+	fact.RelaxesMachine = relaxes && relaxer.RelaxesMachine(block)
+	abandoner, abandons := capability.(RemovalAbandoner)
+	fact.AbandonsMachine = abandons && abandoner.AbandonsMachine(block)
+	_, fact.KeepsHosts = capability.(KeptHostRemoval)
+	retirement, retiresOffline := capability.(OfflineRetirement)
+	fact.RetiresOffline = retiresOffline && retirement.RetiresOffline()
+	var err error
+	if retiring, retires := capability.(OnlineRetirement); retires {
+		if fact.OnlineRetirement, err = retiring.OnlineRetirementHosts(block); err != nil {
+			return err
+		}
+	}
+	if keeping, keeps := capability.(OnlineKeptHosts); keeps {
+		if fact.OnlineKeptHosts, err = keeping.OnlineKeptHosts(block); err != nil {
+			return err
+		}
+	}
+	if hosted, hosts := capability.(HostedConsumer); hosts {
+		home, err := hosted.HostObject(block)
+		if err != nil {
+			return err
+		}
+		fact.HostedOn = home.Kind + "/" + home.Object
+		if home.Family != "" {
+			fact.HostedOn += " " + home.Family
+		}
+	}
+	return nil
+}

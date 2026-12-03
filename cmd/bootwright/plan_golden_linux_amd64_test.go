@@ -104,6 +104,67 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 	return out.String()
 }
 
+// factsGolden renders what the engine reads about each block of a fresh
+// apply and its removal, then a staged destroy's kept-host answer from every
+// floor over the finished apply.
+func factsGolden(facts []lifecycle.BlockFacts, kept []lifecycle.StagedKept) string {
+	var out strings.Builder
+	out.WriteString("# facts\n")
+	for _, fact := range facts {
+		var flags []string
+		for _, flag := range []struct {
+			label string
+			set   bool
+		}{
+			{"apply-only-material", fact.ApplyOnlyMaterial}, {"controller-independent", fact.ControllerIndependent}, {"controller-precursor", fact.ControllerPrecursor},
+			{"power-target", fact.PowerTarget}, {"deletes-machine", fact.DeletesMachine}, {"releases-machine", fact.ReleasesMachine},
+			{"removes-host", fact.RemovesHost}, {"retains-root", fact.RetainsRoot}, {"online-removal", fact.OnlineRemoval}, {"pre-stop", fact.PreStop},
+			{"keeps-hosts", fact.KeepsHosts}, {"retires-offline", fact.RetiresOffline}, {"relaxes-machine", fact.RelaxesMachine}, {"abandons-machine", fact.AbandonsMachine},
+		} {
+			if flag.set {
+				flags = append(flags, flag.label)
+			}
+		}
+		if len(fact.Names)+len(fact.RunsOn)+len(fact.Produced)+len(flags)+len(fact.OnlineRetirement)+len(fact.OnlineKeptHosts)+len(fact.HostedOn) == 0 {
+			continue
+		}
+		fmt.Fprintf(&out, "block %s\n", fact.Block)
+		planGoldenList(&out, "names", fact.Names)
+		planGoldenList(&out, "runs-on", fact.RunsOn)
+		planGoldenList(&out, "produces", fact.Produced)
+		planGoldenList(&out, "is", flags)
+		planGoldenList(&out, "online-retirement", fact.OnlineRetirement)
+		planGoldenList(&out, "online-kept-hosts", fact.OnlineKeptHosts)
+		if fact.HostedOn != "" {
+			fmt.Fprintf(&out, "  hosted-on %s\n", fact.HostedOn)
+		}
+	}
+	out.WriteString("# staged kept hosts\n")
+	for _, floor := range kept {
+		if floor.Refusal != nil {
+			fmt.Fprintf(&out, "floor %s refuses %s\n", floor.Floor, strings.Join(refusalCodes(floor.Refusal), " "))
+			continue
+		}
+		fmt.Fprintf(&out, "floor %s scope %d\n", floor.Floor, len(floor.Scope))
+		for _, id := range floor.Scope {
+			if hosts, found := floor.Hosts[id]; found {
+				line := strings.Join(hosts, " ")
+				if floor.Online[id] {
+					line += " online"
+				}
+				if blanks := floor.Blanks[id]; len(blanks) != 0 {
+					line += " blanks " + strings.Join(blanks, " ")
+				}
+				fmt.Fprintf(&out, "  keeps %s %s\n", id, line)
+			}
+		}
+		for _, power := range floor.Power {
+			fmt.Fprintf(&out, "  power %s %s %s\n", power.Block, power.Machine, power.Power)
+		}
+	}
+	return out.String()
+}
+
 func corpusFamilies(planned plannedExample) map[string]string {
 	families := map[string]string{}
 	for _, block := range planned.blocks {
@@ -126,7 +187,12 @@ func TestEveryCorpusPlanMatchesItsGolden(t *testing.T) {
 			t.Errorf("%s: the removal refuses: %v", input.name, diagnostics.Of(err))
 			continue
 		}
-		matchesTextGolden(t, filepath.Join("plans", input.name), []byte(planGolden(corpusFamilies(input), input.plan.Plan, removal)))
+		facts, kept, err := lifecycle.ContractFacts(context.Background(), resolver, input.plan.Plan, removal.Plan)
+		if err != nil {
+			t.Errorf("%s: the engine reads no facts: %v", input.name, diagnostics.Of(err))
+			continue
+		}
+		matchesTextGolden(t, filepath.Join("plans", input.name), []byte(planGolden(corpusFamilies(input), input.plan.Plan, removal)+factsGolden(facts, kept)))
 	}
 	goldens, err := filepath.Glob(filepath.Join("testdata", "plans", "*.golden"))
 	if err != nil {
@@ -257,5 +323,40 @@ func TestLabServicesRemovalOnlyRemovesAndCloses(t *testing.T) {
 	planted.Blocks[0].Consumes = append(slices.Clone(planted.Blocks[0].Consumes), "data-loss")
 	if leaks := labServicesRemovalLeaks(planned.Plan, planted); len(leaks) != 1 {
 		t.Fatalf("a planted data-loss consumption leaks %v", leaks)
+	}
+}
+
+// The facts section moves on a planted power target and a planted kept host.
+func TestTheCorpusFactsGoldenShowsEachPlantedChange(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	corpus := plannedCorpus(t)
+	index := slices.IndexFunc(corpus, func(p plannedExample) bool { return p.name == "env-ha-shape" })
+	if index < 0 {
+		t.Fatal("env-ha-shape does not plan")
+	}
+	removal, err := lifecycle.RemovalPreview(context.Background(), resolver, corpus[index].plan.Plan, nil)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	facts, kept, err := lifecycle.ContractFacts(context.Background(), resolver, corpus[index].plan.Plan, removal.Plan)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	base := factsGolden(facts, kept)
+	planted := slices.Clone(facts)
+	target := slices.IndexFunc(planted, func(fact lifecycle.BlockFacts) bool { return !fact.PowerTarget })
+	planted[target].PowerTarget = true
+	if factsGolden(planted, kept) == base {
+		t.Error("a planted power target leaves the facts golden unchanged")
+	}
+	floor := slices.IndexFunc(kept, func(answer lifecycle.StagedKept) bool { return len(answer.Hosts) != 0 })
+	if floor < 0 {
+		t.Fatal("env-ha-shape keeps no host from any floor")
+	}
+	moved := slices.Clone(kept)
+	moved[floor].Online = map[string]bool{}
+	if factsGolden(facts, moved) == base {
+		t.Error("a kept host no longer online leaves the facts golden unchanged")
 	}
 }

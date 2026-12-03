@@ -108,3 +108,47 @@ machines 0
 retired 0
 stops-first 3 compact-01 compact-02 compact-03
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block cluster-media-compact
+  is keeps-hosts
+block machine-compact-01
+  runs-on compact-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-compact-02
+  runs-on compact-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-compact-03
+  runs-on compact-03
+  is controller-precursor power-target deletes-machine removes-host
+block cluster-install-compact
+  names compact-01 compact-02 compact-03 compact-01 compact-02 compact-03
+  runs-on compact-01 compact-02 compact-03
+  produces kubeconfig console-password
+  is keeps-hosts
+block addon-acm-compact
+  runs-on compact-01 compact-02 compact-03
+  is apply-only-material retires-offline
+  hosted-on OpenShiftCluster/compact
+block addon-gitops-compact
+  runs-on compact-01 compact-02 compact-03
+  is apply-only-material retires-offline
+  hosted-on OpenShiftCluster/compact
+# staged kept hosts
+floor substrates scope 8
+floor machines scope 7
+floor clusters scope 4
+  keeps cluster-install-compact compact-01 compact-02 compact-03
+  power machine-compact-01 compact-01 off
+  power machine-compact-02 compact-02 off
+  power machine-compact-03 compact-03 off
+floor add-ons refuses destroy.stage-keeps-host

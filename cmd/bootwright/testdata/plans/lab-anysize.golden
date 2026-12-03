@@ -147,3 +147,67 @@ machines 0
 retired 0
 stops-first 10 anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block cluster-media-anysize
+  is keeps-hosts
+block machine-anysize-01
+  runs-on anysize-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-anysize-02
+  runs-on anysize-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-anysize-03
+  runs-on anysize-03
+  is controller-precursor power-target deletes-machine removes-host
+block machine-anysize-04
+  runs-on anysize-04
+  is controller-precursor power-target deletes-machine removes-host
+block machine-anysize-05
+  runs-on anysize-05
+  is controller-precursor power-target deletes-machine removes-host
+block machine-anysize-06
+  runs-on anysize-06
+  is controller-precursor power-target deletes-machine removes-host
+block machine-anysize-07
+  runs-on anysize-07
+  is controller-precursor power-target deletes-machine removes-host
+block machine-anysize-08
+  runs-on anysize-08
+  is controller-precursor power-target deletes-machine removes-host
+block machine-anysize-09
+  runs-on anysize-09
+  is controller-precursor power-target deletes-machine removes-host
+block machine-anysize-10
+  runs-on anysize-10
+  is controller-precursor power-target deletes-machine removes-host
+block cluster-install-anysize
+  names anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10 anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  runs-on anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  produces kubeconfig console-password
+  is keeps-hosts
+# staged kept hosts
+floor substrates scope 13
+floor machines scope 12
+floor clusters scope 2
+  keeps cluster-install-anysize anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  power machine-anysize-01 anysize-01 off
+  power machine-anysize-02 anysize-02 off
+  power machine-anysize-03 anysize-03 off
+  power machine-anysize-04 anysize-04 off
+  power machine-anysize-05 anysize-05 off
+  power machine-anysize-06 anysize-06 off
+  power machine-anysize-07 anysize-07 off
+  power machine-anysize-08 anysize-08 off
+  power machine-anysize-09 anysize-09 off
+  power machine-anysize-10 anysize-10 off
+floor add-ons scope 0

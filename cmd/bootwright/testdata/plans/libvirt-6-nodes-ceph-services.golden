@@ -548,3 +548,300 @@ machines 0
 retired 32 ceph-client-cephfs-canary ceph-nfs-export-docs ceph-nfs-export-objects ceph-object-bucket-services-canary-bucket ceph-service-ceph-lab-crash ceph-smb-smb-archive ceph-smb-smb-documents ceph-object-user-services-canary ceph-service-ceph-lab-nfs-shares ceph-smb-files-smb ceph-subvolume-cephfs-canary ceph-subvolume-docs ceph-subvolume-smb-archive ceph-subvolume-smb-documents ceph-filesystem-files ceph-gateway-objects ceph-smb-files-users ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-pool-cephfs-data ceph-pool-cephfs-ec ceph-pool-cephfs-metadata ceph-settings-ceph-lab ceph-cluster-ceph-lab os-firewall-rhel-04 os-firewall-rhel-05
 stops-first 7 client rhel-01 rhel-02 rhel-03 rhel-06 rhel-04 rhel-05
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block machine-client
+  runs-on client
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-01
+  runs-on rhel-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-02
+  runs-on rhel-02
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-03
+  runs-on rhel-03
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-04
+  runs-on rhel-04
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-05
+  runs-on rhel-05
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-06
+  runs-on rhel-06
+  is controller-precursor power-target deletes-machine removes-host
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block os-install-client
+  names client
+  runs-on client
+  is controller-precursor
+block os-install-rhel-01
+  names rhel-01
+  runs-on rhel-01
+  is controller-precursor
+block os-install-rhel-02
+  names rhel-02
+  runs-on rhel-02
+  is controller-precursor
+block os-install-rhel-03
+  names rhel-03
+  runs-on rhel-03
+  is controller-precursor
+block os-install-rhel-04
+  names rhel-04
+  runs-on rhel-04
+  is controller-precursor
+block os-install-rhel-05
+  names rhel-05
+  runs-on rhel-05
+  is controller-precursor
+block os-install-rhel-06
+  names rhel-06
+  runs-on rhel-06
+  is controller-precursor
+block ceph-host-ceph-lab-rhel-01
+  names rhel-01 rhel-01
+  runs-on rhel-01
+  is keeps-hosts
+  online-kept-hosts rhel-01
+block ceph-host-ceph-lab-rhel-02
+  names rhel-02 rhel-02
+  runs-on rhel-02
+  is keeps-hosts
+  online-kept-hosts rhel-02
+block ceph-host-ceph-lab-rhel-03
+  names rhel-03 rhel-03
+  runs-on rhel-03
+  is keeps-hosts
+  online-kept-hosts rhel-03
+block ceph-host-ceph-lab-rhel-06
+  names rhel-06 rhel-06
+  runs-on rhel-06
+  is keeps-hosts
+  online-kept-hosts rhel-06
+block os-firewall-rhel-04
+  names rhel-04 rhel-04
+  runs-on rhel-04
+  is controller-precursor online-removal
+block os-firewall-rhel-05
+  names rhel-05 rhel-05
+  runs-on rhel-05
+  is controller-precursor online-removal
+block ceph-host-ceph-lab-rhel-04
+  names rhel-04 rhel-04 rhel-04
+  runs-on rhel-04
+  is keeps-hosts
+  online-kept-hosts rhel-04
+block ceph-host-ceph-lab-rhel-05
+  names rhel-05 rhel-05 rhel-05
+  runs-on rhel-05
+  is keeps-hosts
+  online-kept-hosts rhel-05
+block ceph-cluster-ceph-lab
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 rhel-04 rhel-05 rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-gateway-objects-pool-buckets-data
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-gateway-objects-pool-buckets-index
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-gateway-objects-pool-buckets-non-ec
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-gateway-objects-pool-control
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-gateway-objects-pool-dedup
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-gateway-objects-pool-log
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-gateway-objects-pool-meta
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-gateway-objects-pool-otp
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-pool-cephfs-data
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-pool-cephfs-ec
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-pool-cephfs-metadata
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-settings-ceph-lab
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-filesystem-files
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-gateway-objects
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-service-ceph-lab-crash
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-service-ceph-lab-nfs-shares
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-smb-files-users
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-object-user-services-canary
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-smb-files-smb
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-subvolume-cephfs-canary
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-subvolume-docs
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-subvolume-smb-archive
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-subvolume-smb-documents
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-client-cephfs-canary
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-nfs-export-docs
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-nfs-export-objects
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-object-bucket-services-canary-bucket
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-smb-smb-archive
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+block ceph-smb-smb-documents
+  names rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  runs-on rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  is online-removal keeps-hosts
+  online-kept-hosts rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+# staged kept hosts
+floor substrates scope 55
+floor machines scope 54
+floor clusters scope 37
+  keeps ceph-host-ceph-lab-rhel-01 rhel-01 online
+  keeps ceph-host-ceph-lab-rhel-02 rhel-02 online
+  keeps ceph-host-ceph-lab-rhel-03 rhel-03 online
+  keeps ceph-host-ceph-lab-rhel-06 rhel-06 online
+  keeps ceph-host-ceph-lab-rhel-04 rhel-04 online
+  keeps ceph-host-ceph-lab-rhel-05 rhel-05 online
+  keeps ceph-cluster-ceph-lab rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-gateway-objects-pool-buckets-data rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-gateway-objects-pool-buckets-index rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-gateway-objects-pool-buckets-non-ec rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-gateway-objects-pool-control rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-gateway-objects-pool-dedup rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-gateway-objects-pool-log rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-gateway-objects-pool-meta rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-gateway-objects-pool-otp rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-pool-cephfs-data rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-pool-cephfs-ec rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-pool-cephfs-metadata rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-settings-ceph-lab rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-filesystem-files rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-gateway-objects rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-service-ceph-lab-crash rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-service-ceph-lab-nfs-shares rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-smb-files-users rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-object-user-services-canary rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-smb-files-smb rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-subvolume-cephfs-canary rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-subvolume-docs rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-subvolume-smb-archive rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-subvolume-smb-documents rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-client-cephfs-canary rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-nfs-export-docs rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-nfs-export-objects rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-object-bucket-services-canary-bucket rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-smb-smb-archive rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  keeps ceph-smb-smb-documents rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06 online
+  power machine-rhel-01 rhel-01 on
+  power machine-rhel-02 rhel-02 on
+  power machine-rhel-03 rhel-03 on
+  power machine-rhel-04 rhel-04 on
+  power machine-rhel-05 rhel-05 on
+  power machine-rhel-06 rhel-06 on
+floor add-ons scope 0

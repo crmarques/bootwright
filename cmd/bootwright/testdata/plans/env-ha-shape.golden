@@ -774,3 +774,390 @@ machines 0
 retired 34 ceph-gateway-rgw-default ceph-pool-rbd ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-pool-rgw-default ceph-filesystem-cephfs ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc1-03 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-firewall-ceph-dc2-03
 stops-first 0
 survivor-refusal none
+# facts
+block machine-hardware-ceph-dc3-arbiter
+  runs-on ceph-dc3-arbiter
+  is controller-independent controller-precursor
+block machine-enrollment-ceph-dc3-arbiter
+  names ceph-dc3-arbiter
+  runs-on ceph-dc3-arbiter
+  is controller-independent controller-precursor abandons-machine
+block os-firewall-prepare-controller
+  names controller
+  runs-on controller
+  is controller-precursor
+block os-firewall-controller
+  names controller controller
+  runs-on controller
+  is controller-precursor online-removal
+block artifact-server-artifact-server
+  names controller controller
+  runs-on controller
+  is controller-precursor
+block mirror-files-env-ha-shape
+  is controller-precursor
+block controller-mirrored-clients
+  names controller controller
+  runs-on controller
+block machine-ceph-dc1-01
+  runs-on ceph-dc1-01
+  is power-target releases-machine
+block machine-ceph-dc1-02
+  runs-on ceph-dc1-02
+  is power-target releases-machine
+block machine-ceph-dc1-03
+  runs-on ceph-dc1-03
+  is power-target releases-machine
+block machine-ceph-dc2-01
+  runs-on ceph-dc2-01
+  is power-target releases-machine
+block machine-ceph-dc2-02
+  runs-on ceph-dc2-02
+  is power-target releases-machine
+block machine-ceph-dc2-03
+  runs-on ceph-dc2-03
+  is power-target releases-machine
+block machine-ocp-east-01
+  runs-on ocp-east-01
+  is power-target releases-machine
+block machine-ocp-east-02
+  runs-on ocp-east-02
+  is power-target releases-machine
+block machine-ocp-east-03
+  runs-on ocp-east-03
+  is power-target releases-machine
+block machine-ocp-west-01
+  runs-on ocp-west-01
+  is power-target releases-machine
+block machine-ocp-west-02
+  runs-on ocp-west-02
+  is power-target releases-machine
+block machine-ocp-west-03
+  runs-on ocp-west-03
+  is power-target releases-machine
+block os-firewall-prepare-ceph-dc3-arbiter
+  names ceph-dc3-arbiter ceph-dc3-arbiter
+  runs-on ceph-dc3-arbiter
+  is controller-precursor
+block os-hostname-ceph-dc3-arbiter
+  names ceph-dc3-arbiter ceph-dc3-arbiter
+  runs-on ceph-dc3-arbiter
+block ceph-erase-ceph-shape
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+block cluster-media-ocp-east
+  names ocp-east-02 ocp-east-03
+  runs-on ocp-east-02 ocp-east-03
+  is keeps-hosts
+block cluster-media-ocp-west
+  names ocp-west-01 ocp-west-02 ocp-west-03
+  runs-on ocp-west-01 ocp-west-02 ocp-west-03
+  is keeps-hosts
+block os-firewall-ceph-dc3-arbiter
+  names ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter
+  runs-on ceph-dc3-arbiter
+  is controller-precursor online-removal
+block os-registration-ceph-dc3-arbiter
+  names ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter
+  runs-on ceph-dc3-arbiter
+block cluster-install-ocp-east
+  names ocp-east-01 ocp-east-02 ocp-east-03 ocp-east-01 ocp-east-02 ocp-east-03
+  runs-on ocp-east-01 ocp-east-02 ocp-east-03
+  produces kubeconfig console-password
+  is keeps-hosts
+block cluster-install-ocp-west
+  names ocp-west-01 ocp-west-02 ocp-west-03 ocp-west-01 ocp-west-02 ocp-west-03
+  runs-on ocp-west-01 ocp-west-02 ocp-west-03
+  produces kubeconfig console-password
+  is keeps-hosts
+block os-time-ceph-dc3-arbiter
+  names ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter
+  runs-on ceph-dc3-arbiter
+block physical-erase-ceph-dc1-01
+  names ceph-dc1-01
+  runs-on ceph-dc1-01
+  is removes-host retains-root relaxes-machine
+block physical-erase-ceph-dc1-02
+  names ceph-dc1-02
+  runs-on ceph-dc1-02
+  is removes-host retains-root relaxes-machine
+block physical-erase-ceph-dc1-03
+  names ceph-dc1-03
+  runs-on ceph-dc1-03
+  is removes-host retains-root relaxes-machine
+block physical-erase-ceph-dc2-01
+  names ceph-dc2-01
+  runs-on ceph-dc2-01
+  is removes-host retains-root relaxes-machine
+block physical-erase-ceph-dc2-02
+  names ceph-dc2-02
+  runs-on ceph-dc2-02
+  is removes-host retains-root relaxes-machine
+block physical-erase-ceph-dc2-03
+  names ceph-dc2-03
+  runs-on ceph-dc2-03
+  is removes-host retains-root relaxes-machine
+block os-install-ceph-dc1-01
+  names ceph-dc1-01 ceph-dc1-01
+  runs-on ceph-dc1-01
+  is controller-precursor pre-stop
+block os-install-ceph-dc1-02
+  names ceph-dc1-02 ceph-dc1-02
+  runs-on ceph-dc1-02
+  is controller-precursor pre-stop
+block os-install-ceph-dc1-03
+  names ceph-dc1-03 ceph-dc1-03
+  runs-on ceph-dc1-03
+  is controller-precursor pre-stop
+block os-install-ceph-dc2-01
+  names ceph-dc2-01 ceph-dc2-01
+  runs-on ceph-dc2-01
+  is controller-precursor pre-stop
+block os-install-ceph-dc2-02
+  names ceph-dc2-02 ceph-dc2-02
+  runs-on ceph-dc2-02
+  is controller-precursor pre-stop
+block os-install-ceph-dc2-03
+  names ceph-dc2-03 ceph-dc2-03
+  runs-on ceph-dc2-03
+  is controller-precursor pre-stop
+block os-update-ceph-dc3-arbiter
+  names ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter
+  runs-on ceph-dc3-arbiter
+block os-firewall-ceph-dc1-01
+  names ceph-dc1-01 ceph-dc1-01
+  runs-on ceph-dc1-01
+  is controller-precursor online-removal
+block os-firewall-ceph-dc1-02
+  names ceph-dc1-02 ceph-dc1-02
+  runs-on ceph-dc1-02
+  is controller-precursor online-removal
+block os-firewall-ceph-dc1-03
+  names ceph-dc1-03 ceph-dc1-03
+  runs-on ceph-dc1-03
+  is controller-precursor online-removal
+block os-firewall-ceph-dc2-01
+  names ceph-dc2-01 ceph-dc2-01
+  runs-on ceph-dc2-01
+  is controller-precursor online-removal
+block os-firewall-ceph-dc2-02
+  names ceph-dc2-02 ceph-dc2-02
+  runs-on ceph-dc2-02
+  is controller-precursor online-removal
+block os-firewall-ceph-dc2-03
+  names ceph-dc2-03 ceph-dc2-03
+  runs-on ceph-dc2-03
+  is controller-precursor online-removal
+block ceph-host-ceph-shape-ceph-dc1-01
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  is keeps-hosts
+  online-kept-hosts ceph-dc1-01
+block ceph-host-ceph-shape-ceph-dc1-02
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  is keeps-hosts
+  online-kept-hosts ceph-dc1-02
+block ceph-host-ceph-shape-ceph-dc1-03
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  is keeps-hosts
+  online-kept-hosts ceph-dc1-03
+block ceph-host-ceph-shape-ceph-dc2-01
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  is keeps-hosts
+  online-kept-hosts ceph-dc2-01
+block ceph-host-ceph-shape-ceph-dc2-02
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  is keeps-hosts
+  online-kept-hosts ceph-dc2-02
+block ceph-host-ceph-shape-ceph-dc2-03
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  is keeps-hosts
+  online-kept-hosts ceph-dc2-03
+block ceph-host-ceph-shape-ceph-dc3-arbiter
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is keeps-hosts
+  online-kept-hosts ceph-dc3-arbiter
+block ceph-cluster-ceph-shape
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-retirement ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-gateway-rgw-default-pool-buckets-index
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-gateway-rgw-default-pool-buckets-non-ec
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-gateway-rgw-default-pool-control
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-gateway-rgw-default-pool-dedup
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-gateway-rgw-default-pool-log
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-gateway-rgw-default-pool-meta
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-gateway-rgw-default-pool-otp
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-pool-cephfs-data
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-pool-cephfs-metadata
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-pool-fdf-ocp-east-rbd
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-pool-fdf-ocp-west-rbd
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-pool-rbd
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-pool-rgw-default
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-settings-ceph-shape
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-filesystem-cephfs
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-gateway-rgw-default
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-service-ceph-shape-crash
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-service-ceph-shape-monitoring
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-service-ceph-shape-mgmt-gateway
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-consumer-fdf-ocp-east
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  produces external-details
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-consumer-fdf-ocp-west
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  produces external-details
+  is online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block ceph-signon-ceph-shape
+  names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  is apply-only-material online-removal keeps-hosts
+  online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block addon-fdf-ocp-east
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ocp-east-01 ocp-east-02 ocp-east-03
+  is apply-only-material retires-offline
+  hosted-on OpenShiftCluster/ocp-east
+block addon-fdf-ocp-west
+  runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ocp-west-01 ocp-west-02 ocp-west-03
+  is apply-only-material retires-offline
+  hosted-on OpenShiftCluster/ocp-west
+# staged kept hosts
+floor substrates refuses destroy.stage-keeps-host
+floor machines refuses destroy.stage-keeps-host
+floor clusters scope 37
+  keeps cluster-media-ocp-east ocp-east-02 ocp-east-03
+  keeps cluster-media-ocp-west ocp-west-01 ocp-west-02 ocp-west-03
+  keeps cluster-install-ocp-east ocp-east-01 ocp-east-02 ocp-east-03
+  keeps cluster-install-ocp-west ocp-west-01 ocp-west-02 ocp-west-03
+  keeps ceph-host-ceph-shape-ceph-dc1-01 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 online
+  keeps ceph-host-ceph-shape-ceph-dc1-02 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 online
+  keeps ceph-host-ceph-shape-ceph-dc1-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 online
+  keeps ceph-host-ceph-shape-ceph-dc2-01 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 online
+  keeps ceph-host-ceph-shape-ceph-dc2-02 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 online
+  keeps ceph-host-ceph-shape-ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 online
+  keeps ceph-host-ceph-shape-ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-cluster-ceph-shape ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-gateway-rgw-default-pool-buckets-index ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-gateway-rgw-default-pool-buckets-non-ec ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-gateway-rgw-default-pool-control ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-gateway-rgw-default-pool-dedup ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-gateway-rgw-default-pool-log ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-gateway-rgw-default-pool-meta ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-gateway-rgw-default-pool-otp ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-pool-cephfs-data ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-pool-cephfs-metadata ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-pool-fdf-ocp-east-rbd ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-pool-fdf-ocp-west-rbd ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-pool-rbd ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-pool-rgw-default ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-settings-ceph-shape ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-filesystem-cephfs ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-gateway-rgw-default ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-service-ceph-shape-crash ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-service-ceph-shape-monitoring ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-service-ceph-shape-mgmt-gateway ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-consumer-fdf-ocp-east ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-consumer-fdf-ocp-west ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  keeps ceph-signon-ceph-shape ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
+  power machine-ceph-dc1-01 ceph-dc1-01 on
+  power machine-ceph-dc1-02 ceph-dc1-02 on
+  power machine-ceph-dc1-03 ceph-dc1-03 on
+  power machine-ceph-dc2-01 ceph-dc2-01 on
+  power machine-ceph-dc2-02 ceph-dc2-02 on
+  power machine-ceph-dc2-03 ceph-dc2-03 on
+  power machine-hardware-ceph-dc3-arbiter ceph-dc3-arbiter reachable
+  power machine-ocp-east-01 ocp-east-01 off
+  power machine-ocp-east-02 ocp-east-02 off
+  power machine-ocp-east-03 ocp-east-03 off
+  power machine-ocp-west-01 ocp-west-01 off
+  power machine-ocp-west-02 ocp-west-02 off
+  power machine-ocp-west-03 ocp-west-03 off
+floor add-ons refuses destroy.stage-keeps-host

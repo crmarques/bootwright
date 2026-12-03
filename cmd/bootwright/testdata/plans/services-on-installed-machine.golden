@@ -125,3 +125,57 @@ machines 0
 retired 1 os-firewall-rhel-fw
 stops-first 2 rhel-01 rhel-fw
 survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block substrate-host-lab-libvirt
+  is controller-precursor
+block machine-rhel-01
+  runs-on rhel-01
+  is controller-precursor power-target deletes-machine removes-host
+block machine-rhel-fw
+  runs-on rhel-fw
+  is controller-precursor power-target deletes-machine removes-host
+block os-package-tree-rhel-9-8
+  is controller-precursor
+block os-package-tree-rhel-9-8-firewall
+  is controller-precursor
+block os-install-rhel-01
+  names rhel-01
+  runs-on rhel-01
+  is controller-precursor
+block os-install-rhel-fw
+  names rhel-fw
+  runs-on rhel-fw
+  is controller-precursor
+block os-firewall-rhel-fw
+  names rhel-fw rhel-fw
+  runs-on rhel-fw
+  is controller-precursor online-removal
+block dns-rhel-fw-dns
+  names rhel-fw rhel-fw
+  runs-on rhel-fw
+  is controller-precursor
+block ntp-rhel-fw-ntp
+  names rhel-fw rhel-fw
+  runs-on rhel-fw
+  is controller-precursor
+block proxy-rhel-fw-proxy
+  names rhel-fw rhel-fw
+  runs-on rhel-fw
+  is controller-precursor
+block registry-lab-mirror
+  names rhel-fw rhel-fw
+  runs-on rhel-fw
+  is controller-precursor
+# staged kept hosts
+floor substrates refuses destroy.stage-below-floor
+floor machines refuses destroy.stage-below-floor
+floor clusters scope 0
+floor add-ons scope 0
