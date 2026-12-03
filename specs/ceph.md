@@ -972,9 +972,16 @@ MON service places, by name. It overrides the retained file's seed-only
 administration available. Each call also passes
 `--auth_client_required=cephx`, as the file sets no client authentication and
 the client default admits `none`, so only a MON completing CephX with the
-retained admin keyring answers. A phase that restarts the manager waits, bounded and inside its
-worker budget, for the MON to report an available
-manager whose orchestrator answers. Orchestrator reads, and the idempotent IBM enable-call-home and accept-license declarations, repeat while the active manager restarts. Per-host enrollment
+retained admin keyring answers. The initial manager redeploy waits, bounded
+and inside its worker budget, for the MON to report an available manager whose
+orchestrator answers, and only then proves that manager's mounts and
+configuration. The seed proof reads its orchestrator, and a mounted seed's
+proof its cephadm SSH configuration, through the same bounded repeat, in an
+observation too. Orchestrator reads, and the idempotent IBM enable-call-home
+and accept-license declarations, repeat on any `native-command`,
+`native-timeout` or `native-output` failure, whatever its cause, until the
+manager wait ends; every wait of one phase ends by that phase's 480 s horizon,
+and a command started before it keeps its own bound. Per-host enrollment
 and label attempts and per-service apply attempts, including each document of
 a service-unit block, retain exact intent before effects and exact completion
 after native readback. A lost reply settles from
@@ -2230,9 +2237,9 @@ the operator's network, not the cluster's state, even once the
 checks still blocking in its refusal detail. A read-only observation that is
 not ready reports the same entries, at most 16, as `storage.not-ready`
 warnings `not ready: <entry>` beside its evidence, which `diff --observe`
-shows as notes; an apply or removal reports none. A manager daemon whose container
-cephadm is restarting is not ready and is named beside those checks; an
-observation never refuses it, while an action that needs the manager's mounted
+shows as notes; an apply or removal reports none. A manager daemon
+cephadm does not report running is not ready, named beside those checks,
+its container unread; an observation never refuses it, while an action that needs the manager's mounted
 bundle still does. A host's daemon layout that cephadm moves while it is
 observed (a listing, directory or unit file whose identity changed between its
 first read and its re-proof, an entry gone after it was listed, a running
@@ -2886,9 +2893,14 @@ write): `POOL_APP_NOT_ENABLED`, `POOL_FULL`, `POOL_NEAR_FULL`,
 `POOL_HAS_TARGET_SIZE_BYTES_AND_RATIO`, `SMALLER_PGP_NUM` and
 `MANY_OBJECTS_PER_PG` name pools; `FS_DEGRADED`, `FS_WITH_FAILED_MDS`,
 `FS_INLINE_DATA_DEPRECATED`, `MDS_ALL_DOWN`, `MDS_DAMAGE` and
-`MDS_UP_LESS_THAN_MAX` name filesystems. When one is raised, the
-observation reads `ceph health detail` once and takes the names from each of
-the check's detail lines by an exact pattern per check. The check keeps a block
+`MDS_UP_LESS_THAN_MAX` name filesystems; `PG_AVAILABILITY`, `PG_DEGRADED`,
+`PG_RECOVERY_FULL`, `PG_BACKFILL_FULL`, `PG_DAMAGED`, `PG_NOT_SCRUBBED` and
+`PG_NOT_DEEP_SCRUBBED` name placement groups, `<pool id>.<seed>`. When one is
+raised, the observation reads `ceph health detail` once and takes the names
+from each of the check's detail lines by an exact pattern per check; for a
+placement group check one `ceph osd pool ls detail` read maps each pool id to
+its name, and an unmapped id keeps every block from ready. The placement-group count below stays cluster-wide: a PG
+not `active+clean` in any pool keeps every block from ready. The check keeps a block
 from [ready](#resources-readiness-and-access) only when it names a pool or
 filesystem that holds the block: one the block owns, by declaring or deriving
 it, or one its frozen request names as what it depends on. A CephPool is held

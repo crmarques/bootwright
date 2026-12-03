@@ -2020,3 +2020,34 @@ def test_a_scoped_call_home_route_is_drift(native, private, entry):
     native.ceph = lambda *args, **kwargs: [dict(entry, name="mgr/call_home_agent/proxy", value=CALL_HOME_PROXY)]
     with pytest.raises(ceph_native.Refusal, match="^call-home-drift$"):
         native.call_home_route(settled=False)
+
+
+@pytest.mark.parametrize("observing", [True, False])
+def test_a_proved_seed_reads_its_orchestrator_through_a_restarting_manager(native, monkeypatch, observing):
+    intent = staged(native)
+    scope = ceph_tunnel_staging.recovery_scope(native.request)
+    native.markers.records.update({"bootstrap-scope.json": scope, "bootstrap-protocol.json": scope, "bootstrap-attempt.json": scope,
+                                   "bootstrap-original-ready.json": {"fixture": True}, "bootstrap-output-source.json": {"fixture": True}})
+    monkeypatch.setattr(ceph_tunnel_staging, "prove_seed_daemons", lambda request, daemons, observing=False: intent)
+    native.prove_preparation = lambda: None
+    native.bootstrap_sources = lambda: {}
+    native.provider_registry_absent = lambda: None
+    clock = {"value": 0.0}
+    native.clock = lambda: clock["value"]
+    native.pause = lambda seconds: clock.update(value=clock["value"] + seconds)
+    restarting, calls = {("orch", "host", "ls"): 2, ("orch", "ls"): 1}, []
+
+    def ceph(*args, **kwargs):
+        calls.append(args)
+        if restarting.get(args):
+            restarting[args] -= 1
+            raise ceph_native.NativeFailure("native-command", "seed", b"Error ENOTSUP: Module 'orchestrator' is not enabled")
+        answers = {("fsid",): {"fsid": native.request["fsid"]}, ("orch", "host", "ls"): [], ("osd", "ls"): [],
+                   ("orch", "ls"): b"No services reported", ("quorum_status",): {"quorum_names": [intent["monID"]]},
+                   ("mgr", "dump"): {"active_name": intent["mgrID"], "standbys": []}}
+        return answers[args]
+
+    native.ceph = ceph
+    assert native.prove_seed(initial_daemons(native), observing=observing) == intent
+    assert calls.count(("orch", "host", "ls")) == 3 and calls.count(("orch", "ls")) == 2
+    assert clock["value"] == 3 * ceph_native.MANAGER_INTERVAL

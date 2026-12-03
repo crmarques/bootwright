@@ -17,19 +17,22 @@ CASES = json.loads((Path(__file__).resolve().parents[2] / "goldens/ceph_readines
 
 
 class DetailOnly:
-    """The worker state readiness_health reads: its request and one `ceph health detail` answer."""
+    """The worker state readiness_health reads: its request, one `ceph health detail` answer and, for a placement group check, one
+    pool listing."""
 
-    def __init__(self, request, detail):
-        self.request, self.reading, self.blocking, self.detail = request, False, [], detail
+    def __init__(self, request, detail, listing=None):
+        self.request, self.reading, self.blocking, self.detail, self.listing = request, False, [], detail, listing
 
     def ceph(self, *argv):
+        if argv == ("osd", "pool", "ls", "detail") and self.listing is not None:
+            return self.listing
         assert argv == ("health", "detail") and self.detail is not None
         return self.detail
 
 
 @pytest.mark.parametrize("case", CASES["health"], ids=lambda case: case["id"])
 def test_the_worker_publishes_the_recorded_health_facts_beside_its_recorded_verdict(case):
-    worker = DetailOnly(dict(case["request"], action=case["action"]), case["detail"])
+    worker = DetailOnly(dict(case["request"], action=case["action"]), case["detail"], case.get("poolListing"))
     assert ceph_native.Worker.readiness_health(worker, case["health"]) == (case["status"], case["healthy"])
     assert {key: value for key, value in worker.health_facts.items() if key not in ("pgs", "license")} == case["facts"]
     assert set(worker.health_facts) == set(ceph_native.empty_readiness())

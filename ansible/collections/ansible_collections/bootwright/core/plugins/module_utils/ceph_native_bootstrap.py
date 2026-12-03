@@ -420,8 +420,9 @@ class Bootstrap:
                     pass
         if self.worker.markers.read("bootstrap-original-ready.json") is not None:
             require(self.worker.ceph("fsid") == {"fsid": self.worker.request["fsid"]}, "ownership")
-            require(self.worker.ceph("orch", "host", "ls") == [] and self.worker.services_inventory() == [] and self.worker.ceph("osd", "ls") == [],
-                    "partial-cluster")
+            # The seed's manager may be restarting: its orchestrator reads repeat under the manager wait, an observation's too.
+            require(self.worker.manager_retry(self.worker.ceph, "orch", "host", "ls") == [] and self.worker.manager_retry(self.worker.services_inventory) == []
+                    and self.worker.ceph("osd", "ls") == [], "partial-cluster")
             quorum = self.worker.ceph("quorum_status")
             require(isinstance(quorum, dict) and quorum.get("quorum_names") == [intent["monID"]], "partial-cluster")
             mgr = self.worker.ceph("mgr", "dump")
@@ -788,10 +789,11 @@ class Bootstrap:
                     private_files.write(os.path.join(scratch, "mgr.config"), material["config"])
                     private_files.write(os.path.join(scratch, "mgr.keyring"), material["keyring"])
                     self.worker.command(staging.redeploy_argv(self.worker.request, plan, scratch), timeout=600, json_result=False)
+            # The redeploy restarted the only manager; its container runs and its orchestrator answers again before the proofs that
+            # need them.
+            self.worker.manager_wait(previous=restarted, name=intent["mgrID"])
             # An ambiguous previous deployment permits observation only.
             self.worker.verify_manager_mounts(self.worker.daemons())
-            # The redeploy restarted the only manager; its orchestrator answers again before the proof that needs it.
-            self.worker.manager_wait(previous=restarted, name=intent["mgrID"])
             self.worker.manager_retry(self.worker.verify_tunnel_configuration)
             observed = self.prove_manager_material(files["mgr"], material, transition=True)
             self.worker.markers.write("tunnel-manager-files.json", dict(record, files=observed))
@@ -815,7 +817,7 @@ class Bootstrap:
                     or canonical(mounted) == canonical({"intent": staging.stage_intent(self.worker.request), "custodyID": original["custodyID"]}),
                     "ownership")
             pending = self.worker.verify_manager_mounts(daemons, observing=observing)
-            self.worker.verify_tunnel_configuration()
+            self.worker.manager_retry(self.worker.verify_tunnel_configuration)
             self.prove_manager_material(files["mgr"], material, transition=True)
         return pending
 
@@ -898,8 +900,9 @@ class Bootstrap:
 
     def verify_manager_mounts(self, daemons, observing=False):
         """Prove each running manager container of this host mounts the bundle exactly. An observation names a manager whose
-        container is absent or not running, as cephadm's --rm containers are while it restarts them, as pending; an action
-        requires it running. A running container that contradicts the request refuses either way."""
+        container is absent or whose daemon is not running, as cephadm's --rm containers are while it restarts them, as pending,
+        without inspecting a container that daemon may still run; an action requires it running. An inspected container that
+        contradicts the request refuses either way."""
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_observe
         helper, unused = tunnel_helpers()
         require(isinstance(daemons, list) and bool(daemons), "native-tunnel-unproved")

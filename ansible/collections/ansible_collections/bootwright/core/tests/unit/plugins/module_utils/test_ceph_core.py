@@ -2074,6 +2074,8 @@ def test_call_home_egress_alone_never_blocks_readiness_and_every_other_check_is_
     result = native.observe()
     assert result["ready"] is True and result["health"] == "HEALTH_ERR" and native.blocking == []
     answers[("status",)]["health"] = health("CHA_ERROR_SENDING_REPORT", "PG_DEGRADED", "OSD_DOWN")
+    answers[("health", "detail")] = health_detail(PG_DEGRADED=["pg 1.0 is active+undersized+degraded, acting [0]"])
+    answers[("osd", "pool", "ls", "detail")] = [{"pool": 1, "pool_name": ".mgr"}]
     result = native.observe()
     assert result["ready"] is False and result["partial"] is True and native.blocking == ["OSD_DOWN", "PG_DEGRADED"]
     answers[("status",)]["health"] = {"status": "HEALTH_WARN", "checks": [], "mutes": []}
@@ -2201,6 +2203,15 @@ TENTACLE_DETAIL = [
     ("MDS_ALL_DOWN", "fs files is offline because no MDS is active for it.", "files"),
     ("MDS_DAMAGE", "fs files mds.0 is damaged", "files"),
     ("MDS_UP_LESS_THAN_MAX", "fs files has 1 MDS online, but wants 2", "files"),
+    ("PG_AVAILABILITY", "pg 3.1f is stuck inactive for 5m, current state unknown, last acting []", "3"),
+    ("PG_AVAILABILITY", "pg 3.1f is down, acting [0,2147483647,1]", "3"),
+    ("PG_DEGRADED", "pg 12.a is active+undersized+degraded, acting [1,0]", "12"),
+    ("PG_DEGRADED", "pg 12.a is stuck undersized for 61m, current state active+undersized+degraded, last acting [1,0]", "12"),
+    ("PG_RECOVERY_FULL", "pg 4.0 is active+recovery_toofull+degraded, acting [2,1,0]", "4"),
+    ("PG_BACKFILL_FULL", "pg 4.0 is active+remapped+backfill_toofull, acting [2,1,0]", "4"),
+    ("PG_DAMAGED", "pg 4.0 is active+clean+inconsistent, acting [2,1,0]", "4"),
+    ("PG_NOT_SCRUBBED", "pg 5.3 not scrubbed since 2026-11-20T10:00:00.123456+0000", "5"),
+    ("PG_NOT_DEEP_SCRUBBED", "pg 5.3 not deep-scrubbed since 2026-11-20T10:00:00.123456+0000", "5"),
 ]
 
 
@@ -2211,6 +2222,25 @@ def test_each_scoped_check_reads_the_name_from_its_tentacle_detail_line(code, li
 
 def test_every_scoped_check_has_a_tentacle_detail_line():
     assert {code for code, unused, unused in TENTACLE_DETAIL} == set(ceph_native.SCOPED_HEALTH)
+
+
+POOL_IDS = [{"pool": 1, "pool_name": ".mgr"}, {"pool": 5, "pool_name": "hand"}, {"pool": 7, "pool_name": "rbd-data"}]
+
+
+@pytest.mark.parametrize("resource,lines,blocking", [
+    ({"pool": {"name": "rbd-data"}}, ["pg 5.3 not scrubbed since 2026-11-20T10:00:00.123456+0000"], []),
+    ({"pool": {"name": "rbd-data"}}, ["pg 5.3 not scrubbed since 2026-11-20T10:00:00.123456+0000",
+                                      "pg 7.0 not scrubbed since 2026-11-20T10:00:00.123456+0000"], ["PG_NOT_SCRUBBED"]),
+    ({"pool": {"name": "hand-other"}}, ["pg 7.0 not scrubbed since 2026-11-20T10:00:00.123456+0000"], []),
+    ({"pool": {"name": "rbd-data"}}, ["pg 9.0 not scrubbed since 2026-11-20T10:00:00.123456+0000"], ["PG_NOT_SCRUBBED"]),
+    ({"pool": {"name": "rbd-data"}}, ["pg 1.0 not scrubbed since 2026-11-20T10:00:00.123456+0000"], ["PG_NOT_SCRUBBED"]),
+    ({"pool": {"name": "rbd-data"}}, ["pg 5.3 not scrubbed since 2026-11-20T10:00:00.123456+0000", "250 more pgs..."], ["PG_NOT_SCRUBBED"]),
+], ids=["undeclared-pool", "declared-pool-among-others", "other-block", "unmapped-id", "system-pool", "truncated-detail"])
+def test_a_placement_group_check_keeps_from_ready_only_the_holders_of_the_pools_its_pgs_belong_to(core_request, resource, lines, blocking):
+    native, unused = worker(core_request, {("health", "detail"): health_detail(PG_NOT_SCRUBBED=lines), ("osd", "pool", "ls", "detail"): POOL_IDS})
+    native.request = dict(native.request, action="pool", **resource)
+    assert native.readiness_health(health("PG_NOT_SCRUBBED")) == ("HEALTH_ERR", not blocking)
+    assert native.blocking == blocking
 
 
 def test_a_failed_health_detail_read_refuses_as_a_failed_status_read(core_request):

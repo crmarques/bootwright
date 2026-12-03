@@ -754,7 +754,7 @@ def test_the_initial_manager_redeploy_waits_for_the_restarted_manager_before_any
     native.verify_manager_mounts = lambda observed: events.append("mounts")
     native.verify_tunnel_configuration = lambda: events.append("config")
     assert native.tunnel_mount() == {"changed": True}
-    assert events == ["map", "deploy", "mounts", "map", "map", "map", "status", "map", "status", "config"]
+    assert events == ["map", "deploy", "map", "map", "map", "status", "map", "status", "mounts", "config"]
     assert clock["value"] == 3 * ceph_native.MANAGER_INTERVAL
 
 

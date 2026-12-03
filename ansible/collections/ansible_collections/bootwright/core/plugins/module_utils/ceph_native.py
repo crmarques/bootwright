@@ -156,6 +156,12 @@ RATIO = r"[0-9]{1,20}(?:\.[0-9]{1,9})?(?:e[+-][0-9]{1,3})?"
 POOL_QUOTA = (r"pool '" + POOL_NAMED + r"' has " + COUNT + r" objects \(max " + COUNT + r"\)",
               r"pool '" + POOL_NAMED + r"' has " + BYTES + r" \(max " + BYTES + r"\)")
 POOL_PG_COUNT = r"Pool " + POOL_NAMED + r" has " + COUNT + r" placement groups, should have " + COUNT
+# A placement group check names PGs, `<pool id>.<seed>`: the observation maps each pool id to its name through one pool listing.
+PG_NAMED = r"pg ([0-9]{1,10})\.[0-9a-f]{1,8}"
+ACTING = r"\[[0-9,]{0,256}\]"
+PG_STATE = (PG_NAMED + r" is stuck [a-z_+]{1,64} for [^,]{1,64}, current state [a-z_+]{1,256}, last acting " + ACTING,
+            PG_NAMED + r" is [a-z_+]{1,256}, acting " + ACTING + r"(?:, [^\n]{1,512})?")
+PG_SCRUB = r" since [0-9T:.+-]{10,40}"
 SCOPED_HEALTH = {code: (kind, tuple(re.compile(pattern + r"\Z") for pattern in patterns)) for code, kind, patterns in (
     ("POOL_APP_NOT_ENABLED", "pool", (r"application not enabled on pool '" + POOL_NAMED + r"'",
                                       re.escape("use 'ceph osd pool application enable <pool-name> <app-name>', where <app-name> is "
@@ -178,6 +184,13 @@ SCOPED_HEALTH = {code: (kind, tuple(re.compile(pattern + r"\Z") for pattern in p
     ("MDS_ALL_DOWN", "fs", (r"fs " + FS_NAMED + r" is offline because no MDS is active for it\.",)),
     ("MDS_DAMAGE", "fs", (r"fs " + FS_NAMED + r" mds\." + COUNT + r" is damaged",)),
     ("MDS_UP_LESS_THAN_MAX", "fs", (r"fs " + FS_NAMED + r" has " + COUNT + r" MDS online, but wants " + COUNT,)),
+    ("PG_AVAILABILITY", "pg", PG_STATE),
+    ("PG_DEGRADED", "pg", PG_STATE),
+    ("PG_RECOVERY_FULL", "pg", PG_STATE),
+    ("PG_BACKFILL_FULL", "pg", PG_STATE),
+    ("PG_DAMAGED", "pg", PG_STATE),
+    ("PG_NOT_SCRUBBED", "pg", (PG_NAMED + r" not scrubbed" + PG_SCRUB,)),
+    ("PG_NOT_DEEP_SCRUBBED", "pg", (PG_NAMED + r" not deep-scrubbed" + PG_SCRUB,)),
 )}
 MAX_HEALTH_DETAIL = 1024
 MAX_HEALTH_MESSAGE = 1024
@@ -501,6 +514,24 @@ def health_names(detail, codes):
             names.update(match.groups())
         named_by[code] = names or None
     return named_by
+
+
+def health_kind(code):
+    """What a scoped check names once read: a pool, for a placement group check too, or a filesystem."""
+    return "fs" if SCOPED_HEALTH[code][0] == "fs" else "pool"
+
+
+def pg_pools(named_by, listed):
+    """Each placement group check's pool ids replaced by the pool names one `osd pool ls detail` listing maps them to; a check
+    naming an id the listing does not map names nothing, so it keeps every block from ready."""
+    require(isinstance(listed, list) and len(listed) <= POOL_LISTING and all(isinstance(entry, dict) for entry in listed), "native-output")
+    names = {str(entry["pool"]): entry["pool_name"] for entry in listed
+             if type(entry.get("pool")) is int and isinstance(entry.get("pool_name"), str) and POOL_NAME.fullmatch(entry["pool_name"])}
+    mapped = dict(named_by)
+    for code, ids in named_by.items():
+        if SCOPED_HEALTH[code][0] == "pg" and ids is not None:
+            mapped[code] = {names[identifier] for identifier in ids} if all(identifier in names for identifier in ids) else None
+    return mapped
 
 
 def digest(value):
@@ -2879,15 +2910,17 @@ class Worker:
                                  unnamed=any(HEALTH_CHECK.fullmatch(name) is None for name in checks))
         if scoped:
             named_by = health_names(self.ceph("health", "detail"), scoped)
+            if any(SCOPED_HEALTH[name][0] == "pg" and named_by[name] for name in scoped):
+                named_by = pg_pools(named_by, self.ceph("osd", "pool", "ls", "detail"))
             pools, filesystems = health_owned(self.request)
             named = {"pool": set(), "fs": set()}
             for name in scoped:
                 if named_by[name] is not None:
                     self.health_facts["scoped"].append(name)
-                    named[SCOPED_HEALTH[name][0]].update(named_by[name])
+                    named[health_kind(name)].update(named_by[name])
             self.health_facts.update(pools=sorted(named["pool"]), filesystems=sorted(named["fs"]))
             for name in scoped:
-                kind, names = SCOPED_HEALTH[name][0], named_by[name]
+                kind, names = health_kind(name), named_by[name]
                 if names is None or names & (pools if kind == "pool" else filesystems) or any(
                         kind == "pool" and entry.startswith(".") and entry != HEALTH_RGW_ROOT for entry in names):
                     continue
