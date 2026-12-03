@@ -2906,7 +2906,10 @@ write): `POOL_APP_NOT_ENABLED`, `POOL_FULL`, `POOL_NEAR_FULL`,
 raised, the observation reads `ceph health detail` once and takes the names
 from each of the check's detail lines by an exact pattern per check; for a
 placement group check one `ceph osd pool ls detail` read maps each pool id to
-its name, and an unmapped id keeps every block from ready. The placement-group count below stays cluster-wide: a PG
+its name, and an unmapped id keeps every block from ready, as does a
+placement group check whose detail lines differ in number from its summary
+count (a detail the monitor cut); a listing that repeats a pool id refuses
+`native-output`. The placement-group count below stays cluster-wide: a PG
 not `active+clean` in any pool keeps every block from ready. The check keeps a block
 from [ready](#resources-readiness-and-access) only when it names a pool or
 filesystem that holds the block: one the block owns, by declaring or deriving

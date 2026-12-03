@@ -2243,6 +2243,29 @@ def test_a_placement_group_check_keeps_from_ready_only_the_holders_of_the_pools_
     assert native.blocking == blocking
 
 
+@pytest.mark.parametrize("count", [0, 2, 3, "1", None])
+def test_a_placement_group_detail_cut_from_its_summary_count_names_nothing_and_keeps_every_block(core_request, count):
+    detail = health_detail(PG_NOT_SCRUBBED=["pg 5.3 not scrubbed since 2026-11-20T10:00:00.123456+0000"])
+    detail["checks"]["PG_NOT_SCRUBBED"]["summary"]["count"] = count
+    assert ceph_native.health_names(detail, ["PG_NOT_SCRUBBED"]) == {"PG_NOT_SCRUBBED": None}
+    native, unused = worker(core_request, {("health", "detail"): detail, ("osd", "pool", "ls", "detail"): POOL_IDS})
+    native.request = dict(native.request, action="pool", pool={"name": "rbd-data"})
+    assert native.readiness_health(health("PG_NOT_SCRUBBED")) == ("HEALTH_ERR", False)
+    assert native.blocking == ["PG_NOT_SCRUBBED"]
+    detail["checks"]["PG_NOT_SCRUBBED"]["summary"]["count"] = 1
+    assert ceph_native.health_names(detail, ["PG_NOT_SCRUBBED"]) == {"PG_NOT_SCRUBBED": {"5"}}
+
+
+@pytest.mark.parametrize("listing", [POOL_IDS + [{"pool": 5, "pool_name": "other"}], POOL_IDS + [dict(POOL_IDS[0])]])
+def test_a_pool_listing_that_repeats_a_pool_id_refuses_native_output(core_request, listing):
+    native, unused = worker(core_request, {("health", "detail"): health_detail(PG_NOT_SCRUBBED=["pg 5.3 not scrubbed since 2026-11-20T10:00:00.123456+0000"]),
+                                           ("osd", "pool", "ls", "detail"): listing})
+    native.request = dict(native.request, action="pool", pool={"name": "rbd-data"})
+    with pytest.raises(ceph_native.Refusal, match="^native-output$"):
+        native.readiness_health(health("PG_NOT_SCRUBBED"))
+    assert ceph_native.pg_pools({"PG_NOT_SCRUBBED": {"5"}}, POOL_IDS) == {"PG_NOT_SCRUBBED": {"hand"}}
+
+
 def test_a_failed_health_detail_read_refuses_as_a_failed_status_read(core_request):
     native, unused = worker(core_request, {("health", "detail"): (1, b"synthetic native failure")})
     with pytest.raises(ceph_native.NativeFailure, match="^native-command$"):

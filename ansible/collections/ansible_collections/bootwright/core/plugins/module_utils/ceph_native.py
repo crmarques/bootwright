@@ -495,7 +495,8 @@ def health_owned(request):
 
 def health_names(detail, codes):
     """Each scoped check's pool or filesystem names from `ceph health detail`; None for a check this detail omits or whose
-    detail holds a line none of its patterns matches."""
+    detail holds a line none of its patterns matches, and for a placement group check whose detail lines are fewer or more than the
+    placement groups its summary counts, as when the monitor cut the detail."""
     checks = detail.get("checks") if isinstance(detail, dict) else None
     named_by = {}
     for code in codes:
@@ -503,6 +504,10 @@ def health_names(detail, codes):
         names = set()
         if not isinstance(lines, list) or not lines or len(lines) > MAX_HEALTH_DETAIL:
             names = None
+        elif SCOPED_HEALTH[code][0] == "pg":
+            summary = checks[code].get("summary")
+            if not isinstance(summary, dict) or type(summary.get("count")) is not int or summary["count"] != len(lines):
+                names = None
         for line in lines if names is not None else ():
             message = line.get("message") if isinstance(line, dict) else None
             match = None
@@ -523,8 +528,10 @@ def health_kind(code):
 
 def pg_pools(named_by, listed):
     """Each placement group check's pool ids replaced by the pool names one `osd pool ls detail` listing maps them to; a check
-    naming an id the listing does not map names nothing, so it keeps every block from ready."""
+    naming an id the listing does not map names nothing, so it keeps every block from ready; a listing that repeats an id refuses."""
     require(isinstance(listed, list) and len(listed) <= POOL_LISTING and all(isinstance(entry, dict) for entry in listed), "native-output")
+    identifiers = [repr(entry.get("pool")) for entry in listed]
+    require(len(set(identifiers)) == len(identifiers), "native-output")
     names = {str(entry["pool"]): entry["pool_name"] for entry in listed
              if type(entry.get("pool")) is int and isinstance(entry.get("pool_name"), str) and POOL_NAME.fullmatch(entry["pool_name"])}
     mapped = dict(named_by)
