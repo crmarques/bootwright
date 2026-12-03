@@ -320,7 +320,7 @@ because a failover would move the host onto another network.
 A libvirt segment claims only the shared key `bridge-use:<name>`, never an
 exclusive reservation, so another context's managed Network may define the
 same bridge, whose removal therefore refuses while another context's segment
-uses it ([substrates](../substrates.md#provider-host-realization) owns the rule).
+uses it ([infrastructure services](../infrastructure-services.md#host-reservations) own the rule).
 
 ## Machine
 

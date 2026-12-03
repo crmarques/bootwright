@@ -536,10 +536,9 @@ lists the requirements each storage family emits:
   their cluster and a share follows its cluster and backing. Its deadline is
   fixed (apply 2040 s, a share 3600 s; observe 720 s, a share 1380 s).
 
-Before an apply that selects managed Ceph claims an operation or binds secrets,
-the [capacity admission](substrates.md#capacity-admission) gate runs over the
-libvirt Machine blocks of its selection. [Storage preflight](cli/commands.md)
-reports the same capacity checks.
+The libvirt Machine blocks of a selection with managed Ceph pass the
+[capacity admission](substrates.md#capacity-admission) gate like any others.
+[Storage preflight](cli/commands.md) reports the same capacity checks.
 
 Storage preflight reports future Machines whose managed OS installation has
 not started as pending without remote guest probes. Installed or provided OS

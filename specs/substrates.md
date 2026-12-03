@@ -447,13 +447,8 @@ keys, the bound unchanged, with exactly 64 when one trunk carries every leg
 
 Each provider segment claims the shared key `bridge-use:<name>` for the
 bridge it names, so a bridge another context defines is known to be in
-use. A removal that would release an exclusive `bridge:<name>` refuses
-`controller.conflict` while another context holds `bridge-use:<name>`, naming
-that context and `bootwright destroy --context <holder>`. The destroy proves
-this when it registers and again, under the controller root lock, immediately
-before its effect on the provider that holds the bridge, so a context that
-claims the key after registration refuses that effect with nothing performed
-(`TestAClaimMadeAfterTheDestroyRegisteredRefusesTheRemovalsEffect`).
+use; the [`bridge-use` row](infrastructure-services.md#host-reservations) owns
+the removal refusal, its re-proof and its durable `releasing` mark.
 These keys travel in a shared reservation of their own, which holds at most 64
 keys, so a provider's segments use at most 64 distinct bridges
 (the refusal table's external-bridge row). A `bridge-use:` key an abandoned
@@ -1225,7 +1220,7 @@ hypervisor answer ([Hypervisor answer](#machine-realization)) and refuses withou
 that is not shut off rather than forcing it, under the
 [removal gate](state-reconciliation.md#quiescence-before-removal).
 
-### Capacity admission
+## Capacity admission
 
 Before an apply claims an operation or binds secrets, when its selection holds
 a libvirt Machine block that may still start or resolve, it observes each
@@ -1245,6 +1240,14 @@ backing-filesystem availability plus the unique proved allocations. Pure
 planning probes nothing, a continuation whose Machine blocks are all done is
 not gated, and [container-cluster preflight](openshift-clusters.md#preflight)
 and storage preflight report the same checks.
+
+| Arm | Capacity policy |
+| --- | --- |
+| `libvirt` | Gated as above, before registration. |
+| `kubevirt` | Not gated; a start the host cluster cannot place is refused at start, naming the instance's scheduling condition ([KubeVirt power](#kubevirt-machine-realization)). |
+| `vsphere`, `baremetal` | Not gated; Bootwright reads no capacity of the host. |
+
+This page states no reason for an arm without a gate.
 
 Each backing filesystem's disk check also counts what the apply itself writes
 there beside the guests' disks ([D242](milestones/backlog.md#d242)): each hosted package tree publication path, once, while its
@@ -1482,14 +1485,14 @@ and the BMC endpoint but never a reported value, is printed in the
 attempt's [retained output](cli/output.md#private-operation-logs). The
 `UUID` and `SerialNumber` recorded by the apply attempt that proved the machine,
 or by the [resolution](state-reconciliation.md#resolution-outcomes) that proved
-it after an attempt whose outcome was not proved, are its pin while that apply
-is the context's current operation: the pre-boot proof above compares the
+it after an attempt whose outcome was not proved, are its pin, read from the done proof block the context's lineage holds: the pre-boot proof above compares the
 BMC's answer with them before any media is inserted, and the machine power
 commands below before any power request, and each refuses a machine that
 answers as a different system. Destroy keeps the original apply's identity
 available for its target checks, including the [OpenShift inverse](openshift-clusters.md#installation),
-and releases the claim when it completes. The next apply pins what its own
-proof finds and proves the complete MAC set again.
+and releases the claim when it completes. A block an apply creates again pins what its own
+proof finds and proves the complete MAC set again; a kept block's pin stays its
+creator's ([restoring apply](state-reconciliation.md#restoring-apply)).
 Observation is read-only: the exact identity with its complete MAC set is
 positive completion, an endpoint that answers as another system or does not
 answer at all stays unknown, and there is no absence to prove, because this
@@ -2368,7 +2371,7 @@ sections 2.2.46, 2.2.49 and 2.2.50; physical behavior remains
 The identity operation proves what a machine holds without trusting the
 network, and each substrate supplies the channel it has. Two exist.
 
-**Guest agent**, for libvirt. It reads a bounded guest file through the QEMU
+**Guest agent**, for a libvirt Machine that authors no `os.install.hostKeyRef`. It reads a bounded guest file through the QEMU
 guest agent over the hypervisor's channel, returning its bytes and nothing
 else; a guest without the agent, or a file outside the allowed set, is unknown.
 An unknown answer carries the agent's own refusal, bounded to one line, so a
@@ -2384,8 +2387,10 @@ reaching for it where it was generated. The allowed set is the channel's only
 boundary: it is fixed in the adapter, never derived from a request, and every
 addition is a deliberate widening of what the channel can ever read.
 
-**Delivered key**, for a substrate with no out-of-band channel into the
-machine, which is every physical server. The installation delivers the host
+**Delivered key**, for a Machine with no out-of-band channel into it, which is
+every physical server and every vSphere Machine, and for a libvirt Machine or a
+KubeVirt template-snapshot Machine that authors `os.install.hostKeyRef`
+([delivered identity](managed-os.md#delivered-identity-off-the-hypervisor)). The installation delivers the host
 key the installed system will present, so the key is known before the machine
 is ever contacted, and the operation reads the machine over SSH pinned to
 exactly that key and to the fleet identity. What makes this a proof is the
@@ -2396,8 +2401,8 @@ sight. A reachable machine that presents a different key is not this
 installation; an unreachable one has not answered yet. Each is unknown, and
 neither is absence.
 
-The channel a Machine uses is fixed by its substrate and frozen with the
-request, so a consumer asks for the marker and the host key and never learns
+The channel a Machine uses is chosen once at target selection from its
+substrate and its authored host key, and frozen with the request, so a consumer asks for the marker and the host key and never learns
 which mechanism answered. A substrate that has neither channel must define its
 own identity proof before its installation path is promoted.
 
