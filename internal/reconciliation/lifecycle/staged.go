@@ -272,7 +272,7 @@ func (s Service) landsOnOwnedMachine(name string, floor stagedFloor, live reconc
 			}
 			if slices.Contains(placed, machine.Object) {
 				return destroyStageKeepsHost.Fail("the step "+block.ID+", which "+floor.named()+" keeps, lands on Machine/"+machine.Object+", which only the named clusters own and this staged destroy would release",
-					"take back from the clusters stage with "+contextCommand(name, "destroy --dry-run", floor.at(reconciliation.StageClusters).flags()...)+", or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
+					"take back the whole context with "+contextCommand(name, "destroy --dry-run"))
 			}
 		}
 	}

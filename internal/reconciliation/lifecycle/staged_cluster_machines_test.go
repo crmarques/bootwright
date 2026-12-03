@@ -82,9 +82,9 @@ func TestOneClustersTakeBackReleasesTheNodesOnlyItOwns(t *testing.T) {
 	if destroyed := cluster.machine.destroys; slices.Contains(destroyed, "ceph-1") {
 		t.Fatalf("the take-back removed %v", destroyed)
 	}
-	cluster.machine.applies, cluster.install.applies = nil, nil
+	cluster.machine.applies, cluster.install.applies, cluster.media.applies, cluster.addon.applies = nil, nil, nil, nil
 	restoreWith(t, h)
-	if reapplied := slices.Concat(cluster.machine.applies, cluster.install.applies); !slices.Equal(slices.Sorted(slices.Values(reapplied)), []string{"install", "node-1", "node-2"}) {
+	if reapplied := slices.Concat(cluster.machine.applies, cluster.install.applies, cluster.media.applies, cluster.addon.applies); !slices.Equal(slices.Sorted(slices.Values(reapplied)), taken) {
 		t.Fatalf("the restore re-created %v", reapplied)
 	}
 }
@@ -108,10 +108,48 @@ func TestOneClustersTakeBackRefusesARunningOrConvergedNode(t *testing.T) {
 	completeApply(t, converged.h)
 	before = untouchedOf(converged.h)
 	_, err := clusterDestroy(converged.h, reconciliation.StageMachines, "edge")
-	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step ceph-host") || !strings.Contains(reported[0].Message, "Machine/node-1") {
+	reported := diagnostics.Of(err)
+	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step ceph-host") || !strings.Contains(reported[0].Message, "Machine/node-1") ||
+		strings.Contains(reported[0].Remediation, "--stage clusters --clusters edge,") || !strings.HasPrefix(reported[0].Remediation, "take back the whole context with bootwright destroy --dry-run --context lab") {
 		t.Fatalf("a converged node returned %v", reported)
 	}
 	before.require(t, converged.h)
+	const named = "the least harmful take-back admitted over these records is bootwright destroy --dry-run --context lab "
+	if at := strings.Index(reported[0].Remediation, named); at >= 0 {
+		flags := strings.Fields(strings.SplitN(reported[0].Remediation[at+len(named):], " (", 2)[0])
+		floor, clusters := reconciliation.Stage(flags[1]), []string(nil)
+		if len(flags) == 4 {
+			clusters = strings.Split(flags[3], ",")
+		}
+		if _, err := converged.h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Floor: string(floor), FloorClusters: clusters}); err != nil {
+			t.Fatalf("the named exit %v refuses: %v", flags, diagnostics.Of(err))
+		}
+	}
+}
+
+// A take-back from the clusters stage of one cluster widens to its machines
+// stage: the record keeps the cluster and the union of what both took back.
+func TestATakeBackWidensFromOneClustersClustersStageToItsMachines(t *testing.T) {
+	t.Parallel()
+	cluster := physicalClusterHarness(t, false)
+	cluster.install.boots = false
+	h := cluster.h
+	completeApply(t, h)
+	cluster.resetPower()
+	if _, err := clusterDestroy(h, reconciliation.StageClusters, "edge"); err != nil {
+		t.Fatalf("destroy --stage clusters --clusters edge: %+v", diagnostics.Of(err))
+	}
+	if removal, _ := currentRecord(t, h); removal.Stage == nil || !slices.Equal(removal.Stage.TakenBack, []string{"addon", "install"}) {
+		t.Fatalf("the clusters stage took back %+v", removal.Stage)
+	}
+	if _, err := clusterDestroy(h, reconciliation.StageMachines, "edge"); err != nil {
+		t.Fatalf("destroy --stage machines --clusters edge: %+v", diagnostics.Of(err))
+	}
+	removal, _ := currentRecord(t, h)
+	if removal.Stage == nil || removal.Stage.Floor != reconciliation.StageMachines || !slices.Equal(removal.Stage.Clusters, []string{"edge"}) ||
+		!slices.Equal(removal.Stage.TakenBack, []string{"addon", "install", "media", "node-1", "node-2"}) {
+		t.Fatalf("the widened take-back recorded %+v", removal.Stage)
+	}
 }
 
 // WP4.7: the clusters floor refuses a booted installation on kept physical
