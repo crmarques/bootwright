@@ -4258,171 +4258,102 @@ line in it, and the Open session clauses list names the clauses that stand.
 A clause a session took pending the owner's review binds until the owner
 overturns it, and an overturned clause reopens the work it shaped as a new item
 ([scope rules](../milestones.md#scope-rules)). This list names each decision
-holding such a clause, the clauses pending and the work they enable.
+holding such a clause and the question it asks the owner. The owner reviews it
+in batches, lifecycle first (D298 (10)): one answer per batch accepts or
+overturns each line's clauses, and a decision reviewed in full leaves the list.
 
-- [D7](#d7): the 2026-09-29 reading that non-root SSH accounts refuse on
-  lifecycle placement hosts (X22), which D251 (31) narrows for a
-  Machine Bootwright installs, whose `bootwright` account escalates through
-  its installation's own sudo rule (X409).
-- [D90](#d90): D152's clause 8, which supersedes the parked retirement of
-  tool areas that B292 left for B322 (X90).
-- [D134](#d134): the 2026-10-11 readings that D134 waives M2's Requires for
-  X47, X52, X53 and X54 and excepts M2b from the WIP limit; moot since D165
-  returned those slices and D183 counts the WIP limit per program.
-- [D141](#d141): the neutral wording restored into D60, D104, D109 and D113
-  and the X45 record.
-- [D143](#d143): clauses (1) to (11), Ceph through the ordinary staged
-  apply (X70); D157 supersedes the release admission of (1) and (2).
-- [D145](#d145): clauses (1) to (3), (5) and (6), continuation under a
-  rebuilt binary and its contract guard (X74); D183 (Q76 (a)) confirms (4).
-- [D150](#d150), [D151](#d151): the clauses after the owner's words,
-  the several-Machine and several-cluster `exec` and power rules (X85, X86).
-- [D159](#d159): clauses (1) to (15), the M2c program, X55 and X60 (X56 to
-  X61); (16) replaced by D277.
-- [D161](#d161): the session finding (1) and the clauses after the owner's
-  answers, the Ceph auxiliary-image and SSO lanes (X57).
-- [D172](#d172): clauses (1) to (10), the M3 submilestones, M3f read as
-  vSphere (Q1) and M2's waiver for M3b to M3d (Q2).
-- [D173](#d173): clauses (1) to (13), the M4 submilestones and M4b to M4f's
-  waiver (D174 applied it for M4b and M4c, D180 for M4d's and M4e's
-  blockers); Q26 to Q61 stay open, D174 having accepted their recommended
-  baseline; (13), the per-cluster early handoff, waits for Q60.
-- [D192](#d192): clauses (1) to (7), registration with a declared Satellite
-  or Capsule and its release pin (X194).
-- [D193](#d193): clauses (1) to (5), the built-in `kubevirt` package (X195)
-  and the estate review's records.
-- [D194](#d194): clauses (1) to (7), addressed localnet bridges and the
-  uplink rules (X196).
-- [D195](#d195): clauses (1) to (6), the Ceph cluster deadline as the only
-  host bound (X197).
-- [D196](#d196): clauses (1) to (12), the stretch reference profile, its
-  topology inputs and the provided-host FIPS proof (X198, X199).
-- [D197](#d197): clauses (1) to (13), the KubeVirt Machine arm over an
-  externally supplied host (X129).
-- [D198](#d198): clauses (1) to (7), the physical Ceph host's disk bound
-  derived from its Machine's erase policy (X201).
-- [D199](#d199): clauses (1) to (9), node placement once the installation
-  completes (X126).
-- [D200](#d200): clauses (1) to (12), how stretch activation is realized,
-  read back and refused (X199).
-- [D201](#d201): clauses (1) to (11), OpenShift on KubeVirt Machines over an
-  external host (X130).
-- [D202](#d202): clauses (1) to (11), KubeVirt Machines on a host cluster the
-  context builds and their spread (X131); (3) to (5) as revised by D245 (6).
-- [D203](#d203): clauses (1) to (14), stretch service placement and front
-  doors (X200) and the removal of a provided tiebreaker (X203); D278
-  overturns part of (4).
-- [D204](#d204): clauses (1) to (7), how a provided stretch tiebreaker is
-  dialed with the fleet key its Machine never names (X204).
-- [D205](#d205): clauses (1) to (9), how a provided tiebreaker's removal is
-  realized (X203).
-- [D206](#d206): clauses (1) to (6), the consumer and replication bindings
-  of a stretch cluster with a provided tiebreaker (X205).
-- [D207](#d207): clauses (1) to (10), power and the live reading of KubeVirt
-  Machines on a host the context builds and the reading's pin (X206).
-- [D225](#d225): the session clauses on the metadata-clear regions, the
-  896 GiB bound on a `logicalOverwrite` target and the field names of the disk
-  clear (B1083, B662).
-- [D227](#d227): the session clauses on the derived trust for a FIPS
-  controller's emulated substrate: no API field, `established` kept for
-  colocated nodes, and the certificate removed after every boot.
-- [D228](#d228): the session clauses on the remote provider-capacity
-  observation, run as fixed commands over the placement's pinned connection
-  (X294, B1093).
-- [D229](#d229): the session clauses on selecting a whole disk by
-  `serialNumber` and exact `sizeBytes` without a WWN: the by-serial form, the
-  alias rule, Ceph's serial grammar and graph-wide uniqueness (X298, X299).
-- [D230](#d230): the session clauses on the `bootwright diff` comparison:
-  how the real side overlays observed values and how hosts that read
-  different values split an object (X300, X301).
-- [D231](#d231): the session clauses on pool `serviceAllocation` selectors
-  and the case's own namespaces, and the retired node forwarding between two
-  networks (B1123, B1124).
-- [D232](#d232): the session clauses on the Data Foundation end-to-end case:
-  no object gateway, the consumer key type and the refusal of a replaced CSV
-  (X303).
-- [D233](#d233): the session clauses of the audit 003 remediation: stable
-  root hints for physical agent installations, KubeVirt completion proof, the
-  NFS export security default and the Ceph shapes covered; D238 replaces the
-  WWN-only root clause.
-- [D234](#d234): clauses (1) to (6), the KubeVirt provisioning program's
-  in-tree slices X309 to X312 and its recorded owner questions Q139 to Q152.
-- [D235](#d235): the clauses marked as the session's: the reading of Q145,
-  which keeps both agent-installed shapes on KubeVirt nodes and plans hosted
-  control planes (B1167), and the clauses beside the owner's answers to Q139
-  to Q152 (X313, X314).
-- [D236](#d236): the session clauses of the `machine cp` copy contract:
-  no-overwrite by default, private staging, structured partial results and the
-  transport proof (X315).
-- [D238](#d238): the implementation clause for serial-selected agent roots:
-  the frozen `serialNumber` and `sizeBytes` and the pre-boot port's proof of
-  one matching whole Drive (X318).
-- [D240](#d240): clauses (1) to (14), the networking API program's slices
-  X321 to X324.
-- [D241](#d241): clauses (1) to (5), the removal of backward compatibility
-  and the version reset (X325); D267 supersedes the increment-on-change rule.
-- [D242](#d242): clauses (1) to (4), what the capacity admission counts
-  beside the guests' disks (X326).
-- [D243](#d243): clauses (6) to (11), the CLI command structure (X327).
-- [D244](#d244): the clause that lands X328 before X329, reversing the
-  recommended order of the on-host storage and log structure.
-- [D245](#d245): clauses (3) to (7), the Ceph admin client's monitor
-  addressing (B1020), the administrator node of a session (B1090), the
-  concurrent proof round (B891), the lent TokenRequest Secret (B1187) and the
-  unreachable route per refused subnet (B1215) (X330 to X333).
-- [D246](#d246): the clauses marked as the session's, including (5) to (7),
-  the interface pool's forwarding, the one `networkType` and the
-  environment-ha chart's tagged `Network` (B1231, B1232).
-- [D247](#d247): clauses (3) and (4), the `podman` a controller stage
-  installs and the hosts that never get it (X337).
-- [D248](#d248): clauses (4) and (5), a build that fetched no wheels and
-  the images that need not come from a Red Hat registry (X338, X339).
-- [D249](#d249): clause (4), the `bootwright logs --install` flag that
-  replaces `--setup` (X341).
-- [D250](#d250): clauses (5) to (17), the controlled-network design: origin
-  classes, the optional mirror and its placement, the reviewed vulnerability
-  exception, the dependency-release standard and the removal of `latest`.
-- [D251](#d251): clauses (1) to (40), the controlled-network program's
-  slices X342 to X431, among them the minimum client releases, the image and
-  artifact mirrors, the proxy's allowed destinations, the `installed`
-  placement arm and the release recipe.
-- [D255](#d255): clauses (1) to (14), managed VLAN networks on a
-  Bootwright-owned NetworkManager trunk and one owned nftables routing table
-  per provider (X395); (7), turning on `net.ipv4.ip_forward`, is outside the
-  approved boundary.
-- [D257](#d257): the clauses taken by the session on package 11 of the audit
-  roadmap and the unclaimed reading of a provided tiebreaker (B1079).
-- [D272](#d272): the audit's recommended options for discovery, taken by the
-  session: the BMC drive inventory first under an `automatic` default, an
-  explicit `boot` choice, and boot-tree-only fallback media (X490).
-- [D274](#d274): clauses (1) to (10), the code audit 005 program's
-  recommendations, which the owner decided on 2026-11-17 and which the
-  entry's text still marks as pending.
-- [D275](#d275): clauses (1) to (6), the Machine schema's `hardware.rootDisk`,
-  the virtual Machine's root, the erase condition and the BMC TLS fields
-  (X568).
-- [D276](#d276): clauses (1) to (13), the lifecycle audit 006 program's
-  recommendations: stop codes, the adapter channel, `bootwright explain`,
-  the tables that decide and the order of the plan (X579).
-- [D277](#d277): the clauses on the consumer's declared key type and B761's
-  acceptance (X620).
-- [D286](#d286): clauses (1) to (4), which blocks a scoped health check holds,
-  the malformed-detail fallback, the two unscoped checks (X410) and the
-  stretch OSD-host count.
-- [D287](#d287): clauses (7) to (12), the Ceph identity program's kind names,
-  RGW placement, `ldaps://` only, Grafana role, provider pre-check and parked
-  items (X733 to X741).
-- [D288](#d288): clauses (1) to (8), the `destroy --stage` program: the floor,
-  the widening of a plain `destroy`, the restoring apply's power check, the
-  identity of a re-created effect, the stated inverse of every step, the
-  earlier-build refusal, and the two questions left to the owner (X753).
-- [D288](#d288): clauses (1) to (8) of the `destroy --stage` program (X753);
-  moot since the delegated clauses of the same day replace each of them (X754).
-- [D297](#d297): clauses (1) to (5), audit 009 follow-up phase G1, as built
-  and amended on 2026-12-02: the replacement exit of a frozen erase over an
-  unbooted install, the unproved root-reset stop kept out of keep-going, the
-  deletion exit on every unanswered removal gate, one honest waived-erase text
-  and no store-breaking trailer (X888 to X895).
+**Batch 1, lifecycle: apply, destroy, continuation and recovery.**
+
+- [D145](#d145): May an apply or destroy continue under a rebuilt binary while its contract guard proves the frozen contracts unchanged (clauses (1) to (3), (5) and (6))?
+- [D241](#d241): Do you accept the removal of backward compatibility and the version reset as clauses (1) to (5) word them (D267 already replaces the increment-on-change rule)?
+- [D276](#d276): Do you accept the lifecycle audit 006 recommendations: stop codes, the adapter channel, `bootwright explain`, the tables that decide and the order of the plan (clauses (1) to (13))?
+- [D297](#d297): Do you accept audit 009 follow-up G1 as built: the replacement exit of a frozen erase over an unbooted install, the unproved root reset kept out of keep-going, the deletion exit on every unanswered removal gate, one waived-erase text and no store-breaking trailer?
+- [D143](#d143): Do you accept Ceph's realization through the ordinary staged apply (clauses (1) to (11); D157 replaces the release admission of (1) and (2))?
+- [D199](#d199): Do you accept that node placement is applied once the installation completes (clauses (1) to (9))?
+
+**Batch 2, lifecycle: power, erase, disks and discovery.**
+
+- [D195](#d195): Is the Ceph cluster deadline the only bound on a host's waits (clauses (1) to (6))?
+- [D198](#d198): Is a physical Ceph host's disk bound derived from its Machine's erase policy (clauses (1) to (7))?
+- [D225](#d225): Do you accept the metadata-clear regions, the 896 GiB bound on a `logicalOverwrite` target and the field names of the disk clear?
+- [D272](#d272): Should discovery read the BMC drive inventory first under an `automatic` default, with an explicit `boot` choice and boot-tree-only fallback media?
+- [D207](#d207): Do you accept the power and live-reading rules for KubeVirt Machines on a host the context builds, and the reading's pin (clauses (1) to (10))?
+- [D205](#d205): Do you accept how a provided tiebreaker's removal is realized (clauses (1) to (9))?
+
+**Batch 3, Machines, roots and capacity.**
+
+- [D7](#d7): Do non-root SSH accounts refuse on lifecycle placement hosts (X22), as D251 (31) narrows it for a Machine Bootwright installs?
+- [D229](#d229): May a whole disk be selected by `serialNumber` and exact `sizeBytes` without a WWN, with the by-serial form, the alias rule, Ceph's serial grammar and graph-wide uniqueness?
+- [D233](#d233): Do you accept the audit 003 remediation clauses: stable root hints for physical agent installations, the KubeVirt completion proof, the NFS export security default and the Ceph shapes covered?
+- [D238](#d238): Do you accept the frozen `serialNumber` and `sizeBytes` of serial-selected agent roots and the pre-boot proof of one matching whole drive?
+- [D275](#d275): Do you accept the Machine schema's `hardware.rootDisk`, the virtual Machine's root, the erase condition and the BMC TLS fields (clauses (1) to (6))?
+- [D227](#d227): Do you accept the derived trust for a FIPS controller's emulated substrate: no API field, `established` kept for colocated nodes and the certificate removed after every boot?
+- [D242](#d242): Do you accept what the capacity admission counts beside the guests' disks (clauses (1) to (4))?
+- [D228](#d228): Do you accept the remote provider-capacity observation, run as fixed commands over the placement's pinned connection?
+
+**Batch 4, KubeVirt Machines and clusters on them.**
+
+- [D197](#d197): Do you accept the KubeVirt Machine arm over an externally supplied host (clauses (1) to (13))?
+- [D201](#d201): Do you accept OpenShift on KubeVirt Machines over an external host (clauses (1) to (11))?
+- [D202](#d202): Do you accept KubeVirt Machines on a host cluster the context builds and their spread (clauses (1) to (12), (3) to (5) as D245 (6) revises them)?
+- [D234](#d234): Do you accept the KubeVirt provisioning program's slices X309 to X312 and its recorded questions Q139 to Q152 (clauses (1) to (6))?
+- [D235](#d235): Do you accept the session's reading of Q145, both agent-installed shapes on KubeVirt nodes with hosted control planes planned as B1167, and the clauses beside the answers to Q139 to Q152?
+
+**Batch 5, Ceph.**
+
+- [D159](#d159): Do you accept the M2c program, clauses (1) to (15), X55 and X60 (X56 to X61)?
+- [D161](#d161): Do you accept the session finding (1) and the clauses on the Ceph auxiliary-image and SSO lanes (X57)?
+- [D232](#d232): Do you accept the Data Foundation end-to-end case: no object gateway, the consumer key type and the refusal of a replaced CSV?
+- [D277](#d277): Do you accept the clauses on the consumer's declared key type and B761's acceptance (X620)?
+- [D286](#d286): Do you accept which blocks a scoped health check holds, the malformed-detail fallback, the two unscoped checks (X410) and the stretch OSD-host count?
+- [D287](#d287): Do you accept the Ceph identity program's kind names, RGW placement, `ldaps://` only, the Grafana role, the provider pre-check and the parked items (clauses (7) to (12))?
+- [D245](#d245): Do you accept the Ceph admin client's monitor addressing, the administrator node of a session, the concurrent proof round, the lent TokenRequest Secret and the unreachable route per refused subnet (clauses (3) to (7))?
+
+**Batch 6, Ceph stretch and the provided tiebreaker.**
+
+- [D196](#d196): Do you accept the stretch reference profile, its topology inputs and the provided-host FIPS proof (clauses (1) to (12))?
+- [D200](#d200): Do you accept how stretch activation is realized, read back and refused (clauses (1) to (12))?
+- [D203](#d203): Do you accept stretch service placement and front doors and the removal of a provided tiebreaker (clauses (1) to (14); D278 overturns part of (4))?
+- [D204](#d204): Do you accept how a provided stretch tiebreaker is dialed with the fleet key its Machine never names (clauses (1) to (7))?
+- [D206](#d206): Do you accept the consumer and replication bindings of a stretch cluster with a provided tiebreaker (clauses (1) to (6))?
+- [D257](#d257): Do you accept the clauses on package 11 of the audit roadmap and the unclaimed reading of a provided tiebreaker (B1079)?
+
+**Batch 7, networks and the controlled network.**
+
+- [D194](#d194): Do you accept addressed localnet bridges and the uplink rules (clauses (1) to (7))?
+- [D231](#d231): Do you accept pool `serviceAllocation` selectors, the case's own namespaces and the retired node forwarding between two networks?
+- [D240](#d240): Do you accept the networking API program's slices X321 to X324 (clauses (1) to (14))?
+- [D246](#d246): Do you accept the interface pool's forwarding, the one `networkType` and the environment-ha chart's tagged `Network` (clauses (5) to (7) and the session's others)?
+- [D255](#d255): Do you accept managed VLAN networks on a Bootwright-owned NetworkManager trunk with one owned nftables routing table per provider (clauses (1) to (14); (7), turning on `net.ipv4.ip_forward`, is outside the approved boundary)?
+- [D250](#d250): Do you accept the controlled-network design: origin classes, the optional mirror and its placement, the reviewed vulnerability exception, the dependency-release standard and the removal of `latest` (clauses (5) to (17))?
+- [D251](#d251): Do you accept the controlled-network program's slices X342 to X431, among them the minimum client releases, the mirrors, the proxy's allowed destinations, the `installed` placement arm and the release recipe (clauses (1) to (40))?
+- [D247](#d247): Do you accept the `podman` a controller stage installs and the hosts that never get it (clauses (3) and (4))?
+- [D248](#d248): Do you accept a build that fetched no wheels and the images that need not come from a Red Hat registry (clauses (4) and (5))?
+
+**Batch 8, services, registration, add-ons and commands.**
+
+- [D192](#d192): Do you accept registration with a declared Satellite or Capsule and its release pin (clauses (1) to (7))?
+- [D193](#d193): Do you accept the built-in `kubevirt` package (X195) and the estate review's records (clauses (1) to (5))?
+- [D150](#d150): Do you accept the several-Machine `exec` and power rules taken after the owner's words (X85)?
+- [D151](#d151): Do you accept the several-cluster `exec` and power rules taken after the owner's words (X86)?
+- [D236](#d236): Do you accept the `machine cp` copy contract: no overwrite by default, private staging, structured partial results and the transport proof?
+- [D230](#d230): Do you accept the `bootwright diff` comparison: the real side overlays observed values, and hosts that read different values split an object?
+- [D243](#d243): Do you accept the CLI command structure of clauses (6) to (11) (X327)?
+- [D249](#d249): Do you accept `bootwright logs --install` in place of `--setup` (clause (4), X341)?
+- [D244](#d244): Do you accept landing X328 before X329, reversing the recommended order of the on-host storage and log structure?
+
+**Batch 9, program records.**
+
+- [D90](#d90): Do you accept D152's clause 8, which supersedes the parked retirement of tool areas that B292 left for B322 (X90)?
+- [D134](#d134): Do you confirm as moot the readings that waived M2's Requires for X47, X52, X53 and X54 and excepted M2b from the WIP limit, since D165 and D183?
+- [D141](#d141): Do you accept the neutral wording restored into D60, D104, D109 and D113 and the X45 record?
+- [D172](#d172): Do you accept the M3 submilestones, M3f read as vSphere (Q1) and M2's waiver for M3b to M3d (Q2) (clauses (1) to (10))?
+- [D173](#d173): Do you accept the M4 submilestones and M4b to M4f's waiver (clauses (1) to (13)); Q26 to Q61 stay open and (13) waits for Q60?
+
+**Nothing left to answer.** Each stays listed only because its entry's text names clauses pending the owner's review.
+
+- [D274](#d274): the owner decided clauses (1) to (10) on 2026-11-17; the entry's text still names them pending.
+- [D288](#d288): its session clauses (1) to (8) are moot: the delegated clauses of the same day replace each of them (X754).
 
 ### D1
 
