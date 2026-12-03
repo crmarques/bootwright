@@ -452,11 +452,11 @@ func contractPlanningOnly(row contractRow) bool {
 // shrinks.
 func contractKnownDeviations() map[string]string {
 	return map[string]string{
-		"os-host-firewall-v1/observe-unknown-explained":        "new:firewall-unresolved-reason",
-		"os-disk-discovery-v1/observe-unknown-explained":       "new:discovery-unresolved-reason",
+		"os-host-firewall-v1/observe-unknown-explained":        "B2051",
+		"os-disk-discovery-v1/observe-unknown-explained":       "B2050",
 		"storage-ceph-host-v1/observe-unknown-explained":       "B589",
-		"os-disk-discovery-v1/apply-outcome-of-runner-error":   "new:discovery-outcome-of-runner-error",
-		"os-disk-discovery-v1/destroy-outcome-of-runner-error": "new:discovery-outcome-of-runner-error",
+		"os-disk-discovery-v1/apply-outcome-of-runner-error":   "B2049",
+		"os-disk-discovery-v1/destroy-outcome-of-runner-error": "B2049",
 	}
 }
 
@@ -731,7 +731,7 @@ func contractComplaints(failures map[string][]string, known map[string]string) [
 		case !applies[implementation][property]:
 			complaints = append(complaints, fmt.Sprintf("known deviation %s names a property that does not apply to its binding: remove it", key))
 		}
-		if !regexp.MustCompile(`^(B[0-9]+|new:[a-z0-9-]+)$`).MatchString(reason) {
+		if !regexp.MustCompile(`^B[0-9]+$`).MatchString(reason) {
 			complaints = append(complaints, fmt.Sprintf("known deviation %s names %q, which is not a backlog item", key, reason))
 		}
 		if _, failing := failures[key]; !failing {

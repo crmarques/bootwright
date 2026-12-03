@@ -17,6 +17,10 @@ Alias cell.
 
 | ID | Alias | Kind | Owner | Outcome | Why parked |
 | --- | --- | --- | --- | --- | --- |
+| [B2051](#b2051) | new, 2026-12-03 (X904) | defect | Managed OS | The host firewall capability names its own reason for a block its observation proved neither present nor absent | Found by the contract suite of X904; the engine's general reason applies meanwhile |
+| [B2050](#b2050) | new, 2026-12-03 (X904) | defect | Managed OS | The disk discovery capability names its own reason for a block its observation proved neither present nor absent | Found by the contract suite of X904; the engine's general reason applies meanwhile |
+| [B2049](#b2049) | new, 2026-12-03 (X904) | defect | Managed OS | The disk discovery capability reports an unknown or failed outcome when its runner fails | Found by the contract suite of X904; its apply and destroy return an empty result with the runner's error |
+| [B2047](#b2047) | split from B510, 2026-12-03 (X912) | defect | Workspace | The artifact, media, controller bundle and secret areas and the state root's own creation sync the parent of a directory they find | Found in the review of X912; no milestone depends on it: each window is microseconds wide and the winner's failed sync fails its own operation |
 | [B2035](#b2035) | new, 2026-12-02 (X893 review) | defect | State reconciliation | `status --history` verifies receipts against a directory's birth time, so a file-level restore cannot pass it | Relates to the unsupported restore of a store; the owner's policy on it decides the outcome |
 | [B2040](#b2040) | new, 2026-12-02 (D297) | defect | State reconciliation | A required-log write fault is admitted by free-space check, runs on reserved log space, cancels no sibling step and leaves a log gap record (audit 009 finding U6-01) | [D297](#d297) package G1.4 changed only the fault's wording ([X891](delivered.md#x891--a-waived-erase-the-required-log-fault-and-the-log-retention-say-what-the-code-does)) |
 | [B2010](#b2010) | new, 2026-12-02 (D296) | safety | Agent guidance | Codex ask rules prompt for a Bootwright command whatever flags precede it (audit 010 finding K16-F01) | No Codex rule form matches a flag before the command today |
@@ -344,6 +348,46 @@ Alias cell.
 | [B1839](#b1839) | new, 2026-11-25 (X739) | product | Storage | A completed object gateway rotates its LDAP bind password, its directory's CA bundle or its STS key in place | The leaves are effect material the gateway block placed; revive when an owner asks for in-place rotation |
 | [B1869](#b1869) | new, 2026-11-25 (X759 review) | product | Reconciliation | A trimmed context whose input drops what its staged destroy took back settles on the new input | It is the first reconciliation of changed desired state, which the owner asked to prepare for but not build now; the restore refuses `apply.restore-empty` and names the whole destroy |
 | [B1927](#b1927) | X797 fix-pack audit | enabling | Release engineering and Reconciliation | Establish the first production state baseline and qualify forward patch continuation | Requires the owner's production-readiness decision |
+
+### B2051
+
+**Owner:** Managed OS. **Kind:** defect. **Requires:** none. **Definition:** Candidate.
+The host firewall capability implements no `Unresolved`, so a block its observation proved neither
+present nor absent reads the engine's general text; the contract suite's `observe-unknown-explained`
+property lists it as a known deviation (X904). The rule is the one
+[B589](#b589) states for the Ceph capabilities. **Exit evidence:** a test of the reason the
+capability returns, and the deviation entry gone. Parked because it is diagnostics only.
+
+### B2050
+
+**Owner:** Managed OS. **Kind:** defect. **Requires:** none. **Definition:** Candidate.
+The disk discovery capability implements no `Unresolved`, so a block its observation proved neither
+present nor absent reads the engine's general text; the contract suite lists it as a known
+deviation of `observe-unknown-explained` (X904). The rule is the one [B589](#b589) states for
+the Ceph capabilities. **Exit evidence:** a test of the reason the capability returns, and the
+deviation entry gone. Parked because it is diagnostics only.
+
+### B2049
+
+**Owner:** Managed OS. **Kind:** defect. **Requires:** none. **Definition:** Candidate.
+The disk discovery capability's `Apply` and `Destroy` return an empty result with the runner's
+error, so a scripted runner failure ends with no outcome where the contract expects unknown or
+failed (`internal/managedos/diskdiscovery/capability.go`); the contract suite lists the
+`apply-outcome-of-runner-error` and `destroy-outcome-of-runner-error` properties as known
+deviations (X904). The [capability contract](../state-reconciliation.md#capability-contract)
+owns the rule. **Exit evidence:** both properties pass for the binding and the deviation entries go.
+Parked until a package that owns disk discovery takes it.
+
+### B2047
+
+**Owner:** Workspace. **Kind:** defect. **Requires:** none. **Definition:** Candidate.
+The artifact, media, controller bundle and secret areas and the state root's own creation sync the
+parent of a directory they create but not of one they find, the part of
+B510 that
+X912 left; the [on-demand directories](../contexts.md#on-demand-directories) rule owns it.
+**Exit evidence:** each site syncs the parent on the created, opened and lost-creation paths, with
+a test for each, or the owner accepts the window. Parked because each window is microseconds wide
+and the winner's failed sync fails its own operation.
 
 ### B2035
 
@@ -805,7 +849,7 @@ The CLI keeps its own copy of the managed-OS media-name rule, held equal by `Tes
 
 ### B394
 
-Tests X41 left narrower than they read: `TestAuthorizationTokenAndBorrowedCredentialsRefuseBeforeAnyRead` now presents its plan before refusing; the engine's rendering of a controller Unsupported row has no test, since a lifecycle test cannot import the clients; the noexec start refusal is exercised only with an injected noexec stage; a bounded run's re-check of its directory after taking its lock, and a run opened after release, have no test; neither the binding nor the bounded read tests the shared material bound; and the sweep's record re-check under the directory lock and its scratch-name re-check reach no deterministic test (found in X41). **Exit evidence:** each covered by a test that fails when its guard is removed, and the first test renamed.
+Tests X41 left narrower than they read: `TestASuperfluousTokenRefusesAfterPresentingItsPlanAndBorrowedCredentialsBeforeAnyRead` presents its plan before refusing; the engine's rendering of a controller Unsupported row has no test, since a lifecycle test cannot import the clients; the noexec start refusal is exercised only with an injected noexec stage; a bounded run's re-check of its directory after taking its lock, and a run opened after release, have no test; neither the binding nor the bounded read tests the shared material bound; and the sweep's record re-check under the directory lock and its scratch-name re-check reach no deterministic test (found in X41). **Exit evidence:** each covered by a test that fails when its guard is removed, and the first test renamed.
 
 ### B395
 

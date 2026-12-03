@@ -2204,7 +2204,7 @@ func TestDeclinedConfirmationRegistersNothing(t *testing.T) {
 
 // A token no step consumes is refused once the plan that shows the consuming
 // steps is presented; borrowed credentials are refused before any plan is.
-func TestAuthorizationTokenAndBorrowedCredentialsRefuseBeforeAnyRead(t *testing.T) {
+func TestASuperfluousTokenRefusesAfterPresentingItsPlanAndBorrowedCredentialsBeforeAnyRead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", Authorizations: []string{"data-loss"}, SkipConfirmation: true})

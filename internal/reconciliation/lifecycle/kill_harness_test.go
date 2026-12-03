@@ -117,10 +117,9 @@ const (
 // killLedger names every kill point whose store fails the harness today, by
 // "<journey>/<operation> <target>#<occurrence>" with the operation identity
 // elided, prefixed by "<mode> " in every mode but a kill, and the backlog
-// item (B<n>) that repairs it, or "owed:<key>" until the item recording a
-// defect the harness found is allocated; killOwed pins those keys. It is
-// exact: a failing point missing from it, an entry naming a point no journey
-// reaches, and an entry whose point now passes all fail, so it only shrinks.
+// item (B<n>) that repairs it. It is exact: a failing point missing from it,
+// an entry naming a point no journey reaches, and an entry whose point now
+// passes all fail, so it only shrinks.
 func killLedger() map[string]string {
 	return map[string]string{
 		// A staged destroy that keeps its Machine running, killed before it
@@ -128,28 +127,22 @@ func killLedger() map[string]string {
 		// destroy, which refuses destroy.in-use for the Machine it kept
 		// running on purpose; its remedy repeats the same destroy, and status
 		// does not offer the --stage clusters repeat.
-		"exit staged-kept-online/publish evidence#2": "owed:kept-online-whole-destroy",
+		"exit staged-kept-online/publish evidence#2": "B2045",
 		// A rebind continuation stopped after its custody issued the new
 		// binding and before its resume transaction recorded it leaves that
 		// binding named by no operation; a continuation releases only what a
 		// fresh transition issued, so the retry issues another and the orphan
 		// stays until the next fresh transition collects it.
-		"rebind-continuation/append <op>/operation.jsonl#1":        "owed:rebind-continuation-orphan-binding",
-		"rebind-continuation/publish evidence#1":                   "owed:rebind-continuation-orphan-binding",
-		"rebind-continuation/replace <op>/operation.json#1":        "owed:rebind-continuation-orphan-binding",
-		"cancel rebind-continuation/append <op>/operation.jsonl#1": "owed:rebind-continuation-orphan-binding",
-		"cancel rebind-continuation/publish evidence#1":            "owed:rebind-continuation-orphan-binding",
-		"cancel rebind-continuation/replace <op>/operation.json#1": "owed:rebind-continuation-orphan-binding",
-		"fault rebind-continuation/append <op>/operation.jsonl#1":  "owed:rebind-continuation-orphan-binding",
-		"fault rebind-continuation/publish evidence#1":             "owed:rebind-continuation-orphan-binding",
-		"fault rebind-continuation/replace <op>/operation.json#1":  "owed:rebind-continuation-orphan-binding",
+		"rebind-continuation/append <op>/operation.jsonl#1":        "B2046",
+		"rebind-continuation/publish evidence#1":                   "B2046",
+		"rebind-continuation/replace <op>/operation.json#1":        "B2046",
+		"cancel rebind-continuation/append <op>/operation.jsonl#1": "B2046",
+		"cancel rebind-continuation/publish evidence#1":            "B2046",
+		"cancel rebind-continuation/replace <op>/operation.json#1": "B2046",
+		"fault rebind-continuation/append <op>/operation.jsonl#1":  "B2046",
+		"fault rebind-continuation/publish evidence#1":             "B2046",
+		"fault rebind-continuation/replace <op>/operation.json#1":  "B2046",
 	}
-}
-
-// killOwed is every placeholder the ledger names for a defect whose backlog
-// item is not yet allocated, so a new one fails until it is reviewed here.
-func killOwed() []string {
-	return []string{"owed:kept-online-whole-destroy", "owed:rebind-continuation-orphan-binding"}
 }
 
 // killHost is the host every block of a journey acts on. Blocks run on their
@@ -1434,20 +1427,10 @@ func TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry(t *testin
 	ctx := context.Background()
 	pristine := killPristine(t)
 	ledger := killLedger()
-	named := regexp.MustCompile(`^(B[0-9]+|owed:[a-z0-9-]+)$`)
-	owed := map[string]bool{}
+	named := regexp.MustCompile(`^B[0-9]+$`)
 	for reference, reason := range ledger {
-		switch {
-		case !named.MatchString(reason):
+		if !named.MatchString(reason) {
 			t.Errorf("ledger entry %s names %q, which is not a backlog item", reference, reason)
-		case strings.HasPrefix(reason, "owed:") && !slices.Contains(killOwed(), reason):
-			t.Errorf("ledger entry %s names %s, which killOwed does not list: review it and add it there", reference, reason)
-		}
-		owed[reason] = true
-	}
-	for _, reason := range killOwed() {
-		if !owed[reason] {
-			t.Errorf("killOwed lists %s, which no ledger entry names: remove it", reason)
 		}
 	}
 	journeys := killJourneys()

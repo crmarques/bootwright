@@ -936,9 +936,9 @@ next writer that uses it. Reads never sync
 (`TestEveryDirectoryEnsureSyncsTheParentBeforeReturningTheChild`,
 `TestASelectionWriteSyncsTheHomeOnEveryPathToItsDirectory`).
 
-The artifact, media, controller bundle and secret areas and the state root's
-own creation sync the parent only of a directory they create, not of one they
-find (`owed:on-demand-dir-remaining-sites`).
+Not yet met: the artifact, media, controller bundle and secret areas and the
+state root's own creation sync the parent only of a directory they create, not
+of one they find; tracked as [B2047](milestones/backlog.md#b2047).
 
 ## Recorded directory identity
 
