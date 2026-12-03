@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "op-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "verb": "apply",
+  "context": "example",
+  "revision": "rev-efefefefefefefefefefefefefefefef",
+  "inputDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+  "planDigest": "4fc7845302c82fd4db6bd26ce00740c8e56a3d53cbf12922cd4bd1795b54c0e9",
+  "automationDigest": "2222222222222222222222222222222222222222222222222222222222222222",
+  "contracts": {
+    "artifact-server-nginx-v1": "4444444444444444444444444444444444444444444444444444444444444444",
+    "os-install-anaconda-v1": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "executable": {
+    "version": "devel",
+    "commit": "abcdef1"
+  },
+  "closure": {
+    "digest": "3333333333333333333333333333333333333333333333333333333333333333",
+    "python": "3.14",
+    "ansible": "2.21.4"
+  },
+  "previousPublished": "op-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "applyInvocation": 1,
+  "source": "",
+  "predecessor": "op-abababababababababababababababab",
+  "restores": "op-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "bindings": [
+    "bind-33333333333333333333333333333333"
+  ],
+  "rebound": {
+    "bind-11111111111111111111111111111111": "bind-33333333333333333333333333333333"
+  },
+  "state": "running",
+  "logFault": false,
+  "created": "2026-09-11T12:00:00Z",
+  "updated": "2026-09-11T12:00:00Z"
+}

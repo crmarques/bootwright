@@ -2202,6 +2202,8 @@ func TestDeclinedConfirmationRegistersNothing(t *testing.T) {
 	}
 }
 
+// A token no step consumes is refused once the plan that shows the consuming
+// steps is presented; borrowed credentials are refused before any plan is.
 func TestAuthorizationTokenAndBorrowedCredentialsRefuseBeforeAnyRead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
@@ -2210,7 +2212,7 @@ func TestAuthorizationTokenAndBorrowedCredentialsRefuseBeforeAnyRead(t *testing.
 		t.Fatalf("authorization refusal = %q", code)
 	}
 	if len(h.presenter.presented) != 1 || h.workspace.mutations != 0 {
-		t.Fatal("a superfluous token refused before presenting its plan, or mutated")
+		t.Fatal("a superfluous token refused without presenting its plan, or mutated")
 	}
 	_, err = h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true, SSH: borrowedOptions()})
 	if code := firstCode(err); !refusedAsStop(code, engineBorrowedSSH) {

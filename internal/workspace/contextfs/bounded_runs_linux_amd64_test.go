@@ -295,3 +295,74 @@ func TestARunThatCannotOpenLeavesNoFile(t *testing.T) {
 		})
 	}
 }
+
+// A run whose capability closes while its file is being created refuses and
+// discards that file: the capability's release is the only owner of what the
+// callback held, so a file it never recorded would be held by no one.
+func TestARunWhoseCapabilityClosedWhileItWasOpeningRefusesAndLeavesNoFile(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := lifecycleFixture(t)
+	root := runsRoot(t, store, "example")
+	closed := false
+	var err error
+	_ = store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
+		store.fail = func(point string) error {
+			if point == string(checkpointCreateFile) && !closed {
+				closed = true
+				view.(*lifecycleRun).release()
+			}
+			return nil
+		}
+		defer func() { store.fail = nil }()
+		_, err = view.OpenRun(ctx)
+		return err
+	})
+	if !closed {
+		t.Fatal("the run never reached its creation checkpoint")
+	}
+	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Message != "bounded lifecycle run capability has closed" {
+		t.Fatalf("a run opened while its capability closed reported %v %#v", err, reported)
+	}
+	if names := heldNamesOf(t, root); len(names) != 0 {
+		t.Fatalf("the refused run left %v", names)
+	}
+}
+
+// The runs directory is verified again after the checkpoint that precedes the
+// run's creation, so a directory swapped in that interval refuses the run and
+// receives no file, as does the directory it replaced.
+func TestARunWhoseDirectoryWasSwappedBeforeItsFileIsCreatedRefuses(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := lifecycleFixture(t)
+	root := runsRoot(t, store, "example")
+	swapped, aside := false, root+"-aside"
+	var err error
+	_ = store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
+		store.fail = func(point string) error {
+			if point != string(checkpointCreateFile) || swapped {
+				return nil
+			}
+			swapped = true
+			if err := os.Rename(root, aside); err != nil {
+				t.Fatal(err)
+			}
+			return os.Mkdir(root, 0700)
+		}
+		defer func() { store.fail = nil }()
+		_, err = view.OpenRun(ctx)
+		return err
+	})
+	if !swapped {
+		t.Fatal("the run never reached its creation checkpoint")
+	}
+	if err == nil {
+		t.Fatal("a run opened in a directory that was swapped under it")
+	}
+	for _, directory := range []string{root, aside} {
+		if names := heldNamesOf(t, directory); len(names) != 0 {
+			t.Fatalf("the refused run left %v in %s", names, directory)
+		}
+	}
+}

@@ -459,18 +459,22 @@ func TestARecordWaitingAtTheDrainIsJudgedAsIfReadFirst(t *testing.T) {
 	t.Parallel()
 	named := diagnostics.NewFailureWithRemediation("lifecycle.state", "the machine answers as another system", "", "correct its address")
 	const group = `{"group":"boot","phase":"group","status":"running"}\n`
-	for _, test := range []struct{ name, record, message string }{
-		{"a named refusal", `{"phase":"refused","reason":"identity-mismatch"}`, "the machine answers as another system"},
-		{"a reason its caller does not name", `{"phase":"refused","reason":"release-stamp"}`, "the adapter capability protocol was invalid"},
-		{"a malformed record", "not a record", "the adapter structured result was incomplete"},
+	for _, test := range []struct {
+		name, record, message string
+		unterminated          bool
+	}{
+		{"a named refusal", `{"phase":"refused","reason":"identity-mismatch"}`, "the machine answers as another system", false},
+		{"a reason its caller does not name", `{"phase":"refused","reason":"release-stamp"}`, "the adapter capability protocol was invalid", false},
+		{"a malformed record", "not a record", "the adapter structured result was incomplete", false},
+		{"a record cut before its end", `{"phase":"refused","reason":"identity-mis`, "the adapter structured result was incomplete", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			for round := range 6 {
 				gate := filepath.Join(t.TempDir(), "progress-entered")
 				script := `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; printf '` + group + `' >&3; ` +
-					`while ! test -f "$1"; do sleep 0.01; done; printf '` + strings.Repeat(group, 8) + test.record +
-					`\n' >&3; (exec >/dev/null 2>&1 4<&-; sleep 5) & exit 2`
+					`while ! test -f "$1"; do sleep 0.01; done; printf '` + strings.Repeat(group, 8) + test.record + terminator(test.unterminated) +
+					`' >&3; (exec >/dev/null 2>&1 4<&-; sleep 5) & exit 2`
 				var adapter *exec.Cmd
 				runner := sweepingRunner(t, func() *exec.Cmd {
 					adapter = exec.Command("/bin/sh", "-c", script, "adapter", gate)
@@ -517,6 +521,13 @@ func TestARecordWaitingAtTheDrainIsJudgedAsIfReadFirst(t *testing.T) {
 			}
 		})
 	}
+}
+
+func terminator(unterminated bool) string {
+	if unterminated {
+		return ""
+	}
+	return `\n`
 }
 
 // Cancellation and a refused record reach an Ansible worker in a session of

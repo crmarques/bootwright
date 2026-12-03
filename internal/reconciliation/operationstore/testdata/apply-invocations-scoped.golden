@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "receipts": [
+    {
+      "sequence": 1,
+      "revision": "rev-efefefefefefefefefefefefefefefef",
+      "entryPoint": "apply",
+      "machines": [
+        "node-01",
+        "node-02"
+      ],
+      "continued": [
+        "op-9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a"
+      ],
+      "outcome": 1,
+      "started": "2026-09-11T12:00:01Z",
+      "recorded": "2026-09-11T12:00:02Z"
+    },
+    {
+      "sequence": 2,
+      "revision": "rev-efefefefefefefefefefefefefefefef",
+      "entryPoint": "prepare",
+      "preparation": {
+        "command": "machine prepare",
+        "kind": "install",
+        "targets": [
+          "node-01"
+        ],
+        "preparePrerequisites": true
+      },
+      "outcome": 0,
+      "started": "2026-09-11T12:00:03Z",
+      "recorded": "2026-09-11T12:00:03Z"
+    }
+  ]
+}

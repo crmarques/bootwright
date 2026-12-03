@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "block": "server-lab",
+  "number": 1,
+  "resolution": 0,
+  "applyInvocation": 0,
+  "phase": "observed",
+  "outcome": "changed",
+  "effect": "completed",
+  "evidence": {
+    "postcondition": true
+  },
+  "warnings": [
+    {
+      "code": "storage.health",
+      "message": "the pool is nearfull",
+      "object": {
+        "kind": "CephPool",
+        "name": "rbd-data"
+      }
+    },
+    {
+      "code": "storage.not-ready",
+      "message": "a check kept the block from ready"
+    }
+  ],
+  "build": {
+    "automationDigest": "2222222222222222222222222222222222222222222222222222222222222222",
+    "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "executable": {
+      "version": "devel",
+      "commit": "abcdef1"
+    }
+  },
+  "started": "2026-09-11T12:00:01Z",
+  "updated": "2026-09-11T12:00:02Z"
+}

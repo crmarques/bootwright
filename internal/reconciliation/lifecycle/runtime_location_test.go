@@ -63,6 +63,22 @@ func TestAPendingSetupBlocksALaunch(t *testing.T) {
 	}
 }
 
+// The receipt an interrupted setup still holds can name a runtime the host no
+// longer publishes. The interruption refuses first, before any rebuild
+// rewrites that runtime and before anything registers or launches.
+func TestAPendingSetupWhoseReceiptRuntimeIsGoneRefusesBeforeAnyRebuild(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "artifact-server-lab")
+	view := completedSetup("3.14", "3.14.8")
+	view.State.Pending = &prerequisites.PendingSetup{ID: "install-000042", Actions: []string{"runtime"}}
+	h.setup.set(view)
+	rebuilder := withRebuilder(h, nil)
+	launchRefused(t, h, "a controller setup (install-000042) was interrupted before it finished")
+	if len(rebuilder.rebuilds) != 0 || h.guard.entered() != 0 {
+		t.Fatalf("a pending setup rebuilt %+v and launched %d times", rebuilder.rebuilds, h.guard.entered())
+	}
+}
+
 // A setup record another build wrote, and a host no setup completed on, both
 // refuse every launch with the setup that heals them.
 func TestALaunchWithoutAReceiptRefusesWithSetup(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -135,5 +136,66 @@ func TestAnUnsafeOrNoexecScratchParentRefusesBeforeTheRun(t *testing.T) {
 				t.Fatalf("the refused run started its adapter (%t) or left jobs %v", ran, runNames(t, runner.jobParent))
 			}
 		})
+	}
+}
+
+// noexecScratchParent is a scratch parent this user may create beneath a
+// mounted noexec filesystem, or empty when the host offers none.
+func noexecScratchParent(t *testing.T) string {
+	t.Helper()
+	mounts, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(mounts), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 6 || !slices.Contains(strings.Split(fields[5], ","), "noexec") {
+			continue
+		}
+		point := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(fields[4])
+		parent, err := os.MkdirTemp(point, "bootwright-noexec-")
+		if err != nil {
+			continue
+		}
+		t.Cleanup(func() { os.RemoveAll(parent) })
+		var filesystem syscall.Statfs_t
+		if syscall.Statfs(parent, &filesystem) != nil || filesystem.Flags&statNoexec == 0 {
+			continue
+		}
+		if err := os.Chmod(parent, 0700); err != nil {
+			continue
+		}
+		return parent
+	}
+	return ""
+}
+
+// The refusal reads the flag the kernel reports, not only the flag a test
+// injects: a scratch parent on a real noexec mount refuses before the adapter
+// runs. A host with no noexec mount this user may write skips it.
+func TestAScratchParentOnARealNoexecMountRefusesBeforeTheRun(t *testing.T) {
+	parent := noexecScratchParent(t)
+	if parent == "" {
+		t.Skip("no noexec mount this user may write")
+	}
+	ran := false
+	runner := sweepingRunner(t, completing)
+	adapter := runner.command
+	runner.command = func(name string, arguments ...string) *exec.Cmd {
+		ran = true
+		return adapter(name, arguments...)
+	}
+	runner.scratchParent = filepath.Join(parent, "runs")
+	if err := os.Mkdir(runner.scratchParent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	_, err := runner.Run(context.Background(), adapterRequest(t, &output))
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "runner.scratch-unusable" || !strings.Contains(reported[0].Message, "lies on a noexec filesystem") {
+		t.Fatalf("the run reported %+v (%v)", reported, err)
+	}
+	if ran || len(runNames(t, runner.jobParent)) != 0 {
+		t.Fatalf("the refused run started its adapter (%t) or left jobs %v", ran, runNames(t, runner.jobParent))
 	}
 }

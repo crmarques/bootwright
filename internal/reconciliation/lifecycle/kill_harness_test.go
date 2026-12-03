@@ -577,7 +577,38 @@ func killCloneSources(sources desiredstate.Sources) desiredstate.Sources {
 	sources.Roots = slices.Clone(sources.Roots)
 	sources.Files = slices.Clone(sources.Files)
 	sources.Markers = slices.Clone(sources.Markers)
+	sources.SkippedSecrets = slices.Clone(sources.SkippedSecrets)
 	return sources
+}
+
+func killCloneFiles(files map[string][]byte) map[string][]byte {
+	if files == nil {
+		return nil
+	}
+	copied := make(map[string][]byte, len(files))
+	for name, data := range files {
+		copied[name] = slices.Clone(data)
+	}
+	return copied
+}
+
+func killCloneRevisions(revisions map[string]desiredstate.Sources) map[string]desiredstate.Sources {
+	if revisions == nil {
+		return nil
+	}
+	copied := make(map[string]desiredstate.Sources, len(revisions))
+	for name, sources := range revisions {
+		copied[name] = killCloneSources(sources)
+	}
+	return copied
+}
+
+func killCloneInput(input *InputCapacity) *InputCapacity {
+	if input == nil {
+		return nil
+	}
+	copied := *input
+	return &copied
 }
 
 // killCloneWorkspace deep-copies a workspace, including its controller state
@@ -590,6 +621,8 @@ func killCloneWorkspace(w *testWorkspace, live *memoryArea, files map[string][]b
 		mutations: w.mutations, runs: w.runs, binds: w.binds,
 		areas: maps.Clone(w.areas), retained: slices.Clone(w.retained),
 		failPublish: w.failPublish, revision: w.revision,
+		foreign: killCloneReservations(w.foreign), input: killCloneInput(w.input),
+		revisions: killCloneRevisions(w.revisions), clientFiles: killCloneFiles(w.clientFiles),
 	}
 	state := &copied.controller.State
 	state.Bindings = slices.Clone(state.Bindings)

@@ -1,0 +1,162 @@
+package operationstore
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// pinnedRecords are the persisted records whose every member a golden must
+// pin, each with the goldens that show it.
+var pinnedRecords = []struct {
+	name    string
+	shape   reflect.Type
+	goldens []string
+}{
+	{"operation", reflect.TypeFor[Operation](), []string{"operation-*.golden"}},
+	{"attempt", reflect.TypeFor[Attempt](), []string{"attempt-*.golden", "resolution-*.golden"}},
+	{"block", reflect.TypeFor[BlockRecord](), []string{"block-*.golden"}},
+	{"index", reflect.TypeFor[Index](), []string{"index.golden"}},
+	{"receipts", reflect.TypeFor[invocationHistory](), []string{"apply-invocations*.golden"}},
+}
+
+// keyPaths lists the JSON member path of every field a record shape encodes,
+// omitempty ones included; a slice adds [], a map {}, and raw JSON ends a path.
+func keyPaths(shape reflect.Type, prefix string) []string {
+	for shape.Kind() == reflect.Pointer {
+		shape = shape.Elem()
+	}
+	if shape == reflect.TypeFor[json.RawMessage]() {
+		return nil
+	}
+	switch shape.Kind() {
+	case reflect.Slice:
+		return keyPaths(shape.Elem(), prefix+"[]")
+	case reflect.Map:
+		return keyPaths(shape.Elem(), prefix+"{}")
+	case reflect.Struct:
+		var paths []string
+		for index := range shape.NumField() {
+			field := shape.Field(index)
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if name == "" || name == "-" {
+				continue
+			}
+			path := prefix + "." + name
+			paths = append(paths, path)
+			paths = append(paths, keyPaths(field.Type, path)...)
+		}
+		return paths
+	}
+	return nil
+}
+
+// seenPaths lists the member paths a golden's JSON document holds with a
+// non-zero value.
+func seenPaths(value any, prefix string, seen map[string]bool) {
+	switch typed := value.(type) {
+	case map[string]any:
+		for name, member := range typed {
+			path := prefix + "." + name
+			if !zeroJSON(member) {
+				seen[path] = true
+			}
+			seenPaths(member, path, seen)
+		}
+	case []any:
+		for _, member := range typed {
+			seenPaths(member, prefix+"[]", seen)
+		}
+	}
+}
+
+func zeroJSON(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case string:
+		return typed == ""
+	case float64:
+		return typed == 0
+	case bool:
+		return !typed
+	case []any:
+		return len(typed) == 0
+	case map[string]any:
+		return len(typed) == 0
+	}
+	return false
+}
+
+// reachProblems names each member of the shape's paths no seen path reaches.
+func reachProblems(name string, paths []string, seen map[string]bool) []string {
+	var problems []string
+	for _, path := range paths {
+		if !seen[path] && !strings.Contains(path, "{}") {
+			problems = append(problems, name+path)
+		}
+	}
+	return problems
+}
+
+// TestEveryRecordFieldIsPinnedByAGolden holds each member a persisted record
+// encodes to a golden that shows it with a value, so renaming a tag or
+// dropping a member of an optional field cannot pass unseen.
+func TestEveryRecordFieldIsPinnedByAGolden(t *testing.T) {
+	for _, record := range pinnedRecords {
+		var names []string
+		for _, pattern := range record.goldens {
+			matched, err := filepath.Glob(filepath.Join("testdata", pattern))
+			if err != nil || len(matched) == 0 {
+				t.Fatalf("%s: no golden matches %s (%v)", record.name, pattern, err)
+			}
+			names = append(names, matched...)
+		}
+		seen := map[string]bool{}
+		for _, name := range names {
+			data, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var document any
+			if err := json.Unmarshal(data, &document); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			seenPaths(document, "", seen)
+		}
+		for _, problem := range reachProblems(record.name, keyPaths(record.shape, ""), seen) {
+			t.Errorf("%s is pinned by no golden: add a record that shows it to the goldens", problem)
+		}
+	}
+}
+
+func TestAFieldNoGoldenShowsIsReported(t *testing.T) {
+	paths := keyPaths(reflect.TypeFor[struct {
+		Kept    string   `json:"kept"`
+		Dropped []string `json:"dropped,omitempty"`
+		Inner   *struct {
+			Code string `json:"code"`
+		} `json:"inner,omitempty"`
+		Raw json.RawMessage `json:"raw"`
+	}](), "")
+	want := []string{".kept", ".dropped", ".inner", ".inner.code", ".raw"}
+	if !slices.Equal(paths, want) {
+		t.Fatalf("paths = %v, want %v", paths, want)
+	}
+	seen := map[string]bool{}
+	var document any
+	if err := json.Unmarshal([]byte(`{"kept":"x","dropped":[],"inner":{"code":""},"raw":null}`), &document); err != nil {
+		t.Fatal(err)
+	}
+	seenPaths(document, "", seen)
+	got := reachProblems("r", paths, seen)
+	sort.Strings(got)
+	if !slices.Equal(got, []string{"r.dropped", "r.inner.code", "r.raw"}) {
+		t.Fatalf("problems = %v", got)
+	}
+}

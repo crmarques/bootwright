@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "block": "install-node-01",
+  "number": 1,
+  "resolution": 1,
+  "applyInvocation": 0,
+  "removal": true,
+  "phase": "observed",
+  "outcome": "unknown",
+  "effect": "unknown",
+  "evidence": null,
+  "failure": {
+    "code": "lifecycle.state",
+    "message": "the adapter could not reach node-01",
+    "remediation": "restore its access, then repeat the destroy"
+  },
+  "build": {
+    "automationDigest": "2222222222222222222222222222222222222222222222222222222222222222",
+    "contentDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "executable": {
+      "version": "devel",
+      "commit": "abcdef1"
+    }
+  },
+  "started": "2026-09-11T12:00:05Z",
+  "updated": "2026-09-11T12:00:06Z"
+}
