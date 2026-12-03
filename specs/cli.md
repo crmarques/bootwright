@@ -735,9 +735,13 @@ Text mode writes the document; either structured mode places it in
 ## Lifecycle behavior
 
 `apply --dry-run`, `destroy --dry-run`, `apply` and `destroy` act on the complete
-selected lifecycle unit. They accept no positional operand, partial selector,
-range, mode, reconciliation, adoption, reclaim, force or resource-specific
-subcommand.
+selected lifecycle unit. They accept no positional operand, reconciliation,
+adoption, reclaim, force or resource-specific subcommand. Their `--stage`,
+`--clusters`, `--machines` and `--until` flags only gate which blocks of the
+complete plan an invocation may start or take back, as the
+[catalog](cli/commands.md#command-and-flag-catalog) and
+[selecting apply targets](state-reconciliation.md#selecting-apply-targets)
+state.
 
 Each preview uses the decision of the verb the operator names. `apply --dry-run`
 previews a fresh or additive apply, the exact continuation of an unfinished
@@ -817,7 +821,10 @@ the digest of the steps that consume it, then obtains ordinary confirmation
 unless `--yes` was supplied. Input that cannot answer a prompt follows the
 authorization gates, including the
 [abandoned removal](state-reconciliation.md#abandoned-removal)'s refusal of an
-unattended abandonment. A flag bypasses no state or safety gate.
+unattended abandonment. A flag bypasses no state or safety gate; the `erase=`
+and `abandon=` tokens relax only what the [erase
+relaxation](state-reconciliation.md#erase-relaxation) and the
+[abandoned removal](state-reconciliation.md#abandoned-removal) state.
 
 The add-on journey runs these commands in order: `catalog add-ons list` and `add-ons info
 --name <package>` choose a package and give its binding skeleton, `validate`

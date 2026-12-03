@@ -4099,7 +4099,9 @@ Ordinary confirmation and any non-interactive suppression belong to the public
 CLI contract that exposes an operation; neither is defined here. Suppression
 grants no permission. Irreversible authorization acknowledges already-planned
 loss but does not select a target or relax validation, identity, ownership,
-power, probe, or digest checks.
+power, probe, or digest checks. This speaks of the `data-loss` token; `erase=`
+and `abandon=` name a Machine already in the plan and relax only what their
+sections state.
 
 `data-loss` is the only authorization token a block consumes; `rebind=<secret>`
 is the [access-credential rebind](#access-credential-rebind), which no block
@@ -4144,7 +4146,8 @@ enabled `CustomPlaybook` has no authorization bypass; it refuses under the
 ### Erase relaxation
 
 An erase relaxation and an [abandonment](#abandoned-removal) are the only
-relaxations an invocation can name, and only a
+relaxations an `--authorize` token can name, a removal holding its
+`--unregistered` names as a third by the same rules (below), and only a
 `destroy` and the `destroy --dry-run` that previews it name one:
 `erase=<machine>:metadataClear` or `erase=<machine>:retain`, in the
 [grammar](cli/commands.md#flag-relationships-and-safeguards), relaxes the
