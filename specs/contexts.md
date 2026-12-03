@@ -822,7 +822,8 @@ The selection history has an independent per-context bound. At the limit a
 changed selection refuses before freezing input. Unchanged imports and
 lifecycle recovery remain available. Revision collection leaves receipts
 intact. Context purge removes them with the owning context. Recreating a name
-starts a new history.
+starts a new history. Only deleting the context frees it, so this bound's and
+the revision bound's refusals name `context delete --purge`.
 
 Code: [selection history store](../internal/workspace/contextfs/selection_history_linux_amd64.go).
 Held by: `TestSelectionHistorySurvivesRevisionCollection`,

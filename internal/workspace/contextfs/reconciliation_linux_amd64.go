@@ -36,6 +36,7 @@ type lifecycleView struct {
 	operations *operationArea
 	logs       operationstore.Area
 	revision   func(context.Context, string) (desiredstate.Sources, error)
+	capacity   func(context.Context) (lifecycle.InputCapacity, error)
 }
 
 func (v *lifecycleView) Identity() lifecycle.ContextIdentity   { return v.identity }
@@ -45,11 +46,43 @@ func (v *lifecycleView) Evidence() []byte                      { return slices.C
 func (v *lifecycleView) Operations() operationstore.Area       { return v.operations }
 func (v *lifecycleView) Logs() operationstore.Area             { return v.logs }
 
+func (v *lifecycleView) InputCapacity(ctx context.Context) (lifecycle.InputCapacity, error) {
+	return v.capacity(ctx)
+}
+
 func (v *lifecycleView) Revision(ctx context.Context, id string) (desiredstate.Sources, error) {
 	if v.revision == nil {
 		return desiredstate.Sources{}, state("a lifecycle transaction reads only its selected input revision")
 	}
 	return v.revision(ctx, id)
+}
+
+func inputCapacityReader(dir *directory, record contexts.Record, active func() bool) func(context.Context) (lifecycle.InputCapacity, error) {
+	return func(ctx context.Context) (lifecycle.InputCapacity, error) {
+		capacity := lifecycle.InputCapacity{Selections: record.SelectionSequence, SelectionLimit: contexts.MaxSelectionReceipts, RevisionLimit: maxRevisions}
+		if !active() {
+			return capacity, state("bounded lifecycle capability has closed")
+		}
+		if err := ctx.Err(); err != nil {
+			return capacity, err
+		}
+		input, err := kernel.OpenDirectory(dir, "desired-state")
+		if err != nil {
+			return capacity, safeError(err)
+		}
+		defer input.File.Close()
+		revisions, err := kernel.OpenDirectory(input, "revisions")
+		if err != nil {
+			return capacity, safeError(err)
+		}
+		defer revisions.File.Close()
+		names, err := revisionEntries(revisions, "rev-", "")
+		if err != nil {
+			return capacity, safeError(err)
+		}
+		capacity.Revisions = len(names)
+		return capacity, nil
+	}
 }
 
 func retainedReader(root *directory, record contexts.Record, inputs desiredstate.Sources, active func() bool) func(context.Context, string) (desiredstate.Sources, error) {
@@ -260,6 +293,7 @@ func (s *Store) readLifecycleContext(ctx context.Context, root *directory, regis
 		operations: &operationArea{store: s, subtree: "operations", context: dir, name: record.Name, active: live, readOnly: true},
 		logs:       &operationArea{store: s, subtree: operationLogs, context: dir, name: record.Name, active: live, readOnly: true, logged: true},
 		revision:   retainedReader(root, record, inputs, live),
+		capacity:   inputCapacityReader(dir, record, live),
 	}
 	runs := &operationArea{store: s, subtree: runsSubtree, context: dir, name: record.Name, active: live, readOnly: !bounded, logged: true}
 	if bounded {
@@ -354,6 +388,7 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 				evidence:   evidence,
 				operations: &operationArea{store: s, subtree: "operations", context: dir, name: record.Name, active: func() bool { return active }, cached: true},
 				logs:       &operationLogArea{&operationArea{store: s, subtree: operationLogs, context: dir, name: record.Name, active: func() bool { return active }, logged: true}},
+				capacity:   inputCapacityReader(dir, record, func() bool { return active }),
 			},
 			base: t, stored: stored, context: dir, record: record,
 		}

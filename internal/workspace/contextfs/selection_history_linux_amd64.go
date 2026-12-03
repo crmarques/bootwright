@@ -67,12 +67,17 @@ func (t *transaction) SelectedInputs(ctx context.Context, name string) (desireds
 func (t *transaction) checkSelectionCapacity(ctx context.Context, dir *directory, prior contexts.Record) error {
 	if prior.SelectionSequence >= contexts.MaxSelectionReceipts {
 		return contexts.StateErrorWithRemediation("context "+prior.Name+" has reached its desired selection history limit",
-			"inspect bootwright status --context "+prior.Name+" --history. Continue or destroy the current operation when needed")
+			"inspect bootwright status --context "+prior.Name+" --history; no apply or destroy frees a selection. "+inputCapacityExit(prior.Name))
 	}
 	if prior.SelectionSequence == 0 {
 		return selectedBeforeHistory(prior)
 	}
 	return proveSelectionHead(ctx, dir, prior)
+}
+
+func inputCapacityExit(name string) string {
+	return "Delete the context with bootwright context delete --name " + name + " --purge, adding --allow-orphans when it still owns objects," +
+		" then create it again with bootwright context init from its original configuration and input, under another name when --allow-orphans was needed"
 }
 
 func proveSelectionHead(ctx context.Context, dir *directory, record contexts.Record) error {

@@ -484,6 +484,7 @@ type StatusResult struct {
 	// words a refusal that points at status names each of them.
 	Contradictions  []string
 	OutdatedClients []OutdatedClient
+	Capacity        *Capacity
 	// Paths is set only when asked: store, logs, hosted, libvirt-images.
 	Paths []ContextPath
 	// LogLocation is the host path of the reported operation's logs, presented

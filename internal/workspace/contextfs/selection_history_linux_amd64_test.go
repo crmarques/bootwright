@@ -298,6 +298,7 @@ func TestSelectionReceiptCapacityLeavesLifecycleAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectRefusal(t, replaceInput(store, record, changedSources(sources, "full")), "context example has reached its desired selection history limit")
+	requireOnlyFreeingExits(t, replaceInput(store, record, changedSources(sources, "full")), "example")
 	entries, err := os.ReadDir(revisionDirectory(store, record))
 	if err != nil || !slices.EqualFunc(entries, []string{record.Revision}, func(entry os.DirEntry, name string) bool { return entry.Name() == name }) {
 		t.Fatalf("capacity refusal allocated input: %v %v", entries, err)
@@ -308,5 +309,24 @@ func TestSelectionReceiptCapacityLeavesLifecycleAvailable(t *testing.T) {
 	if !validSelectionFilename(selectionFilename(contexts.MaxSelectionReceipts)) ||
 		validSelectionFilename(selectionFilename(contexts.MaxSelectionReceipts+1)) {
 		t.Fatalf("receipt filenames do not enforce limit %d", contexts.MaxSelectionReceipts)
+	}
+}
+
+func requireOnlyFreeingExits(t *testing.T, err error, name string) {
+	t.Helper()
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 {
+		t.Fatalf("want one diagnostic, got %#v", reported)
+	}
+	remedy := reported[0].Remediation
+	for _, want := range []string{"bootwright context delete --name " + name + " --purge", "--allow-orphans", "bootwright context init"} {
+		if !strings.Contains(remedy, want) {
+			t.Fatalf("the remedy %q does not name %q", remedy, want)
+		}
+	}
+	for _, offered := range []string{"Continue or destroy", "continue or destroy"} {
+		if strings.Contains(remedy, offered) {
+			t.Fatalf("the remedy %q offers %q, which frees nothing", remedy, offered)
+		}
 	}
 }

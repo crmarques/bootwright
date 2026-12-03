@@ -220,6 +220,7 @@ func (s Service) status(ctx context.Context, view View) (*StatusResult, *api.Cat
 		result.Secrets = SecretSummary{Declared: len(catalog.OfKind(api.Secret))}
 	}
 	store := s.store(view)
+	result.Capacity = capacity(ctx, view, store)
 	index, err := store.Index(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -230,7 +231,7 @@ func (s Service) status(ctx context.Context, view View) (*StatusResult, *api.Cat
 		if result.Contradictions, err = unindexed(ctx, view, store); err != nil {
 			return nil, nil, err
 		}
-		result.NextSteps = idleSteps(view, result.Contradictions, s.ledgerRoom(ctx, store, ""))
+		result.NextSteps = s.idleOffer(ctx, view, store, result.Contradictions)
 		return result, selected, nil
 	}
 	operation, err := store.ReadOperation(ctx, index.Current)
@@ -398,6 +399,9 @@ func (s Service) offered(ctx context.Context, view View, store OperationStore, o
 			if next == string(reconciliation.Apply) && !s.ledgerRoom(ctx, store, "") {
 				return s.ledgerSteps(ctx, view), nil
 			}
+			if next == string(reconciliation.Apply) && !s.operationRoom(ctx, store) {
+				return s.boundSteps(ctx, view, store), nil
+			}
 			return trimmedSteps(view.Identity().Name, next), nil
 		}
 		if !unfinished {
@@ -440,6 +444,37 @@ func (s Service) offered(ctx context.Context, view View, store OperationStore, o
 func (s Service) ledgerRoom(ctx context.Context, store OperationStore, continued string) bool {
 	room, err := store.ApplyInvocationRoom(ctx, continued)
 	return room || err != nil
+}
+
+func (s Service) operationRoom(ctx context.Context, store OperationStore) bool {
+	claimed, err := store.Claimed(ctx)
+	return err != nil || len(claimed)+operationstore.AdmissionOperations(reconciliation.Plan{Verb: reconciliation.Apply}) <= operationstore.MaxOperations
+}
+
+func (s Service) idleOffer(ctx context.Context, view View, store OperationStore, unindexed []string) []string {
+	room := s.ledgerRoom(ctx, store, "")
+	if len(unindexed) == 0 && room && setupComplete(view.Controller()) && !s.operationRoom(ctx, store) {
+		return s.boundSteps(ctx, view, store)
+	}
+	return idleSteps(view, unindexed, room)
+}
+
+func (s Service) boundSteps(ctx context.Context, view View, store OperationStore) []string {
+	evidence, readable := reconciliation.ReadEvidence(view.Evidence())
+	if readable {
+		removal := contextCommand(view.Identity().Name, string(reconciliation.Destroy))
+		if s.setupGates(ctx, view) {
+			removal = setupStep
+		}
+		if evidence != reconciliation.PristineEvidence() {
+			return []string{removal}
+		}
+		if idle, err := store.Idle(ctx); err != nil || len(idle) != 0 {
+			return []string{removal}
+		}
+	}
+	command, _ := deletionCommand(view)
+	return []string{command}
 }
 
 func (s Service) ledgerSteps(ctx context.Context, view View) []string {

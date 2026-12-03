@@ -35,6 +35,11 @@ type ContextIdentity struct {
 	Incarnation string
 }
 
+type InputCapacity struct {
+	Selections, SelectionLimit int
+	Revisions, RevisionLimit   int
+}
+
 // View is a coherent read of everything an operation reasons about, taken
 // under the store's shared lock.
 type View interface {
@@ -43,6 +48,7 @@ type View interface {
 	Revision(context.Context, string) (desiredstate.Sources, error)
 	Controller() prerequisites.StorageView
 	Evidence() []byte
+	InputCapacity(context.Context) (InputCapacity, error)
 	Operations() operationstore.Area
 	// Logs is the context's operation log area, outside the store: written
 	// only inside a transaction, and read by every view.
@@ -604,6 +610,7 @@ type Unresolved struct {
 type OperationStore interface {
 	ApplyInvocations(context.Context) ([]operationstore.ApplyInvocation, error)
 	ApplyInvocationRoom(context.Context, string) (bool, error)
+	CapacityUsage(context.Context) (operationstore.Capacity, error)
 	AdmitApplyInvocation(context.Context, operationstore.ApplyInvocation, operationstore.Operation, reconciliation.Plan, bool) (int, error)
 	FinishApplyInvocation(context.Context, int, operationstore.InvocationOutcome) error
 	Index(context.Context) (operationstore.Index, error)

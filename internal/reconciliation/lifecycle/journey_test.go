@@ -369,6 +369,7 @@ type testWorkspace struct {
 	reservations []infrastructureservices.HostReservation
 	// foreign are the reservations other contexts hold, which a claim conflicts with.
 	foreign     []infrastructureservices.HostReservation
+	input       *InputCapacity
 	controller  prerequisites.StorageView
 	inputs      desiredstate.Sources
 	mutations   int
@@ -586,6 +587,13 @@ func (v *testView) Identity() ContextIdentity {
 	return ContextIdentity{Name: testContextName, Revision: v.workspace.revision, Mode: "ready"}
 }
 func (v *testView) Inputs() desiredstate.Sources { return v.workspace.inputs }
+
+func (v *testView) InputCapacity(context.Context) (InputCapacity, error) {
+	if v.workspace.input != nil {
+		return *v.workspace.input, nil
+	}
+	return InputCapacity{Selections: 1, SelectionLimit: contexts.MaxSelectionReceipts, Revisions: 1 + len(v.workspace.revisions), RevisionLimit: 4096}, nil
+}
 
 func (v *testView) Revision(ctx context.Context, id string) (desiredstate.Sources, error) {
 	if err := ctx.Err(); err != nil {

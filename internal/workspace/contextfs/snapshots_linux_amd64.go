@@ -134,7 +134,8 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 			return "", err
 		}
 		if len(names) == maxRevisions {
-			return "", state("retained revision count exceeds its limit")
+			return "", contexts.StateErrorWithRemediation("retained revision count exceeds its limit",
+				"no apply or destroy frees a revision of a context that owns objects. "+inputCapacityExit(name))
 		}
 	}
 	revision, err := t.store.freezeRevision(ctx, revisions, m, files)

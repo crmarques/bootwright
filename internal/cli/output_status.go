@@ -21,6 +21,7 @@ type statusResult struct {
 	Lifecycle       *statusLifecycle       `json:"lifecycle"`
 	Handoff         statusHandoff          `json:"handoff"`
 	Contradictions  []string               `json:"contradictions"`
+	Capacity        *statusCapacity        `json:"capacity,omitempty"`
 	OutdatedClients []outdatedClient       `json:"outdatedClients,omitempty"`
 	Paths           []statusPath           `json:"paths,omitempty"`
 }
@@ -174,6 +175,7 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 		NextSteps:       displayLines(result.NextSteps),
 		Handoff:         statusHandoff{Ready: result.Handoff.Ready, Reasons: displayLines(result.Handoff.Reasons)},
 		Contradictions:  displayLines(result.Contradictions),
+		Capacity:        displayStatusCapacity(result.Capacity),
 		OutdatedClients: displayOutdatedClients(result.OutdatedClients),
 		Paths:           displayPaths(result.Paths),
 	}
@@ -293,6 +295,7 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 		text.section("Contradictions")
 		text.lines(result.Contradictions)
 	}
+	writeStatusCapacity(&text, result.Capacity)
 	writeStatusPaths(&text, result.Paths)
 	return text.writeTo(out)
 }

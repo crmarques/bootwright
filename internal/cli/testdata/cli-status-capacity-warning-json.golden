@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "status",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "context": {
+      "name": "lab",
+      "mode": "ready"
+    },
+    "setupChecks": [
+      {
+        "id": "controller-binding",
+        "status": "pending"
+      }
+    ],
+    "desired": {
+      "revision": "rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f",
+      "environment": "lab",
+      "counts": {
+        "filesSeen": 6,
+        "objectsDecoded": 6
+      }
+    },
+    "clusters": [],
+    "storageClusters": [],
+    "shared": [],
+    "secrets": {
+      "declared": 0,
+      "bindings": 0
+    },
+    "readiness": [],
+    "nextSteps": [
+      "bootwright apply --dry-run --context lab",
+      "bootwright apply --context lab"
+    ],
+    "lifecycle": null,
+    "handoff": {
+      "ready": false,
+      "reasons": [
+        "no apply has run"
+      ]
+    },
+    "contradictions": [],
+    "capacity": {
+      "limits": [
+        {
+          "resource": "applyInvocations",
+          "unit": "count",
+          "used": 210,
+          "limit": 256
+        },
+        {
+          "resource": "invocationReceipts",
+          "unit": "count",
+          "used": 210,
+          "limit": 4096
+        },
+        {
+          "resource": "invocationBytes",
+          "unit": "bytes",
+          "used": 84000,
+          "limit": 2097152
+        },
+        {
+          "resource": "selections",
+          "unit": "count",
+          "used": 4000,
+          "limit": 4096
+        },
+        {
+          "resource": "revisions",
+          "unit": "count",
+          "used": 2,
+          "limit": 4096
+        },
+        {
+          "resource": "operations",
+          "unit": "count",
+          "used": 4,
+          "limit": 1024
+        },
+        {
+          "resource": "operationEntries",
+          "unit": "count",
+          "used": 36,
+          "limit": 8192
+        },
+        {
+          "resource": "operationBytes",
+          "unit": "bytes",
+          "used": 80000,
+          "limit": 67108864
+        }
+      ],
+      "warnings": [
+        "Apply invocations are at 82 percent of their limit (210 of 256); the refusal at the limit names the exit",
+        "Desired selections are at 97 percent of their limit (4000 of 4096); the refusal at the limit names the exit"
+      ]
+    }
+  },
+  "diagnostics": [],
+  "logs": []
+}

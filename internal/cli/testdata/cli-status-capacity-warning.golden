@@ -1,0 +1,38 @@
+  ✓ Context lab
+
+      Mode  ready
+
+  Setup
+  [PENDING]   Controller binding   bound by the first apply
+
+  Desired
+      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
+      Environment      lab
+      Files seen       6
+      Objects decoded  6
+
+  Secrets
+    Declared  0
+    Bindings  0
+
+  Next steps
+    bootwright apply --dry-run --context lab
+    bootwright apply --context lab
+
+  Handoff
+    not ready
+    no apply has run
+
+  Capacity
+    Apply invocations         210 of 256
+    Invocation receipts       210 of 4096
+    Invocation history bytes  84000 of 2097152
+    Desired selections        4000 of 4096
+    Input revisions           2 of 4096
+    Retained operations       4 of 1024
+    Operation area entries    36 of 8192
+    Operation area bytes      80000 of 67108864
+    Apply invocations are at 82 percent of their limit (210 of 256); the refusal at the limit
+    names the exit
+    Desired selections are at 97 percent of their limit (4000 of 4096); the refusal at the
+    limit names the exit
