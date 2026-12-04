@@ -185,7 +185,7 @@ func TestAStagedRemovalRefusesOnceABlockWhoseFactsCannotBeRead(t *testing.T) {
 	completeApply(t, h)
 	registered := h.workspace.area.clone()
 	h.capability.factsErr = failure("lifecycle.state", "the frozen request names no host", "")
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || !refusedAsStop(reported[0].Code, engineOtherBuild) || reported[0].Remediation == "" {
 		t.Fatalf("staged destroy of a block whose facts cannot be read = %+v (%v)", reported, err)
