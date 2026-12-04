@@ -334,8 +334,8 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 		})
 		return observation, stageReading(runErr, target, as, tx.Identity().Name)
 	}
-	observation, byRemoval, unread, runErr := unknownReading(ctx, boundary, log, operation.Verb, block, observed, verb, removal, retiresOffline(capability), read)
-	effect := s.replayEffect(ctx, store, operation, block, capability, attemptNumber, observedEffect(observation, runErr, byRemoval))
+	observation, byRemoval, declared, runErr := unknownReading(ctx, boundary, log, operation.Verb, block, observed, verb, removal, retiresOffline(capability), read)
+	effect, unread := s.replayResolution(ctx, store, operation, block, capability, attemptNumber, observation, runErr, byRemoval || declared, declared, observed)
 	resolvedEffect, state, err := reconciliation.ResolutionTransition(effect)
 	if err != nil {
 		ClearProduced(observation.Produced)
@@ -434,7 +434,7 @@ func resolutionReading(ctx context.Context, boundary *logBoundary, log *operatio
 	}
 	ClearProduced(observation.Produced)
 	logObservationFailures(ctx, boundary, log, block, err)
-	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "apply-observation", Block: block.ID, Detail: string(observedEffect(observation, err, false))})
+	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "apply-observation", Block: block.ID, Detail: string(observedEffect(observation, err))})
 	if ctx.Err() != nil {
 		return Observation{}, true, err
 	}
@@ -459,35 +459,47 @@ func observedAs(contextName string, operation operationstore.Operation, block re
 }
 
 // observedEffect is the effect an observation proves: unknown when it failed
-// or reported an effect outside the vocabulary, and, where a fresh removal
-// resolves an apply's block, what that removal's check proves of the apply.
-func observedEffect(observation Observation, runErr error, removal bool) reconciliation.EffectState {
+// or reported an effect outside the vocabulary.
+func observedEffect(observation Observation, runErr error) reconciliation.EffectState {
 	effect := observation.Effect
 	if !reconciliation.ValidEffectState(effect) || runErr != nil {
 		effect = reconciliation.EffectUnknown
 	}
-	if removal {
-		effect = removalEffect(effect)
-	}
 	return effect
 }
 
-// removalEffect is what a removal's own check of an apply's block proves of
-// that apply's effect. An absent target is the apply's positive absence of
-// effect; a target that still shows everything the removal takes back, or
-// part of it, as this context's own, is a positive partial realization. Both
-// leave the block failed for the removal to take back. The check proves
-// ownership and removability, never that the apply's frozen request was
-// realized, so it never proves the block done; one that proves nothing leaves
-// it unknown.
-func removalEffect(observed reconciliation.EffectState) reconciliation.EffectState {
-	switch observed {
-	case reconciliation.EffectCompleted:
-		return reconciliation.EffectNoEffect
-	case reconciliation.EffectNoEffect, reconciliation.EffectPartial:
-		return reconciliation.EffectPartial
+func (s engine) replayResolution(ctx context.Context, store OperationStore, operation operationstore.Operation, block reconciliation.Block, capability Capability, attempt int, observation Observation, runErr error, removal, declared bool, taken reconciliation.Block) (reconciliation.EffectState, bool) {
+	effect, unread := observedEffect(observation, runErr), false
+	if removal {
+		effect, unread = removalResolution(effect, declared, taken)
 	}
-	return reconciliation.EffectUnknown
+	return s.replayEffect(ctx, store, operation, block, capability, attempt, effect), unread
+}
+
+func removalResolution(answer reconciliation.EffectState, declared bool, taken reconciliation.Block) (reconciliation.EffectState, bool) {
+	switch {
+	case declared:
+		return reconciliation.EffectUnknown, true
+	case answer == reconciliation.EffectCompleted && provesAbsence(taken.Inverse):
+		return reconciliation.EffectNoEffect, false
+	case answer == reconciliation.EffectCompleted:
+		return reconciliation.EffectUnknown, true
+	case answer == reconciliation.EffectNoEffect, answer == reconciliation.EffectPartial:
+		return reconciliation.EffectPartial, false
+	}
+	return reconciliation.EffectUnknown, false
+}
+
+func provesAbsence(inverse *reconciliation.Inverse) bool {
+	switch {
+	case inverse == nil:
+		return true
+	case inverse.Unread || inverse.Basis != "" || len(inverse.LeavesWith) != 0:
+		return false
+	}
+	return !slices.ContainsFunc(inverse.Effects, func(effect reconciliation.LocatedEffect) bool {
+		return effect.Disposition.Kind != reconciliation.DispositionRemoved
+	})
 }
 
 func (s Service) released(run invocation, block reconciliation.Block) bool {

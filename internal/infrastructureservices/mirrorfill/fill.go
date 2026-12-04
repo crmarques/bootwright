@@ -52,6 +52,7 @@ type fill[R, E any] struct {
 	definition  func(verb reconciliation.Verb, request R, canonical []byte) reconciliation.BlockDefinition
 	describe    func(verb reconciliation.Verb, request R) string
 	impacts     func(verb reconciliation.Verb, request R) []string
+	takenBack   func(R) (string, string)
 	references  func(R) []string
 	classes     func(R) secrets.Classes
 	deadline    func(R) time.Duration
@@ -64,7 +65,6 @@ type fill[R, E any] struct {
 	effect      func(evidence E, request R, removal bool) reconciliation.EffectState
 	drift       func(evidence E, request R) error
 	subject     func(R) string
-	removed     func(digest string) any
 	claimed     func(api.Catalog) []string
 }
 
@@ -106,7 +106,14 @@ func (c fill[R, E]) Removal(ctx context.Context, block reconciliation.Block) (li
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Reads: c.removed == nil, Description: c.describe(reconciliation.Destroy, request), Impacts: c.impacts(reconciliation.Destroy, request), Consumes: []string{}}, nil
+	removal := lifecycle.Removal{Description: c.describe(reconciliation.Destroy, request), Impacts: c.impacts(reconciliation.Destroy, request), Consumes: []string{}, Reads: c.takenBack == nil}
+	if c.takenBack != nil {
+		registry, object := c.takenBack(request)
+		removal.Effects = []reconciliation.LocatedEffect{{Class: reconciliation.EffectRegenerable, Location: reconciliation.LocationService + "/" + string(api.Registry) + "/" + registry,
+			Object: object, Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionTakenBackBy}}}
+		removal.TakesNoAction = true
+	}
+	return removal, nil
 }
 
 func (fill[R, E]) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
@@ -169,6 +176,12 @@ func (c fill[R, E]) Apply(ctx context.Context, execution lifecycle.Execution) (l
 }
 
 func (c fill[R, E]) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	if err := ctx.Err(); err != nil {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
+	}
+	if c.takenBack != nil {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
+	}
 	return c.mutate(ctx, execution, "destroy")
 }
 
@@ -205,21 +218,13 @@ func (c fill[R, E]) observe(ctx context.Context, execution lifecycle.Execution, 
 }
 
 func (c fill[R, E]) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	if c.removed == nil {
-		return c.observe(ctx, execution, true)
-	}
-	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
 	if err := ctx.Err(); err != nil {
-		return unknown, err
+		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	if _, err := c.decode(execution.Block.Request); err != nil {
-		return unknown, err
+	if c.takenBack != nil {
+		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
 	}
-	evidence, err := json.Marshal(c.removed(execution.Block.RequestDigest))
-	if err != nil {
-		return unknown, mirrorEvidenceUnencodable.Fail("the "+c.noun+" removal evidence cannot be encoded", "")
-	}
-	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
+	return c.observe(ctx, execution, true)
 }
 
 func (c fill[R, E]) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {

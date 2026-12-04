@@ -486,10 +486,18 @@ func order(definitions []BlockDefinition) ([]BlockDefinition, error) {
 			}
 		}
 		for _, effect := range definition.Inverse.Effects {
+			if effect.Disposition.Kind == DispositionTakenBackBy {
+				continue
+			}
 			for _, block := range effect.Disposition.Blocks {
 				if _, found := known[block]; !found {
 					return nil, planError("lifecycle block effect leaves with a block the plan does not contain")
 				}
+			}
+		}
+		for _, id := range definition.Inverse.Takers() {
+			if _, found := known[id]; !found {
+				return nil, planError("lifecycle block effect is taken back by a block the plan does not contain")
 			}
 		}
 	}

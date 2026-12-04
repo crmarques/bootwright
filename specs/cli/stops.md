@@ -383,7 +383,6 @@ The mirror fill capability's stops (`internal/infrastructureservices/mirrorfill`
 | `mirror.unconfigured` | block | none | defect | - | none | the mirror capability runs without an adapter or helper it needs, so no adapter ran | report the message as a defect |
 | `mirror.adapter-unproved` | block | unproved | target | - | repeat | the mirror adapter ended without proving its postcondition | repeat the operation, which observes the mirror again |
 | `mirror.evidence-mismatch` | block | possible | records | - | repeat | the mirror evidence names another request or version than the block froze, or lies outside its bounds | repeat the operation, which observes the mirror again |
-| `mirror.evidence-unencodable` | block | none | defect | - | none | the mirror's removal evidence could not be encoded | report the message as a defect |
 | `mirror.drift` | resolution | possible | target | - | fix-then-repeat | the mirror holds content its frozen request does not name in that place | restore the mirror to what its frozen request names, then repeat the operation |
 | `mirror.client-unselected` | operation | none | input | - | change-input | the controller stage selects no oc client for the release the mirror host copies | set the cluster's release version to one this build installs |
 | `mirror.skopeo-missing` | adapter-run | none | target | - | fix-then-repeat | the mirror host has no working skopeo, so its images were not copied | install the skopeo package on the mirror host, then repeat the apply |

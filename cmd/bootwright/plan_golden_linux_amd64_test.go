@@ -126,6 +126,9 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 			if inverse.Unread {
 				out.WriteString("  check reads nothing\n")
 			}
+			for _, taker := range inverse.Takers() {
+				fmt.Fprintf(&out, "  taken back by %s\n", taker)
+			}
 		}
 	}
 	out.WriteString("# removal phases\n")

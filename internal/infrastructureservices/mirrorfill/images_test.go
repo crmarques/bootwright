@@ -225,15 +225,13 @@ func TestTheImageFillLendsItsCredentialToTheApplyAloneAndNamesItsRefusals(t *tes
 	if result, err := capability.Apply(context.Background(), execution); err == nil || result.Outcome != reconciliation.OutcomeUnknown {
 		t.Fatalf("an unproved fill = %+v, %v", result, err)
 	}
-	released, _ := json.Marshal(ImagesEvidence{Absent: true, Images: []ImageEvidence{}, Postcondition: true, Request: block.RequestDigest, Version: ImagesEvidenceVersion})
-	runner.result = lifecycle.RunResult{Outcome: "unchanged", Evidence: released}
-	if result, err := capability.Destroy(context.Background(), execution); err != nil || result.Outcome != reconciliation.OutcomeUnchanged ||
-		slices.ContainsFunc(runner.request.Materials, func(material lifecycle.MaterialFile) bool { return slices.Contains(lent, material) }) {
-		t.Fatalf("destroy = %+v, %v, lent %+v", result, err, runner.request.Materials)
-	}
 	runner.request = lifecycle.RunRequest{}
+	if result, err := capability.Destroy(context.Background(), execution); !refusedWith(err, "engine.request-defect") || result.Outcome != reconciliation.OutcomeUnknown ||
+		runner.request.Implementation != "" || len(runner.request.Materials) != 0 {
+		t.Fatalf("destroy = %+v, %v, ran %+v", result, err, runner.request)
+	}
 	observation, err := capability.ObserveRemoval(context.Background(), execution)
-	if err != nil || observation.Effect != reconciliation.EffectCompleted || runner.request.Implementation != "" {
+	if !refusedWith(err, "engine.request-defect") || observation.Effect != reconciliation.EffectUnknown || runner.request.Implementation != "" {
 		t.Fatalf("removal observation = %+v, %v, ran %+v", observation, err, runner.request)
 	}
 	if classes, _ := capability.SecretClasses(block); classes.Of("mirror-registry-credentials") != secrets.AccessCredential || classes.Of("mirror-ca") != secrets.TrustAnchor {
@@ -265,4 +263,9 @@ func TestMirrorImagesRequestAndEvidenceGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	matchesGolden(t, "mirror-images-evidence", evidence, false)
+}
+
+func refusedWith(err error, code string) bool {
+	reported := diagnostics.Of(err)
+	return len(reported) == 1 && reported[0].Code == code
 }

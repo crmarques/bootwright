@@ -255,7 +255,9 @@ block mirror-release-sno
   exclusive registry-push:mirror-registry
   depends cluster-media-sno
   survives mirror (removed by mirror-release-sno)
-  check reads nothing
+  effect regenerable-content service/Registry/mirror-registry "the release of sno this fill copied into it" taken-back-by registry-mirror-registry
+  basis declared
+  taken back by registry-mirror-registry
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c7c262d1785ab975
   depends cluster-install-sno cluster-media-sno
@@ -284,7 +286,9 @@ block mirror-images-lab-sno-release-mirror
   Registry/mirror-registry mirror-images-v1 stage infrastructure-services request e91876c4bbdab7fc
   depends dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy
   survives mirror (removed by mirror-images-lab-sno-release-mirror)
-  check reads nothing
+  effect regenerable-content service/Registry/mirror-registry "the images this fill pushed into it" taken-back-by registry-mirror-registry
+  basis declared
+  taken back by registry-mirror-registry
 block registry-mirror-registry
   Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 1f58f8a4fd77a70c
   depends dns-lab-dns machine-sno-01 mirror-images-lab-sno-release-mirror mirror-release-sno ntp-lab-ntp proxy-lab-proxy

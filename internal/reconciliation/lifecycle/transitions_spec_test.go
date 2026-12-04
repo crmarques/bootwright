@@ -967,27 +967,48 @@ func checkResolutionOutcomes(t *testing.T, lines []string) {
 }
 
 func checkRemovalChecks(t *testing.T, lines []string) {
-	covered, declared := map[string]bool{}, false
-	for _, row := range specTableHeaded(t, lines, "### Resolution outcomes", "Removal's check proves, after an apply observation that did not prove completion", "Apply effect state", "Block") {
+	covered, rows, declared := map[string]bool{}, map[string]bool{}, false
+	taken := reconciliation.LocatedEffect{Class: reconciliation.EffectRegenerable, Location: "service/Registry/mirror", Object: "the images",
+		Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionTakenBackBy, Blocks: []string{"registry"}}}
+	whole := []*reconciliation.Inverse{nil}
+	kept := []*reconciliation.Inverse{{Unread: true}, {Effects: []reconciliation.LocatedEffect{{Class: reconciliation.EffectData, Location: "controller", Object: "the unit", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOutlivesContext}}}}, {LeavesWith: []string{"machine"}}, {Effects: []reconciliation.LocatedEffect{taken}}}
+	bases := map[string][]*reconciliation.Inverse{
+		"its check reads, and the step takes back every effect it froze":                                  whole,
+		"its check reads nothing (`unread`), or it retains, leaves with or is taken back by another step": kept,
+		"any": append(slices.Clone(whole), kept...),
+	}
+	for _, row := range specTableHeaded(t, lines, "### Resolution outcomes", "Removal's check proves, after an apply observation that did not prove completion", "Frozen basis", "Apply effect state", "Block") {
 		observed, _, _ := strings.Cut(strings.TrimPrefix(row[0], "`"), "`")
 		if observed == reconciliation.BasisDeclared {
+			effect, unread := removalResolution(reconciliation.EffectUnknown, true, reconciliation.Block{})
 			recorded, block, outcome := reconciliation.UnreadResolution()
-			if row[1] != specList(string(recorded)) || row[2] != specList(string(block)) || outcome != reconciliation.OutcomeFailed {
+			if !unread || effect != recorded || row[2] != specList(string(recorded)) || row[3] != specList(string(block)) || outcome != reconciliation.OutcomeFailed {
 				t.Errorf("row %q: the code records %q, %q and outcome %q", row, recorded, block, outcome)
 			}
 			declared = true
 			continue
 		}
-		effect := removalEffect(reconciliation.EffectState(observed))
-		recorded, block, err := reconciliation.ResolutionTransition(effect)
-		if err != nil || row[1] != specList(string(recorded)) || row[2] != specList(string(block)) {
-			t.Errorf("row %q: the code records %q and %q (%v)", row, recorded, block, err)
+		inverses, known := bases[row[1]]
+		if !known {
+			t.Errorf("row %q names a basis the test cannot read", row)
+			continue
 		}
-		cover(t, covered, observed)
+		for _, inverse := range inverses {
+			effect, unread := removalResolution(reconciliation.EffectState(observed), false, reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Inverse: inverse}})
+			recorded, block, err := reconciliation.ResolutionTransition(effect)
+			if unread {
+				recorded, block, _ = reconciliation.UnreadResolution()
+			}
+			if err != nil || row[2] != specList(string(recorded)) || row[3] != specList(string(block)) {
+				t.Errorf("row %q under %+v: the code records %q and %q (%v)", row, inverse, recorded, block, err)
+			}
+		}
+		cover(t, rows, observed+" under "+row[1])
+		covered[observed] = true
 	}
 	requireVocabulary(t, covered, "EffectState")
 	if !declared {
-		t.Error("the table has no row for a removal step settled by declaration")
+		t.Error("the table has no row for a removal step whose check is not asked")
 	}
 }
 

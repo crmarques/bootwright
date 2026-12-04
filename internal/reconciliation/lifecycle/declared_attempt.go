@@ -78,7 +78,7 @@ func declaredReading(ctx context.Context, boundary *logBoundary, log *operations
 	}
 	ClearProduced(observation.Produced)
 	logObservationFailures(ctx, boundary, log, block, err)
-	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "apply-observation", Block: block.ID, Detail: string(observedEffect(observation, err, false))})
+	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "apply-observation", Block: block.ID, Detail: string(observedEffect(observation, err))})
 	if ctx.Err() != nil {
 		return Observation{}, false, err
 	}

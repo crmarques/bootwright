@@ -76,8 +76,10 @@ func stepLifeRows(t *testing.T) []lifeRow {
 			row.matches = func(EffectState, *Inverse) bool { return true }
 		case condition == "its inverse retains an effect":
 			row.matches = func(_ EffectState, inverse *Inverse) bool { return len(inverse.Kept()) != 0 }
-		case condition == "its inverse or an effect leaves with a step":
-			row.matches = func(_ EffectState, inverse *Inverse) bool { return len(inverse.Leaving()) != 0 }
+		case condition == "its inverse or an effect leaves with a step, or it is taken back by a step":
+			row.matches = func(_ EffectState, inverse *Inverse) bool {
+				return len(inverse.Leaving()) != 0 || len(inverse.Takers()) != 0
+			}
 		case effectIs.MatchString(condition):
 			want := EffectState(effectIs.FindStringSubmatch(condition)[1])
 			row.matches = func(effect EffectState, _ *Inverse) bool { return effect == want }
@@ -194,6 +196,8 @@ var (
 	leavesWith = &Inverse{LeavesWith: []string{"witness"}}
 	both       = &Inverse{Effects: retains.Effects, LeavesWith: []string{"witness"}}
 	effectOnly = &Inverse{Effects: []LocatedEffect{{Class: EffectData, Location: "cluster/c", Object: "left with the nodes", Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: []string{"node-1", "node-2"}}}}}
+	takenBack  = &Inverse{Basis: BasisDeclared, Effects: []LocatedEffect{{Class: EffectRegenerable, Location: "service/Registry/mirror", Object: "the images",
+		Disposition: Disposition{Kind: DispositionTakenBackBy, Blocks: []string{"witness"}}}}}
 )
 
 func TestStepLifeConditionGrammarReadsNoTrailingQualifier(t *testing.T) {
@@ -226,7 +230,7 @@ func TestStepLifeMatchesSpec(t *testing.T) {
 		for _, verb := range []Verb{Apply, Destroy} {
 			for _, state := range states {
 				for _, effect := range effects {
-					for _, inverse := range []*Inverse{nil, retains, leavesWith, both, effectOnly} {
+					for _, inverse := range []*Inverse{nil, retains, leavesWith, both, effectOnly, takenBack} {
 						want := tableLife(t, rows, prior, verb, state, effect, inverse)
 						if got := LifeAfter(prior, verb, BlockStates{"step": state}.Of("step"), effect, inverse); got != want {
 							t.Errorf("%s after %s %s %s %v: the code answers %s, the table %s", prior, verb, state, effect, inverse, got, want)
@@ -268,6 +272,8 @@ func stepRecords() []stepRecord {
 		stepRecord{verb: Destroy, state: BlockDone, effect: EffectCompleted, inverse: leavesWith, witness: BlockDone},
 		stepRecord{verb: Destroy, state: BlockDone, effect: EffectCompleted, inverse: leavesWith, witness: BlockFailed},
 		stepRecord{verb: Destroy, state: BlockDone, effect: EffectCompleted, inverse: both, witness: BlockDone},
+		stepRecord{verb: Destroy, state: BlockDone, effect: EffectCompleted, inverse: takenBack, witness: BlockDone},
+		stepRecord{verb: Destroy, state: BlockDone, effect: EffectCompleted, inverse: takenBack, witness: BlockFailed},
 		stepRecord{name: "witness removed alone", verb: Destroy, witness: BlockDone},
 		stepRecord{name: "whole removal leaving with the witness", verb: Destroy, state: BlockDone, effect: EffectCompleted, inverse: leavesWith, whole: true})
 	for index := range records {

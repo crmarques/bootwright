@@ -84,7 +84,7 @@ func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 			exercised[arm] = true
 			frozen := map[string][]string{}
 			for _, block := range removal.Blocks {
-				if len(block.Impacts) == 0 && !block.Inverse.Stated() && !slices.Contains(locatesNothing, block.Implementation) && !slices.Contains(effectsOwedByWP67, block.Implementation) {
+				if len(block.Impacts) == 0 && !block.Inverse.Stated() && !slices.Contains(locatesNothing, block.Implementation) && !slices.Contains(effectsUnlocated, block.Implementation) {
 					t.Errorf("%s: the %s removal step %s (%s) states no inverse", planned.name, arm, block.ID, block.Implementation)
 				}
 				if block.Inverse != nil && len(block.Inverse.LeavesWith) != 0 {
@@ -206,9 +206,10 @@ func TestARemovalThatActsNeverDeclaresNoAction(t *testing.T) {
 	}
 }
 
-// effectsOwedByWP67 are the mirror fills, whose removal effects WP6.7 declares
-// as taken back by their Registry; this exception goes when it lands.
-var effectsOwedByWP67 = []string{mirrorfill.FilesImplementation, mirrorfill.ImagesImplementation, mirrorfill.ReleaseImplementation}
+// effectsUnlocated is the files fill, which removes what it placed but
+// locates no effect yet; the image and release fills declare theirs taken
+// back by their Registry.
+var effectsUnlocated = []string{mirrorfill.FilesImplementation}
 
 // locatesNothing are the removals whose apply leaves nothing at any location:
 // the physical retirement only recorded its policy, the Ceph image only
@@ -247,7 +248,7 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 			}
 			for _, block := range preview.Plan.Blocks {
 				inverse := block.Inverse
-				if slices.Contains(effectsOwedByWP67, block.Implementation) {
+				if slices.Contains(effectsUnlocated, block.Implementation) {
 					continue
 				}
 				if inverse == nil || len(inverse.Effects) == 0 {
@@ -261,6 +262,7 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 					location, _ := reconciliation.ParseLocation(effect.Location)
 					switch {
 					case disposition.Kind == reconciliation.DispositionRemoved && len(disposition.Blocks) == 0 && disposition.Reason == "":
+					case disposition.Kind == reconciliation.DispositionTakenBackBy && len(disposition.Blocks) == 1 && disposition.Reason == "" && location.Scope == reconciliation.LocationService:
 					case disposition.Kind == reconciliation.DispositionLeavesWith && disposition.Reason == "" && len(disposition.Blocks) != 0 &&
 						(len(inverse.LeavesWith) == 0 || !slices.ContainsFunc(disposition.Blocks, func(step string) bool { return !slices.Contains(inverse.LeavesWith, step) })):
 					case disposition.Kind == reconciliation.DispositionRetained && len(disposition.Blocks) == 0 && reconciliation.KnownRetainedReason(disposition.Reason):

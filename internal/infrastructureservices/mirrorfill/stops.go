@@ -22,9 +22,6 @@ var (
 	mirrorEvidenceMismatch = diagnostics.Stop{Code: "mirror.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the mirror evidence names another request or version than the block froze, or lies outside its bounds", Remedy: "repeat the operation, which observes the mirror again"}
-	mirrorEvidenceUnencodable = diagnostics.Stop{Code: "mirror.evidence-unencodable", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
-		Meaning: "the mirror's removal evidence could not be encoded", Remedy: "report the message as a defect"}
 	mirrorDrift = diagnostics.Stop{Code: "mirror.drift", Level: diagnostics.LevelResolution, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the mirror holds content its frozen request does not name in that place", Remedy: "restore the mirror to what its frozen request names, then repeat the operation"}
@@ -48,7 +45,7 @@ var (
 		Meaning: "the mirror host could not read the image mirror with its credential and trust anchor", Remedy: "verify the Registry is ready and answers its credential, then repeat the apply"}
 )
 
-var stops = []diagnostics.Stop{mirrorPlanningInputMissing, mirrorRequestInvalid, mirrorUnconfigured, mirrorAdapterUnproved, mirrorEvidenceMismatch, mirrorEvidenceUnencodable,
+var stops = []diagnostics.Stop{mirrorPlanningInputMissing, mirrorRequestInvalid, mirrorUnconfigured, mirrorAdapterUnproved, mirrorEvidenceMismatch,
 	mirrorDrift, mirrorClientUnselected, mirrorSkopeoMissing, mirrorDigestMismatch, mirrorReleaseIncomplete, mirrorOriginUnreachable, mirrorUnreadable}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

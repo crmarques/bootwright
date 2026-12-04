@@ -37,6 +37,7 @@ func NewReleases(runner Runner, releases Releases, auth ReleaseAuth) ReleaseFill
 		definition:  releaseDefinition,
 		describe:    releaseDescription,
 		impacts:     releaseImpacts,
+		takenBack:   releaseTakenBack,
 		references:  ReleaseRequest.SecretReferences,
 		classes:     ReleaseRequest.SecretClasses,
 		deadline:    func(ReleaseRequest) time.Duration { return releaseDeadline() },
@@ -48,10 +49,7 @@ func NewReleases(runner Runner, releases Releases, auth ReleaseAuth) ReleaseFill
 		effect:      releaseEffect,
 		drift:       releaseDrift,
 		subject:     func(request ReleaseRequest) string { return "the release copy of " + request.Identity.Cluster },
-		removed: func(digest string) any {
-			return ReleaseEvidence{Absent: true, Components: []ComponentEvidence{}, Postcondition: true, Request: digest, Version: ReleaseEvidenceVersion}
-		},
-		claimed: c.claimedClusters,
+		claimed:     c.claimedClusters,
 	}
 	return c
 }
@@ -121,6 +119,10 @@ func releaseDescription(verb reconciliation.Verb, request ReleaseRequest) string
 		return "release the copy of " + request.Identity.Cluster + "'s release in the image mirror on " + request.Placement.Machine + ", whose Registry's removal deletes it"
 	}
 	return "copy the release " + request.Release.Version + " of " + request.Identity.Cluster + " into the image mirror on " + request.Placement.Machine
+}
+
+func releaseTakenBack(request ReleaseRequest) (string, string) {
+	return request.Identity.Registry, "the release of " + request.Identity.Cluster + " this fill copied into it"
 }
 
 func releaseImpacts(verb reconciliation.Verb, request ReleaseRequest) []string {

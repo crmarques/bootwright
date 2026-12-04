@@ -193,6 +193,16 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 			}
 			location, _ := reconciliation.ParseLocation(declared.Location)
 			effect := declared
+			if declared.Disposition.Kind == reconciliation.DispositionTakenBackBy {
+				taker := takerOf(plan, block, location, claims)
+				if taker == "" {
+					return nil, nil, destroyInverseUnstated.Fail(
+						"the removal step "+block.ID+" declares the effect "+declared.Line()+", which no other step of this removal takes back", "")
+				}
+				effect.Disposition.Blocks = []string{taker}
+				effects[block.ID] = append(effects[block.ID], effect)
+				continue
+			}
 			covering, reason := locations.gone(location, nodes), locations.reason(location, nodes)
 			waives := slices.Contains([]string{reconciliation.RetainedOperatorWaiver, reconciliation.RetainedAbandonment}, reason)
 			switch {
@@ -236,6 +246,19 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 		}
 	}
 	return effects, bases, nil
+}
+
+func takerOf(plan reconciliation.Plan, step reconciliation.Block, location reconciliation.Location, claims map[string]removalClaim) string {
+	var takers []string
+	for _, block := range plan.Blocks {
+		if block.ID != step.ID && block.Kind == location.Service && block.Object == location.Name && !claims[block.ID].takesNoAction() && slices.Contains(block.Dependencies, step.ID) {
+			takers = append(takers, block.ID)
+		}
+	}
+	if len(takers) != 1 {
+		return ""
+	}
+	return takers[0]
 }
 
 func noActionBasis(block reconciliation.Block, claim removalClaim, removes bool) (string, error) {

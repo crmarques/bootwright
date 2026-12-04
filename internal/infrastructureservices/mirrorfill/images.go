@@ -41,6 +41,7 @@ func NewImages(runner Runner, images Images) ImageFill {
 		definition:  imagesDefinition,
 		describe:    imagesDescription,
 		impacts:     imagesImpacts,
+		takenBack:   imagesTakenBack,
 		references:  ImagesRequest.SecretReferences,
 		classes:     ImagesRequest.SecretClasses,
 		deadline:    imagesDeadline,
@@ -51,10 +52,7 @@ func NewImages(runner Runner, images Images) ImageFill {
 		effect:      imagesEffect,
 		drift:       imagesDrift,
 		subject:     func(request ImagesRequest) string { return "the image mirror of " + request.Identity.Environment },
-		removed: func(digest string) any {
-			return ImagesEvidence{Absent: true, Images: []ImageEvidence{}, Postcondition: true, Request: digest, Version: ImagesEvidenceVersion}
-		},
-		claimed: imagesClaimed,
+		claimed:     imagesClaimed,
 	}
 	return c
 }
@@ -122,6 +120,10 @@ func imagesDescription(verb reconciliation.Verb, request ImagesRequest) string {
 		return "release the image mirror of " + request.Identity.Environment + " on " + request.Placement.Machine + ", whose Registry's removal deletes its images"
 	}
 	return "fill the image mirror of " + request.Identity.Environment + " on " + request.Placement.Machine
+}
+
+func imagesTakenBack(request ImagesRequest) (string, string) {
+	return request.Identity.Registry, "the images this fill pushed into it"
 }
 
 func imagesImpacts(verb reconciliation.Verb, request ImagesRequest) []string {

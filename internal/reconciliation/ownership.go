@@ -42,7 +42,7 @@ func LifeAfter(prior Life, verb Verb, state BlockState, effect EffectState, inve
 		return LifeAbandoned
 	case len(inverse.Kept()) != 0:
 		return LifeRetained
-	case len(inverse.Leaving()) != 0:
+	case len(inverse.Leaving()) != 0 || len(inverse.Takers()) != 0:
 		return LifeLeaving
 	}
 	return LifeAbsent
@@ -173,7 +173,7 @@ func (o *Ownership) settleLeaving() bool {
 		if holding.Life != LifeLeaving || holding.Block.Inverse == nil {
 			continue
 		}
-		if !slices.ContainsFunc(holding.Block.Inverse.Leaving(), func(id string) bool {
+		if !slices.ContainsFunc(append(holding.Block.Inverse.Leaving(), holding.Block.Inverse.Takers()...), func(id string) bool {
 			at, held := o.at[id]
 			return !held || !o.takenBack(o.holdings[at])
 		}) {

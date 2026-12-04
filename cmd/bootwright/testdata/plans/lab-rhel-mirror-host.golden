@@ -250,7 +250,9 @@ block mirror-images-lab-rhel-mirror-host
   Registry/mirror-registry mirror-images-v1 stage infrastructure-services request e736bae7d2050a79
   depends dns-lab-dns machine-rhel-01 ntp-lab-ntp proxy-lab-proxy
   survives mirror (removed by mirror-images-lab-rhel-mirror-host)
-  check reads nothing
+  effect regenerable-content service/Registry/mirror-registry "the images this fill pushed into it" taken-back-by registry-mirror-registry
+  basis declared
+  taken back by registry-mirror-registry
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6fd21e640156aa03
   depends machine-rhel-01

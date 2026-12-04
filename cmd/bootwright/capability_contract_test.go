@@ -398,10 +398,10 @@ func contractRows() []contractRow {
 			noEffectUnreported: "specs/substrates.md, Physical machine realization: the hardware read changes nothing, so its evidence never reports an effect it had",
 			declared:           "specs/substrates.md, Physical machine realization: the release of a server reached over SSH reads nothing",
 			drift:              map[string]any{"postcondition": false}},
-		{kind: mirrorfill.ImagesKind, implementation: mirrorfill.ImagesImplementation, example: "lab-rhel-mirror-host", presence: contractMirrorImagesPresence,
+		{kind: mirrorfill.ImagesKind, implementation: mirrorfill.ImagesImplementation, example: "lab-rhel-mirror-host", presence: contractMirrorImagesPresence, declared: contractFillSettled,
 			noEffect: map[string]any{"images": []any{}, "version": mirrorfill.ImagesEvidenceVersion}, absence: map[string]any{"images": []any{}, "version": mirrorfill.ImagesEvidenceVersion},
 			drift: map[string]any{"images": []any{map[string]any{"repository": "docker.io/foreign/image", "digest": "sha256:" + strings.Repeat("f", 64), "verified": true}}}},
-		{kind: mirrorfill.ReleaseKind, implementation: mirrorfill.ReleaseImplementation, example: "lab-sno-release-mirror", presence: contractMirrorReleasePresence,
+		{kind: mirrorfill.ReleaseKind, implementation: mirrorfill.ReleaseImplementation, example: "lab-sno-release-mirror", presence: contractMirrorReleasePresence, declared: contractFillSettled,
 			noEffect: map[string]any{"components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion}, absence: map[string]any{"components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion},
 			drift: map[string]any{"absent": true, "digest": "sha256:" + strings.Repeat("f", 64), "components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion}},
 	}

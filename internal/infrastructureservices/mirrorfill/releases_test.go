@@ -274,10 +274,9 @@ func TestTheReleaseFillLendsATwoEntryAuthDocumentToTheApplyAlone(t *testing.T) {
 	if runner.document != nil || slices.ContainsFunc(runner.request.Materials, func(m lifecycle.MaterialFile) bool { return m.Secret == releaseAuthMaterial }) || len(runner.request.Materials) != len(request.Mirror.Materials())+len(lifecycle.Materials(request.Placement)) {
 		t.Fatalf("the observation was lent %+v", runner.request.Materials)
 	}
-	released, _ := json.Marshal(ReleaseEvidence{Absent: true, Components: []ComponentEvidence{}, Postcondition: true, Request: block.RequestDigest, Version: ReleaseEvidenceVersion})
-	runner.result = lifecycle.RunResult{Outcome: "unchanged", Evidence: released}
-	if result, err := capability.Destroy(context.Background(), lifecycle.Execution{Context: "lab", Block: block}); err != nil || result.Outcome != reconciliation.OutcomeUnchanged || len(runner.request.Materials) != len(lifecycle.Materials(request.Placement)) {
-		t.Fatalf("destroy = %+v, %v, lent %+v", result, err, runner.request.Materials)
+	runner.request = lifecycle.RunRequest{}
+	if result, err := capability.Destroy(context.Background(), lifecycle.Execution{Context: "lab", Block: block}); !refusedWith(err, "engine.request-defect") || result.Outcome != reconciliation.OutcomeUnknown || runner.request.Implementation != "" || len(runner.request.Materials) != 0 {
+		t.Fatalf("destroy = %+v, %v, ran %+v", result, err, runner.request)
 	}
 	material := releaseMaterial()
 	material["openshift-pull-secret"] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(`{"auths":{"registry.redhat.io":{"auth":"cmVkaGF0OnRva2Vu"}}}`)})

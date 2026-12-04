@@ -48,6 +48,7 @@ const (
 	DispositionRemoved      = "removed"
 	DispositionLeavesWith   = "leaves-with"
 	DispositionRetained     = "retained"
+	DispositionTakenBackBy  = "taken-back-by"
 	RetainedSharedSoftware  = "shared-host-software"
 	RetainedOperatorHost    = "operator-owned-host"
 	RetainedSetOnly         = "set-only-setting"
@@ -154,8 +155,28 @@ func (e LocatedEffect) ValidClaim() bool {
 		return e.Disposition.Reason == ""
 	case DispositionRetained:
 		return KnownRetainedReason(e.Disposition.Reason)
+	case DispositionTakenBackBy:
+		location, _ := ParseLocation(e.Location)
+		return e.Disposition.Reason == "" && location.Scope == LocationService
 	}
 	return false
+}
+
+func (i *Inverse) Takers() []string {
+	var takers []string
+	if i == nil {
+		return nil
+	}
+	for _, effect := range i.Effects {
+		if effect.Disposition.Kind == DispositionTakenBackBy {
+			for _, block := range effect.Disposition.Blocks {
+				if !slices.Contains(takers, block) {
+					takers = append(takers, block)
+				}
+			}
+		}
+	}
+	return takers
 }
 
 func validEffects(definition BlockDefinition) error {
@@ -174,28 +195,11 @@ func validEffects(definition BlockDefinition) error {
 		if !claim.ValidClaim() {
 			return planError("lifecycle block effect must hold a known class, a location of the grammar and a safe object")
 		}
-		switch disposition.Kind {
-		case DispositionRemoved:
+		if disposition.Kind == DispositionRemoved {
 			removes = true
-			if len(disposition.Blocks) != 0 || disposition.Reason != "" || disposition.Exit != "" {
-				return planError("lifecycle block effect it removes names no block and no reason")
-			}
-		case DispositionLeavesWith:
-			if disposition.Reason != "" || disposition.Exit != "" || len(disposition.Blocks) == 0 || !uniqueSorted(disposition.Blocks) || slices.ContainsFunc(disposition.Blocks, func(block string) bool {
-				return block == definition.ID || len(inverse.LeavesWith) != 0 && !slices.Contains(inverse.LeavesWith, block)
-			}) {
-				return planError("lifecycle block effect leaves with a block the step does not leave with")
-			}
-		case DispositionRetained:
-			if len(disposition.Blocks) != 0 || !KnownRetainedReason(disposition.Reason) || disposition.Exit != "" && !safeDescription(disposition.Exit) {
-				return planError("lifecycle block effect it retains names a reason of the closed set, no block and a safe exit")
-			}
-		case DispositionAbsent:
-			if len(disposition.Blocks) != 0 || disposition.Reason != "" || disposition.Exit != "" {
-				return planError("lifecycle block effect its records prove absent names no block and no reason")
-			}
-		default:
-			return planError("lifecycle block effect has no disposition of the closed set")
+		}
+		if err := validDisposition(definition, disposition); err != nil {
+			return err
 		}
 	}
 	if err := validRecorded(definition); err != nil {
@@ -211,6 +215,37 @@ func validEffects(definition BlockDefinition) error {
 		return nil
 	}
 	return planError("lifecycle block removal basis is outside the closed set")
+}
+
+func validDisposition(definition BlockDefinition, disposition Disposition) error {
+	inverse := definition.Inverse
+	switch disposition.Kind {
+	case DispositionRemoved:
+		if len(disposition.Blocks) != 0 || disposition.Reason != "" || disposition.Exit != "" {
+			return planError("lifecycle block effect it removes names no block and no reason")
+		}
+	case DispositionLeavesWith:
+		if disposition.Reason != "" || disposition.Exit != "" || len(disposition.Blocks) == 0 || !uniqueSorted(disposition.Blocks) || slices.ContainsFunc(disposition.Blocks, func(block string) bool {
+			return block == definition.ID || len(inverse.LeavesWith) != 0 && !slices.Contains(inverse.LeavesWith, block)
+		}) {
+			return planError("lifecycle block effect leaves with a block the step does not leave with")
+		}
+	case DispositionRetained:
+		if len(disposition.Blocks) != 0 || !KnownRetainedReason(disposition.Reason) || disposition.Exit != "" && !safeDescription(disposition.Exit) {
+			return planError("lifecycle block effect it retains names a reason of the closed set, no block and a safe exit")
+		}
+	case DispositionAbsent:
+		if len(disposition.Blocks) != 0 || disposition.Reason != "" || disposition.Exit != "" {
+			return planError("lifecycle block effect its records prove absent names no block and no reason")
+		}
+	case DispositionTakenBackBy:
+		if disposition.Reason != "" || disposition.Exit != "" || len(disposition.Blocks) != 1 || !ValidSegment(disposition.Blocks[0]) || disposition.Blocks[0] == definition.ID {
+			return planError("lifecycle block effect another step takes back names that step and no reason")
+		}
+	default:
+		return planError("lifecycle block effect has no disposition of the closed set")
+	}
+	return nil
 }
 
 func (i *Inverse) Kept() []string {

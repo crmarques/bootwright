@@ -1418,36 +1418,36 @@ apply's exactness check (D119). That resolution proves that the object is this
 context's own and can be taken back, or that it is absent, and never that the
 apply's frozen request is realized, so a target that drifted from that request
 yet reads as this context's own is removed rather than refused. It is recorded
-against the apply's block, as a positive absence of effect for an absent
-target and a positive partial realization for an owned one, both `failed` for
-the removal to take back, and it never proves the block `done`, so it captures
-nothing. A target neither observation resolves stays `unknown`, and the
-removal refuses, registering nothing. A continuation of the apply still
-resolves by the apply's check alone.
+against the apply's block by the answer and the basis the step froze, every
+row `failed` for the removal to take back, and never proves the block `done`,
+so it captures nothing (`removalResolution`). A positive absence of effect
+needs a check that reads its target and a step that takes back everything it
+froze. A target neither observation resolves stays `unknown`, and the removal
+refuses, registering nothing. A continuation of the apply still resolves by
+the apply's check alone.
 
-| Removal's check proves, after an apply observation that did not prove completion | Apply effect state | Block |
-| --- | --- | --- |
-| `completed`: the target is absent | `no-effect` | `failed` |
-| `no-effect`: the target shows everything the removal takes back, as this context's own | `partial` | `failed` |
-| `partial`: part of it remains, as this context's own | `partial` | `failed` |
-| `unknown` | `unknown` | `unknown` |
-| `inconclusive`, or any other result | `unknown` | `unknown` |
-| `declared`: its removal step is settled by declaration and has no check | `unknown` | `failed` |
-
-Not yet met: a removal that keeps its target by design, as the add-on
-instance's and the controller stage's do, answers its check `completed`
-without reading the target, so a fresh `destroy` records the apply block it
-resolves `no-effect` beside a target that may remain; tracked as
-[B1799](milestones/m1.md#b1799).
+| Removal's check proves, after an apply observation that did not prove completion | Frozen basis | Apply effect state | Block |
+| --- | --- | --- | --- |
+| `completed`: the target is absent | its check reads, and the step takes back every effect it froze | `no-effect` | `failed` |
+| `completed` | its check reads nothing (`unread`), or it retains, leaves with or is taken back by another step | `unknown` | `failed` |
+| `no-effect`: the target shows everything the removal takes back, as this context's own | any | `partial` | `failed` |
+| `partial`: part of it remains, as this context's own | any | `partial` | `failed` |
+| `unknown` | any | `unknown` | `unknown` |
+| `inconclusive`, or any other result | any | `unknown` | `unknown` |
+| `declared`: the check is not asked | settled by declaration | `unknown` | `failed` |
 
 A removal step settled by declaration
 ([removal dispositions](#removal-dispositions)) has no check to read. A
 `destroy`'s own unknown attempt of it resolves `completed` and `done` with no
 read, since it performs nothing. Where a fresh `destroy` resolves an apply's
 block that such a step takes back, the apply observation still runs first
-(D123); one that does not prove completion records the `declared` row above
-with the outcome `failed`, read back as a `failed` block, and the removal goes
-on. The row is a retry boundary: an apply observes the block before retrying
+(D123); one that does not prove completion asks no check and records the
+`declared` row with the outcome `failed`, read back as a `failed` block, and
+the removal goes on. A step whose check reads nothing (`unread`) is still
+asked, since its check runs no adapter and still refuses what it cannot
+reach, and its `completed` claims no absence
+(`TestAnInterruptedApplyThenFreshDestroyRecordsUnreadSteps`). Every
+`unknown`-`failed` row carries outcome `failed`. The row is a retry boundary: an apply observes the block before retrying
 it (`TestAnInterruptedDeclaredRemovalResolvesWithoutARead`,
 `TestAFreshDestroyOverAnInterruptedApplyOfADeclaredStepRecordsUnknownFailed`).
 
@@ -1490,8 +1490,9 @@ The fold's rules:
   destroy's frozen taken-back set, or else what the apply it removes covered,
   that its plan no longer names. A take-back leaves a
   removal's `retained`, `leaving` or `abandoned` step in that life.
-- A `leaving` step turns `absent` once every step it leaves with, and every
-  step a `leaves-with` effect of it names, is taken back,
+- A `leaving` step turns `absent` once every step it leaves with, every
+  step a `leaves-with` effect of it names, and every step it is taken back
+  by, is taken back,
   settled before a removal of the whole lineage releases every step it
   neither holds nor took back.
 - What a removal covers is every step of a completed apply, any other apply's
@@ -1513,7 +1514,7 @@ The fold's rules:
 | `destroy` | `failed` or `unknown` | any | `unproved` |
 | `destroy` | `done` | effect `no-effect` | `abandoned` |
 | `destroy` | `done` | its inverse retains an effect | `retained` |
-| `destroy` | `done` | its inverse or an effect leaves with a step | `leaving` |
+| `destroy` | `done` | its inverse or an effect leaves with a step, or it is taken back by a step | `leaving` |
 | `destroy` | `done` | any | `absent` |
 
 `TestStepLifeMatchesSpec` drives the code with every row and folds every
@@ -3227,7 +3228,6 @@ held the same way.
 | `libvirt.request-invalid` | a plan reached the libvirt capability without compiled state, or a request it composed breaks its shape or its bounds, so no adapter ran |
 | `libvirt.unconfigured` | a libvirt capability runs without its adapter |
 | `logs.truncated` | a warning: an attempt's retained output was cut short at its bound, so it holds less than the adapter printed |
-| `mirror.evidence-unencodable` | the mirror's removal evidence could not be encoded |
 | `mirror.planning-input-missing` | the mirror capability was built without an input its plan reads, so it planned nothing |
 | `mirror.unconfigured` | the mirror capability runs without an adapter or helper it needs, so no adapter ran |
 | `openshift.adapter-unconfigured` | the OpenShift cluster capability runs without an adapter or reader it needs, so nothing began |
@@ -3734,7 +3734,8 @@ of the closed grammar `machine/<m>/root`, `machine/<m>/disk/<id>`,
 `machine/<m>/bmc`, `machine/<m>/firmware`, `cluster/<c>`,
 `service/<kind>/<name>`, `controller`, `provider/<host>` or
 `external/<ref>` (`reconciliation.ParseLocation` refuses any other), an
-object phrase, and its own claim: removed, retained with a reason, or none.
+object phrase, and its own claim: removed, retained with a reason, taken
+back by another step, or none.
 Only a step's recorded answer may claim `absent`: its apply records prove the
 effect gone or never made, and the engine keeps that disposition.
 Needs stay declared in `Contract()`; an effect's location decides only its
@@ -3787,6 +3788,13 @@ claim that names an exit keeps its own reason and exit under `released-machine`
 and `operator-owned-host`, which explain only why the Machine stays, and loses
 them only to `operator-waiver` and `operator-abandonment`. A cluster takes the
 reason all its node Machines share.
+An effect claimed `taken-back-by` on a `service/<kind>/<name>` location is
+taken back by the one other step of the removal of that kind and name that
+takes action and depends on it, which the plan freezes as its block; none
+refuses `destroy.inverse-unstated`. Such a step is `leaving` until its taker
+is taken back, and is never retired with a host
+(`TestAFillTakenBackByItsRegistryRecordsUnreadAndRunsNothing`,
+`TestATakenBackStepMarksNothingRetired`).
 An effect left with none, outside the closed sets, or a claim of another
 kind refuses `destroy.inverse-unstated` before registration, naming the step
 and the effect (`TestAnEffectWithNoDispositionRefusesBeforeRegistration`,

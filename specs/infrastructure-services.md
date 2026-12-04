@@ -1073,7 +1073,11 @@ killed copy. The
 evidence names, in request order, each image the Registry holds by repository
 and digest (`TestTheImageFillReadsItsEffectFromTheImagesTheMirrorHolds`). The
 fill's removal takes nothing back and contacts no host, because the Registry's
-own removal deletes what was pushed; pruning an image no longer listed is
+own removal deletes what was pushed: the image and release fills declare
+what they placed taken back by that Registry's step, so the engine settles
+their step with no adapter and no lent material
+([removal dispositions](state-reconciliation.md#removal-dispositions)).
+Pruning an image no longer listed is
 [B1323](milestones/backlog.md#b1323).
 
 Not yet met: the image fill's module writes the auth file, mode `0600`, and the
