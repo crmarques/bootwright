@@ -626,7 +626,7 @@ func (d decider) freshApply(ctx context.Context, view View, selection reconcilia
 // Replacement is the road out of a repair that changes what a block freezes,
 // since a continuation keeps its frozen blocks.
 func supersedable(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) bool {
-	return replaces(operation.Verb, observedState(operation, frozen, states))
+	return replaces(operation.Verb, decidedState(operation, frozen, states))
 }
 
 // mayHaveStartedNothing reports whether an operation's own state admits that it

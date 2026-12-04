@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -32,9 +33,21 @@ type standing struct {
 
 func standingOf(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) standing {
 	return standing{
-		held: true, verb: operation.Verb, state: observedState(operation, frozen, states), pending: pendingRemains(frozen, states),
+		held: true, verb: operation.Verb, state: decidedState(operation, frozen, states), pending: pendingRemains(frozen, states),
 		unknown: slices.ContainsFunc(frozen.Blocks, func(block reconciliation.Block) bool { return unproved(states[block.ID]) }),
 	}
+}
+
+// decidedState is observedState for the decision: a running block no live
+// invocation holds is unproved as an unknown one is, so it is resolved first.
+func decidedState(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) reconciliation.OperationState {
+	unprovedStates := maps.Clone(states)
+	for id, state := range unprovedStates {
+		if state == reconciliation.BlockRunning {
+			unprovedStates[id] = reconciliation.BlockUnknown
+		}
+	}
+	return observedState(operation, frozen, unprovedStates)
 }
 
 // observedState keeps a stored done or due finalization and the pause; block precedence gives the rest.

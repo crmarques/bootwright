@@ -1703,7 +1703,9 @@ every remedy that offers or withholds a take-back name that derived state. A cra
 therefore never leaves an operation reading otherwise than its blocks: a
 removal holding only `failed` steps reads `failed`, and is replaced. For the
 decision a `running` block that no live invocation holds is unproved as an
-`unknown` one is, so its operation is resolved first.
+`unknown` one is, so its operation is resolved first: a removal holding a
+`failed` and a `running` step is continued, resolving that step, exactly as
+one holding a `failed` and an `unknown` step is, and is not replaced.
 
 | Operation state | Holds when |
 | --- | --- |

@@ -113,7 +113,7 @@ func TestACrashedRemovalReadsTheStateItsBlocksGive(t *testing.T) {
 			t.Fatalf("status = %+v (%v), want the removal read failed", status, err)
 		}
 	})
-	t.Run("running beside failed", func(t *testing.T) {
+	t.Run("running beside failed resolves first", func(t *testing.T) {
 		t.Parallel()
 		h := newHarness(t, "alpha", "bravo")
 		completeApply(t, h)
@@ -129,16 +129,20 @@ func TestACrashedRemovalReadsTheStateItsBlocksGive(t *testing.T) {
 		}
 		startRetry(t, h, currentOperation(t, h), other)
 		rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
-		if got := decisionOver(t, h, reconciliation.Destroy); got != "fresh destroy" {
-			t.Fatalf("the destroy over a crashed removal holding a running step decides %q, want a fresh destroy", got)
+		// A running step no live invocation holds is unproved as an unknown
+		// one is, so the removal is continued, resolving that step first,
+		// exactly as one holding a failed and an unknown step is.
+		if got := decisionOver(t, h, reconciliation.Destroy); got != "continue" {
+			t.Fatalf("the destroy over a crashed removal holding a running step decides %q, want its continuation", got)
 		}
-		// The test capability's observation proves nothing, so the replacement
-		// stops at that unproved step before it registers anything.
-		if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); firstCode(err) != engineOutcomeUnknown.Code {
-			t.Fatalf("the replacing removal = %+v, want it stopped at the unproved step", diagnostics.Of(err))
-		}
+		removal := currentOperation(t, h)
+		h.capability.destroys = nil
+		_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 		if !strings.Contains(strings.Join(h.capability.observes, " "), other) {
-			t.Fatalf("the replacing removal observed %v, want %s observed before its removal", h.capability.observes, other)
+			t.Fatalf("the continued removal observed %v (%v), want %s resolved first", h.capability.observes, diagnostics.Of(err), other)
+		}
+		if strings.HasPrefix(currentOperation(t, h), removal) == false {
+			t.Fatalf("the destroy registered %s over the crashed removal %s, want it continued", currentOperation(t, h), removal)
 		}
 	})
 }
