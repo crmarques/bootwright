@@ -6,8 +6,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-// RemovalOperations counts the removal of what the context owns or plans
-// and one removal that replaces it.
+// RemovalOperations counts the removal of what the context owns or plans and one removal that replaces it.
 const RemovalOperations = 2
 
 // RemovalDirectories counts the directories of those removals: a staged
