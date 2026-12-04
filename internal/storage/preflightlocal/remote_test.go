@@ -145,8 +145,8 @@ func TestEachRemoteCommandCarriesItsNamedOutputBound(t *testing.T) {
 		bounds[strings.Join(call.argv, " ")] = call.bound
 	}
 	for argv, bound := range map[string]int{
-		rootFind("/etc/libvirt/qemu"):      remoteListingBound / remoteDomainDirectories,
-		rootFind("/run/libvirt/qemu"):      remoteListingBound / remoteDomainDirectories,
+		rootFind("/etc/libvirt/qemu"):     remoteListingBound / remoteDomainDirectories,
+		rootFind("/run/libvirt/qemu"):     remoteListingBound / remoteDomainDirectories,
 		childFind("/run/libvirt", "qemu"): remoteFactBound,
 	} {
 		if bounds[argv] != bound {

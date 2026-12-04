@@ -2493,7 +2493,7 @@ when one of its rows is `failed` or `unknown`; nothing forces past a refusal.
 A row's own stop comes first: `listener-firewall` shows each socket `open`,
 `closed` or `unknown` and refuses a required socket that is not open with
 `preflight.failed` or `preflight.unknown`, the stops the firewall check
-names, and today no production row ends in the two engine stops. A dry run binds no
+names, and no production row ends in the two engine stops. A dry run binds no
 credential and never elevates: a row that would needs either answers
 `deferred` there and runs when apply starts. A row reads observations, never
 writes, and never reopens the lifecycle while the engine holds its snapshot.
