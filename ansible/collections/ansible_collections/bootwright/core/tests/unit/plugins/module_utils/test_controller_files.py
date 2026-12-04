@@ -4,6 +4,7 @@ import contextlib
 import errno
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -15,6 +16,7 @@ import time
 import tracemalloc
 import types
 import unittest
+import urllib.parse
 from unittest import mock
 
 import pytest
@@ -25,6 +27,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import (
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.held_listing import HeldListing
 
 EGRESS = {"httpProxy": "", "httpsProxy": "", "noProxy": []}
+BYPASS_CASES = Path(__file__).resolve().parents[2] / "goldens" / "proxy_bypass_cases.json"
 DEADLINE = 600
 DOWNLOAD = 300
 RELEASE = "4.20.8"
@@ -1123,3 +1126,14 @@ class Classify(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def bypass_cases():
+    return [(case["rule"], target, matches) for case in json.loads(BYPASS_CASES.read_text(encoding="utf-8"))["cases"]
+            for target, matches in case["matches"].items()]
+
+
+@pytest.mark.parametrize(("rule", "target", "matches"), bypass_cases())
+def test_a_bypass_rule_matches_the_targets_the_shared_table_names(rule, target, matches):
+    """internal/infrastructureservices/bypass_test.go reads the same table, so the two matchers compare the same addresses."""
+    assert files.bypass_matches(rule, urllib.parse.urlsplit(target)) is matches

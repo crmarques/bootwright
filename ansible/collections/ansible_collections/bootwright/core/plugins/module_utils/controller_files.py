@@ -225,23 +225,33 @@ def source_identity(source, local=False, allow_port=False):
         raise Refused("source identity")
 
 
+def address_of(text):
+    """The IP address a host names, an IPv4-mapped IPv6 address as its IPv4 one, or None."""
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    return getattr(address, "ipv4_mapped", None) or address
+
+
 def bypass_matches(rule, target):
     if not isinstance(rule, str) or not rule or len(rule) > 1024:
         raise Refused("proxy bypass")
     if rule == "*":
         return True
     host = target.hostname.lower()
-    try:
-        network = ipaddress.ip_network(rule, strict=False)
-    except ValueError:
-        network = None
-    if network is not None:
+    if "/" in rule:
         try:
-            return ipaddress.ip_address(host) in network
+            network = ipaddress.ip_network(rule, strict=False)
         except ValueError:
-            return False
+            network = None
+        if network is not None:
+            try:
+                return ipaddress.ip_address(host) in network
+            except ValueError:
+                return False
     port = None
-    if ":" in rule:
+    if ":" in rule and address_of(rule) is None:
         if rule.startswith("["):
             match = re.fullmatch(r"\[([^]]+)\]:(\d+)", rule)
         else:
@@ -249,13 +259,15 @@ def bypass_matches(rule, target):
         if match is None:
             raise Refused("proxy bypass")
         rule, port = match.groups()
+    on_port = port is None or str(target.port or 443) == port
+    named = address_of(rule)
+    if named is not None:
+        return on_port and address_of(host) == named
     subdomains = rule.startswith((".", "*."))
     rule = rule.removeprefix("*").removeprefix(".").lower()
     if not rule or rule.endswith(".") or re.fullmatch(r"[a-z0-9.:-]+", rule) is None:
         raise Refused("proxy bypass")
-    return (port is None or str(target.port or 443) == port) and (
-        (not subdomains and host == rule) or host.endswith("." + rule)
-    )
+    return on_port and ((not subdomains and host == rule) or host.endswith("." + rule))
 
 
 def proxy_for(egress, target):

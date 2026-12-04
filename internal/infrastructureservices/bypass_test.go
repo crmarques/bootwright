@@ -1,7 +1,9 @@
 package infrastructureservices
 
 import (
+	"encoding/json"
 	"net/url"
+	"os"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -68,5 +70,39 @@ func TestProxyFactsNameTheManagementAndConnectionOfAProxy(t *testing.T) {
 	managed := ProxyFactsOf(obj(api.Proxy, "local", m("management", "managed")))
 	if managed.Management != "managed" || managed.Authenticated || managed.PrivateTrusted || managed.HTTPProxy.Present() || managed.HTTPSProxy.Present() {
 		t.Fatalf("facts = %+v", managed)
+	}
+}
+
+const bypassCases = "../../ansible/collections/ansible_collections/bootwright/core/tests/unit/goldens/proxy_bypass_cases.json"
+
+func TestAProxyBypassRuleMatchesTheTargetsOfTheTableTheCollectionReads(t *testing.T) {
+	data, err := os.ReadFile(bypassCases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Cases []struct {
+			Rule          string          `json:"rule"`
+			PortQualified bool            `json:"portQualified"`
+			Matches       map[string]bool `json:"matches"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &table); err != nil || len(table.Cases) == 0 {
+		t.Fatalf("the table holds %d cases (%v)", len(table.Cases), err)
+	}
+	for _, c := range table.Cases {
+		rule, ok := ParseProxyBypass(c.Rule)
+		if !ok || rule.PortQualified() != c.PortQualified {
+			t.Fatalf("%q parsed = %v, port qualified = %v", c.Rule, ok, rule.PortQualified())
+		}
+		for target, want := range c.Matches {
+			parsed, err := url.Parse(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := rule.Matches(parsed); got != want {
+				t.Errorf("%q matches %s = %v, want %v", c.Rule, target, got, want)
+			}
+		}
 	}
 }

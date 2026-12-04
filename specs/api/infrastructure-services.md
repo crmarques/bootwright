@@ -341,7 +341,11 @@ name or address optionally with `:port` and an IPv6 address bracketed before
 one, in at most 1024 bytes. An IP or CIDR matches an IP literal without
 DNS. A bare host matches itself and its subdomains. A leading dot or
 wildcard dot matches subdomains. An optional port restricts the match to
-that port, including the URL scheme's default. Validate refuses another at
+that port, including the URL scheme's default. Both matchers, the planner's and
+the collection's, compare parsed addresses, so `[2001:db8:0::1]:443` and
+`2001:db8::1` name one host, and one table of rules and targets in the
+collection's test goldens holds them to the same answers; a frozen request
+carries each entry as authored. Validate refuses another at
 `noProxy[<i>]` of
 whichever consumer declares the choice: a Machine, a MachineInstallProfile or a
 OpenShiftCluster installation.
