@@ -1465,9 +1465,8 @@ states counts only beside a completion.
 A fresh `destroy` that stops after its resolutions and before it registers,
 such as one refused at quiescence, leaves the apply operation current; an
 apply that continues it observes each `failed` block whose last resolution
-is the `declared` row with the apply's own check before any attempt: a
-completion records it `done`, an unproved answer leaves it `unknown`, and
-only a block the observation leaves `failed` is retried
+is the `declared` row with the apply's own check before any attempt, and
+retries only a block that observation leaves `failed`
 (`TestAnApplyObservesADeclaredBlockBeforeItsRetryInTheSameOperation`). A
 restoring apply plans the block in a new operation and hands its attempt no
 evidence
