@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	environmentpreflight "github.com/crmarques/bootwright/internal/environment/preflight"
+
 	"github.com/crmarques/bootwright/ansible"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/acquisition/listing"
@@ -75,12 +77,13 @@ type lifecycleDependencies struct {
 	// Production leaves it empty and uses this build's own capabilities.
 	Capabilities lifecycle.CapabilityResolver
 	// Media is the host media store a plan freezes installation media from.
-	Media      media.Store
-	Artifacts  artifactStore
-	Capacity   capacity.CapacityChecker
-	Enrollment account.Remote
-	Paths      lifecycle.ContextPaths
-	Logs       logview.Workspace
+	Media           media.Store
+	Artifacts       artifactStore
+	Capacity        capacity.CapacityChecker
+	ControllerCheck environmentpreflight.ControllerChecker
+	Enrollment      account.Remote
+	Paths           lifecycle.ContextPaths
+	Logs            logview.Workspace
 }
 
 // storeMediaRecords reads the host media store's records for the installation
@@ -472,7 +475,7 @@ func lifecycleComposition(deps lifecycleDependencies, controller controllerDepen
 	options := lifecycleOptions(deps, clock, runner)
 	options.ProveUpdateScalar = compiler.ProvePlainScalarReplacement
 	options.Preparations = append(discoveryPreparations(capabilities), enrollmentPreparations(capabilities)...)
-	options.Admissions = lifecycleAdmissions(controller, deps.Capacity)
+	options.Admissions = lifecycleAdmissions(controller, deps.Capacity, deps.ControllerCheck)
 	options.HostKeys = deps.HostKeys
 	if binder != nil {
 		options.Readiness = statusReadiness(binder, lifecycleMedia(deps))

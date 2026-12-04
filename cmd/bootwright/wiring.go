@@ -187,6 +187,7 @@ func assembleServices(deps serviceDependencies) cli.Services {
 		deps.Lifecycle.Capacity = remoteCapacity(services.DesiredState, &reconciler, deps)
 	}
 	deps.Lifecycle.Enrollment = enrollmentRemote(deps)
+	deps.Lifecycle.ControllerCheck = controllerSetup
 	reconciler = wireLifecycle(deps.Lifecycle, deps.Controller, compiler, secrets.binder)
 	services.Lifecycle = reconciler
 	custodian := secrets.binder.WithHolds(reconciler)

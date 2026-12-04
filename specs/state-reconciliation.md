@@ -2505,6 +2505,15 @@ engine; the [preflight](cli/output.md#preflight) shows these rows.
 | `host-port` | invocation | the host ports each Machine must admit, from the desired state only | runs |
 | `capacity` | invocation, guarded by a starting libvirt Machine block | [capacity admission](substrates.md#capacity-admission) of every provider host | runs on a local provider host; deferred on a remote one, whose observation needs its managed login |
 | `block-firewall` | attempt, guarded by a block that needs a socket a managed host firewall publishes | the controller firewall's admission of those sockets | deferred |
+| `deferred-stages` | invocation | the starting cluster, machine and add-on steps and the recorded states of what they wait for | one `deferred` row per cluster that waits for an unfinished step, and one per machine or add-on stage it starts |
+| `controller-prerequisites` | invocation, guarded by a starting controller step | the controller's own host and context prerequisites | runs; a context prerequisite apply prepares is `pending` |
+| `artifact-mirror` | invocation, guarded by a starting controller step and a declared artifact mirror | the size of each file the mirror serves, over HTTPS | runs; deferred when the mirror's trust bundle is a Secret |
+| `cluster-readiness` | invocation, guarded by a starting cluster step that waits for no unfinished step | name resolution of each such OpenShift cluster from the controller | runs; a storage cluster's host checks, which read each host over SSH, are deferred |
+
+The last four rows are the dry run's: apply runs nothing for them, since the
+steps they name prove the same prerequisites when they run, and a failed or
+unknown one refuses the dry run with `preflight.failed` or
+`preflight.unknown`.
 
 The engine's own entry checks run at their own points:
 [power](#power-before-a-new-apply-or-destroy) before a new apply or destroy

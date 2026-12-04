@@ -28,6 +28,7 @@ type AdmissionRequest struct {
 	Plan        reconciliation.Plan
 	Starting    []reconciliation.Block
 	Owned       map[string]ObjectOwnership
+	States      map[string]reconciliation.BlockState
 	Block       reconciliation.Block
 	DryRun      bool
 }

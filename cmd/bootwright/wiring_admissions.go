@@ -7,6 +7,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/firewall"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
+	environmentpreflight "github.com/crmarques/bootwright/internal/environment/preflight"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -23,15 +24,15 @@ const (
 	blockFirewallAdmissionID = "block-firewall"
 )
 
-func lifecycleAdmissions(controller controllerDependencies, checker capacity.CapacityChecker) []lifecycle.Admission {
-	return []lifecycle.Admission{
+func lifecycleAdmissions(controller controllerDependencies, checker capacity.CapacityChecker, preview environmentpreflight.ControllerChecker) []lifecycle.Admission {
+	return append([]lifecycle.Admission{
 		{ID: fipsAdmissionID, Point: lifecycle.AdmitInvocation, Check: fipsAdmission{host: controller.Host}},
 		{ID: listenerAdmissionID, Point: lifecycle.AdmitInvocation, Check: listenerAdmission{inspector: controller.Firewall}},
 		{ID: hostPortCheck, Point: lifecycle.AdmitInvocation, Check: hostPortRow{requirements: hostPortRequirements}},
 		{ID: capacityAdmissionID, Point: lifecycle.AdmitInvocation, Guard: startsLibvirtMachine, Check: capacityAdmission{checker: checker}},
 		{ID: blockFirewallAdmissionID, Point: lifecycle.AdmitAttempt, Guard: publishesHostFirewallSockets, Check: blockFirewallAdmission{inspector: controller.Firewall},
 			Deferred: "The listener sockets a managed host firewall admits are proved open just before each step that needs them"},
-	}
+	}, previewAdmissions(preview)...)
 }
 
 type fipsAdmission struct{ host prerequisites.HostInspector }

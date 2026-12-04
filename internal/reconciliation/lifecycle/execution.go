@@ -187,7 +187,7 @@ func admissionRequest(name string, catalog api.Catalog, decided operationPlan, d
 			recordOwnership(owned, block, reconciliation.Apply, current)
 		}
 	}
-	return AdmissionRequest{ContextName: name, Catalog: catalog, Plan: decided.plan, Starting: decided.starting(), Owned: owned, DryRun: dryRun}
+	return AdmissionRequest{ContextName: name, Catalog: catalog, Plan: decided.plan, Starting: decided.starting(), Owned: owned, States: decided.states, DryRun: dryRun}
 }
 
 // BorrowedSSHRefusal keeps preview and execution on the same access contract.

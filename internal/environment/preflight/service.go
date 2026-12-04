@@ -270,3 +270,29 @@ func anyUnready(checks []capacity.Check) bool {
 	}
 	return false
 }
+
+func (s Service) ControllerRows(ctx context.Context, selected string) (*Report, error) {
+	if s.Controller == nil {
+		return nil, availability.ErrNotImplemented
+	}
+	return s.controllerReport(ctx, selected, false, reconciliation.StageSelection{reconciliation.StageController}, true)
+}
+
+func (s Service) MirrorRows(ctx context.Context, catalog api.Catalog, selected string) (*Report, error) {
+	if s.Mirror == nil {
+		return nil, availability.ErrNotImplemented
+	}
+	return s.mirrorReport(ctx, catalog, selected, false)
+}
+
+func PreviewRefusal(contextName string, checks []capacity.Check) error {
+	failed := slices.ContainsFunc(checks, func(check capacity.Check) bool { return check.Status == capacity.Failed })
+	if !failed && !slices.ContainsFunc(checks, func(check capacity.Check) bool { return check.Status == capacity.Unknown }) {
+		return nil
+	}
+	code := "preflight.unknown"
+	if failed {
+		code = "preflight.failed"
+	}
+	return diagnostics.NewFailureWithRemediation(code, "apply prerequisites are unverified or blocked", "", "resolve the reported checks and repeat bootwright apply --dry-run --context "+contextName)
+}
