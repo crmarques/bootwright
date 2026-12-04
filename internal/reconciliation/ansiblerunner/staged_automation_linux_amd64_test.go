@@ -200,3 +200,29 @@ func TestARunnerWithoutAStagerRefuses(t *testing.T) {
 		t.Fatalf("run = %q (%v), started %d adapters", code, err, len(adapter.commands))
 	}
 }
+
+// The remote temp a run names is one fixed base per account, never a child of
+// the job directory, so the host it connects to keeps no directory that takes
+// the job's own name.
+func TestARunsRemoteTempIsOneFixedBaseOutsideItsJob(t *testing.T) {
+	adapter := &completingAdapter{}
+	if _, err := stagedRunner(t, newDirStager(t), adapter).Run(context.Background(), stagedRequest()); err != nil {
+		t.Fatal(err)
+	}
+	command := adapter.commands[0]
+	value := func(name string) string {
+		index := slices.IndexFunc(command.Env, func(entry string) bool { return strings.HasPrefix(entry, name+"=") })
+		if index < 0 {
+			t.Fatalf("the adapter's environment %q names no %s", command.Env, name)
+		}
+		return strings.TrimPrefix(command.Env[index], name+"=")
+	}
+	job := filepath.Dir(value("ANSIBLE_LOCAL_TEMP"))
+	if !strings.HasPrefix(filepath.Base(job), jobPrefix) {
+		t.Fatalf("the local temp %q is not in a job", value("ANSIBLE_LOCAL_TEMP"))
+	}
+	remote := value("ANSIBLE_REMOTE_TEMP")
+	if remote != "/run/bootwright-remote-root" || strings.HasPrefix(remote, job) || strings.HasPrefix(filepath.Base(remote), jobPrefix) {
+		t.Fatalf("the remote temp is %q beside the job %q, want one fixed base outside any job name", remote, job)
+	}
+}

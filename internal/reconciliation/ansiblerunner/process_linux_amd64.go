@@ -217,7 +217,6 @@ const (
 	inventoryName   = "inventory.json"
 	requestName     = "request.json"
 	localTemp       = "local"
-	remoteTemp      = "remote"
 	sshConfigName   = "ssh_config"
 	maxMaterialName = 255
 	// cryptoPolicyConfig is the host crypto-policy backend the SSH arm's
@@ -227,7 +226,7 @@ const (
 
 // jobEntries are every name the runner itself gives an entry of a job. A
 // material file is written into the job too, so it may take none of them.
-var jobEntries = []string{lockName, holderName, recordName, outputsDirectory, inventoryName, requestName, localTemp, remoteTemp, sshConfigName}
+var jobEntries = []string{lockName, holderName, recordName, outputsDirectory, inventoryName, requestName, localTemp, sshConfigName}
 
 // checkMaterials refuses a material list before anything is written: each file
 // is written once and its value cleared, so a name listed twice would be
@@ -382,7 +381,7 @@ func (r Runner) execute(ctx context.Context, job, scratch string, lock *os.File,
 		Program: request.Launch.Program, Arguments: request.Launch.Arguments, Environment: request.Launch.Environment,
 		Automation: automation.path, AutomationLock: automation.lock, Playbook: playbook,
 		Inventory: filepath.Join(job, inventoryName), Variables: filepath.Join(job, requestName),
-		LocalTemp: filepath.Join(job, localTemp), RemoteTemp: filepath.Join(job, remoteTemp), Scratch: scratch,
+		LocalTemp: filepath.Join(job, localTemp), RemoteTemp: adapterprotocol.RemoteTempFor(request.Placement.User), Scratch: scratch,
 		Forks: request.Parallelism, Lifecycle: true, Lock: lock, Output: request.Output, StopOnBreach: true,
 		Admission: adapterprotocol.Lifecycle, Command: r.command,
 	}, judge)

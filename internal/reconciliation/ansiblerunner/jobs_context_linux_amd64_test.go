@@ -638,3 +638,22 @@ func TestTheElevatedSweepRemovesAKilledRunsJobAndRefusesNothing(t *testing.T) {
 		}
 	}
 }
+
+// The remote temp an earlier build gave a run on this host leaves a job-named
+// directory holding only that entry, which has no job in it: it never counts
+// toward the bound on what one sweep lists and the sweep never removes it.
+func TestRemoteTempLeftoversOfEarlierBuildsNeverReachTheSweepBound(t *testing.T) {
+	runner := sweepingRunner(t, completing)
+	var planted []string
+	for n := range maxRunDirectories + 1 {
+		planted = append(planted, plant(t, filepath.Join(runner.jobParent, jobPrefix+strconv.Itoa(n+1)), map[string]string{legacyRemoteTemp + "/ansible-tmp-1/module": "x"}))
+	}
+	if err := runner.sweep("alpha"); err != nil {
+		t.Fatalf("%d remote temp leftovers refused the sweep: %+v", maxRunDirectories+1, diagnostics.Of(err))
+	}
+	for _, path := range planted {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatalf("the sweep removed a remote temp leftover it never counted: %v", err)
+		}
+	}
+}

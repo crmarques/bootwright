@@ -277,3 +277,18 @@ func TestARecordAfterARefusalIsNotReadAndStopsNothing(t *testing.T) {
 		t.Fatal("the run stopped the adapter's tree for a record written after the refusal")
 	}
 }
+
+func TestTheRemoteTempIsOneFixedBasePerAccountThatNoJobNameMatches(t *testing.T) {
+	for account, want := range map[string]string{
+		"": "/run/bootwright-remote-root", "root": "/run/bootwright-remote-root", "deploy": "/run/bootwright-remote-deploy",
+		"a.b-c_d": "/run/bootwright-remote-a.b-c_d", "..": "/run/bootwright-remote-root", "a/b": "/run/bootwright-remote-root",
+		"a b": "/run/bootwright-remote-root",
+	} {
+		if got := RemoteTempFor(account); got != want {
+			t.Errorf("RemoteTempFor(%q) = %q, want %q", account, got, want)
+		}
+	}
+	if strings.HasPrefix(RemoteTempFor("x"), "/run/bootwright-run-") {
+		t.Fatal("the remote temp takes the name of a run directory")
+	}
+}

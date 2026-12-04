@@ -28,12 +28,13 @@ import (
 // os.MkdirTemp names them. The scratch name carries its job's random part, so
 // scratch is tied to the job that made it without anything written inside it.
 const (
-	jobPrefix     = "bootwright-run-"
-	scratchPrefix = "bootwright-scratch-"
-	lockName      = "lock"
-	holderName    = "holder"
-	recordName    = "record"
-	remoteMark    = "bootwright-remote-scratch"
+	jobPrefix        = "bootwright-run-"
+	scratchPrefix    = "bootwright-scratch-"
+	lockName         = "lock"
+	holderName       = "holder"
+	recordName       = "record"
+	remoteMark       = "bootwright-remote-scratch"
+	legacyRemoteTemp = "remote"
 )
 
 // Bounds on one sweep: the run directories one parent may hold at once, live
@@ -605,6 +606,21 @@ func (d runDirectories) removeDirectory(parent *os.Root, name string) error {
 	return nil
 }
 
+func (d runDirectories) remoteTempLeftover(parent *os.Root, name string) bool {
+	dir, err := parent.OpenRoot(name)
+	if err != nil {
+		return false
+	}
+	defer dir.Close()
+	listing, err := dir.Open(".")
+	if err != nil {
+		return false
+	}
+	defer listing.Close()
+	names, err := listing.Readdirnames(2)
+	return (err == nil || errors.Is(err, io.EOF)) && len(names) == 1 && names[0] == legacyRemoteTemp
+}
+
 // directory opens one run directory through its held parent. The listing is
 // read without following a link, and the decision is taken on the opened
 // handle, which must be the entry listed: a private directory of the owner on
@@ -692,6 +708,11 @@ func (d runDirectories) matching(parent *os.Root, match func(string) (string, bo
 					continue
 				} else if !errors.Is(err, fs.ErrNotExist) {
 					return nil, err
+				}
+			}
+			if parent == d.jobs {
+				if d.remoteTempLeftover(parent, name) {
+					continue
 				}
 			}
 			if count++; count > maxRunDirectories {

@@ -135,7 +135,7 @@ func runProcess(ctx context.Context, launch prerequisites.PythonLaunch, tree sta
 		Program: launch.Program, Arguments: launch.Arguments, Environment: launch.Environment,
 		Automation: tree.Path, AutomationLock: tree.Lock, Playbook: "controller/setup.yml",
 		Inventory: filepath.Join(job, "inventory.json"), Variables: filepath.Join(job, "request.json"),
-		LocalTemp: filepath.Join(job, "local"), RemoteTemp: filepath.Join(job, "remote"), Scratch: scratch,
+		LocalTemp: filepath.Join(job, "local"), RemoteTemp: adapterprotocol.RemoteTempFor(""), Scratch: scratch,
 		Output: output, Admission: adapterprotocol.Controller, Shape: preparationShape, Command: boundary.command,
 		Starting: func() error {
 			if err := ctx.Err(); err != nil {
