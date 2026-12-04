@@ -19,29 +19,64 @@ func (t operationPlan) presenter(block string) string {
 	return ownBinding(t.operation)
 }
 
-// refuseLostBinding refuses, before anything else, a transition whose frozen
-// binding the keyring no longer lists; a failed listing proves nothing.
-func (s Service) refuseLostBinding(ctx context.Context, name string, decided operationPlan, read basis) error {
-	frozen := decided.ledger("").Strict
+// bindingHealth is the one reading of the keyring for the frozen bindings a transition reopens.
+type bindingHealth struct {
+	lost, why   string
+	unavailable error
+}
+
+// healthOf: a listing failing as corrupt or undecryptable fails every reopen
+// the same way; any other failing listing leaves the keyring unavailable.
+func (s Service) healthOf(ctx context.Context, name string, frozen []string) bindingHealth {
+	frozen = slices.DeleteFunc(slices.Clone(frozen), func(binding string) bool { return binding == "" })
 	if len(frozen) == 0 {
-		return nil
+		return bindingHealth{}
 	}
 	listed, err := s.binder.Bindings(ctx, custody.BindingsRequest{ContextName: name})
 	if err != nil {
-		return nil
+		if why, unreadable := unreadableMaterial(err); unreadable {
+			return bindingHealth{lost: frozen[0], why: why}
+		}
+		return bindingHealth{unavailable: unavailableKeyring(name, err)}
 	}
 	for _, binding := range frozen {
 		if !slices.Contains(listed, binding) {
-			return s.lostBinding(ctx, name, decided, read, binding, "which the context's keyring no longer lists")
+			return bindingHealth{lost: binding, why: "which the context's keyring no longer lists"}
 		}
+	}
+	return bindingHealth{}
+}
+
+// unavailableKeyring is the listing's own failure, remedied by the store's exit or the deletion.
+func unavailableKeyring(name string, cause error) error {
+	reported := diagnostics.Of(cause)
+	if len(reported) == 0 {
+		return cause
+	}
+	remedy := reported[0].Remediation
+	if remedy == "" {
+		remedy = diagnostics.DefaultRemediation(reported[0].Code)
+	}
+	if remedy == "" {
+		remedy = "restore access to the context's keyring and repeat the command"
+	}
+	return diagnostics.NewFailureWithRemediation(reported[0].Code, reported[0].Message, "",
+		remedy+", or run "+lostBindingExit(name)+", which abandons what the operation owns where it is")
+}
+
+func (s Service) refuseBindingHealth(ctx context.Context, name string, decided operationPlan, read basis) error {
+	health := s.healthOf(ctx, name, decided.ledger("").Strict)
+	switch {
+	case health.unavailable != nil:
+		return health.unavailable
+	case health.lost != "":
+		return s.lostBinding(ctx, name, decided, read, health.lost, health.why)
 	}
 	return nil
 }
 
-// unreopenable reports a reopen of the frozen binding that failed. The binding
-// is lost when the keyring cannot read its material or no longer lists it;
-// anything else, a keyring that cannot be listed included, is reported as it
-// failed.
+// unreopenable reports a failed reopen as a lost binding where the keyring
+// proves it lost, and anything else as it failed.
 func (s Service) unreopenable(ctx context.Context, name string, decided operationPlan, binding string, cause error) error {
 	if ctx.Err() != nil {
 		return cause
@@ -49,11 +84,10 @@ func (s Service) unreopenable(ctx context.Context, name string, decided operatio
 	if why, unreadable := unreadableMaterial(cause); unreadable {
 		return s.lostBinding(ctx, name, decided, decided.basis, binding, why)
 	}
-	listed, err := s.binder.Bindings(ctx, custody.BindingsRequest{ContextName: name})
-	if err != nil || slices.Contains(listed, binding) {
-		return cause
+	if health := s.healthOf(ctx, name, []string{binding}); health.lost != "" {
+		return s.lostBinding(ctx, name, decided, decided.basis, binding, health.why)
 	}
-	return s.lostBinding(ctx, name, decided, decided.basis, binding, "which the context's keyring no longer lists")
+	return cause
 }
 
 // unreadableMaterial says why a keyring failure proves a binding lost: the
@@ -244,37 +278,38 @@ func frozenReopenOf(ctx context.Context, store OperationStore, capabilities Capa
 	}, nil
 }
 
-// nameLostBinding replaces the next steps status offers once the binding the
-// current operation's continuation or removal reopens is lost, and names why
-// among the contradictions, in the refusal's words. The binding is lost when
-// the keyring no longer lists it, or when its listing fails as the reopen
-// would, reporting the material corrupt or undecryptable: every keyring
-// session reads the same metadata and artifacts, so the reopen fails the same
-// way. Any other listing failure names nothing. The steps are the apply that
-// finalizes an apply whose blocks are all done, which reopens nothing, and
-// then the deletion that abandons what the operation owns.
-func (s Service) nameLostBinding(ctx context.Context, name string, result *StatusResult, frozen frozenReopen) {
+// nameBindingHealth names an unhealthy keyring in the refusal's words and
+// offers only the finalizing apply, which reopens nothing, and the deletion.
+func (s Service) nameBindingHealth(ctx context.Context, name string, result *StatusResult, frozen frozenReopen) {
 	if len(frozen.reopens) == 0 {
 		return
 	}
-	why := "which the context's keyring no longer lists"
-	listed, err := s.binder.Bindings(ctx, custody.BindingsRequest{ContextName: name})
-	if err != nil {
-		reason, unreadable := unreadableMaterial(err)
-		if !unreadable {
-			return
+	health := s.healthOf(ctx, name, frozen.bindings())
+	switch {
+	case health.unavailable != nil:
+		result.Contradictions = append(result.Contradictions, unavailableKeyringMessage(frozen, health.unavailable))
+	case health.lost != "":
+		for _, reopen := range frozen.reopens {
+			if reopen.binding == health.lost {
+				result.Contradictions = append(result.Contradictions, lostBindingMessage(frozen.operation, reopen.binding, health.why, reopen.objects))
+				break
+			}
 		}
-		why = reason
-	}
-	for _, reopen := range frozen.reopens {
-		if err == nil && slices.Contains(listed, reopen.binding) || reopen.binding == "" {
-			continue
-		}
-		result.Contradictions = append(result.Contradictions, lostBindingMessage(frozen.operation, reopen.binding, why, reopen.objects))
-		result.NextSteps = []string{lostBindingExit(name)}
-		if frozen.finalizes {
-			result.NextSteps = []string{contextCommand(name, string(reconciliation.Apply)), lostBindingExit(name)}
-		}
+	default:
 		return
 	}
+	result.NextSteps = []string{lostBindingExit(name)}
+	if frozen.finalizes {
+		result.NextSteps = []string{contextCommand(name, string(reconciliation.Apply)), lostBindingExit(name)}
+	}
+}
+
+func unavailableKeyringMessage(frozen frozenReopen, cause error) string {
+	failure := cause.Error()
+	if reported := diagnostics.Of(cause); len(reported) != 0 {
+		failure = reported[0].Code + ": " + reported[0].Message
+	}
+	operation := frozen.operation
+	return "the context's keyring cannot list its Secret bindings (" + failure + "), so no verb reopens the Secret binding " +
+		strings.Join(frozen.bindings(), ", ") + " the " + string(operation.Verb) + " " + operation.ID + " (" + string(operation.State) + ") froze"
 }

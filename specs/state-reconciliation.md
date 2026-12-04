@@ -2749,8 +2749,9 @@ a completed operation does not show `done`, each contradiction of an incomplete 
 above and an incomplete apply that records a state only a started block
 explains beside no block that started, each lost record of an incomplete
 removal, beside no operation, each state no index accounts for, and an
-operation whose frozen Secret binding the keyring no longer lists, or whose
-keyring listing fails as its reopen would, as below.
+operation whose frozen Secret binding the keyring no longer lists, whose
+keyring listing fails as its reopen would, or whose keyring cannot be listed,
+as below.
 
 ### Bindings of a removal
 
@@ -2797,8 +2798,14 @@ operation owns, and its remedy names the only exit, because Bootwright
 supports no [restore](contexts.md#format-and-restore-boundary) of a keyring:
 run `bootwright context delete --name <name> --purge --allow-orphans`, which
 abandons those objects where they are.
-Only a listing that answers proves a binding gone; to a verb one that fails
-proves nothing, and the reopen decides. A finalization and a verb that settles
+One reading of the keyring's listing decides a verb, its `--dry-run` and
+`status` alike: a listing that answers loses each frozen binding it no longer
+names; one that fails reporting the material corrupt or undecryptable loses
+the binding as its reopen would; and any other failing listing, such as
+`secret.store.key-unavailable`, leaves the keyring unavailable, so the verb and
+its `--dry-run` refuse with that failure before they are authorized,
+presented or confirmed and before registration, its remedy the secret store's
+own exit or the deletion below. A finalization and a verb that settles
 reopen no binding, so neither refuses on its account: a removal whose blocks
 are all `done` is acted on only by the `destroy` that finalizes it, so `status`
 names no lost binding over it and offers that `destroy`. A binding an
@@ -2814,10 +2821,12 @@ names such an operation among its `contradictions`, in the refusal's words. It
 reads a keyring listing that fails reporting the material corrupt or
 undecryptable (`secret.store.corrupt`, `secret.store.crypto`) as the reopen
 will, since every keyring session reads the same metadata and artifacts, and
-any other failing listing as proving nothing. Over an apply whose blocks are
+names any other failing listing by its code. Over an apply whose blocks are
 all `done` it offers `bootwright apply` first, which finalizes that apply
 without reopening the binding, and then the deletion; over any other such
-operation it offers that deletion as its only next step.
+operation it offers that deletion as its only next step, never a verb that
+would refuse with the same cause
+(`TestBindingHealthAgreesAcrossStatusPlanAndBothVerbs`).
 
 ### Removal order and supersession
 

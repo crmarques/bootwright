@@ -57,7 +57,7 @@ func (s Service) Status(ctx context.Context, request StatusRequest) (*StatusResu
 	if err != nil {
 		return nil, err
 	}
-	s.nameLostBinding(ctx, name, result, frozen)
+	s.nameBindingHealth(ctx, name, result, frozen)
 	if desired != nil {
 		s.nameReadiness(ctx, name, result, *desired)
 	}

@@ -185,38 +185,62 @@ func TestStatusOffersTheFinalizingApplyBeforeTheDeletionOfALostBinding(t *testin
 	}
 }
 
-// A keyring whose listing fails reporting its material corrupt or
-// undecryptable fails the reopen the same way, so status reads the frozen
-// binding as lost, names it in the reopen's words and offers the deletion. Any
-// other listing failure proves nothing, and status names nothing.
-func TestStatusReadsAListingThatFailsAsTheReopenWould(t *testing.T) {
+// One keyring health reading decides status, a plan preview and both verbs
+// over a binding the keyring no longer lists and over a listing that fails.
+// A listing that fails reporting its material corrupt or undecryptable fails
+// the reopen the same way, so every surface reads the frozen binding as lost,
+// names it in the reopen's words and offers only the deletion. Any other
+// failing listing leaves the keyring unavailable: the plan and both verbs
+// refuse with the secret store's own failure before anything is presented,
+// and status names that failure and offers the deletion alone, no verb.
+func TestBindingHealthAgreesAcrossStatusPlanAndBothVerbs(t *testing.T) {
 	t.Parallel()
+	exit := []string{"bootwright context delete --name lab --purge --allow-orphans"}
 	for name, test := range map[string]struct {
-		code, message string
-		lost          bool
+		lose func(*testing.T, *harness)
+		code string
+		why  string
 	}{
-		"a corrupt keyring":                  {code: "store.corrupt", message: "referenced secret artifact is missing", lost: true},
-		"an undecryptable keyring":           {code: "store.crypto", message: "secret material could not be decrypted", lost: true},
-		"a keyring whose key is unavailable": {code: "store.key-unavailable", message: "the context's key is unavailable"},
+		"a binding the keyring no longer lists": {lose: deleteBinding, code: "engine.binding-lost", why: "which the context's keyring no longer lists"},
+		"a corrupt keyring": {lose: failListing("store.corrupt", "referenced secret artifact is missing"), code: "engine.binding-lost",
+			why: "whose material the context's keyring cannot read: referenced secret artifact is missing"},
+		"an undecryptable keyring": {lose: failListing("store.crypto", "secret material could not be decrypted"), code: "engine.binding-lost",
+			why: "whose material the context's keyring cannot read: secret material could not be decrypted"},
+		"a keyring whose key is unavailable": {lose: failListing("store.key-unavailable", "secret encryption key is missing or unsafe"), code: "secret.store.key-unavailable"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h := lostBindingStates()["a failed apply"](t)
-			h.binder.bindingsErr = secretstore.Failure(test.code, test.message)
+			t.Parallel()
+			arrange := func(t *testing.T) *harness {
+				h := lostBindingStates()["a failed apply"](t)
+				test.lose(t, h)
+				return h
+			}
+			h := arrange(t)
 			operation, _ := durableOperation(t, h)
-			status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
-			if err != nil {
-				t.Fatal(err)
+			report := reportOver(t, arrange)
+			named := "the apply " + operation.ID + " (failed) froze the Secret binding bind-1, " + test.why + "; "
+			if test.why == "" {
+				named = "the context's keyring cannot list its Secret bindings (secret.store.key-unavailable: secret encryption key is missing or unsafe), so no verb reopens the Secret binding bind-1 the apply " + operation.ID + " (failed) froze"
 			}
-			named := "the apply " + operation.ID + " (failed) froze the Secret binding bind-1, whose material the context's keyring cannot read: " + test.message + "; "
-			contradictions, steps := []string{}, []string{"bootwright apply --context lab", "bootwright destroy --context lab"}
-			if test.lost {
-				contradictions, steps = []string{named}, []string{"bootwright context delete --name lab --purge --allow-orphans"}
+			if len(report.Status.Contradictions) != 1 || !strings.HasPrefix(report.Status.Contradictions[0], named) || !slices.Equal(report.Status.NextSteps, exit) {
+				t.Fatalf("status names %q and offers %q", report.Status.Contradictions, report.Status.NextSteps)
 			}
-			if len(status.Contradictions) != len(contradictions) || (test.lost && !strings.HasPrefix(status.Contradictions[0], named)) ||
-				!slices.Equal(status.NextSteps, steps) {
-				t.Fatalf("status names %q and offers %q", status.Contradictions, status.NextSteps)
+			for verb, refused := range map[string]verbReport{"plan": report.Plan, "apply": report.Apply, "destroy": report.Destroy} {
+				if refused.Code != test.code || refused.Presented != "" || test.why != "" && !strings.HasPrefix(refused.Message, named) {
+					t.Fatalf("the %s = %+v", verb, refused)
+				}
 			}
 		})
+	}
+}
+
+// failListing leaves bind-1 listed by a keyring whose listing fails with code.
+func failListing(code, message string) func(*testing.T, *harness) {
+	return func(t *testing.T, h *harness) {
+		t.Helper()
+		deleteBinding(t, h)
+		h.binder.lost = nil
+		h.binder.bindingsErr = secretstore.Failure(code, message)
 	}
 }
 
@@ -414,6 +438,11 @@ func TestALostFrozenBindingMatchesItsGolden(t *testing.T) {
 	variants["a failed apply whose keyring listing fails"] = func(t *testing.T) *harness {
 		h := lostBindingStates()["a failed apply"](t)
 		corruptListing(t, h)
+		return h
+	}
+	variants["a failed apply whose keyring key is unavailable"] = func(t *testing.T) *harness {
+		h := lostBindingStates()["a failed apply"](t)
+		failListing("store.key-unavailable", "secret encryption key is missing or unsafe")(t, h)
 		return h
 	}
 	reports := map[string]recordStateReport{}

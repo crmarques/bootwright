@@ -203,7 +203,7 @@ func (s Service) planWithin(ctx context.Context, request PlanRequest, scope *rec
 	if err != nil {
 		return nil, err
 	}
-	if err := s.refuseLostBinding(ctx, name, decided, read); err != nil {
+	if err := s.refuseBindingHealth(ctx, name, decided, read); err != nil {
 		return result, err
 	}
 	inspectApply := s.options.PlanInspection != nil && decided.verb == reconciliation.Apply

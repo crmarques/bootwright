@@ -153,6 +153,40 @@
       "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     }
   },
+  "a failed apply whose keyring key is unavailable": {
+    "status": {
+      "operation": "operation-1",
+      "verb": "apply",
+      "state": "failed",
+      "next": "continue-apply",
+      "blocks": [
+        "alpha (done, 1 attempts)",
+        "bravo (done, 1 attempts)",
+        "charlie (failed, 1 attempts)"
+      ],
+      "contradictions": [
+        "the context's keyring cannot list its Secret bindings (secret.store.key-unavailable: secret encryption key is missing or unsafe), so no verb reopens the Secret binding bind-1 the apply operation-1 (failed) froze"
+      ],
+      "nextSteps": [
+        "bootwright context delete --name lab --purge --allow-orphans"
+      ]
+    },
+    "plan": {
+      "code": "secret.store.key-unavailable",
+      "message": "secret encryption key is missing or unsafe",
+      "remediation": "make the Secret store key or unlock session available and repeat the command, or run bootwright context delete --name lab --purge --allow-orphans, which abandons what the operation owns where it is"
+    },
+    "apply": {
+      "code": "secret.store.key-unavailable",
+      "message": "secret encryption key is missing or unsafe",
+      "remediation": "make the Secret store key or unlock session available and repeat the command, or run bootwright context delete --name lab --purge --allow-orphans, which abandons what the operation owns where it is"
+    },
+    "destroy": {
+      "code": "secret.store.key-unavailable",
+      "message": "secret encryption key is missing or unsafe",
+      "remediation": "make the Secret store key or unlock session available and repeat the command, or run bootwright context delete --name lab --purge --allow-orphans, which abandons what the operation owns where it is"
+    }
+  },
   "a failed apply whose keyring listing fails": {
     "status": {
       "operation": "operation-1",
@@ -172,16 +206,9 @@
       ]
     },
     "plan": {
-      "presented": "apply",
-      "continuation": true,
-      "steps": [
-        "alpha (done)",
-        "bravo (done)",
-        "charlie (failed)"
-      ],
-      "operation": "operation-1",
-      "state": "preview",
-      "next": "continue-apply"
+      "code": "engine.binding-lost",
+      "message": "the apply operation-1 (failed) froze the Secret binding bind-1, whose material the context's keyring cannot read: referenced secret artifact is missing; no other material stands in for it, so nothing continues or removes what that operation owns: ArtifactServer/alpha, ArtifactServer/bravo, ArtifactServer/charlie",
+      "remediation": "run bootwright context delete --name lab --purge --allow-orphans, which abandons the objects named here where they are: Bootwright supports no restore of a keyring"
     },
     "apply": {
       "code": "engine.binding-lost",

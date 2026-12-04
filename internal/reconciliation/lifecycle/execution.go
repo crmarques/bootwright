@@ -105,7 +105,7 @@ func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextNa
 		return s.finishSettled(ctx, name, decided, identity, finalized, stranded)
 	}
 
-	if err := s.refuseLostBinding(ctx, name, decided, decided.basis); err != nil {
+	if err := s.refuseBindingHealth(ctx, name, decided, decided.basis); err != nil {
 		return nil, err
 	}
 	if err := s.proveShared(ctx, name, decided); err != nil {

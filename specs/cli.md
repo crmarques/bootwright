@@ -993,9 +993,10 @@ by running its verb over the records and holds the steps to exactly them):
   back its frozen plan, or `install` in its place while setup
   gates it, then that deletion;
 - over an operation whose continuation or removal reopens a Secret binding the
-  context's keyring no longer lists, or whose keyring listing fails reporting
-  the material corrupt or undecryptable, as the reopen would, in place of any
-  step above,
+  context's keyring no longer lists, whose keyring listing fails reporting
+  the material corrupt or undecryptable, as the reopen would, or whose
+  keyring cannot be listed for any other reason, such as
+  `secret.store.key-unavailable`, in place of any step above,
   `bootwright context delete --name <name> --purge --allow-orphans`, because
   no verb can reopen that binding and nothing stands in for it
   ([continuation and removal](state-reconciliation.md#continuation-and-removal)),

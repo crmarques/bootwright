@@ -856,11 +856,11 @@ func TestAFreshApplyWhoseClaimFailedRestoresTheEvidenceItsDirectoryMayHold(t *te
 	}
 }
 
-// Collecting bindings is housekeeping, so a custody store whose bindings
-// cannot be listed refuses no transition: the removal completes and releases
-// what its records name, and a destroy over what an interrupted registration
-// left still releases its reservations and evidence.
-func TestABindingListingThatFailsBlocksNothing(t *testing.T) {
+// A keyring whose listing fails refuses a transition that reopens a frozen
+// binding with that failure, releasing nothing. Collecting bindings is
+// housekeeping, so a destroy that reopens none, over what an interrupted
+// registration left, still releases its reservations and evidence.
+func TestABindingListingThatFailsRefusesOnlyWhatReopensABinding(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, "alpha")
@@ -868,15 +868,17 @@ func TestABindingListingThatFailsBlocksNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.binder.bindingsErr = errors.New("the custody store cannot be listed")
-	result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
-	if err != nil || result.Receipt.State != "done" || !slices.Equal(h.binder.released, []string{"bind-1"}) {
-		t.Fatalf("the destroy = %+v (%v), released %v", result, err, h.binder.released)
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil ||
+		err.Error() != "the custody store cannot be listed" || len(h.binder.released) != 0 {
+		t.Fatalf("the destroy = %v, released %v", err, h.binder.released)
 	}
-	h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
-	h.workspace.reservations = reservationOf("alpha")
-	settled, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
-	if err != nil || !settled.Settled || len(h.workspace.reservations) != 0 || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
-		t.Fatalf("the destroy = %+v (%v) left %v under evidence %q", settled, err, h.workspace.reservations, h.workspace.evidence)
+	idle := newHarness(t, "alpha")
+	idle.binder.bindingsErr = errors.New("the custody store cannot be listed")
+	idle.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
+	idle.workspace.reservations = reservationOf("alpha")
+	settled, err := idle.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
+	if err != nil || !settled.Settled || len(idle.workspace.reservations) != 0 || !bytes.Equal(idle.workspace.evidence, killPristine(t)) {
+		t.Fatalf("the destroy = %+v (%v) left %v under evidence %q", settled, err, idle.workspace.reservations, idle.workspace.evidence)
 	}
 }
 
