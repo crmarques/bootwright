@@ -1434,7 +1434,9 @@ its BMC` and, when it imports a certificate or leaves verification off for the
 post-boot restore, the trust the BMC holds until the eject.
 
 - vSphere and KubeVirt: the removal ejects both and settles the trust
-  (`eject-media <m>`, `settle-bmc-media-trust <m>`), `removed`.
+  (`eject-media <m>`, `settle-bmc-media-trust <m>`), `removed`; an
+  `--unregistered` removal keeps both impacts
+  (`TestAnUnregisteredRemovalEjectsTheMediaItNamesRemoved`).
 - libvirt: the emulated BMC leaves with the Machine.
 - Bare metal: the removal never reads the BMC, so both stay `retained`
   `not-read` with the exit `a later apply of Machine/<m> ejects it and settles

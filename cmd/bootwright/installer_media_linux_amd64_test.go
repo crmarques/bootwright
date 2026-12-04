@@ -119,8 +119,9 @@ func TestACompletedInstallFreezesItsMediaAbsentOverTheCorpus(t *testing.T) {
 }
 
 // --unregistered states a consumer gone and nothing about the media, so a
-// registering installation's removal still names the media its records leave
-// and still lists it absent once they prove it gone.
+// registering installation's removal still names the media its records leave,
+// still lists it absent once they prove it gone, and carries the eject or
+// trust impact of exactly the media effects it names removed.
 func TestAnUnregisteredRemovalStillNamesTheMediaItsRecordsLeave(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
@@ -150,6 +151,15 @@ func TestAnUnregisteredRemovalStillNamesTheMediaItsRecordsLeave(t *testing.T) {
 					return (effect.Disposition.Kind == reconciliation.DispositionAbsent) != gone
 				}) {
 					t.Errorf("%s: the unregistered %s of a %s apply names its media as %v, want gone %v", planned.name, block.ID, state, media, gone)
+				}
+				for _, effect := range media {
+					impact := "eject-media " + block.Object
+					if effect.Class == reconciliation.EffectHostSetting {
+						impact = "settle-bmc-media-trust " + block.Object
+					}
+					if removed := effect.Disposition.Kind == reconciliation.DispositionRemoved; removed != slices.Contains(block.Impacts, impact) {
+						t.Errorf("%s: the unregistered %s of a %s apply names %s with the impacts %v", planned.name, block.ID, state, effect.Line(), block.Impacts)
+					}
 				}
 				checked++
 			}

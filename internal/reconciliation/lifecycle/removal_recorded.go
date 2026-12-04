@@ -60,7 +60,7 @@ func (s Service) selectedRemoval(ctx context.Context, capability Capability, blo
 			if err != nil {
 				return Removal{}, "", err
 			}
-			released.Effects = shaped.Effects
+			released.Effects, released.Impacts = shaped.Effects, shaped.Impacts
 		}
 	}
 	return released, Unregistered, nil

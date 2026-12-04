@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
@@ -195,5 +197,91 @@ func TestAnInstallationNamesTheTrustAndFirmwareItLeavesSet(t *testing.T) {
 				t.Fatalf("the installation keeps %q set, want %q", kept, want)
 			}
 		})
+	}
+}
+
+const deletedMachineImplementation = "machine-deleted-v1"
+
+type deletedMachine struct{ lifecycle.Capability }
+
+func (deletedMachine) Removal(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
+	return lifecycle.Removal{Description: "delete the Machine " + block.Object, Impacts: []string{"delete-machine " + block.Object}}, nil
+}
+
+func (deletedMachine) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}.Of(lifecycle.Realizes, block.Object), nil
+}
+
+func (deletedMachine) Coverage(reconciliation.Block) string { return reconciliation.CoverageDeleted }
+
+func (deletedMachine) Contract() capability.Contract { return capability.Contract{} }
+
+type installationResolver struct{ owner Capability }
+
+func (installationResolver) Bindings() []lifecycle.CapabilityBinding {
+	return []lifecycle.CapabilityBinding{{Kind: Kind, Implementation: Implementation, Family: InstallFamily},
+		{Kind: string(api.Machine), Implementation: deletedMachineImplementation, Family: reconciliation.ManagedMachineFamily}}
+}
+
+func (r installationResolver) Resolve(kind, implementation string) (lifecycle.Capability, bool) {
+	switch {
+	case kind == Kind && implementation == Implementation:
+		return r.owner, true
+	case kind == string(api.Machine) && implementation == deletedMachineImplementation:
+		return deletedMachine{}, true
+	}
+	return nil, false
+}
+
+func (installationResolver) Agree() error { return nil }
+
+// --unregistered changes only what the guest is told, so an interrupted
+// install on a pushing arm still ejects the media and settles the trust its
+// removal names removed: the frozen plan carries the impact of each effect it
+// takes back, with or without --unregistered.
+func TestAnUnregisteredRemovalEjectsTheMediaItNamesRemoved(t *testing.T) {
+	request := pinnedRequest(t, subscriptionSourceCatalog())
+	request.Target.MachinePort.MediaVolume = "rhel-01-media"
+	request.Target.Controller.VirtualMedia = VirtualMedia{Trust: "importCertificate", RemoveCertificate: true}
+	block := registeringBlock(t, request)
+	definition := block.BlockDefinition
+	definition.Kind, definition.Implementation = Kind, Implementation
+	definition.Description, definition.Stage, definition.Family = description(reconciliation.Apply, request), reconciliation.StageMachines, InstallFamily
+	definition.Impacts, definition.Groups, definition.ContentDigest = impacts(reconciliation.Apply, request), groups(reconciliation.Apply, request), ContentDigest()
+	machine := reconciliation.BlockDefinition{ID: "machine-" + request.Identity.Object, Description: "create the Machine " + request.Identity.Object, Stage: reconciliation.StageMachines,
+		Impacts: []string{"create-machine " + request.Identity.Object}, Consumes: []string{}, Kind: string(api.Machine), Object: request.Identity.Object,
+		Implementation: deletedMachineImplementation, ContentDigest: strings.Repeat("c", 64), Request: []byte(`{}`)}
+	definition.Dependencies = []string{machine.ID}
+	applied, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{machine, definition})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	failed := func(context.Context, string) (lifecycle.RemovalRecords, error) {
+		return lifecycle.RemovalRecords{State: reconciliation.BlockFailed}, nil
+	}
+	object := request.Identity.Object
+	for name, unregistered := range map[string]map[string]bool{"plain": nil, "unregistered": {object: true}} {
+		preview, err := lifecycle.RecordedRemovalPreview(context.Background(), installationResolver{New(nil)}, applied, nil, unregistered, failed)
+		planned, found := preview.Plan.Block(definition.ID)
+		if err != nil || !found {
+			t.Fatalf("%s: preview = %+v (%v)", name, preview.Plan, diagnostics.Of(err))
+		}
+		named := 0
+		for _, effect := range planned.Inverse.Effects {
+			if effect.Location != "machine/"+object+"/bmc" || !strings.Contains(effect.Object, "Machine/"+object) {
+				continue
+			}
+			named++
+			impact := "eject-media " + object
+			if effect.Class == reconciliation.EffectHostSetting {
+				impact = "settle-bmc-media-trust " + object
+			}
+			if effect.Disposition.Kind != reconciliation.DispositionRemoved || !slices.Contains(planned.Impacts, impact) {
+				t.Errorf("%s: the frozen removal names %s with the impacts %v, want it removed by %q", name, effect.Line(), planned.Impacts, impact)
+			}
+		}
+		if named != 2 {
+			t.Errorf("%s: the frozen removal names %d media effects, want the media and its trust: %v", name, named, planned.Inverse.Effects)
+		}
 	}
 }
