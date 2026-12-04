@@ -158,6 +158,8 @@ def refusal_problems(where, tasks):
             following = [other for other in siblings[index + 1:] if phase(other) != "refused"]
             if not following or action(following[0]) not in FAILS:
                 problems.append("%s: %r is not followed by the task that fails the run" % (where, task.get("name")))
+            elif not {normal(item) for item in conditions(following[0])} <= {normal(item) for item in conditions(task)}:
+                problems.append("%s: %r is followed by a failure that does not fire whenever it is named" % (where, task.get("name")))
     return problems
 
 
@@ -175,11 +177,32 @@ def test_every_entry_point_ends_in_one_completion():
     assert unread == COMPUTED, "the entry points that hide their completion behind a computed include changed: %s" % sorted(unread ^ COMPUTED)
 
 
+UNCOVERED = "is followed by a failure that does not fire whenever it is named"
+
+# The refusals whose failure states its condition in other words than the
+# refusal does, each held by the variables the two share. The list is exact.
+EXPLAINED = {
+    "containercluster_install_agent/tasks/phase_failures.yml: 'Publish a typed node refusal only after every sibling finished'":
+        "a node that names a refusal has failed its phase, which is what the failure tests",
+    "machine_power/tasks/power.yml: 'Name the refusal of a machine that answers as another system to the runner'":
+        "the failure asserts the answer is the pinned one under the same condition, so it fires exactly when the refusal does",
+    "storage_ceph_admin_credentials/tasks/prepare.yml: 'Publish the fixed administrator login refusal'":
+        "the module returns a reason or a proof, never both",
+    "storage_ceph_admin_credentials/tasks/update.yml: 'Publish the fixed administrator login refusal'":
+        "the module returns a reason or a proof, never both",
+}
+
+
 def test_every_refused_record_is_followed_by_the_failure_that_reports_it():
-    problems = []
+    problems, unexplained = [], set()
     for path in task_files():
-        problems.extend(refusal_problems(label(path), load(path)))
+        for problem in refusal_problems(label(path), load(path)):
+            if UNCOVERED in problem and problem.split(" " + UNCOVERED)[0] in EXPLAINED:
+                unexplained.add(problem.split(" " + UNCOVERED)[0])
+            else:
+                problems.append(problem)
     assert not problems, "\n".join(problems)
+    assert unexplained == set(EXPLAINED), "an explained refusal now agrees with its failure or is gone: %s" % sorted(set(EXPLAINED) ^ unexplained)
 
 
 def task(name, module, **fields):
@@ -225,3 +248,7 @@ def test_the_refusal_rule_requires_the_failure_after_it():
     assert refusal_problems("loose", [refused()])
     assert refusal_problems("loose", [refused(), task("Act", "ansible.builtin.file", arguments={"path": "/x"}), FAILS_TASK])
     assert refusal_problems("loose", [{"name": "Block", "block": [refused()]}, FAILS_TASK])
+    assert not refusal_problems("sound", [refused(when=["a", "b"]), dict(FAILS_TASK, when="a")])
+    assert refusal_problems("loose", [refused(when="a"), dict(FAILS_TASK, when="b")])
+    assert refusal_problems("loose", [refused(when="a"), dict(FAILS_TASK, when=["a", "b"])])
+    assert refusal_problems("loose", [refused(), dict(FAILS_TASK, when="a")])

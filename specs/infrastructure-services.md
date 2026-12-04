@@ -1027,7 +1027,10 @@ SHA-256 differs publishes nothing and fails the attempt with
 file it cannot write on its own storage, fails it with
 `mirror.origin-unreachable`, whose message and remedy name both causes
 (`TestAFillRefusesAFileItCouldNotVerify`,
-`TestTheFileFillRefusalNamesBothCausesOfAFileItCouldNotPublish`). The evidence
+`TestTheFileFillRefusalNamesBothCausesOfAFileItCouldNotPublish`). A failure
+of the fill's own scratch, of its inspection of the files already held, or of
+the copy of a catalog file into scratch names no refusal and ends the attempt
+`runner.task-failed`. The evidence
 names, in request order, each file the mirror holds and whether its size and
 SHA-256 match the pin; a held file the request does not name in that place is
 unknown (`TestTheFillReadsItsEffectFromTheFilesTheMirrorHolds`). The fill's
