@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -173,4 +174,36 @@ func diskReason(checks []capacity.Check) string {
 		}
 	}
 	return ""
+}
+
+// The capacity row's guard names every starting step of a Machine the plan
+// places on libvirt, so a continuation or restore that starts only the
+// installation of a libvirt Machine whose realization is done still runs it;
+// an installation on a Machine the plan places elsewhere does not.
+func TestTheCapacityRowGuardsEveryStepOfALibvirtPlacedMachine(t *testing.T) {
+	t.Parallel()
+	fixture := capacityWritesFixture(t)
+	allocations, err := libvirt.CapacityAllocations(fixture.catalog, "lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var row lifecycle.Admission
+	for _, admission := range lifecycleAdmissions(controllerDependencies{}, nil, nil) {
+		if admission.ID == capacityAdmissionID {
+			row = admission
+		}
+	}
+	plan := reconciliation.Plan{Verb: reconciliation.Apply, Blocks: slices.Clone(fixture.starting)}
+	for _, allocation := range allocations {
+		plan.Blocks = append(plan.Blocks, reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: libvirt.MachineKind, Object: allocation.Machine, Implementation: libvirt.MachineImplementation}})
+	}
+	guarded := func(plan reconciliation.Plan) bool {
+		return slices.ContainsFunc(fixture.starting, func(block reconciliation.Block) bool { return row.Guard(plan, block) })
+	}
+	if !guarded(plan) {
+		t.Fatal("an installation-only start on libvirt Machines skips the capacity row")
+	}
+	if guarded(reconciliation.Plan{Verb: reconciliation.Apply, Blocks: fixture.starting}) {
+		t.Fatal("the capacity row guards an installation on a Machine the plan places on no libvirt host")
+	}
 }

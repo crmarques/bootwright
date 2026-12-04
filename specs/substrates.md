@@ -1230,7 +1230,9 @@ that is not shut off rather than forcing it, under the
 ## Capacity admission
 
 Before every apply invocation, fresh or continuing, claims an operation or binds secrets, when
-the blocks it may start hold a libvirt Machine block, the `capacity` row of the
+the blocks it may start hold any step of a libvirt-placed Machine (its libvirt
+Machine block or a later step of that Machine, such as its installation), the
+`capacity` row of the
 [checks before the first effect](state-reconciliation.md#checks-before-the-first-effect)
 observes each
 provider host's aggregate libvirt CPU, memory and backing-filesystem disk

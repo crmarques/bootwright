@@ -72,8 +72,10 @@ func (a hostPortRow) Admit(_ context.Context, request lifecycle.AdmissionRequest
 	return hostPortChecks(request.Catalog, a.requirements)
 }
 
-func startsLibvirtMachine(_ reconciliation.Plan, block reconciliation.Block) bool {
-	return block.Implementation == libvirt.MachineImplementation
+func startsLibvirtMachine(plan reconciliation.Plan, block reconciliation.Block) bool {
+	return block.Kind == libvirt.MachineKind && slices.ContainsFunc(plan.Blocks, func(planned reconciliation.Block) bool {
+		return planned.Implementation == libvirt.MachineImplementation && planned.Object == block.Object
+	})
 }
 
 type capacityAdmission struct{ checker capacity.CapacityChecker }
@@ -83,7 +85,7 @@ func (a capacityAdmission) Admit(ctx context.Context, request lifecycle.Admissio
 		return nil, err
 	}
 	if request.DryRun {
-		hosts, err := remoteCapacityHosts(request.Catalog, request.ContextName, request.Starting)
+		hosts, err := remoteCapacityHosts(request.Catalog, request.ContextName, request.Plan, request.Starting)
 		if err != nil {
 			return nil, err
 		}
@@ -102,7 +104,7 @@ func (a capacityAdmission) Admit(ctx context.Context, request lifecycle.Admissio
 	return []lifecycle.PlanCheck{{ID: capacityAdmissionID, Status: lifecycle.CheckPassed, Summary: "The libvirt provider hosts hold the capacity of the Machines this apply may start"}}, nil
 }
 
-func remoteCapacityHosts(catalog api.Catalog, contextName string, starting []reconciliation.Block) ([]string, error) {
+func remoteCapacityHosts(catalog api.Catalog, contextName string, plan reconciliation.Plan, starting []reconciliation.Block) ([]string, error) {
 	allocations, err := libvirt.CapacityAllocations(catalog, contextName)
 	if err != nil {
 		return nil, err
@@ -110,7 +112,7 @@ func remoteCapacityHosts(catalog api.Catalog, contextName string, starting []rec
 	var hosts []string
 	for _, allocation := range allocations {
 		if allocation.Local || slices.Contains(hosts, allocation.Host) || !slices.ContainsFunc(starting, func(block reconciliation.Block) bool {
-			return block.Implementation == libvirt.MachineImplementation && block.Object == allocation.Machine
+			return startsLibvirtMachine(plan, block) && block.Object == allocation.Machine
 		}) {
 			continue
 		}
