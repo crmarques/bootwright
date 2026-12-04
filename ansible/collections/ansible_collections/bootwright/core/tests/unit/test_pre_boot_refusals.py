@@ -173,6 +173,24 @@ def test_a_physical_proof_names_the_refusal_its_failed_check_makes(registered, r
     assert facts[FACTS["baremetal"]] == (refusal or "")
 
 
+# The proof's one read is made again, a bounded number of times, only while the
+# controller did not answer; an answered mismatch, a refused root disk and a
+# success each end it at the first attempt, so no mismatch is ever re-read.
+def test_the_physical_read_is_repeated_only_while_the_controller_does_not_answer():
+    read = next(task for task in proof("baremetal", "target_proof.yml") if READS["baremetal"] in task)
+    assert read["retries"] == 3 and read["delay"] == 10 and read["failed_when"] is False
+    for registered, refusal in PROVED.values():
+        rendering = Templar(loader=LOADER, variables={REGISTERED["baremetal"]: registered})
+        assert rendering.evaluate_conditional(read["until"]) is (refusal != "target-unanswered"), registered
+
+
+def test_a_failed_read_that_says_nothing_of_the_controller_ends_the_repeats():
+    read = next(task for task in proof("baremetal", "target_proof.yml") if READS["baremetal"] in task)
+    for registered in ({"failed": True, "msg": "argument spec refused"}, {"failed": True}):
+        rendering = Templar(loader=LOADER, variables={REGISTERED["baremetal"]: registered})
+        assert rendering.evaluate_conditional(read["until"]) is True
+
+
 EMULATED = {
     "a machine that is off": ({"changed": False, "power": "Off"}, None),
     "a controller that did not answer": ({"changed": False, "failed": False, "msg": "HTTP 401", "power": ""}, ""),

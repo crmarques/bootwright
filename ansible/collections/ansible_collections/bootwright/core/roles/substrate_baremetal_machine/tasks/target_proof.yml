@@ -20,6 +20,13 @@
   register: substrate_baremetal_machine_target
   failed_when: false
   no_log: true
+  # A controller that did not answer is read again, since a busy BMC often answers the next
+  # read; any answered result, a mismatch included, ends the repeats at once. The guard keeps
+  # a result with no `unanswered` from failing the expression
+  # (.agents/knowledge/ansible-core-retries-and-timeouts.md).
+  until: not (substrate_baremetal_machine_target.unanswered | default(false) | bool)
+  retries: 3
+  delay: 10
 
 - name: Retain a refused root disk proof as a hardware refusal
   ansible.builtin.set_fact:
