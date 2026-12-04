@@ -120,9 +120,9 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 			t.Parallel()
 			engine := walkOf(t, "lab-rhel+provided-time")
 			engine.applyWhole()
-			seededPlan := plan
+			seededPlan := withThisBuildsOrder(t, engine, plan)
 			if tc.declared {
-				seededPlan = declaredStepFirst(t, engine, plan)
+				seededPlan = declaredStepFirst(t, engine, seededPlan)
 			}
 			seeded := seedA1Destroy(t, engine, seededPlan, tc.state)
 			if tc.exact {
@@ -242,22 +242,7 @@ func storeTree(t *testing.T, root string) map[string]string {
 // step is the first the proof finds moved.
 func declaredStepFirst(t *testing.T, engine *walkEngine, plan reconciliation.Plan) reconciliation.Plan {
 	t.Helper()
-	var applied reconciliation.Plan
-	err := engine.repository.MutateLifecycle(context.Background(), engine.name, func(tx lifecycle.Transaction) error {
-		store := operationstore.New(tx.Operations(), tx.Logs(), exitStamp)
-		index, err := store.Index(context.Background())
-		if err == nil {
-			applied, err = store.ReadPlan(context.Background(), index.Current)
-		}
-		return err
-	})
-	if err != nil {
-		t.Fatal(diagnostics.Of(err))
-	}
-	preview, err := lifecycle.RemovalPreview(context.Background(), engine.capabilities, applied, nil)
-	if err != nil {
-		t.Fatal(diagnostics.Of(err))
-	}
+	preview := thisBuildsRemoval(t, engine)
 	definitions := make([]reconciliation.BlockDefinition, 0, len(plan.Blocks))
 	declared := ""
 	for _, block := range plan.Blocks {
@@ -281,4 +266,56 @@ func declaredStepFirst(t *testing.T, engine *walkEngine, plan reconciliation.Pla
 		t.Fatalf("no A1 plan with a declared step first (%q): %v", declared, diagnostics.Of(err))
 	}
 	return moved
+}
+
+// withThisBuildsOrder is the A1 plan with the phase, order and replay safety
+// this build freezes for it, which the A1 build did not, so the proof first
+// finds the effects and basis the A1 build lacked.
+func withThisBuildsOrder(t *testing.T, engine *walkEngine, plan reconciliation.Plan) reconciliation.Plan {
+	t.Helper()
+	preview := thisBuildsRemoval(t, engine)
+	definitions := make([]reconciliation.BlockDefinition, 0, len(preview.Plan.Blocks))
+	for _, block := range plan.Blocks {
+		definition := block.BlockDefinition
+		computed, _ := preview.Plan.Block(block.ID)
+		definition.Dependencies = slices.Clone(computed.Dependencies)
+		inverse := reconciliation.Inverse{}
+		if definition.Inverse != nil {
+			inverse = *definition.Inverse
+		}
+		if computed.Inverse != nil {
+			inverse.Phase, inverse.Inverted, inverse.ReplaySafe = computed.Inverse.Phase, computed.Inverse.Inverted, computed.Inverse.ReplaySafe
+		}
+		definition.Inverse = nil
+		if inverse.Stated() {
+			definition.Inverse = &inverse
+		}
+		definitions = append(definitions, definition)
+	}
+	ordered, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)
+	if err != nil {
+		t.Fatalf("the A1 plan with this build's order: %v", diagnostics.Of(err))
+	}
+	return ordered
+}
+
+func thisBuildsRemoval(t *testing.T, engine *walkEngine) lifecycle.PreviewedRemoval {
+	t.Helper()
+	var applied reconciliation.Plan
+	err := engine.repository.MutateLifecycle(context.Background(), engine.name, func(tx lifecycle.Transaction) error {
+		store := operationstore.New(tx.Operations(), tx.Logs(), exitStamp)
+		index, err := store.Index(context.Background())
+		if err == nil {
+			applied, err = store.ReadPlan(context.Background(), index.Current)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	preview, err := lifecycle.RemovalPreview(context.Background(), engine.capabilities, applied, nil)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	return preview
 }

@@ -181,6 +181,7 @@ block os-install-nv-bond
   effect regenerable-content controller "the published installer image of nv-bond" removed
   effect host-setting machine/nv-bond/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-nv-bond
   effect data machine/nv-bond/root "the installed operating system of nv-bond" leaves-with machine-nv-bond
+  replay-safe
 block os-install-nv-vlan
   Machine/nv-vlan os-install-anaconda-v1 stage machines request 5c0cb1debcf6c2f7
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-vlan/install.iso
@@ -189,6 +190,7 @@ block os-install-nv-vlan
   effect regenerable-content controller "the published installer image of nv-vlan" removed
   effect host-setting machine/nv-vlan/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-nv-vlan
   effect data machine/nv-vlan/root "the installed operating system of nv-vlan" leaves-with machine-nv-vlan
+  replay-safe
 block os-install-nv-vlan-bond
   Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request beb006bf557ee0d3
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-vlan-bond/install.iso
@@ -197,6 +199,7 @@ block os-install-nv-vlan-bond
   effect regenerable-content controller "the published installer image of nv-vlan-bond" removed
   effect host-setting machine/nv-vlan-bond/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-nv-vlan-bond
   effect data machine/nv-vlan-bond/root "the installed operating system of nv-vlan-bond" leaves-with machine-nv-vlan-bond
+  replay-safe
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 1c73d36fda6cbb8e
   impact close-listener 192.0.2.1:3128

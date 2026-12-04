@@ -265,6 +265,7 @@ block machine-child-01
   effect configuration provider/lab-kubevirt-nested "the VirtualMachine and data volumes of child-01 in bootwright-nested" removed
   power-off child-01
   power-on host-01 host-02 host-03
+  phase online
 block machine-child-02
   Machine/child-02 machine-kubevirt-v1 stage machines request dada60386ca1bc5a
   consumes data-loss
@@ -280,6 +281,7 @@ block machine-child-02
   effect configuration provider/lab-kubevirt-nested "the VirtualMachine and data volumes of child-02 in bootwright-nested" removed
   power-off child-02
   power-on host-01 host-02 host-03
+  phase online
 block machine-child-03
   Machine/child-03 machine-kubevirt-v1 stage machines request c935078fcd62d8c3
   consumes data-loss
@@ -295,6 +297,7 @@ block machine-child-03
   effect configuration provider/lab-kubevirt-nested "the VirtualMachine and data volumes of child-03 in bootwright-nested" removed
   power-off child-03
   power-on host-01 host-02 host-03
+  phase online
 block substrate-host-lab-kubevirt-nested
   InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
   depends machine-child-01 machine-child-02 machine-child-03
@@ -373,6 +376,7 @@ block machine-host-01
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of host-01" retained shared-host-software
   effect data machine/host-01/root "the virtual machine host-01 and its disks" removed
   power-off host-01
+  phase deferred-stop
 block machine-host-02
   Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
   consumes data-loss
@@ -392,6 +396,7 @@ block machine-host-02
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of host-02" retained shared-host-software
   effect data machine/host-02/root "the virtual machine host-02 and its disks" removed
   power-off host-02
+  phase deferred-stop
 block machine-host-03
   Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
   consumes data-loss
@@ -411,6 +416,7 @@ block machine-host-03
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of host-03" retained shared-host-software
   effect data machine/host-03/root "the virtual machine host-03 and its disks" removed
   power-off host-03
+  phase deferred-stop
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 7d2c3a3e5071dbf1
   depends cluster-install-child cluster-install-host

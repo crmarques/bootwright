@@ -87,7 +87,7 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		definition.Requires = nil
 		definition.Description, definition.Impacts = removal.Description, removal.Impacts
 		definition.Consumes, definition.Groups = removal.Consumes, removal.Groups
-		definition.Inverse = inverseOf(answerOnly(removal.Recorded), nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil)
+		definition.Inverse = withOrder(inverseOf(answerOnly(removal.Recorded), nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil), frozenStep{}, removal.ReplaySafe)
 		definitions = append(definitions, definition)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)
@@ -115,11 +115,16 @@ func (s Service) removalFor(ctx context.Context, block reconciliation.Block, exe
 		return Removal{}, "", err
 	}
 	block.Relaxation = ""
+	replaySafe := removal.ReplaySafe
 	if hosts := inputs.keptHosts[block.ID]; len(hosts) != 0 {
 		removal, err = keptRemoval(ctx, capability, block, executable)
-		return blankedRemoval(removal, inputs.blanks[block.ID]), "", err
+		removal = blankedRemoval(removal, inputs.blanks[block.ID])
+		removal.ReplaySafe = replaySafe
+		return removal, "", err
 	}
-	return s.selectedRemoval(ctx, capability, block, removal, inputs)
+	removal, relaxation, err := s.selectedRemoval(ctx, capability, block, removal, inputs)
+	removal.ReplaySafe = replaySafe
+	return removal, relaxation, err
 }
 
 func keptRemoval(ctx context.Context, capability Capability, block reconciliation.Block, executable operationstore.Executable) (Removal, error) {
@@ -155,6 +160,7 @@ func invertOwned(owned reconciliation.Plan) (reconciliation.Plan, error) {
 	if owned.Verb == reconciliation.Apply {
 		return owned.Inverse()
 	}
+	owned = removalGraph(owned)
 	identities := make([]string, 0, len(owned.Blocks))
 	owned.Blocks = slices.Clone(owned.Blocks)
 	for index, block := range owned.Blocks {

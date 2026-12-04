@@ -406,10 +406,103 @@ block ceph-signon-ceph-shape
   throttle ceph/ceph-shape
   cluster-owner ceph-shape
 # removal
+block os-install-ceph-dc1-01
+  Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request be8df8fd6e343a97
+  exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
+  impact power-off ceph-dc1-01
+  impact power-on ceph-dc1-01
+  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc1-01
+  impact unregister-subscription ceph-dc1-01
+  group power-on machines ceph-dc1-01
+  group unregister-subscription machines ceph-dc1-01
+  group remove-published machines ceph-dc1-01
+  group verify-absence machines ceph-dc1-01
+  group power-off machines ceph-dc1-01
+  cluster-owner ceph-shape
+  effect regenerable-content controller "the published installer image of ceph-dc1-01" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-01 on Satellite satellite.example.test" removed
+  effect host-setting machine/ceph-dc1-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/ceph-dc1-01/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc1-01" retained released-machine
+  effect credential machine/ceph-dc1-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
+  effect data machine/ceph-dc1-01/root "the installed operating system of ceph-dc1-01" retained released-machine
+  power-on ceph-dc1-01
+  phase pre-stop
+  inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01
+  replay-safe
+block os-install-ceph-dc1-02
+  Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 83c8aa8bf1c42e77
+  exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
+  impact power-off ceph-dc1-02
+  impact power-on ceph-dc1-02
+  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc1-02
+  impact unregister-subscription ceph-dc1-02
+  group power-on machines ceph-dc1-02
+  group unregister-subscription machines ceph-dc1-02
+  group remove-published machines ceph-dc1-02
+  group verify-absence machines ceph-dc1-02
+  group power-off machines ceph-dc1-02
+  cluster-owner ceph-shape
+  effect regenerable-content controller "the published installer image of ceph-dc1-02" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-02 on Satellite satellite.example.test" removed
+  effect host-setting machine/ceph-dc1-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/ceph-dc1-02/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc1-02" retained released-machine
+  effect credential machine/ceph-dc1-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
+  effect data machine/ceph-dc1-02/root "the installed operating system of ceph-dc1-02" retained released-machine
+  power-on ceph-dc1-02
+  phase pre-stop
+  inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-02
+  replay-safe
+block os-install-ceph-dc2-01
+  Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request cdfb8a2f34a0ec25
+  exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
+  impact power-off ceph-dc2-01
+  impact power-on ceph-dc2-01
+  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc2-01
+  impact unregister-subscription ceph-dc2-01
+  group power-on machines ceph-dc2-01
+  group unregister-subscription machines ceph-dc2-01
+  group remove-published machines ceph-dc2-01
+  group verify-absence machines ceph-dc2-01
+  group power-off machines ceph-dc2-01
+  cluster-owner ceph-shape
+  effect regenerable-content controller "the published installer image of ceph-dc2-01" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-01 on Satellite satellite.example.test" removed
+  effect host-setting machine/ceph-dc2-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/ceph-dc2-01/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc2-01" retained released-machine
+  effect credential machine/ceph-dc2-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
+  effect data machine/ceph-dc2-01/root "the installed operating system of ceph-dc2-01" retained released-machine
+  power-on ceph-dc2-01
+  phase pre-stop
+  inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-01
+  replay-safe
+block os-install-ceph-dc2-02
+  Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 3991cc12928e3af5
+  exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
+  impact power-off ceph-dc2-02
+  impact power-on ceph-dc2-02
+  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc2-02
+  impact unregister-subscription ceph-dc2-02
+  group power-on machines ceph-dc2-02
+  group unregister-subscription machines ceph-dc2-02
+  group remove-published machines ceph-dc2-02
+  group verify-absence machines ceph-dc2-02
+  group power-off machines ceph-dc2-02
+  cluster-owner ceph-shape
+  effect regenerable-content controller "the published installer image of ceph-dc2-02" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-02 on Satellite satellite.example.test" removed
+  effect host-setting machine/ceph-dc2-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/ceph-dc2-02/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc2-02" retained released-machine
+  effect credential machine/ceph-dc2-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
+  effect data machine/ceph-dc2-02/root "the installed operating system of ceph-dc2-02" retained released-machine
+  power-on ceph-dc2-02
+  phase pre-stop
+  inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-02
+  replay-safe
 block ceph-consumer-fdf-ocp-east
   CephConsumer/fdf-ocp-east ceph-export-v1 stage clusters request 47be3d89ecd77419
   exclusive ceph-mgr/ceph-shape ceph/ceph-shape
   consumes data-loss
+  depends os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02
   impact retire Ceph consumer fdf-ocp-east with the hosts of ceph-shape
   throttle ceph/ceph-shape
   cluster-owner ceph-shape
@@ -419,9 +512,11 @@ block ceph-consumer-fdf-ocp-east
   effect credential service/ceph/ceph-shape "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
   check reads nothing
+  inverted 0
 block ceph-pool-rbd
   CephPool/rbd storage-ceph-core-v1 stage clusters request 5865df63d8d930e8
   consumes data-loss
+  depends os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02
   impact retire Ceph pool rbd with the hosts of ceph-shape
   throttle ceph/ceph-shape
   cluster-owner ceph-shape
@@ -430,9 +525,11 @@ block ceph-pool-rbd
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect data service/ceph/ceph-shape "Ceph pool rbd" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  inverted 0
 block ceph-signon-ceph-shape
   CephSignOn/ceph-shape-sso storage-ceph-signon-v1 stage clusters request e50fd4ee4afac8a6
   consumes data-loss
+  depends os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02
   impact retire Ceph sign-on ceph-shape-sso with the hosts of ceph-shape
   throttle ceph/ceph-shape
   cluster-owner ceph-shape
@@ -446,6 +543,7 @@ block ceph-signon-ceph-shape
   effect configuration machine/ceph-dc3-arbiter/root "the Ceph sign-on ceph-shape-sso of ceph-shape" retained operator-owned-host
   effect configuration service/ceph/ceph-shape "the Ceph sign-on ceph-shape-sso of ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  inverted 0
 block ceph-filesystem-cephfs
   CephFilesystem/cephfs storage-ceph-core-v1 stage clusters request 0960581a158ca56b
   consumes data-loss
@@ -628,6 +726,7 @@ block os-firewall-ceph-dc1-01
   effect host-setting machine/ceph-dc1-01/root "the firewall rules this context opened" removed
   power-on ceph-dc1-01
   influence ceph-dc1-01
+  phase online
 block os-firewall-ceph-dc1-02
   Machine/ceph-dc1-02 os-host-firewall-v1 stage machines request f68cb371b9c8691c
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter
@@ -637,6 +736,7 @@ block os-firewall-ceph-dc1-02
   effect host-setting machine/ceph-dc1-02/root "the firewall rules this context opened" removed
   power-on ceph-dc1-02
   influence ceph-dc1-02
+  phase online
 block os-firewall-ceph-dc2-01
   Machine/ceph-dc2-01 os-host-firewall-v1 stage machines request d7fc062fb7b6d26a
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter
@@ -646,6 +746,7 @@ block os-firewall-ceph-dc2-01
   effect host-setting machine/ceph-dc2-01/root "the firewall rules this context opened" removed
   power-on ceph-dc2-01
   influence ceph-dc2-01
+  phase online
 block os-firewall-ceph-dc2-02
   Machine/ceph-dc2-02 os-host-firewall-v1 stage machines request 759aab39b24d05ba
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter
@@ -655,6 +756,7 @@ block os-firewall-ceph-dc2-02
   effect host-setting machine/ceph-dc2-02/root "the firewall rules this context opened" removed
   power-on ceph-dc2-02
   influence ceph-dc2-02
+  phase online
 block os-firewall-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-host-firewall-v1 stage infrastructure-services request a97d8fb5e10312e6
   exclusive provided-os/ceph-dc3-arbiter
@@ -666,6 +768,7 @@ block os-firewall-ceph-dc3-arbiter
   effect host-setting machine/ceph-dc3-arbiter/root "the firewall rules this context opened" removed
   power-on ceph-dc3-arbiter
   influence ceph-dc3-arbiter
+  phase online
 block os-update-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-update-v1 stage machines request 52cd461bd2257359
   exclusive provided-os/ceph-dc3-arbiter
@@ -684,90 +787,6 @@ block os-firewall-prepare-ceph-dc3-arbiter
   effect host-setting machine/ceph-dc3-arbiter/root "the firewalld package and its running daemon" retained operator-owned-host
   basis declared
   influence ceph-dc3-arbiter
-block os-install-ceph-dc1-01
-  Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request be8df8fd6e343a97
-  exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
-  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01
-  impact power-off ceph-dc1-01
-  impact power-on ceph-dc1-01
-  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc1-01
-  impact unregister-subscription ceph-dc1-01
-  group power-on machines ceph-dc1-01
-  group unregister-subscription machines ceph-dc1-01
-  group remove-published machines ceph-dc1-01
-  group verify-absence machines ceph-dc1-01
-  group power-off machines ceph-dc1-01
-  cluster-owner ceph-shape
-  effect regenerable-content controller "the published installer image of ceph-dc1-01" removed
-  effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-01 on Satellite satellite.example.test" removed
-  effect host-setting machine/ceph-dc1-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect host-setting machine/ceph-dc1-01/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc1-01" retained released-machine
-  effect credential machine/ceph-dc1-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect data machine/ceph-dc1-01/root "the installed operating system of ceph-dc1-01" retained released-machine
-  power-on ceph-dc1-01
-block os-install-ceph-dc1-02
-  Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 83c8aa8bf1c42e77
-  exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
-  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-02
-  impact power-off ceph-dc1-02
-  impact power-on ceph-dc1-02
-  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc1-02
-  impact unregister-subscription ceph-dc1-02
-  group power-on machines ceph-dc1-02
-  group unregister-subscription machines ceph-dc1-02
-  group remove-published machines ceph-dc1-02
-  group verify-absence machines ceph-dc1-02
-  group power-off machines ceph-dc1-02
-  cluster-owner ceph-shape
-  effect regenerable-content controller "the published installer image of ceph-dc1-02" removed
-  effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-02 on Satellite satellite.example.test" removed
-  effect host-setting machine/ceph-dc1-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect host-setting machine/ceph-dc1-02/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc1-02" retained released-machine
-  effect credential machine/ceph-dc1-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect data machine/ceph-dc1-02/root "the installed operating system of ceph-dc1-02" retained released-machine
-  power-on ceph-dc1-02
-block os-install-ceph-dc2-01
-  Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request cdfb8a2f34a0ec25
-  exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
-  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-01
-  impact power-off ceph-dc2-01
-  impact power-on ceph-dc2-01
-  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc2-01
-  impact unregister-subscription ceph-dc2-01
-  group power-on machines ceph-dc2-01
-  group unregister-subscription machines ceph-dc2-01
-  group remove-published machines ceph-dc2-01
-  group verify-absence machines ceph-dc2-01
-  group power-off machines ceph-dc2-01
-  cluster-owner ceph-shape
-  effect regenerable-content controller "the published installer image of ceph-dc2-01" removed
-  effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-01 on Satellite satellite.example.test" removed
-  effect host-setting machine/ceph-dc2-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect host-setting machine/ceph-dc2-01/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc2-01" retained released-machine
-  effect credential machine/ceph-dc2-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect data machine/ceph-dc2-01/root "the installed operating system of ceph-dc2-01" retained released-machine
-  power-on ceph-dc2-01
-block os-install-ceph-dc2-02
-  Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 3991cc12928e3af5
-  exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
-  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-02
-  impact power-off ceph-dc2-02
-  impact power-on ceph-dc2-02
-  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc2-02
-  impact unregister-subscription ceph-dc2-02
-  group power-on machines ceph-dc2-02
-  group unregister-subscription machines ceph-dc2-02
-  group remove-published machines ceph-dc2-02
-  group verify-absence machines ceph-dc2-02
-  group power-off machines ceph-dc2-02
-  cluster-owner ceph-shape
-  effect regenerable-content controller "the published installer image of ceph-dc2-02" removed
-  effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-02 on Satellite satellite.example.test" removed
-  effect host-setting machine/ceph-dc2-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect host-setting machine/ceph-dc2-02/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc2-02" retained released-machine
-  effect credential machine/ceph-dc2-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect data machine/ceph-dc2-02/root "the installed operating system of ceph-dc2-02" retained released-machine
-  power-on ceph-dc2-02
 block os-time-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-time-v1 stage machines request f9a11ca5400f94f8
   exclusive provided-os/ceph-dc3-arbiter
@@ -777,19 +796,11 @@ block os-time-ceph-dc3-arbiter
   effect configuration machine/ceph-dc3-arbiter/root "the receipt /etc/bootwright/provided-time.json" retained operator-owned-host
   effect host-setting machine/ceph-dc3-arbiter/root "the chrony package and /etc/chrony.conf" retained operator-owned-host
   basis declared
-block os-registration-ceph-dc3-arbiter
-  Machine/ceph-dc3-arbiter os-provided-registration-v1 stage machines request 61ea7b09710fc0d7
-  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter
-  cluster-owner ceph-shape
-  survives ceph-dc3-arbiter (removed by os-registration-ceph-dc3-arbiter)
-  effect configuration machine/ceph-dc3-arbiter/root "the receipt /etc/bootwright/provided-registration.json" retained operator-owned-host
-  effect credential machine/ceph-dc3-arbiter/root "the Satellite registration, its CA /etc/rhsm/ca/bootwright-satellite.pem and its repository files" retained operator-owned-host
-  basis declared
 block physical-erase-ceph-dc1-01
   Machine/ceph-dc1-01 physical-erase-v1 stage machines request a6ecb7f9e4ddd760
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   consumes data-loss
-  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01
+  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-install-ceph-dc1-01
   impact boot-offline-erase ceph-dc1-01
   impact enable-bmc-media-verification ceph-dc1-01 (BMC-wide; retained)
   impact metadata-clear serial:EXAMPLE-CEPH-DC1-01-D01
@@ -804,11 +815,12 @@ block physical-erase-ceph-dc1-01
   effect disk-overwrite machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC1-01-D01" removed
   effect disk-overwrite machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC1-01-D02" removed
   power-off ceph-dc1-01
+  inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01
 block physical-erase-ceph-dc1-02
   Machine/ceph-dc1-02 physical-erase-v1 stage machines request 5e4f96b91063cc43
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   consumes data-loss
-  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-02
+  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-02 os-install-ceph-dc1-02
   impact boot-offline-erase ceph-dc1-02
   impact enable-bmc-media-verification ceph-dc1-02 (BMC-wide; retained)
   impact metadata-clear serial:EXAMPLE-CEPH-DC1-02-D01
@@ -823,11 +835,12 @@ block physical-erase-ceph-dc1-02
   effect disk-overwrite machine/ceph-dc1-02/disk/EXAMPLE-CEPH-DC1-02-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC1-02-D01" removed
   effect disk-overwrite machine/ceph-dc1-02/disk/EXAMPLE-CEPH-DC1-02-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC1-02-D02" removed
   power-off ceph-dc1-02
+  inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-02
 block physical-erase-ceph-dc2-01
   Machine/ceph-dc2-01 physical-erase-v1 stage machines request c1ea3561a89fc0c7
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   consumes data-loss
-  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-01
+  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-01 os-install-ceph-dc2-01
   impact boot-offline-erase ceph-dc2-01
   impact enable-bmc-media-verification ceph-dc2-01 (BMC-wide; retained)
   impact metadata-clear serial:EXAMPLE-CEPH-DC2-01-D01
@@ -842,11 +855,12 @@ block physical-erase-ceph-dc2-01
   effect disk-overwrite machine/ceph-dc2-01/disk/EXAMPLE-CEPH-DC2-01-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC2-01-D01" removed
   effect disk-overwrite machine/ceph-dc2-01/disk/EXAMPLE-CEPH-DC2-01-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC2-01-D02" removed
   power-off ceph-dc2-01
+  inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-01
 block physical-erase-ceph-dc2-02
   Machine/ceph-dc2-02 physical-erase-v1 stage machines request 724d076aebcbc5db
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   consumes data-loss
-  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-02
+  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-02 os-install-ceph-dc2-02
   impact boot-offline-erase ceph-dc2-02
   impact enable-bmc-media-verification ceph-dc2-02 (BMC-wide; retained)
   impact metadata-clear serial:EXAMPLE-CEPH-DC2-02-D01
@@ -861,9 +875,10 @@ block physical-erase-ceph-dc2-02
   effect disk-overwrite machine/ceph-dc2-02/disk/EXAMPLE-CEPH-DC2-02-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC2-02-D01" removed
   effect disk-overwrite machine/ceph-dc2-02/disk/EXAMPLE-CEPH-DC2-02-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC2-02-D02" removed
   power-off ceph-dc2-02
+  inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-02
 block artifact-server-artifact-server
   ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request 262483e2d9785e2d
-  depends os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   impact close-listener 192.0.2.10:8443
   impact close-listener controller.example.test:8443
   impact remove-container-unit bootwright-physical-tiebreaker-signon-artifacts-artifact-server
@@ -874,10 +889,56 @@ block artifact-server-artifact-server
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of artifact-server" retained shared-host-software
   effect data controller "the service unit, listeners and content root of artifact-server" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of artifact-server" retained shared-host-software
+  inverted 8 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
 block ceph-erase-ceph-shape
   CephCluster/ceph-shape storage-ceph-physical-retirement-v1 stage machines request ace86db4bf5bc2b8
-  depends ceph-consumer-fdf-ocp-east ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   check reads nothing
+  inverted 14 ceph-consumer-fdf-ocp-east ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+block os-registration-ceph-dc3-arbiter
+  Machine/ceph-dc3-arbiter os-provided-registration-v1 stage machines request 61ea7b09710fc0d7
+  depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter
+  cluster-owner ceph-shape
+  survives ceph-dc3-arbiter (removed by os-registration-ceph-dc3-arbiter)
+  effect configuration machine/ceph-dc3-arbiter/root "the receipt /etc/bootwright/provided-registration.json" retained operator-owned-host
+  effect credential machine/ceph-dc3-arbiter/root "the Satellite registration, its CA /etc/rhsm/ca/bootwright-satellite.pem and its repository files" retained operator-owned-host
+  basis declared
+block machine-ceph-dc1-01
+  Machine/ceph-dc1-01 machine-baremetal-v1 stage machines request a40ac4cbc8d4204c
+  depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-install-ceph-dc1-01 physical-erase-ceph-dc1-01
+  group release-claim machines ceph-dc1-01
+  cluster-owner ceph-shape
+  effect data machine/ceph-dc1-01/root "the server and everything installed on it" retained released-machine
+  basis declared
+  power-off ceph-dc1-01
+  inverted 9 ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01 physical-erase-ceph-dc1-01
+block machine-ceph-dc1-02
+  Machine/ceph-dc1-02 machine-baremetal-v1 stage machines request e35d308156d392b7
+  depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-02 os-install-ceph-dc1-02 physical-erase-ceph-dc1-02
+  group release-claim machines ceph-dc1-02
+  cluster-owner ceph-shape
+  effect data machine/ceph-dc1-02/root "the server and everything installed on it" retained released-machine
+  basis declared
+  power-off ceph-dc1-02
+  inverted 9 ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-02 physical-erase-ceph-dc1-02
+block machine-ceph-dc2-01
+  Machine/ceph-dc2-01 machine-baremetal-v1 stage machines request 3df24c6fd6b51c94
+  depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-01 os-install-ceph-dc2-01 physical-erase-ceph-dc2-01
+  group release-claim machines ceph-dc2-01
+  cluster-owner ceph-shape
+  effect data machine/ceph-dc2-01/root "the server and everything installed on it" retained released-machine
+  basis declared
+  power-off ceph-dc2-01
+  inverted 9 ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-01 physical-erase-ceph-dc2-01
+block machine-ceph-dc2-02
+  Machine/ceph-dc2-02 machine-baremetal-v1 stage machines request 4864f22c64615445
+  depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-02 os-install-ceph-dc2-02 physical-erase-ceph-dc2-02
+  group release-claim machines ceph-dc2-02
+  cluster-owner ceph-shape
+  effect data machine/ceph-dc2-02/root "the server and everything installed on it" retained released-machine
+  basis declared
+  power-off ceph-dc2-02
+  inverted 9 ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-02 physical-erase-ceph-dc2-02
 block os-hostname-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-hostname-v1 stage machines request 1f2a475d08b95658
   exclusive provided-os/ceph-dc3-arbiter
@@ -886,38 +947,6 @@ block os-hostname-ceph-dc3-arbiter
   survives ceph-dc3-arbiter (removed by os-hostname-ceph-dc3-arbiter)
   effect host-setting machine/ceph-dc3-arbiter/root "the static hostname" retained operator-owned-host
   basis declared
-block machine-ceph-dc1-01
-  Machine/ceph-dc1-01 machine-baremetal-v1 stage machines request a40ac4cbc8d4204c
-  depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01 physical-erase-ceph-dc1-01
-  group release-claim machines ceph-dc1-01
-  cluster-owner ceph-shape
-  effect data machine/ceph-dc1-01/root "the server and everything installed on it" retained released-machine
-  basis declared
-  power-off ceph-dc1-01
-block machine-ceph-dc1-02
-  Machine/ceph-dc1-02 machine-baremetal-v1 stage machines request e35d308156d392b7
-  depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-02 physical-erase-ceph-dc1-02
-  group release-claim machines ceph-dc1-02
-  cluster-owner ceph-shape
-  effect data machine/ceph-dc1-02/root "the server and everything installed on it" retained released-machine
-  basis declared
-  power-off ceph-dc1-02
-block machine-ceph-dc2-01
-  Machine/ceph-dc2-01 machine-baremetal-v1 stage machines request 3df24c6fd6b51c94
-  depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-01 physical-erase-ceph-dc2-01
-  group release-claim machines ceph-dc2-01
-  cluster-owner ceph-shape
-  effect data machine/ceph-dc2-01/root "the server and everything installed on it" retained released-machine
-  basis declared
-  power-off ceph-dc2-01
-block machine-ceph-dc2-02
-  Machine/ceph-dc2-02 machine-baremetal-v1 stage machines request 4864f22c64615445
-  depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-02 physical-erase-ceph-dc2-02
-  group release-claim machines ceph-dc2-02
-  cluster-owner ceph-shape
-  effect data machine/ceph-dc2-02/root "the server and everything installed on it" retained released-machine
-  basis declared
-  power-off ceph-dc2-02
 block machine-hardware-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter machine-hardware-v1 stage infrastructure-services request 46b19619b89e1b24
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter
@@ -940,6 +969,7 @@ block os-firewall-controller
   effect host-setting machine/controller/root "the firewall rules this context opened" removed
   power-on controller
   influence controller
+  phase online
 block os-firewall-prepare-controller
   Machine/controller os-host-firewall-v1 stage infrastructure-services request e8478b8f1a6dd940
   depends artifact-server-artifact-server controller-prerequisites os-firewall-controller

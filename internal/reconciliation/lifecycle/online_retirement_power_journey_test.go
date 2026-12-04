@@ -107,7 +107,7 @@ func TestResumedOnlineRetirementProvesCleanupBeforeStoppingItsHost(t *testing.T)
 		wantCalls []string
 	}{
 		{name: "retirement retry", wantCalls: []string{"retire", "observe", "retire", "stop:example-node-a", "stop:example-node-b"}},
-		{name: "early pre-stop inverse", preStop: true, wantCalls: []string{"pre-stop", "pre-stop", "retire", "stop:example-node-b", "stop:example-node-a"}},
+		{name: "early pre-stop inverse", preStop: true, wantCalls: []string{"pre-stop", "pre-stop", "retire", "stop:example-node-a", "stop:example-node-b"}},
 		{name: "whole stop preflight", refuse: "example-node-b", wantCalls: []string{"retire", "observe", "retire"}},
 	} {
 		t.Run(test.name, func(t *testing.T) { testResumedOnlineRetirement(t, test.preStop, test.refuse, test.wantCalls) })

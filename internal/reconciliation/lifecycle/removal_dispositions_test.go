@@ -231,7 +231,11 @@ func TestARecomputedEffectOrBasisThatDiffersRefusesBeforeAnyEffect(t *testing.T)
 // continuation, on its preview and on a replacing destroy.
 func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 	t.Parallel()
-	unproved := map[string]string{}
+	unproved := map[string]string{
+		"Phase":      "the removal order gains its row once WP6.5 step 3 proves it on the integration base",
+		"Inverted":   "the removal order gains its row once WP6.5 step 3 proves it on the integration base",
+		"ReplaySafe": "the removal order gains its row once WP6.5 step 3 proves it on the integration base",
+	}
 	rows := map[string]func(*reconciliation.Plan){
 		"LeavesWith": func(plan *reconciliation.Plan) { inverseOfBlock(plan, "storage").LeavesWith = nil },
 		"Covers": func(plan *reconciliation.Plan) {

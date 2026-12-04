@@ -181,6 +181,7 @@ block os-install-rhel-01
   effect regenerable-content controller "the published installer image of rhel-01" removed
   effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
   effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
+  replay-safe
 block os-install-rhel-02
   Machine/rhel-02 os-install-anaconda-v1 stage machines request 4944c0c3a41df990
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/rhel-02/install.iso
@@ -189,6 +190,7 @@ block os-install-rhel-02
   effect regenerable-content controller "the published installer image of rhel-02" removed
   effect host-setting machine/rhel-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-02
   effect data machine/rhel-02/root "the installed operating system of rhel-02" leaves-with machine-rhel-02
+  replay-safe
 block os-install-rhel-03
   Machine/rhel-03 os-install-anaconda-v1 stage machines request 6e8be61ec8ea8cdb
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/rhel-03/install.iso
@@ -197,6 +199,7 @@ block os-install-rhel-03
   effect regenerable-content controller "the published installer image of rhel-03" removed
   effect host-setting machine/rhel-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-03
   effect data machine/rhel-03/root "the installed operating system of rhel-03" leaves-with machine-rhel-03
+  replay-safe
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request cebd6da468844ae0
   impact close-listener 192.0.2.1:3128

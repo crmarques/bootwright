@@ -182,6 +182,7 @@ block os-install-rhel-01
   effect regenerable-content controller "the published installer image of rhel-01" removed
   effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
   effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
+  replay-safe
 block os-time-mirror
   Machine/mirror os-provided-time-v1 stage machines request 883a04840cf73dfb
   exclusive provided-os/mirror

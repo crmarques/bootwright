@@ -518,6 +518,7 @@ block os-install-rhel-03
   effect regenerable-content controller "the published installer image of rhel-03" removed
   effect host-setting machine/rhel-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-03
   effect data machine/rhel-03/root "the installed operating system of rhel-03" leaves-with machine-rhel-03
+  replay-safe
 block os-install-rhel-04
   Machine/rhel-04 os-install-anaconda-v1 stage machines request 6964c18e05f8526a
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-04
@@ -528,6 +529,7 @@ block os-install-rhel-04
   effect regenerable-content controller "the published installer image of rhel-04" removed
   effect host-setting machine/rhel-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-04
   effect data machine/rhel-04/root "the installed operating system of rhel-04" leaves-with machine-rhel-04
+  replay-safe
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request b6026691b96b7aa6
   consumes data-loss
@@ -578,6 +580,7 @@ block os-install-rhel-01
   effect regenerable-content controller "the published installer image of rhel-01" removed
   effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
   effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
+  replay-safe
 block os-install-rhel-02
   Machine/rhel-02 os-install-anaconda-v1 stage machines request 38c827d1300b5a88
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02 os-firewall-rhel-02
@@ -588,6 +591,7 @@ block os-install-rhel-02
   effect regenerable-content controller "the published installer image of rhel-02" removed
   effect host-setting machine/rhel-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-02
   effect data machine/rhel-02/root "the installed operating system of rhel-02" leaves-with machine-rhel-02
+  replay-safe
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 2696c2d736daf3e0
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-install-rhel-04

@@ -121,6 +121,7 @@ block os-install-metal-01
   effect host-setting machine/metal-01/bmc "the artifact server's certificate authority imported into the BMC of metal-01" retained released-machine
   effect credential machine/metal-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
   effect data machine/metal-01/root "the installed operating system of metal-01" retained released-machine
+  replay-safe
 block os-install-metal-erase
   Machine/metal-erase os-install-anaconda-v1 stage machines request 6b06b2eba7ce22f6
   exclusive bmc-media:bmc-erase.metal.example.test:443
@@ -132,6 +133,7 @@ block os-install-metal-erase
   effect host-setting machine/metal-erase/bmc "the artifact server's certificate authority imported into the BMC of metal-erase" retained released-machine
   effect credential machine/metal-erase/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-erase
   effect data machine/metal-erase/root "the installed operating system of metal-erase" leaves-with physical-erase-metal-erase
+  replay-safe
 block machine-metal-01
   Machine/metal-01 machine-baremetal-v1 stage machines request 79215ea1f1eeb959
   depends os-install-metal-01

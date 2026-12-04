@@ -98,10 +98,25 @@ apply:
     waits for ceph-pool-rbd-data: requires CephPool/rbd-data
     waits for controller-prerequisites: engine:controller
 removal:
+  os-install-rhel-01
+  os-install-rhel-02
+  os-install-rhel-03
   ceph-client-rbd-canary
+    waits for os-install-rhel-01
+    waits for os-install-rhel-02
+    waits for os-install-rhel-03
   ceph-policy-ssd-hosts
+    waits for os-install-rhel-01
+    waits for os-install-rhel-02
+    waits for os-install-rhel-03
   ceph-service-ceph-lab-crash
+    waits for os-install-rhel-01
+    waits for os-install-rhel-02
+    waits for os-install-rhel-03
   proxy-lab-proxy
+    waits for os-install-rhel-01
+    waits for os-install-rhel-02
+    waits for os-install-rhel-03
   ceph-pool-rbd-data
     waits for ceph-client-rbd-canary
   ceph-cluster-ceph-lab
@@ -123,16 +138,11 @@ removal:
     waits for ceph-host-ceph-lab-rhel-03
     waits for ceph-pool-rbd-data
     waits for ceph-service-ceph-lab-crash
-  os-install-rhel-01
+  dns-lab-dns
     waits for ceph-cluster-ceph-lab
     waits for ceph-host-ceph-lab-rhel-01
-  os-install-rhel-02
-    waits for ceph-cluster-ceph-lab
     waits for ceph-host-ceph-lab-rhel-02
-  os-install-rhel-03
-    waits for ceph-cluster-ceph-lab
     waits for ceph-host-ceph-lab-rhel-03
-  dns-lab-dns
     waits for os-install-rhel-01
     waits for os-install-rhel-02
     waits for os-install-rhel-03
@@ -149,10 +159,15 @@ removal:
     waits for ceph-host-ceph-lab-rhel-03
     waits for os-install-rhel-03
   ntp-lab-ntp
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-01
+    waits for ceph-host-ceph-lab-rhel-02
+    waits for ceph-host-ceph-lab-rhel-03
     waits for os-install-rhel-01
     waits for os-install-rhel-02
     waits for os-install-rhel-03
   os-package-tree-rhel-9-8
+    waits for ceph-cluster-ceph-lab
     waits for ceph-host-ceph-lab-rhel-01
     waits for ceph-host-ceph-lab-rhel-02
     waits for ceph-host-ceph-lab-rhel-03
@@ -160,6 +175,10 @@ removal:
     waits for os-install-rhel-02
     waits for os-install-rhel-03
   artifact-server-lab-artifacts
+    waits for ceph-cluster-ceph-lab
+    waits for ceph-host-ceph-lab-rhel-01
+    waits for ceph-host-ceph-lab-rhel-02
+    waits for ceph-host-ceph-lab-rhel-03
     waits for os-install-rhel-01
     waits for os-install-rhel-02
     waits for os-install-rhel-03

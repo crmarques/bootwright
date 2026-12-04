@@ -435,6 +435,7 @@ block os-install-rhel-01
   effect regenerable-content controller "the published installer image of rhel-01" removed
   effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
   effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
+  replay-safe
 block os-install-rhel-02
   Machine/rhel-02 os-install-anaconda-v1 stage machines request efb2026426d58bb7
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02
@@ -445,6 +446,7 @@ block os-install-rhel-02
   effect regenerable-content controller "the published installer image of rhel-02" removed
   effect host-setting machine/rhel-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-02
   effect data machine/rhel-02/root "the installed operating system of rhel-02" leaves-with machine-rhel-02
+  replay-safe
 block os-install-rhel-03
   Machine/rhel-03 os-install-anaconda-v1 stage machines request 057ca029928b1b87
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03
@@ -455,6 +457,7 @@ block os-install-rhel-03
   effect regenerable-content controller "the published installer image of rhel-03" removed
   effect host-setting machine/rhel-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-03
   effect data machine/rhel-03/root "the installed operating system of rhel-03" leaves-with machine-rhel-03
+  replay-safe
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 24a9c8e2cf6029fe
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03

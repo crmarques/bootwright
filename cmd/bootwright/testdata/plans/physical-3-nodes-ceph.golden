@@ -403,6 +403,7 @@ block os-install-metal-01
   effect host-setting machine/metal-01/bmc "the artifact server's certificate authority imported into the BMC of metal-01" retained released-machine
   effect credential machine/metal-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-01
   effect data machine/metal-01/root "the installed operating system of metal-01" leaves-with physical-erase-metal-01
+  replay-safe
 block os-install-metal-02
   Machine/metal-02 os-install-anaconda-v1 stage machines request c4f70c167927dbc7
   exclusive bmc-media:bmc-02.metal.example.test:443
@@ -416,6 +417,7 @@ block os-install-metal-02
   effect host-setting machine/metal-02/bmc "the artifact server's certificate authority imported into the BMC of metal-02" retained released-machine
   effect credential machine/metal-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-02
   effect data machine/metal-02/root "the installed operating system of metal-02" leaves-with physical-erase-metal-02
+  replay-safe
 block os-install-metal-03
   Machine/metal-03 os-install-anaconda-v1 stage machines request 4fe65a088bd721f6
   exclusive bmc-media:bmc-03.metal.example.test:443
@@ -429,6 +431,7 @@ block os-install-metal-03
   effect host-setting machine/metal-03/bmc "the artifact server's certificate authority imported into the BMC of metal-03" retained released-machine
   effect credential machine/metal-03/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-03
   effect data machine/metal-03/root "the installed operating system of metal-03" leaves-with physical-erase-metal-03
+  replay-safe
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request c301f170b3536410
   exclusive path:/var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree

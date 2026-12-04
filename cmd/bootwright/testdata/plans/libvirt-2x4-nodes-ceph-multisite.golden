@@ -761,6 +761,7 @@ block os-install-client
   effect regenerable-content controller "the published installer image of client" removed
   effect host-setting machine/client/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-client
   effect data machine/client/root "the installed operating system of client" leaves-with machine-client
+  replay-safe
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0625209f1ff52f34
   impact close-listener 192.0.2.1:3128
@@ -1162,6 +1163,7 @@ block os-install-secondary-01
   effect regenerable-content controller "the published installer image of secondary-01" removed
   effect host-setting machine/secondary-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-01
   effect data machine/secondary-01/root "the installed operating system of secondary-01" leaves-with machine-secondary-01
+  replay-safe
 block os-install-secondary-02
   Machine/secondary-02 os-install-anaconda-v1 stage machines request f1efa7d003696930
   depends ceph-cluster-secondary ceph-host-secondary-secondary-02
@@ -1172,6 +1174,7 @@ block os-install-secondary-02
   effect regenerable-content controller "the published installer image of secondary-02" removed
   effect host-setting machine/secondary-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-02
   effect data machine/secondary-02/root "the installed operating system of secondary-02" leaves-with machine-secondary-02
+  replay-safe
 block os-install-secondary-03
   Machine/secondary-03 os-install-anaconda-v1 stage machines request e04902a37731be83
   depends ceph-cluster-secondary ceph-host-secondary-secondary-03
@@ -1182,6 +1185,7 @@ block os-install-secondary-03
   effect regenerable-content controller "the published installer image of secondary-03" removed
   effect host-setting machine/secondary-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-03
   effect data machine/secondary-03/root "the installed operating system of secondary-03" leaves-with machine-secondary-03
+  replay-safe
 block os-install-secondary-04
   Machine/secondary-04 os-install-anaconda-v1 stage machines request c1a5fe14473db681
   depends ceph-cluster-secondary ceph-host-secondary-secondary-04
@@ -1192,6 +1196,7 @@ block os-install-secondary-04
   effect regenerable-content controller "the published installer image of secondary-04" removed
   effect host-setting machine/secondary-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-04
   effect data machine/secondary-04/root "the installed operating system of secondary-04" leaves-with machine-secondary-04
+  replay-safe
 block ceph-image-primary
   CephCluster/primary storage-ceph-image-v1 stage clusters request 010fe13d6bd9acb7
   depends ceph-cluster-primary ceph-filesystem-primary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror
@@ -1286,6 +1291,7 @@ block os-install-primary-01
   effect regenerable-content controller "the published installer image of primary-01" removed
   effect host-setting machine/primary-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-01
   effect data machine/primary-01/root "the installed operating system of primary-01" leaves-with machine-primary-01
+  replay-safe
 block os-install-primary-02
   Machine/primary-02 os-install-anaconda-v1 stage machines request 664e1eea74047fdc
   depends ceph-cluster-primary ceph-host-primary-primary-02
@@ -1296,6 +1302,7 @@ block os-install-primary-02
   effect regenerable-content controller "the published installer image of primary-02" removed
   effect host-setting machine/primary-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-02
   effect data machine/primary-02/root "the installed operating system of primary-02" leaves-with machine-primary-02
+  replay-safe
 block os-install-primary-03
   Machine/primary-03 os-install-anaconda-v1 stage machines request 0d72aba30284ccfb
   depends ceph-cluster-primary ceph-host-primary-primary-03
@@ -1306,6 +1313,7 @@ block os-install-primary-03
   effect regenerable-content controller "the published installer image of primary-03" removed
   effect host-setting machine/primary-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-03
   effect data machine/primary-03/root "the installed operating system of primary-03" leaves-with machine-primary-03
+  replay-safe
 block os-install-primary-04
   Machine/primary-04 os-install-anaconda-v1 stage machines request 0999930d9dbe1551
   depends ceph-cluster-primary ceph-host-primary-primary-04
@@ -1316,6 +1324,7 @@ block os-install-primary-04
   effect regenerable-content controller "the published installer image of primary-04" removed
   effect host-setting machine/primary-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-04
   effect data machine/primary-04/root "the installed operating system of primary-04" leaves-with machine-primary-04
+  replay-safe
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c46a413fa172864e
   depends os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04

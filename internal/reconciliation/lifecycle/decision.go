@@ -100,7 +100,11 @@ func (d decider) withPhases(ctx context.Context, store recordReader, decided ope
 	if decided.noop || decided.finalize {
 		return decided, nil
 	}
-	phases, err := proveInverse(decided.plan, decided.phases, decided.operation)
+	var replay CapabilityResolver
+	if !decided.fresh {
+		replay = d.capabilities
+	}
+	phases, err := proveInverse(ctx, replay, decided.plan, decided.phases, decided.operation)
 	if err != nil {
 		return decided, err
 	}
@@ -713,7 +717,7 @@ func (d decider) replacing(ctx context.Context, store decisionRecords, decided o
 	var err error
 	decided.replacedPhases = d.planner.computePhases(frozen)
 	if len(unprovedOutside(frozen, states, nil)) != 0 {
-		if decided.replacedPhases, err = proveInverse(frozen, decided.replacedPhases, operation); err != nil {
+		if decided.replacedPhases, err = proveInverse(ctx, d.capabilities, frozen, decided.replacedPhases, operation); err != nil {
 			return operationPlan{}, err
 		}
 		if err = d.planner.proveEffects(ctx, frozen, decided.replacedPhases, operation); err != nil {

@@ -102,6 +102,9 @@ type Inverse struct {
 	Hosts      []HostNeed      `json:"hosts,omitempty"`
 	Influence  []string        `json:"influence,omitempty"`
 	Unread     bool            `json:"unread,omitempty"`
+	Phase      string          `json:"phase,omitempty"`
+	Inverted   *[]string       `json:"inverted,omitempty"`
+	ReplaySafe bool            `json:"replaySafe,omitempty"`
 }
 
 type HostNeed struct {
@@ -132,6 +135,16 @@ const (
 	NeedHostReleased = "host-released"
 )
 
+const (
+	PhasePreStop      = "pre-stop"
+	PhaseOnline       = "online"
+	PhaseDeferredStop = "deferred-stop"
+)
+
+func KnownPhase(phase string) bool {
+	return phase == PhasePreStop || phase == PhaseOnline || phase == PhaseDeferredStop
+}
+
 func KnownCoverage(coverage string) bool {
 	return slices.Contains([]string{CoverageDeleted, CoverageRootErased, CoverageRootCleared, CoverageDataDisks, CoverageWaived}, coverage)
 }
@@ -145,7 +158,7 @@ func RootGone(coverage string) bool {
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil || len(i.Hosts) != 0 || len(i.Influence) != 0 || i.Unread)
+	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil || len(i.Hosts) != 0 || len(i.Influence) != 0 || i.Unread || i.Phase != "" || i.Inverted != nil || i.ReplaySafe)
 }
 
 type Block struct {
@@ -500,6 +513,9 @@ func order(definitions []BlockDefinition) ([]BlockDefinition, error) {
 				return nil, planError("lifecycle block effect is taken back by a block the plan does not contain")
 			}
 		}
+		if inverted := definition.Inverse.Inverted; inverted != nil && slices.ContainsFunc(*inverted, func(id string) bool { _, found := known[id]; return !found }) {
+			return nil, planError("lifecycle block was inverted from a block the plan does not contain")
+		}
 	}
 	wave, err := waves(known)
 	if err != nil {
@@ -746,6 +762,9 @@ func validateInverse(definition BlockDefinition) error {
 	if inverse.Covers != "" && !KnownCoverage(inverse.Covers) || inverse.Needs != "" && !KnownNeed(inverse.Needs) {
 		return planError("lifecycle block states a coverage or a retirement need outside the closed set")
 	}
+	if err := validateOrder(definition.ID, inverse); err != nil {
+		return err
+	}
 	if !validSurvivors(inverse.Survivors) {
 		return planError("lifecycle block survivors must be bounded, unique, ordered safe Machine names, each removed by a safe block identity or left")
 	}
@@ -765,6 +784,16 @@ func validateInverse(definition BlockDefinition) error {
 		return planError("lifecycle block settled by declaration states no check of its own that reads nothing")
 	}
 	return validEffects(definition)
+}
+
+func validateOrder(id string, inverse *Inverse) error {
+	if inverse.Phase != "" && !KnownPhase(inverse.Phase) {
+		return planError("lifecycle block states a removal phase outside the closed set")
+	}
+	if inverted := inverse.Inverted; inverted != nil && (len(*inverted) > MaxBlocks || !uniqueSorted(*inverted) || slices.ContainsFunc(*inverted, func(other string) bool { return !ValidSegment(other) || other == id })) {
+		return planError("lifecycle block inverted dependencies must be bounded, unique, ordered and other safe block identities")
+	}
+	return nil
 }
 
 // canonicalRequest rejects anything a later reader could decode differently:
@@ -855,6 +884,13 @@ func clone(definition BlockDefinition) BlockDefinition {
 		inverse.Blanks, inverse.Survivors, inverse.Effects = slices.Clone(inverse.Blanks), slices.Clone(inverse.Survivors), CloneEffects(inverse.Effects)
 		inverse.Recorded = inverse.Recorded.Clone()
 		inverse.Hosts, inverse.Influence = slices.Clone(inverse.Hosts), slices.Clone(inverse.Influence)
+		if inverse.Inverted != nil {
+			inverted := slices.Clone(*inverse.Inverted)
+			if inverted == nil {
+				inverted = []string{}
+			}
+			inverse.Inverted = &inverted
+		}
 		definition.Inverse = &inverse
 	}
 	return definition

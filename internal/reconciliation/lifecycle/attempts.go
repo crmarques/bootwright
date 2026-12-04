@@ -540,8 +540,7 @@ func provesAbsence(inverse *reconciliation.Inverse) bool {
 }
 
 func (s Service) released(run invocation, block reconciliation.Block) bool {
-	facts, _ := s.factsOf(block)
-	return run.unregistered[block.Object] && facts.PreStopRemoval
+	return run.unregistered[block.Object] && block.Inverse != nil && block.Inverse.Phase == reconciliation.PhasePreStop
 }
 
 // invoke runs the capability inside the controller runtime. The approved
@@ -1043,8 +1042,7 @@ func (s Service) replayEffect(ctx context.Context, store OperationStore, operati
 }
 
 func (s Service) replayable(ctx context.Context, store OperationStore, operation operationstore.Operation, block reconciliation.Block, capability Capability, attempt int) bool {
-	removal, err := capability.Removal(ctx, block)
-	if err != nil || !removal.ReplaySafe || operation.Verb != reconciliation.Destroy {
+	if block.Inverse == nil || !block.Inverse.ReplaySafe || operation.Verb != reconciliation.Destroy {
 		return false
 	}
 	owner, err := ownerID(ctx, store, operation, block.ID)

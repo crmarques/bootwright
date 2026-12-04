@@ -26,12 +26,14 @@ type removalPhases struct {
 	power            map[string][]reconciliation.HostNeed
 	influence        map[string][]string
 	gone             map[string]string
+	order            map[string]frozenStep
 }
 
 func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
 	if plan.Verb != reconciliation.Destroy {
 		return removalPhases{effects: map[string]bool{}, machines: map[string]bool{}, retired: map[string]bool{}, preStop: map[string]bool{}, preStopMachines: map[string]bool{}, survivors: map[string][]SurvivingConsumer{}}
 	}
+	plan = removalGraph(plan)
 	proofs := map[string][][]string{}
 	retired, consumerHosts, survivors, witnesses := s.retiredWithHosts(plan, proofs)
 	for {
@@ -55,6 +57,7 @@ func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
 			boundary.covers, boundary.needs = s.coverageFacts(plan)
 			boundary.survives = s.survivorFacts(plan, boundary.leavesWith)
 			boundary.power, boundary.influence, boundary.gone = s.removalColumn(plan, retired, consumerHosts)
+			boundary.order = removalOrder(plan, boundary)
 			return boundary
 		}
 	}

@@ -1070,7 +1070,7 @@ member, fails the test.
 | `.blocks[].id` | required | the block identity |
 | `.blocks[].description` | required | its single-line description |
 | `.blocks[].stage` | required | the stage it belongs to |
-| `.blocks[].dependencies` | required; `[]` when empty | the block identities it waits for |
+| `.blocks[].dependencies` | required; `[]` when empty | the block identities it waits for; a removal's list is its frozen order |
 | `.blocks[].prerequisites` | optional: absent means none | predecessor blocks it waits for, never counted by scheduling |
 | `.blocks[].clusterOwners` | optional: absent means no cluster owns it | at most two owning clusters |
 | `.blocks[].exclusive` | optional: absent means it shares every host resource | host resources it does not share while it runs |
@@ -1110,6 +1110,9 @@ member, fails the test.
 | `.blocks[].inverse.hosts[].power` | required | `off` or `on` |
 | `.blocks[].inverse.influence` | optional | the Machines the step's services can change |
 | `.blocks[].inverse.unread` | optional: absent means its check reads its target | `true`: the step runs its removal, and its check reads nothing (`Removal.Reads` false); never beside `basis` |
+| `.blocks[].inverse.phase` | optional: absent means an ordinary step | its [removal phase](#online-and-pre-stop-removal-order): `pre-stop`, `online` or `deferred-stop` |
+| `.blocks[].inverse.inverted` | optional: absent means its dependencies are its inverted edges | the inverted edges its frozen order was derived from, `[]` when it had none |
+| `.blocks[].inverse.replaySafe` | optional: absent means not | whether an inconclusive attempt of the step is retried once |
 | `.blocks[].kind` | required | the object kind |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
@@ -1807,10 +1810,10 @@ Every apply or destroy decision, and every plan preview, yields one in-memory
 operation plan: the frozen block DAG with the bound selection, the decided
 mode, the durable basis the executor re-proves, the capability bindings and the
 [removal phases](#quiescence-before-removal). The executor acts only on that plan and the ports, after
-re-proving its basis, and never plans again. Each invocation recomputes the
-removal phases from the frozen plan, persisting none, and computes the same
-phases with and without `--keep-going`; a removal block freezes its
-`leavesWith` answer.
+re-proving its basis, and never plans again. A removal freezes each block's
+`leavesWith` answer, its removal phase and the order edges that phase implies;
+each later invocation recomputes the phases from the frozen plan only to prove
+them equal, and computes the same phases with and without `--keep-going`.
 
 Each invocation carries one command: what its operator asked beyond the
 context and selection. The command line fixes `--keep-going`,
@@ -2289,9 +2292,10 @@ plan's inverse freezes each step's `leavesWith`, covers, needs, survivors,
 kept hosts, its [removal power need](#power-before-a-new-apply-or-destroy)
 per Machine and its influence, which every later decision proves again
 (`destroy.inverse-moved`), and a staged destroy freezes its kept power, the
-projection of that power column. The
-phases and stop groups (online removal, pre-stop removal and online
-retirement) are read live. A block whose facts cannot be read refuses its
+projection of that power column. Each
+step's removal phase (online or pre-stop) and the order it implies are frozen
+and proved the same way; the stop groups (the online retirement included) are
+read live. A block whose facts cannot be read refuses its
 removal with `engine.other-build`, naming the block. It finds a
 Machine's own steps, its power targets, a host's role and a staged destroy's
 fleet only from these links, never from a block's kind or a binding's family;
@@ -3331,7 +3335,7 @@ remedy.
 | Gate | When it runs | What it reads | Stop |
 | --- | --- | --- | --- |
 | Leaves-with containment | at the decision under the shared lock, preview included, for a fresh staged destroy or a widening to a floor | each frozen inverse's `leavesWith` against the staged plan | [`destroy.stage-keeps-host`](cli/stops.md#staged-destroy-decisions) |
-| Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects, basis and unread | [`destroy.inverse-moved`](cli/stops.md#decisions) |
+| Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects, basis and unread, phase, the frozen order and its inverted edges, replay safety | [`destroy.inverse-moved`](cli/stops.md#decisions) |
 | Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the kept-hosts and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
 | Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
 | Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
@@ -3602,7 +3606,9 @@ performs, and its `inverse`, frozen with the plan and covered by its digest,
 states the blocks of the same removal its effect leaves with (`leavesWith`), the kept Machines a staged removal is
 complete on (`keptHosts`), a Machine step's host coverage (`covers`), a
 host-bound step's [retirement need](#retirement-need-and-host-coverage)
-(`needs`), the provided hosts its effects survive on (`survivors`), its located
+(`needs`), the provided hosts its effects survive on (`survivors`), its
+removal phase (`phase`), the inverted edges its frozen order was derived from
+(`inverted`), whether an inconclusive attempt is retried (`replaySafe`), its located
 effects and its basis ([removal dispositions](#removal-dispositions),
 `effects`, `basis`), whether a step that runs its removal has a check that
 reads nothing (`unread`, from `Removal.Reads`, held to the check's code by
@@ -3648,9 +3654,11 @@ a host-bound block leaves with the first block whose coverage meets its
 [need](#retirement-need-and-host-coverage) on each of its hosts, ordered and
 unique, unless a surviving consumer or a deferral keeps it online, and it
 freezes each Machine step's `covers` and each host-bound step's `needs` with
-it. Every later invocation of that removal, its preview included,
-computes the rule only to prove it equal. A different `leavesWith`, `covers`
-or `needs` refuses
+it, with each step's `phase`, its frozen dependencies, its `inverted` edges and
+its `replaySafe` answer. Every later invocation of that removal, its preview
+included, computes the rule only to prove it equal, the order from the
+inverted graph the frozen plan restores. A different `leavesWith`, `covers`,
+`needs`, phase, order or replay safety refuses
 `destroy.inverse-moved` before any effect, naming the block, the frozen and the
 computed answer, with the remedy to continue or replace the removal with the
 build that registered it. Replacing a failed removal also proves the failed
@@ -4774,9 +4782,17 @@ and its own published content and that no other block's inverse or retirement
 reads, such as an installation's unregistration from its subscription service.
 Machine blocks whose inverse dependency closure contains such a block, and
 that no online effect already defers, skip the initial stop proof and are
-listed under `Bootwright starts and stops again`. Once the removal registers and every
-unproved effect is resolved, the engine runs every pre-stop inverse first,
-ahead of dependency order, and starts nothing else until each has durably
+listed under `Bootwright starts and stops again`. The removal plan freezes
+that order as edges: a pre-stop block waits on no step, each step that waited
+on one waits on what it waited on instead, and every other step without
+another wait waits on every pre-stop block, its original edges kept in
+`inverted`, so no order between two other steps is lost
+(`TestARemovalFreezesItsPhasesAndTheOrderTheRunFollows`). A block whose facts
+state both an online and a pre-stop removal refuses `engine.request-defect`
+before registration
+(`TestABlockDeclaringOnlineAndPreStopRemovalIsRefusedAtFreeze`). Once the
+removal registers and every unproved effect is resolved, the engine runs every
+pre-stop inverse first and starts nothing else until each has durably
 completed. It then proves those Machines stopped before any other inverse: a
 live or unproved target pauses the registered removal with the stop commands,
 and repeating destroy after the operator stops them continues it without
@@ -4788,6 +4804,8 @@ retirement runs after the stop proof. A destroy may name, with
 performed outside Bootwright; the removal plan freezes that name, and the
 pre-stop inverse of those Machines' blocks removes nothing from their guest
 ([managed OS](managed-os.md#rerun-after-manual-unregistration)).
+
+#### Removal evidence and the initial stop
 
 Every execution and quiescence probe carries its immutable owning apply
 identity. `ApplyProved` supplies detached frozen blocks and durable completion

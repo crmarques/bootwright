@@ -253,6 +253,7 @@ block os-install-mirror
   effect regenerable-content controller "the published installer image of mirror" removed
   effect host-setting machine/mirror/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-mirror
   effect data machine/mirror/root "the installed operating system of mirror" leaves-with machine-mirror
+  replay-safe
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request eaf2eb7825d2de14
   depends cluster-install-sno os-install-mirror

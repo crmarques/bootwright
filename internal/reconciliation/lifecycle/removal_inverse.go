@@ -56,6 +56,9 @@ func inverseOf(recorded *reconciliation.Recorded, leavesWith, keptHosts, blanks 
 }
 
 func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]removalClaim) (reconciliation.Plan, error) {
+	if err := s.refuseBothPhases(plan); err != nil {
+		return reconciliation.Plan{}, err
+	}
 	phases := s.computePhases(plan)
 	if err := s.refuseUnsafeAbandonment(plan, phases); err != nil {
 		return reconciliation.Plan{}, err
@@ -69,11 +72,13 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 	for _, block := range plan.Blocks {
 		definition := block.BlockDefinition
 		var keptHosts, blanks []string
+		replaySafe := false
 		if definition.Inverse != nil {
-			keptHosts, blanks = definition.Inverse.KeptHosts, definition.Inverse.Blanks
+			keptHosts, blanks, replaySafe = definition.Inverse.KeptHosts, definition.Inverse.Blanks, definition.Inverse.ReplaySafe
 		}
 		claim := claims[block.ID]
-		definition.Inverse = withColumn(withEffects(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID]), phases.power[block.ID], phases.influence[block.ID])
+		definition.Inverse = withColumn(withEffects(withOrder(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), phases.order[block.ID], replaySafe), effects[block.ID], bases[block.ID]), phases.power[block.ID], phases.influence[block.ID])
+		definition.Dependencies = phases.order[block.ID].dependencies
 		if unread(claim, bases[block.ID]) {
 			definition.Inverse = withUnread(definition.Inverse)
 		}
@@ -123,7 +128,7 @@ func withUnread(inverse *reconciliation.Inverse) *reconciliation.Inverse {
 	return inverse
 }
 
-func proveInverse(plan reconciliation.Plan, phases removalPhases, operation operationstore.Operation) (removalPhases, error) {
+func proveInverse(ctx context.Context, replay CapabilityResolver, plan reconciliation.Plan, phases removalPhases, operation operationstore.Operation) (removalPhases, error) {
 	remedy := "continue or replace the removal with the build that registered it"
 	if operation.ID != "" {
 		remedy = "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
@@ -152,6 +157,9 @@ func proveInverse(plan reconciliation.Plan, phases removalPhases, operation oper
 			return phases, destroyInverseMoved.Fail(
 				"the removal plan froze that the step "+block.ID+" leaves on its surviving hosts "+survivorList(frozen.Survivors)+", and this executable computes "+survivorList(computed),
 				remedy)
+		}
+		if err := proveOrder(ctx, replay, block, *frozen, phases.order[block.ID], operation.Executable, remedy); err != nil {
+			return phases, err
 		}
 	}
 	phases.retired = frozenRetired(plan)

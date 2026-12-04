@@ -234,20 +234,20 @@ func TestPreStopRemovalNeverRepeatsACompletedInverseBesideARetriedOne(t *testing
 	h.capability.quiescence = map[string]Quiescence{"machine": {State: Live, Reason: "running", Stop: preStopMachineStop}}
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeUnknown}}
 	result, err := destroy(h)
-	if err == nil || result.Receipt.State != string(reconciliation.OperationUnknown) || !slices.Equal(h.capability.destroys, []string{"installation-b", "installation"}) {
+	if err == nil || result.Receipt.State != string(reconciliation.OperationUnknown) || !slices.Equal(h.capability.destroys, []string{"installation", "installation-b"}) {
 		t.Fatalf("lost second pre-stop inverse = %+v, removed %v (%v)", result, h.capability.destroys, err)
 	}
 	h.capability.outcomes, h.capability.observations = nil, []Observation{{Effect: reconciliation.EffectNoEffect}}
 	result, err = destroy(h)
-	if firstCode(err) != "destroy.in-use" || result == nil || result.Receipt.State != string(reconciliation.OperationPaused) || !slices.Contains(h.capability.calls, "observe-removal:installation") {
+	if firstCode(err) != "destroy.in-use" || result == nil || result.Receipt.State != string(reconciliation.OperationPaused) || !slices.Contains(h.capability.calls, "observe-removal:installation-b") {
 		t.Fatalf("resolved pair = %+v, removed %v (%v)", result, h.capability.destroys, err)
 	}
-	if !slices.Equal(h.capability.destroys, []string{"installation-b", "installation", "installation"}) {
+	if !slices.Equal(h.capability.destroys, []string{"installation", "installation-b", "installation-b"}) {
 		t.Fatalf("retrying one pre-stop inverse repeated the completed one: %v", h.capability.destroys)
 	}
 	h.capability.quiescence["machine"] = Quiescence{State: Quiescent}
 	result, err = destroy(h)
-	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || occurrences(h.capability.destroys, "installation-b") != 1 || occurrences(h.capability.destroys, "installation") != 2 {
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || occurrences(h.capability.destroys, "installation") != 1 || occurrences(h.capability.destroys, "installation-b") != 2 {
 		t.Fatalf("after stop = %+v, removed %v (%v)", result, h.capability.destroys, err)
 	}
 }
