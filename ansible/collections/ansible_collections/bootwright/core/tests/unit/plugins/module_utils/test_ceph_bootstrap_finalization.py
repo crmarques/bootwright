@@ -465,9 +465,11 @@ def test_late_license_native_failure_propagates_and_readback_is_required(native)
     state, unused, events = enrollment(native)
     failure = state["failure"]
     state["fail"] = True
+    # The hosts enroll first: a spent horizon leaves an enrollment no time for its readback, so it would hand the hosts on.
+    assert native.enroll() == {"changed": True}
     native.horizon = native.clock()
     with pytest.raises(ceph_native.NativeFailure) as caught:
-        finish_enrollment(native)
+        native.license()
     assert caught.value is failure and events.count("accept-license") == 1
     state.update(fail=False, publish=False)
     with pytest.raises(ceph_native.Refusal, match="^not-ready$"):

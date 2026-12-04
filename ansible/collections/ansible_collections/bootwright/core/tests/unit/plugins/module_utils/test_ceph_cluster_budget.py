@@ -108,7 +108,9 @@ def test_enrollment_batches_reserve_readback_and_resume_with_all_host_attempts(n
     grow_hosts(native.request, hosts)
     clock = recovery.manual_clock(native)
     inventory, events = recovery.enrollment_fixture(native, {"config": 0, "inventory": 0})
-    native.execution_deadline = 160
+    # One host's apply allowance and the readback's window (one inventory read, one manager interval and a repeated read) fit.
+    native.execution_deadline = 60 + ceph_native.ENROLLMENT_READBACK
+    assert ceph_native.ENROLLMENT_READBACK == 2 * 60 + ceph_native.MANAGER_INTERVAL
     for count in range(1, hosts + 1):
         result = native.enroll()
         assert result == ({"changed": True, "remaining": True} if count < hosts else {"changed": True})
@@ -120,17 +122,61 @@ def test_enrollment_batches_reserve_readback_and_resume_with_all_host_attempts(n
     assert [event for event in events if event.startswith("node-")] == [host["name"] for host in native.request["hosts"]]
 
 
+# A call left too little time for even one host's apply and readback makes no effect and hands the rest to the next call, whose
+# fresh worker budget the caller's bounded loop gives; the loop alone refuses enrollment-budget once its calls are spent.
 def test_enrollment_no_admissible_host_has_no_effect(native):
     recovery.manual_clock(native)
     inventory, events = recovery.enrollment_fixture(native, {"config": 0, "inventory": 0})
-    native.execution_deadline = 119
+    native.execution_deadline = 60 + ceph_native.ENROLLMENT_READBACK - 1
     before = copy.deepcopy(native.markers.records)
-    with pytest.raises(ceph_native.Refusal, match="^enrollment-budget$"):
-        native.enroll()
-    assert native.markers.read("bootstrap-enrollment.json") == staging.recovery_scope(native.request)
-    assert {name: value for name, value in native.markers.records.items() if name != "bootstrap-enrollment.json"} == before
+    assert native.enroll() == {"changed": False, "remaining": True}
+    assert native.markers.records == before
     assert not inventory
-    assert not any(event.startswith("node-") for event in events)
+    assert not any(event.startswith("node-") or event == "apply" for event in events)
+
+
+def applied_windows(native):
+    """Each enrollment apply's host count and the time its native commands are given before their deadline."""
+    original, windows = native.ceph, []
+
+    def ceph(*args, **kwargs):
+        if args[:2] == ("orch", "apply"):
+            windows.append((kwargs["data"].count(b"hostname"), native.command_deadline - native.clock(), kwargs["timeout"]))
+        return original(*args, **kwargs)
+    native.ceph = ceph
+    return windows
+
+
+# The apply runs inside one manager wait, so a batch is only as large as that wait gives each host its full 60 s, and never larger
+# than the phase horizon and the worker's deadline leave for the apply and the readback's window after it.
+@pytest.mark.parametrize("horizon, execution, batches", [
+    (None, None, [5, 1]),
+    (300, None, [2, 2, 2]),
+    (None, 60 * 3 + 2 * 60 + 5, [3, 3]),
+])
+def test_enrollment_batches_fit_the_manager_wait_the_horizon_and_the_worker_deadline(native, horizon, execution, batches):
+    grow_hosts(native.request, 6)
+    clock = recovery.manual_clock(native)
+    inventory, unused = recovery.enrollment_fixture(native, {"config": 0, "inventory": 0})
+    windows = applied_windows(native)
+    for index, size in enumerate(batches):
+        native.horizon = None if horizon is None else clock["value"] + horizon
+        native.execution_deadline = None if execution is None else clock["value"] + execution
+        assert native.enroll() == ({"changed": True, "remaining": True} if index < len(batches) - 1 else {"changed": True})
+        count, window, timeout = windows[-1]
+        assert count == size and timeout == 60 * size and window >= 60 * size
+    assert len(inventory) == 6
+
+
+def test_a_manager_wait_ends_by_the_worker_deadline(native):
+    clock = recovery.manual_clock(native)
+    clock["value"] = 1000.0
+    assert native.wait_deadline() == 1000.0 + ceph_native.MANAGER_WAIT
+    native.horizon = 1400.0
+    native.execution_deadline = 1100.0
+    assert native.wait_deadline() == 1100.0
+    native.execution_deadline = 1500.0
+    assert native.wait_deadline() == 1300.0
 
 
 @pytest.mark.parametrize("stop", ["applied", "last-completion", "license"])

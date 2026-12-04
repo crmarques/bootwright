@@ -119,6 +119,9 @@ CEPHADM_TIME_UNITS = ("chrony.service", "chronyd.service", "systemd-timesyncd.se
 MANAGER_WAIT = 300
 MANAGER_INTERVAL = 5
 MANAGER_HORIZON = 480
+# What an enrollment batch leaves after its apply for the inventory readback: one read at its 60 s command allowance, one manager
+# interval and one repeated read, the window in which a readback a restarting manager failed is made again.
+ENROLLMENT_READBACK = 2 * 60 + MANAGER_INTERVAL
 # A marker staging name an older build left is reaped only once its link is older than this many seconds.
 STAGE_GRACE = 60
 MANAGER_FAILURES = ("native-command", "native-timeout", "native-output")
@@ -1695,9 +1698,12 @@ class Worker:
             self.manager_scopes -= 1
 
     def wait_deadline(self):
-        """One manager wait's end: its own bound, never past the phase's horizon."""
-        deadline = self.clock() + MANAGER_WAIT
-        return deadline if self.horizon is None else min(deadline, self.horizon)
+        """One manager wait's end: its own bound, never past the phase's horizon or the worker's execution deadline."""
+        return min(self.phase_deadline(), self.clock() + MANAGER_WAIT)
+
+    def phase_deadline(self):
+        """The end no wait or command of this phase passes: the earlier of its horizon and the worker's deadline, when set."""
+        return min(deadline for deadline in (self.horizon, self.execution_deadline, float("inf")) if deadline is not None)
 
     def manager_retry(self, action, *args, **options):
         """Repeat a manager-served read or idempotent declaration, bounded, while the manager that serves it restarts."""
@@ -2497,15 +2503,19 @@ class Worker:
 
     def enroll(self):
         scope, enrolled, inventory, pending, completed = self.enrollment_state()
-        remaining = float("inf") if self.execution_deadline is None else self.execution_deadline - self.clock()
-        # Every admitted document has its full native command allowance, plus one inventory readback.
+        now = self.clock()
+        # The apply runs inside one manager wait, which cuts its commands to the wait's end, so every admitted document keeps its
+        # full 60 s native allowance only while the batch fits that wait; the readback after it is its own manager wait, so the apply
+        # and the readback's window fit before the phase's horizon and the worker's deadline, which end both waits.
         count = 0
         for size in range(1, len(pending) + 1):
-            if size * 60 + 60 <= remaining:
+            if size * 60 <= self.wait_deadline() - now and size * 60 + ENROLLMENT_READBACK <= self.phase_deadline() - now:
                 count = size
+        if pending and count == 0:
+            # Not even one host fits: no effect, and the caller's next call has a fresh worker budget.
+            return {"changed": False, "remaining": True}
         if enrolled is None:
             self.markers.write("bootstrap-enrollment.json", scope)
-        require(not pending or count > 0, "enrollment-budget")
         batch = pending[:count]
         for prefix, intent in batch:
             if self.markers.read(prefix + "-attempt.json") is None:
@@ -2513,7 +2523,8 @@ class Worker:
         if batch:
             documents = b"\n---\n".join(canonical(intent["host"]) for unused, intent in batch) + b"\n"
             self.manager_declare(self.tunnel_effect, "orch", "apply", "-i", "-", data=documents, json_result=False, timeout=60 * len(batch))
-            inventory = self.enrollment_hosts()
+            with self.commands_by(self.phase_deadline()):
+                inventory = self.enrollment_hosts()
         for prefix, intent in completed + batch:
             current = inventory.get(intent["host"]["hostname"])
             require(current is not None and set(current.get("labels", [])) == set(intent["host"]["labels"]), "not-ready")
