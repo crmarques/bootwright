@@ -964,7 +964,7 @@ func (s AdminCredentialService) adminCredentialExecution(ctx context.Context, tx
 	if err != nil {
 		return Execution{}, err
 	}
-	own, err := blockEvidence(ctx, store, owner.ID, login.block, reconciliation.Apply)
+	own, err := settledPreviousEvidence(ctx, store, owner.ID, login.block.ID)
 	if err != nil {
 		return Execution{}, err
 	}
@@ -978,7 +978,7 @@ func (s AdminCredentialService) adminCredentialExecution(ctx context.Context, tx
 		return Execution{}, err
 	}
 	execution := Execution{Context: tx.Identity().Name, Incarnation: tx.Identity().Incarnation, Block: login.block,
-		ApplyOperation: owner.ID, ApplyRegistered: owner.Created, PreviousEvidence: own.Evidence, Proved: proved, ApplyProved: proved,
+		ApplyOperation: owner.ID, ApplyRegistered: owner.Created, PreviousEvidence: own, Proved: proved, ApplyProved: proved,
 		Material: lent, Launch: launch,
 		LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 			return s.execution.locateTool(inner, store, tx.Controller(), tx.Identity().Name, basis.operation, basis.plan, tool)

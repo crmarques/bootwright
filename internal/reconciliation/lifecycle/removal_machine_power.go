@@ -146,12 +146,16 @@ func (s Service) recordedMachinePower(ctx context.Context, run invocation, execu
 	if err != nil {
 		return BlockEvidence{}, Quiescence{}, err
 	}
+	previous, err := settledPreviousEvidence(ctx, run.store, owner, original.ID)
+	if err != nil {
+		return BlockEvidence{}, Quiescence{}, err
+	}
 	lent, err := run.material.lendBound(original, ConsumeStartPower)
 	if err != nil {
 		return BlockEvidence{}, Quiescence{}, err
 	}
 	defer clear(lent)
-	state, err := reader.StartPower(ctx, Probe{ApplyOperation: owner, Context: execution.Context, Block: original, ApplyProved: deps, PreviousEvidence: proof.Evidence, Launch: execution.Launch, Material: lent})
+	state, err := reader.StartPower(ctx, Probe{ApplyOperation: owner, Context: execution.Context, Block: original, ApplyProved: deps, PreviousEvidence: previous, Launch: execution.Launch, Material: lent})
 	return proof, state, err
 }
 

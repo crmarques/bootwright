@@ -356,6 +356,23 @@ func blockEvidence(ctx context.Context, store recordReader, operation string, bl
 	return evidence, nil
 }
 
+// handsOn is false for a resolution left unknown: its evidence only explains its block.
+func handsOn(record operationstore.Attempt) bool {
+	return record.Phase == "observed" && (record.Resolution == 0 || record.Effect != reconciliation.EffectUnknown)
+}
+
+func settledPreviousEvidence(ctx context.Context, store recordReader, operation, block string) (json.RawMessage, error) {
+	record, err := store.Block(ctx, operation, block)
+	if err != nil || record.Attempts < 1 {
+		return nil, err
+	}
+	settled, err := settledAttempt(ctx, store, operation, block, record.Attempts)
+	if err != nil || !handsOn(settled) {
+		return nil, err
+	}
+	return settled.Evidence, nil
+}
+
 func settledAttempt(ctx context.Context, store recordReader, operation, block string, number int) (operationstore.Attempt, error) {
 	attempt, err := store.Attempt(ctx, operation, block, number)
 	if err != nil {

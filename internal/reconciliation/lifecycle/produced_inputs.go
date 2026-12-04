@@ -228,7 +228,7 @@ func previousBlockEvidence(ctx context.Context, store recordReader, operation, b
 		if err != nil {
 			return nil, err
 		}
-		if found && observed.Phase == "observed" && len(observed.Evidence) > 0 && string(observed.Evidence) != "null" {
+		if found && handsOn(observed) && len(observed.Evidence) > 0 && string(observed.Evidence) != "null" {
 			return slices.Clone(observed.Evidence), nil
 		}
 		attempted, err := store.Attempt(ctx, operation, block, number)

@@ -358,7 +358,7 @@ func readSuspension(ctx context.Context, store recordReader, owner string, block
 }
 
 func (s SignOnService) signOnExecution(ctx context.Context, tx Transaction, store OperationStore, basis signOnBasis, material map[string]secrets.Material, launch prerequisites.PythonLaunch) (Execution, error) {
-	own, err := blockEvidence(ctx, store, basis.owner.ID, basis.block, reconciliation.Apply)
+	own, err := settledPreviousEvidence(ctx, store, basis.owner.ID, basis.block.ID)
 	if err != nil {
 		return Execution{}, err
 	}
@@ -372,7 +372,7 @@ func (s SignOnService) signOnExecution(ctx context.Context, tx Transaction, stor
 		return Execution{}, err
 	}
 	return Execution{Context: tx.Identity().Name, Incarnation: tx.Identity().Incarnation, Block: basis.block, ApplyOperation: basis.owner.ID, ApplyRegistered: basis.owner.Created,
-		PreviousEvidence: own.Evidence, Proved: proved, ApplyProved: proved, Material: lent, Launch: launch,
+		PreviousEvidence: own, Proved: proved, ApplyProved: proved, Material: lent, Launch: launch,
 		LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 			return s.execution.locateTool(inner, store, tx.Controller(), tx.Identity().Name, basis.operation, basis.plan, tool)
 		},

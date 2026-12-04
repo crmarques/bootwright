@@ -2583,12 +2583,14 @@ blocks by the apply's observation and then by its own check
 check reads as this context's own, however that target drifted from the
 apply's request, and refuses only a block neither reading proves, naming what
 keeps the target from reading as this context's own and the removal's remedy.
-Every capability answers through `Unresolved` on its port with the closed
-cause of the unknown and the subject it names; one whose observations record
-no evidence that can stay unknown says so with the spec section that states
-it, and the contract suite refuses that claim once it drives the binding
-unknown. An observation that read evidence it refuses returns that evidence,
-never a failure, so its capability is the one that explains it.
+Every capability answers through its port's `Unresolved` with the unknown's
+closed cause and subject; one whose observations record no evidence that can
+stay unknown says so with the spec section that states it, and the contract
+suite refuses that claim once it drives the binding unknown. An observation
+that read evidence it refuses returns that evidence, never a failure, so its
+capability explains it. A resolution left unknown records it only to explain
+its block in the refusal, status and diff: no later execution or probe is
+handed it, so a block's previous evidence is the last of a known effect.
 Evidence the capability cannot explain gets the general
 reason that the observation proved neither the effect nor its absence, and an
 unproved block no resolution has observed yet says that no observation has
