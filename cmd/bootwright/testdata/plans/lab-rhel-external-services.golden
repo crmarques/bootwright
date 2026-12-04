@@ -107,6 +107,7 @@ block machine-rhel-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-01" retained shared-host-software
   effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
+  power-off rhel-01
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 2308a36474052cd3
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree

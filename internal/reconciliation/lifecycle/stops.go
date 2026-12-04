@@ -167,8 +167,12 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}}
 	destroyInverseMoved = diagnostics.Stop{Code: "destroy.inverse-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
-		Meaning: "this executable computes another answer than the removal plan froze for which blocks a step's effect leaves with, what a Machine's removal covers, what a host-bound step needs, where a step's effects are and what becomes of each, or whether a step is settled by declaration, or for what the original apply's records answer for the step, so it performed no effect", Remedy: "continue or replace the removal with the build that registered it",
+		Meaning: "this executable computes another answer than the removal plan froze for which blocks a step's effect leaves with, what a Machine's removal covers, what a host-bound step needs, a step's power need per Machine or its influence, where a step's effects are and what becomes of each, or whether a step is settled by declaration, or for what the original apply's records answer for the step, so it performed no effect", Remedy: "continue or replace the removal with the build that registered it",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}}
+	planPowerConflict = diagnostics.Stop{Code: "plan.power-conflict", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
+		Meaning: "one removal step needs a Machine on and another needs it off in no frozen order, so nothing was registered", Remedy: "report the message as a defect",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	destroyInverseUnstated = diagnostics.Stop{Code: "destroy.inverse-unstated", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a removal step declares an effect outside the closed sets or with no disposition, takes no action of its own while it leaves with the steps that remove its hosts, or takes no action beside an effect it performs or removes, so nothing was registered", Remedy: "report this message as a defect of the build that planned the removal",
@@ -492,7 +496,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineRecordsContradict, engineOtherVerbIncomplete, applyRecordsMissing, destroyRecordsMissing, applyInputChanged,
 	applyNotAnAddition, applyPrerequisiteLost, applyNothingDeclared, applyStageEmpty, applyControllerUnproved, applyTargetOwnershipMissing, applyTargetUnknown, applyStageExcludesRetry, applyUntilUnknown,
 	planInputUncompilable, planCapabilityMissing, planCapabilityDefect, planHostKeyUnbound, planEnvironmentInvalid,
-	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, destroyInverseMoved, destroyInverseUnstated, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,
+	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, destroyInverseMoved, destroyInverseUnstated, planPowerConflict, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,
 	authorizeMissing, authorizeStale, authorizeRebindInvalid, destroyStageSelected,
 	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applyRestoreEmpty, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation,
 	engineInvocationOutcomeUnrecorded, engineRecordsDamaged, applyProducedInputMissing, engineRecaptureMismatch, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,

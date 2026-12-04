@@ -23,8 +23,8 @@
     Residue      machine-rhel-01: the installed system of rhel-01
     Restore      the next apply restores the 4 steps this takes back over the 2 it keeps, whose
                  frozen values change only once a destroy takes them back
-    Requires     --authorize data-loss=717e2a9310ade9a6 (step 4)
-    Plan digest  98f2dfa42988
+    Requires     --authorize data-loss=1caa7c8af1546e69 (step 4)
+    Plan digest  c0f76bb11eff
 operation: none
 verb: plan
 state: preview

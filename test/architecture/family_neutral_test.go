@@ -315,7 +315,7 @@ func TestOnlyStorageReadsTheObjectGatewayReference(t *testing.T) {
 var familyInference = map[string]int{
 	"staged.go": 0, "start_power.go": 0, "removal_phases.go": 0, "staged_floor.go": 0,
 	"removal_machine_power.go": 0, "registered_power.go": 0, "presenting.go": 0, "frozenbinding.go": 0,
-	"exit_search.go": 0, "service.go": 0, "block_facts.go": 0, "binding_ledger.go": 0,
+	"exit_search.go": 0, "service.go": 0, "block_facts.go": 0, "binding_ledger.go": 0, "host_needs.go": 0,
 	"preparation_closure.go": 1, "contract_guard.go": 2,
 	"graph.go": 11, "planning.go": 2, "reservations_plan.go": 3,
 }

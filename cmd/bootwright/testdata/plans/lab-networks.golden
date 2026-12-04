@@ -245,6 +245,7 @@ block cluster-install-networks
   effect host-setting machine/networks-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-networks-04
   effect configuration machine/networks-05/bmc "the agent installer media attached to networks-05" removed
   effect host-setting machine/networks-05/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-networks-05
+  influence networks-01 networks-02 networks-03 networks-04 networks-05
 block cluster-media-networks
   OpenShiftCluster/networks cluster-media-agent-v1 stage clusters request 91a36a8565bd6266
   depends addon-metallb-networks addon-nmstate-networks cluster-install-networks cluster-network-networks
@@ -283,6 +284,7 @@ block machine-networks-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of networks-01" retained shared-host-software
   effect data machine/networks-01/root "the virtual machine networks-01 and its disks" removed
+  power-off networks-01
 block machine-networks-02
   Machine/networks-02 machine-libvirt-v1 stage machines request c98d9d5d44004a34
   consumes data-loss
@@ -301,6 +303,7 @@ block machine-networks-02
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-02" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of networks-02" retained shared-host-software
   effect data machine/networks-02/root "the virtual machine networks-02 and its disks" removed
+  power-off networks-02
 block machine-networks-03
   Machine/networks-03 machine-libvirt-v1 stage machines request b5bbe5358ef4fc44
   consumes data-loss
@@ -319,6 +322,7 @@ block machine-networks-03
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-03" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of networks-03" retained shared-host-software
   effect data machine/networks-03/root "the virtual machine networks-03 and its disks" removed
+  power-off networks-03
 block machine-networks-04
   Machine/networks-04 machine-libvirt-v1 stage machines request ce3e8e4390af730f
   consumes data-loss
@@ -337,6 +341,7 @@ block machine-networks-04
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-04" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of networks-04" retained shared-host-software
   effect data machine/networks-04/root "the virtual machine networks-04 and its disks" removed
+  power-off networks-04
 block machine-networks-05
   Machine/networks-05 machine-libvirt-v1 stage machines request 2779f38ba912d453
   consumes data-loss
@@ -355,6 +360,7 @@ block machine-networks-05
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-05" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of networks-05" retained shared-host-software
   effect data machine/networks-05/root "the virtual machine networks-05 and its disks" removed
+  power-off networks-05
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request c13cb2f392c20dd8
   depends cluster-install-networks

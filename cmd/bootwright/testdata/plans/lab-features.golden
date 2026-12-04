@@ -158,6 +158,7 @@ block cluster-install-features
   effect host-setting machine/features-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-features-02
   effect configuration machine/features-03/bmc "the agent installer media attached to features-03" removed
   effect host-setting machine/features-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-features-03
+  influence features-01 features-02 features-03
 block cluster-media-features
   OpenShiftCluster/features cluster-media-agent-v1 stage clusters request 6408ce2daaf058ff
   depends cluster-install-features
@@ -196,6 +197,7 @@ block machine-features-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of features-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of features-01" retained shared-host-software
   effect data machine/features-01/root "the virtual machine features-01 and its disks" removed
+  power-off features-01
 block machine-features-02
   Machine/features-02 machine-libvirt-v1 stage machines request 36319d67b705d089
   consumes data-loss
@@ -214,6 +216,7 @@ block machine-features-02
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of features-02" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of features-02" retained shared-host-software
   effect data machine/features-02/root "the virtual machine features-02 and its disks" removed
+  power-off features-02
 block machine-features-03
   Machine/features-03 machine-libvirt-v1 stage machines request 6e929b49a9802ffd
   consumes data-loss
@@ -232,6 +235,7 @@ block machine-features-03
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of features-03" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of features-03" retained shared-host-software
   effect data machine/features-03/root "the virtual machine features-03 and its disks" removed
+  power-off features-03
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 4c80a2c012fce372
   depends cluster-install-features

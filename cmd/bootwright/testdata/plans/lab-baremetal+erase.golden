@@ -138,6 +138,7 @@ block machine-metal-01
   group release-claim machines metal-01
   effect data machine/metal-01/root "the server and everything installed on it" retained released-machine
   basis declared
+  power-off metal-01
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request e3330d413d856ad6
   exclusive path:/var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
@@ -158,6 +159,7 @@ block physical-erase-metal-erase
   effect host-setting machine/metal-erase/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/metal-erase/bmc "the artifact server's certificate authority imported into the BMC of metal-erase" retained released-machine
   effect disk-overwrite machine/metal-erase/root "the contents of /dev/disk/by-id/wwn-0x60000000000000e1" removed
+  power-off metal-erase
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 797c27b669c8976e
   depends os-install-metal-01 os-install-metal-erase os-package-tree-rhel-9-8 physical-erase-metal-erase
@@ -189,6 +191,7 @@ block machine-metal-erase
   group release-claim machines metal-erase
   effect data machine/metal-erase/root "the server and everything installed on it" leaves-with physical-erase-metal-erase
   basis declared
+  power-off metal-erase
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 8f53d8ff75a2d7e8
   depends os-install-metal-01 os-install-metal-erase physical-erase-metal-erase

@@ -293,6 +293,7 @@ block cluster-install-anysize
   effect host-setting machine/anysize-09/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-09
   effect configuration machine/anysize-10/bmc "the agent installer media attached to anysize-10" removed
   effect host-setting machine/anysize-10/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-10
+  influence anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9e09fae9e47e2bdb
   impact close-listener 192.0.2.1:3128
@@ -342,6 +343,7 @@ block machine-anysize-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-01" retained shared-host-software
   effect data machine/anysize-01/root "the virtual machine anysize-01 and its disks" removed
+  power-off anysize-01
 block machine-anysize-02
   Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
   consumes data-loss
@@ -360,6 +362,7 @@ block machine-anysize-02
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-02" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-02" retained shared-host-software
   effect data machine/anysize-02/root "the virtual machine anysize-02 and its disks" removed
+  power-off anysize-02
 block machine-anysize-03
   Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
   consumes data-loss
@@ -378,6 +381,7 @@ block machine-anysize-03
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-03" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-03" retained shared-host-software
   effect data machine/anysize-03/root "the virtual machine anysize-03 and its disks" removed
+  power-off anysize-03
 block machine-anysize-04
   Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
   consumes data-loss
@@ -396,6 +400,7 @@ block machine-anysize-04
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-04" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-04" retained shared-host-software
   effect data machine/anysize-04/root "the virtual machine anysize-04 and its disks" removed
+  power-off anysize-04
 block machine-anysize-05
   Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
   consumes data-loss
@@ -414,6 +419,7 @@ block machine-anysize-05
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-05" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-05" retained shared-host-software
   effect data machine/anysize-05/root "the virtual machine anysize-05 and its disks" removed
+  power-off anysize-05
 block machine-anysize-06
   Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
   consumes data-loss
@@ -432,6 +438,7 @@ block machine-anysize-06
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-06" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-06" retained shared-host-software
   effect data machine/anysize-06/root "the virtual machine anysize-06 and its disks" removed
+  power-off anysize-06
 block machine-anysize-07
   Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
   consumes data-loss
@@ -450,6 +457,7 @@ block machine-anysize-07
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-07" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-07" retained shared-host-software
   effect data machine/anysize-07/root "the virtual machine anysize-07 and its disks" removed
+  power-off anysize-07
 block machine-anysize-08
   Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
   consumes data-loss
@@ -468,6 +476,7 @@ block machine-anysize-08
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-08" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-08" retained shared-host-software
   effect data machine/anysize-08/root "the virtual machine anysize-08 and its disks" removed
+  power-off anysize-08
 block machine-anysize-09
   Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
   consumes data-loss
@@ -486,6 +495,7 @@ block machine-anysize-09
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-09" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-09" retained shared-host-software
   effect data machine/anysize-09/root "the virtual machine anysize-09 and its disks" removed
+  power-off anysize-09
 block machine-anysize-10
   Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
   consumes data-loss
@@ -504,6 +514,7 @@ block machine-anysize-10
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-10" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-10" retained shared-host-software
   effect data machine/anysize-10/root "the virtual machine anysize-10 and its disks" removed
+  power-off anysize-10
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request f7c9820d8f0a2609
   depends cluster-install-anysize

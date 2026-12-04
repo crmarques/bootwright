@@ -193,6 +193,7 @@ block cluster-install-compact
   effect host-setting machine/compact-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-02
   effect configuration machine/compact-03/bmc "the agent installer media attached to compact-03" removed
   effect host-setting machine/compact-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-03
+  influence compact-01 compact-02 compact-03
 block cluster-media-compact
   OpenShiftCluster/compact cluster-media-agent-v1 stage clusters request 0f9d67bbdf0c3e92
   depends addon-acm-compact addon-gitops-compact cluster-install-compact
@@ -231,6 +232,7 @@ block machine-compact-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of compact-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of compact-01" retained shared-host-software
   effect data machine/compact-01/root "the virtual machine compact-01 and its disks" removed
+  power-off compact-01
 block machine-compact-02
   Machine/compact-02 machine-libvirt-v1 stage machines request 2da413a75cefa0d4
   consumes data-loss
@@ -249,6 +251,7 @@ block machine-compact-02
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of compact-02" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of compact-02" retained shared-host-software
   effect data machine/compact-02/root "the virtual machine compact-02 and its disks" removed
+  power-off compact-02
 block machine-compact-03
   Machine/compact-03 machine-libvirt-v1 stage machines request 56f3f9ea4af65504
   consumes data-loss
@@ -267,6 +270,7 @@ block machine-compact-03
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of compact-03" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of compact-03" retained shared-host-software
   effect data machine/compact-03/root "the virtual machine compact-03 and its disks" removed
+  power-off compact-03
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 90d069f37cdfd1a8
   depends cluster-install-compact

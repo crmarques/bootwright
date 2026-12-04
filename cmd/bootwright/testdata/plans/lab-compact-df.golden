@@ -452,6 +452,7 @@ block ceph-client-rbd-canary
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request c38a3985abb3c134
   consumes data-loss
@@ -461,6 +462,7 @@ block ceph-rbd-rbd-disk
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph rbd rbd-disk" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request f8748e9c86b186a7
   consumes data-loss
@@ -470,6 +472,7 @@ block ceph-subvolume-docs
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph subvolume docs" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 2b0f33f2a730e923
   impact close-listener 192.0.2.1:3128
@@ -492,6 +495,8 @@ block ceph-consumer-compact-storage
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect credential service/ceph/ceph-lab "the Ceph consumer compact-storage and its keys" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  power-off compact-01 compact-02 compact-03
+  influence rhel-01 rhel-02 rhel-03
 block cluster-install-compact
   OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 7a2ad10433a1253a
   depends addon-fdf-compact
@@ -507,6 +512,7 @@ block cluster-install-compact
   effect host-setting machine/compact-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-02
   effect configuration machine/compact-03/bmc "the agent installer media attached to compact-03" removed
   effect host-setting machine/compact-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-03
+  influence compact-01 compact-02 compact-03
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request 5ec3d58234bc49f5
   consumes data-loss
@@ -517,6 +523,7 @@ block ceph-filesystem-files
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph filesystem files" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 894b140f7095453d
   exclusive ceph-rgw/ceph-lab
@@ -528,6 +535,7 @@ block ceph-gateway-objects
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request dab76297f1ea85c6
   consumes data-loss
@@ -538,6 +546,7 @@ block ceph-pool-rbd-data
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph pool rbd-data" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 0e2fd7a0af858089
   consumes data-loss
@@ -547,6 +556,7 @@ block ceph-service-ceph-lab-crash
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-service-ceph-lab-monitoring
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request f0d6183193ede1f4
   exclusive ceph-mgr/ceph-lab
@@ -557,6 +567,7 @@ block ceph-service-ceph-lab-monitoring
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph service monitoring of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block cluster-media-compact
   OpenShiftCluster/compact cluster-media-agent-v1 stage clusters request 011226ec79b25781
   depends addon-fdf-compact cluster-install-compact
@@ -583,6 +594,7 @@ block machine-compact-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of compact-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of compact-01" retained shared-host-software
   effect data machine/compact-01/root "the virtual machine compact-01 and its disks" removed
+  power-off compact-01
 block machine-compact-02
   Machine/compact-02 machine-libvirt-v1 stage machines request b34fd33ad4a87bcb
   consumes data-loss
@@ -601,6 +613,7 @@ block machine-compact-02
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of compact-02" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of compact-02" retained shared-host-software
   effect data machine/compact-02/root "the virtual machine compact-02 and its disks" removed
+  power-off compact-02
 block machine-compact-03
   Machine/compact-03 machine-libvirt-v1 stage machines request 7bf98863bc418e3a
   consumes data-loss
@@ -619,6 +632,7 @@ block machine-compact-03
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of compact-03" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of compact-03" retained shared-host-software
   effect data machine/compact-03/root "the virtual machine compact-03 and its disks" removed
+  power-off compact-03
 block ceph-gateway-objects-pool-buckets-data
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request dcace77809ef5b3a
   consumes data-loss
@@ -629,6 +643,7 @@ block ceph-gateway-objects-pool-buckets-data
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.buckets.data of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects-pool-buckets-index
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 8d74e930508f57ba
   consumes data-loss
@@ -639,6 +654,7 @@ block ceph-gateway-objects-pool-buckets-index
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.buckets.index of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects-pool-buckets-non-ec
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 8c0d63924e3ef9c8
   consumes data-loss
@@ -649,6 +665,7 @@ block ceph-gateway-objects-pool-buckets-non-ec
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects-pool-control
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 92c4d341cd61f8f5
   consumes data-loss
@@ -659,6 +676,7 @@ block ceph-gateway-objects-pool-control
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.control of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects-pool-dedup
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request d3dec65d9af0f58d
   consumes data-loss
@@ -669,6 +687,7 @@ block ceph-gateway-objects-pool-dedup
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.dedup of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects-pool-log
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 6b99e0922e4a04ba
   consumes data-loss
@@ -679,6 +698,7 @@ block ceph-gateway-objects-pool-log
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.log of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects-pool-meta
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 76b87df39c923d88
   consumes data-loss
@@ -689,6 +709,7 @@ block ceph-gateway-objects-pool-meta
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.meta of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects-pool-otp
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 5ad59619a367a70e
   consumes data-loss
@@ -699,6 +720,7 @@ block ceph-gateway-objects-pool-otp
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.otp of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request ba9d2485b4a03cb6
   consumes data-loss
@@ -709,6 +731,7 @@ block ceph-policy-ssd-hosts
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph policy ssd-hosts" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 6804b33259e8357f
   consumes data-loss
@@ -719,6 +742,7 @@ block ceph-pool-cephfs-data
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph pool cephfs-data" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request ce5d2cdb86d94beb
   consumes data-loss
@@ -729,6 +753,7 @@ block ceph-pool-cephfs-metadata
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph pool cephfs-metadata" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-settings-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 81fd4ac05d3d2470
   exclusive ceph-mgr/ceph-lab
@@ -739,6 +764,7 @@ block ceph-settings-ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph settings ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 4ba743b6f4f34e57
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -749,24 +775,31 @@ block ceph-cluster-ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  influence rhel-01 rhel-02 rhel-03
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 921aaa3544a5706b
   exclusive ceph-host/rhel-01
   depends ceph-cluster-ceph-lab ceph-consumer-compact-storage
   impact release-host rhel-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   effect configuration machine/rhel-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-01
+  power-on rhel-01
+  influence rhel-01
 block ceph-host-ceph-lab-rhel-02
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 9ad55dd571f99858
   exclusive ceph-host/rhel-02
   depends ceph-cluster-ceph-lab ceph-consumer-compact-storage
   impact release-host rhel-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   effect configuration machine/rhel-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-02
+  power-on rhel-02
+  influence rhel-02
 block ceph-host-ceph-lab-rhel-03
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 4fa5b8b66d3ef058
   exclusive ceph-host/rhel-03
   depends ceph-cluster-ceph-lab ceph-consumer-compact-storage
   impact release-host rhel-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   effect configuration machine/rhel-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-03
+  power-on rhel-03
+  influence rhel-03
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 0bfdb82e895ab90f
   depends ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-consumer-compact-storage ceph-filesystem-files ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-service-ceph-lab-monitoring ceph-settings-ceph-lab ceph-subvolume-docs
@@ -832,6 +865,7 @@ block machine-rhel-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-01" retained shared-host-software
   effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
+  power-off rhel-01
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request e408b63ce41f67e2
   consumes data-loss
@@ -851,6 +885,7 @@ block machine-rhel-02
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-02" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-02" retained shared-host-software
   effect data machine/rhel-02/root "the virtual machine rhel-02 and its disks" removed
+  power-off rhel-02
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request b06c09d20c0e40b9
   consumes data-loss
@@ -870,6 +905,7 @@ block machine-rhel-03
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-03" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-03" retained shared-host-software
   effect data machine/rhel-03/root "the virtual machine rhel-03 and its disks" removed
+  power-off rhel-03
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 5916f3666a1a2af0
   depends cluster-install-compact os-install-rhel-01 os-install-rhel-02 os-install-rhel-03

@@ -237,6 +237,7 @@ block machine-nv-bond
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of nv-bond" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of nv-bond" retained shared-host-software
   effect data machine/nv-bond/root "the virtual machine nv-bond and its disks" removed
+  power-off nv-bond
 block machine-nv-vlan
   Machine/nv-vlan machine-libvirt-v1 stage machines request 40de7764186d3126
   consumes data-loss
@@ -254,6 +255,7 @@ block machine-nv-vlan
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of nv-vlan" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of nv-vlan" retained shared-host-software
   effect data machine/nv-vlan/root "the virtual machine nv-vlan and its disks" removed
+  power-off nv-vlan
 block machine-nv-vlan-bond
   Machine/nv-vlan-bond machine-libvirt-v1 stage machines request 05a92ad45ea83034
   consumes data-loss
@@ -271,6 +273,7 @@ block machine-nv-vlan-bond
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of nv-vlan-bond" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of nv-vlan-bond" retained shared-host-software
   effect data machine/nv-vlan-bond/root "the virtual machine nv-vlan-bond and its disks" removed
+  power-off nv-vlan-bond
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 637a4bd51e2c562b
   depends os-install-nv-bond os-install-nv-vlan os-install-nv-vlan-bond

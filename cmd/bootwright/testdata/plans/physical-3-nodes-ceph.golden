@@ -264,6 +264,7 @@ block ceph-client-rbd-canary
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 7af6eb91045cbbbb
   consumes data-loss
@@ -273,6 +274,7 @@ block ceph-policy-ssd-hosts
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph policy ssd-hosts" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request b4a5bf55a8d2bfc4
   consumes data-loss
@@ -282,6 +284,7 @@ block ceph-rbd-rbd-disk
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph rbd rbd-disk" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 93486d7d5413b086
   consumes data-loss
@@ -290,6 +293,7 @@ block ceph-service-ceph-lab-crash
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request 4bfbe080cd8a1cf8
   consumes data-loss
@@ -299,6 +303,7 @@ block ceph-subvolume-docs
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph subvolume docs" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request a774ec604014c4c3
   consumes data-loss
@@ -309,6 +314,7 @@ block ceph-filesystem-files
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph filesystem files" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request bcd97bdc94552187
   consumes data-loss
@@ -319,6 +325,7 @@ block ceph-pool-rbd-data
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph pool rbd-data" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 6468405ce87a155b
   consumes data-loss
@@ -329,6 +336,7 @@ block ceph-pool-cephfs-data
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph pool cephfs-data" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request e284b49329efeb2f
   consumes data-loss
@@ -339,6 +347,7 @@ block ceph-pool-cephfs-metadata
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph pool cephfs-metadata" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d7fbbbef630c0926
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -349,24 +358,31 @@ block ceph-cluster-ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  influence metal-01 metal-02 metal-03
 block ceph-host-ceph-lab-metal-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request e0a97350eaa63909
   exclusive ceph-host/metal-01
   depends ceph-cluster-ceph-lab
   impact release-host metal-01.metal.example.test (packages, image and the Bootwright host runtime and package records retained)
   effect configuration machine/metal-01/root "the Ceph packages, image, host runtime and package records" leaves-with physical-erase-metal-01
+  power-on metal-01
+  influence metal-01
 block ceph-host-ceph-lab-metal-02
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request c8cdec2ba23e23cb
   exclusive ceph-host/metal-02
   depends ceph-cluster-ceph-lab
   impact release-host metal-02.metal.example.test (packages, image and the Bootwright host runtime and package records retained)
   effect configuration machine/metal-02/root "the Ceph packages, image, host runtime and package records" leaves-with physical-erase-metal-02
+  power-on metal-02
+  influence metal-02
 block ceph-host-ceph-lab-metal-03
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request ce6bcc535a2df00d
   exclusive ceph-host/metal-03
   depends ceph-cluster-ceph-lab
   impact release-host metal-03.metal.example.test (packages, image and the Bootwright host runtime and package records retained)
   effect configuration machine/metal-03/root "the Ceph packages, image, host runtime and package records" leaves-with physical-erase-metal-03
+  power-on metal-03
+  influence metal-03
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 3784aa3e43515da5
   depends ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs
@@ -434,6 +450,7 @@ block physical-erase-metal-01
   effect host-setting machine/metal-01/bmc "the artifact server's certificate authority imported into the BMC of metal-01" retained released-machine
   effect disk-overwrite machine/metal-01/disk/SYNTHETIC-CEPH-01 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000001" removed
   effect disk-overwrite machine/metal-01/root "the contents of /dev/disk/by-id/wwn-0x6000000000000001" removed
+  power-off metal-01
 block physical-erase-metal-02
   Machine/metal-02 physical-erase-v1 stage machines request c146587ebdf70051
   exclusive bmc-media:bmc-02.metal.example.test:443
@@ -452,6 +469,7 @@ block physical-erase-metal-02
   effect host-setting machine/metal-02/bmc "the artifact server's certificate authority imported into the BMC of metal-02" retained released-machine
   effect disk-overwrite machine/metal-02/disk/SYNTHETIC-CEPH-02 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000002" removed
   effect disk-overwrite machine/metal-02/root "the contents of /dev/disk/by-id/wwn-0x6000000000000002" removed
+  power-off metal-02
 block physical-erase-metal-03
   Machine/metal-03 physical-erase-v1 stage machines request 76490a7a0c5cd89f
   exclusive bmc-media:bmc-03.metal.example.test:443
@@ -470,6 +488,7 @@ block physical-erase-metal-03
   effect host-setting machine/metal-03/bmc "the artifact server's certificate authority imported into the BMC of metal-03" retained released-machine
   effect disk-overwrite machine/metal-03/disk/SYNTHETIC-CEPH-03 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000003" removed
   effect disk-overwrite machine/metal-03/root "the contents of /dev/disk/by-id/wwn-0x6000000000000003" removed
+  power-off metal-03
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2ac808b0a4859cb5
   depends os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
@@ -517,6 +536,7 @@ block machine-metal-01
   cluster-owner ceph-lab
   effect data machine/metal-01/root "the server and everything installed on it" leaves-with physical-erase-metal-01
   basis declared
+  power-off metal-01
 block machine-metal-02
   Machine/metal-02 machine-baremetal-v1 stage machines request 6bae71921921566f
   depends ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-02 physical-erase-metal-02
@@ -524,6 +544,7 @@ block machine-metal-02
   cluster-owner ceph-lab
   effect data machine/metal-02/root "the server and everything installed on it" leaves-with physical-erase-metal-02
   basis declared
+  power-off metal-02
 block machine-metal-03
   Machine/metal-03 machine-baremetal-v1 stage machines request 7b98a038a907a79d
   depends ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-03 physical-erase-metal-03
@@ -531,6 +552,7 @@ block machine-metal-03
   cluster-owner ceph-lab
   effect data machine/metal-03/root "the server and everything installed on it" leaves-with physical-erase-metal-03
   basis declared
+  power-off metal-03
 block controller-prerequisites
   Environment/physical-3-nodes-ceph controller-prerequisites stage controller request 8c6529a369bc8f8e
   depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs dns-lab-dns machine-metal-01 machine-metal-02 machine-metal-03 ntp-lab-ntp os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03

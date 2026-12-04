@@ -182,6 +182,7 @@ block cluster-install-sno
   effect data cluster/sno "the installed cluster sno on its nodes' disks" leaves-with machine-sno-01
   effect configuration machine/sno-01/bmc "the agent installer media attached to sno-01" removed
   effect host-setting machine/sno-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-sno-01
+  influence sno-01
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 20d6f026555d90e0
   impact close-listener 192.0.2.1:3128
@@ -219,6 +220,7 @@ block machine-sno-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of sno-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of sno-01" retained shared-host-software
   effect data machine/sno-01/root "the virtual machine sno-01 and its disks" removed
+  power-off sno-01
 block controller-mirrored-clients
   Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 6baba043885906f5
   depends cluster-install-sno cluster-media-sno machine-sno-01 proxy-lab-proxy
@@ -279,6 +281,7 @@ block machine-mirror
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of mirror" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of mirror" retained shared-host-software
   effect data machine/mirror/root "the virtual machine mirror and its disks" removed
+  power-off mirror
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ac239cc038f8e94c
   depends cluster-install-sno os-install-mirror

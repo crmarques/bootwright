@@ -73,7 +73,7 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 			keptHosts, blanks = definition.Inverse.KeptHosts, definition.Inverse.Blanks
 		}
 		claim := claims[block.ID]
-		definition.Inverse = withEffects(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID])
+		definition.Inverse = withColumn(withEffects(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID]), phases.power[block.ID], phases.influence[block.ID])
 		if claim.takesNoAction() && len(phases.leavesWith[block.ID]) != 0 {
 			contradicted = append(contradicted, block.ID)
 		}
@@ -83,6 +83,9 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 		return reconciliation.Plan{}, destroyInverseUnstated.Fail(
 			"these removal steps take no action of their own while their effects leave with the steps that remove their hosts: "+strings.Join(contradicted, ", "),
 			"")
+	}
+	if err := refusePowerConflict(plan, phases.power); err != nil {
+		return reconciliation.Plan{}, err
 	}
 	return reconciliation.NewPlan(reconciliation.Destroy, definitions)
 }
@@ -95,6 +98,17 @@ func withEffects(inverse *reconciliation.Inverse, effects []reconciliation.Locat
 		inverse = &reconciliation.Inverse{}
 	}
 	inverse.Effects, inverse.Basis = slices.Clone(effects), basis
+	return inverse
+}
+
+func withColumn(inverse *reconciliation.Inverse, hosts []reconciliation.HostNeed, influence []string) *reconciliation.Inverse {
+	if len(hosts) == 0 && len(influence) == 0 {
+		return inverse
+	}
+	if inverse == nil {
+		inverse = &reconciliation.Inverse{}
+	}
+	inverse.Hosts, inverse.Influence = slices.Clone(hosts), slices.Clone(influence)
 	return inverse
 }
 
@@ -131,6 +145,30 @@ func proveInverse(plan reconciliation.Plan, phases removalPhases, operation oper
 	}
 	phases.retired = frozenRetired(plan)
 	return phases, nil
+}
+
+func proveColumn(plan reconciliation.Plan, phases removalPhases, operation operationstore.Operation) error {
+	remedy := "continue or replace the removal with the build that registered it"
+	if operation.ID != "" {
+		remedy = "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
+	}
+	for _, block := range plan.Blocks {
+		frozen := block.Inverse
+		if frozen == nil {
+			frozen = &reconciliation.Inverse{}
+		}
+		if computed := phases.power[block.ID]; !slices.Equal(frozen.Hosts, computed) {
+			return destroyInverseMoved.Fail(
+				"the removal plan froze that the step "+block.ID+" needs "+hostNeedList(frozen.Hosts)+", and this executable computes "+hostNeedList(computed),
+				remedy)
+		}
+		if computed := phases.influence[block.ID]; !slices.Equal(frozen.Influence, computed) {
+			return destroyInverseMoved.Fail(
+				"the removal plan froze that the services of the step "+block.ID+" can change "+machineList(frozen.Influence)+", and this executable computes "+machineList(computed),
+				remedy)
+		}
+	}
+	return nil
 }
 
 func survivorList(survivors []reconciliation.Survivor) string {

@@ -153,6 +153,7 @@ block cluster-install-physical
   effect configuration machine/physical-05/bmc "the agent installer media attached to physical-05" removed
   effect host-setting machine/physical-05/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/physical-05/bmc "the artifact server's certificate authority imported into the BMC of physical-05" retained released-machine
+  influence physical-01 physical-02 physical-03 physical-04 physical-05
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request f8c9663ef6bbbe52
   impact close-listener 192.0.2.1:3128
@@ -191,6 +192,7 @@ block machine-physical-01
   cluster-owner physical
   effect data machine/physical-01/root "the server and everything installed on it" retained released-machine
   basis declared
+  power-off physical-01
 block machine-physical-02
   Machine/physical-02 machine-baremetal-v1 stage machines request 2df062da97c6a11e
   depends cluster-install-physical
@@ -198,6 +200,7 @@ block machine-physical-02
   cluster-owner physical
   effect data machine/physical-02/root "the server and everything installed on it" retained released-machine
   basis declared
+  power-off physical-02
 block machine-physical-03
   Machine/physical-03 machine-baremetal-v1 stage machines request a2b25dd6d5bf9619
   depends cluster-install-physical
@@ -205,6 +208,7 @@ block machine-physical-03
   cluster-owner physical
   effect data machine/physical-03/root "the server and everything installed on it" retained released-machine
   basis declared
+  power-off physical-03
 block machine-physical-04
   Machine/physical-04 machine-baremetal-v1 stage machines request 2e45847b8247ce4b
   depends cluster-install-physical
@@ -212,6 +216,7 @@ block machine-physical-04
   cluster-owner physical
   effect data machine/physical-04/root "the server and everything installed on it" retained released-machine
   basis declared
+  power-off physical-04
 block machine-physical-05
   Machine/physical-05 machine-baremetal-v1 stage machines request 6c5b3d4bab2ed615
   depends cluster-install-physical
@@ -219,6 +224,7 @@ block machine-physical-05
   cluster-owner physical
   effect data machine/physical-05/root "the server and everything installed on it" retained released-machine
   basis declared
+  power-off physical-05
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 53ceb189163b69fb
   depends cluster-install-physical

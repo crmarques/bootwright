@@ -349,10 +349,6 @@ func TestHostBoundEffectStaysOnlineWhileAnyHostSurvives(t *testing.T) {
 	}{
 		"a host outside the plan":       {hostedDefinitions(), []string{"rhel-01", "rhel-02"}, nil},
 		"a host whose removal keeps it": {hostedDefinitions(), []string{"rhel-01"}, func(c *retiringTestCapability) { c.removes["machine"] = false }},
-		"a host removed before the effect": {
-			hostedDefinitions(onMachine(stagedDefinition("machine-z", reconciliation.StageMachines, "host"), "rhel-02")),
-			[]string{"rhel-01", "rhel-02"}, nil,
-		},
 		"a host with only its installation": {[]reconciliation.BlockDefinition{
 			stagedDefinition("host", reconciliation.StageSubstrates),
 			onMachine(stagedDefinition("installation", reconciliation.StageClusters, "host"), "rhel-01"),

@@ -113,6 +113,16 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 			if inverse.Basis != "" {
 				fmt.Fprintf(&out, "  basis %s\n", inverse.Basis)
 			}
+			for _, power := range []string{reconciliation.PowerOff, reconciliation.PowerOn} {
+				var machines []string
+				for _, need := range inverse.Hosts {
+					if need.Power == power {
+						machines = append(machines, need.Machine)
+					}
+				}
+				planGoldenList(&out, "power-"+power, machines)
+			}
+			planGoldenList(&out, "influence", inverse.Influence)
 		}
 	}
 	out.WriteString("# removal phases\n")
@@ -323,6 +333,23 @@ func TestTheCorpusPlanGoldenShowsEachPlantedChange(t *testing.T) {
 	inverted.Plan.Blocks[retained].Inverse = &inverse
 	if lines := changed(input.plan.Plan, inverted); len(lines) == 0 {
 		t.Error("a planted retained effect leaves the golden unchanged")
+	}
+	powered := slices.IndexFunc(removal.Plan.Blocks, func(block reconciliation.Block) bool { return block.Inverse != nil && len(block.Inverse.Hosts) != 0 })
+	if powered < 0 {
+		t.Fatal("env-ha-shape freezes no host power need")
+	}
+	for _, power := range []string{reconciliation.PowerOff, reconciliation.PowerOn} {
+		needed := removal
+		needed.Plan.Blocks = slices.Clone(removal.Plan.Blocks)
+		column := *needed.Plan.Blocks[powered].Inverse
+		column.Hosts = append(slices.Clone(column.Hosts), reconciliation.HostNeed{Machine: "zz-planted", Power: power})
+		needed.Plan.Blocks[powered].Inverse = &column
+		lines := changed(input.plan.Plan, needed)
+		if !slices.ContainsFunc(lines, func(line string) bool {
+			return strings.HasPrefix(line, "  power-"+power+" ") && strings.HasSuffix(line, " zz-planted")
+		}) {
+			t.Errorf("a planted power-%s row moves %q", power, lines)
+		}
 	}
 	consumed := removal
 	consumed.Plan.Blocks = slices.Clone(removal.Plan.Blocks)

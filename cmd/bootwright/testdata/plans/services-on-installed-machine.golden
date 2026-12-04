@@ -275,6 +275,7 @@ block machine-rhel-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-01" retained shared-host-software
   effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
+  power-off rhel-01
 block os-firewall-rhel-fw
   Machine/rhel-fw os-host-firewall-v1 stage machines request 6a0fcd694c4b34ac
   depends dns-rhel-fw-dns ntp-rhel-fw-ntp proxy-rhel-fw-proxy registry-lab-mirror
@@ -282,6 +283,7 @@ block os-firewall-rhel-fw
   leaves-with machine-rhel-fw
   needs root-gone
   effect host-setting machine/rhel-fw/root "the firewall rules this context opened" leaves-with machine-rhel-fw
+  influence rhel-fw
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request c83ac954d058a1f9
   exclusive path:/var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
@@ -326,6 +328,7 @@ block machine-rhel-fw
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-fw" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-fw" retained shared-host-software
   effect data machine/rhel-fw/root "the virtual machine rhel-fw and its disks" removed
+  power-off rhel-fw
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request a4835c287b3de9c9
   depends os-install-rhel-01 os-install-rhel-fw

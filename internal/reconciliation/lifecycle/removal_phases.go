@@ -23,6 +23,8 @@ type removalPhases struct {
 	survivors        map[string][]SurvivingConsumer
 	covers, needs    map[string]string
 	survives         map[string][]reconciliation.Survivor
+	power            map[string][]reconciliation.HostNeed
+	influence        map[string][]string
 }
 
 func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
@@ -51,6 +53,7 @@ func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
 			s.preStopRemoval(plan, &boundary)
 			boundary.covers, boundary.needs = s.coverageFacts(plan)
 			boundary.survives = s.survivorFacts(plan, boundary.leavesWith)
+			boundary.power, boundary.influence = s.removalColumn(plan, retired, consumerHosts)
 			return boundary
 		}
 	}

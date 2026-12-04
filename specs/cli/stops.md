@@ -201,7 +201,7 @@ decision and its plan before any effect.
 | `engine.unindexed-records` | context | none | records | - | abandon-context | the context holds operation records or evidence its index names no operation for | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `engine.request-defect` | operation | none | defect | - | none | a capability declared or requested something the engine refuses to compose | report the message as a defect |
 | `engine.other-build` | operation | none | build | - | registering-build | this executable cannot prove it would continue or remove the operation as the build that registered it | repeat the command with the build that registered the operation |
-| `destroy.inverse-moved` | operation | none | build | - | registering-build | this executable computes another answer than the removal plan froze for which blocks a step's effect leaves with, what a Machine's removal covers, what a host-bound step needs, where a step's effects are and what becomes of each, or whether a step is settled by declaration, or for what the original apply's records answer for the step, so it performed no effect | continue or replace the removal with the build that registered it |
+| `destroy.inverse-moved` | operation | none | build | - | registering-build | this executable computes another answer than the removal plan froze for which blocks a step's effect leaves with, what a Machine's removal covers, what a host-bound step needs, a step's power need per Machine or its influence, where a step's effects are and what becomes of each, or whether a step is settled by declaration, or for what the original apply's records answer for the step, so it performed no effect | continue or replace the removal with the build that registered it |
 | `destroy.inverse-unstated` | operation | none | defect | - | none | a removal step declares an effect outside the closed sets or with no disposition, takes no action of its own while it leaves with the steps that remove its hosts, or takes no action beside an effect it performs or removes, so nothing was registered | report this message as a defect of the build that planned the removal |
 | `engine.plan-moved` | operation | none | concurrency | - | repeat | the context changed between the plan and the transition, so nothing was registered | repeat the command to plan from what the context holds now |
 | `engine.input-moved` | operation | none | input | - | fix-then-repeat | the context's input is no longer the revision the operation froze | restore the exact input revision the operation froze |
@@ -227,6 +227,11 @@ decision and its plan before any effect.
 | `destroy.stage-other-cluster` | operation | none | input | - | fix-then-repeat | a step of a cluster a staged destroy does not name depends on what it takes back, so nothing was registered | repeat naming the clusters the message names, or destroy without --clusters |
 | `destroy.stage-changed` | operation | none | input | - | fix-then-repeat | a later floor than an unfinished staged destroy froze, clusters that do not cover the ones it froze, or any floor over an unfinished whole destroy, would narrow it, so nothing was registered | finish it with the command the message names, or review and take back the whole context with the commands it names |
 
+## Engine plan stops
+
+The lifecycle engine's refusals of a plan, a preparation or an authorization
+(`internal/reconciliation/lifecycle`).
+
 ### Plans, preparations and authorizations
 
 | Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
@@ -239,6 +244,7 @@ decision and its plan before any effect.
 | `plan.input-uncompilable` | context | none | input | - | change-input | the context's frozen desired state could not be compiled | repair the input with validate and import it again |
 | `plan.capability-missing` | context | none | build | - | none | no lifecycle capability of this build plans the selected state | use a build that carries the capability; report it if this build should |
 | `plan.capability-defect` | context | none | defect | - | none | a capability planned a block it may not plan | report the message as a defect |
+| `plan.power-conflict` | context | none | defect | - | none | one removal step needs a Machine on and another needs it off in no frozen order, so nothing was registered | report the message as a defect |
 | `plan.host-key-unbound` | context | none | input | - | change-input | an SSH placement binds no host key, or reaches the controller where its pinned key does not apply | author access.ssh.knownHostsRef on the Machine the message names |
 | `plan.environment-invalid` | context | none | input | - | change-input | the selected state holds no single Environment naming its controller Machine | repair the input with validate |
 | `authorize.unneeded` | operation | none | input | - | fix-then-repeat | --authorize names a token the plan does not require or a relaxation that changes nothing, or an --unregistered that acknowledges nothing | repeat the command without that --authorize |

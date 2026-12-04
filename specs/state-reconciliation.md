@@ -2246,9 +2246,11 @@ it is bound to those hosts, whether its removal runs online or before the stop,
 the Machines its retirement waits for while they run, and whether a staged
 destroy takes it back from its kept hosts while they run. The facts record
 itself is never frozen, but what a destroy derives from it is: the removal
-plan's inverse freezes each step's `leavesWith`, covers, needs, survivors and
-kept hosts, which every later decision proves again
-(`destroy.inverse-moved`), and a staged destroy freezes its kept power. The
+plan's inverse freezes each step's `leavesWith`, covers, needs, survivors,
+kept hosts, its [removal power need](#power-before-a-new-apply-or-destroy)
+per Machine and its influence, which every later decision proves again
+(`destroy.inverse-moved`), and a staged destroy freezes its kept power, the
+projection of that power column. The
 phases and stop groups (online removal, pre-stop removal and online
 retirement) are read live. A block whose facts cannot be read refuses its
 removal with `engine.other-build`, naming the block. It finds a
@@ -3234,6 +3236,7 @@ held the same way.
 | `osupdate.request-invalid` | the provided OS update request is invalid, so no adapter ran |
 | `plan.capability-defect` | a capability planned a block it may not plan |
 | `plan.capability-missing` | no lifecycle capability of this build plans the selected state |
+| `plan.power-conflict` | one removal step needs a Machine on and another needs it off in no frozen order, so nothing was registered |
 | `prepare.unsupported` | this executable registers no preparation for the requested owner |
 | `records.evidence-unreadable` | the evidence an adapter returned is empty, unbounded or not the one shape its capability declares |
 | `records.plan-invalid` | a lifecycle plan, lineage or block breaks the shape or the bounds a plan holds, so nothing ran |
@@ -4537,6 +4540,32 @@ its release before shutting down the Machine, and proves the required power
 state before destructive work continues. An interruption after release can
 therefore repeat shutdown without registering or unregistering the consumer
 again. A power reading supplies neither ownership nor authority to erase.
+
+#### Removal power column
+
+A destroy freezes, in each removal step's inverse, the power it needs on each
+Machine (`hosts`: `off` or `on`, sparse, so a Machine the step needs nothing
+of has no row) and its influence, the Machines its services can change. One
+derivation reads only the step's [facts](#capability-contract):
+
+| Rule | Step | Need |
+| --- | --- | --- |
+| a | realizes its Machine | `off` on it |
+| b | covers its own Machine, other than `waived` ([coverage](#retirement-need-and-host-coverage)) | `off` on it |
+| c | pre-stop removal | `on` on its own Machine |
+| d | does not retire, with an online removal | `on` on each Machine it runs on or effects live on |
+| d | does not retire, taken back online from kept hosts | `on` on each of those hosts |
+| e | waits on an online retirement | `on` on each Machine named, retired or not |
+| f | a retired provider whose consumers leave with their nodes | `off` on those nodes (D293) |
+| g | a staged destroy's step with kept hosts | `on` on each when taken back online, else `off` |
+| h | bound, or a node of a cluster (influence) | the union of the Machines it runs on, is a node of, retires online and keeps online |
+
+A step may hold an `off` and an `on` row on one Machine; across steps, an
+`on` and an `off` need on one Machine that the frozen graph orders neither way
+refuses the destroy before registration with `plan.power-conflict`, naming
+both steps and the Machine; two `on` needs never conflict. Every later
+decision recomputes the column and refuses `destroy.inverse-moved` when it
+differs.
 
 ### Quiescence before removal
 

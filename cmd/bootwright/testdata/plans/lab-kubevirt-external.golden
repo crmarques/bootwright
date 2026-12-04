@@ -99,6 +99,7 @@ block cluster-install-kubevirt
   effect configuration machine/kubevirt-01/bmc "the agent installer media attached to kubevirt-01" removed
   effect configuration machine/kubevirt-02/bmc "the agent installer media attached to kubevirt-02" removed
   effect configuration machine/kubevirt-03/bmc "the agent installer media attached to kubevirt-03" removed
+  influence kubevirt-01 kubevirt-02 kubevirt-03
 block cluster-media-kubevirt
   OpenShiftCluster/kubevirt cluster-media-agent-v1 stage clusters request 5a4fc7dbfa1b771d
   depends cluster-install-kubevirt
@@ -131,6 +132,7 @@ block machine-kubevirt-01
   covers deleted
   effect data machine/kubevirt-01/root "the virtual machine kubevirt-01 and its disks" removed
   effect configuration provider/lab-kubevirt "the VirtualMachine and data volumes of kubevirt-01 in bootwright-guests" removed
+  power-off kubevirt-01
 block machine-kubevirt-02
   Machine/kubevirt-02 machine-kubevirt-v1 stage machines request dd744310de6f7933
   consumes data-loss
@@ -144,6 +146,7 @@ block machine-kubevirt-02
   covers deleted
   effect data machine/kubevirt-02/root "the virtual machine kubevirt-02 and its disks" removed
   effect configuration provider/lab-kubevirt "the VirtualMachine and data volumes of kubevirt-02 in bootwright-guests" removed
+  power-off kubevirt-02
 block machine-kubevirt-03
   Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 322b4aa4a58122e2
   consumes data-loss
@@ -157,6 +160,7 @@ block machine-kubevirt-03
   covers deleted
   effect data machine/kubevirt-03/root "the virtual machine kubevirt-03 and its disks" removed
   effect configuration provider/lab-kubevirt "the VirtualMachine and data volumes of kubevirt-03 in bootwright-guests" removed
+  power-off kubevirt-03
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 92b9404c612edfd1
   depends cluster-install-kubevirt

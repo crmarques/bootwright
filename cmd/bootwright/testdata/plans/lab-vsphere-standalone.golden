@@ -101,6 +101,7 @@ block machine-rhel-clone
   effect configuration provider/vcenter "the VM home of bw-rhel-clone-409849e8090dc973 with its configuration, NVRAM and logs" retained outlives-context
   effect data provider/vcenter "the disks attached to bw-rhel-clone-409849e8090dc973 beyond its recorded disks root" retained outlives-context
   effect regenerable-content provider/vcenter "the installer ISO staged for bw-rhel-clone-409849e8090dc973" removed
+  power-off rhel-clone
 block machine-rhel-iso
   Machine/rhel-iso machine-vsphere-v1 stage machines request 1cd40c76080044d8
   consumes data-loss
@@ -118,6 +119,7 @@ block machine-rhel-iso
   effect configuration provider/vcenter "the VM home of bw-rhel-iso-5a6129310a94e3d4 with its configuration, NVRAM and logs" retained outlives-context
   effect data provider/vcenter "the disks attached to bw-rhel-iso-5a6129310a94e3d4 beyond its recorded disks root, data" retained outlives-context
   effect regenerable-content provider/vcenter "the installer ISO staged for bw-rhel-iso-5a6129310a94e3d4" removed
+  power-off rhel-iso
 block os-package-tree-rhel-iso-profile
   MachineInstallProfile/rhel-iso-profile os-package-tree-v1 stage machines request e80a8a42b2bddd96
   exclusive path:/var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/rhel-iso-profile/tree

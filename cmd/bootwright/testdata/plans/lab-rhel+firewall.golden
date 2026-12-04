@@ -205,6 +205,7 @@ block machine-rhel-01
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-01" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-01" retained shared-host-software
   effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
+  power-off rhel-01
 block machine-rhel-fw
   Machine/rhel-fw machine-libvirt-v1 stage machines request e232562d0746afc4
   consumes data-loss
@@ -222,6 +223,7 @@ block machine-rhel-fw
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-fw" removed
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-fw" retained shared-host-software
   effect data machine/rhel-fw/root "the virtual machine rhel-fw and its disks" removed
+  power-off rhel-fw
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request cd6f46c92d7b5a1c
   depends os-install-rhel-01 os-install-rhel-fw
