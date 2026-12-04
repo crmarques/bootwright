@@ -39,7 +39,7 @@ func proving(t *testing.T, execution lifecycle.Execution, request Request) lifec
 	execution.Attempt = 1
 	execution.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
 	execution.ApplyPreparations = []json.RawMessage{json.RawMessage(`{"marker":` + string(quoted) + `}`)}
-	return execution
+	return frozenShape(t, execution)
 }
 
 func removalRunner(t *testing.T, registration RegistrationEvidence) *fakeRunner {
@@ -116,7 +116,7 @@ func TestNeverPreparedRegistrationIsDestroyedWithoutUnregistration(t *testing.T)
 	if err := ValidateAbsence(evidence, "digest"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateReleased(evidence, request, "digest", false); err != nil {
+	if err := ValidateReleased(evidence, request, "digest", reconciliation.RecordedSkip); err != nil {
 		t.Fatalf("an unread registration of a never-registered installation = %v", diagnostics.Of(err))
 	}
 	read := removalRunner(t, RegistrationEvidence{State: "absent"})
@@ -155,25 +155,20 @@ func TestReleasedMachineSkipsTheGuest(t *testing.T) {
 	}
 }
 
+// A foreign before-state refuses the removal plan; the run acts on the frozen
+// shape alone and never reads the apply preparations again.
 func TestForeignPreparationRefusesBeforeTheRun(t *testing.T) {
 	request := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement()))
-	for name, observe := range map[string]bool{"destroy": false, "removal observation": true} {
-		t.Run(name, func(t *testing.T) {
-			execution := encryptionExecution(t, request, nil)
-			execution.ApplyPreparations = []json.RawMessage{json.RawMessage(`{"marker":"another"}`)}
-			runner := removalRunner(t, RegistrationEvidence{})
-			var err error
-			if observe {
-				_, err = New(runner).ObserveRemoval(context.Background(), execution)
-			} else {
-				_, err = New(runner).Destroy(context.Background(), execution)
-			}
-			reported := diagnostics.Of(err)
-			if len(runner.requests) != 0 || len(reported) != 1 || reported[0].Code != "install.records-missing" ||
-				reported[0].Message != "the apply records of Machine/rhel-01 hold a before-state this executable cannot read" {
-				t.Fatalf("a foreign preparation = %#v, adapter %+v", reported, runner.requests)
-			}
-		})
+	execution := encryptionExecution(t, request, nil)
+	_, err := New(nil).RecordedShape(execution.Block, lifecycle.RemovalRecords{Preparations: []json.RawMessage{json.RawMessage(`{"marker":"another"}`)}})
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "install.records-missing" ||
+		reported[0].Message != "the apply records of Machine/rhel-01 hold a before-state this executable cannot read" {
+		t.Fatalf("a foreign preparation = %#v", reported)
+	}
+	execution.ApplyPreparations = []json.RawMessage{json.RawMessage(`{"marker":"another"}`)}
+	runner := removalRunner(t, RegistrationEvidence{})
+	if _, err := New(runner).Destroy(context.Background(), execution); err != nil || len(runner.requests) != 1 || runner.requests[0].MaterialValues["unregister"] != "skip" {
+		t.Fatalf("a frozen skip read the apply preparations again: %v, adapter %+v", diagnostics.Of(err), runner.requests)
 	}
 }
 

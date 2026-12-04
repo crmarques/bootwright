@@ -1370,9 +1370,9 @@ block os-install-ceph-dc1-01
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc1-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc1-01" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-01 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc1-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc1-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc1-01/root "the subscription registration of ceph-dc1-01" removed
   effect data machine/ceph-dc1-01/root "the installed operating system of ceph-dc1-01" retained released-machine
 block os-install-ceph-dc1-02
   Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 08a03f785d24b499
@@ -1390,9 +1390,9 @@ block os-install-ceph-dc1-02
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc1-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc1-02" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-02 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc1-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc1-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc1-02/root "the subscription registration of ceph-dc1-02" removed
   effect data machine/ceph-dc1-02/root "the installed operating system of ceph-dc1-02" retained released-machine
 block os-install-ceph-dc1-03
   Machine/ceph-dc1-03 os-install-anaconda-v1 stage machines request b1d66cc58e4348f9
@@ -1410,9 +1410,9 @@ block os-install-ceph-dc1-03
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc1-03, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc1-03" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-03 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc1-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc1-03/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc1-03/root "the subscription registration of ceph-dc1-03" removed
   effect data machine/ceph-dc1-03/root "the installed operating system of ceph-dc1-03" retained released-machine
 block os-install-ceph-dc2-01
   Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request d21b0a19a3938be3
@@ -1430,9 +1430,9 @@ block os-install-ceph-dc2-01
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc2-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc2-01" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-01 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc2-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc2-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc2-01/root "the subscription registration of ceph-dc2-01" removed
   effect data machine/ceph-dc2-01/root "the installed operating system of ceph-dc2-01" retained released-machine
 block os-install-ceph-dc2-02
   Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 505aa9ed84b41907
@@ -1450,9 +1450,9 @@ block os-install-ceph-dc2-02
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc2-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc2-02" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-02 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc2-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc2-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc2-02/root "the subscription registration of ceph-dc2-02" removed
   effect data machine/ceph-dc2-02/root "the installed operating system of ceph-dc2-02" retained released-machine
 block os-install-ceph-dc2-03
   Machine/ceph-dc2-03 os-install-anaconda-v1 stage machines request 27254ef926c718c8
@@ -1470,9 +1470,9 @@ block os-install-ceph-dc2-03
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc2-03, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc2-03" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-03 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc2-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc2-03/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc2-03/root "the subscription registration of ceph-dc2-03" removed
   effect data machine/ceph-dc2-03/root "the installed operating system of ceph-dc2-03" retained released-machine
 block os-time-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-time-v1 stage machines request 24e6c8b32b1c2eaa

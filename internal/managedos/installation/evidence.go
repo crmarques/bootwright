@@ -217,13 +217,16 @@ func ValidateAbsence(data []byte, digest string) error {
 	return nil
 }
 
-// ValidateReleased accepts evidence only when it proves the machine holds no registration this installation created, or, unread, when the removal does not unregister.
-func ValidateReleased(data []byte, request Request, digest string, unregisters bool) error {
+// ValidateReleased accepts evidence only when it proves the machine holds no registration this installation created, or, unread, when the removal does not read its guest; a probe accepts either.
+func ValidateReleased(data []byte, request Request, digest string, shape string) error {
 	evidence, err := decodeEvidence(data, digest)
 	if err != nil || request.Registration == nil {
 		return err
 	}
-	if !unregisters {
+	if shape == reconciliation.RecordedProbe && evidence.Registration.State == "" {
+		return nil
+	}
+	if !powersGuest(shape) {
 		if evidence.Registration.State == "" {
 			return nil
 		}

@@ -14,7 +14,7 @@
       - bootwright_os_install_request.network.document is mapping
       - bootwright_os_install_request.registration is not defined
         or not (managedos_install_anaconda_observes_removal | bool)
-        or bootwright_os_install_material.unregister | default('') in ['guest', 'skip']
+        or bootwright_os_install_material.unregister | default('') in ['guest', 'probe', 'skip']
     quiet: true
   no_log: true
 
@@ -119,12 +119,14 @@
 # A Machine holding this installation's marker is inspected as an apply proves
 # it; one answering with another marker or none holds nothing of this
 # installation; one that does not answer leaves the registration unread. A
-# removal that does not unregister reads nothing of the guest.
+# probe reads where the guest runs and boots nothing: only this installation's
+# marker reads its registration, anything else reads as a removal that skips
+# the guest. A removal that skips the guest reads nothing of it.
 - name: Read the registration a removal takes back
   when:
     - managedos_install_anaconda_observes_removal | bool
     - bootwright_os_install_request.registration is defined
-    - managedos_install_anaconda_unregisters | bool
+    - managedos_install_anaconda_reads_guest | bool
   vars:
     managedos_install_anaconda_ours: >-
       {{ managedos_install_anaconda_marker | default('') == bootwright_os_install_material.marker }}
@@ -137,6 +139,14 @@
 
     - name: Read the machine through its own identity channel for the removal
       ansible.builtin.include_tasks: identity.yml
+
+    - name: Take the probe's answer for the removal
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_probed: >-
+          {{ managedos_install_anaconda_answered | bool
+             and managedos_install_anaconda_marker | default('') == bootwright_os_install_material.marker }}
+      when: bootwright_os_install_material.unregister | default('') == 'probe'
+      changed_when: false
 
     - name: Read the registration this installation created
       ansible.builtin.include_tasks: registration_observe.yml
@@ -151,6 +161,7 @@
           consumer: ''
           state: absent
       when:
+        - managedos_install_anaconda_unregisters | bool
         - managedos_install_anaconda_answered | bool
         - not (managedos_install_anaconda_ours | bool)
       changed_when: false

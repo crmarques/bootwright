@@ -343,17 +343,10 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{
-		Description: description(reconciliation.Destroy, request),
-		Impacts:     impacts(reconciliation.Destroy, request),
-		Retains:     []string{"the installed operating system of " + request.Identity.Object + ", which leaves only with its Machine's own removal or erase"},
-		Groups:      groups(reconciliation.Destroy, request),
-		ReplaySafe:  true,
-		Effects:     effects(request),
-	}, nil
+	return shapedRemoval(request, "", 0, nil), nil
 }
 
-func effects(request Request) []reconciliation.LocatedEffect {
+func effects(request Request, answer string, wait int) []reconciliation.LocatedEffect {
 	machine := request.Identity.Object
 	effects := []reconciliation.LocatedEffect{reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.RootOf(machine), "the installed operating system of "+machine)}
 	if request.CloudInit == nil {
@@ -363,7 +356,7 @@ func effects(request Request) []reconciliation.LocatedEffect {
 		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineBMC, "the BMC-wide virtual media certificate verification", reconciliation.RetainedSetOnly))
 	}
 	if request.Registration != nil {
-		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectCredential, reconciliation.RootOf(machine), "the subscription registration of "+machine))
+		effects = append(effects, consumerEffect(request, answer, wait))
 	}
 	if request.Target.Physical {
 		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectCredential, reconciliation.RootOf(machine), "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote", reconciliation.RetainedReleasedMachine))
@@ -373,25 +366,13 @@ func effects(request Request) []reconciliation.LocatedEffect {
 }
 
 // Unregistered is the removal of a registering installation whose consumer the operator removed with the subscription service's own tools.
-func (c Capability) Unregistered(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, bool, error) {
-	removal, err := c.Removal(ctx, block)
-	if err != nil {
-		return lifecycle.Removal{}, false, err
-	}
+func (c Capability) Unregistered(_ context.Context, block reconciliation.Block) (lifecycle.Removal, bool, error) {
 	request, err := DecodeRequest(block.Request)
 	if err != nil || request.Registration == nil {
 		return lifecycle.Removal{}, false, err
 	}
-	machine := request.Identity.Object
-	removal.Description = "remove the installer media of " + machine + "; its consumer was unregistered with the subscription service's own tools, so its guest is not read"
-	removal.Impacts = slices.DeleteFunc(removal.Impacts, func(impact string) bool {
-		return slices.Contains([]string{"power-on ", "power-off ", "unregister-subscription "}, strings.TrimSuffix(impact, machine))
-	})
-	for index, effect := range removal.Effects {
-		if effect.Class == reconciliation.EffectCredential && effect.Disposition.Kind == reconciliation.DispositionRemoved {
-			removal.Effects[index] = reconciliation.LeftEffect(effect.Class, effect.Location, effect.Object)
-		}
-	}
+	removal := shapedRemoval(request, reconciliation.RecordedSkip, 0, []string{consumerEffect(request, reconciliation.RecordedGuest, 0).Key()})
+	removal.Description = "remove the installer media of " + request.Identity.Object + "; --unregistered states its consumer was unregistered with the subscription service's own tools, so its guest is not read"
 	return removal, true, nil
 }
 
@@ -433,11 +414,11 @@ func (c Capability) mutation(operation string) lifecycle.Mutation[prepared] {
 	}
 	if operation == string(reconciliation.Destroy) {
 		mutation.Proved = func(execution lifecycle.Execution, call prepared, result lifecycle.RunResult) error {
-			unregister, err := unregisters(execution, call.request, call.marker)
+			shape, _, err := removalShape(execution, call.request)
 			if err != nil {
 				return err
 			}
-			return ValidateReleased(result.Evidence, call.request, execution.Block.RequestDigest, unregister)
+			return ValidateReleased(result.Evidence, call.request, execution.Block.RequestDigest, shape)
 		}
 	}
 	return mutation
@@ -473,21 +454,12 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 // effect is unknown, and the refusal that decided it comes back with it: the
 // presence check's for an apply, the unfinished withdrawal's for a removal.
 func installationEffect(verb reconciliation.Verb, evidence []byte, request Request, digest, marker string) (reconciliation.EffectState, error) {
-	return decidedEffect(verb, evidence, request, digest, marker, true)
+	return decidedEffect(verb, evidence, request, digest, marker, reconciliation.RecordedGuest)
 }
 
-// unregisters is whether a removal reads its guest: its apply proved the marker before registering, and no --unregistered names it.
-func unregisters(execution lifecycle.Execution, request Request, marker []byte) (bool, error) {
-	if request.Registration == nil {
-		return false, nil
-	}
-	registered, err := registeredBefore(execution.Context, request.Identity.Object, execution.ApplyPreparations, marker)
-	return registered && !execution.Released, err
-}
-
-func decidedEffect(verb reconciliation.Verb, evidence []byte, request Request, digest, marker string, unregister bool) (reconciliation.EffectState, error) {
+func decidedEffect(verb reconciliation.Verb, evidence []byte, request Request, digest, marker string, shape string) (reconciliation.EffectState, error) {
 	if verb == reconciliation.Destroy {
-		return removalEffect(evidence, request, digest, marker, unregister)
+		return removalEffect(evidence, request, digest, marker, shape)
 	}
 	effect, presence := lifecycle.ReadEffect(lifecycle.EffectReading{
 		Presence: func(evidence []byte) error { return ValidatePresence(evidence, request, digest, marker) },
@@ -508,13 +480,13 @@ func decidedEffect(verb reconciliation.Verb, evidence []byte, request Request, d
 	return reconciliation.EffectUnknown, presence
 }
 
-func removalEffect(evidence []byte, request Request, digest, marker string, unregister bool) (reconciliation.EffectState, error) {
+func removalEffect(evidence []byte, request Request, digest, marker string, shape string) (reconciliation.EffectState, error) {
 	effect, unfinished := lifecycle.ReadEffect(lifecycle.EffectReading{
 		Absence: func(evidence []byte) error {
 			if err := ValidateWithdrawn(evidence, digest); err != nil {
 				return err
 			}
-			return ValidateReleased(evidence, request, digest, unregister)
+			return ValidateReleased(evidence, request, digest, shape)
 		},
 		Unremoved:  func(evidence []byte) error { return ValidatePresence(evidence, request, digest, marker) },
 		Unfinished: func(evidence []byte) error { return ValidateWithdrawalUnfinished(evidence, digest) },
@@ -539,9 +511,12 @@ func (c Capability) observe(ctx context.Context, execution lifecycle.Execution, 
 	if err != nil {
 		return unknown, err
 	}
-	observes := ""
+	observes, shape := "", ""
 	if verb == reconciliation.Destroy {
-		receipt, err := releasedReceipt(execution, request)
+		if shape, _, err = removalShape(execution, request); err != nil {
+			return unknown, err
+		}
+		receipt, err := releasedReceipt(execution, request, shape)
 		if err != nil {
 			return unknown, err
 		}
@@ -559,23 +534,19 @@ func (c Capability) observe(ctx context.Context, execution lifecycle.Execution, 
 		}
 		observes = observesRemoval
 	}
-	unregister, err := unregisters(execution, request, marker)
-	if err != nil {
-		return unknown, err
-	}
 	result, err := c.run(ctx, execution, "observe", request, marker, observes)
 	if err != nil {
 		return unknown, err
 	}
-	effect, _ := decidedEffect(verb, result.Evidence, request, execution.Block.RequestDigest, string(marker), unregister)
-	if verb == reconciliation.Destroy && unregister && effect == reconciliation.EffectInconclusive {
+	effect, _ := decidedEffect(verb, result.Evidence, request, execution.Block.RequestDigest, string(marker), shape)
+	if verb == reconciliation.Destroy && powersGuest(shape) && effect == reconciliation.EffectInconclusive {
 		if observed, err := decodeEvidence(result.Evidence, execution.Block.RequestDigest); err == nil && (observed.Power == "Off" || observed.Power == "On") {
 			// The owning registration still needs an online check. Only a
 			// subsequent attempt can ensure the pinned guest is on and wait for it.
 			effect = reconciliation.EffectPartial
 		}
 	}
-	if verb == reconciliation.Destroy && unregister && effect == reconciliation.EffectCompleted {
+	if verb == reconciliation.Destroy && powersGuest(shape) && effect == reconciliation.EffectCompleted {
 		// The guest may have been released just before a crash prevented
 		// publication of its cleanup receipt. Shutdown is still owed.
 		effect = reconciliation.EffectPartial
@@ -664,11 +635,14 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 		refusals = unregistrationRefusals(execution.Context, request)
 	}
 	if request.Registration != nil && (operation == "destroy" || observes == observesRemoval) {
-		unregister, err := unregisters(execution, request, marker)
+		shape, wait, err := removalShape(execution, request)
 		if err != nil {
 			return lifecycle.RunResult{}, err
 		}
-		values["unregister"] = map[bool]string{true: "guest", false: "skip"}[unregister]
+		values["unregister"] = shape
+		if shape == reconciliation.RecordedProbe {
+			values["probeSeconds"] = strconv.Itoa(wait)
+		}
 	}
 	if err := boundHostKey(execution, request, operation, values); err != nil {
 		return lifecycle.RunResult{}, err

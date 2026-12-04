@@ -59,14 +59,29 @@ func encryptionExecution(t *testing.T, request Request, recovery []byte) lifecyc
 	if recovery != nil {
 		material["rhel-luks-recovery"] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: recovery})
 	}
-	return lifecycle.Execution{
+	return frozenShape(t, lifecycle.Execution{
 		Block: reconciliation.Block{
 			BlockDefinition: reconciliation.BlockDefinition{ID: "os-install-rhel-01", Request: canonical},
 			RequestDigest:   "digest",
 		},
 		Context:  testContext,
 		Material: material,
+	})
+}
+
+// frozenShape freezes into a removal's block the registration shape its apply
+// preparations answer, as the removal plan does.
+func frozenShape(t *testing.T, execution lifecycle.Execution) lifecycle.Execution {
+	t.Helper()
+	shape, err := New(nil).RecordedShape(execution.Block, lifecycle.RemovalRecords{Preparations: execution.ApplyPreparations})
+	if err != nil {
+		t.Fatal(err)
 	}
+	execution.Block.Inverse = nil
+	if !shape.Empty() {
+		execution.Block.Inverse = &reconciliation.Inverse{Recorded: &shape}
+	}
+	return execution
 }
 
 func kickstartLines(request Request) []string { return strings.Split(request.Kickstart, "\n") }

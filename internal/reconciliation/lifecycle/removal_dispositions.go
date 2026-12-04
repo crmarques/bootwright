@@ -12,10 +12,19 @@ import (
 type removalClaim struct {
 	effects  []reconciliation.LocatedEffect
 	noAction bool
+	recorded *reconciliation.Recorded
 }
 
 func claimOf(removal Removal) removalClaim {
-	return removalClaim{effects: slices.Clone(removal.Effects), noAction: removal.TakesNoAction}
+	return removalClaim{effects: slices.Clone(removal.Effects), noAction: removal.TakesNoAction, recorded: removal.Recorded.Clone()}
+}
+
+func answerOnly(recorded *reconciliation.Recorded) *reconciliation.Recorded {
+	answer := recorded.Clone()
+	if answer != nil {
+		answer.Absent = nil
+	}
+	return answer
 }
 
 type effectCover struct {

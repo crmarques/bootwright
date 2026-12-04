@@ -32,6 +32,10 @@ type registeringRunner struct {
 	failStart   bool
 	failStop    bool
 	probed      *probedMachines
+	// lose loses the destroy run's answer; silent is a probed guest that
+	// never answers with its marker.
+	lose   bool
+	silent bool
 }
 
 func (r *registeringRunner) Run(ctx context.Context, run lifecycle.RunRequest) (lifecycle.RunResult, error) {
@@ -45,6 +49,12 @@ func (r *registeringRunner) Run(ctx context.Context, run lifecycle.RunRequest) (
 		seen += ":" + decided
 	}
 	r.runs = append(r.runs, seen)
+	if run.Operation == "destroy" && r.lose {
+		return lifecycle.RunResult{Outcome: reconciliation.OutcomeUnknown}, errors.New("the adapter's answer was lost")
+	}
+	if wait := run.MaterialValues["probeSeconds"]; wait != "" {
+		r.runs[len(r.runs)-1] += ":" + wait
+	}
 	evidence := installation.Evidence{Absent: true, NetworkDifferences: []string{}, Postcondition: true, Request: run.Digest}
 	switch run.Operation {
 	case "apply":
@@ -69,11 +79,18 @@ func (r *registeringRunner) Run(ctx context.Context, run lifecycle.RunRequest) (
 			evidence.Update = installation.UpdateEvidence{Kernel: "5.14.0-611.5.1.el9_7.x86_64", Release: r.request.Update.Release, State: "complete"}
 		}
 	case "observe":
-		if run.MaterialValues["unregister"] == "guest" {
+		if run.MaterialValues["unregister"] == "guest" || run.MaterialValues["unregister"] == "probe" {
 			evidence.Power = map[bool]string{true: "On", false: "Off"}[running]
 		}
 	case "destroy":
 		if run.MaterialValues["unregister"] == "skip" {
+			break
+		}
+		if run.MaterialValues["unregister"] == "probe" {
+			setRunning(r.machines, true)
+			if !r.silent {
+				evidence.Registration = installation.RegistrationEvidence{Consumer: registeredConsumer, State: "unregistered"}
+			}
 			break
 		}
 		if (!running || r.unreachable) && r.request.Registration != nil {
@@ -140,6 +157,11 @@ func installationJourney(t *testing.T, golden string) (*lifecycle.CapabilityJour
 
 func boundInstallation(t *testing.T, golden string, unprepared bool, objects ...string) (*lifecycle.CapabilityJourney, *registeringRunner, *fleetMachines) {
 	t.Helper()
+	return boundInstallationAs(t, golden, unprepared, func(installed installation.Capability) lifecycle.Capability { return installed }, objects...)
+}
+
+func boundInstallationAs(t *testing.T, golden string, unprepared bool, bind func(installation.Capability) lifecycle.Capability, objects ...string) (*lifecycle.CapabilityJourney, *registeringRunner, *fleetMachines) {
+	t.Helper()
 	data, err := os.ReadFile("../../managedos/installation/testdata/" + golden)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +188,7 @@ func boundInstallation(t *testing.T, golden string, unprepared bool, objects ...
 	}
 	journey := lifecycle.NewBoundJourney(t, []lifecycle.BoundCapability{
 		{Binding: lifecycle.CapabilityBinding{Kind: string(api.Machine), Implementation: fleetMachineImplementation, Family: reconciliation.ManagedMachineFamily}, Capability: probed},
-		{Binding: lifecycle.CapabilityBinding{Kind: installation.Kind, Implementation: installation.Implementation}, Capability: installation.New(runner)},
+		{Binding: lifecycle.CapabilityBinding{Kind: installation.Kind, Implementation: installation.Implementation}, Capability: bind(installation.New(runner))},
 	}, lifecycle.CapabilityPlan{Definitions: definitions, Secrets: request.SecretReferences()})
 	journey.WithMachineDriver(func(_ context.Context, _ lifecycle.Execution, _ lifecycle.BlockEvidence, start bool) error {
 		runner.mutex.Lock()

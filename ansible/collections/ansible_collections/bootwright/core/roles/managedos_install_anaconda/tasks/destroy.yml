@@ -14,7 +14,9 @@
            '/var/lib/bootwright-hosted/' ~ bootwright_os_install_request.identity.context ~ '/services/')
       - bootwright_os_install_digest is match('^[0-9a-f]{64}$(?!\n)')
       - bootwright_os_install_request.registration is not defined
-        or bootwright_os_install_material.unregister | default('') in ['guest', 'skip']
+        or bootwright_os_install_material.unregister | default('') in ['guest', 'probe', 'skip']
+      - bootwright_os_install_material.unregister | default('') != 'probe'
+        or bootwright_os_install_material.probeSeconds | default(0) | int > 0
     quiet: true
   no_log: true
 
@@ -28,6 +30,86 @@
     context: '{{ bootwright_os_install_request.identity.context }}'
     path: '{{ managedos_install_anaconda_area }}'
     state: proved
+
+# A registering installation whose apply never recorded its marker proof, on a
+# guest disk Bootwright created, may hold the consumer its installer registered
+# from its subscription source. The guest is read where it runs; one that is
+# off boots its installed disk only, never the installer media, and is waited
+# for at most the probe's frozen wait. Only this installation's marker lets the
+# unregistration below run; no answer or another marker leaves the consumer as
+# the removal plan froze it, kept, and the removal continues as one that skips
+# the guest. The capability stops the Machine afterwards.
+- name: Probe the installed disk of a registering installation for its marker
+  when:
+    - bootwright_os_install_request.registration is defined
+    - bootwright_os_install_material.unregister | default('') == 'probe'
+  block:
+    - name: Report the probe of the installed disk
+      bootwright.core.managedos_install_protocol:
+        phase: group
+        group: probe-guest
+        status: running
+      no_log: true
+
+    - name: Prepare private connection files for the probe
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: managedos-install
+      register: managedos_install_anaconda_probe_scratch_ready
+
+    - name: Read the machine through its identity channel where it runs
+      ansible.builtin.include_tasks: identity.yml
+
+    - name: Read the power of a machine that did not answer
+      ansible.builtin.include_role:
+        name: bootwright.core.substrate_machine
+        tasks_from: state_read
+      vars:
+        bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+        bootwright_machine_port: "{{ managedos_install_anaconda_port_access | combine({'media': false}) }}"
+      when: not (managedos_install_anaconda_answered | bool)
+
+    - name: Boot the installed disk of a machine that is off
+      ansible.builtin.include_role:
+        name: bootwright.core.substrate_machine
+        tasks_from: boot_disk
+      vars:
+        bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+        bootwright_machine_port: "{{ managedos_install_anaconda_port_access | combine({'power_on': true}) }}"
+      when:
+        - not (managedos_install_anaconda_answered | bool)
+        - (substrate_machine_port_result.power | default('')) == 'Off'
+
+    - name: Wait at most the probe's frozen wait for the machine to answer
+      ansible.builtin.include_tasks: identity.yml
+      vars:
+        managedos_install_anaconda_identity_retries: >-
+          {{ [1, (bootwright_os_install_material.probeSeconds | int)
+                 // (bootwright_os_install_request.budgets.identity.delaySeconds | int)] | max }}
+      when: not (managedos_install_anaconda_answered | bool)
+
+    - name: Take the probe's answer
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_probed: >-
+          {{ managedos_install_anaconda_answered | bool
+             and managedos_install_anaconda_marker | default('') == bootwright_os_install_material.marker }}
+      changed_when: false
+
+    - name: Report the probe of the installed disk completion
+      bootwright.core.managedos_install_protocol:
+        phase: group
+        group: probe-guest
+        status: ok
+      no_log: true
+
+  always:
+    - name: Remove private connection files of the probe
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: managedos-install
+        state: absent
+        remove_root: "{{ bootwright_os_install_request.placement.connection == 'ssh' }}"
+      when: managedos_install_anaconda_probe_scratch_ready is succeeded
 
 # A registering installation unregisters while its Machine still runs, before
 # anything it published is withdrawn: a Machine holding this installation's

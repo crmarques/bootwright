@@ -64,6 +64,7 @@ def scope(observes, unregister="guest", **registered):
         "bootwright_os_install_request": {"address": "198.51.100.11", "installerArguments": [], "requires": need()},
         "managedos_install_anaconda_observes_removal": defaults()["managedos_install_anaconda_observes_removal"],
         "managedos_install_anaconda_unregisters": defaults()["managedos_install_anaconda_unregisters"],
+        "managedos_install_anaconda_reads_guest": defaults()["managedos_install_anaconda_reads_guest"],
         "managedos_install_anaconda_reads_controller": defaults()["managedos_install_anaconda_reads_controller"],
     }
     variables.update(registered)

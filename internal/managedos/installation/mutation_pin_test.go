@@ -31,7 +31,7 @@ type pinnedForm struct {
 	observe, removal reconciliation.EffectState
 }
 
-func pinnedForms(t *testing.T, request Request, unregister bool) map[string]pinnedForm {
+func pinnedForms(t *testing.T, request Request, unregister string) map[string]pinnedForm {
 	marker, err := MarkerFor(request, "digest")
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func pinnedForms(t *testing.T, request Request, unregister bool) map[string]pinn
 // moving them onto the shared lifecycle helpers changes none.
 func TestEveryInstallationMutationAndResolutionReadsEachObservation(t *testing.T) {
 	call, request := execution(t, "digest")
-	for name, form := range pinnedForms(t, request, false) {
+	for name, form := range pinnedForms(t, request, "") {
 		t.Run(name, func(t *testing.T) {
 			for verb, want := range map[string]struct {
 				outcome reconciliation.Outcome
@@ -174,7 +174,7 @@ func TestEveryRegisteringInstallationMutationAndResolutionReadsItsRegistration(t
 			if test.destroy == reconciliation.OutcomeUnknown {
 				want := ValidateAbsence(test.evidence, "digest")
 				if want == nil {
-					want = ValidateReleased(test.evidence, request, "digest", test.proved)
+					want = ValidateReleased(test.evidence, request, "digest", map[bool]string{true: reconciliation.RecordedGuest, false: reconciliation.RecordedSkip}[test.proved])
 				}
 				if described(err) != described(want) {
 					t.Fatalf("destroy refused with %s, want %s", described(err), described(want))
@@ -193,15 +193,18 @@ func TestEveryRegisteringInstallationMutationAndResolutionReadsItsRegistration(t
 		})
 	}
 	garbage := encryptionExecution(t, request, nil)
-	garbage.ApplyPreparations = []json.RawMessage{json.RawMessage(`{"marker":"other"}`)}
+	if _, err := New(nil).RecordedShape(garbage.Block, lifecycle.RemovalRecords{Preparations: []json.RawMessage{json.RawMessage(`{"marker":"other"}`)}}); err == nil {
+		t.Fatal("the removal plan read a before-state of another marker")
+	}
+	garbage.Block.Inverse = nil
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: registered("unregistered")}}
 	result, err := New(runner).Destroy(context.Background(), garbage)
 	if err == nil || result.Outcome != reconciliation.OutcomeFailed || len(runner.requests) != 0 {
-		t.Fatalf("a before-state of another marker = %+v (%v) after %d runs", result, err, len(runner.requests))
+		t.Fatalf("a removal with no frozen shape = %+v (%v) after %d runs", result, err, len(runner.requests))
 	}
 	observation, err := New(runner).ObserveRemoval(context.Background(), garbage)
 	if err == nil || observation.Effect != reconciliation.EffectUnknown || len(runner.requests) != 0 {
-		t.Fatalf("a removal observed over a before-state of another marker = %+v (%v) after %d runs", observation, err, len(runner.requests))
+		t.Fatalf("a removal with no frozen shape observed = %+v (%v) after %d runs", observation, err, len(runner.requests))
 	}
 }
 
@@ -210,7 +213,7 @@ func TestEveryRegisteringInstallationMutationAndResolutionReadsItsRegistration(t
 // before or instead of any evidence check.
 func TestEveryInstallationMutationRefusesWhatItCannotRead(t *testing.T) {
 	call, request := execution(t, "digest")
-	present := pinnedForms(t, request, false)["present"].evidence
+	present := pinnedForms(t, request, "")["present"].evidence
 	unreachable := errors.New("unreachable")
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()

@@ -19,8 +19,12 @@ type PreviewedRemoval struct {
 }
 
 func RemovalPreview(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, relaxations map[string]string) (PreviewedRemoval, error) {
+	return RecordedRemovalPreview(ctx, capabilities, applied, relaxations, nil, nil)
+}
+
+func RecordedRemovalPreview(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, relaxations map[string]string, unregistered map[string]bool, records func(context.Context, string) (RemovalRecords, error)) (PreviewedRemoval, error) {
 	planner := Service{capabilities: capabilities}
-	removal, err := planner.removalOf(ctx, applied, operationstore.Executable{}, removalInputs{relaxations: relaxations})
+	removal, err := planner.removalOf(ctx, applied, operationstore.Executable{}, removalInputs{relaxations: relaxations, unregistered: unregistered, recorded: planner.recordedShape(records)})
 	if err != nil {
 		return PreviewedRemoval{}, err
 	}
@@ -68,8 +72,9 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 		var recorded *reconciliation.Recorded
 		nothing := ""
 		if definition.Inverse != nil {
-			retains, nothing, keptHosts, blanks, recorded = definition.Inverse.Retains, definition.Inverse.Nothing, definition.Inverse.KeptHosts, definition.Inverse.Blanks, definition.Inverse.Recorded
+			retains, nothing, keptHosts, blanks = definition.Inverse.Retains, definition.Inverse.Nothing, definition.Inverse.KeptHosts, definition.Inverse.Blanks
 		}
+		recorded = claims[block.ID].recorded
 		definition.Inverse = withEffects(inverseOf(retains, nothing, recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID])
 		if len(definition.Impacts) == 0 && withEffects(inverseOf(retains, nothing, nil, phases.leavesWith[block.ID], keptHosts, blanks, "", "", nil), effects[block.ID], "") == nil {
 			unstated = append(unstated, block.ID)

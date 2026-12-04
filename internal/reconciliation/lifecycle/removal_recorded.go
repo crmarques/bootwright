@@ -49,6 +49,13 @@ func (s Service) selectedRemoval(ctx context.Context, capability Capability, blo
 		return removal, "", err
 	}
 	released.Consumes = removal.Consumes
+	if _, records := capability.(RecordedRemoval); records && inputs.recorded != nil {
+		relaxed := block
+		relaxed.Relaxation = Unregistered
+		if released.Recorded, err = inputs.recorded(ctx, relaxed); err != nil {
+			return Removal{}, "", err
+		}
+	}
 	return released, Unregistered, nil
 }
 

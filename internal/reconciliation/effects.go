@@ -19,10 +19,11 @@ type Disposition struct {
 	Kind   string   `json:"kind"`
 	Blocks []string `json:"blocks,omitempty"`
 	Reason string   `json:"reason,omitempty"`
+	Exit   string   `json:"exit,omitempty"`
 }
 
 func (d Disposition) Equal(other Disposition) bool {
-	return d.Kind == other.Kind && d.Reason == other.Reason && slices.Equal(d.Blocks, other.Blocks)
+	return d.Kind == other.Kind && d.Reason == other.Reason && d.Exit == other.Exit && slices.Equal(d.Blocks, other.Blocks)
 }
 
 func (e LocatedEffect) Equal(other LocatedEffect) bool {
@@ -54,6 +55,7 @@ const (
 	RetainedOperatorWaiver  = "operator-waiver"
 	RetainedAbandonment     = "operator-abandonment"
 	RetainedReleasedMachine = "released-machine"
+	RetainedUnprovedOwner   = "unproved-owner"
 	BasisDeclared           = "declared"
 )
 
@@ -75,7 +77,7 @@ func KnownEffectClass(class string) bool {
 }
 
 func KnownRetainedReason(reason string) bool {
-	return slices.Contains([]string{RetainedSharedSoftware, RetainedOperatorHost, RetainedSetOnly, RetainedOutlivesContext, RetainedOperatorWaiver, RetainedAbandonment, RetainedReleasedMachine}, reason)
+	return slices.Contains([]string{RetainedSharedSoftware, RetainedOperatorHost, RetainedSetOnly, RetainedOutlivesContext, RetainedOperatorWaiver, RetainedAbandonment, RetainedReleasedMachine, RetainedUnprovedOwner}, reason)
 }
 
 type Location struct {
@@ -133,11 +135,14 @@ func (e LocatedEffect) Line() string {
 	if e.Disposition.Reason != "" {
 		line += " " + e.Disposition.Reason
 	}
+	if e.Disposition.Exit != "" {
+		line += " exit \"" + e.Disposition.Exit + "\""
+	}
 	return line
 }
 
 func (e LocatedEffect) ValidClaim() bool {
-	if !KnownEffectClass(e.Class) || !safeDescription(e.Object) || len(e.Disposition.Blocks) != 0 {
+	if !KnownEffectClass(e.Class) || !safeDescription(e.Object) || len(e.Disposition.Blocks) != 0 || e.Disposition.Exit != "" && (e.Disposition.Kind != DispositionRetained || !safeDescription(e.Disposition.Exit)) {
 		return false
 	}
 	if _, err := ParseLocation(e.Location); err != nil {
@@ -171,21 +176,21 @@ func validEffects(definition BlockDefinition) error {
 		switch disposition.Kind {
 		case DispositionRemoved:
 			removes = true
-			if len(disposition.Blocks) != 0 || disposition.Reason != "" {
+			if len(disposition.Blocks) != 0 || disposition.Reason != "" || disposition.Exit != "" {
 				return planError("lifecycle block effect it removes names no block and no reason")
 			}
 		case DispositionLeavesWith:
-			if disposition.Reason != "" || len(disposition.Blocks) == 0 || !uniqueSorted(disposition.Blocks) || slices.ContainsFunc(disposition.Blocks, func(block string) bool {
+			if disposition.Reason != "" || disposition.Exit != "" || len(disposition.Blocks) == 0 || !uniqueSorted(disposition.Blocks) || slices.ContainsFunc(disposition.Blocks, func(block string) bool {
 				return block == definition.ID || len(inverse.LeavesWith) != 0 && !slices.Contains(inverse.LeavesWith, block)
 			}) {
 				return planError("lifecycle block effect leaves with a block the step does not leave with")
 			}
 		case DispositionRetained:
-			if len(disposition.Blocks) != 0 || !KnownRetainedReason(disposition.Reason) {
-				return planError("lifecycle block effect it retains names a reason of the closed set and no block")
+			if len(disposition.Blocks) != 0 || !KnownRetainedReason(disposition.Reason) || disposition.Exit != "" && !safeDescription(disposition.Exit) {
+				return planError("lifecycle block effect it retains names a reason of the closed set, no block and a safe exit")
 			}
 		case DispositionAbsent:
-			if len(disposition.Blocks) != 0 || disposition.Reason != "" {
+			if len(disposition.Blocks) != 0 || disposition.Reason != "" || disposition.Exit != "" {
 				return planError("lifecycle block effect its records prove absent names no block and no reason")
 			}
 		default:
@@ -225,4 +230,8 @@ func LeftEffect(class, location, object string) LocatedEffect {
 
 func RetainedEffect(class, location, object, reason string) LocatedEffect {
 	return LocatedEffect{Class: class, Location: location, Object: object, Disposition: Disposition{Kind: DispositionRetained, Reason: reason}}
+}
+
+func ExternalOf(reference string) string {
+	return LocationExternal + "/" + reference
 }

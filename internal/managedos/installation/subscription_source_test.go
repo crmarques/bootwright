@@ -15,6 +15,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -497,16 +498,24 @@ func TestASubscriptionSourceLendsItsRegistrationMaterialToApplyAlone(t *testing.
 }
 
 // The installer registers before any apply proves the marker; a removal reads
-// the guest exactly when the apply recorded that proof, as for any consumer.
+// the guest when the apply recorded that proof, and otherwise probes the guest
+// disk Bootwright created for this installation's marker.
 func TestASubscriptionSourceRemovalReadsTheGuestOnlyAfterItsMarkerProof(t *testing.T) {
 	request := pinnedRequest(t, subscriptionSourceCatalog())
-	if request.Registration == nil || !request.Registration.InstallSource {
-		t.Fatalf("registration = %+v", request.Registration)
+	if request.Registration == nil || !request.Registration.InstallSource || request.Target.Physical {
+		t.Fatalf("registration = %+v on physical %v", request.Registration, request.Target.Physical)
 	}
-	skipped := removalRunner(t, RegistrationEvidence{})
-	if _, err := New(skipped).Destroy(context.Background(), encryptionExecution(t, request, nil)); err != nil ||
-		len(skipped.requests) != 1 || skipped.requests[0].MaterialValues["unregister"] != "skip" {
-		t.Fatalf("an unproved subscription-sourced destroy = %v, adapter %+v", diagnostics.Of(err), skipped.requests)
+	probed := removalRunner(t, RegistrationEvidence{})
+	unproved := encryptionExecution(t, request, nil)
+	if unproved.Block.Inverse == nil || unproved.Block.Inverse.Recorded.Answer != reconciliation.RecordedProbe {
+		t.Fatalf("an unproved subscription-sourced removal froze %+v, want probe", unproved.Block.Inverse)
+	}
+	unproved.Block.Object, unproved.Attempt = request.Identity.Object, 1
+	unproved.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
+	unproved.PowerMachine = func(context.Context, string, bool) error { return nil }
+	if _, err := New(probed).Destroy(context.Background(), unproved); err != nil ||
+		len(probed.requests) != 1 || probed.requests[0].MaterialValues["unregister"] != "probe" {
+		t.Fatalf("an unproved subscription-sourced destroy = %v, adapter %+v", diagnostics.Of(err), probed.requests)
 	}
 	read := removalRunner(t, RegistrationEvidence{Consumer: ownedConsumer, State: "unregistered"})
 	if _, err := New(read).Destroy(context.Background(), proving(t, encryptionExecution(t, request, nil), request)); err != nil ||

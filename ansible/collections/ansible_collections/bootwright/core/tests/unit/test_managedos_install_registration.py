@@ -332,6 +332,8 @@ def test_registration_observe_only_inspects():
 
 UNREGISTRATION = "managedos_install_anaconda_unregistration_result"
 UNREGISTERS = "managedos_install_anaconda_unregisters | bool"
+READS_GUEST = "managedos_install_anaconda_reads_guest | bool"
+PROBES = "bootwright_os_install_material.unregister | default('') == 'probe'"
 REMOVAL = "managedos_install_anaconda_observes_removal | bool"
 MARKER = '{"request":"%s"}' % DIGEST
 
@@ -364,7 +366,7 @@ def destroy_tasks(predicate, description):
 
 def test_destroy_unregisters_before_withdrawing_content():
     tasks = flattened("destroy.yml")
-    identity = only(tasks, included("identity.yml"), "read the machine's identity")
+    identity = only(tasks, lambda task: included("identity.yml")(task) and UNREGISTERS in task["when"], "read the machine's identity")
     unregistered = only(tasks, included("unregister.yml"), "unregister the machine")
     reported = only(tasks, lambda task: task.get("name") == "Report published content removal", "report the content removal")
     removals = [index for index, task in enumerate(tasks) if FILE in task]
@@ -459,7 +461,7 @@ def test_unregistration_refusals_are_named_and_the_failure_is_closed(result, mes
 
 def test_removal_observation_reads_the_guest_only_for_a_registering_request():
     removal = block("observe.yml", "Read the registration a removal takes back")
-    assert removal["when"] == [REMOVAL, REGISTERING, UNREGISTERS]
+    assert removal["when"] == [REMOVAL, REGISTERING, READS_GUEST]
     observed = flattened("observe.yml")
     identity = only(observed, lambda task: included("identity.yml")(task) and REMOVAL in task["when"], "read the identity for a removal")
     read = only(observed, lambda task: included("registration_observe.yml")(task) and REMOVAL in task["when"],
@@ -482,38 +484,113 @@ def destroy_validated(variables):
     return all(templar.evaluate_conditional(trust_as_template(check)) for check in checks if "unregister" in check)
 
 
-# The capability decides whether a registering removal reads the guest. One told
+# The removal plan froze whether a registering removal reads the guest. One told
 # to skip it, because its apply never recorded the marker proof that precedes
 # registration or because the operator unregistered the Machine outside
 # Bootwright, never reads, connects to or names the guest and publishes no
-# registration; one told nothing fails its validation before any effect.
-@pytest.mark.parametrize("unregister", ["guest", "skip", None], ids=["guest", "skip", "missing"])
+# registration; one told to probe reads it only once the probe found this
+# installation's marker; one told nothing, something else, or to probe without
+# its frozen wait fails its validation before any effect.
+@pytest.mark.parametrize("unregister", ["guest", "probe", "skip", None, "always"], ids=["guest", "probe", "skip", "missing", "unknown"])
 def test_destroy_skips_the_guest_unless_told_to_unregister(unregister):
     material = {"fleetIdentity": "/run/material/fleet-id", "marker": MARKER}
     if unregister is not None:
         material["unregister"] = unregister
+    if unregister == "probe":
+        material["probeSeconds"] = "600"
     variables = dict(guest(), bootwright_os_install_material=material)
-    assert destroy_validated(scope(**variables)) is (unregister is not None)
+    assert destroy_validated(scope(**variables)) is (unregister in ("guest", "probe", "skip"))
     assert destroy_validated(scope(False, bootwright_os_install_material={}))
+    if unregister == "probe":
+        assert not destroy_validated(scope(**dict(variables, bootwright_os_install_material=dict(material, probeSeconds="0"))))
+        assert not destroy_validated(scope(**dict(variables, bootwright_os_install_material={"marker": MARKER, "unregister": "probe"})))
     assert render(trust_as_template("{{ managedos_install_anaconda_unregisters }}"), **variables) is (unregister == "guest")
-    if unregister is None:
+    if unregister not in ("guest", "probe", "skip"):
         return
-    guest_reads = [task for task in flattened("destroy.yml")
-                   if included("identity.yml")(task) or included("unregister.yml")(task)
-                   or ("bootwright.core.lifecycle_scratch" in task and task["bootwright.core.lifecycle_scratch"].get("state", "present") == "present")]
+    guest_reads = [task for task in flattened("destroy.yml") if UNREGISTERS in task["when"] and (
+                   included("identity.yml")(task) or included("unregister.yml")(task)
+                   or ("bootwright.core.lifecycle_scratch" in task and task["bootwright.core.lifecycle_scratch"].get("state", "present") == "present"))]
     assert len(guest_reads) == 3
     for task in guest_reads:
         assert holds(task["when"], **variables) is (unregister == "guest"), task["name"]
+    probe_reads = [task for task in flattened("destroy.yml") if PROBES in task["when"]]
+    assert probe_reads and all(holds(task["when"], **variables) is (unregister == "probe") for task in probe_reads if task["when"] == [REGISTERING, PROBES])
     arguments = completion("destroy.yml")
     removal = {"removed": True, "unregisters": render(arguments["unregisters"], **variables)}
     assert protocol.registration_required(removal, render(arguments["requires"], **variables)) is (unregister == "guest")
-    if unregister == "skip":
+    if unregister != "guest":
         evidence, refused = protocol.completion({
             "digest": DIGEST, "removed": True, "observation": {},
             "registration": Templar(loader=LOADER, variables={}).template(arguments["registration"]),
             "requires": render(arguments["requires"], **variables), "unregisters": render(arguments["unregisters"], **variables),
         })
         assert refused is None and evidence["postcondition"] is True and evidence["registration"] == {"consumer": "", "state": ""}
+
+
+def probe_tasks():
+    return [task for task in flattened("destroy.yml") if PROBES in task["when"]]
+
+
+def machine_task(task):
+    return (task.get("ansible.builtin.include_role") or {}).get("tasks_from")
+
+
+# A probe boots nothing but the installed disk: it reads the guest where it
+# runs, reads the power of one that does not answer, boots the disk of one that
+# is off through the apply retry's own path, never the installer media, and
+# waits for its marker at most the frozen wait, all before the unregistration.
+def test_destroy_probe_boots_only_the_installed_disk():
+    tasks = flattened("destroy.yml")
+    probe = probe_tasks()
+    assert {machine_task(task) for task in probe if machine_task(task)} == {"state_read", "boot_disk"}
+    assert not [task for task in tasks if machine_task(task) in ("boot_media", "media_insert", "pre_boot")]
+    assert {task.get(INCLUDE) for task in probe if INCLUDE in task} == {"identity.yml"}
+    order = [machine_task(task) or task.get(INCLUDE) or next(iter(task.get(FACT) or {}), None) for task in probe]
+    read, power, boot = order.index("identity.yml"), order.index("state_read"), order.index("boot_disk")
+    wait = len(order) - 1 - order[::-1].index("identity.yml")
+    probed = order.index("managedos_install_anaconda_probed")
+    assert read < power < boot < wait < probed
+    unregistered = only(tasks, included("unregister.yml"), "unregister the machine")
+    assert tasks.index(probe[-1]) < unregistered
+    booted = probe[boot]
+    off = {"managedos_install_anaconda_answered": False, "substrate_machine_port_result": {"power": "Off"}}
+    assert holds(booted["when"], **guest(**off, bootwright_os_install_material={"marker": MARKER, "unregister": "probe"}))
+    for other in ({"managedos_install_anaconda_answered": True, "substrate_machine_port_result": {"power": "Off"}},
+                  {"managedos_install_anaconda_answered": False, "substrate_machine_port_result": {"power": "On"}}):
+        assert not holds(booted["when"], **guest(**other, bootwright_os_install_material={"marker": MARKER, "unregister": "probe"}))
+    retries = probe[wait]["vars"]["managedos_install_anaconda_identity_retries"]
+    budgets = {"identity": {"attempts": 120, "delaySeconds": 30}, "sessions": {}}
+    request = dict(scope()["bootwright_os_install_request"], budgets=budgets)
+    assert int(render(retries, bootwright_os_install_request=request,
+                      bootwright_os_install_material={"marker": MARKER, "unregister": "probe", "probeSeconds": "600"})) == 20
+
+
+# A probe whose guest does not answer, or answers with another marker, runs no
+# unregistration, publishes no registration and completes as a removal that
+# skips the guest; only this installation's marker reads and unregisters it.
+@pytest.mark.parametrize("answered, marker, reads", [
+    (False, "", False), (True, '{"request":"another"}', False), (True, "", False), (True, MARKER, True),
+], ids=["unanswered", "another", "none", "ours"])
+def test_destroy_probe_without_an_answer_ends_as_skip(answered, marker, reads):
+    fact = next(task for task in probe_tasks() if FACT in task and "managedos_install_anaconda_probed" in task[FACT])
+    material = {"fleetIdentity": "/run/material/fleet-id", "marker": MARKER, "unregister": "probe", "probeSeconds": "600"}
+    variables = guest(answered=answered, marker=marker, bootwright_os_install_material=material)
+    probed = render(fact[FACT]["managedos_install_anaconda_probed"], **variables)
+    variables["managedos_install_anaconda_probed"] = probed
+    assert render(trust_as_template("{{ managedos_install_anaconda_unregisters }}"), **variables) is reads
+    unregistered = destroy_tasks(included("unregister.yml"), "unregister the machine")
+    assert holds(unregistered["when"], **variables) is reads
+    if reads:
+        return
+    for failure in [task for task in flattened("destroy.yml") if FAIL in task]:
+        assert not holds(failure["when"], **dict(failure.get("vars", {}), **variables)), failure["name"]
+    arguments = completion("destroy.yml")
+    evidence, refused = protocol.completion({
+        "digest": DIGEST, "removed": True, "observation": {},
+        "registration": Templar(loader=LOADER, variables={}).template(arguments["registration"]),
+        "requires": render(arguments["requires"], **variables), "unregisters": render(arguments["unregisters"], **variables),
+    })
+    assert refused is None and evidence["postcondition"] is True and evidence["registration"] == {"consumer": "", "state": ""}
 
 
 SATELLITE = {"hostname": "satellite.example.test", "contentBaseURL": "https://capsule.example.test/pulp/content",

@@ -746,16 +746,16 @@ authorization of its own on removal. Destroy ejects media only on a vSphere or
 KubeVirt Machine, settling the frozen post-boot trust; a libvirt or bare-metal removal
 ejects no media, so media or trust an interrupted attempt left waits for the
 next apply's eject, which converges to the frozen target.
-A registering installation uses the [pre-stop phase](state-reconciliation.md#quiescence-before-removal).
-If an apply preparation proves the install marker, destroy starts the identified
-Machine, reads its marker through the identity channel, and unregisters its
-consumer over the pinned fleet connection. It retains a foreign registration.
-A different or missing marker leaves no consumer of this installation to remove.
-An unreachable guest refuses `registration-unreachable` before withdrawal.
-With no marker preparation the inverse skips the guest and withdraws only
-published content. Once the guest cleanup and withdrawal are proved, destroy
-records the release, gracefully stops the Machine and verifies shutdown. A
-retry with that receipt finishes shutdown without another guest visit.
+A registering installation uses the [pre-stop phase](state-reconciliation.md#quiescence-before-removal)
+and its frozen [removal shape](#registration-removal). Under `guest`, destroy
+starts the identified Machine, reads its marker through the identity channel,
+and unregisters its consumer over the pinned fleet connection. It retains a
+foreign registration. A different or missing marker leaves no consumer of this
+installation to remove. An unreachable guest refuses `registration-unreachable`
+before withdrawal. `probe` boots only the installed disk; `skip` never powers
+or reads the guest. Once guest cleanup and withdrawal are proved, a removal
+that powered the guest records the release, stops the Machine and verifies
+shutdown. A retry with that receipt finishes shutdown without a guest visit.
 
 ### Unknown resolution
 
@@ -1302,18 +1302,44 @@ none is left registered and recorded `retained`; no certificate is `absent`.
 It never runs `subscription-manager clean` or `--force`. With a Satellite,
 whether it also deletes its host record is its own "Delete Host upon
 unregister" setting, which Bootwright neither reads nor changes; the CA file
-and `rhsm.conf` stay in the installed system. The capability
-decides whether the removal reads the guest at all, and tells the automation
-`guest` or `skip`; an automation told neither refuses before any effect. An
-installation whose apply records hold no preparation naming its marker has no
-proved marker, so its removal is `skip`: it never reads, connects to or names the
-guest, records an empty `registration` and withdraws the published content.
-Without `registration.installSource` it never registered; with it, the
-installer's consumer stays ([Failure](managed-os-subscription-source.md#failure)). A
-preparation this executable cannot read refuses `install.records-missing`, `the apply
-records of Machine/<machine> hold a before-state this executable cannot read`,
-before the adapter runs. A removal that reads the guest completes only with
-`unregistered`, `absent` or `retained`, and one that does not only with an empty
+and `rhsm.conf` stay in the installed system.
+
+**Shape.** The installation implements
+[`lifecycle.RecordedRemoval`](state-reconciliation.md#frozen-requests-and-contract-guards): the
+removal plan freezes, in `inverse.recorded`, whether the removal reads the
+guest, from the apply's records alone. The consumer is one `credential` effect
+at `external/<entitlement>`, `the subscription consumer of <machine> on
+Satellite <hostname>` (or `on Red Hat Subscription Management`).
+
+- `guest`: an apply preparation proves the install marker, which precedes every
+  registration the apply made; the consumer is `removed`.
+- `probe`, with `waitSeconds` 600: no marker proof, `registration.installSource`
+  set and a guest disk Bootwright created (not physical, no cloud-init). The
+  automation reads the guest where it runs; one that is off boots its installed
+  disk through the substrate's `boot_disk` path only, never installer media,
+  and is waited for at most the frozen wait. Only this installation's marker
+  lets the unregistration run; no answer or another marker records an empty
+  `registration` and continues as `skip`. The consumer is `retained`
+  `unproved-owner` with the exit that the probe removes it. The capability stops
+  the Machine afterwards.
+- `skip`: no marker proof otherwise. Without `registration.installSource` the
+  installer never registered, so the consumer is `absent`; on a physical
+  target the installer's consumer stays, `retained` `unproved-owner` with the
+  exit `remove host <machine> from Satellite <hostname> with the Satellite's own
+  tools before the next apply`
+  ([Failure](managed-os-subscription-source.md#failure)). It never powers,
+  reads, connects to or names the guest, records an empty `registration` and
+  withdraws the published content.
+
+Run and resolution read only the frozen answer; one missing refuses
+`install.records-missing` before the adapter runs, and a continuation whose
+records now answer differently refuses `destroy.inverse-moved`. The automation
+is told `guest`, `probe` with `probeSeconds`, or `skip`; one told anything else
+refuses before any effect. A preparation this executable cannot read refuses
+`install.records-missing`, `the apply records of Machine/<machine> hold a
+before-state this executable cannot read`, as the plan freezes. A removal that
+reads the guest completes only with `unregistered`, `absent` or `retained`, a
+probe also with an empty `registration`, and a skip only with an empty
 `registration`. A Machine whose apply proved its marker and that does not
 answer through its identity channel or its pinned connection refuses
 `registration-unreachable`: `the apply of Machine/<machine> proved its install
@@ -1341,7 +1367,8 @@ Unregistration's session is 330 seconds.
 consumer with the subscription service's own tools. The removal plan freezes
 the name as the relaxation `unregistered` of that Machine's installation block,
 whose description and impacts say its guest is not read, and the
-`destroy --dry-run` naming it previews that plan. Bootwright then neither reads
+`destroy --dry-run` naming it previews that plan, which freezes the shape
+`skip` with the consumer `absent` by that statement. Bootwright then neither reads
 nor unregisters that Machine's guest, records an empty `registration` for it,
 and withdraws its published content, in the removal and in every resolution
 that removal runs against that installation. The flag is accepted only for a

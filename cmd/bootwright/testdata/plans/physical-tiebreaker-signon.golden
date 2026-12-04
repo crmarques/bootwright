@@ -703,9 +703,9 @@ block os-install-ceph-dc1-01
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc1-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc1-01" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-01 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc1-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc1-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc1-01/root "the subscription registration of ceph-dc1-01" removed
   effect data machine/ceph-dc1-01/root "the installed operating system of ceph-dc1-01" retained released-machine
 block os-install-ceph-dc1-02
   Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 83c8aa8bf1c42e77
@@ -723,9 +723,9 @@ block os-install-ceph-dc1-02
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc1-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc1-02" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-02 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc1-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc1-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc1-02/root "the subscription registration of ceph-dc1-02" removed
   effect data machine/ceph-dc1-02/root "the installed operating system of ceph-dc1-02" retained released-machine
 block os-install-ceph-dc2-01
   Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request cdfb8a2f34a0ec25
@@ -743,9 +743,9 @@ block os-install-ceph-dc2-01
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc2-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc2-01" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-01 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc2-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc2-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc2-01/root "the subscription registration of ceph-dc2-01" removed
   effect data machine/ceph-dc2-01/root "the installed operating system of ceph-dc2-01" retained released-machine
 block os-install-ceph-dc2-02
   Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 3991cc12928e3af5
@@ -763,9 +763,9 @@ block os-install-ceph-dc2-02
   cluster-owner ceph-shape
   retains the installed operating system of ceph-dc2-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc2-02" removed
+  effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-02 on Satellite satellite.example.test" removed
   effect host-setting machine/ceph-dc2-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect credential machine/ceph-dc2-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
-  effect credential machine/ceph-dc2-02/root "the subscription registration of ceph-dc2-02" removed
   effect data machine/ceph-dc2-02/root "the installed operating system of ceph-dc2-02" retained released-machine
 block os-time-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-time-v1 stage machines request f9a11ca5400f94f8

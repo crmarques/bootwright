@@ -161,16 +161,14 @@ the FIPS and encryption proofs and the registration, so a destroy after that
 point unregisters the installer's consumer as any owned one. A destroy whose
 apply never recorded that proof, such as one ended or cancelled while the
 installer ran or before the installed system answered through its identity
-channel, skips the guest under the
-[removal rule](managed-os.md#registration) and leaves the consumer the
-installer registered on the Satellite; it is removed with the Satellite's own
-tools before the next apply, as above. `TestASubscriptionSourceRemovalReadsTheGuestOnlyAfterItsMarkerProof`
-and `test_apply_records_the_marker_proof_before_network_convergence` hold this.
-
-Not yet met: a destroy does not read the guest of a subscription-sourced
-installation whose apply was cut short before its marker proof, so the consumer
-its installer registered stays on the Satellite; tracked as
-[B1724](milestones/m1.md#b1724).
+channel, freezes the [registration removal shape](managed-os.md#registration-removal):
+on a guest disk Bootwright created it probes the installed disk for this
+installation's marker and unregisters the consumer only when the marker
+answers; on a physical Machine it skips the guest, and its plan keeps the
+consumer, naming the Machine and the Satellite, for the operator to remove with
+the Satellite's own tools before the next apply, as above.
+`TestASubscriptionSourceRemovalReadsTheGuestOnlyAfterItsMarkerProof` and
+`test_apply_records_the_marker_proof_before_network_convergence` hold this.
 
 ## Sources
 

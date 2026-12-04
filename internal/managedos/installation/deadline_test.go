@@ -27,6 +27,7 @@ func runDeadline(t *testing.T, request Request, operation string) time.Duration 
 		},
 		Material: rhsmMaterial(fleetMaterial(), []byte("org"), []byte("key")),
 	}
+	call = frozenShape(t, call)
 	// The run itself is not under test: only the request it was handed.
 	runner := &fakeRunner{err: errors.New("stopped")}
 	capability := New(runner)

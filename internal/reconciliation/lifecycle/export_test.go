@@ -429,3 +429,15 @@ func (j *CapabilityJourney) WithPause(pause func(context.Context, time.Duration)
 }
 
 func OwnFacts(double any, block reconciliation.Block) Facts { return ownFacts(double, block) }
+
+// Prepared plants a before-state into a block's first attempt of an operation,
+// as an apply that published it would hold.
+func (j *CapabilityJourney) Prepared(t *testing.T, operation, block string, preparation json.RawMessage) {
+	t.Helper()
+	name, err := reconciliation.FormatNumber(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := operation + "/blocks/" + block + "/attempt-" + name + ".json"
+	republish(t, j.harness, target, target, func(attempt *operationstore.Attempt) { attempt.Preparation = preparation })
+}
