@@ -5,10 +5,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
@@ -234,4 +237,89 @@ func TestAContainedMachineNeedsItsContainerNodesOnNotItself(t *testing.T) {
 	if contained != 3 {
 		t.Fatalf("lab-kubevirt-nested holds %d contained Machine steps, want three", contained)
 	}
+}
+
+// fortyEightPhysicalNodes is lab-physical grown to the forty-eight physical
+// nodes of the agent installation's state envelope: three control-plane and
+// forty-five worker nodes, each on its own Redfish Machine.
+func fortyEightPhysicalNodes(t *testing.T) desiredstate.Sources {
+	t.Helper()
+	sources := exampleDirectory(t, "lab-physical")
+	var nodes strings.Builder
+	nodes.WriteString("  nodes:\n")
+	for index := 1; index <= 48; index++ {
+		role, name := "worker", fmt.Sprintf("worker-%d", index-4)
+		if index <= 3 {
+			role, name = "controlPlane", fmt.Sprintf("master-%d", index-1)
+		}
+		fmt.Fprintf(&nodes, "    - name: %s\n      role: %s\n      machineRef: physical-%02d\n\n", name, role, index)
+	}
+	var template desiredstate.SourceFile
+	for index, file := range sources.Files {
+		switch filepath.Base(file.Path()) {
+		case "cluster.yaml":
+			body := string(file.Bytes())
+			at := strings.Index(body, "  nodes:\n")
+			if at < 0 {
+				t.Fatalf("%s names no nodes", file.Path())
+			}
+			sources.Files[index] = desiredstate.NewSourceFile(file.Path(), []byte(body[:at]+nodes.String()))
+		case "physical-05.yaml":
+			template = file
+		}
+	}
+	if template.Size() == 0 {
+		t.Fatal("lab-physical holds no physical-05 Machine")
+	}
+	for index := 6; index <= 48; index++ {
+		body := string(template.Bytes())
+		for _, swap := range [][2]string{
+			{"physical-05", fmt.Sprintf("physical-%02d", index)},
+			{"bmc-05", fmt.Sprintf("bmc-%02d", index)},
+			{"52:54:00:9a:1b:05", fmt.Sprintf("52:54:00:9a:1b:%02x", index)},
+			{"0x500000000000f005", fmt.Sprintf("0x500000000000f%03x", index)},
+			{"198.51.100.25", fmt.Sprintf("198.51.100.%d", 20+index)},
+		} {
+			body = strings.ReplaceAll(body, swap[0], swap[1])
+		}
+		sources.Files = append(sources.Files, desiredstate.NewSourceFile(filepath.Join(filepath.Dir(template.Path()), fmt.Sprintf("physical-%02d.yaml", index)), []byte(body)))
+	}
+	return sources
+}
+
+// TestAFortyEightNodePhysicalRemovalFitsItsHostColumnInOnePlan freezes the
+// whole destroy of a forty-eight-node physical cluster through the real
+// resolver and holds its plan, host column included, within the plan
+// record's bound, with every Machine needed off by its own step.
+func TestAFortyEightNodePhysicalRemovalFitsItsHostColumnInOnePlan(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	state, _, err := compiledAcceptance(fortyEightPhysicalNodes(t))
+	if err != nil {
+		t.Fatalf("the forty-eight-node input does not compile: %v", diagnostics.Of(err))
+	}
+	frozen, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{Name: "lab-physical-48"}, state, nil)
+	if err != nil {
+		t.Fatalf("the forty-eight-node input does not plan: %v", diagnostics.Of(err))
+	}
+	removal, err := lifecycle.RemovalPreview(context.Background(), resolver, frozen.Plan, nil)
+	if err != nil {
+		t.Fatalf("the forty-eight-node destroy refuses: %v", diagnostics.Of(err))
+	}
+	off := map[string]bool{}
+	for _, block := range removal.Plan.Blocks {
+		for _, machine := range needsOf(block, reconciliation.PowerOff) {
+			if block.Object == machine {
+				off[machine] = true
+			}
+		}
+	}
+	encoded, err := json.Marshal(removal.Plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(off) != 48 || len(encoded) > operationstore.MaxPlanBytes {
+		t.Fatalf("the forty-eight-node destroy needs %d Machines off by their own step and encodes %d bytes, against a bound of %d", len(off), len(encoded), operationstore.MaxPlanBytes)
+	}
+	t.Logf("the forty-eight-node destroy encodes %d of %d bytes", len(encoded), operationstore.MaxPlanBytes)
 }
