@@ -181,7 +181,7 @@ func (c Capability) retire(ctx context.Context, e lifecycle.Execution) (lifecycl
 		}
 	}
 	if _, removes := removesTiebreaker(r); removes && !abandoned {
-		if err := provePoweredOff(ctx, e, poweredOffMachines(r, ownRelaxations(e.Block))); err != nil {
+		if err := provePoweredOff(ctx, e, poweredOffMachines(r, ownRelaxations(e.Block), e.Relaxations)); err != nil {
 			return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
 		}
 		removal, err := c.tiebreaker(ctx, e, "destroy")

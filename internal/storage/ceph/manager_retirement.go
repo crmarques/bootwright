@@ -51,15 +51,19 @@ func managerRetirementMachines(r Request) []string {
 	return slices.Compact(machines)
 }
 
-func countsPoweredOff(r Request, machine string) bool {
-	return retiresManagers(r) && slices.Contains(managerRetirementMachines(r), machine) &&
+func countsPoweredOff(r Request, machine string, own map[string][]string) bool {
+	return retiresManagersOf(r, tiebreakerAbandoned(r, own), own) && slices.Contains(managerRetirementMachines(r), machine) && !keptOrAbandoned(own[machine]) &&
 		!slices.ContainsFunc(r.Hosts, func(host Host) bool { return host.Machine == machine && !erasedRoot(host) })
 }
 
-func poweredOffMachines(r Request, relaxations map[string][]string) []string {
+func keptOrAbandoned(methods []string) bool {
+	return slices.Contains(methods, lifecycle.EraseRetain) || slices.Contains(methods, lifecycle.Abandon)
+}
+
+func poweredOffMachines(r Request, own, held map[string][]string) []string {
 	var machines []string
 	for _, machine := range managerRetirementMachines(r) {
-		if slices.Contains(relaxations[machine], lifecycle.PoweredOff) && countsPoweredOff(r, machine) {
+		if slices.Contains(own[machine], lifecycle.PoweredOff) && countsPoweredOff(r, machine, own) && !keptOrAbandoned(held[machine]) {
 			machines = append(machines, machine)
 		}
 	}
@@ -121,7 +125,7 @@ func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) e
 	if err != nil {
 		return err
 	}
-	skipped := poweredOffMachines(r, ownRelaxations(e.Block))
+	skipped := poweredOffMachines(r, ownRelaxations(e.Block), e.Relaxations)
 	if !saved {
 		if err := provePoweredOff(ctx, e, skipped); err != nil {
 			return err
@@ -156,7 +160,7 @@ func observeManagerPower(ctx context.Context, e lifecycle.Execution, r Request) 
 	if e.MachineStopped == nil {
 		return managerPower{}, managerRetirementPowerError()
 	}
-	skipped := poweredOffMachines(r, ownRelaxations(e.Block))
+	skipped := poweredOffMachines(r, ownRelaxations(e.Block), e.Relaxations)
 	if err := provePoweredOff(ctx, e, skipped); err != nil {
 		return managerPower{}, err
 	}
@@ -180,7 +184,7 @@ func (c Capability) managers(ctx context.Context, e lifecycle.Execution, operati
 	if err != nil {
 		return ManagersEvidence{}, err
 	}
-	return c.managerRound(ctx, e, r, operation, poweredOffMachines(r, ownRelaxations(e.Block)))
+	return c.managerRound(ctx, e, r, operation, poweredOffMachines(r, ownRelaxations(e.Block), e.Relaxations))
 }
 
 func (c Capability) managerRound(ctx context.Context, e lifecycle.Execution, r Request, operation string, skipped []string) (ManagersEvidence, error) {

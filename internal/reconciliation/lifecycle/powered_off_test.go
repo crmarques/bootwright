@@ -176,3 +176,79 @@ func TestEveryRelaxCallSeesEveryPartItsStepRelaxes(t *testing.T) {
 		}
 	}
 }
+
+// The engine itself refuses powered-off beside a retain or an abandonment of
+// the same Machine, in the preview and the destroy, before it registers.
+func TestPoweredOffBesideARetainOrAbandonOfOneMachineRefusesAsInput(t *testing.T) {
+	t.Parallel()
+	h, _ := poweredOffHarness(t)
+	for _, method := range []string{EraseRetain, Abandon} {
+		command := Command{Relaxations: map[string]string{"provider": method}, PoweredOff: []string{"provider"}}
+		if _, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: command}); firstCode(err) != engineInputInvalid.Code {
+			t.Errorf("the preview of powered-off beside %s = %+v", method, diagnostics.Of(err))
+		}
+		_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}, Command: command})
+		if firstCode(err) != engineInputInvalid.Code || !strings.Contains(diagnostics.Of(err)[0].Message, "powered-off=provider and ") || len(h.capability.destroys) != 0 {
+			t.Errorf("the destroy of powered-off beside %s = %+v, destroys %v", method, diagnostics.Of(err), h.capability.destroys)
+		}
+	}
+	if current, _ := currentRecord(t, h); current.Verb != reconciliation.Apply {
+		t.Fatalf("a refused destroy registered %s", current.ID)
+	}
+}
+
+// A frozen plan that holds powered-off beside another relaxation of one
+// Machine is never continued: its own tokens are a usage error, and its
+// preview refuses destroy.inverse-moved before any effect.
+func TestAContinuationRefusesAFrozenPoweredOffBesideAnAbandonment(t *testing.T) {
+	t.Parallel()
+	h, _ := poweredOffHarness(t)
+	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{PoweredOff: []string{"provider"}}}); err == nil {
+		t.Fatal("the interrupted removal completed")
+	}
+	h.capability.outcomes = nil
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectNoEffect}}
+	refreeze(t, h, currentOperation(t, h), func(plan *reconciliation.Plan) {
+		for index := range plan.Blocks {
+			if plan.Blocks[index].ID == "artifact" {
+				plan.Blocks[index].Inverse.Relaxed = []reconciliation.RelaxedLocus{{Machine: "provider", Method: Abandon}, {Machine: "provider", Method: PoweredOff}}
+			}
+		}
+	})
+	destroys := len(h.capability.destroys)
+	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("provider"), PoweredOff: []string{"provider"}}})
+	if firstCode(err) != engineInputInvalid.Code || len(h.capability.destroys) != destroys {
+		t.Fatalf("the continuation = %+v, destroys %v", diagnostics.Of(err), h.capability.destroys[destroys:])
+	}
+	_, err = h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy})
+	if firstCode(err) != destroyInverseMoved.Code || !strings.Contains(diagnostics.Of(err)[0].Message, "powered-off=provider beside another relaxation of Machine/provider") || len(h.capability.destroys) != destroys {
+		t.Fatalf("the continuation under the frozen relaxations = %+v, destroys %v", diagnostics.Of(err), h.capability.destroys[destroys:])
+	}
+}
+
+type withdrawingOff struct{ *poweringOff }
+
+func (c *withdrawingOff) Loci(block reconciliation.Block) []Locus {
+	if block.ID != "artifact" {
+		return nil
+	}
+	provider := Locus{Machine: "provider", Methods: []string{PoweredOff}, GuardsOthers: true}
+	if slices.Contains(relaxedLoci(block), reconciliation.RelaxedLocus{Machine: "tie", Method: Abandon}) {
+		provider.Methods = nil
+	}
+	return []Locus{{Machine: "tie", Methods: []string{Abandon}}, provider, {Machine: "artifact", GuardsOthers: true}}
+}
+
+// A step offers its powered-off part from the parts the same destroy already
+// relaxes on it, so powered-off that an abandonment makes do nothing refuses
+// authorize.unneeded before registration.
+func TestPoweredOffAnAbandonmentMakesUselessRefusesAsUnneeded(t *testing.T) {
+	t.Parallel()
+	h, off := poweredOffHarness(t)
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: &withdrawingOff{off}} })
+	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("tie"), PoweredOff: []string{"provider"}}})
+	if firstCode(err) != authorizeUnneeded.Code || !strings.Contains(diagnostics.Of(err)[0].Message, "--authorize powered-off=provider") || len(h.capability.destroys) != 0 {
+		t.Fatalf("powered-off beside a withdrawing abandonment = %+v, destroys %v", diagnostics.Of(err), h.capability.destroys)
+	}
+}

@@ -406,3 +406,57 @@ func TestAResolutionReadOfAPartlyAbandonedStepCarriesTheFrozenRelaxations(t *tes
 		t.Fatal("no resolution read artifact through the removal's own check")
 	}
 }
+
+type twoAbandonable struct{ *abandoningTestCapability }
+
+func (c *twoAbandonable) Loci(block reconciliation.Block) []Locus {
+	if block.ID != "artifact" {
+		return c.abandoningTestCapability.Loci(block)
+	}
+	return []Locus{{Machine: "enrollment", Methods: []string{Abandon}}, {Machine: "provider", Methods: []string{Abandon}}}
+}
+
+// A step that offers two Machines' parts relaxes one: naming both is the
+// operator's usage error, refused before registration.
+func TestNamingTwoPartsOfOneStepRefusesAsUsage(t *testing.T) {
+	t.Parallel()
+	h := unprovedEnrollment(t)
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &twoAbandonable{&abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"enrollment": true}}}}
+	})
+	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment", "provider")}})
+	if firstCode(err) != engineInputInvalid.Code || !strings.Contains(diagnostics.Of(err)[0].Message, "each relax a part of the removal step artifact") || len(h.capability.destroys) != 0 {
+		t.Fatalf("two parts of one step = %+v", diagnostics.Of(err))
+	}
+}
+
+// An unfinished staged destroy continued without --from-stage never takes
+// abandon= or powered-off= through its replacement: a staged destroy never
+// leaves a step in place nor counts a host stopped.
+func TestAStagedContinuationRefusesAbandonAndPoweredOff(t *testing.T) {
+	t.Parallel()
+	for _, command := range []Command{{Relaxations: abandoning("charlie")}, {PoweredOff: []string{"charlie"}}} {
+		h := newPlannedHarness(t, chainedDefinitions())
+		h.reconfigure(func(c *TestConfig) {
+			c.Capabilities = testResolver{capability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"charlie": true}}}
+		})
+		h.capability.outcomes = []Result{changedWithKubeconfig(), changedWithKubeconfig(), changedWithKubeconfig()}
+		completeApply(t, h)
+		h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
+		if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
+			t.Fatal("the interrupted staged destroy completed")
+		}
+		staged := currentOperation(t, h)
+		h.capability.outcomes = nil
+		h.capability.observations = []Observation{{Effect: reconciliation.EffectNoEffect}}
+		destroys := len(h.capability.destroys)
+		_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: command})
+		if firstCode(err) != engineInputInvalid.Code || !strings.Contains(diagnostics.Of(err)[0].Message, "which a staged destroy never does") ||
+			!strings.Contains(diagnostics.Of(err)[0].Remediation, staged) || len(h.capability.destroys) != destroys {
+			t.Errorf("continuing the staged destroy with %+v = %+v, destroys %v", command, diagnostics.Of(err), h.capability.destroys[destroys:])
+		}
+		if current := currentOperation(t, h); current != staged {
+			t.Errorf("the refused continuation replaced %s with %s", staged, current)
+		}
+	}
+}

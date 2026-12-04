@@ -59,6 +59,9 @@ func planCommandOf(verb reconciliation.Verb, asked Command) (command, error) {
 	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations, asked.PoweredOff); err != nil {
 		return command{}, err
 	}
+	if err := refusePoweredOffBeside(asked.Relaxations, asked.PoweredOff); err != nil {
+		return command{}, err
+	}
 	fixed.relaxing = relaxingOf(relaxingPlan, asked.Relaxations, asked.Unregistered, asked.PoweredOff)
 	return fixed, nil
 }
@@ -72,8 +75,21 @@ func destroyCommandOf(asked Command) (command, error) {
 	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations, asked.PoweredOff); err != nil {
 		return command{}, err
 	}
+	if err := refusePoweredOffBeside(asked.Relaxations, asked.PoweredOff); err != nil {
+		return command{}, err
+	}
 	fixed.keepGoing = asked.KeepGoing
 	return fixed, nil
+}
+
+func refusePoweredOffBeside(relaxations map[string]string, poweredOff []string) error {
+	for _, machine := range slices.Sorted(slices.Values(poweredOff)) {
+		if method := relaxations[machine]; method == EraseRetain || method == Abandon {
+			return engineInputInvalid.Fail("--authorize "+relaxationToken(machine, PoweredOff)+" and "+relaxationToken(machine, method)+" name one Machine; a Machine counted stopped on its BMC proof is erased, never kept or abandoned",
+				"repeat without one of them")
+		}
+	}
+	return nil
 }
 
 func parallelismOf(value int) (command, error) {

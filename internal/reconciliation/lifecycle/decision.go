@@ -682,6 +682,11 @@ func (d decider) supersede(ctx context.Context, view View, store decisionRecords
 		}
 		return plannedFrom(decided, operation, states, attempts), nil
 	}
+	if staged(operation) {
+		if err := refuseStagedRelaxations(d.command.relaxing.machines(), slices.Collect(maps.Keys(d.command.relaxing.poweredOffMachines())), "since the unfinished staged destroy "+operation.ID+" continues only as a staged destroy"); err != nil {
+			return operationPlan{}, err
+		}
+	}
 	// A superseded removal is continued by nothing, so its own binding is
 	// released beside the lineage's once the replacement completes. The one it
 	// reopens is the removal's own, which differs from the lineage root's only

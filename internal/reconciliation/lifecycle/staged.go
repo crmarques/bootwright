@@ -850,13 +850,8 @@ func floorOfCommand(floor string, clusters []string, relaxations map[string]stri
 			return stagedFloor{}, engineInputInvalid.Fail("--clusters names must be lowercase DNS labels", "repeat naming each cluster by its name")
 		}
 	}
-	for machine, method := range relaxations {
-		if method == Abandon {
-			return stagedFloor{}, engineInputInvalid.Fail("--authorize abandon="+machine+" leaves steps in place, which a staged destroy never does", "repeat without abandon=, or destroy without --from-stage")
-		}
-	}
-	if len(poweredOff) != 0 {
-		return stagedFloor{}, engineInputInvalid.Fail("--authorize powered-off="+poweredOff[0]+" relaxes the manager retirement of a cluster a whole destroy retires, which a staged destroy never does", "repeat without powered-off=, or destroy without --from-stage")
+	if err := refuseStagedRelaxations(relaxations, poweredOff, "or destroy without --from-stage"); err != nil {
+		return stagedFloor{}, err
 	}
 	fixed := stagedFloor{stage: reconciliation.Stage(floor), clusters: slices.Compact(slices.Sorted(slices.Values(clusters)))}
 	if len(fixed.clusters) == 0 {
@@ -1009,4 +1004,16 @@ func keptOver(ctx context.Context, store recordReader, verb reconciliation.Verb,
 		return nil, nil
 	}
 	return keptSteps(ctx, store, operation, frozen, states)
+}
+
+func refuseStagedRelaxations(relaxations map[string]string, poweredOff []string, other string) error {
+	for _, machine := range slices.Sorted(maps.Keys(relaxations)) {
+		if relaxations[machine] == Abandon {
+			return engineInputInvalid.Fail("--authorize abandon="+machine+" leaves steps in place, which a staged destroy never does", "repeat without abandon=, "+other)
+		}
+	}
+	if machines := slices.Sorted(slices.Values(poweredOff)); len(machines) != 0 {
+		return engineInputInvalid.Fail("--authorize powered-off="+machines[0]+" relaxes the manager retirement of a cluster a whole destroy retires, which a staged destroy never does", "repeat without powered-off=, "+other)
+	}
+	return nil
 }

@@ -3448,12 +3448,14 @@ clusters.
 | `--from-stage <floor> --clusters <names>` | admits | admits or refuses `destroy.stage-keeps-unfinished` | admits or refuses `destroy.stage-keeps-unfinished` | refuses `destroy.stage-changed` | admits or refuses `destroy.stage-changed` | admits |
 | `--keep-going` | admits | admits | admits | admits | admits | admits |
 | `--authorize erase=<machine>:<method>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
-| `--authorize abandon=<machine>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
+| `--authorize abandon=<machine>` | refuses `authorize.unneeded` | admits | admits | admits | refuses `engine.input-invalid` | admits |
 | `--unregistered <machines>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
 | `--dry-run` | admits | admits | admits | admits | admits | admits |
 
 Beside `--from-stage`: `--clusters` without it and `abandon=` or `powered-off=` with it refuse
-`engine.input-invalid` before any state is read; `--keep-going` decides as the
+`engine.input-invalid` before any state is read, and `abandon=` or
+`powered-off=` over an unfinished staged destroy refuse it before its
+replacement is planned; `--keep-going` decides as the
 stage alone; `erase=` and `--unregistered` refuse what the stage alone
 refuses, refuse `authorize.unneeded` where the staged destroy removes
 nothing, and otherwise admit. Held by:

@@ -174,7 +174,7 @@ func TestPoweredOffNeverAppliesWithoutTheToken(t *testing.T) {
 			t.Fatalf("Machine/%s was not powered on: %v", name, fleet.calls)
 		}
 	}
-	if len(poweredOffMachines(cluster, map[string][]string{cluster.Hosts[0].Machine: {lifecycle.PoweredOff}})) != 0 {
+	if len(poweredOffMachines(cluster, map[string][]string{cluster.Hosts[0].Machine: {lifecycle.PoweredOff}}, nil)) != 0 {
 		t.Fatal("a retained-root host was counted powered off")
 	}
 }
@@ -319,6 +319,43 @@ func TestAPoweredOffHostLeavesTheManagerRoundLinesOfItsStep(t *testing.T) {
 					t.Errorf("powered off %v: the removal of %s states %q %v: %v", erased[:count], machine, powerOn(host), !counted, removal.Impacts)
 				}
 			}
+		}
+	}
+}
+
+// A powered-off data host counts stopped only while managers retire: once the
+// cluster step abandons its provided tiebreaker and erases every root, the
+// relaxation does nothing, so the step no longer offers it.
+func TestAnAbandonedTiebreakerWithdrawsThePoweredOffPart(t *testing.T) {
+	r := providedStretchRequest(t)
+	for index := range r.Hosts {
+		r.Hosts[index].Physical = !r.Hosts[index].Provided
+	}
+	e := tiebreakerExecution(t, r)
+	offers := func(block reconciliation.Block) bool {
+		return slices.ContainsFunc(New(api.CephCluster, nil).Loci(block), func(locus lifecycle.Locus) bool { return slices.Contains(locus.Methods, lifecycle.PoweredOff) })
+	}
+	if !offers(e.Block) {
+		t.Fatal("a physical stretch cluster removing its tiebreaker offers no powered-off part")
+	}
+	freezeRelaxed(&e, "tie", lifecycle.Abandon)
+	if offers(e.Block) {
+		t.Fatal("the cluster step offers powered-off with its tiebreaker abandoned and every root erased")
+	}
+}
+
+// A Machine the plan keeps or abandons is never counted stopped on its power
+// proof, whatever the cluster step froze.
+func TestAKeptOrAbandonedMachineIsNeverCountedPoweredOff(t *testing.T) {
+	_, _, cluster := mixedRootRetirement(t)
+	off := cluster.Hosts[1].Machine
+	own := map[string][]string{off: {lifecycle.PoweredOff}}
+	if got := poweredOffMachines(cluster, own, nil); !slices.Equal(got, []string{off}) {
+		t.Fatalf("powered-off machines %v", got)
+	}
+	for _, method := range []string{lifecycle.EraseRetain, lifecycle.Abandon} {
+		if got := poweredOffMachines(cluster, own, map[string][]string{off: {lifecycle.PoweredOff, method}}); len(got) != 0 {
+			t.Errorf("a Machine relaxed by %s counted powered off: %v", method, got)
 		}
 	}
 }

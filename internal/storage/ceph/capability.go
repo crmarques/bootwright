@@ -367,7 +367,7 @@ func coreRetiringOf(r Request, object string, own map[string][]string) cephRetir
 		return true, authorizePhysicalRetirement(e, r)
 	}
 	if retiresManagersOf(r, abandoned, own) {
-		skipped := poweredOffMachines(r, own)
+		skipped := poweredOffMachines(r, own, own)
 		for _, machine := range managerRetirementMachines(r) {
 			if slices.Contains(skipped, machine) {
 				continue
@@ -439,7 +439,7 @@ func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
 	}
 	for _, machine := range installedMachines(r) {
 		locus := lifecycle.Locus{Machine: machine, GuardsOthers: true}
-		if countsPoweredOff(r, machine) {
+		if countsPoweredOff(r, machine, ownRelaxations(block)) {
 			locus.Methods = []string{lifecycle.PoweredOff}
 		}
 		loci = append(loci, locus)
@@ -457,7 +457,7 @@ func (c Capability) Relax(ctx context.Context, block reconciliation.Block, metho
 		own[machine] = append(own[machine], method)
 	}
 	removal := retiringRemoval(coreRetiringOf(r, block.Object, own))
-	if method == lifecycle.PoweredOff && countsPoweredOff(r, machine) {
+	if method == lifecycle.PoweredOff && countsPoweredOff(r, machine, own) {
 		removal.Impacts = append(removal.Impacts, "count the managers of "+machine+" stopped only while its registered power control proves it off, never powering it on; its erase still runs")
 		return removal, nil
 	}

@@ -186,6 +186,8 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 		if method, named := methods[locus.Machine]; named && relaxable(locus, method) {
 			parts = append(parts, reconciliation.RelaxedLocus{Machine: locus.Machine, Method: method})
 		}
+	}
+	for _, locus := range loci.Loci(withParts(block, parts)) {
 		if poweredOff[locus.Machine] && relaxable(locus, PoweredOff) {
 			counted = append(counted, reconciliation.RelaxedLocus{Machine: locus.Machine, Method: PoweredOff})
 		}
@@ -194,7 +196,8 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 	case len(parts)+len(counted) == 0:
 		return removal, blockRelaxation{}, nil
 	case len(parts) > 1 && slices.ContainsFunc(parts, func(part reconciliation.RelaxedLocus) bool { return part.Method != EraseRetain }):
-		return Removal{}, blockRelaxation{}, engineWiringMissing.Fail("the removal step "+block.ID+" offers more than one Machine part a relaxation names, and a step relaxes one", "")
+		return Removal{}, blockRelaxation{}, engineInputInvalid.Fail("--authorize "+relaxationToken(parts[0].Machine, parts[0].Method)+" and "+relaxationToken(parts[1].Machine, parts[1].Method)+
+			" each relax a part of the removal step "+block.ID+", which relaxes one Machine's part", "repeat naming one of them")
 	}
 	var result Removal
 	relaxed := slices.SortedFunc(slices.Values(slices.Concat(parts, counted)), reconciliation.CompareRelaxed)
@@ -240,6 +243,12 @@ func withParts(block reconciliation.Block, parts []reconciliation.RelaxedLocus) 
 }
 
 func (s Service) proveRelaxed(plan reconciliation.Plan, remedy string) error {
+	held := frozenLoci(plan)
+	for _, machine := range slices.Sorted(maps.Keys(held)) {
+		if slices.Contains(held[machine], PoweredOff) && (slices.Contains(held[machine], EraseRetain) || slices.Contains(held[machine], Abandon)) {
+			return destroyInverseMoved.Fail("the removal plan froze "+relaxationToken(machine, PoweredOff)+" beside another relaxation of Machine/"+machine+", which this executable never counts stopped", remedy)
+		}
+	}
 	for _, block := range plan.Blocks {
 		for _, locus := range relaxedLoci(block) {
 			loci, offers := s.capabilityOf(block).(RemovalLoci)
@@ -252,7 +261,6 @@ func (s Service) proveRelaxed(plan reconciliation.Plan, remedy string) error {
 				"the removal plan froze the step "+block.ID+" relaxed by "+relaxationToken(locus.Machine, locus.Method)+", and this executable offers no such relaxation of that step", remedy)
 		}
 	}
-	held := frozenLoci(plan)
 	for _, block := range plan.Blocks {
 		loci, offers := s.capabilityOf(block).(RemovalLoci)
 		if !offers || RecordedNoAction(block) || block.Inverse != nil && len(block.Inverse.KeptHosts) != 0 {

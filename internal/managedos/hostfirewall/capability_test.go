@@ -740,3 +740,20 @@ func TestAnAbandonedFirewallLeavesItsRulesAndAPreparationOffersNoPart(t *testing
 		t.Fatalf("a preparation firewall, which takes no action, offers %+v", loci)
 	}
 }
+
+func TestAnAbandonedFirewallNamesTheSSHSourceRulesItLeaves(t *testing.T) {
+	block := firewallBlock(t)
+	request, _ := DecodeFirewallRequest(block.Request)
+	request.Direct, request.SSHSources = true, []string{"192.0.2.0/24"}
+	request.Address, request.User, request.FleetKeyRef = "", "", ""
+	request.Placement = machineref.Placement{Connection: machineref.ConnectionSSH, Machine: request.Identity.Object, Address: "192.0.2.20", Port: 22, User: "root", PrivateKeyRef: "fleet-key", KnownHostsRef: "rhel-known-hosts"}
+	canonical, err := request.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	block.Request = canonical
+	removal, err := New(nil).Relax(context.Background(), block, lifecycle.Abandon, request.Identity.Object)
+	if err != nil || !slices.Contains(removal.Impacts, "abandon the SSH source admission rules on "+request.Identity.Object+" (192.0.2.0/24), which keep admitting only those sources") {
+		t.Fatalf("abandon impacts %q (%v)", removal.Impacts, diagnostics.Of(err))
+	}
+}
