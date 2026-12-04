@@ -233,6 +233,49 @@ func TestAFailedRemovalStopsOnlyTheMachineItFoundOff(t *testing.T) {
 	}
 }
 
+type interruptingRunner struct {
+	*fakeRunner
+	interrupt context.CancelFunc
+}
+
+func (r interruptingRunner) Run(ctx context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
+	r.interrupt()
+	r.fakeRunner.requests = append(r.fakeRunner.requests, request)
+	return lifecycle.RunResult{}, ctx.Err()
+}
+
+// An interrupt cancels the run's context while the removal runs; the Machine
+// it found off and may have started is still powered off again, under a
+// context the interrupt does not cancel and a bounded deadline.
+func TestAnInterruptedRemovalStillStopsTheMachineItFoundOff(t *testing.T) {
+	request := pinnedRequest(t, subscriptionSourceCatalog())
+	for _, shape := range []string{reconciliation.RecordedProbe, reconciliation.RecordedGuest} {
+		execution := encryptionExecution(t, request, nil)
+		execution.Block.Object, execution.Attempt = request.Identity.Object, 1
+		execution.Block.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: shape, WaitSeconds: 600}}
+		execution.MachineStopped = func(context.Context, string) (bool, error) { return true, nil }
+		execution.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
+		var stops []error
+		bounded := false
+		execution.PowerMachine = func(ctx context.Context, _ string, on bool) error {
+			if !on {
+				_, bounded = ctx.Deadline()
+				stops = append(stops, ctx.Err())
+			}
+			return ctx.Err()
+		}
+		ctx, interrupt := context.WithCancel(context.Background())
+		_, err := New(interruptingRunner{removalRunner(t, RegistrationEvidence{}), interrupt}).Destroy(ctx, execution)
+		interrupt()
+		if err == nil {
+			t.Errorf("%s: the interrupted removal completed", shape)
+		}
+		if len(stops) != 1 || stops[0] != nil || !bounded {
+			t.Errorf("%s: the interrupted removal powered the Machine off under %v (bounded %t), want once under a live, bounded context", shape, stops, bounded)
+		}
+	}
+}
+
 // Under probe the guest is read only when it answers with this installation's
 // marker, so either an unread registration or a released one proves the
 // release; guest needs a released one and skip an unread one.

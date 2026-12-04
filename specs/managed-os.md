@@ -1335,7 +1335,9 @@ Satellite <hostname>` (or `on Red Hat Subscription Management`).
 
 A `guest` or `probe` removal that fails or does not settle stops the Machine
 again only when it proved it off before it ran; one it found running, or whose
-power it could not read, is left as it is.
+power it could not read, is left as it is. An interrupt that cancels the run
+does not cancel that power-off, which runs under its own ten-minute bound
+(`TestAnInterruptedRemovalStillStopsTheMachineItFoundOff`).
 
 Run and resolution read only the frozen answer; one missing refuses
 `install.records-missing` before the adapter runs, and a continuation whose

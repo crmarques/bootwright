@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
+
+const correctiveStopDeadline = 10 * time.Minute
 
 // The receipt is the validated, request-bound removal evidence. A recorded
 // release leaves just an idempotent shutdown, even after a lost power response.
@@ -54,7 +57,9 @@ func (c Capability) removeInstallation(ctx context.Context, e lifecycle.Executio
 			if !started {
 				return result, err
 			}
-			return result, errors.Join(err, e.PowerMachine(ctx, r.Identity.Object, false))
+			stopping, cancel := context.WithTimeout(context.WithoutCancel(ctx), correctiveStopDeadline)
+			defer cancel()
+			return result, errors.Join(err, e.PowerMachine(stopping, r.Identity.Object, false))
 		}
 		if shape == reconciliation.RecordedGuest {
 			if err := e.PowerMachine(ctx, r.Identity.Object, true); err != nil {
