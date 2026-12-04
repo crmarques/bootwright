@@ -349,6 +349,21 @@ but never the credential.
 Equally: `until` on a `no_log` task force-fails with a fully censored result on
 retry exhaustion.
 
+## Reading the artifact server's fetch log
+
+The managed artifact server logs one line per request: address, time, TLS
+protocol and cipher, method, status and bytes, but no path. An insert shows
+as one `HEAD` from the BMC; the `206` range reads of 2048 bytes follow only
+when the server boots and reads its virtual CD, so their absence before
+power-on is normal. On 2026-12-04 six physical disk discoveries ran at once
+in prd: three BMCs streamed normally, and the other three answered each of
+their three attempts with a `HEAD` that got `200` over TLS 1.3, about 20 s
+apart, and then failed the insert task within seconds with no `GET`. Route,
+DNS, TLS and the server were therefore fine; the refusal was the BMC's own,
+and before B2304 its message ID was not shown. Group the log by client
+address to tell a BMC that never arrived from one that refused after its
+`HEAD`.
+
 ## Proxy and TLS
 
 Ansible's `uri` and Python's `urllib` consult the ambient proxy environment by
@@ -459,9 +474,13 @@ and a redacted shape built from the captures, and the
 [discovery readings](../../ansible/collections/ansible_collections/bootwright/core/tests/unit/plugins/module_utils/test_redfish_discovery.py)
 are tested as pure functions.
 
-Its bounds: 30 s per request, 300 s per attach, 3 attach attempts 10 s apart,
-60 task polls 2 s apart, 24 media probes 5 s apart, 60 power polls 2 s apart
-and 12 boot read-backs 5 s apart. How long an installation waits for the
+Its bounds: 30 s per request, 300 s per attach, 3 attach attempts 10 s apart
+for a refused request and up to 5 for a fetch the BMC reports failed, 15, 30,
+60 and 120 s apart within the insert window (B2301), 60 task polls 2 s apart,
+24 media probes 5 s apart, 60 power polls 2 s apart and 12 boot read-backs 5 s
+apart. A GET lost in transport or answered 429, 500, 502, 503 or 504 is
+read twice more, 2 and 4 s later (B2302); a busy boot-selection PATCH (409,
+429, 503) is sent again with a fresh ETag (B2306). How long an installation waits for the
 installer, the identity channel and the fleet account are the managed-OS
 budgets in
 [catalog.go](../../internal/managedos/installation/catalog.go), not the
