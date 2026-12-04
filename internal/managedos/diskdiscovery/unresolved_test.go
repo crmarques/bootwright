@@ -154,3 +154,53 @@ func TestDiscoveryObservationsHandRefusedEvidenceToTheEngine(t *testing.T) {
 		})
 	}
 }
+
+type countingRunner struct {
+	refusedRunner
+	runs *int
+}
+
+func (r countingRunner) Run(ctx context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
+	*r.runs++
+	return r.refusedRunner.Run(ctx, request)
+}
+
+// Evidence the observation refuses never proves the removal done: a destroy
+// handed a completed report bound to another Machine, media, tool or MAC set
+// runs the cleanup, and its removal observation reads the target again.
+func TestRefusedPreviousEvidenceProvesNoRemoval(t *testing.T) {
+	block := unresolvedBlock(t, false)
+	op := "op-" + strings.Repeat("a", 32)
+	prepared := diskselection.Binding{Context: testContext, Incarnation: "example-incarnation", Machine: unresolvedMachine, Operation: op, Attempt: "attempt-000001", Nonce: strings.Repeat("a", 64),
+		RequestDigest: block.RequestDigest, MediaSHA256: strings.Repeat("b", 64), ToolDigest: DiscoveryContentDigest(), UUID: "11111111-2222-3333-4444-555555555555", MACs: []string{"52:54:00:9a:1b:01"}}
+	raw, err := json.Marshal(prepared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, refused := range map[string]json.RawMessage{
+		"another machine": unresolvedEvidence(t, block, func(_ *DiscoveryEvidence, r *diskselection.Report) { r.Binding.Machine = "node-two" }),
+		"another media":   unresolvedEvidence(t, block, func(_ *DiscoveryEvidence, r *diskselection.Report) { r.Binding.MediaSHA256 = strings.Repeat("e", 64) }),
+		"another tool":    unresolvedEvidence(t, block, func(_ *DiscoveryEvidence, r *diskselection.Report) { r.Binding.ToolDigest = strings.Repeat("f", 64) }),
+		"another MAC set": unresolvedEvidence(t, block, func(_ *DiscoveryEvidence, r *diskselection.Report) { r.Binding.MACs = []string{"52:54:00:9a:1b:02"} }),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if completedDiscovery(block, refused) {
+				t.Fatal("refused evidence reads as a completed discovery")
+			}
+			runs := 0
+			owner := New(countingRunner{refusedRunner{evidence: refused}, &runs}).WithIdentities(volumePins{machine.HardwareIdentity{UUID: "11111111-2222-3333-4444-555555555555"}})
+			execution := lifecycle.Execution{Context: testContext, Incarnation: "example-incarnation", Operation: op, ApplyOperation: op, Attempt: 1, Block: block,
+				ApplyPreparations: []json.RawMessage{raw}, PreviousEvidence: refused}
+			observed, err := owner.ObserveRemoval(context.Background(), execution)
+			if err != nil || observed.Effect != reconciliation.EffectUnknown || runs != 1 {
+				t.Fatalf("the removal observation = %+v (%v) after %d runs", observed, err, runs)
+			}
+			if _, err := owner.Destroy(context.Background(), execution); runs != 2 {
+				t.Fatalf("the destroy ran no cleanup (%v)", err)
+			}
+		})
+	}
+	if !completedDiscovery(block, unresolvedEvidence(t, block, nil)) {
+		t.Fatal("this block's own completed discovery no longer proves itself")
+	}
+}

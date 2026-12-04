@@ -530,7 +530,7 @@ func (c Capability) Observe(ctx context.Context, e lifecycle.Execution) (lifecyc
 }
 func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	// Completed discovery must never power off an OS installed later.
-	if completedDiscovery(e.PreviousEvidence, e.Block.RequestDigest) {
+	if completedDiscovery(e.Block, e.PreviousEvidence) {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: e.PreviousEvidence}, nil
 	}
 	if err := frozenCompletion(e.Block); err != nil {
@@ -547,7 +547,7 @@ func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecyc
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: r.Evidence}, nil
 }
 func (c Capability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	if completedDiscovery(e.PreviousEvidence, e.Block.RequestDigest) {
+	if completedDiscovery(e.Block, e.PreviousEvidence) {
 		return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: e.PreviousEvidence}, nil
 	}
 	if err := frozenCompletion(e.Block); err != nil {
@@ -567,8 +567,12 @@ func (c Capability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (
 	return observation, nil
 }
 
-func completedDiscovery(evidence json.RawMessage, digest string) bool {
-	proof, _, err := discoveryEvidence(evidence, digest)
+func completedDiscovery(block reconciliation.Block, evidence json.RawMessage) bool {
+	r, err := DecodeDiscoveryRequest(block.Request)
+	if err != nil || evidenceCause(r, block.RequestDigest, evidence) != nil {
+		return false
+	}
+	proof, _, err := discoveryEvidence(evidence, block.RequestDigest)
 	return err == nil && proof.Completed && proof.Cleaned
 }
 
@@ -581,7 +585,7 @@ func frozenCompletion(block reconciliation.Block) error {
 
 func (Capability) NothingRecorded(block reconciliation.Block, records lifecycle.RemovalRecords) bool {
 	settled := records.State != reconciliation.BlockRunning && records.State != reconciliation.BlockUnknown
-	return settled && completedDiscovery(records.Previous, block.RequestDigest)
+	return settled && completedDiscovery(block, records.Previous)
 }
 
 func (Capability) NothingRemoval(ctx context.Context, b reconciliation.Block) (lifecycle.Removal, error) {
