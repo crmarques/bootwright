@@ -1,0 +1,54 @@
+  ✓ Context lab
+
+      Mode  ready
+
+  Setup
+  [OK]   Controller binding
+  [OK]   Controller setup
+
+  Desired
+      Revision         rev-0123456789abcdef0123456789abcdef
+      Environment      lab
+      Files seen       0
+      Objects decoded  0
+
+  Secrets
+    Declared  0
+    Bindings  1
+
+  Next steps
+    bootwright apply --dry-run --context lab
+    bootwright apply --context lab
+    bootwright destroy --context lab
+
+  Lifecycle
+    Operation  op-02020202020202020202020202020202
+    Verb       destroy
+    State      done
+    Stage  machines and every stage built on it, taking back addon-gitops-ocp-01, addon-logging-ocp-01, cluster-install-ocp-01, machine-rhel-01
+
+  Add-ons
+    [DONE] remove ClusterAddonBinding lab.logging (changed)
+    [DONE] remove ClusterAddonBinding lab.gitops (changed)
+  Clusters
+    [DONE] remove OpenShiftCluster ocp-01 (changed)
+  Machines
+    [DONE] remove Machine rhel-01 (changed)
+
+      Registered by  devel (abcdef1)
+      Logs           /var/log/bootwright/contexts/lab/operations/op-02020202020202020202020202020202
+      Follow         bootwright logs --context lab --operation op-02020202020202020202020202020202
+
+  Handoff
+    not ready
+    the latest operation is a destroy
+
+  Capacity
+    Apply invocations         1 of 256
+    Invocation receipts       1 of 4096
+    Invocation history bytes  192 of 2097152
+    Desired selections        1 of 4096
+    Input revisions           1 of 4096
+    Retained operations       2 of 1024
+    Operation area entries    40 of 7160
+    Operation area bytes      13209 of 50331648

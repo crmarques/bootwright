@@ -1,0 +1,14 @@
+  ✓ Destroy done
+
+  Result
+  Machines
+    [DONE] remove Machine rhel-01 (changed)
+  Substrates
+    [DONE] remove InfraProvider lab-libvirt (changed)
+
+    Logs    /var/log/bootwright/contexts/lab/operations/op-03030303030303030303030303030303
+    Follow  bootwright logs --context lab --operation op-03030303030303030303030303030303
+operation: op-03030303030303030303030303030303
+verb: destroy
+state: done
+next: apply

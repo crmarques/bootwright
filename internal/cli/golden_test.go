@@ -237,8 +237,8 @@ func cliGoldens() []cliGolden {
 			{ID: "os-install-rhel-01", Description: "install the operating system of rhel-01", Stage: "machines", State: "pending"},
 		}
 	}
-	// An operation that did not complete names the command its records call
-	// for, which for an apply is that apply repeated with its context.
+	// The settled and running shapes the engine journeys do not render; every
+	// other state comes from lifecycle_journeys_test.go.
 	operation := func(state string) *lifecycle.OperationResult {
 		result := &lifecycle.OperationResult{
 			Context: lifecycle.ContextIdentity{Name: "lab", Revision: revision}, Verb: "apply", Blocks: blocks(state),
@@ -249,12 +249,8 @@ func cliGoldens() []cliGolden {
 		switch state {
 		case "done":
 			result.Blocks[3].State, result.Receipt.Next, result.NextCommand = "done", "none", ""
-		case "paused", "running":
+		case "running":
 			result.Blocks[2].State = "pending"
-		case "unknown":
-			result.Receipt.Next = "resolve"
-		case "failed":
-			result.Blocks[3].WaitsFor = []string{result.Blocks[2].ID}
 		}
 		return result
 	}
@@ -829,10 +825,7 @@ func cliGoldens() []cliGolden {
 			r.result.lifecycleStatus = result
 		}},
 		{golden: "cli-destroy", args: "destroy --yes", record: func(r *dispatchRecord) {
-			r.result.lifecycleOperation = &lifecycle.OperationResult{
-				Context: lifecycle.ContextIdentity{Name: "lab", Revision: revision}, Verb: "destroy", Settled: true,
-				Receipt: lifecycle.Receipt{Operation: "none", Verb: "destroy", State: "done", Next: "none"},
-			}
+			r.result.lifecycleOperation = journeyOperation("cli-destroy-done-journey")
 		}},
 		{golden: "cli-apply-finalized", args: "apply --yes", record: func(r *dispatchRecord) {
 			result := operation("done")
@@ -850,7 +843,7 @@ func cliGoldens() []cliGolden {
 		{
 			golden: "cli-apply-failed", args: "apply --yes", code: 1,
 			record: func(r *dispatchRecord) {
-				r.result.lifecycleOperation = operation("failed")
+				r.result.lifecycleOperation = journeyOperation("cli-apply-failed-journey")
 				r.err = diagnostics.NewFailureWithRemediation("lifecycle.state", "the apply did not complete", "", "continue it with bootwright apply --context lab")
 			},
 			stderr: "  error  lifecycle.state\n" +
@@ -862,7 +855,7 @@ func cliGoldens() []cliGolden {
 			// the operation's own; the output keeps that order, not the sort.
 			golden: "cli-apply-failed-in-engine-order", args: "apply --yes", code: 1,
 			record: func(r *dispatchRecord) {
-				r.result.lifecycleOperation = operation("failed")
+				r.result.lifecycleOperation = journeyOperation("cli-apply-failed-journey")
 				r.err = &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{
 					{Severity: "error", Code: "runner.deadline", Message: "the adapter run of block machine-rhel-01 reached its deadline of 2h0m0s before it ended, so its effect is unproved",
 						Remediation: "run bootwright apply --context lab, which observes the effect before anything else",
@@ -878,7 +871,7 @@ func cliGoldens() []cliGolden {
 		{
 			golden: "cli-apply-failed-in-engine-order-json", args: "apply --yes --output json", code: 1,
 			record: func(r *dispatchRecord) {
-				r.result.lifecycleOperation = operation("failed")
+				r.result.lifecycleOperation = journeyOperation("cli-apply-failed-journey")
 				r.err = &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{
 					{Severity: "error", Code: "runner.deadline", Message: "the adapter run of block machine-rhel-01 reached its deadline of 2h0m0s before it ended, so its effect is unproved",
 						Remediation: "run bootwright apply --context lab, which observes the effect before anything else",
@@ -887,15 +880,15 @@ func cliGoldens() []cliGolden {
 				}}
 			},
 		},
-		{golden: "cli-apply-paused", args: "apply --yes --stage infrastructure-services,substrates", record: func(r *dispatchRecord) { r.result.lifecycleOperation = operation("paused") }},
+		{golden: "cli-apply-paused", args: "apply --yes --stage infrastructure-services,substrates", record: func(r *dispatchRecord) {
+			r.result.lifecycleOperation = journeyOperation("cli-apply-paused-stage-journey")
+		}},
 		{
 			// A destroy paused at its stop proof failed: the operator must stop
 			// the Machines, so its headline never reads as success.
 			golden: "cli-destroy-paused-for-stop", args: "destroy --yes", code: 1,
 			record: func(r *dispatchRecord) {
-				result := operation("paused")
-				result.Verb, result.Receipt.Verb, result.Receipt.Next, result.NextCommand = "destroy", "destroy", "continue-destroy", "bootwright destroy --context lab"
-				r.result.lifecycleOperation = result
+				r.result.lifecycleOperation = journeyOperation("cli-destroy-paused-for-stop-journey")
 				r.err = diagnostics.NewFailureWithRemediation("lifecycle.live", "Machine rhel-01 is still running", "", "stop it with bootwright machine stop --context lab --name rhel-01, then repeat bootwright destroy --context lab")
 			},
 			stderr: "  error  lifecycle.live\n    Machine rhel-01 is still running\n" +
@@ -904,7 +897,7 @@ func cliGoldens() []cliGolden {
 		{
 			golden: "cli-apply-unknown", args: "apply --yes", code: 1,
 			record: func(r *dispatchRecord) {
-				r.result.lifecycleOperation = operation("unknown")
+				r.result.lifecycleOperation = journeyOperation("cli-apply-unknown-journey")
 				r.err = diagnostics.NewFailureWithRemediation("lifecycle.unknown", "an effect has an unresolved outcome", "",
 					"resolve it with bootwright apply --context lab, which observes that effect before anything else starts, or take back what it started with bootwright destroy --context lab")
 			},
@@ -1368,7 +1361,8 @@ func TestSuccessfulValidateWritesExactlyOneSummaryLine(t *testing.T) {
 // call for, after its logs and before its receipt, whether it paused, failed,
 // lost an outcome or stopped running; a completed apply names none.
 func TestPausedFailedUnknownAndRunningResultsNameTheNextCommand(t *testing.T) {
-	names := map[string]bool{"cli-apply": false, "cli-apply-paused": true, "cli-apply-failed": true, "cli-apply-unknown": true, "cli-apply-running": true}
+	const resume = "bootwright apply --context lab"
+	names := map[string]string{"cli-apply": "", "cli-apply-paused": "bootwright apply --dry-run --context lab", "cli-apply-failed": resume, "cli-apply-unknown": resume, "cli-apply-running": resume}
 	for _, test := range cliGoldens() {
 		want, listed := names[test.golden]
 		if !listed {
@@ -1380,9 +1374,9 @@ func TestPausedFailedUnknownAndRunningResultsNameTheNextCommand(t *testing.T) {
 			test.record(record)
 			var out bytes.Buffer
 			New(Config{Out: &out, Services: dispatchSpies(record)}).Run(context.Background(), strings.Fields(test.args))
-			named := strings.Contains(out.String(), "\n    Next    bootwright apply --context lab\noperation: ")
-			if named != want || strings.Contains(out.String(), "Next ") != want {
-				t.Fatalf("the result names a next command: %t, want %t: %q", named, want, out.String())
+			named := strings.Contains(out.String(), "\n    Next    "+want+"\noperation: ")
+			if named != (want != "") || strings.Contains(out.String(), "Next ") != (want != "") {
+				t.Fatalf("the result names a next command: %t, want %q: %q", named, want, out.String())
 			}
 		})
 	}
@@ -1446,7 +1440,7 @@ func TestEveryAvailableCommandHasAGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		if name := strings.TrimSuffix(filepath.Base(file), ".golden"); !written[name] {
+		if name := strings.TrimSuffix(filepath.Base(file), ".golden"); !written[name] && lifecycleJourneys()[name] == nil && lifecycleQuestions()[name] == nil {
 			t.Errorf("%s is written by no case; delete it with the case that wrote it", file)
 		}
 	}

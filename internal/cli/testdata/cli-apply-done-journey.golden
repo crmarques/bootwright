@@ -1,0 +1,21 @@
+  ✓ Apply done
+
+  Result
+  Infrastructure
+    [DONE] serve artifacts for lab-artifacts on controller (changed)
+  Substrates
+    [DONE] realize the libvirt host of lab-libvirt on controller (changed)
+  Machines
+    [DONE] realize the virtual machine rhel-01 and its emulated BMC (changed)
+  Clusters
+    [DONE] install the cluster ocp-01 (changed)
+  Add-ons
+    [DONE] install the add-on gitops on ocp-01 (changed)
+    [DONE] install the add-on logging on ocp-01 (changed)
+
+    Logs    /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
+    Follow  bootwright logs --context lab --operation op-01010101010101010101010101010101
+operation: op-01010101010101010101010101010101
+verb: apply
+state: done
+next: none

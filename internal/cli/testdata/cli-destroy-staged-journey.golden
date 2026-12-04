@@ -1,0 +1,17 @@
+  ✓ Destroy done
+
+  Result
+  Add-ons
+    [DONE] remove ClusterAddonBinding lab.logging (changed)
+    [DONE] remove ClusterAddonBinding lab.gitops (changed)
+  Clusters
+    [DONE] remove OpenShiftCluster ocp-01 (changed)
+  Machines
+    [DONE] remove Machine rhel-01 (changed)
+
+    Logs    /var/log/bootwright/contexts/lab/operations/op-02020202020202020202020202020202
+    Follow  bootwright logs --context lab --operation op-02020202020202020202020202020202
+operation: op-02020202020202020202020202020202
+verb: destroy
+state: done
+next: apply

@@ -1,0 +1,17 @@
+  ✓ Apply done
+
+  Result
+  Machines
+    [DONE] realize the virtual machine rhel-01 and its emulated BMC (changed)
+  Clusters
+    [DONE] install the cluster ocp-01 (changed)
+  Add-ons
+    [DONE] install the add-on gitops on ocp-01 (changed)
+    [DONE] install the add-on logging on ocp-01 (changed)
+
+    Logs    /var/log/bootwright/contexts/lab/operations/op-03030303030303030303030303030303
+    Follow  bootwright logs --context lab --operation op-03030303030303030303030303030303
+operation: op-03030303030303030303030303030303
+verb: apply
+state: done
+next: none

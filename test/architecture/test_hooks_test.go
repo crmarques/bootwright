@@ -165,3 +165,38 @@ func TestAdapterFieldWritesFindEveryWrite(t *testing.T) {
 		t.Fatalf("writes = %q, want %q", got, want)
 	}
 }
+
+const lifecycleFixturePackage = "internal/reconciliation/lifecycle/lifecycletest"
+
+func lifecycleFixtureImports(sources []sourceFile) []string {
+	var violations []string
+	for _, source := range sources {
+		for _, imported := range source.imports {
+			if imported.path == modulePath+lifecycleFixturePackage && source.owner != lifecycleFixturePackage {
+				violations = append(violations, fmt.Sprintf("%s imports %s, which only tests import", source.path, lifecycleFixturePackage))
+			}
+		}
+	}
+	return violations
+}
+
+func TestProductionNeverImportsTheLifecycleFixtureBuilder(t *testing.T) {
+	sources := productionSources(t)
+	if !slices.ContainsFunc(sources, func(source sourceFile) bool { return source.owner == lifecycleFixturePackage }) {
+		t.Fatalf("%s is not found among the production sources", lifecycleFixturePackage)
+	}
+	for _, violation := range lifecycleFixtureImports(sources) {
+		t.Error(violation)
+	}
+}
+
+func TestLifecycleFixtureImportsFindProductionUse(t *testing.T) {
+	use := packageImport{alias: "lifecycletest", path: modulePath + lifecycleFixturePackage}
+	got := lifecycleFixtureImports([]sourceFile{
+		{path: "cmd/fixture/fixture.go", owner: "cmd/fixture", imports: []packageImport{use}},
+		{path: "internal/cli/fixture.go", owner: "internal/cli"},
+	})
+	if want := []string{"cmd/fixture/fixture.go imports " + lifecycleFixturePackage + ", which only tests import"}; !slices.Equal(got, want) {
+		t.Fatalf("violations = %q, want %q", got, want)
+	}
+}

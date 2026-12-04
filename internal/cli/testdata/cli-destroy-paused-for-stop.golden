@@ -1,18 +1,23 @@
   ○ Destroy paused until the operator acts on the error below
 
   Result
-  Infrastructure
-    [DONE] serve artifacts for lab-artifacts on controller
-  Substrates
-    [DONE] realize the libvirt host of lab-libvirt on controller
+  Add-ons
+    [DONE] remove ClusterAddonBinding lab.logging (changed)
+    [DONE] remove ClusterAddonBinding lab.gitops (changed)
+  Clusters
+    [DONE] remove OpenShiftCluster ocp-01 (changed)
   Machines
-    [PENDING] realize the virtual machine rhel-01 and its emulated BMC
-    [PENDING] install the operating system of rhel-01
+    [PENDING] remove Machine rhel-01 (pending)
+  Substrates
+    [PENDING] remove InfraProvider lab-libvirt (pending), waiting for machine-rhel-01
+  Infrastructure
+    [PENDING] remove ArtifactServer lab-artifacts (pending), waiting for
+              substrate-host-lab-libvirt
 
-    Logs    /var/log/bootwright/contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
-    Follow  bootwright logs --context lab --operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+    Logs    /var/log/bootwright/contexts/lab/operations/op-02020202020202020202020202020202
+    Follow  bootwright logs --context lab --operation op-02020202020202020202020202020202
     Next    bootwright destroy --context lab
-operation: op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+operation: op-02020202020202020202020202020202
 verb: destroy
 state: paused
 next: continue-destroy

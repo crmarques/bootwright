@@ -1,0 +1,28 @@
+  Destroy plan
+    Preview only; no changes have been made.
+
+    this destroy widens the unfinished staged destroy op-02020202020202020202020202020202 from
+    the machines stage to the substrates stage
+
+  Plan
+  Machines · 1 block
+    ○ 1. remove Machine rhel-01 · pending · data-loss
+      remove-rhel-01
+      keeps the installed system of rhel-01
+
+  Substrates · 1 block
+    ○ 2. remove InfraProvider lab-libvirt · pending
+      remove-lab-libvirt
+
+    Concurrency  2 waves, widest 1 step
+    Floor        substrates and every stage built on it
+    Keeps        artifact-server-lab-artifacts
+    Residue      machine-rhel-01: the installed system of rhel-01
+    Restore      the next apply restores the 2 steps this takes back over the 1 it keeps, whose
+                 frozen values change only once a destroy takes them back
+    Requires     --authorize data-loss=d9ecff2138d94490 (step 1)
+    Plan digest  6e050bf36743
+operation: none
+verb: plan
+state: preview
+next: destroy

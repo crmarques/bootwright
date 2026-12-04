@@ -94,6 +94,7 @@
     "internal/reconciliation/ansiblerunner": 88.4,
     "internal/reconciliation/contextguard": 82.8,
     "internal/reconciliation/lifecycle": 90.1,
+    "internal/reconciliation/lifecycle/lifecycletest": 0.0,
     "internal/reconciliation/lifecycle/workspacecontract": 0.0,
     "internal/reconciliation/logview": 81.5,
     "internal/reconciliation/operationstore": 84.8,

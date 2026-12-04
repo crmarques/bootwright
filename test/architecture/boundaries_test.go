@@ -115,6 +115,9 @@ func packageRoles() map[string]packageRole {
 		// What every in-memory operation area double refuses, imported only by
 		// tests.
 		"internal/reconciliation/operationstore/areadouble": applicationRole,
+		// The test composition of the lifecycle Service over in-memory ports,
+		// imported only by tests.
+		"internal/reconciliation/lifecycle/lifecycletest": compositionRole,
 	}
 	roles["internal/infrastructureservices/artifactcatalog"] = domainRole
 	for _, capability := range []string{
@@ -518,7 +521,10 @@ func TestDocsPackageTableNamesEveryTestOnlyPackage(t *testing.T) {
 	for _, source := range productionSources(t) {
 		owners[source.owner] = true
 		for _, dependency := range source.imports {
-			imported[strings.TrimPrefix(dependency.path, modulePath)] = true
+			provider := strings.TrimPrefix(dependency.path, modulePath)
+			if !named[source.owner] || !named[provider] {
+				imported[provider] = true
+			}
 		}
 	}
 	for _, owner := range sortedKeys(owners) {

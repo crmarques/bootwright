@@ -1,0 +1,23 @@
+  Apply plan
+    Preview only; no changes have been made.
+
+    restores what operation op-02020202020202020202020202020202 took back; runs none of the
+    steps the context keeps
+
+  Plan
+  Machines · 1 block
+    ○ 1. realize the virtual machine rhel-01 and its emulated BMC · pending
+
+  Clusters · 1 block
+    ○ 2. install the cluster ocp-01 · pending
+
+  Add-ons · 2 blocks
+    ○ 3. install the add-on gitops on ocp-01 · pending
+    ○ 4. install the add-on logging on ocp-01 · pending
+
+    Concurrency  4 waves, widest 1 step
+    Plan digest  f9a5281b9e07
+operation: none
+verb: plan
+state: preview
+next: apply
