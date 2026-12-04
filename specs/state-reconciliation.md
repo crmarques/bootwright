@@ -2664,9 +2664,12 @@ are legitimate in both.
 A whole removal through the real Service, after a whole apply of the same
 input, refuses before any removal while a Machine it must prove stopped runs
 or answers unknown, removes the online removals before a deferred Machine's
-quiescence read and that read before its removal, and ends with every step of
-the removal plan done. Held by: `TestEveryCorpusRemovalPassesItsGates` and
-`TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof`.
+quiescence read and that read before its removal, stops at that boundary when
+the read answers unknown and resumes the finished online removals as done,
+and ends with every step of the removal plan done. Held by:
+`TestEveryCorpusRemovalPassesItsGates`,
+`TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof` and
+`TestRemovalStopsAtTheBoundaryOnAnUnknownHost`.
 
 ### Contradictory records
 

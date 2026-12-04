@@ -18,7 +18,9 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -30,6 +32,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/cli"
+	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -63,8 +66,23 @@ type walkRunner struct {
 	stopped  map[string]bool
 	entropy  *walkEntropy
 	fault    func(lifecycle.RunRequest) (lifecycle.RunResult, error, bool)
-	sent     []lifecycle.RunRequest
+	log      []walkEntry
 }
+
+// walkEntry is one thing a destroy did, in the order it did it: an adapter
+// run or a progress event the Service reported.
+type walkEntry struct {
+	run      *lifecycle.RunRequest
+	progress *lifecycle.ProgressEvent
+}
+
+func (r *walkRunner) ReportProgress(_ context.Context, event lifecycle.ProgressEvent) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.log = append(r.log, walkEntry{progress: &event})
+}
+
+func (r *walkRunner) ReportLogLocation(context.Context, lifecycle.LogLocation) {}
 
 // walkPowerOff is what each Machine implementation's observation reports of a
 // Machine its operator stopped.
@@ -84,7 +102,7 @@ var walkPresenceOf = map[string]func(*testing.T, lifecycle.Execution, map[string
 	ceph.HostImplementation: func(t *testing.T, execution lifecycle.Execution, fields map[string]any) {
 		request, err := ceph.DecodeHostRequest(execution.Block.Request)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
 		for _, host := range request.Cluster.Hosts {
 			if host.Name == request.Host && host.Provided && request.Cluster.Security != nil && request.Cluster.Security.FIPS {
@@ -100,7 +118,7 @@ var walkPresenceOf = map[string]func(*testing.T, lifecycle.Execution, map[string
 	installation.Implementation: func(t *testing.T, execution lifecycle.Execution, fields map[string]any) {
 		request, err := installation.DecodeRequest(execution.Block.Request)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
 		if request.Private != nil || request.CloudInit != nil {
 			fields["image"] = false
@@ -116,7 +134,7 @@ func walkFirewall(t *testing.T, execution lifecycle.Execution) hostfirewall.Fire
 	t.Helper()
 	request, err := hostfirewall.DecodeFirewallRequest(execution.Block.Request)
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
 	}
 	return request
 }
@@ -128,7 +146,7 @@ var walkAbsenceOf = map[string]func(*testing.T, lifecycle.Execution) map[string]
 		fields := contractCephHostAbsence(t, execution)
 		request, err := ceph.DecodeHostRequest(execution.Block.Request)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
 		for _, host := range request.Cluster.Hosts {
 			if host.Name == request.Host && host.RetainRoot {
@@ -160,7 +178,7 @@ func (r *walkRunner) absence(row contractRow, execution lifecycle.Execution, dig
 	fields["request"] = digest
 	data, err := json.Marshal(fields)
 	if err != nil {
-		r.t.Fatal(err)
+		r.t.Error(err)
 	}
 	return data
 }
@@ -175,7 +193,7 @@ func walkRequestFields(members ...string) func(*testing.T, lifecycle.Execution, 
 	return func(t *testing.T, execution lifecycle.Execution, fields map[string]any) {
 		var request map[string]any
 		if err := json.Unmarshal(execution.Block.Request, &request); err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
 		for _, member := range members {
 			fields[member] = request[member]
@@ -192,7 +210,7 @@ func (r *walkRunner) presenceFor(row contractRow, execution lifecycle.Execution,
 	fields["request"] = digest
 	data, err := json.Marshal(fields)
 	if err != nil {
-		r.t.Fatal(err)
+		r.t.Error(err)
 	}
 	return data
 }
@@ -227,7 +245,7 @@ func (r *walkRunner) block(id string) (reconciliation.Block, bool) {
 func (r *walkRunner) Run(_ context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
-	r.sent = append(r.sent, request)
+	r.log = append(r.log, walkEntry{run: &request})
 	if r.fault != nil {
 		if result, err, faulted := r.fault(request); faulted {
 			return result, err
@@ -235,6 +253,9 @@ func (r *walkRunner) Run(_ context.Context, request lifecycle.RunRequest) (lifec
 	}
 	var result lifecycle.RunResult
 	var err error
+	// The walk's own code reports a failure and answers; a contract fixture
+	// that calls FailNow ends only this goroutine, so the engine still gets an
+	// answer instead of waiting on a run that never returns.
 	finished, done := false, make(chan struct{})
 	go func() {
 		defer close(done)
@@ -305,6 +326,8 @@ func (r *walkRunner) respond(request lifecycle.RunRequest) (lifecycle.RunResult,
 		return lifecycle.RunResult{}, diagnostics.NewFailure("test.walk", "unanswered retirement", "")
 	}
 	switch request.Operation {
+	case lifecycle.LendOperation, lifecycle.RevokeOperation:
+		return walkLend(request)
 	case "apply":
 		evidence = r.presenceFor(row, execution, request.Digest, nil)
 		r.evidence[block.ID] = evidence
@@ -345,6 +368,22 @@ func (r *walkRunner) respond(request lifecycle.RunRequest) (lifecycle.RunResult,
 		outcome = reconciliation.OutcomeUnchanged
 	}
 	return lifecycle.RunResult{Outcome: outcome, Evidence: evidence, Produced: produced}, nil
+}
+
+// walkLend proves a host cluster's access lent for one run, or that lend
+// revoked, as specs/substrates.md has the KubeVirt host access report it.
+func walkLend(request lifecycle.RunRequest) (lifecycle.RunResult, error) {
+	var lend kubevirt.LendRequest
+	if err := json.Unmarshal(request.Canonical, &lend); err != nil {
+		return lifecycle.RunResult{}, diagnostics.NewFailure("test.walk", "the lend request does not decode", "")
+	}
+	evidence, err := json.Marshal(kubevirt.LendEvidence{ExpirationSeconds: lend.ExpirationSeconds, Postcondition: true, Request: request.Digest, Secret: lend.Secret,
+		Server: "https://api.host.walk.example.test:6443", Version: kubevirt.LendEvidenceVersion})
+	result := lifecycle.RunResult{Outcome: reconciliation.OutcomeChanged, Evidence: evidence}
+	for _, output := range request.Outputs {
+		result.Produced = append(result.Produced, lifecycle.Produced{Name: output.Name, Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("lent by the walk")})})
+	}
+	return result, err
 }
 
 // tiebreaker proves a provided tiebreaker's footprint removed, as the cluster
@@ -549,6 +588,155 @@ func (walkControllerHost) Platform(context.Context) (prerequisites.Platform, err
 
 func (walkControllerHost) FIPSMode(context.Context) (bool, error) { return true, nil }
 
+// walkControllerPorts are the controller stage's ports a walk composes:
+// every host package present, each requested tool at a synthetic source, and
+// an installer that reports its publication without running, so no walk reads
+// the host's package database, stages automation under the host's staging
+// parent or resolves a publisher catalog.
+func walkControllerPorts() controllerDependencies {
+	return controllerDependencies{
+		Tools:           walkTools{},
+		StagePackages:   func(prerequisites.SetupEgress) (prerequisites.HostPackages, error) { return walkPackages{}, nil },
+		ClientInstaller: walkInstaller{},
+	}
+}
+
+type walkTools struct{}
+
+// walkToolsOf is the release a publisher would resolve for each requested
+// tool, at a synthetic source.
+func walkToolsOf(requests []evidence.ToolRequest) []prerequisites.ToolDefinition {
+	tools := []prerequisites.ToolDefinition{}
+	for _, request := range requests {
+		tools = append(tools, prerequisites.ToolDefinition{Kind: request.Kind, Version: request.Version, Compatibility: request.Compatibility, Archive: "tar.gz",
+			Source: prerequisites.DependencySource{ID: "walk-" + request.Kind + "-" + request.Version, URL: "https://walk.example.test/" + request.Kind + "-" + request.Version + ".tar.gz", SHA256: strings.Repeat("d", 64), Bytes: 1},
+			Files:  prerequisites.ToolFiles(request)})
+	}
+	return tools
+}
+
+func (walkTools) Select(requests []evidence.ToolRequest, _ []prerequisites.DependencySource) ([]prerequisites.ToolDefinition, bool, error) {
+	return walkToolsOf(requests), true, nil
+}
+
+func (walkTools) Resolve(_ context.Context, requests []evidence.ToolRequest, _ prerequisites.SetupEgress) ([]prerequisites.ToolDefinition, error) {
+	return walkToolsOf(requests), nil
+}
+
+func (walkTools) Present(context.Context, prerequisites.BundleArea, []prerequisites.ToolDefinition) (bool, error) {
+	return true, nil
+}
+
+// walkPackages is a host on which every package the stage asks for is
+// installed.
+type walkPackages struct{}
+
+func (walkPackages) Qualify(context.Context) error { return nil }
+
+func (walkPackages) Missing(context.Context, []string) ([]string, error) { return []string{}, nil }
+
+func (p walkPackages) Installed(_ context.Context, requirements []string) ([]prerequisites.HostPackageEvidence, error) {
+	found := []prerequisites.HostPackageEvidence{}
+	for _, requirement := range requirements {
+		found = append(found, prerequisites.HostPackageEvidence{Requirement: requirement, Package: requirement + "-1.0-1.el9.x86_64"})
+	}
+	return found, nil
+}
+
+func (p walkPackages) Present(ctx context.Context, requirements []string) ([]prerequisites.HostPackageEvidence, error) {
+	return p.Installed(ctx, requirements)
+}
+
+func (walkPackages) Preview(context.Context, []string) (prerequisites.HostPackagePreview, error) {
+	return prerequisites.HostPackagePreview{}, diagnostics.NewFailure("test.walk", "the walk installs no host package", "")
+}
+
+func (walkPackages) Install(context.Context, []string, prerequisites.RunOutput) ([]prerequisites.HostPackageEvidence, error) {
+	return nil, diagnostics.NewFailure("test.walk", "the walk installs no host package", "")
+}
+
+func (walkPackages) Snapshot(context.Context) ([]prerequisites.InstalledPackage, error) {
+	return []prerequisites.InstalledPackage{}, nil
+}
+
+type walkInstaller struct{}
+
+// Clients publishes each requested executable into the stage's own area, a
+// directory of the walk's state, as the controller automation would.
+func (walkInstaller) Clients(ctx context.Context, installation prerequisites.ClientInstallation) (prerequisites.ActionResult, error) {
+	for _, tool := range installation.Tools {
+		for _, file := range tool.Files {
+			if err := installation.Target.EnsureDirectory(ctx, filepath.Dir(file.Path)); err != nil {
+				return prerequisites.ActionResult{Outcome: "failed"}, err
+			}
+			if err := installation.Target.Write(ctx, file.Path, []byte("#!/bin/sh\n"), true); err != nil {
+				return prerequisites.ActionResult{Outcome: "failed"}, err
+			}
+		}
+	}
+	return prerequisites.ActionResult{Outcome: "changed"}, nil
+}
+
+// walkLocalPorts are the packages and functions whose values reach the
+// controller host itself: its package database, staging parent, retained
+// bundle areas, firewall, runtimes and owned objects.
+var walkLocalPorts = []string{
+	"/internal/controller/hostdnf", "/internal/controller/stagelocal", "/internal/controller/ansiblelocal",
+	"/internal/controller/bundlelocal", "/internal/controller/hostlinux", "/internal/controller/firewalllocal",
+	"/internal/controller/venvlocal", "/internal/controller/hostowned", "main.stagePackages", "main.hostPackages",
+}
+
+// walkHostPorts names every value reachable from value, through fields,
+// elements, interfaces and pointers, whose type or function belongs to a
+// real local port.
+func walkHostPorts(value reflect.Value, path string, seen map[uintptr]bool) []string {
+	local := func(name string) bool {
+		return slices.ContainsFunc(walkLocalPorts, func(port string) bool { return strings.Contains(name, port) })
+	}
+	if !value.IsValid() {
+		return nil
+	}
+	if local(value.Type().PkgPath()) {
+		return []string{path + " (" + value.Type().String() + ")"}
+	}
+	var found []string
+	switch value.Kind() {
+	case reflect.Func:
+		if !value.IsNil() {
+			if function := runtime.FuncForPC(value.Pointer()); function != nil && local(function.Name()) {
+				found = append(found, path+" ("+function.Name()+")")
+			}
+		}
+	case reflect.Pointer, reflect.Map, reflect.Slice:
+		if value.IsNil() {
+			return nil
+		}
+		if seen[value.Pointer()] && value.Kind() != reflect.Slice {
+			return nil
+		}
+		seen[value.Pointer()] = true
+		switch value.Kind() {
+		case reflect.Pointer:
+			found = walkHostPorts(value.Elem(), path, seen)
+		case reflect.Map:
+			for iterator := value.MapRange(); iterator.Next(); {
+				found = append(found, walkHostPorts(iterator.Value(), path+"[]", seen)...)
+			}
+		default:
+			for index := range value.Len() {
+				found = append(found, walkHostPorts(value.Index(index), fmt.Sprintf("%s[%d]", path, index), seen)...)
+			}
+		}
+	case reflect.Interface:
+		found = walkHostPorts(value.Elem(), path, seen)
+	case reflect.Struct:
+		for index := range value.NumField() {
+			found = append(found, walkHostPorts(value.Field(index), path+"."+value.Type().Field(index).Name, seen)...)
+		}
+	}
+	return found
+}
+
 // walkCapacity answers every capacity check with room to spare.
 type walkCapacity struct{}
 
@@ -580,7 +768,7 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 	deps.Controller.Lock = runtimeLock(lock)
 	deps.Controller.Host = walkControllerHost{}
 	runner := newWalkRunner(t)
-	controller := exampleControllerPorts(t)
+	controller := walkControllerPorts()
 	deps.Lifecycle = lifecycleDependencies{
 		Workspace: repository, Setup: repository, Selection: deps.Selection,
 		Host: testLifecycleHost{}, Guard: testLifecycleGuard{}, Presenter: testLifecyclePresenter{},
@@ -601,6 +789,7 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 		runner.stopped[proof.Block.ID] = !on
 		return nil
 	}
+	options.Progress = runner
 	entropy := runner.entropy
 	options.Entropy = entropy.draw
 	inspect := options.PlanInspection
@@ -614,6 +803,12 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 			return nil, nil
 		}
 		return inspect(ctx, name, catalog, plan, blocks)
+	}
+	if found := walkHostPorts(reflect.ValueOf(deps.Lifecycle.Capabilities), "capabilities", map[uintptr]bool{}); len(found) != 0 {
+		t.Fatalf("the walk composes a real host port: %v", found)
+	}
+	if found := walkHostPorts(reflect.ValueOf(options), "options", map[uintptr]bool{}); len(found) != 0 {
+		t.Fatalf("the walk composes a real host port: %v", found)
 	}
 	service := lifecycle.New(repository, compiler, custody.binder, testLifecycleHost{}, automationDigest{}, testLifecycleGuard{}, capabilities, options)
 	return &walkEngine{t: t, name: name, runner: runner, repository: repository, service: service, capabilities: capabilities, services: services, secretTypes: walkSecretTypes(t, sources)}
@@ -687,8 +882,8 @@ func (e *walkEngine) previewDestroy() (*lifecycle.PlanResult, lifecycle.Previewe
 }
 
 // destroy runs one destroy with the preview's authorizations and returns
-// its result and the runs it sent.
-func (e *walkEngine) destroyOnce(planned *lifecycle.PlanResult) (*lifecycle.OperationResult, []lifecycle.RunRequest, error) {
+// its result and what it did.
+func (e *walkEngine) destroyOnce(planned *lifecycle.PlanResult) (*lifecycle.OperationResult, []walkEntry, error) {
 	e.t.Helper()
 	result, err := e.service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: e.name, SkipConfirmation: true, Unattended: true, Authorizations: planned.Authorizations})
 	return result, e.runner.drained(), err
@@ -698,69 +893,79 @@ func (e *walkEngine) destroyOnce(planned *lifecycle.PlanResult) (*lifecycle.Oper
 // powered off, as the operator the preview tells to stop them leaves them.
 func (e *walkEngine) stopMachines(names []string) {
 	e.t.Helper()
+	e.runner.stop(e.runner.machineBlocks(names))
+}
+
+func (r *walkRunner) drained() []walkEntry {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	log := r.log
+	r.log = nil
+	return log
+}
+
+// walkRan reports whether an entry is a run of the operation, on one of ids
+// when any are named.
+func walkRan(entry walkEntry, operation string, ids ...string) bool {
+	return entry.run != nil && entry.run.Operation == operation && (len(ids) == 0 || slices.Contains(ids, entry.run.Block))
+}
+
+// walkChecked reports whether an entry is a check row settled ok.
+func walkChecked(entry walkEntry, block, group string) bool {
+	return entry.progress != nil && entry.progress.Phase == lifecycle.CheckPhase && entry.progress.Block == block && entry.progress.Group == group && entry.progress.Status == "ok"
+}
+
+// machineBlocks are the Machine blocks of the walk's plan named by object.
+func (r *walkRunner) machineBlocks(names []string) []reconciliation.Block {
 	var blocks []reconciliation.Block
-	for _, block := range e.runner.plan.Blocks {
+	for _, block := range r.plan.Blocks {
 		if _, powered := walkPowerOff[block.Implementation]; powered && slices.Contains(names, block.Object) {
 			blocks = append(blocks, block)
 		}
 	}
-	e.runner.stop(blocks)
+	return blocks
 }
 
-func (r *walkRunner) drained() []lifecycle.RunRequest {
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
-	sent := r.sent
-	r.sent = nil
-	return sent
-}
-
-// object is the object of the frozen block a run names.
-func (r *walkRunner) object(run lifecycle.RunRequest) string {
-	block, _ := r.block(run.Block)
-	return block.Object
-}
-
-// walkGates holds one destroy's runs to what RemovalPreview says of the
-// removal and to what the Service's own preview names: the entry proof reads
-// every Machine the preview stops first before any removal runs, every online
-// removal runs before the quiescence read of a Machine its phase defers, which
-// runs before that Machine's removal, every pre-stop removal runs before a
-// Machine it precedes, and the destroy ends done with every step of the
-// removal plan done.
-func walkGates(runner *walkRunner, planned *lifecycle.PlanResult, preview lifecycle.PreviewedRemoval, runs []lifecycle.RunRequest, result *lifecycle.OperationResult) []string {
+// walkGates holds one destroy to what RemovalPreview says of the removal and
+// to what the Service's own preview names: the preview stops exactly the
+// Machines the input pins first, the entry proof settles each of them ok
+// before any removal runs, the quiescence gate settles ok and the Machine's
+// own power is read after every online removal and before the removal of a
+// Machine its phases defer, every pre-stop removal runs before a Machine it
+// precedes, and the destroy ends done with every step of the removal plan
+// done.
+func walkGates(runner *walkRunner, input string, planned *lifecycle.PlanResult, preview lifecycle.PreviewedRemoval, log []walkEntry, result *lifecycle.OperationResult) []string {
 	var failures []string
 	if preview.SurvivorRefusal != nil {
 		failures = append(failures, "RemovalPreview refuses a survivor: "+preview.SurvivorRefusal.Error())
 	}
-	if slices.ContainsFunc(preview.StopsFirst, func(name string) bool { return !slices.Contains(planned.Stops, name) }) {
-		failures = append(failures, fmt.Sprintf("the destroy preview stops %v first, and RemovalPreview %v", planned.Stops, preview.StopsFirst))
+	stops, first := slices.Sorted(slices.Values(planned.Stops)), slices.Sorted(slices.Values(preview.StopsFirst))
+	if !slices.Equal(stops, walkStops[input]) || !slices.Equal(first, walkStopsFirst[input]) {
+		failures = append(failures, fmt.Sprintf("the destroy preview stops %v, and RemovalPreview %v first, where the walk pins %v and %v", stops, first, walkStops[input], walkStopsFirst[input]))
 	}
-	first := slices.IndexFunc(runs, func(run lifecycle.RunRequest) bool { return run.Operation == "destroy" })
-	if first < 0 && len(preview.Effects)+len(preview.Machines) != 0 {
+	removalAt := slices.IndexFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy") })
+	if removalAt < 0 && len(preview.Effects)+len(preview.Machines) != 0 {
 		failures = append(failures, "the destroy ran no removal")
 	}
-	if first < 0 {
-		first = len(runs)
+	if removalAt < 0 {
+		removalAt = len(log)
 	}
-	for _, name := range planned.Stops {
-		if !slices.ContainsFunc(runs[:first], func(run lifecycle.RunRequest) bool {
-			return run.Operation == lifecycle.ObserveOperation && runner.object(run) == name
-		}) {
-			failures = append(failures, "the entry proof read no power of "+name+" before the first removal")
+	for _, block := range runner.machineBlocks(planned.Stops) {
+		if !slices.ContainsFunc(log[:removalAt], func(entry walkEntry) bool { return walkChecked(entry, "start-power-"+block.ID, "") }) {
+			failures = append(failures, "the entry proof did not settle "+block.ID+" ok before the first removal")
 		}
 	}
 	last := func(ids []string) int {
 		at := -1
-		for index, run := range runs {
-			if run.Operation == "destroy" && slices.Contains(ids, run.Block) {
+		for index, entry := range log {
+			if len(ids) != 0 && walkRan(entry, "destroy", ids...) {
 				at = index
 			}
 		}
 		return at
 	}
 	removal := func(id string) int {
-		return slices.IndexFunc(runs, func(run lifecycle.RunRequest) bool { return run.Operation == "destroy" && run.Block == id })
+		return slices.IndexFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy", id) })
 	}
 	online := last(preview.Effects)
 	for _, id := range preview.Machines {
@@ -771,11 +976,12 @@ func walkGates(runner *walkRunner, planned *lifecycle.PlanResult, preview lifecy
 		if at < online {
 			failures = append(failures, id+" was removed before the last online removal")
 		}
-		block, _ := runner.block(id)
-		if !slices.ContainsFunc(runs[max(online, 0):at], func(run lifecycle.RunRequest) bool {
-			return run.Operation == lifecycle.ObserveOperation && runner.object(run) == block.Object
-		}) {
-			failures = append(failures, id+" was removed with no quiescence read between the online removals and its removal")
+		between := log[max(online, 0):at]
+		if !slices.ContainsFunc(between, func(entry walkEntry) bool { return walkChecked(entry, "quiescence", "") }) {
+			failures = append(failures, id+" was removed with no quiescence gate settled ok between the online removals and its removal")
+		}
+		if !slices.ContainsFunc(between, func(entry walkEntry) bool { return walkRan(entry, lifecycle.ObserveOperation, id) }) {
+			failures = append(failures, id+" was removed with no power read of its own between the online removals and its removal")
 		}
 	}
 	preStop := last(preview.PreStop)
@@ -808,82 +1014,201 @@ func walkGates(runner *walkRunner, planned *lifecycle.PlanResult, preview lifecy
 
 // walkCorpus is every corpus input the walk applies and destroys whole: the
 // physical stretch cluster with a provided tiebreaker, sign-on and consumer,
-// and an installed virtual Machine with a managed firewall.
-var walkCorpus = []string{"physical-tiebreaker-signon", "lab-rhel+firewall"}
+// an installed virtual Machine with a managed firewall, and a nested cluster
+// whose child Machines its phases defer behind an online removal.
+var walkCorpus = []string{"physical-tiebreaker-signon", "lab-rhel+firewall", "lab-kubevirt-nested"}
+
+// walkStops is, by walked input, every Machine its destroy preview names to
+// stop, and walkStopsFirst those RemovalPreview stops before any removal: a
+// physical host retired with its cluster is stopped by its own release, and
+// a nested cluster's host Machines wait behind the online removal of its
+// child Machines.
+var (
+	walkStops = map[string][]string{
+		"physical-tiebreaker-signon": {"ceph-dc1-01", "ceph-dc1-02", "ceph-dc2-01", "ceph-dc2-02"},
+		"lab-rhel+firewall":          {"rhel-01", "rhel-fw"},
+		"lab-kubevirt-nested":        {"child-01", "child-02", "child-03", "host-01", "host-02", "host-03"},
+	}
+	walkStopsFirst = map[string][]string{
+		"physical-tiebreaker-signon": nil,
+		"lab-rhel+firewall":          {"rhel-01", "rhel-fw"},
+		"lab-kubevirt-nested":        {"child-01", "child-02", "child-03"},
+	}
+)
 
 // Each walked corpus input applies and then destroys whole through a Service
 // composed as production composes it: the destroy refuses while the Machines
 // the preview names to stop first are running, then, once they are stopped,
 // passes its entry proof, phases and online boundary as RemovalPreview
-// derives them, and ends done.
+// derives them, and ends done. At least one input defers a Machine behind an
+// online removal, so the boundary gate holds something.
 func TestEveryCorpusRemovalPassesItsGates(t *testing.T) {
 	t.Parallel()
+	var mutex sync.Mutex
+	deferred, walked := 0, 0
+	t.Cleanup(func() {
+		if walked == len(walkCorpus) && deferred == 0 {
+			t.Error("no walked input defers a Machine behind an online removal, so the walk holds no online boundary")
+		}
+	})
 	for _, input := range walkCorpus {
 		t.Run(input, func(t *testing.T) {
 			t.Parallel()
 			engine := walkOf(t, input)
 			engine.applyWhole()
 			planned, preview := engine.previewDestroy()
+			mutex.Lock()
+			walked++
+			if len(preview.Machines) != 0 && len(preview.Effects) != 0 {
+				deferred++
+			}
+			mutex.Unlock()
 			if len(planned.Stops) != 0 {
-				result, runs, err := engine.destroyOnce(planned)
+				result, log, err := engine.destroyOnce(planned)
 				if code := refusalCodes(err); !slices.Contains(code, "lifecycle.start-power") || result != nil && result.Receipt.State == string(reconciliation.OperationDone) {
 					t.Fatalf("%s: a destroy over running Machines %v ends %v", input, planned.Stops, code)
 				}
-				if slices.ContainsFunc(runs, func(run lifecycle.RunRequest) bool { return run.Operation == "destroy" }) {
+				if slices.ContainsFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy") }) {
 					t.Fatalf("%s: a destroy over running Machines ran a removal", input)
 				}
 			}
 			engine.stopMachines(planned.Stops)
-			result, runs, err := engine.destroyOnce(planned)
+			result, log, err := engine.destroyOnce(planned)
 			if err != nil {
 				t.Errorf("%s: the destroy refuses: %+v", input, diagnostics.Of(err))
 			}
-			for _, failure := range walkGates(engine.runner, planned, preview, runs, result) {
+			for _, failure := range walkGates(engine.runner, input, planned, preview, log, result) {
 				t.Errorf("%s: %s", input, failure)
 			}
 		})
 	}
 }
 
-// walkUnknown answers every observation of a Machine block with no evidence,
-// which no capability reads as proof.
-func walkUnknown(runner *walkRunner) {
+// walkUnknown answers every observation of the named blocks with no
+// evidence, which no capability reads as proof, once every block of after
+// has run its removal.
+func walkUnknown(runner *walkRunner, after []string, ids ...string) {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
 	runner.fault = func(request lifecycle.RunRequest) (lifecycle.RunResult, error, bool) {
-		block, _ := runner.block(request.Block)
-		if _, machine := walkPowerOff[block.Implementation]; !machine || request.Operation != lifecycle.ObserveOperation {
+		if request.Operation != lifecycle.ObserveOperation || !slices.Contains(ids, request.Block) {
 			return lifecycle.RunResult{}, nil, false
+		}
+		for _, id := range after {
+			if !slices.ContainsFunc(runner.log, func(entry walkEntry) bool { return walkRan(entry, "destroy", id) }) {
+				return lifecycle.RunResult{}, nil, false
+			}
 		}
 		return lifecycle.RunResult{Outcome: reconciliation.OutcomeUnchanged}, nil, true
 	}
 }
 
-// A destroy whose entry proof reads an unknown power answer for a Machine
-// it must prove stopped refuses before it registers and before any removal
-// runs, and the destroy after it, once the answer is known, takes everything
-// back.
+func (r *walkRunner) known() {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.fault = nil
+}
+
+// A destroy whose entry proof reads an unknown power answer for exactly one
+// Machine it must prove stopped refuses before it registers and before any
+// removal runs, and the destroy after it, once the answer is known, takes
+// everything back.
 func TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof(t *testing.T) {
 	t.Parallel()
-	engine := walkOf(t, "lab-rhel+firewall")
+	for _, input := range []string{"physical-tiebreaker-signon", "lab-rhel+firewall"} {
+		t.Run(input, func(t *testing.T) {
+			t.Parallel()
+			engine := walkOf(t, input)
+			engine.applyWhole()
+			planned, preview := engine.previewDestroy()
+			stopped := engine.runner.machineBlocks(planned.Stops)
+			if len(stopped) == 0 {
+				t.Fatal("the destroy preview names no Machine to stop first")
+			}
+			engine.stopMachines(planned.Stops)
+			walkUnknown(engine.runner, nil, stopped[0].ID)
+			_, log, err := engine.destroyOnce(planned)
+			if code := refusalCodes(err); !slices.Contains(code, "lifecycle.start-power") {
+				t.Fatalf("a destroy over an unknown entry proof of %s ends %v", stopped[0].ID, code)
+			}
+			if slices.ContainsFunc(log, func(entry walkEntry) bool {
+				return entry.run != nil && entry.run.Operation != lifecycle.ObserveOperation
+			}) {
+				t.Fatalf("a destroy over an unknown entry proof of %s ran more than observations", stopped[0].ID)
+			}
+			engine.runner.known()
+			result, log, err := engine.destroyOnce(planned)
+			if err != nil {
+				t.Fatalf("the destroy after the entry proof refused: %+v", diagnostics.Of(err))
+			}
+			for _, failure := range walkGates(engine.runner, input, planned, preview, log, result) {
+				t.Error(failure)
+			}
+		})
+	}
+}
+
+// A destroy whose quiescence gate reads an unknown answer for a Machine its
+// phases defer behind an online removal takes the online removals back,
+// then stops at the boundary: it removes no deferred Machine. The destroy
+// after it, once the answer is known, resumes the finished online removals
+// as done, running none of them again, and takes the Machines back.
+func TestRemovalStopsAtTheBoundaryOnAnUnknownHost(t *testing.T) {
+	t.Parallel()
+	engine := walkOf(t, "lab-kubevirt-nested")
 	engine.applyWhole()
 	planned, preview := engine.previewDestroy()
-	if len(planned.Stops) == 0 {
-		t.Fatal("the destroy preview names no Machine to stop first")
+	if len(preview.Machines) == 0 || len(preview.Effects) == 0 {
+		t.Fatalf("lab-kubevirt-nested defers no Machine behind an online removal: %+v", preview)
 	}
 	engine.stopMachines(planned.Stops)
-	walkUnknown(engine.runner)
-	_, runs, err := engine.destroyOnce(planned)
-	if code := refusalCodes(err); !slices.Contains(code, "lifecycle.start-power") {
-		t.Fatalf("a destroy over an unknown entry proof ends %v", code)
+	walkUnknown(engine.runner, preview.Effects, preview.Machines...)
+	_, log, err := engine.destroyOnce(planned)
+	if code := refusalCodes(err); !slices.Contains(code, "destroy.in-use") {
+		t.Fatalf("a destroy over an unknown quiescence answer ends %v", code)
 	}
-	if slices.ContainsFunc(runs, func(run lifecycle.RunRequest) bool { return run.Operation != lifecycle.ObserveOperation }) {
-		t.Fatalf("a destroy over an unknown entry proof ran %+v", runs)
+	if removed := slices.IndexFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy", preview.Machines...) }); removed >= 0 {
+		t.Fatalf("a destroy over an unknown quiescence answer removed %s (%v)", log[removed].run.Block, refusalCodes(err))
 	}
-	engine.runner.fault = nil
-	result, runs, err := engine.destroyOnce(planned)
+	for _, id := range preview.Effects {
+		if !slices.ContainsFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy", id) }) {
+			t.Errorf("the destroy stopped at the boundary before the online removal %s ran", id)
+		}
+	}
+	engine.runner.known()
+	continued, _ := engine.previewDestroy()
+	result, log, err := engine.destroyOnce(continued)
 	if err != nil {
-		t.Fatalf("the destroy after the entry proof refused: %+v", diagnostics.Of(err))
+		t.Fatalf("the destroy after the boundary refused: %+v", diagnostics.Of(err))
 	}
-	for _, failure := range walkGates(engine.runner, planned, preview, runs, result) {
-		t.Error(failure)
+	if again := slices.IndexFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy", preview.Effects...) }); again >= 0 {
+		t.Errorf("the destroy after the boundary ran the finished online removal %s again", log[again].run.Block)
+	}
+	if result == nil || result.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("the destroy after the boundary ends %+v", result)
+	}
+	for _, block := range result.Blocks {
+		if block.State != string(reconciliation.BlockDone) {
+			t.Errorf("%s ends %s", block.ID, block.State)
+		}
+	}
+	for _, id := range preview.Machines {
+		if !slices.ContainsFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy", id) }) {
+			t.Errorf("the destroy after the boundary did not remove %s", id)
+		}
+	}
+}
+
+// The walk's guard finds the local controller ports production composes, so a
+// walk that bound them would refuse to start.
+func TestTheWalkGuardFindsTheLocalControllerPorts(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), newWalkRunner(t), exampleMediaRecords{})
+	found := walkHostPorts(reflect.ValueOf(resolver), "capabilities", map[uintptr]bool{})
+	if len(found) == 0 {
+		t.Fatal("the guard found no local port in the production controller stage")
+	}
+	if clean := walkHostPorts(reflect.ValueOf(buildCapabilitiesWith(systemClock{}, walkControllerPorts(), newWalkRunner(t), exampleMediaRecords{})), "capabilities", map[uintptr]bool{}); len(clean) != 0 {
+		t.Fatalf("the walk's own controller ports reach the host: %v", clean)
 	}
 }
