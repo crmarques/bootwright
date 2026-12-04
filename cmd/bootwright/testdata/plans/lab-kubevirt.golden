@@ -118,7 +118,7 @@ block cluster-install-kubevirt
   group release-media machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
   group verify-absence machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
   retains the installed cluster kubevirt on its nodes' disks, which leaves with node Machines this removal deletes
-  effect data cluster/kubevirt "the installed cluster kubevirt on its nodes' disks" leaves-with machine-kubevirt-01
+  effect data cluster/kubevirt "the installed cluster kubevirt on its nodes' disks" leaves-with machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05
   effect configuration machine/kubevirt-01/bmc "the agent installer media attached to kubevirt-01" removed
   effect configuration machine/kubevirt-02/bmc "the agent installer media attached to kubevirt-02" removed
   effect configuration machine/kubevirt-03/bmc "the agent installer media attached to kubevirt-03" removed

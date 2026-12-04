@@ -161,7 +161,7 @@ block addon-gitops-compact
   ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 140fd262bb2b8ae7
   cluster-owner compact
   retains the objects of add-on gitops on compact, which leave with the cluster disks or stay on a cluster that keeps running
-  effect configuration cluster/compact "the objects of add-on gitops" leaves-with machine-compact-01
+  effect configuration cluster/compact "the objects of add-on gitops" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 6f2ee780bf470dc8
   impact close-listener 192.0.2.1:3128
@@ -176,7 +176,7 @@ block addon-acm-compact
   depends addon-gitops-compact
   cluster-owner compact
   retains the objects of add-on acm on compact, which leave with the cluster disks or stay on a cluster that keeps running
-  effect configuration cluster/compact "the objects of add-on acm" leaves-with machine-compact-01
+  effect configuration cluster/compact "the objects of add-on acm" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
 block cluster-install-compact
   OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 205c44980874045d
   depends addon-acm-compact addon-gitops-compact
@@ -186,7 +186,7 @@ block cluster-install-compact
   group release-media machines compact-01 compact-02 compact-03
   group verify-absence machines compact-01 compact-02 compact-03
   retains the installed cluster compact on its nodes' disks, which leaves with node Machines this removal deletes
-  effect data cluster/compact "the installed cluster compact on its nodes' disks" leaves-with machine-compact-01
+  effect data cluster/compact "the installed cluster compact on its nodes' disks" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   effect configuration machine/compact-01/bmc "the agent installer media attached to compact-01" removed
   effect host-setting machine/compact-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-01
   effect configuration machine/compact-02/bmc "the agent installer media attached to compact-02" removed

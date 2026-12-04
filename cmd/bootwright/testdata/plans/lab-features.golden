@@ -152,7 +152,7 @@ block cluster-install-features
   group release-media machines features-01 features-02 features-03
   group verify-absence machines features-01 features-02 features-03
   retains the installed cluster features on its nodes' disks, which leaves with node Machines this removal deletes
-  effect data cluster/features "the installed cluster features on its nodes' disks" leaves-with machine-features-01
+  effect data cluster/features "the installed cluster features on its nodes' disks" leaves-with machine-features-01 machine-features-02 machine-features-03
   effect configuration machine/features-01/bmc "the agent installer media attached to features-01" removed
   effect host-setting machine/features-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-features-01
   effect configuration machine/features-02/bmc "the agent installer media attached to features-02" removed

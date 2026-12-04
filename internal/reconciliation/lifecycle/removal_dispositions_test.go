@@ -59,12 +59,12 @@ func TestAnEffectOnACoveredLocationLeavesWithItsCoveringStep(t *testing.T) {
 		unbound     bool
 		want        reconciliation.Disposition
 	}{
-		"a step that does not retire":            {coverage: reconciliation.CoverageDeleted, unbound: true, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: "machine"}},
+		"a step that does not retire":            {coverage: reconciliation.CoverageDeleted, unbound: true, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{"machine"}}},
 		"a removed claim on a deleted Machine":   {coverage: reconciliation.CoverageDeleted, unbound: true, claim: reconciliation.DispositionRemoved, want: reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}},
 		"a removed claim on a waived host stays": {coverage: reconciliation.CoverageRootErased, relaxations: map[string]string{"rhel-01": EraseRetain}, claim: reconciliation.DispositionRemoved, want: reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}},
-		"a host that stays":                      {coverage: reconciliation.CoverageDataDisks, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: "machine"}},
+		"a host that stays":                      {coverage: reconciliation.CoverageDataDisks, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{"machine"}}},
 		"a removed claim on a host that stays":   {coverage: reconciliation.CoverageDataDisks, claim: reconciliation.DispositionRemoved, want: reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}},
-		"a deleting Machine step":                {coverage: reconciliation.CoverageDeleted, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: "machine"}},
+		"a deleting Machine step":                {coverage: reconciliation.CoverageDeleted, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{"machine"}}},
 		"a released Machine":                     {releases: true, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}},
 		"an erase waived":                        {coverage: reconciliation.CoverageRootErased, relaxations: map[string]string{"rhel-01": EraseRetain}, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorWaiver}},
 	} {
@@ -86,7 +86,7 @@ func TestAnEffectOnACoveredLocationLeavesWithItsCoveringStep(t *testing.T) {
 				t.Fatal(diagnostics.Of(err))
 			}
 			storage, _ := preview.Plan.Block("storage")
-			if storage.Inverse == nil || len(storage.Inverse.Effects) != 1 || storage.Inverse.Effects[0].Disposition != test.want {
+			if storage.Inverse == nil || len(storage.Inverse.Effects) != 1 || !storage.Inverse.Effects[0].Disposition.Equal(test.want) {
 				t.Fatalf("the step froze %+v, want its effect %+v", storage.Inverse, test.want)
 			}
 		})
@@ -180,7 +180,7 @@ func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 		},
 		"Effects": func(plan *reconciliation.Plan) {
 			effect := rootEffect("rhel-01", "the storage unit")
-			effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: "machine"}
+			effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{"machine"}}
 			inverseOfBlock(plan, "storage").Effects = []reconciliation.LocatedEffect{effect}
 		},
 		"Recorded": func(plan *reconciliation.Plan) {
@@ -250,4 +250,28 @@ func refreeze(t *testing.T, h *harness, id string, mutate func(*reconciliation.P
 		}
 	})
 	changeOperation(t, h, id, func(operation *operationstore.Operation) { operation.PlanDigest = digest })
+}
+
+// A cluster's effect is gone only once every node it has is gone, and leaves
+// with the covering step of each node, never the first node's alone.
+func TestAClusterEffectLeavesWithTheCoveringStepOfEveryNode(t *testing.T) {
+	t.Parallel()
+	cluster := reconciliation.Location{Scope: reconciliation.LocationCluster, Name: "compact"}
+	locations := effectLocations{
+		covers: map[string][]effectCover{"node-1": {{block: "machine-node-1", coverage: reconciliation.CoverageDeleted}}},
+		nodes:  map[string][]string{"compact": {"node-1", "node-2"}},
+	}
+	if gone := locations.gone(cluster, nil); gone != nil {
+		t.Fatalf("a cluster with node-2 staying counts gone through %v", gone)
+	}
+	locations.covers["node-2"] = []effectCover{{block: "machine-node-2", coverage: reconciliation.CoverageDeleted}, {block: "erase-node-2", coverage: reconciliation.CoverageRootErased}}
+	gone := locations.gone(cluster, nil)
+	if want := [][]string{{"machine-node-1"}, {"machine-node-2", "erase-node-2"}}; !reflect.DeepEqual(gone, want) {
+		t.Fatalf("the cluster is gone through %v, want %v", gone, want)
+	}
+	for leavesWith, want := range map[string][]string{"": {"machine-node-1", "machine-node-2"}, "erase-node-2": {"erase-node-2", "machine-node-1"}} {
+		if blocks := leavingWith(gone, strings.Fields(leavesWith)); !slices.Equal(blocks, want) {
+			t.Errorf("the cluster effect leaves with %v under leavesWith %q, want every node's step %v", blocks, leavesWith, want)
+		}
+	}
 }

@@ -251,10 +251,10 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 					disposition := effect.Disposition
 					location, _ := reconciliation.ParseLocation(effect.Location)
 					switch {
-					case disposition.Kind == reconciliation.DispositionRemoved && disposition.Block == "" && disposition.Reason == "":
-					case disposition.Kind == reconciliation.DispositionLeavesWith && disposition.Reason == "" && disposition.Block != "" &&
-						(len(inverse.LeavesWith) == 0 || slices.Contains(inverse.LeavesWith, disposition.Block)):
-					case disposition.Kind == reconciliation.DispositionRetained && disposition.Block == "" && reconciliation.KnownRetainedReason(disposition.Reason):
+					case disposition.Kind == reconciliation.DispositionRemoved && len(disposition.Blocks) == 0 && disposition.Reason == "":
+					case disposition.Kind == reconciliation.DispositionLeavesWith && disposition.Reason == "" && len(disposition.Blocks) != 0 &&
+						(len(inverse.LeavesWith) == 0 || !slices.ContainsFunc(disposition.Blocks, func(step string) bool { return !slices.Contains(inverse.LeavesWith, step) })):
+					case disposition.Kind == reconciliation.DispositionRetained && len(disposition.Blocks) == 0 && reconciliation.KnownRetainedReason(disposition.Reason):
 						if location.Scope == reconciliation.LocationMachine && deleted[location.Machine] {
 							t.Errorf("%s: the %s removal step %s retains %s on a deleted virtual Machine", planned.name, arm, block.ID, effect.Line())
 						}
@@ -266,7 +266,7 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 						t.Errorf("%s: the %s removal step %s retires with its hosts and still freezes %s, which its own removal does not touch while retiring", planned.name, arm, block.ID, effect.Line())
 					}
 					if location.Scope == reconciliation.LocationCluster && block.Implementation == agentinstall.InstallImplementation && arm == "plain" &&
-						disposition == (reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}) {
+						disposition.Equal(reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}) {
 						releasedCluster = true
 					}
 				}

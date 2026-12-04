@@ -204,12 +204,12 @@ block addon-metallb-networks
   ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 0507c860cbacb0c9
   cluster-owner networks
   retains the objects of add-on metallb on networks, which leave with the cluster disks or stay on a cluster that keeps running
-  effect configuration cluster/networks "the objects of add-on metallb" leaves-with machine-networks-01
+  effect configuration cluster/networks "the objects of add-on metallb" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
 block cluster-network-networks
   OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 24d3b98f0945f55d
   cluster-owner networks
   retains the secondary-network objects of networks, which leave with the cluster disks or stay on a running cluster
-  effect configuration cluster/networks "the secondary-network objects of networks" leaves-with machine-networks-01
+  effect configuration cluster/networks "the secondary-network objects of networks" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request ecd3713e2e581fce
   impact close-listener 192.0.2.1:3128
@@ -224,7 +224,7 @@ block addon-nmstate-networks
   depends cluster-network-networks
   cluster-owner networks
   retains the objects of add-on nmstate on networks, which leave with the cluster disks or stay on a cluster that keeps running
-  effect configuration cluster/networks "the objects of add-on nmstate" leaves-with machine-networks-01
+  effect configuration cluster/networks "the objects of add-on nmstate" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
 block cluster-install-networks
   OpenShiftCluster/networks cluster-install-agent-v1 stage clusters request 12b0f5cf3899c8e4
   depends addon-metallb-networks addon-nmstate-networks cluster-network-networks
@@ -236,7 +236,7 @@ block cluster-install-networks
   group release-media machines networks-01 networks-02 networks-03 networks-04 networks-05
   group verify-absence machines networks-01 networks-02 networks-03 networks-04 networks-05
   retains the installed cluster networks on its nodes' disks, which leaves with node Machines this removal deletes
-  effect data cluster/networks "the installed cluster networks on its nodes' disks" leaves-with machine-networks-01
+  effect data cluster/networks "the installed cluster networks on its nodes' disks" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
   effect configuration machine/networks-01/bmc "the agent installer media attached to networks-01" removed
   effect host-setting machine/networks-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-networks-01
   effect configuration machine/networks-02/bmc "the agent installer media attached to networks-02" removed

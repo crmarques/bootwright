@@ -231,27 +231,35 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 	located := func(effects []LocatedEffect, basis string) Inverse {
 		return Inverse{LeavesWith: []string{"bravo"}, Effects: effects, Basis: basis}
 	}
-	leaves := LocatedEffect{Class: EffectConfiguration, Location: "machine/node-1/root", Object: "the unit of alpha", Disposition: Disposition{Kind: DispositionLeavesWith, Block: "bravo"}}
+	leaves := LocatedEffect{Class: EffectConfiguration, Location: "machine/node-1/root", Object: "the unit of alpha", Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: []string{"bravo"}}}
 	setting := LocatedEffect{Class: EffectHostSetting, Location: "machine/node-1/root", Object: "the clock source", Disposition: Disposition{Kind: DispositionRetained, Reason: RetainedOperatorHost}}
 	removed := LocatedEffect{Class: EffectData, Location: "service/CephCluster/ceph", Object: "the pool", Disposition: Disposition{Kind: DispositionRemoved}}
 	effective, err := NewPlan(Destroy, stated(located([]LocatedEffect{leaves, setting}, BasisDeclared)))
 	if err != nil {
 		t.Fatalf("a removal refused located effects: %v", diagnostics.Of(err))
 	}
-	if encoded, _ := json.Marshal(effective); !strings.Contains(string(encoded), `"effects":[{"class":"configuration","location":"machine/node-1/root","object":"the unit of alpha","disposition":{"kind":"leaves-with","block":"bravo"}},{"class":"host-setting","location":"machine/node-1/root","object":"the clock source","disposition":{"kind":"retained","reason":"operator-owned-host"}}],"basis":"declared"`) {
+	if encoded, _ := json.Marshal(effective); !strings.Contains(string(encoded), `"effects":[{"class":"configuration","location":"machine/node-1/root","object":"the unit of alpha","disposition":{"kind":"leaves-with","blocks":["bravo"]}},{"class":"host-setting","location":"machine/node-1/root","object":"the clock source","disposition":{"kind":"retained","reason":"operator-owned-host"}}],"basis":"declared"`) {
 		t.Fatalf("located effects encode %s", encoded)
 	}
+	copied := clone(effective.Blocks[0].BlockDefinition)
+	copied.Inverse.Effects[0].Disposition.Blocks[0] = "charlie"
+	if effective.Blocks[0].Inverse.Effects[0].Disposition.Blocks[0] != "bravo" {
+		t.Fatal("a cloned definition shares the steps its effect leaves with")
+	}
 	for name, inverse := range map[string]Inverse{
-		"unknown class":           located([]LocatedEffect{{Class: "residue", Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionRemoved}}}, ""),
-		"outside the grammar":     located([]LocatedEffect{{Class: EffectData, Location: "machine/node-1/attic", Object: "x", Disposition: Disposition{Kind: DispositionRemoved}}}, ""),
-		"no disposition":          located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x"}}, ""),
-		"unknown reason":          located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionRetained, Reason: "forgotten"}}}, ""),
-		"leaves with another":     located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith, Block: "alpha"}}}, ""),
-		"leaves outside the plan": {Effects: []LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith, Block: "charlie"}}}},
-		"unordered":               located([]LocatedEffect{setting, leaves}, ""),
-		"repeated":                located([]LocatedEffect{setting, setting}, ""),
-		"unknown basis":           located(nil, "observed"),
-		"declared beside removal": located([]LocatedEffect{removed}, BasisDeclared),
+		"unknown class":            located([]LocatedEffect{{Class: "residue", Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionRemoved}}}, ""),
+		"outside the grammar":      located([]LocatedEffect{{Class: EffectData, Location: "machine/node-1/attic", Object: "x", Disposition: Disposition{Kind: DispositionRemoved}}}, ""),
+		"no disposition":           located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x"}}, ""),
+		"unknown reason":           located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionRetained, Reason: "forgotten"}}}, ""),
+		"leaves with another":      located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: []string{"alpha"}}}}, ""),
+		"leaves outside the plan":  {Effects: []LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: []string{"charlie"}}}}},
+		"leaves with no step":      located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith}}}, ""),
+		"leaves with a step twice": located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: []string{"bravo", "bravo"}}}}, ""),
+		"removed naming a step":    located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionRemoved, Blocks: []string{"bravo"}}}}, ""),
+		"unordered":                located([]LocatedEffect{setting, leaves}, ""),
+		"repeated":                 located([]LocatedEffect{setting, setting}, ""),
+		"unknown basis":            located(nil, "observed"),
+		"declared beside removal":  located([]LocatedEffect{removed}, BasisDeclared),
 	} {
 		if _, err := NewPlan(Destroy, stated(inverse)); err == nil {
 			t.Errorf("a removal froze the %s effects", name)

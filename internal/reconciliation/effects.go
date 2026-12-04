@@ -16,9 +16,25 @@ type LocatedEffect struct {
 }
 
 type Disposition struct {
-	Kind   string `json:"kind"`
-	Block  string `json:"block,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	Kind   string   `json:"kind"`
+	Blocks []string `json:"blocks,omitempty"`
+	Reason string   `json:"reason,omitempty"`
+}
+
+func (d Disposition) Equal(other Disposition) bool {
+	return d.Kind == other.Kind && d.Reason == other.Reason && slices.Equal(d.Blocks, other.Blocks)
+}
+
+func (e LocatedEffect) Equal(other LocatedEffect) bool {
+	return CompareEffects(e, other) == 0 && e.Disposition.Equal(other.Disposition)
+}
+
+func CloneEffects(effects []LocatedEffect) []LocatedEffect {
+	cloned := slices.Clone(effects)
+	for index := range cloned {
+		cloned[index].Disposition.Blocks = slices.Clone(cloned[index].Disposition.Blocks)
+	}
+	return cloned
 }
 
 const (
@@ -111,8 +127,8 @@ func CompareEffects(a, b LocatedEffect) int {
 
 func (e LocatedEffect) Line() string {
 	line := e.Class + " " + e.Location + " \"" + e.Object + "\" " + e.Disposition.Kind
-	if e.Disposition.Block != "" {
-		line += " " + e.Disposition.Block
+	if len(e.Disposition.Blocks) != 0 {
+		line += " " + strings.Join(e.Disposition.Blocks, " ")
 	}
 	if e.Disposition.Reason != "" {
 		line += " " + e.Disposition.Reason
@@ -121,7 +137,7 @@ func (e LocatedEffect) Line() string {
 }
 
 func (e LocatedEffect) ValidClaim() bool {
-	if !KnownEffectClass(e.Class) || !safeDescription(e.Object) || e.Disposition.Block != "" {
+	if !KnownEffectClass(e.Class) || !safeDescription(e.Object) || len(e.Disposition.Blocks) != 0 {
 		return false
 	}
 	if _, err := ParseLocation(e.Location); err != nil {
@@ -155,19 +171,21 @@ func validEffects(definition BlockDefinition) error {
 		switch disposition.Kind {
 		case DispositionRemoved:
 			removes = true
-			if disposition.Block != "" || disposition.Reason != "" {
+			if len(disposition.Blocks) != 0 || disposition.Reason != "" {
 				return planError("lifecycle block effect it removes names no block and no reason")
 			}
 		case DispositionLeavesWith:
-			if disposition.Reason != "" || disposition.Block == "" || disposition.Block == definition.ID || len(inverse.LeavesWith) != 0 && !slices.Contains(inverse.LeavesWith, disposition.Block) {
+			if disposition.Reason != "" || len(disposition.Blocks) == 0 || !uniqueSorted(disposition.Blocks) || slices.ContainsFunc(disposition.Blocks, func(block string) bool {
+				return block == definition.ID || len(inverse.LeavesWith) != 0 && !slices.Contains(inverse.LeavesWith, block)
+			}) {
 				return planError("lifecycle block effect leaves with a block the step does not leave with")
 			}
 		case DispositionRetained:
-			if disposition.Block != "" || !KnownRetainedReason(disposition.Reason) {
+			if len(disposition.Blocks) != 0 || !KnownRetainedReason(disposition.Reason) {
 				return planError("lifecycle block effect it retains names a reason of the closed set and no block")
 			}
 		case DispositionAbsent:
-			if disposition.Block != "" || disposition.Reason != "" {
+			if len(disposition.Blocks) != 0 || disposition.Reason != "" {
 				return planError("lifecycle block effect its records prove absent names no block and no reason")
 			}
 		default:

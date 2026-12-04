@@ -312,7 +312,7 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 	stated := definitions(inverse)
 	stated[0].Inverse = &reconciliation.Inverse{Retains: []string{"the installed operating system of node-01"}, LeavesWith: []string{"server-lab"},
 		Effects: []reconciliation.LocatedEffect{{Class: reconciliation.EffectData, Location: "machine/node-01/root", Object: "the installed operating system",
-			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: "server-lab"}}}}
+			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{"server-lab"}}}}}
 	stated[1].Impacts, stated[1].Inverse = []string{}, &reconciliation.Inverse{Nothing: "the removal of node-01 takes back the unit lab", Basis: reconciliation.BasisDeclared}
 	if inverse, err = reconciliation.NewPlan(reconciliation.Destroy, stated); err != nil {
 		t.Fatal(err)

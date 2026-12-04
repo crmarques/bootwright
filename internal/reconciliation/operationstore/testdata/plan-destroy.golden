@@ -51,7 +51,9 @@
             "object": "the installed operating system",
             "disposition": {
               "kind": "leaves-with",
-              "block": "server-lab"
+              "blocks": [
+                "server-lab"
+              ]
             }
           }
         ]

@@ -475,8 +475,10 @@ func order(definitions []BlockDefinition) ([]BlockDefinition, error) {
 			}
 		}
 		for _, effect := range definition.Inverse.Effects {
-			if _, found := known[effect.Disposition.Block]; effect.Disposition.Kind == DispositionLeavesWith && !found {
-				return nil, planError("lifecycle block effect leaves with a block the plan does not contain")
+			for _, block := range effect.Disposition.Blocks {
+				if _, found := known[block]; !found {
+					return nil, planError("lifecycle block effect leaves with a block the plan does not contain")
+				}
 			}
 		}
 	}
@@ -842,7 +844,7 @@ func clone(definition BlockDefinition) BlockDefinition {
 	if definition.Inverse != nil {
 		inverse := *definition.Inverse
 		inverse.Retains, inverse.LeavesWith, inverse.KeptHosts = slices.Clone(inverse.Retains), slices.Clone(inverse.LeavesWith), slices.Clone(inverse.KeptHosts)
-		inverse.Blanks, inverse.Survivors, inverse.Effects = slices.Clone(inverse.Blanks), slices.Clone(inverse.Survivors), slices.Clone(inverse.Effects)
+		inverse.Blanks, inverse.Survivors, inverse.Effects = slices.Clone(inverse.Blanks), slices.Clone(inverse.Survivors), CloneEffects(inverse.Effects)
 		inverse.Recorded = inverse.Recorded.Clone()
 		definition.Inverse = &inverse
 	}

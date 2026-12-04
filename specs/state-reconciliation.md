@@ -1096,7 +1096,7 @@ member, fails the test.
 | `.blocks[].inverse.effects[].object` | required | the object phrase |
 | `.blocks[].inverse.effects[].disposition` | required | what the removal does about it |
 | `.blocks[].inverse.effects[].disposition.kind` | required | `removed`, `leaves-with`, `retained` or `absent` |
-| `.blocks[].inverse.effects[].disposition.block` | `leaves-with` only | the covering step it leaves with |
+| `.blocks[].inverse.effects[].disposition.blocks` | `leaves-with` only | the covering steps it leaves with, sorted: one for a Machine's location, each node's for a cluster |
 | `.blocks[].inverse.effects[].disposition.reason` | `retained` only | the reason code it is kept |
 | `.blocks[].inverse.basis` | optional: absent means its removal runs | `declared`: the engine settles the step by declaration |
 | `.blocks[].inverse.recorded` | optional | what the apply records decided at planning, see [frozen requests and contract guards](#frozen-requests-and-contract-guards) |
@@ -3720,9 +3720,12 @@ or `root-erased` for `machine/<m>/disk/*`, `deleted` for every location of
 the Machine, and `cluster/<c>` once every Machine it has nodes on has its
 root gone. An effect on a gone location leaves with the covering step when
 its step retires with its hosts or does not claim to remove it, and is removed when
-its step is the covering step or removes it; the `leaves-with` block of a
-step that retires with its hosts is in its `leavesWith`, and a step that
-does not retire leaves with the first covering step of the plan. An effect
+its step is the covering step or removes it. `leaves-with` names one
+covering step for a Machine's location and the covering step of every node
+for a cluster, and the effect counts gone only once every step it names is
+done; each named step of a step that retires with its hosts is in its
+`leavesWith`, and a step that does not retire takes the first covering step
+of the plan for each Machine. An effect
 on a location that stays is removed when its step claims removed, under
 `erase=<m>:retain` or `abandon=<m>` as elsewhere, since a step claims
 removed only what its own removal takes. A step that retires with its hosts
