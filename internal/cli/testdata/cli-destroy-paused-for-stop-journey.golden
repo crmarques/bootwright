@@ -7,7 +7,8 @@
   Clusters
     [DONE] remove OpenShiftCluster ocp-01 (changed)
   Machines
-    [PENDING] remove Machine rhel-01 (pending)
+    [PENDING] stop the Machines of the online group and prove them powered off (pending)
+    [PENDING] remove Machine rhel-01 (pending), waiting for gate-online
   Substrates
     [PENDING] remove InfraProvider lab-libvirt (pending), waiting for machine-rhel-01
   Infrastructure
