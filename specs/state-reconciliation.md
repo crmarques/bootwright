@@ -1482,7 +1482,8 @@ The fold's rules:
   destroy's frozen taken-back set, or else what the apply it removes covered,
   that its plan no longer names. A take-back leaves a
   removal's `retained`, `leaving` or `abandoned` step in that life.
-- A `leaving` step turns `absent` once every step it leaves with is taken back,
+- A `leaving` step turns `absent` once every step it leaves with, and every
+  step a `leaves-with` effect of it names, is taken back,
   settled before a removal of the whole lineage releases every step it
   neither holds nor took back.
 - What a removal covers is every step of a completed apply, any other apply's
@@ -1504,7 +1505,7 @@ The fold's rules:
 | `destroy` | `failed` or `unknown` | any | `unproved` |
 | `destroy` | `done` | effect `no-effect` | `abandoned` |
 | `destroy` | `done` | its inverse retains an effect | `retained` |
-| `destroy` | `done` | its inverse leaves with a step | `leaving` |
+| `destroy` | `done` | its inverse or an effect leaves with a step | `leaving` |
 | `destroy` | `done` | any | `absent` |
 
 `TestStepLifeMatchesSpec` drives the code with every row and folds every

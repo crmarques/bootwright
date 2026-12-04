@@ -226,6 +226,20 @@ func (i *Inverse) Kept() []string {
 	return kept
 }
 
+func (i *Inverse) Leaving() []string {
+	if i == nil {
+		return nil
+	}
+	leaving := slices.Clone(i.LeavesWith)
+	for _, effect := range i.Effects {
+		if effect.Disposition.Kind == DispositionLeavesWith {
+			leaving = append(leaving, effect.Disposition.Blocks...)
+		}
+	}
+	slices.Sort(leaving)
+	return slices.Compact(leaving)
+}
+
 func RootOf(machine string) string {
 	return LocationMachine + "/" + machine + "/" + MachineRoot
 }

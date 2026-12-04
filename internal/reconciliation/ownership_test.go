@@ -76,8 +76,8 @@ func stepLifeRows(t *testing.T) []lifeRow {
 			row.matches = func(EffectState, *Inverse) bool { return true }
 		case condition == "its inverse retains an effect":
 			row.matches = func(_ EffectState, inverse *Inverse) bool { return len(inverse.Kept()) != 0 }
-		case condition == "its inverse leaves with a step":
-			row.matches = func(_ EffectState, inverse *Inverse) bool { return inverse != nil && len(inverse.LeavesWith) != 0 }
+		case condition == "its inverse or an effect leaves with a step":
+			row.matches = func(_ EffectState, inverse *Inverse) bool { return len(inverse.Leaving()) != 0 }
 		case effectIs.MatchString(condition):
 			want := EffectState(effectIs.FindStringSubmatch(condition)[1])
 			row.matches = func(effect EffectState, _ *Inverse) bool { return effect == want }
@@ -193,6 +193,7 @@ var (
 	retains    = &Inverse{Effects: []LocatedEffect{RetainedEffect(EffectData, LocationController, "left on purpose", RetainedOutlivesContext)}}
 	leavesWith = &Inverse{LeavesWith: []string{"witness"}}
 	both       = &Inverse{Effects: retains.Effects, LeavesWith: []string{"witness"}}
+	effectOnly = &Inverse{Effects: []LocatedEffect{{Class: EffectData, Location: "cluster/c", Object: "left with the nodes", Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: []string{"node-1", "node-2"}}}}}
 )
 
 func TestStepLifeConditionGrammarReadsNoTrailingQualifier(t *testing.T) {
@@ -225,7 +226,7 @@ func TestStepLifeMatchesSpec(t *testing.T) {
 		for _, verb := range []Verb{Apply, Destroy} {
 			for _, state := range states {
 				for _, effect := range effects {
-					for _, inverse := range []*Inverse{nil, retains, leavesWith, both} {
+					for _, inverse := range []*Inverse{nil, retains, leavesWith, both, effectOnly} {
 						want := tableLife(t, rows, prior, verb, state, effect, inverse)
 						if got := LifeAfter(prior, verb, BlockStates{"step": state}.Of("step"), effect, inverse); got != want {
 							t.Errorf("%s after %s %s %s %v: the code answers %s, the table %s", prior, verb, state, effect, inverse, got, want)
@@ -510,5 +511,36 @@ func TestTheFoldListsHoldingsInMemberThenPlanOrder(t *testing.T) {
 	}
 	if net, _ := owned.Holding("net"); net.Holder != 3 || net.Incarnation != 3 || net.Life != LifeAbsent {
 		t.Fatalf("the re-created step reads %+v", net)
+	}
+}
+
+// A leaves-with effect counts gone only once every step it names is taken
+// back (state-reconciliation.md "Removal dispositions"), even when the step's
+// own leavesWith is empty, as for a cluster's objects on several nodes.
+func TestALeavesWithEffectSettlesOnlyOnceEveryNamedStepIsTakenBack(t *testing.T) {
+	applied := planOf(t, definition("step"), definition("node-1"), definition("node-2"))
+	removal := func(states map[string]BlockState) Member {
+		member := Member{Plan: Plan{Verb: Destroy}, States: states, Effects: map[string]EffectState{}}
+		for _, block := range applied.Blocks {
+			if _, named := states[block.ID]; !named {
+				continue
+			}
+			if block.ID == "step" {
+				block.Inverse = effectOnly
+			}
+			member.Plan.Blocks = append(member.Plan.Blocks, block)
+			member.Effects[block.ID] = EffectCompleted
+		}
+		return member
+	}
+	apply := Member{Operation: "apply", Plan: applied, States: map[string]BlockState{"step": BlockDone, "node-1": BlockDone, "node-2": BlockDone}, Completed: true}
+	first := removal(map[string]BlockState{"step": BlockDone, "node-1": BlockDone, "node-2": BlockFailed})
+	if holding, _ := Fold(apply, first).Holding("step"); holding.Life != LifeLeaving {
+		t.Fatalf("one node left standing: the step is %s, want leaving", holding.Life)
+	}
+	second := removal(map[string]BlockState{"node-2": BlockDone})
+	second.TakenBack = []string{"step", "node-1"}
+	if holding, _ := Fold(apply, first, second).Holding("step"); holding.Life != LifeAbsent {
+		t.Fatalf("every node taken back: the step is %s, want absent", holding.Life)
 	}
 }
