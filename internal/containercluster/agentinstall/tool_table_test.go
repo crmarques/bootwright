@@ -14,17 +14,26 @@ import (
 
 	"github.com/crmarques/bootwright/ansible"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 const (
-	rolePath      = "collections/ansible_collections/bootwright/core/roles/containercluster_install_agent/tasks/"
-	playbookPath  = "collections/ansible_collections/bootwright/core/playbooks/containercluster/install_"
-	removalGuard  = "observes_removal | bool"
-	clientPattern = `containercluster_install_agent_client|material(\.|\[')oc\b`
+	collectionPath   = "collections/ansible_collections/bootwright/core/"
+	rolePath         = collectionPath + "roles/containercluster_install_agent/tasks/"
+	playbookPath     = collectionPath + "playbooks/containercluster/install_"
+	removalGuard     = "not (containercluster_install_agent_observes_removal | bool)"
+	installAgentRole = "bootwright.core.containercluster_install_agent"
 )
 
-var installerPattern = regexp.MustCompile(`containercluster_install_agent_installer|material(\.|\[')openshiftinstall\b`)
+var (
+	installerPattern = toolPattern("installer", "openshiftinstall")
+	clientPattern    = toolPattern("client", "oc")
+)
+
+func toolPattern(variable, material string) *regexp.Regexp {
+	return regexp.MustCompile(`containercluster_install_agent_` + variable + `\b|material(\.|\[["']|\.get\(["'])` + material + `\b`)
+}
 
 // resolvedFor runs one operation of the install capability with a locator that
 // publishes nothing and returns the executables it asked for.
@@ -96,6 +105,23 @@ func TestEachOperationResolvesTheToolsItsRowDeclares(t *testing.T) {
 	}
 }
 
+// A row the table lacks is a defect of the build: it refuses as an
+// unconfigured adapter before any tool is resolved or the runner is called.
+func TestAnOperationWithNoToolRowRefusesAsAnUnconfiguredAdapter(t *testing.T) {
+	execution, request := installExecution(t, singleNodeCatalog(), testDigest)
+	asked := []string{}
+	execution.LocateTool = func(_ context.Context, tool evidence.InstalledTool) (string, error) {
+		asked = append(asked, tool.Executable)
+		return "/published/" + tool.Executable, nil
+	}
+	runner := &fakeRunner{}
+	_, err := NewInstall(runner).run(context.Background(), execution, "unlisted", request)
+	ds := diagnostics.Of(err)
+	if len(ds) != 1 || ds[0].Code != openshiftAdapterUnconfigured.Code || len(asked) != 0 || len(runner.requests) != 0 {
+		t.Fatalf("an operation with no row = %v, tools %v, runs %d", err, asked, len(runner.requests))
+	}
+}
+
 // The role walk: the executables a task of each entry point references are
 // exactly the ones the operation's row declares, so the table cannot drift
 // from what the role runs. A task a removal observation's guard skips is not
@@ -106,61 +132,75 @@ func TestOperationToolRowsMatchWhatTheRoleRuns(t *testing.T) {
 		if removal {
 			entry = "observe"
 		}
-		used := map[string]bool{}
-		walkPlaybook(t, entry, removal, used)
+		data, ok := ansible.Assets()[playbookPath+entry+".yml"]
+		if !ok {
+			t.Fatalf("the embedded collection carries no install_%s.yml playbook", entry)
+		}
+		walk := roleWalk{t: t, load: loadAsset, removal: removal, used: map[string]bool{}}
+		walk.playbook(data)
 		want := map[string]bool{}
 		for _, executable := range row.executables {
 			want[executable] = true
 		}
-		if fmt.Sprint(used) != fmt.Sprint(want) {
-			t.Errorf("%s: the role runs %v, its row declares %v", operation, used, want)
+		if fmt.Sprint(walk.used) != fmt.Sprint(want) {
+			t.Errorf("%s: the role runs %v, its row declares %v", operation, walk.used, want)
 		}
 	}
 }
 
-func walkPlaybook(t *testing.T, entry string, removal bool, used map[string]bool) {
-	t.Helper()
-	data, ok := ansible.Assets()[playbookPath+entry+".yml"]
-	if !ok {
-		t.Fatalf("the embedded collection carries no install_%s.yml playbook", entry)
-	}
+func loadAsset(file string) ([]byte, bool) {
+	data, ok := ansible.Assets()[rolePath+path.Clean(file)]
+	return data, ok
+}
+
+// roleWalk follows the tasks one entry point of the install role runs and
+// records which of the executables the table declares they reference.
+type roleWalk struct {
+	t       *testing.T
+	load    func(string) ([]byte, bool)
+	removal bool
+	used    map[string]bool
+}
+
+func (w roleWalk) playbook(data []byte) {
+	w.t.Helper()
 	var plays []struct {
-		Tasks []map[string]any `yaml:"tasks"`
+		Roles     []any            `yaml:"roles"`
+		PreTasks  []map[string]any `yaml:"pre_tasks"`
+		Tasks     []map[string]any `yaml:"tasks"`
+		PostTasks []map[string]any `yaml:"post_tasks"`
+		Handlers  []map[string]any `yaml:"handlers"`
 	}
 	if err := yaml.Unmarshal(data, &plays); err != nil {
-		t.Fatal(err)
+		w.t.Fatal(err)
 	}
 	for _, play := range plays {
-		for _, task := range play.Tasks {
-			if skipped(task, removal) {
-				continue
-			}
-			if role, ok := task["ansible.builtin.import_role"].(map[string]any); ok {
-				if from, ok := role["tasks_from"].(string); ok {
-					walkTasks(t, from+".yml", removal, used)
-				}
-			}
+		if len(play.Roles) != 0 {
+			w.t.Fatal("a play lists roles, which the role walk does not follow")
+		}
+		for _, tasks := range [][]map[string]any{play.PreTasks, play.Tasks, play.PostTasks, play.Handlers} {
+			w.list(tasks)
 		}
 	}
 }
 
-func walkTasks(t *testing.T, file string, removal bool, used map[string]bool) {
-	t.Helper()
-	data, ok := ansible.Assets()[rolePath+path.Clean(file)]
+func (w roleWalk) file(name string) {
+	w.t.Helper()
+	data, ok := w.load(name)
 	if !ok {
-		t.Fatalf("the embedded collection carries no role task file %s", file)
+		w.t.Fatalf("the embedded collection carries no role task file %s", name)
 	}
 	var tasks []map[string]any
 	if err := yaml.Unmarshal(data, &tasks); err != nil {
-		t.Fatalf("%s: %v", file, err)
+		w.t.Fatalf("%s: %v", name, err)
 	}
-	walkList(t, tasks, removal, used)
+	w.list(tasks)
 }
 
-func walkList(t *testing.T, tasks []map[string]any, removal bool, used map[string]bool) {
-	t.Helper()
+func (w roleWalk) list(tasks []map[string]any) {
+	w.t.Helper()
 	for _, task := range tasks {
-		if skipped(task, removal) {
+		if w.skipped(task) {
 			continue
 		}
 		flat := map[string]any{}
@@ -170,33 +210,149 @@ func walkList(t *testing.T, tasks []map[string]any, removal bool, used map[strin
 				var children []map[string]any
 				raw, _ := yaml.Marshal(value)
 				if err := yaml.Unmarshal(raw, &children); err != nil {
-					t.Fatal(err)
+					w.t.Fatal(err)
 				}
-				walkList(t, children, removal, used)
+				w.list(children)
 			default:
 				flat[key] = value
 			}
 		}
 		text := fmt.Sprint(flat)
 		if installerPattern.MatchString(text) {
-			used[installerTool] = true
+			w.used[installerTool] = true
 		}
-		if regexp.MustCompile(clientPattern).MatchString(text) {
-			used[ocExecutable] = true
+		if clientPattern.MatchString(text) {
+			w.used[ocExecutable] = true
 		}
-		for _, key := range []string{"ansible.builtin.import_tasks", "ansible.builtin.include_tasks"} {
-			switch included := task[key].(type) {
+		for _, module := range []string{"import_tasks", "include_tasks"} {
+			switch included := moduleArgument(task, module).(type) {
 			case string:
-				walkTasks(t, included, removal, used)
+				w.file(included)
 			case map[string]any:
 				if file, ok := included["file"].(string); ok {
-					walkTasks(t, file, removal, used)
+					w.file(file)
 				}
+			}
+		}
+		for _, module := range []string{"import_role", "include_role"} {
+			if arguments, ok := moduleArgument(task, module).(map[string]any); ok {
+				w.role(arguments)
 			}
 		}
 	}
 }
 
-func skipped(task map[string]any, removal bool) bool {
-	return removal && strings.Contains(fmt.Sprint(task["when"]), "not (containercluster_install_agent_"+removalGuard)
+// role admits an included role only when it is the install role's own entry
+// point or one the tool-free list names, which TestToolFreeRolesReferenceNoInstallTool
+// proves.
+func (w roleWalk) role(arguments map[string]any) {
+	w.t.Helper()
+	name, _ := arguments["name"].(string)
+	if name == installAgentRole {
+		if from, ok := arguments["tasks_from"].(string); ok && !strings.Contains(from, "{{") {
+			w.file(from + ".yml")
+			return
+		}
+		w.t.Fatalf("an included install role entry %v cannot be resolved", arguments)
+	}
+	if !toolFreeRole(strings.TrimPrefix(name, "bootwright.core.")) {
+		w.t.Fatalf("the install role includes %q, which is not on the tool-free list", name)
+	}
+}
+
+func moduleArgument(task map[string]any, module string) any {
+	if value, ok := task["ansible.builtin."+module]; ok {
+		return value
+	}
+	return task[module]
+}
+
+// skipped is true for a task the removal observation's guard keeps from
+// running: the guard alone, or one element of a list of conditions that all
+// must hold. A condition that merely mentions the guard is not skipped.
+func (w roleWalk) skipped(task map[string]any) bool {
+	if !w.removal {
+		return false
+	}
+	switch when := task["when"].(type) {
+	case string:
+		return strings.TrimSpace(when) == removalGuard
+	case []any:
+		for _, condition := range when {
+			if text, ok := condition.(string); ok && strings.TrimSpace(text) == removalGuard {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// toolFreeRole names the roles the install role may include without the walk
+// following them: the substrate arms and what they include, and the artifact
+// listener proof.
+func toolFreeRole(name string) bool {
+	return strings.HasPrefix(name, "substrate_") || name == "machine_ssh_identity" || name == "infrastructureservices_artifact_listener"
+}
+
+var includedRole = regexp.MustCompile(`(?m)^\s*name:\s*['"]?bootwright\.core\.([a-z_]+)['"]?\s*$`)
+
+// The roles the install role includes without walking them reference no
+// install tool anywhere, and include only roles of the same list.
+func TestToolFreeRolesReferenceNoInstallTool(t *testing.T) {
+	checked := 0
+	for file, data := range ansible.Assets() {
+		rest, ok := strings.CutPrefix(file, collectionPath+"roles/")
+		if !ok {
+			continue
+		}
+		role, _, _ := strings.Cut(rest, "/")
+		if !toolFreeRole(role) {
+			continue
+		}
+		checked++
+		text := string(data)
+		if installerPattern.MatchString(text) || clientPattern.MatchString(text) {
+			t.Errorf("%s references an install tool, so the role %s is not tool-free", file, role)
+		}
+		for _, match := range includedRole.FindAllStringSubmatch(text, -1) {
+			if !toolFreeRole(match[1]) {
+				t.Errorf("%s includes the role %s, which is not on the tool-free list", file, match[1])
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no tool-free role file was checked")
+	}
+}
+
+// The walk reads a task's guard and a tool's spelling strictly: a condition
+// that only mentions the removal guard still runs, and every spelling of the
+// material lookup is a reference.
+func TestTheRoleWalkReadsGuardsAndSpellingsStrictly(t *testing.T) {
+	walk := func(removal bool, tasks string) map[string]bool {
+		w := roleWalk{t: t, load: func(string) ([]byte, bool) { return nil, false }, removal: removal, used: map[string]bool{}}
+		var list []map[string]any
+		if err := yaml.Unmarshal([]byte(tasks), &list); err != nil {
+			t.Fatal(err)
+		}
+		w.list(list)
+		return w.used
+	}
+	for name, test := range map[string]struct {
+		removal bool
+		tasks   string
+		want    map[string]bool
+	}{
+		"the exact guard skips the task":              {true, "- name: x\n  when: not (containercluster_install_agent_observes_removal | bool)\n  ansible.builtin.debug:\n    msg: '{{ containercluster_install_agent_client }}'\n", map[string]bool{}},
+		"a list holding the guard skips it":           {true, "- name: x\n  when:\n    - a\n    - not (containercluster_install_agent_observes_removal | bool)\n  ansible.builtin.debug:\n    msg: '{{ containercluster_install_agent_client }}'\n", map[string]bool{}},
+		"a condition containing the guard still runs": {true, "- name: x\n  when: not (containercluster_install_agent_observes_removal | bool) or other\n  ansible.builtin.debug:\n    msg: '{{ containercluster_install_agent_client }}'\n", map[string]bool{ocExecutable: true}},
+		"the guard skips nothing outside a removal":   {false, "- name: x\n  when: not (containercluster_install_agent_observes_removal | bool)\n  ansible.builtin.debug:\n    msg: '{{ containercluster_install_agent_client }}'\n", map[string]bool{ocExecutable: true}},
+		"a get lookup of oc":                          {false, "- name: x\n  ansible.builtin.debug:\n    msg: \"{{ bootwright_cluster_install_material.get('oc') }}\"\n", map[string]bool{ocExecutable: true}},
+		"a quoted index of the installer":             {false, "- name: x\n  ansible.builtin.debug:\n    msg: \"{{ bootwright_cluster_install_material[\\\"openshiftinstall\\\"] }}\"\n", map[string]bool{installerTool: true}},
+		"a single-quoted index of oc":                 {false, "- name: x\n  ansible.builtin.debug:\n    msg: \"{{ bootwright_cluster_install_material['oc'] }}\"\n", map[string]bool{ocExecutable: true}},
+	} {
+		if got := walk(test.removal, test.tasks); fmt.Sprint(got) != fmt.Sprint(test.want) {
+			t.Errorf("%s: walk found %v, want %v", name, got, test.want)
+		}
+	}
 }

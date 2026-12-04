@@ -480,7 +480,7 @@ func (c InstallCapability) runWithOutputs(ctx context.Context, execution lifecyc
 	key := toolOperation(operation, observes)
 	row, declared := operationTools[key]
 	if !declared {
-		return lifecycle.RunResult{}, refusal("controller.state", "the installation adapter declares no tools for the operation "+key, "")
+		return lifecycle.RunResult{}, openshiftAdapterUnconfigured.Fail("the installation adapter declares no tools for the operation "+key, "")
 	}
 	for _, executable := range row.executables {
 		tool, nativeExecutable := request.Tool, request.Tool.Kind
