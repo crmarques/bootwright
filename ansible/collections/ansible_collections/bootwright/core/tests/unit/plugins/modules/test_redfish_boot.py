@@ -1841,7 +1841,7 @@ def test_the_inspection_contract_is_kept(monkeypatch, shape):
     unreadable.resources[unreadable.system] = (500, None, {})
     with pytest.raises(redfish_control.ControllerError, match="500"):
         redfish_system_inspect.observe(connect(monkeypatch, unreadable))
-    assert gets(unreadable) == [unreadable.system]
+    assert gets(unreadable) == [unreadable.system] * (1 + len(redfish_control.READ_RETRY_DELAYS)), "a busy answer is read again, twice at most"
 
     refused = SHAPES[shape]()
     refused.resources[refused.system + "/EthernetInterfaces"] = {"Members": [

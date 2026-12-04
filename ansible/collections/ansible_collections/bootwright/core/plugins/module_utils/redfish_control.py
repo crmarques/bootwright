@@ -32,6 +32,7 @@ import base64
 import http.client
 import json
 import posixpath
+import re
 import ssl
 import time
 import urllib.error
@@ -63,6 +64,13 @@ INSERT_FETCH_DELAYS = (15, 30, 60, 120)
 # because it sets the same values again. A reset that may have arrived is never
 # sent twice; its poll decides.
 WRITE_ATTEMPTS = 3
+# A read nothing answered because the connection was lost, or that the controller
+# answered as busy or failing, is made again after each of these pauses, so at
+# most twice more. A 429's own numeric Retry-After sets the pause instead, cut
+# to RETRY_AFTER_LIMIT.
+READ_RETRY_DELAYS = (2, 4)
+RETRY_AFTER_LIMIT = 10
+BUSY_STATUSES = (429, 500, 502, 503, 504)
 TASK_POLLS = 60
 TASK_POLL_DELAY = 2
 MEDIA_PROBES = 24
@@ -196,12 +204,15 @@ class ControllerError(Exception):
     information, the credential or a response body. A remedy, always one of
     this module's fixed texts and never the controller's, follows the line.
     The cause is static procedure metadata; consumers allowlist it instead of
-    parsing or publishing firmware text.
+    parsing or publishing firmware text. `transient` says the controller did
+    not answer, or answered busy, so a later read may succeed; such a failure is
+    never remembered as the answer.
     """
 
-    def __init__(self, line, remedy="", *, cause="request"):
+    def __init__(self, line, remedy="", *, cause="request", transient=False):
         super().__init__(_printable(line, LINE_LIMIT, " ") + ("; " + remedy if remedy else ""))
         self.cause = cause
+        self.transient = transient
 
 
 class UnverifiedCertificate(ControllerError):
@@ -354,11 +365,44 @@ class Client:
             raise _refused(doing, reference, self.home[0])
         return self.home[0] + ":" + reference if reference.startswith("//") else reference
 
+    def _busy(self, status):
+        """Whether the last fetch's status says the controller did not answer or is busy."""
+        return status in BUSY_STATUSES or status == 0 and self.lost
+
+    def _get(self, reference="", doing=""):
+        """`fetch` for a read that a lost connection or a busy controller may fail once.
+
+        The read is made again after each of READ_RETRY_DELAYS while its answer
+        is a lost connection or a busy status. Nothing else is made again: a
+        refusal of the account, a missing resource, a certificate the declared
+        trust refuses and a write answer a repeat cannot change. A repeat never
+        outlasts the target proof's request budget.
+        """
+        step = 0
+        while True:
+            status, body, headers = self.fetch(reference, doing=doing)
+            pause = self._read_pause(step, status, headers)
+            if pause is None:
+                return status, body, headers
+            self.sleep(pause)
+            step += 1
+
+    def _read_pause(self, step, status, headers):
+        if step >= len(READ_RETRY_DELAYS) or not self._busy(status):
+            return None
+        pause = READ_RETRY_DELAYS[step]
+        wait = headers.get("retry-after", "")
+        if status == 429 and re.fullmatch(r"[0-9]{1,6}", wait):
+            pause = min(int(wait), RETRY_AFTER_LIMIT)
+        if self._proof_deadline is not None and self._proof_deadline - self.clock() <= pause:
+            return None
+        return pause
+
     def _read(self, reference="", doing="reading"):
         """A resource that must be readable: 200 with one object, or a failure."""
-        status, body, headers = self.fetch(reference, doing=doing)
+        status, body, headers = self._get(reference, doing)
         if status != 200 or not isinstance(body, dict):
-            raise _failure(doing, reference or self.endpoint, status, body)
+            raise _failure(doing, reference or self.endpoint, status, body, transient=self._busy(status))
         if not reference:
             self._keep(body, headers)
         return body, headers
@@ -373,6 +417,8 @@ class Client:
             try:
                 self._read()
             except ControllerError as failure:
+                if failure.transient:
+                    raise
                 self._system = failure
         if isinstance(self._system, ControllerError):
             raise type(self._system)(str(self._system))
@@ -433,7 +479,7 @@ class Client:
         unreadable inventory but a controller that must not be believed.
         """
         try:
-            status, collection, _headers = self.fetch(self._interfaces_path())
+            status, collection, _headers = self._get(self._interfaces_path())
         except UnverifiedCertificate:
             raise
         except ControllerError:
@@ -467,7 +513,7 @@ class Client:
         if not isinstance(reference, str) or not reference:
             return None
         try:
-            status, member, _headers = self.fetch(reference)
+            status, member, _headers = self._get(reference)
         except UnverifiedCertificate:
             raise
         except ControllerError:
@@ -486,6 +532,8 @@ class Client:
             try:
                 self._media = self._discover()
             except ControllerError as failure:
+                if failure.transient:
+                    raise
                 self._media = failure
         if isinstance(self._media, ControllerError):
             raise type(self._media)(str(self._media))
@@ -494,6 +542,7 @@ class Client:
     def _discover(self):
         system = self.system()
         fetched = set()
+        self._managers = []
         listed = self._view(system, self.endpoint, fetched)
         managed = []
         links = system.get("Links")
@@ -530,11 +579,11 @@ class Client:
         if url in fetched:
             return []
         fetched.add(url)
-        status, collection, _headers = self.fetch(url)
+        status, collection, _headers = self._get(url)
         if declared is None and (status == 501 or (400 <= status < 500 and status not in PRIVILEGE)):
             return []
         if status != 200 or not isinstance(collection, dict):
-            raise _failure("reading", url, status, collection)
+            raise _failure("reading", url, status, collection, transient=self._busy(status))
         members = redfish_discovery.complete_members(collection, MAX_MEDIA_CANDIDATES)
         if members is None:
             raise _failure("reading", url, status, collection, "the virtual-media collection is incomplete or exceeds its bound")
@@ -554,9 +603,11 @@ class Client:
                 found.append(url)
         return found
 
-    def _probe(self, member):
-        """One fresh read of the device: its status and body, kept when readable."""
-        status, body, _headers = self.fetch(member)
+    def _probe(self, member, patient=False):
+        """One fresh read of the device: its status and body, kept when readable.
+
+        A poll reads again by itself; a read that stands alone is `patient`."""
+        status, body, _headers = self._get(member) if patient else self.fetch(member)
         if status == 200 and isinstance(body, dict):
             self._member = body
             self.last_image = redfish_discovery.inserted_image(body)
@@ -567,9 +618,9 @@ class Client:
     def _device(self, member, doing):
         """The device as last read, reading it again after a write."""
         if self._member is None:
-            status, body = self._probe(member)
+            status, body = self._probe(member, True)
             if self._member is None:
-                raise _failure(doing, member, status, body)
+                raise _failure(doing, member, status, body, transient=self._busy(status))
         return self._member
 
     def media_state(self):
@@ -582,9 +633,9 @@ class Client:
         member = self.media_member()
         self.last_image = ""
         if member and self._member is None:
-            status, body = self._probe(member)
+            status, body = self._probe(member, True)
             if status != 404 and self._member is None:
-                raise _failure("reading", member, status, body)
+                raise _failure("reading", member, status, body, transient=self._busy(status))
         if not member or self._member is None:
             return False, ""
         present = redfish_discovery.media_present(self._member)
@@ -971,7 +1022,7 @@ class Client:
         """Detach what the device presents: whether a detach was sent, and why the
         device is not proved empty, which is "" once it is."""
         if self._member is None:
-            status, body = self._probe(member)
+            status, body = self._probe(member, True)
             if status == 404:
                 return False, ""
             if self._member is None:
@@ -1268,7 +1319,7 @@ def _privilege(doing, reference, status, body):
     return _failure(doing, reference, status, body, "the account's role lacks the privilege to configure virtual media")
 
 
-def _failure(doing, reference, status, body=None, detail=""):
+def _failure(doing, reference, status, body=None, detail="", transient=False):
     """The line for an answer an operation cannot use."""
     if not detail and status == 200 and not isinstance(body, dict):
         detail = "the body is not a Redfish resource"
@@ -1276,7 +1327,8 @@ def _failure(doing, reference, status, body=None, detail=""):
     if detail:
         line += ", " + detail
     found = redfish_discovery.message_id(body)
-    return ControllerError(line + (" (%s)" % found if found else ""), cause="privilege" if redfish_remote_ca.denied(status, body) else "request")
+    return ControllerError(line + (" (%s)" % found if found else ""), cause="privilege" if redfish_remote_ca.denied(status, body) else "request",
+                           transient=transient)
 
 
 def _shown(reference):
