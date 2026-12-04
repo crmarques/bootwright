@@ -186,8 +186,8 @@ def observe(runner, request, runs_from=()):
     }
 
 
-def foreign(request, observation, read=None):
-    """Every socket another daemon holds where this service binds.
+def foreign_on(request, ports, transports, observation, read=None):
+    """Every socket another daemon holds on the ports this service binds.
 
     A unit that is active, or a container that exists, may hold the socket
     itself: Quadlet runs its containers with --rm, so a present container is a
@@ -195,17 +195,25 @@ def foreign(request, observation, read=None):
     """
     if observation.get("unit") == "active" or observation.get("containerPresent"):
         return []
-    return host_sockets.foreign_sockets(
-        request["bindAddress"], [int(request["port"])], TRANSPORTS[request["kind"]],
-        read or host_sockets.table_lines,
-    )
+    return host_sockets.foreign_sockets(request["bindAddress"], ports, transports, read or host_sockets.table_lines)
+
+
+def foreign(request, observation, read=None):
+    """Every socket another daemon holds where this managed service binds."""
+    return foreign_on(request, [int(request["port"])], TRANSPORTS[request["kind"]], observation, read)
+
+
+def probe_addresses(request, listener=None):
+    """Every address readiness must answer on for a listener, or for the service when none is named."""
+    if request["bindAddress"] not in ("0.0.0.0", "::"):
+        return [request["bindAddress"]]
+    return sorted({endpoint["address"] for endpoint in request.get("endpoints", [])
+                   if listener is None or endpoint["listener"] == listener})
 
 
 def probe_targets(request):
     """Every address readiness must answer on, matching the Go contract."""
-    if request["bindAddress"] not in ("0.0.0.0", "::"):
-        return [request["bindAddress"]]
-    return sorted({endpoint["address"] for endpoint in request.get("endpoints", [])})
+    return probe_addresses(request)
 
 
 def read_status_line(sock, host):

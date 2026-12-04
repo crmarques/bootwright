@@ -158,3 +158,20 @@ def test_a_socket_the_service_may_hold_itself_is_never_read_as_foreign(observati
         assert artifact_server.foreign(artifact([port]), observation, own_tables) == []
     finally:
         sock.close()
+
+
+ARTIFACT_REQUEST = {
+    "bindAddress": "0.0.0.0",
+    "listeners": [{"name": "https", "port": 443, "protocol": "https"}, {"name": "http", "port": 80, "protocol": "http"}],
+    "endpoints": [{"address": "192.0.2.9", "listener": "https", "name": "a"}, {"address": "192.0.2.7", "listener": "http", "name": "b"},
+                  {"address": "192.0.2.7", "listener": "https", "name": "c"}],
+}
+
+
+def test_the_artifact_servers_probe_targets_are_the_shared_listener_addresses():
+    assert infra_service.probe_addresses(ARTIFACT_REQUEST) == ["192.0.2.7", "192.0.2.9"]
+    assert infra_service.probe_addresses(ARTIFACT_REQUEST, "http") == ["192.0.2.7"]
+    assert infra_service.probe_addresses(dict(ARTIFACT_REQUEST, bindAddress="192.0.2.1"), "http") == ["192.0.2.1"]
+    assert [(target["name"], target["address"]) for target in artifact_server.probe_targets(ARTIFACT_REQUEST)] == [
+        ("http", "192.0.2.7"), ("https", "192.0.2.7"), ("https", "192.0.2.9")]
+    assert infra_service.probe_targets({"bindAddress": "::", "endpoints": [{"address": "192.0.2.5"}]}) == ["192.0.2.5"]

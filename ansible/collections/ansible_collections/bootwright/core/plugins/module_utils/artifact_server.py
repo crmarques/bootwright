@@ -11,7 +11,7 @@ import os
 import socket
 import ssl
 
-from ansible_collections.bootwright.core.plugins.module_utils import host_sockets, infra_service
+from ansible_collections.bootwright.core.plugins.module_utils import infra_service
 
 
 def digest_file(path):
@@ -47,35 +47,15 @@ def probe(target):
 
 
 def foreign(request, observation, read=None):
-    """Every socket another daemon holds on a port this server binds.
-
-    A unit that is active, or a container that exists, may hold the socket
-    itself: Quadlet runs its containers with --rm, so a present container is a
-    running one. Only a server with neither proves the socket foreign.
-    """
-    if observation.get("unit") == "active" or observation.get("containerPresent"):
-        return []
+    """Every socket another daemon holds on a port this server binds."""
     ports = sorted({int(listener["port"]) for listener in request["listeners"]})
-    return host_sockets.foreign_sockets(request["bindAddress"], ports, ("tcp",), read or host_sockets.table_lines)
+    return infra_service.foreign_on(request, ports, ("tcp",), observation, read)
 
 
 def probe_targets(request):
     """Every socket readiness must answer on, matching the Go contract exactly."""
-    wildcard = request["bindAddress"] in ("0.0.0.0", "::")
-    targets = []
-    for listener in request["listeners"]:
-        addresses = [request["bindAddress"]]
-        if wildcard:
-            addresses = sorted({
-                endpoint["address"]
-                for endpoint in request["endpoints"]
-                if endpoint["listener"] == listener["name"]
-            })
-        for address in addresses:
-            targets.append({
-                "address": address, "name": listener["name"],
-                "port": listener["port"], "protocol": listener["protocol"],
-            })
+    targets = [{"address": address, "name": listener["name"], "port": listener["port"], "protocol": listener["protocol"]}
+               for listener in request["listeners"] for address in infra_service.probe_addresses(request, listener["name"])]
     return sorted(targets, key=lambda item: (item["name"], item["address"]))
 
 
