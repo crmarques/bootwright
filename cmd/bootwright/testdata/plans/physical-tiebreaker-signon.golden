@@ -538,7 +538,7 @@ block ceph-cluster-ceph-shape
   impact power on ceph-dc1-02, stop the Ceph managers on ceph-dc1-02 and power it off
   impact power on ceph-dc2-01, stop the Ceph managers on ceph-dc2-01 and power it off
   impact power on ceph-dc2-02, stop the Ceph managers on ceph-dc2-02 and power it off
-  impact remove the FSID footprint, cluster key line and sshd drop-in of ceph-shape from provided ceph-dc3-arbiter (sshd reload)
+  impact remove every part of the footprint of ceph-shape from provided ceph-dc3-arbiter but Bootwright's records (sshd reload)
   throttle ceph/ceph-shape
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released

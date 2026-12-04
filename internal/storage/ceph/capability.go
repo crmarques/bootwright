@@ -373,7 +373,7 @@ func coreRetiringOf(r Request, object string) cephRetiring {
 	if tiebreaker, removes := removesTiebreaker(r); removes {
 		retiring.undoings = append(retiring.undoings, lifecycle.Undoing{
 			Effect: reconciliation.RemovedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), "the tiebreaker monitor of "+r.Cluster+" and its Ceph state"),
-			Impact: "remove the FSID footprint, cluster key line and sshd drop-in of " + r.Cluster + " from provided " + tiebreakerName(tiebreaker) + " (sshd reload)"})
+			Impact: "remove every part of the footprint of " + r.Cluster + " from provided " + tiebreakerName(tiebreaker) + " but Bootwright's records (sshd reload)"})
 		retiring.placed = append(retiring.placed, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), tiebreakerRecords(r), reconciliation.RetainedOperatorHost))
 	}
 	if r.Action == "cluster" {

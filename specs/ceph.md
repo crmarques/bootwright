@@ -3373,9 +3373,11 @@ nor MON quorum.
 
 #### The tiebreaker in the removal plan
 
-The cluster step's removal names the teardown `remove the FSID footprint,
-cluster key line and sshd drop-in of <cluster> from provided <m> (sshd
-reload)`, the impact that takes back its removed effect, the tiebreaker
+The cluster step's removal names the teardown `remove every part of the
+footprint of <cluster> from provided <m> but Bootwright's records (sshd
+reload)`: the FSID's daemons, units, data and logs, the `ceph.conf`,
+`ceph.pub` and admin keyring that name it, the cluster key line, the registry
+credential, the engine route and the sshd drop-in. It is the impact that takes back its removed effect, the tiebreaker
 monitor and its Ceph state on that host's root, from the same
 `removesTiebreaker` its run reads.
 Only the cluster block reaches the tiebreaker; other Ceph steps leave it as a
