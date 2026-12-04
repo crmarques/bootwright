@@ -440,6 +440,27 @@ func (c InstallCapability) prepare(ctx context.Context, execution lifecycle.Exec
 	return request, nil
 }
 
+const ocExecutable = "oc"
+
+type toolRow struct {
+	executables []string
+	portTools   bool
+}
+
+var operationTools = map[string]toolRow{
+	"apply":           {executables: []string{installerTool, ocExecutable}, portTools: true},
+	"destroy":         {executables: []string{ocExecutable}},
+	"observe":         {executables: []string{ocExecutable}},
+	"observe-removal": {executables: []string{}},
+}
+
+func toolOperation(operation, observes string) string {
+	if operation == "observe" && observes == observesRemoval {
+		return "observe-removal"
+	}
+	return operation
+}
+
 func (c InstallCapability) run(ctx context.Context, execution lifecycle.Execution, operation string, request InstallRequest) (lifecycle.RunResult, error) {
 	return c.runWithOutputs(ctx, execution, operation, request, nil, "")
 }
@@ -456,17 +477,15 @@ func (c InstallCapability) runWithOutputs(ctx context.Context, execution lifecyc
 	if kept(execution.Block) {
 		values["keeps"] = keepsHosts
 	}
-	for _, selected := range []struct {
-		executable string
-		tool       Tool
-	}{
-		{installerTool, request.Tool},
-		{"oc", Tool{Compatibility: request.Release.Distribution, Kind: clientTool, Version: request.Release.Version}},
-	} {
-		executable, tool := selected.executable, selected.tool
-		nativeExecutable := executable
-		if executable == installerTool {
-			nativeExecutable = tool.Kind
+	key := toolOperation(operation, observes)
+	row, declared := operationTools[key]
+	if !declared {
+		return lifecycle.RunResult{}, refusal("controller.state", "the installation adapter declares no tools for the operation "+key, "")
+	}
+	for _, executable := range row.executables {
+		tool, nativeExecutable := request.Tool, request.Tool.Kind
+		if executable != installerTool {
+			tool, nativeExecutable = Tool{Compatibility: request.Release.Distribution, Kind: clientTool, Version: request.Release.Version}, executable
 		}
 		path, err := ToolPath(ctx, execution, tool, nativeExecutable)
 		if err != nil {
@@ -475,7 +494,7 @@ func (c InstallCapability) runWithOutputs(ctx context.Context, execution lifecyc
 		values[strings.ReplaceAll(executable, "-", "")] = path
 	}
 	for _, tool := range request.PortTools {
-		if operation != "apply" {
+		if !row.portTools {
 			break
 		}
 		path, err := ToolPath(ctx, execution, tool, tool.Kind)

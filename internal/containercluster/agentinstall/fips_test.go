@@ -82,7 +82,7 @@ func TestFIPSInstallWaitsResolveTheFIPSExecutable(t *testing.T) {
 		return "/synthetic/" + tool.Executable, nil
 	}
 	runner := &fakeRunner{}
-	_, err := NewInstall(runner).run(t.Context(), execution, "observe", request)
+	_, err := NewInstall(runner).run(t.Context(), execution, "apply", request)
 	if err != nil || len(executables) != 2 || executables[0] != "openshift-install-fips" || executables[1] != "oc" || len(runner.requests) != 1 {
 		t.Fatalf("wrong wait tools: %v %v", executables, err)
 	}
