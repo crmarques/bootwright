@@ -232,6 +232,12 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 	leaves := LocatedEffect{Class: EffectConfiguration, Location: "machine/node-1/root", Object: "the unit of alpha", Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: []string{"bravo"}}}
 	setting := LocatedEffect{Class: EffectHostSetting, Location: "machine/node-1/root", Object: "the clock source", Disposition: Disposition{Kind: DispositionRetained, Reason: RetainedOperatorHost}}
 	removed := LocatedEffect{Class: EffectData, Location: "service/CephCluster/ceph", Object: "the pool", Disposition: Disposition{Kind: DispositionRemoved}}
+	taken := func(block, reason string) LocatedEffect {
+		return LocatedEffect{Class: EffectRegenerable, Location: "service/ArtifactServer/registry", Object: "the images", Disposition: Disposition{Kind: DispositionTakenBackBy, Blocks: []string{block}, Reason: reason}}
+	}
+	if _, err := NewPlan(Destroy, stated(located([]LocatedEffect{taken("bravo", "")}, ""))); err != nil {
+		t.Fatalf("a removal refused an effect another step takes back: %v", diagnostics.Of(err))
+	}
 	effective, err := NewPlan(Destroy, stated(located([]LocatedEffect{leaves, setting}, BasisDeclared)))
 	if err != nil {
 		t.Fatalf("a removal refused located effects: %v", diagnostics.Of(err))
@@ -258,6 +264,11 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 		"repeated":                 located([]LocatedEffect{setting, setting}, ""),
 		"unknown basis":            located(nil, "observed"),
 		"declared beside removal":  located([]LocatedEffect{removed}, BasisDeclared),
+		"taken back outside":       located([]LocatedEffect{taken("charlie", "")}, ""),
+		"taken back by itself":     located([]LocatedEffect{taken("alpha", "")}, ""),
+		"taken back with reason":   located([]LocatedEffect{taken("bravo", RetainedOperatorHost)}, ""),
+		"taken back by two steps":  located([]LocatedEffect{{Class: EffectRegenerable, Location: "service/ArtifactServer/registry", Object: "the images", Disposition: Disposition{Kind: DispositionTakenBackBy, Blocks: []string{"bravo", "alpha"}}}}, ""),
+		"taken back with an exit":  located([]LocatedEffect{{Class: EffectRegenerable, Location: "service/ArtifactServer/registry", Object: "the images", Disposition: Disposition{Kind: DispositionTakenBackBy, Blocks: []string{"bravo"}, Exit: "x"}}}, ""),
 	} {
 		if _, err := NewPlan(Destroy, stated(inverse)); err == nil {
 			t.Errorf("a removal froze the %s effects", name)

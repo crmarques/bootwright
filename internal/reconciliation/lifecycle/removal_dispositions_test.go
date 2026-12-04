@@ -255,6 +255,10 @@ func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 		"Recorded": func(plan *reconciliation.Plan) {
 			inverseOfBlock(plan, "storage").Recorded = &reconciliation.Recorded{Answer: reconciliation.RecordedSkip}
 		},
+		"Effects taken back": func(plan *reconciliation.Plan) {
+			inverseOfBlock(plan, "storage").Effects = []reconciliation.LocatedEffect{{Class: reconciliation.EffectRegenerable, Location: "service/ArtifactServer/registry",
+				Object: "the images of the storage unit", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionTakenBackBy, Blocks: []string{"machine"}}}}
+		},
 		"Basis": func(plan *reconciliation.Plan) {
 			inverseOfBlock(plan, "storage").Basis = reconciliation.BasisDeclared
 			blockOf(plan, "storage").Impacts = []string{}
