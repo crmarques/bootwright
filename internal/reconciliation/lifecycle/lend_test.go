@@ -201,11 +201,12 @@ func TestTheHostKeyQualifierReadsOnlyThePinnedKnownHostsValue(t *testing.T) {
 	}
 }
 
-// lendReaders are the only functions that read the reopened bindings.
-var lendReaders = []string{"lendFrom", "lendHostKey", "clear", "reopenEach"}
+// lendReaders are the only methods, by receiver and name, that read the reopened bindings.
+var lendReaders = map[string][]string{"stepMaterial": {"lendFrom", "lendHostKey", "clear"}, "Service": {"reopenEach"}}
 
-// No engine code reads the reopened bindings but the lend functions: every
-// other consumer takes what lendBound declares.
+// No engine code reads the reopened bindings but the lend methods: every
+// other consumer takes what lendBound declares, and no reflection but
+// reflect.DeepEqual reaches around them.
 func TestOnlyTheLendFunctionsReadTheReopenedBindings(t *testing.T) {
 	t.Parallel()
 	paths, err := filepath.Glob("*.go")
@@ -219,6 +220,9 @@ func TestOnlyTheLendFunctionsReadTheReopenedBindings(t *testing.T) {
 		for _, read := range openedReads(t, path) {
 			t.Errorf("%s reads the reopened bindings outside lendBound", read)
 		}
+		for _, use := range reflection(t, path) {
+			t.Errorf("%s reflects beyond reflect.DeepEqual", use)
+		}
 	}
 }
 
@@ -231,8 +235,7 @@ func openedReads(t *testing.T, path string) []string {
 	}
 	var reads []string
 	for _, declaration := range file.Decls {
-		function, isFunction := declaration.(*ast.FuncDecl)
-		if isFunction && slices.Contains(lendReaders, function.Name.Name) {
+		if function, isFunction := declaration.(*ast.FuncDecl); isFunction && slices.Contains(lendReaders[receiverOf(function)], function.Name.Name) {
 			continue
 		}
 		ast.Inspect(declaration, func(node ast.Node) bool {
@@ -252,4 +255,42 @@ func TestALocalPlacementListsNoSSHMaterial(t *testing.T) {
 	if files := Materials(local); len(files) != 0 {
 		t.Fatalf("a local placement lists %+v", files)
 	}
+}
+
+func receiverOf(function *ast.FuncDecl) string {
+	if function.Recv == nil || len(function.Recv.List) == 0 {
+		return ""
+	}
+	receiver := function.Recv.List[0].Type
+	if star, pointer := receiver.(*ast.StarExpr); pointer {
+		receiver = star.X
+	}
+	if name, named := receiver.(*ast.Ident); named {
+		return name.Name
+	}
+	return ""
+}
+
+func reflection(t *testing.T, path string) []string {
+	t.Helper()
+	set := token.NewFileSet()
+	file, err := parser.ParseFile(set, path, nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var uses []string
+	for _, imported := range file.Imports {
+		if imported.Path.Value == `"unsafe"` {
+			uses = append(uses, set.Position(imported.Pos()).String())
+		}
+	}
+	ast.Inspect(file, func(node ast.Node) bool {
+		if selector, isSelector := node.(*ast.SelectorExpr); isSelector {
+			if pkg, named := selector.X.(*ast.Ident); named && pkg.Name == "reflect" && selector.Sel.Name != "DeepEqual" {
+				uses = append(uses, set.Position(selector.Pos()).String())
+			}
+		}
+		return true
+	})
+	return uses
 }
