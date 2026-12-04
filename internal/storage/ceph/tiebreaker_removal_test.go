@@ -373,7 +373,9 @@ func TestTheTiebreakersRecordsLeaveWithAKeptTeardownAndStayWithARetirement(t *te
 			t.Errorf("the %s removal states the tiebreaker's records as %v, want them %+v", name, records, test.want)
 		}
 	}
-	if !slices.ContainsFunc(kept.Impacts, func(impact string) bool { return strings.Contains(impact, "Bootwright's cluster records from Machine/tie") }) {
+	if !slices.ContainsFunc(kept.Impacts, func(impact string) bool {
+		return strings.Contains(impact, "Bootwright's cluster records from Machine/tie")
+	}) {
 		t.Errorf("the kept removal %v no longer discards the tiebreaker's records", kept.Impacts)
 	}
 }
