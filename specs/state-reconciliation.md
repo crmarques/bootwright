@@ -1698,11 +1698,11 @@ blocks, and a stored `done` beside a block that is not `done` refuses as
 [continuation and removal](#continuation-and-removal) says; it keeps the stored
 state of one whose blocks are all `done`, whose finalization is due; and it
 reads any other operation by this table over its block records, taking only
-the pause from the stored state. Status, diff, lineage and a Secret hold
-show that derived state, while the decision, and every remedy that offers or
-withholds a take-back, read it with each `running` block ranked as `unknown`,
-as below. A crash after a step recorded its outcome therefore never leaves an
-operation reading otherwise than its blocks: a
+the pause from the stored state. Status, diff, lineage, a Secret hold and the
+`engine.binding-lost` message show that derived state, while the decision, and
+every remedy that offers or withholds a take-back, read it with each `running`
+block ranked as `unknown`, as below. A crash after a step recorded its outcome
+therefore never leaves an operation reading otherwise than its blocks: a
 removal holding only `failed` steps reads `failed`, and is replaced. For the
 decision a `running` block that no live invocation holds is unproved as an
 `unknown` one is, so its operation is resolved first: a removal holding a

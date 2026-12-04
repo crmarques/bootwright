@@ -82,9 +82,8 @@ func TestARefusalOverARemovalOffersTheTakeBackItsBlockRecordsAdmit(t *testing.T)
 // A failed removal holding an unknown step beside a lost step record is
 // continued by the rule, which the lost record refuses; no removal replaces
 // it, so the refusal and status name the one-context abandon.
-func TestAnUncontinuableRemovalNamesTheContextsDeletion(t *testing.T) {
-	t.Parallel()
-	h := newPlannedHarness(t, chainedDefinitions())
+func contradictedRemoval(t *testing.T, h *harness) (string, string) {
+	t.Helper()
 	failedChainedRemoval(t, h)
 	removal := currentOperation(t, h)
 	if _, states := durableOperation(t, h); states["bravo"] != reconciliation.BlockFailed || states["charlie"] != reconciliation.BlockDone {
@@ -92,14 +91,62 @@ func TestAnUncontinuableRemovalNamesTheContextsDeletion(t *testing.T) {
 	}
 	rewriteState(t, h, path.Join(removal, "blocks", "bravo", "state.json"), string(reconciliation.BlockUnknown))
 	lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
-	const exit = abandonContext
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
-	if len(reported) == 0 || reported[0].Code != engineRecordsContradict.Code || !strings.Contains(reported[0].Remediation, exit) {
-		t.Fatalf("destroy = %+v, want engine.records-contradict naming %s", reported, exit)
+	if len(reported) == 0 || reported[0].Code != engineRecordsContradict.Code || !strings.Contains(reported[0].Remediation, abandonContext) {
+		t.Fatalf("destroy = %+v, want engine.records-contradict naming %s", reported, abandonContext)
+	}
+	return removal, reported[0].Remediation
+}
+
+func TestAnUncontinuableRemovalNamesTheContextsDeletion(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	_, remedy := contradictedRemoval(t, h)
+	if !strings.Contains(remedy, "so the only exit is to delete the context") || strings.Contains(remedy, "--authorize") || strings.Contains(remedy, "--unregistered") {
+		t.Fatalf("over steps that admit no relaxation the remedy reads %q, want deletion as the only exit", remedy)
+	}
+	for _, machine := range []string{"rhel-01", "bravo"} {
+		_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: map[string]string{machine: Abandon}}})
+		if code := firstCode(err); code != authorizeUnneeded.Code {
+			t.Fatalf("destroy --authorize abandon=%s refused %s (%v), want %s: no relaxing replacement exists", machine, code, err, authorizeUnneeded.Code)
+		}
 	}
 	status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
-	if err != nil || !slices.Contains(status.NextSteps, exit) {
-		t.Fatalf("status = %+v (%v), want its next step %s", status, err, exit)
+	if err != nil || !slices.Contains(status.NextSteps, abandonContext) {
+		t.Fatalf("status = %+v (%v), want its next step %s", status, err, abandonContext)
+	}
+}
+
+func TestAnUncontinuableRemovalNamesTheReplacementsItsMachineStepsAdmit(t *testing.T) {
+	t.Parallel()
+	for name, request := range map[string]DestroyRequest{
+		"abandon":      {Command: Command{Relaxations: map[string]string{"bravo": Abandon}}},
+		"erase":        {Command: Command{Relaxations: map[string]string{"bravo": EraseRetain}}, Authorizations: []string{reconciliation.AuthorizationDataLoss}},
+		"unregistered": {Command: Command{Unregistered: []string{"bravo"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newPlannedHarness(t, chainedDefinitions())
+			modifier := &modifierCapability{testCapability: h.capability}
+			h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: modifier} })
+			removal, remedy := contradictedRemoval(t, h)
+			for _, token := range []string{"--authorize abandon=bravo", "--authorize erase=bravo:metadataClear", "--authorize erase=bravo:retain", "--unregistered bravo"} {
+				if !strings.Contains(remedy, token) {
+					t.Fatalf("the remedy %q names no %s", remedy, token)
+				}
+			}
+			if strings.Contains(remedy, "only exit") {
+				t.Fatalf("the remedy %q calls the deletion the only exit beside a replacement", remedy)
+			}
+			h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
+			request.ContextName, request.SkipConfirmation = testContextName, true
+			if _, err := h.service.Destroy(context.Background(), request); err != nil {
+				t.Fatalf("the named replacement refused: %v", err)
+			}
+			if current := readOperation(t, h, currentOperation(t, h)); current.ID == removal || current.Replaces != removal {
+				t.Fatalf("the destroy registered %s replacing %q, want a replacement of %s", current.ID, current.Replaces, removal)
+			}
+		})
 	}
 }

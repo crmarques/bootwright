@@ -17,10 +17,10 @@ import (
 
 const reviewWithStatus = "review its durable state with bootwright status --context lab"
 
-// abandonContext is the deletion exit of a removal no removal continues.
+// abandonContext is the one exit of a removal no removal continues or replaces.
 const abandonContext = "bootwright context delete --name lab --purge --allow-orphans"
 
-const uncontinuableRemoval = reviewWithStatus + "; no removal continues it, and only a fresh destroy naming a relaxation its plan does not hold replaces it; otherwise delete the context with " + abandonContext + ", which abandons what it may still own"
+const uncontinuableRemoval = reviewWithStatus + "; no removal continues or replaces it, so the only exit is to delete the context with " + abandonContext + ", which abandons what it may still own"
 
 // The exits of the record states neither verb acts on: deleting the context,
 // acknowledging orphans unless its evidence is pristine, and over evidence the

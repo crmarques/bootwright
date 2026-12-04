@@ -119,14 +119,22 @@ func lostRecord(block string) string {
 // rather than skip the observation an effect that may have begun requires. A
 // failed apply whose every block is done never reaches it, because its own
 // verb finalizes it first.
-func refuseUncontinuable(ctx context.Context, store decisionRecords, view View, operation operationstore.Operation, frozen reconciliation.Plan) error {
+func refuseUncontinuable(ctx context.Context, store decisionRecords, capabilities CapabilityResolver, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) error {
 	entries, err := uncontinuable(ctx, store, operation, frozen)
 	if err != nil || len(entries) == 0 {
 		return err
 	}
 	remedy := reviewStatus(view.Identity().Name)
 	if operation.Verb == reconciliation.Destroy {
-		remedy += "; no removal continues it, and only a fresh destroy naming a relaxation its plan does not hold replaces it; otherwise " + deletionExit(view)
+		tokens, err := replacingTokens(ctx, capabilities, frozen, states)
+		switch {
+		case err != nil:
+			return err
+		case len(tokens) == 0:
+			remedy += "; no removal continues or replaces it, so the only exit is to " + deletionExit(view)
+		default:
+			remedy += "; no removal continues it, and only a fresh destroy naming one of " + strings.Join(tokens, ", ") + ", which its plan does not hold, replaces it; otherwise " + deletionExit(view)
+		}
 	}
 	return engineRecordsContradict.Fail(
 		"the incomplete "+string(operation.Verb)+" "+operation.ID+" holds records that contradict what it started, so it cannot be continued: "+strings.Join(entries, ", "),

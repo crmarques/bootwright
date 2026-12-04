@@ -207,3 +207,44 @@ func relaxationTokens(methods map[string]string) []string {
 	}
 	return tokens
 }
+
+func replacingTokens(ctx context.Context, capabilities CapabilityResolver, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) ([]string, error) {
+	if capabilities == nil {
+		return nil, nil
+	}
+	methods, unregistered := frozenRelaxations(frozen), frozenUnregistered(frozen)
+	tokens := []string{}
+	add := func(token string) {
+		if !slices.Contains(tokens, token) {
+			tokens = append(tokens, token)
+		}
+	}
+	for _, block := range frozen.Blocks {
+		capability, resolved := capabilities.Resolve(block.Kind, block.Implementation)
+		_, records := capability.(RecordedRemoval)
+		if !resolved || states[block.ID] == reconciliation.BlockDone || records && TakesNothingBack(block) {
+			continue
+		}
+		if relaxer, relaxes := capability.(RemovalRelaxer); relaxes && relaxer.RelaxesMachine(block) {
+			for _, method := range []string{EraseMetadataClear, EraseRetain} {
+				if methods[block.Object] != method {
+					add("--authorize " + relaxationToken(block.Object, method))
+				}
+			}
+		}
+		if abandoner, abandons := capability.(RemovalAbandoner); abandons && abandoner.AbandonsMachine(block) && methods[block.Object] != Abandon {
+			add("--authorize " + relaxationToken(block.Object, Abandon))
+		}
+		unregisterer, unregisters := capability.(RemovalUnregisterer)
+		if !unregisters || unregistered[block.Object] {
+			continue
+		}
+		if _, ok, err := unregisterer.Unregistered(ctx, block); err != nil {
+			return nil, err
+		} else if ok {
+			add("--unregistered " + block.Object)
+		}
+	}
+	slices.Sort(tokens)
+	return tokens, nil
+}
