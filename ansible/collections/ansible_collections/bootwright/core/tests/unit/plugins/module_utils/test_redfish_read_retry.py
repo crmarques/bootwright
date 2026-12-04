@@ -7,6 +7,10 @@ the account, a missing resource, a certificate the declared trust refuses and
 every write are answers that no repeat changes, so none is repeated. A read
 that stays unanswered is not remembered as the system, so the next read asks
 again. The poll loops already repeat their own reads and are not repeated here.
+A read with its repeats ends within one request timeout of its first request,
+the one request the Go bounds count per read: a repeat is made only when its
+pause fits what is left of that window, with what then remains as its timeout,
+so a read that failed by spending the whole timeout is never made again.
 """
 
 from __future__ import annotations
@@ -228,3 +232,62 @@ def test_an_inventory_the_controller_answered_is_never_unanswered(monkeypatch):
         driven.unanswered = True
         driven.hardware_addresses()
         assert driven.unanswered is False
+
+
+class Timed(Controller):
+    """A controller whose answers each take the given seconds on a manual clock."""
+
+    def __init__(self, *answers):
+        super().__init__(*(answer for answer, _took in answers))
+        self.took, self.now = [took for _answer, took in answers], 100.0
+
+    def open(self, request, timeout=None):
+        self.now += min(self.took.pop(0), timeout)
+        return super().open(request, timeout)
+
+
+def timed(monkeypatch, controller):
+    driven = client(monkeypatch, controller)
+    driven.clock = lambda: controller.now
+
+    def pause(seconds):
+        driven.pauses.append(seconds)
+        controller.now += seconds
+    driven.sleep = pause
+    return driven
+
+
+def test_a_read_that_spent_its_whole_timeout_is_not_made_again(monkeypatch):
+    timeout = urllib.error.URLError(TimeoutError("timed out"))
+    controller = Timed((timeout, 30), (Reply(), 0))
+    driven = timed(monkeypatch, controller)
+    with pytest.raises(redfish_control.ControllerError):
+        driven.system()
+    assert len(controller.requests) == 1 and driven.pauses == []
+
+
+def test_quick_failures_are_made_again_within_one_request_timeout(monkeypatch):
+    controller = Timed((LOST, 0.5), (status(503), 0.5), (Reply(), 1))
+    driven = timed(monkeypatch, controller)
+    assert driven.system() == SYSTEM
+    assert driven.pauses == [2, 4]
+    assert [request[2] for request in controller.requests] == [30, 27.5, 23]
+    assert controller.now - 100.0 <= redfish_control.REQUEST_TIMEOUT
+
+
+def test_a_repeat_gets_only_what_the_read_window_has_left(monkeypatch):
+    timeout = urllib.error.URLError(TimeoutError("timed out"))
+    controller = Timed((status(503), 20), (timeout, 30))
+    driven = timed(monkeypatch, controller)
+    with pytest.raises(redfish_control.ControllerError):
+        driven.system()
+    assert driven.pauses == [2] and [request[2] for request in controller.requests] == [30, 8]
+    assert controller.now - 100.0 == redfish_control.REQUEST_TIMEOUT
+
+
+def test_a_pause_that_does_not_fit_the_read_window_ends_the_read(monkeypatch):
+    controller = Timed((status(429, Retry_After="10"), 25), (Reply(), 0))
+    driven = timed(monkeypatch, controller)
+    with pytest.raises(redfish_control.ControllerError, match="HTTP 429"):
+        driven.system()
+    assert len(controller.requests) == 1 and driven.pauses == []

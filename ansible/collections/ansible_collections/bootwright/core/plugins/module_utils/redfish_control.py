@@ -73,7 +73,10 @@ BOOT_BUSY_STATUSES = (409, 429, 503)
 # A read nothing answered because the connection was lost, or that the controller
 # answered as busy or failing, is made again after each of these pauses, so at
 # most twice more. A 429's own numeric Retry-After sets the pause instead, cut
-# to RETRY_AFTER_LIMIT.
+# to RETRY_AFTER_LIMIT. A read and its repeats end within one REQUEST_TIMEOUT of
+# its first request, the one request the bounds derived from these figures
+# count per read: a repeat is made only when its pause fits what that window has
+# left, and is given the rest as its timeout.
 READ_RETRY_DELAYS = (2, 4)
 RETRY_AFTER_LIMIT = 10
 BUSY_STATUSES = (429, 500, 502, 503, 504)
@@ -384,26 +387,35 @@ class Client:
         The read is made again after each of READ_RETRY_DELAYS while its answer
         is a lost connection or a busy status. Nothing else is made again: a
         refusal of the account, a missing resource, a certificate the declared
-        trust refuses and a write answer a repeat cannot change. A repeat never
-        outlasts the target proof's request budget.
+        trust refuses and a write answer a repeat cannot change. The read and
+        its repeats end within one REQUEST_TIMEOUT of its first request: a
+        repeat is made only when its pause fits what is left of that window, or
+        of the target proof's request budget, and is given the rest as its
+        timeout, so a read that failed by spending its whole timeout is never
+        made again.
         """
-        step = 0
+        window = self.clock() + REQUEST_TIMEOUT
+        step, timeout = 0, REQUEST_TIMEOUT
         while True:
-            status, body, headers = self.fetch(reference, doing=doing)
-            pause = self._read_pause(step, status, headers)
+            status, body, headers = self.fetch(reference, timeout=timeout, doing=doing)
+            pause = self._read_pause(step, status, headers, window)
             if pause is None:
                 return status, body, headers
             self.sleep(pause)
+            timeout = window - self.clock()
+            if timeout <= 0:
+                return status, body, headers
             step += 1
 
-    def _read_pause(self, step, status, headers):
+    def _read_pause(self, step, status, headers, window):
         if step >= len(READ_RETRY_DELAYS) or not self._busy(status):
             return None
         pause = READ_RETRY_DELAYS[step]
         wait = headers.get("retry-after", "")
         if status == 429 and re.fullmatch(r"[0-9]{1,6}", wait):
             pause = min(int(wait), RETRY_AFTER_LIMIT)
-        if self._proof_deadline is not None and self._proof_deadline - self.clock() <= pause:
+        deadline = window if self._proof_deadline is None else min(window, self._proof_deadline)
+        if deadline - self.clock() <= pause:
             return None
         return pause
 
