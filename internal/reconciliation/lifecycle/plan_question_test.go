@@ -14,7 +14,7 @@ func TestTheQuestionNamesThePresentedPlansDigest(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{destructive("artifacts")})
-	preview, err := h.service.Plan(ctx, PlanRequest{ContextName: "lab"})
+	preview, err := h.service.Plan(ctx, PlanRequest{ContextName: "lab", Verb: reconciliation.Apply})
 	if err != nil || preview.Plan == "" {
 		t.Fatalf("preview = %+v (%v)", preview, err)
 	}

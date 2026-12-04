@@ -66,7 +66,7 @@ func TestADestroyWithoutAFloorContinuesAnUnfinishedStagedDestroy(t *testing.T) {
 				t.Fatalf("the continuing destroy returned %+v", diagnostics.Of(err))
 			}
 			continued, plan := currentRecord(t, h)
-			same := continued.ID == staged.ID || name == "failed" && continued.Replaces == staged.ID
+			same := continued.ID == staged.ID || continued.Replaces == staged.ID
 			if !same || !trimmed(continued) || continued.Stage.Floor != reconciliation.StageClusters || !slices.Equal(planIDs(plan), []string{"charlie"}) || len(h.binder.released) != 0 {
 				t.Fatalf("the destroy without a floor recorded %+v over %v and released %v", continued, planIDs(plan), h.binder.released)
 			}

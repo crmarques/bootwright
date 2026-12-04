@@ -589,7 +589,7 @@ func dryRunOf(t *testing.T, h *harness, verb reconciliation.Verb) PlanRequest {
 	}
 	for index := 2; index+1 < len(fields); index++ {
 		switch fields[index] {
-		case "--stage":
+		case "--from-stage":
 			request.Command.Floor = fields[index+1]
 		case "--clusters":
 			request.Command.FloorClusters = strings.Split(fields[index+1], ",")
