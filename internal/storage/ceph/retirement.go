@@ -84,6 +84,14 @@ func (Capability) ReleasesRetainedRoots(block reconciliation.Block) (bool, error
 
 func erasedRoot(host Host) bool { return host.Physical && !host.Provided && !host.RetainRoot }
 
+func waivedRoot(host Host, relaxations map[string][]string) bool {
+	return erasedRoot(host) && slices.Contains(relaxations[host.Machine], lifecycle.EraseRetain)
+}
+
+func keptRoot(host Host, relaxations map[string][]string) bool {
+	return host.Physical && host.RetainRoot || waivedRoot(host, relaxations)
+}
+
 func retirementFor(r Request) Retirement {
 	return Retirement{Action: r.Action, Cluster: r.Cluster, FSID: r.FSID, PendingErase: physicalHosts(r.Hosts), RetiredWith: requestMachines(r)}
 }
@@ -167,7 +175,7 @@ func (c Capability) retire(ctx context.Context, e lifecycle.Execution) (lifecycl
 		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
 	}
 	abandoned := tiebreakerAbandoned(r, e.Relaxations)
-	if retiresManagersOf(r, abandoned) {
+	if retiresManagersOf(r, abandoned, e.Relaxations) {
 		if err := c.retireManagers(ctx, e); err != nil {
 			return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
 		}
@@ -193,7 +201,7 @@ func (c Capability) observeRetirement(ctx context.Context, e lifecycle.Execution
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
 	abandoned := tiebreakerAbandoned(r, e.Relaxations)
-	needsManagers := retiresManagersOf(r, abandoned)
+	needsManagers := retiresManagersOf(r, abandoned, e.Relaxations)
 	managerProof := false
 	if needsManagers {
 		managerProof, err = savedManagerRetirement(e, r)

@@ -286,8 +286,9 @@ func (s retainingStep) ReleasesRetainedRoots(reconciliation.Block) (bool, error)
 }
 
 // A step whose release covers only roots it keeps needs its host's root gone
-// where its request names a root for erase, so a waived or data-only erase no
-// longer retires it, while a root erase still does.
+// where its request names a root for erase, so a data-only erase no longer
+// retires it, while a root erase still does, and so does a waived one: the
+// step takes its own state off the root the waiver keeps (B2066).
 func TestAStepReleasingOnlyKeptRootsNeedsAnErasedRootGone(t *testing.T) {
 	t.Parallel()
 	applied, err := reconciliation.NewPlan(reconciliation.Apply, hostedDefinitions())
@@ -304,7 +305,7 @@ func TestAStepReleasingOnlyKeptRootsNeedsAnErasedRootGone(t *testing.T) {
 			if err != nil {
 				t.Fatal(diagnostics.Of(err))
 			}
-			retires := retains || reconciliation.RootGone(coverage)
+			retires := retains || reconciliation.RootGone(coverage) || coverage == reconciliation.CoverageWaived
 			if got := preview.LeavesWith["storage"]; retires != (len(got) != 0) {
 				t.Fatalf("retains %t over %s leaves with %v, want retired %t", retains, coverage, got, retires)
 			}

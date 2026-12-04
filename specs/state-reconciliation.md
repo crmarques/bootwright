@@ -5025,8 +5025,9 @@ whose [physical retirement](ceph.md#devices-and-destructive-ownership)
 accepts erased, cleared or waived OSD disks). A step that declares
 `host-released` but whose release covers only the roots its request keeps
 (`lifecycle.RetainedRootRelease`), as a Ceph step whose request names a
-physical host's root for erase, needs `root-gone` for that block, so waiving
-that erase keeps it from retiring with its host
+physical host's root for erase, needs `root-gone` for that block; a
+`waived` coverage meets it too, since such a step takes its own state off the
+root the waiver keeps (B2066), while a data-only erase does not
 (`TestAStepReleasingOnlyKeptRootsNeedsAnErasedRootGone`). A host-bound step with no known
 need never retires with its hosts, and a contract test fails a binding that
 declares none (`TestEveryHostBoundCapabilityDeclaresItsRetirementNeed`). A

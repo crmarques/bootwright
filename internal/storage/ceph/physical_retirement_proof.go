@@ -122,20 +122,21 @@ func (c PhysicalRetirementCapability) completed(ctx context.Context, e lifecycle
 			return nil, err
 		}
 		cleanup, hostUnstarted := "", false
-		if host.RetainRoot {
+		waived := waivedRoot(host, e.Relaxations)
+		if host.RetainRoot || waived {
 			if unstarted {
-				hostUnstarted, err = originalHostUnstarted(e, r.Cluster, host)
+				hostUnstarted, err = originalHostUnstarted(e, r.Cluster, host, waived)
 				if err != nil {
 					return nil, err
 				}
 			}
 			if !hostUnstarted {
-				cleanup, err = physicalHostCleanupProof(e, r.Cluster, host)
+				cleanup, err = physicalHostCleanupProof(e, r.Cluster, host, waived)
 			}
 			if err != nil {
 				return nil, err
 			}
-			if len(r.Hosts[index].EraseTargets) == 0 {
+			if len(r.Hosts[index].EraseTargets) == 0 || waived {
 				receipts = append(receipts, PhysicalRetirementReceipt{Machine: host.Machine, Cleanup: cleanup, HostPreparationUnstarted: hostUnstarted})
 				continue
 			}
@@ -405,7 +406,7 @@ func physicalHostRelease(e lifecycle.Execution, frozen HostRequest) (json.RawMes
 	return json.Marshal(retirementFor(request))
 }
 
-func originalHostUnstarted(e lifecycle.Execution, cluster string, host Host) (bool, error) {
+func originalHostUnstarted(e lifecycle.Execution, cluster string, host Host, waived bool) (bool, error) {
 	found, unstarted := false, false
 	for _, proof := range e.OriginalRemovalDependents {
 		if proof.Block.ID != HostBlockID(cluster, host.Machine) {
@@ -420,7 +421,7 @@ func originalHostUnstarted(e lifecycle.Execution, cluster string, host Host) (bo
 			proof.Verb != reconciliation.Apply || proof.Block.Kind != proof.Kind || proof.Block.Object != proof.Object ||
 			proof.Block.Implementation != proof.Implementation || !hex64(proof.Block.RequestDigest) ||
 			request.Cluster.Cluster != cluster || target.Machine != host.Machine || target.Name != host.Name ||
-			!target.Physical || !target.RetainRoot || !slices.Equal(target.Devices, host.Devices) {
+			!target.Physical || target.RetainRoot == waived || !slices.Equal(target.Devices, host.Devices) {
 			return false, physicalPolicyFailure()
 		}
 		found = true
@@ -429,7 +430,7 @@ func originalHostUnstarted(e lifecycle.Execution, cluster string, host Host) (bo
 	return found && unstarted, nil
 }
 
-func physicalHostCleanupProof(e lifecycle.Execution, cluster string, host Host) (string, error) {
+func physicalHostCleanupProof(e lifecycle.Execution, cluster string, host Host, waived bool) (string, error) {
 	found := ""
 	for _, pair := range e.RemovalProved {
 		if pair.Applied.Implementation != HostImplementation || pair.Applied.Object != cluster {
@@ -448,7 +449,7 @@ func physicalHostCleanupProof(e lifecycle.Execution, cluster string, host Host) 
 		request.Cluster.FSID = FSIDFor(e.ApplyOperation, cluster)
 		pinned := resolvesAuthored(request.Cluster.Image, proof.Image)
 		request.Cluster.Image = proof.Image
-		if pair.Applied.Kind != string(api.CephCluster) || request.Cluster.Cluster != cluster || target.Name != host.Name || !target.Physical || !target.RetainRoot || !slices.Equal(target.Devices, host.Devices) || found != "" || !matchingRemovalPair(pair) || err != nil || !pinned || !proof.NativeRemoved || !retained(proof, request) {
+		if pair.Applied.Kind != string(api.CephCluster) || request.Cluster.Cluster != cluster || target.Name != host.Name || !target.Physical || target.RetainRoot == waived || !slices.Equal(target.Devices, host.Devices) || found != "" || !matchingRemovalPair(pair) || err != nil || !pinned || !proof.NativeRemoved || !retained(proof, request) {
 			return "", physicalPolicyFailure()
 		}
 		digest := sha256.Sum256(pair.Removed.Evidence)

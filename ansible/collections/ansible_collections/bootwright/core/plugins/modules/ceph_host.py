@@ -64,6 +64,8 @@ options:
       - Runner-owned private material file paths.
       - C(removal) set to C(true) observes the host's release instead of its preparation.
       - C(kept) set to C(true) releases a kept host that stays running, removing its preparation records and keeping packages and image.
+      - C(waivedRoot) set to C(true), only in a removal, removes the owned FSID from a physical host whose root erase the destroy plan waived,
+        as from a root the request keeps.
     type: dict
     required: true
 author:
@@ -137,9 +139,14 @@ def main():
         material = dict(params["material"])
         removal = material.pop("removal", "false")
         kept = material.pop("kept", "false")
+        waived = material.pop("waivedRoot", "false")
         ceph_native.require(removal in ("true", "false") and (removal == "false" or params["operation"] == "observe"), "request")
         ceph_native.require(kept in ("true", "false") and (kept == "false" or params["operation"] == "destroy" or removal == "true"), "request")
+        ceph_native.require(waived in ("true", "false") and (waived == "false" or kept == "false" and (params["operation"] == "destroy" or removal == "true")),
+                            "request")
         request = ceph_core.host_request(params["request"], removal=params["operation"] == "destroy" or removal == "true")
+        if waived == "true":
+            request = ceph_core.waived_root(request)
         transport = ceph_transport.Transport(request["cluster"], material, scope=True)
         if params["operation"] == "apply":
             result = ceph_core.host_step(request, params["step"], params["digest"], transport, plan_digest=params["plan_digest"],

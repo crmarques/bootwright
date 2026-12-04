@@ -796,3 +796,84 @@ def test_host_module_strips_readonly_removal_selector_before_transport(host_requ
     monkeypatch.setattr(ceph_core, "execute_host", execute)
     ceph_host.main()
     assert reached["result"] == {"changed": False}
+
+
+@pytest.fixture
+def waived_host_request(retained_host_request):
+    request = copy.deepcopy(retained_host_request)
+    next(host for host in request["cluster"]["hosts"] if host["name"] == request["host"]).pop("retainRoot")
+    return request
+
+
+def test_a_waived_root_erase_cleans_the_kept_root_only_when_go_selects_it(waived_host_request):
+    request = waived_host_request
+
+    class CleanupTransport:
+        def __init__(self):
+            self.calls = []
+
+        def wait_for_guest(self, host):
+            self.calls.append((host["name"], "wait"))
+
+        def call(self, host, phase):
+            self.calls.append((host["name"], phase))
+            return {"changed": phase == "physical_host_remove", "removed": True, "attempted": True}
+
+    transport = CleanupTransport()
+    released = ceph_core.execute_host(request, "destroy", DIGEST, transport)
+    assert released["changed"] is False and "nativeRemoved" not in released["evidence"] and transport.calls == []
+    waived = ceph_core.waived_root(request)
+    assert request["cluster"]["hosts"] != waived["cluster"]["hosts"] and waived["host"] == request["host"]
+    destroyed = ceph_core.execute_host(waived, "destroy", DIGEST, transport)
+    observed = ceph_core.execute_host(waived, "observe-remove", DIGEST, transport)
+    assert destroyed["evidence"]["nativeRemoved"] is True and observed["evidence"]["nativeRemoved"] is True
+    assert transport.calls == [(request["host"], "wait"), (request["host"], "physical_host_remove"), (request["host"], "physical_host_observe")]
+
+
+@pytest.mark.parametrize("change", [
+    lambda host: host.update(retainRoot=True),
+    lambda host: host.pop("physical"),
+])
+def test_only_a_physical_host_whose_root_the_request_erases_takes_the_waiver(waived_host_request, change):
+    change(next(host for host in waived_host_request["cluster"]["hosts"] if host["name"] == waived_host_request["host"]))
+    with pytest.raises(ceph_native.Refusal, match="^request$"):
+        ceph_core.waived_root(waived_host_request)
+
+
+@pytest.mark.parametrize(("operation", "material", "admitted"), [
+    ("destroy", {"waivedRoot": "true"}, True),
+    ("observe", {"waivedRoot": "true", "removal": "true"}, True),
+    ("observe", {"waivedRoot": "true"}, False),
+    ("destroy", {"waivedRoot": "true", "kept": "true"}, False),
+    ("destroy", {"waivedRoot": "yes"}, False),
+])
+def test_host_module_selects_the_waived_root_cleanup_beside_the_request(waived_host_request, monkeypatch, operation, material, admitted):
+    reached = {}
+
+    class Module:
+        def __init__(self, **unused):
+            self.params = {"request": waived_host_request, "operation": operation, "step": None, "pull": None,
+                           "digest": DIGEST, "material": dict(material)}
+
+        def exit_json(self, **result):
+            reached["result"] = result
+
+        def fail_json(self, **failure):
+            reached["failure"] = failure
+            raise SystemExit(1)
+
+    def execute(request, operation, digest, transport, **unused):
+        target = next(host for host in transport.request["hosts"] if host["name"] == request["host"])
+        assert transport.material == {} and target["retainRoot"] is True and digest == DIGEST
+        assert next(host for host in request["cluster"]["hosts"] if host["name"] == request["host"])["retainRoot"] is True
+        return {"changed": False}
+
+    monkeypatch.setattr(ceph_host, "AnsibleModule", Module)
+    monkeypatch.setattr(ceph_core, "execute_host", execute)
+    try:
+        ceph_host.main()
+    except SystemExit:
+        pass
+    assert reached.get("failure", {}).get("reason") in (None, "request")
+    assert (reached.get("result") == {"changed": False}) is admitted and ("failure" in reached) is not admitted
+    assert "retainRoot" not in next(host for host in waived_host_request["cluster"]["hosts"] if host["name"] == waived_host_request["host"])

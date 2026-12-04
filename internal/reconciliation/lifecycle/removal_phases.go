@@ -296,7 +296,7 @@ func (s Service) meetsNeed(block, after reconciliation.Block, need, machine stri
 	if !s.stepOf(block, machine) || coverage == "" {
 		return false
 	}
-	return need == reconciliation.NeedHostReleased || need == reconciliation.NeedRootGone && reconciliation.RootGone(coverage)
+	return need == reconciliation.NeedHostReleased || need == reconciliation.NeedRootGone && (reconciliation.RootGone(coverage) || coverage == reconciliation.CoverageWaived && s.cleansKeptRoot(after))
 }
 
 func (s Service) coverage(block reconciliation.Block) string {
@@ -327,6 +327,12 @@ func (s Service) coverageFacts(plan reconciliation.Plan) (map[string]string, map
 		}
 	}
 	return covers, needs
+}
+
+func (s Service) cleansKeptRoot(block reconciliation.Block) bool {
+	capability := s.capabilityOf(block)
+	_, cleans := capability.(RetainedRootRelease)
+	return cleans && contractOf(capability).RetirementNeed == reconciliation.NeedHostReleased
 }
 
 func retirementNeed(capability Capability, block reconciliation.Block) string {

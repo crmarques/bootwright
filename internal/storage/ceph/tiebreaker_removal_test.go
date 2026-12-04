@@ -448,7 +448,7 @@ func TestAnAbandonedTiebreakersRemovalTakesNothingBackFromIt(t *testing.T) {
 		}
 	}
 	for _, impact := range relaxed.Impacts {
-		if strings.Contains(impact, "remove every part of the footprint") || !retiresManagersOf(r, true) && strings.HasPrefix(impact, "power on ") {
+		if strings.Contains(impact, "remove every part of the footprint") || !retiresManagersOf(r, true, nil) && strings.HasPrefix(impact, "power on ") {
 			t.Errorf("the abandoned removal still states %q", impact)
 		}
 	}

@@ -24,17 +24,17 @@ type ManagersEvidence struct {
 }
 
 func retiresManagers(r Request) bool {
-	return retiresManagersOf(r, false)
+	return retiresManagersOf(r, false, nil)
 }
 
-func retiresManagersOf(r Request, abandoned bool) bool {
+func retiresManagersOf(r Request, abandoned bool, relaxations map[string][]string) bool {
 	if r.Action != "cluster" {
 		return false
 	}
 	physical, retained := false, false
 	for _, host := range r.Hosts {
 		physical = physical || host.Physical
-		retained = retained || host.Physical && host.RetainRoot
+		retained = retained || keptRoot(host, relaxations)
 	}
 	_, removes := removesTiebreaker(r)
 	return physical && (retained || removes && !abandoned)
@@ -184,7 +184,7 @@ func (c Capability) managers(ctx context.Context, e lifecycle.Execution, operati
 }
 
 func (c Capability) managerRound(ctx context.Context, e lifecycle.Execution, r Request, operation string, skipped []string) (ManagersEvidence, error) {
-	if !retiresManagers(r) {
+	if !retiresManagersOf(r, false, e.Relaxations) {
 		return ManagersEvidence{}, cephRequestInvalid.Fail("only a cluster block on physical hosts whose retirement removes an FSID from a host stops its managers", "")
 	}
 	refusals := map[string]error{"managers-running": managersRunning(), "transport": managersUnreachable()}

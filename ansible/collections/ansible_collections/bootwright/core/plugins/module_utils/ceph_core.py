@@ -1834,6 +1834,19 @@ def host_auxiliary_names(request):
     return [name for pull in request["pulls"] for name in pull["names"]]
 
 
+def waived_root(request):
+    """The removal scope of a physical host whose root erase the destroy plan waived: Go selects it beside the canonical request, and
+    its target then keeps its root, so its removal takes the retained-root cleanup; any other target refuses."""
+    cluster = request["cluster"]
+    hosts = []
+    for host in cluster["hosts"]:
+        if host["name"] == request["host"]:
+            ceph_native.require(host.get("physical") is True and host.get("provided") is not True and host.get("retainRoot") is not True, "request")
+            host = dict(host, retainRoot=True)
+        hosts.append(host)
+    return dict(request, cluster=dict(cluster, hosts=hosts))
+
+
 def released(request, request_digest):
     """Release makes no effect: the packages and the pulled image stay shared host state."""
     cluster = request["cluster"]

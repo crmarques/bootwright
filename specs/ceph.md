@@ -1634,8 +1634,14 @@ relaxed removal, or its waived retention matched by the original policy's
 targets and MAC set, retires the host, because retirement proves the cluster
 no longer uses the disks, not that they are blank. A waived host keeps every
 byte of its disks no earlier removal's erase overwrote, and a waived root
-keeps its installed OS and Ceph host state on the same terms, since the
-host's native cleanup runs only for a root the policy retains.
+keeps its installed OS. The destroy reads the waiver from its plan-wide
+relaxations, never from the frozen request: the host step of a waived root
+runs the same FSID-scoped native cleanup and observation as for a root the
+policy retains, powering the host on for it, and the verification records
+that host by its cleanup receipt instead of an erase receipt; the cluster
+block stops every manager first, as for a retained root
+(`TestAWaiverOnARootErasedCephHostCleansTheKeptRoot`,
+`TestAWaivedRootRetiresWithItsHostCleanupReceipt`).
 A stopped host, a released claim, or a pending disposition proves no erasure.
 
 When the original core cluster block is positively unstarted, the terminal
@@ -3164,10 +3170,9 @@ disks erased, cleared or waived, or the physical retirement releases it. A
 root the API keeps meets it, and the Ceph host step's own retained-root
 cleanup then takes back what Ceph placed on that root; where the API selects
 a physical host's root for erase, the core and host steps need `root-gone`
-instead, so waiving that erase keeps them from retiring with the host: the
-cluster block then refuses before any effect and names the exit, the
-destroy repeated with the Machine and without `erase=<machine>:retain`
-(`TestAClusterWhoseSelectedRootEraseIsWaivedNamesTheErase`). Retirement is
+instead, which a waived erase of that root also meets, because the host
+step's cleanup then takes the cluster's state off the kept root
+(`TestAWaivedRootEraseRetiresAPhysicalCephClusterWithItsHosts`). Retirement is
 recorded as durable evidence, so continuation never contacts the stopped hosts.
 
 A cluster no data client was handed access to is

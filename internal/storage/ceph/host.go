@@ -611,7 +611,8 @@ func (c HostCapability) run(ctx context.Context, e lifecycle.Execution, operatio
 	}
 	execution, files, cleanup := e, []lifecycle.MaterialFile(nil), func() {}
 	hostForRemoval, _ := r.target()
-	if operation != "destroy" || hostForRemoval.RetainRoot || keptBlock(e.Block) {
+	waived := waivedRoot(hostForRemoval, e.Relaxations)
+	if operation != "destroy" || hostForRemoval.RetainRoot || waived || keptBlock(e.Block) {
 		execution, files, cleanup, err = hostMaterial(e, r, operation, c.proofs)
 		if err != nil {
 			return lifecycle.RunResult{}, err
@@ -637,8 +638,11 @@ func (c HostCapability) run(ctx context.Context, e lifecycle.Execution, operatio
 	if keptBlock(e.Block) && (operation == "destroy" || values["removal"] == "true") {
 		values["kept"] = "true"
 	}
+	if waived && !keptBlock(e.Block) && (operation == "destroy" || values["removal"] == "true") {
+		values["waivedRoot"] = "true"
+	}
 	deadline := hostDeadline(operation)
-	if operation == "destroy" && host.RetainRoot {
+	if operation == "destroy" && (host.RetainRoot || waived) {
 		deadline += 125 * time.Second // Allow the guest to boot and its SSH listener to come up.
 	}
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: HostImplementation, Operation: operation, Variable: "bootwright_ceph_host", Canonical: canonical,
@@ -713,7 +717,7 @@ func (c HostCapability) Destroy(ctx context.Context, e lifecycle.Execution) (lif
 		if err != nil {
 			return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
 		}
-		if !host.RetainRoot {
+		if !keptRoot(host, e.Relaxations) {
 			return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence}, nil
 		}
 		return c.removeFromRetainedHost(ctx, e, host.Machine)
@@ -767,7 +771,7 @@ func (c HostCapability) ObserveRemoval(ctx context.Context, e lifecycle.Executio
 		if err != nil {
 			return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 		}
-		if !host.RetainRoot {
+		if !keptRoot(host, e.Relaxations) {
 			return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence}, nil
 		}
 		return c.observeRetainedHostRemoval(ctx, e, host.Machine)
@@ -799,6 +803,9 @@ func (HostCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lif
 				return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
 			}
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the complete physical host retirement authorizes FSID-scoped native cleanup and explicit disk erasure"}, nil
+		}
+		if waivedRoot(target, probe.Relaxations) {
+			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the destroy waives this host's root erase, so its cluster's retirement authorizes FSID-scoped native cleanup of the kept root"}, nil
 		}
 	}
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "host packages and the pulled image are retained shared host state; releasing them changes nothing"}, nil

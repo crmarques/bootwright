@@ -344,7 +344,7 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 }
 
 func (c Capability) removal() cephRemoval {
-	return cephRemoval{retiring: coreRetiring, identity: identityOf(c.identity), retire: c.retire, observe: c.observeRetirement, keptDestroy: c.destroyKept, keptObserve: c.observeKept, surviving: waivedSurvivors}
+	return cephRemoval{retiring: coreRetiring, identity: identityOf(c.identity), retire: c.retire, observe: c.observeRetirement, keptDestroy: c.destroyKept, keptObserve: c.observeKept}
 }
 
 func coreRetiring(block reconciliation.Block) (cephRetiring, error) {
@@ -366,7 +366,7 @@ func coreRetiringOf(r Request, object string, own map[string][]string) cephRetir
 		}
 		return true, authorizePhysicalRetirement(e, r)
 	}
-	if retiresManagersOf(r, abandoned) {
+	if retiresManagersOf(r, abandoned, own) {
 		skipped := poweredOffMachines(r, own)
 		for _, machine := range managerRetirementMachines(r) {
 			if slices.Contains(skipped, machine) {
@@ -408,18 +408,6 @@ func tiebreakerName(host Host) string {
 		return host.Machine
 	}
 	return host.Name
-}
-
-func waivedSurvivors(block reconciliation.Block) (lifecycle.Quiescence, bool) {
-	r, err := DecodeRequest(block.Request)
-	if err != nil {
-		return lifecycle.Quiescence{}, false
-	}
-	waived := waivedRootErases(r)
-	if len(waived) == 0 {
-		return lifecycle.Quiescence{}, false
-	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "this cluster's state stays on the roots of " + strings.Join(waived, ", ") + ", whose erase the API selects, unless this destroy erases them", Remedy: "repeat the destroy with those Machines and without --authorize " + strings.Join(waivers(waived), " or --authorize ") + ", so each root erase runs and the cluster retires with its hosts", Refused: true, Refusal: cephHostsSurvive}, true
 }
 
 func leftOn(machines []string, class, object string) []reconciliation.LocatedEffect {
@@ -718,24 +706,6 @@ func (c Capability) observe(ctx context.Context, e lifecycle.Execution, removal 
 
 func (c Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
 	return c.removal().Quiescent(ctx, probe)
-}
-
-func waivedRootErases(r Request) []string {
-	var machines []string
-	for _, host := range r.Hosts {
-		if erasedRoot(host) {
-			machines = append(machines, host.Machine)
-		}
-	}
-	return machines
-}
-
-func waivers(machines []string) []string {
-	tokens := make([]string, 0, len(machines))
-	for _, machine := range machines {
-		tokens = append(tokens, lifecycle.EraseAuthorization+machine+":"+lifecycle.EraseRetain)
-	}
-	return tokens
 }
 
 func hostUses(machines []string, use capability.Use) []capability.HostUse {

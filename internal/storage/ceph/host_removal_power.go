@@ -142,7 +142,7 @@ func frozenHostDelegation(e lifecycle.Execution, r HostRequest) ([]DelegatedServ
 			proof.Implementation != proof.Block.Implementation || !hex64(proof.Block.RequestDigest) ||
 			proof.Object != r.Cluster.Cluster || core.Cluster != r.Cluster.Cluster || core.Action != "cluster" ||
 			!slices.ContainsFunc(core.Hosts, func(h Host) bool {
-				return h.Name == host.Name && h.Machine == host.Machine && h.Physical && h.RetainRoot
+				return h.Name == host.Name && h.Machine == host.Machine && keptRoot(h, e.Relaxations)
 			}) {
 			return nil, physicalPolicyFailure()
 		}

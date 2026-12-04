@@ -241,3 +241,31 @@ func TestPhysicalCephRetirementPassesOverAWaivedEraseAndNoOtherRetention(t *test
 		})
 	}
 }
+
+// B2066: a waived root erase on a root-erased Ceph host keeps that root, and
+// the Ceph steps take their state off it, so the cluster retires with its
+// hosts, the waived erase among its witnesses, where it refused
+// ceph.hosts-survive before any effect.
+func TestAWaivedRootEraseRetiresAPhysicalCephClusterWithItsHosts(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	applied := physicalCephRetirementPlan(t, false)
+	cluster, waived := ceph.ClusterBlockID("ceph-lab"), "metal-01"
+	for _, relaxations := range []map[string]string{nil, {waived: lifecycle.EraseRetain}} {
+		preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, relaxations)
+		if err != nil {
+			t.Fatalf("the removal %v refuses: %v", relaxations, diagnostics.Of(err))
+		}
+		erase, _ := preview.Plan.Block(physicalerase.EraseBlockID(waived))
+		covers := reconciliation.CoverageRootErased
+		if relaxations != nil {
+			covers = reconciliation.CoverageWaived
+		}
+		if erase.Inverse == nil || erase.Inverse.Covers != covers {
+			t.Fatalf("the erase of %s froze %+v, want covers %s", waived, erase.Inverse, covers)
+		}
+		if leaves := preview.LeavesWith[cluster]; !slices.Contains(leaves, physicalerase.EraseBlockID(waived)) || !slices.Contains(preview.Retired, cluster) {
+			t.Fatalf("under %v the cluster leaves with %v (retired %v), want the erase of %s among its witnesses", relaxations, leaves, preview.Retired, waived)
+		}
+	}
+}
