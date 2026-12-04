@@ -180,6 +180,8 @@ type session struct {
 	// had exited first: it authorizes nothing and proves no result.
 	undelivered bool
 	canceled    bool
+	timedOut    bool
+	refused     bool
 	completed   bool
 	result      Record
 	stopping    bool
@@ -198,7 +200,7 @@ func (s *session) supervise(ctx context.Context) Ending {
 	for records != nil || s.waited != nil {
 		select {
 		case <-s.cancelled:
-			s.cancel()
+			s.cancel(ctx)
 		case <-s.drain:
 			s.drained()
 		case waitErr := <-s.waited:
@@ -239,11 +241,12 @@ func (s *session) end(kind Kind, failure error) {
 // adapter's whole tree unless its judge spares it, which only a run that does
 // not stop on a breach may do; a spared tree only loses its acknowledgement
 // channel and is drained.
-func (s *session) cancel() {
+func (s *session) cancel(ctx context.Context) {
 	if s.canceled {
 		return
 	}
 	s.canceled, s.cancelled = true, nil
+	s.timedOut = errors.Is(ctx.Err(), context.DeadlineExceeded)
 	if s.invocation.StopOnBreach || !s.judge.Spare() {
 		s.stop()
 		return
@@ -332,6 +335,9 @@ func (s *session) readEnded(err error) {
 }
 
 func (s *session) receive(ctx context.Context, record Record) {
+	if s.refused && record.Phase != "stopped" {
+		return
+	}
 	verdict := s.judge.Judge(ctx, record, Moment{Open: (!s.ended || s.exited) && !s.canceled, Exited: s.exited || s.undelivered})
 	if record.Phase == "stopped" {
 		return
@@ -355,11 +361,12 @@ func (s *session) receive(ctx context.Context, record Record) {
 		}
 	}
 	if ctx.Err() != nil {
-		s.cancel()
+		s.cancel(ctx)
 	}
 	if verdict.Valid && record.Phase == "refused" {
 		// A refusal is the adapter's last record and waits for nothing: the
 		// closed channel ends the protocol, and the adapter ends on its own.
+		s.refused = s.invocation.Admission == Lifecycle
 		s.input.Close()
 		return
 	}
@@ -428,7 +435,7 @@ func signalName(signal syscall.Signal) string {
 
 func (s *session) outcome() Ending {
 	switch {
-	case s.canceled:
+	case s.canceled && !(s.refused && s.timedOut && s.ending.Kind == Named):
 		return Ending{Kind: Canceled}
 	case s.ended:
 		return s.ending

@@ -1072,14 +1072,18 @@ under case folding. It also refuses a phase carrying any member but its own, a
 two ordered counts, and a phase its runner does not admit. Both runners refuse an unknown or out-of-order phase, a repeat of a once-only
 phase, any record after `completed` other than a `stopped` record, which
 [adapter stop records](#adapter-stop-records) governs, and more records than
-their bound: 64 for the lifecycle
+their bound, a lifecycle `group` record apart, which has
+[its own](#adapter-warnings-and-group-progress): 64 for the lifecycle
 runner, 132 for the controller runner (`loaded`, `prepared`, `continue`, and
 `completed` or `refused`). The
 controller runner also refuses a `refused` record with a reason outside its
 classes, `release-stamp` without an `openshift-clients` tool, an acquisition class without a
 source or naming a source the run is not then acquiring, and any record after
 `refused`, and the lifecycle runner a `refused` record whose reason the run's
-request does not name. Both runners judge a record they read after the
+request does not name. A lifecycle run reads nothing after its valid `refused`
+but a `stopped` record, and does not stop the adapter's tree for it; a deadline
+that passes after the refusal leaves the refusal named, while an operator's
+cancellation still ends the attempt `canceled`. Both runners judge a record they read after the
 adapter's failed exit as if they had read that record first, so a record they
 refuse, or one they cannot read, fails the run as a protocol breach rather than
 as the failed exit, whichever of the two they read first: a lifecycle attempt
@@ -1188,10 +1192,11 @@ once a minute per group and at each five percent step. It never counts toward
 a group's or a block's completion and is never evidence; the engine alone
 decides whether an effect happened. The collection's shared dispatch leaves out
 a `progress` the decoder would refuse, so progress never fails the effect it
-describes, and a record that still carries one breaks the protocol. A `running`
+describes, and a record that still carries one breaks the protocol. Every
 `group` record counts toward its own bound of 4096 per run instead of the
 lifecycle runner's 64 records, so a wait of hours can report each group about
-once a minute. The member
+once a minute; the runner decodes and checks a `group` record past that bound
+like any other and drops it, so presentation never ends a run as unknown. The member
 is additive and moves no capability's request, evidence or effect pin.
 
 A `running` `group` record may also carry `detail`, a note in the closed

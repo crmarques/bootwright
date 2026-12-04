@@ -251,11 +251,14 @@ func TestReadIsBoundedInRecordsAndLength(t *testing.T) {
 	if records, err := read(strings.Repeat("{\"phase\":\"loaded\"}\n", 64)+running, Lifecycle); err != nil || len(records) != 64+4096 {
 		t.Fatalf("64 records and 4096 running groups read %d (%v)", len(records), err)
 	}
-	if _, err := read(running+`{"group":"erase-1","phase":"group","status":"running"}`+"\n", Lifecycle); err == nil {
-		t.Fatal("running group record 4097 was read")
+	if records, err := read(running+`{"group":"erase-1","phase":"group","status":"running"}`+"\n", Lifecycle); err != nil || len(records) != 4096 {
+		t.Fatalf("running group record 4097 was refused or sent on: %d (%v)", len(records), err)
 	}
-	if _, err := read(strings.Repeat(`{"group":"erase-1","phase":"group","status":"ok"}`+"\n", 65), Lifecycle); err == nil {
-		t.Fatal("a settled group record counted as running")
+	if records, err := read(strings.Repeat(`{"group":"erase-1","phase":"group","status":"ok"}`+"\n", 100)+`{"evidence":{"unit":"active"},"outcome":"changed","phase":"completed"}`+"\n", Lifecycle); err != nil || len(records) != 101 {
+		t.Fatalf("100 settled group records and a completion read %d (%v)", len(records), err)
+	}
+	if _, err := read(strings.Repeat(`{"group":"erase-1","phase":"group","status":"ok"}`+"\n", 4100)+`{"group":"erase-1","phase":"group","status":"ok","x":1}`+"\n", Lifecycle); err == nil {
+		t.Fatal("a malformed group record past the group bound was not refused")
 	}
 	if _, err := read(`{"group":"erase-1","phase":"group","status":"running"}`+"\n", Controller); err == nil {
 		t.Fatal("the controller runner read a group record")

@@ -215,3 +215,65 @@ func TestAFailedExitIsReplacedByTheRefusalOfARecordReadAfterIt(t *testing.T) {
 		t.Fatalf("a refused record written before a failed exit ended %+v, want invalid", ending)
 	}
 }
+
+func TestAGroupPastTheRecordBoundNeverEndsALifecycleRunAsUnknown(t *testing.T) {
+	invocation := shellAdapter(t, `printf '%s\n' '`+loadedLine+`' >&3; i=0; while [ $i -lt 100 ]; do printf '%s\n' '{"group":"wait","phase":"group","status":"ok"}' >&3; i=$((i+1)); done; printf '%s\n' '`+completedLine+`' >&3`)
+	invocation.Admission = Lifecycle
+	judge := &ruleJudge{}
+	if ending := runAdapter(t, invocation, judge); ending.Kind != Completed || ending.Outcome != "changed" {
+		t.Fatalf("a run with 100 settled group records ended %+v, want completed", ending)
+	}
+}
+
+func TestADeadlineAfterARefusalLeavesTheRefusalNamed(t *testing.T) {
+	named := errors.New("the registry is unreachable")
+	invocation := shellAdapter(t, `printf '%s\n' '{"phase":"refused","reason":"identity-mismatch"}' >&3; sleep 30`)
+	invocation.Admission = Lifecycle
+	judge := &ruleJudge{verdict: func(Record) Verdict { return Verdict{Valid: true, Failure: named} }}
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	ending := Run(ctx, invocation, judge)
+	if ending.Kind != Named || !errors.Is(ending.Failure, named) {
+		t.Fatalf("a deadline after the refusal ended %+v, want the named refusal", ending)
+	}
+	if time.Since(started) > 10*time.Second {
+		t.Fatal("the run waited for the adapter's own end instead of the deadline")
+	}
+}
+
+func TestACancellationAfterARefusalStaysCanceled(t *testing.T) {
+	named := errors.New("the registry is unreachable")
+	invocation := shellAdapter(t, `printf '%s\n' '{"phase":"refused","reason":"identity-mismatch"}' >&3; sleep 30`)
+	invocation.Admission = Lifecycle
+	judge := &ruleJudge{verdict: func(Record) Verdict { return Verdict{Valid: true, Failure: named} }}
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(1500*time.Millisecond, cancel)
+	if ending := Run(ctx, invocation, judge); ending.Kind != Canceled {
+		t.Fatalf("an operator cancellation after the refusal ended %+v, want canceled", ending)
+	}
+}
+
+func TestARecordAfterARefusalIsNotReadAndStopsNothing(t *testing.T) {
+	named := errors.New("the registry is unreachable")
+	invocation := shellAdapter(t, `printf '%s\n%s\n' '{"phase":"refused","reason":"identity-mismatch"}' '`+loadedLine+`' >&3; sleep 2`)
+	invocation.Admission = Lifecycle
+	invocation.StopOnBreach = true
+	judge := &ruleJudge{verdict: func(record Record) Verdict {
+		if record.Phase == "refused" {
+			return Verdict{Valid: true, Failure: named}
+		}
+		return Verdict{}
+	}}
+	started := time.Now()
+	ending := runAdapter(t, invocation, judge)
+	if ending.Kind != Named || !errors.Is(ending.Failure, named) || ending.Exit != "" {
+		t.Fatalf("a record after the refusal ended %+v, want the named refusal", ending)
+	}
+	if !slices.Equal(judge.phases, []string{"refused"}) {
+		t.Fatalf("the judge read %q, want only the refusal", judge.phases)
+	}
+	if time.Since(started) < 1500*time.Millisecond {
+		t.Fatal("the run stopped the adapter's tree for a record written after the refusal")
+	}
+}

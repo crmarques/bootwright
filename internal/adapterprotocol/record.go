@@ -75,7 +75,7 @@ const (
 	MaxNativeCoordinate  = 512
 	MaxNativeCause       = 1024
 	maxLifecycleRecords  = 64
-	maxLifecycleRunning  = 4096
+	maxLifecycleGroups   = 4096
 	maxControllerRecords = 132
 	MaxWarnings          = 16
 	MaxWarningMessage    = 1024
@@ -94,9 +94,9 @@ func (a Admission) Records() int {
 	return 0
 }
 
-func (a Admission) Running() int {
+func (a Admission) Groups() int {
 	if a == Lifecycle {
-		return maxLifecycleRunning
+		return maxLifecycleGroups
 	}
 	return 0
 }
@@ -147,24 +147,27 @@ func Read(reader io.Reader, admission Admission, shape func(Record) error, out c
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 4096), MaxLine)
 	scanner.Split(lines)
-	count, running := 0, 0
+	count, groups := 0, 0
 	for scanner.Scan() {
 		record, err := Decode(scanner.Bytes(), admission)
 		if err != nil {
 			return err
 		}
-		if record.Phase == "group" && record.Status == "running" {
-			running++
+		if record.Phase == "group" {
+			groups++
 		} else {
 			count++
 		}
-		if count > admission.Records() || running > admission.Running() {
+		if count > admission.Records() {
 			return errLimit
 		}
 		if shape != nil {
 			if err := shape(record); err != nil {
 				return err
 			}
+		}
+		if groups > admission.Groups() {
+			continue
 		}
 		out <- record
 	}
