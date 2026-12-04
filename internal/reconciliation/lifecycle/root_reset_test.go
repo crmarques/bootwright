@@ -462,7 +462,7 @@ func TestARemovalThatBlanksKeepsItsOwnOutcomeAndEvidence(t *testing.T) {
 	evidence := json.RawMessage(`{"removed":true}`)
 	runs := 0
 	removed := settledRemoval{keptNodeInstall: cluster.install, result: Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence}, runs: &runs}
-	run := invocation{store: h.service.store(h.workspace.view()), operation: removal}
+	run := invocation{store: h.service.store(h.workspace.view()), operation: removal, material: singleMaterial(nil, h.service.capabilities)}
 	execution := Execution{Context: testContextName, Block: install, Attempt: 2}
 	result, err := h.service.removeBlanking(context.Background(), run, removed, execution)
 	if err != nil || result.Outcome != reconciliation.OutcomeUnchanged || string(result.Evidence) != string(evidence) {

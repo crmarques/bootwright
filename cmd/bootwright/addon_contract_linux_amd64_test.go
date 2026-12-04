@@ -17,6 +17,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 func contractMutationOperations(row contractRow) []string {
@@ -82,6 +83,12 @@ func (c contractAddonCapability) Plan(ctx context.Context, input lifecycle.PlanI
 }
 func (c contractAddonCapability) Unsupported(state *compilation.State) []lifecycle.Refusal {
 	return c.planner.Unsupported(state)
+}
+func (c contractAddonCapability) SecretReferences(block reconciliation.Block) ([]string, error) {
+	return c.planner.SecretReferences(block)
+}
+func (c contractAddonCapability) SecretClasses(block reconciliation.Block) (secrets.Classes, error) {
+	return c.planner.SecretClasses(block)
 }
 func contractInstallFixtureRegistry(t *testing.T, resolver capabilityResolver, runner *contractRunner) {
 	t.Helper()

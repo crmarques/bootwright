@@ -39,10 +39,13 @@ func declaredLends(capability Capability, block reconciliation.Block, consumer M
 		return nil, lendUndeclared.Fail("the engine lends material to an unknown consumer "+string(consumer)+" of block "+block.ID, "")
 	}
 	declared := lendDeclaration{}
+	if capability == nil {
+		return nil, lendUndeclared.Fail("no capability of this build realizes block "+block.ID+", so nothing declares what it reads", "")
+	}
 	if consumer == ConsumeRootReset {
 		resetter, resets := capability.(RootDiskReset)
 		if !resets {
-			return declared, nil
+			return nil, lendUndeclared.Fail("the capability of block "+block.ID+" resets no root disk, so it declares nothing a root reset reads", "")
 		}
 		references, err := resetter.RootResetSecrets(block)
 		if err != nil {
@@ -55,7 +58,7 @@ func declaredLends(capability Capability, block reconciliation.Block, consumer M
 	}
 	referencer, names := capability.(SecretReferencer)
 	if !names {
-		return declared, nil
+		return nil, lendUndeclared.Fail("the capability of block "+block.ID+" cannot name the Secrets it reads", "")
 	}
 	references, err := referencer.SecretReferences(block)
 	if err != nil {
@@ -106,12 +109,9 @@ func (m stepMaterial) lendBound(block reconciliation.Block, consumer MaterialCon
 }
 
 func (m stepMaterial) lendFrom(binding string, block reconciliation.Block, consumer MaterialConsumer) (map[string]secrets.Material, error) {
-	if m.capabilities == nil {
-		return map[string]secrets.Material{}, nil
-	}
-	capability, found := m.capabilities.Resolve(block.Kind, block.Implementation)
-	if !found {
-		return map[string]secrets.Material{}, nil
+	var capability Capability
+	if m.capabilities != nil {
+		capability, _ = m.capabilities.Resolve(block.Kind, block.Implementation)
 	}
 	return LentMaterial(capability, block, consumer, m.opened[binding])
 }

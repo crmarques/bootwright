@@ -52,7 +52,7 @@ func TestMachinePowerDrivesOnlyAMachineItsApplyProvedDone(t *testing.T) {
 			return nil
 		}
 	})
-	run := invocation{operation: operationstore.Operation{ID: "apply-1", Verb: reconciliation.Apply}}
+	run := invocation{operation: operationstore.Operation{ID: "apply-1", Verb: reconciliation.Apply}, material: singleMaterial(nil, h.service.capabilities)}
 	execution := Execution{ApplyProved: []BlockEvidence{provedMachine("apply-1", "node-a", reconciliation.BlockDone), provedMachine("apply-1", "node-c", reconciliation.BlockFailed)}}
 	power := h.service.machinePower(run, execution)
 	if err := power(t.Context(), "node-a", true); err != nil || len(driven) != 1 || driven[0] != "node-a" {

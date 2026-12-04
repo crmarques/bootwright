@@ -113,13 +113,13 @@ func TestTwoBlocksWithDifferentSecretsNeverSeeEachOthers(t *testing.T) {
 	for block, want := range map[string]string{"alpha": "alpha-key", "beta": "beta-key"} {
 		for _, consumer := range MaterialConsumers {
 			lent, err := material.lendBound(lendBlock(block), consumer)
-			if err != nil {
+			if err != nil && consumer != ConsumeRootReset {
 				t.Fatal(err)
 			}
 			got := slices.Sorted(maps.Keys(lent))
 			if consumer == ConsumeRootReset {
-				if len(got) != 0 {
-					t.Errorf("%s's %s was lent %v by a capability that resets no root disk", block, consumer, got)
+				if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "lend.undeclared" || len(got) != 0 {
+					t.Errorf("%s's %s was lent %v (%v) by a capability that resets no root disk", block, consumer, got, err)
 				}
 				continue
 			}
@@ -176,6 +176,16 @@ func TestALendTheCapabilityCannotDeclareRefusesUndeclared(t *testing.T) {
 	}
 	if _, err := material.lendBound(lendBlock("alpha"), MaterialConsumer("unknown")); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "lend.undeclared" {
 		t.Fatalf("an unknown consumer was lent material: %v", err)
+	}
+	for name, unresolved := range map[string]stepMaterial{
+		"no resolver":         {opened: material.opened, base: "bind-1"},
+		"no capability":       lendingMaterial(nil, material.opened["bind-1"]),
+		"no named references": lendingMaterial(struct{ Capability }{}, material.opened["bind-1"]),
+	} {
+		lent, err := unresolved.lendBound(lendBlock("alpha"), ConsumeAttempt)
+		if reported := diagnostics.Of(err); lent != nil || len(reported) != 1 || reported[0].Code != "lend.undeclared" {
+			t.Errorf("a block with %s was lent %v with %+v", name, lent, reported)
+		}
 	}
 }
 
