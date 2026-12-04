@@ -2,6 +2,7 @@ package reconciliation
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -303,6 +304,71 @@ func TestALeavesWithListIsSortedAndNeverNamesItsOwnStep(t *testing.T) {
 		if _, err := NewPlan(Destroy, test.accepted); err != nil {
 			t.Errorf("the %s row's valid list is refused: %v", name, diagnostics.Of(err))
 		}
+	}
+}
+
+// A removal freezes each step's power need per Machine and its influence:
+// rows ordered by Machine, off before on, each power off or on, safe bounded
+// names; only a removal freezes them, a clone owns them and the digest covers them.
+func TestARemovalFreezesItsHostColumnOrderedAndBounded(t *testing.T) {
+	stated := func(inverse Inverse) []BlockDefinition {
+		alpha, bravo := definition("alpha"), definition("bravo", "alpha")
+		alpha.Impacts, alpha.Inverse = []string{"remove-unit alpha"}, &inverse
+		return []BlockDefinition{alpha, bravo}
+	}
+	many := make([]HostNeed, 0, MaxMachines+1)
+	for index := range MaxMachines + 1 {
+		many = append(many, HostNeed{Machine: fmt.Sprintf("node-%04d", index), Power: PowerOff})
+	}
+	for name, definitions := range map[string][]BlockDefinition{
+		"unordered rows":      stated(Inverse{Hosts: []HostNeed{{Machine: "node-2", Power: PowerOff}, {Machine: "node-1", Power: PowerOff}}}),
+		"on before off":       stated(Inverse{Hosts: []HostNeed{{Machine: "node-1", Power: PowerOn}, {Machine: "node-1", Power: PowerOff}}}),
+		"duplicate row":       stated(Inverse{Hosts: []HostNeed{{Machine: "node-1", Power: PowerOff}, {Machine: "node-1", Power: PowerOff}}}),
+		"reachable":           stated(Inverse{Hosts: []HostNeed{{Machine: "node-1", Power: "reachable"}}}),
+		"no power":            stated(Inverse{Hosts: []HostNeed{{Machine: "node-1"}}}),
+		"unsafe machine":      stated(Inverse{Hosts: []HostNeed{{Machine: "node/1", Power: PowerOff}}}),
+		"too many rows":       stated(Inverse{Hosts: many}),
+		"unordered influence": stated(Inverse{Influence: []string{"node-2", "node-1"}}),
+		"repeated influence":  stated(Inverse{Influence: []string{"node-1", "node-1"}}),
+		"unsafe influence":    stated(Inverse{Influence: []string{"Node-1"}}),
+	} {
+		if _, err := NewPlan(Destroy, definitions); err == nil {
+			t.Errorf("a removal froze the %s host column", name)
+		}
+	}
+	column := Inverse{Hosts: []HostNeed{{Machine: "node-1", Power: PowerOff}, {Machine: "node-1", Power: PowerOn}, {Machine: "node-2", Power: PowerOn}}, Influence: []string{"node-1", "node-2"}}
+	if _, err := NewPlan(Apply, stated(column)); err == nil {
+		t.Fatal("an apply froze a host column")
+	}
+	frozen, err := NewPlan(Destroy, stated(column))
+	if err != nil {
+		t.Fatalf("a removal refused a valid host column: %v", diagnostics.Of(err))
+	}
+	encoded, err := json.Marshal(frozen)
+	if err != nil || !strings.Contains(string(encoded), `"inverse":{"hosts":[{"machine":"node-1","power":"off"},{"machine":"node-1","power":"on"},{"machine":"node-2","power":"on"}],"influence":["node-1","node-2"]}`) {
+		t.Fatalf("a removal stating its host column encodes %s (%v)", encoded, err)
+	}
+	block, _ := frozen.Block("alpha")
+	block.Inverse.Hosts[0].Power, block.Inverse.Influence[0] = PowerOn, "changed"
+	if again, _ := frozen.Block("alpha"); again.Inverse.Hosts[0].Power != PowerOff || again.Inverse.Influence[0] != "node-1" {
+		t.Fatal("a block's host column aliases the frozen plan")
+	}
+	survived, err := NewPlan(Destroy, stated(Inverse{Survivors: []Survivor{{Machine: "node-1"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ = survived.Block("alpha")
+	block.Inverse.Survivors[0].Machine = "changed"
+	if again, _ := survived.Block("alpha"); again.Inverse.Survivors[0].Machine != "node-1" {
+		t.Fatal("a block's survivors alias the frozen plan")
+	}
+	plain, err := NewPlan(Destroy, stated(Inverse{Influence: []string{"node-1", "node-2"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := plain.Digest()
+	if second, err := frozen.Digest(); err != nil || second == first {
+		t.Fatal("the host column does not participate in the plan digest")
 	}
 }
 

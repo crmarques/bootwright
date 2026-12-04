@@ -99,7 +99,19 @@ type Inverse struct {
 	Effects    []LocatedEffect `json:"effects,omitempty"`
 	Basis      string          `json:"basis,omitempty"`
 	Recorded   *Recorded       `json:"recorded,omitempty"`
+	Hosts      []HostNeed      `json:"hosts,omitempty"`
+	Influence  []string        `json:"influence,omitempty"`
 }
+
+type HostNeed struct {
+	Machine string `json:"machine"`
+	Power   string `json:"power"`
+}
+
+const (
+	PowerOff = "off"
+	PowerOn  = "on"
+)
 
 type Survivor struct {
 	Machine   string `json:"machine"`
@@ -132,7 +144,7 @@ func RootGone(coverage string) bool {
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil)
+	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil || len(i.Hosts) != 0 || len(i.Influence) != 0)
 }
 
 type Block struct {
@@ -728,6 +740,12 @@ func validateInverse(definition BlockDefinition) error {
 	if !validSurvivors(inverse.Survivors) {
 		return planError("lifecycle block survivors must be bounded, unique, ordered safe Machine names, each removed by a safe block identity or left")
 	}
+	if !validHostNeeds(inverse.Hosts) {
+		return planError("lifecycle block host needs must be bounded, unique, ordered safe Machine names, each needing power off or on")
+	}
+	if len(inverse.Influence) > MaxMachines || !uniqueSorted(inverse.Influence) || slices.ContainsFunc(inverse.Influence, func(machine string) bool { return !ValidSegment(machine) }) {
+		return planError("lifecycle block influence must be a bounded unique ordered set of safe Machine names")
+	}
 	if !uniqueSorted(inverse.Blanks) || slices.ContainsFunc(inverse.Blanks, func(machine string) bool { return !slices.Contains(inverse.KeptHosts, machine) }) {
 		return planError("lifecycle block blanks the root disk of a Machine it does not keep, or out of order")
 	}
@@ -824,6 +842,7 @@ func clone(definition BlockDefinition) BlockDefinition {
 		inverse.LeavesWith, inverse.KeptHosts = slices.Clone(inverse.LeavesWith), slices.Clone(inverse.KeptHosts)
 		inverse.Blanks, inverse.Survivors, inverse.Effects = slices.Clone(inverse.Blanks), slices.Clone(inverse.Survivors), CloneEffects(inverse.Effects)
 		inverse.Recorded = inverse.Recorded.Clone()
+		inverse.Hosts, inverse.Influence = slices.Clone(inverse.Hosts), slices.Clone(inverse.Influence)
 		definition.Inverse = &inverse
 	}
 	return definition
@@ -832,6 +851,25 @@ func clone(definition BlockDefinition) BlockDefinition {
 func cloneBlock(block Block) Block {
 	block.BlockDefinition = clone(block.BlockDefinition)
 	return block
+}
+
+func validHostNeeds(needs []HostNeed) bool {
+	if len(needs) > MaxMachines {
+		return false
+	}
+	for index, need := range needs {
+		if !ValidSegment(need.Machine) || need.Power != PowerOff && need.Power != PowerOn {
+			return false
+		}
+		if index != 0 && CompareHostNeeds(needs[index-1], need) >= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func CompareHostNeeds(a, b HostNeed) int {
+	return cmp.Or(strings.Compare(a.Machine, b.Machine), strings.Compare(a.Power, b.Power))
 }
 
 func validSurvivors(survivors []Survivor) bool {

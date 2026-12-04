@@ -53,6 +53,19 @@
               ]
             }
           }
+        ],
+        "hosts": [
+          {
+            "machine": "node-01",
+            "power": "off"
+          },
+          {
+            "machine": "node-01",
+            "power": "on"
+          }
+        ],
+        "influence": [
+          "node-01"
         ]
       },
       "kind": "Machine",

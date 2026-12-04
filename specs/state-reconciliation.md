@@ -1102,6 +1102,10 @@ member, fails the test.
 | `.blocks[].inverse.recorded.answer` | required | `no-action`, `guest`, `probe` or `skip` |
 | `.blocks[].inverse.recorded.waitSeconds` | `probe` only | the frozen probe wait, 60 to 3600 seconds |
 | `.blocks[].inverse.recorded.absent` | optional | sorted keys of the effects the records prove absent |
+| `.blocks[].inverse.hosts` | optional: absent means no power need | the step's [removal power need](#power-before-a-new-apply-or-destroy) per Machine, ordered by Machine, off before on |
+| `.blocks[].inverse.hosts[].machine` | required | the Machine |
+| `.blocks[].inverse.hosts[].power` | required | `off` or `on` |
+| `.blocks[].inverse.influence` | optional | the Machines the step's services can change |
 | `.blocks[].kind` | required | the object kind |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
