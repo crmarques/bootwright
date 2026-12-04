@@ -1338,8 +1338,8 @@ power it could not read, is left as it is.
 Run and resolution read only the frozen answer; one missing refuses
 `install.records-missing` before the adapter runs, and a continuation whose
 records now answer differently refuses `destroy.inverse-moved`. The automation
-is told `guest`, `probe` with `probeSeconds`, or `skip`; one told anything else
-refuses before any effect. A preparation this executable cannot read refuses
+is told `guest`, `probe` with `probeSeconds`, or `skip`; one told anything else,
+or `probe` for a physical or cloud-init request, refuses before any effect. A preparation this executable cannot read refuses
 `install.records-missing`, `the apply records of Machine/<machine> hold a
 before-state this executable cannot read`, as the plan freezes. A removal that
 reads the guest completes only with `unregistered`, `absent` or `retained`, a

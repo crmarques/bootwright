@@ -17,6 +17,10 @@
         or bootwright_os_install_material.unregister | default('') in ['guest', 'probe', 'skip']
       - bootwright_os_install_material.unregister | default('') != 'probe'
         or bootwright_os_install_material.probeSeconds | default(0) | int > 0
+      - bootwright_os_install_material.unregister | default('') != 'probe'
+        or not (bootwright_os_install_request.target.physical | default(true) | bool)
+      - bootwright_os_install_material.unregister | default('') != 'probe'
+        or bootwright_os_install_request.cloudInit is not defined
     quiet: true
   no_log: true
 

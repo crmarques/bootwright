@@ -498,7 +498,7 @@ def test_destroy_skips_the_guest_unless_told_to_unregister(unregister):
         material["unregister"] = unregister
     if unregister == "probe":
         material["probeSeconds"] = "600"
-    variables = dict(guest(), bootwright_os_install_material=material)
+    variables = dict(guest(), bootwright_os_install_material=material, bootwright_os_install_request=virtual_request())
     assert destroy_validated(scope(**variables)) is (unregister in ("guest", "probe", "skip"))
     assert destroy_validated(scope(False, bootwright_os_install_material={}))
     if unregister == "probe":
@@ -525,6 +525,38 @@ def test_destroy_skips_the_guest_unless_told_to_unregister(unregister):
             "requires": render(arguments["requires"], **variables), "unregisters": render(arguments["unregisters"], **variables),
         })
         assert refused is None and evidence["postcondition"] is True and evidence["registration"] == {"consumer": "", "state": ""}
+
+
+def virtual_request(**target):
+    """A registering request on a guest disk Bootwright created."""
+    return dict(scope()["bootwright_os_install_request"], target=dict({"physical": False, "substrate": "libvirt"}, **target))
+
+
+# A probe boots and reads only a guest disk Bootwright created, which the
+# removal plan alone decides; the automation refuses a probe told for a
+# physical target, or for one whose frozen target does not say, before any
+# effect, and a probe on any other target is accepted.
+@pytest.mark.parametrize("physical, accepted", [(False, True), (True, False), (None, False)], ids=["virtual", "physical", "unstated"])
+def test_destroy_refuses_a_probe_on_a_physical_target(physical, accepted):
+    material = {"fleetIdentity": "/run/material/fleet-id", "marker": MARKER, "unregister": "probe", "probeSeconds": "600"}
+    request = virtual_request(physical=physical)
+    if physical is None:
+        del request["target"]["physical"]
+    assert destroy_validated(scope(**dict(guest(), bootwright_os_install_material=material, bootwright_os_install_request=request))) is accepted
+    for other in ("guest", "skip"):
+        told = dict(material, unregister=other)
+        assert destroy_validated(scope(**dict(guest(), bootwright_os_install_material=told, bootwright_os_install_request=request)))
+
+
+# A cloud-init guest boots a disk image Bootwright did not install through
+# Anaconda, so the automation refuses a probe told for a request that carries
+# cloud-init before any effect; guest and skip are not bound by it.
+@pytest.mark.parametrize("unregister, accepted", [("probe", False), ("guest", True), ("skip", True)])
+def test_destroy_refuses_a_probe_on_a_cloud_init_request(unregister, accepted):
+    material = {"fleetIdentity": "/run/material/fleet-id", "marker": MARKER, "unregister": unregister, "probeSeconds": "600"}
+    request = dict(virtual_request(), cloudInit={"seed": "guestinfo"})
+    assert destroy_validated(scope(**dict(guest(), bootwright_os_install_material=material, bootwright_os_install_request=request))) is accepted
+    assert destroy_validated(scope(**dict(guest(), bootwright_os_install_material=material, bootwright_os_install_request=virtual_request())))
 
 
 def probe_tasks():
