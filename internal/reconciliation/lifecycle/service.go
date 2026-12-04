@@ -361,7 +361,7 @@ func steps(plan reconciliation.Plan, states reconciliation.BlockStates) []PlanSt
 			After: after, Wave: schedule.Waves[block.ID] + 1, Consumes: slices.Clone(block.Consumes),
 		}
 		if block.Inverse != nil {
-			step.Retains, step.LeavesWith, step.Nothing = block.Inverse.Kept(), slices.Clone(block.Inverse.LeavesWith), nothingLine(block)
+			step.Retains, step.LeavesWith, step.Nothing = block.Inverse.Kept(), block.Inverse.Leaving(), nothingLine(block)
 			step.Survivors, step.Basis = slices.Clone(block.Inverse.Survivors), block.Inverse.Basis
 		}
 		out = append(out, step)

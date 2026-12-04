@@ -344,3 +344,22 @@ func TestAClusterEffectLeavesWithTheCoveringStepOfEveryNode(t *testing.T) {
 		}
 	}
 }
+
+// A step that does not retire with its hosts still states in the destroy
+// preview the step its effects leave with.
+func TestThePreviewNamesTheStepANonRetiringStepsEffectLeavesWith(t *testing.T) {
+	h, c := retiringHarness(t, hostedDefinitions(), []string{"rhel-01"})
+	covers, needs := reconciliation.CoverageDeleted, ""
+	h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = coverageResolver(c, &covers, &needs) })
+	h.capability.effects = map[string][]reconciliation.LocatedEffect{"storage": {rootEffect("rhel-01", "the storage unit")}}
+	completeApply(t, h)
+	result, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	for _, step := range result.Steps {
+		if step.ID == "storage" && !slices.Equal(step.LeavesWith, []string{"machine"}) {
+			t.Fatalf("the preview states the step %s leaves with %v, want [machine]", step.ID, step.LeavesWith)
+		}
+	}
+}

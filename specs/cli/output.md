@@ -407,7 +407,8 @@ one) and `consumes` (the authorizations its consequence needs). A `destroy`
 step also carries the [inverse](../state-reconciliation.md#frozen-requests-and-contract-guards)
 its block froze, each member only when it states something: `retains` (the
 object of each effect the plan freezes retained, engine-written), `leavesWith`
-(the IDs of the steps its effect leaves with), `nothing` (the engine's line for
+(the IDs of the steps the step or any of its effects leaves with, sorted,
+`TestThePreviewNamesTheStepANonRetiringStepsEffectLeavesWith`), `nothing` (the engine's line for
 a step whose recorded answer is `no-action`) and `survivors` (each provided
 host the destroy leaves in place that holds the step's effects, as
 `{machine, removedBy}`, `removedBy` naming the step that removes them there
