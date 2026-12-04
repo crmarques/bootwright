@@ -2179,9 +2179,29 @@ composition guard (`Agree` on the resolver, read before every verb) refuses
 methods disagree, when a role that realizes a Machine lacks the start power,
 one of deletion or release, or a root reset or the reason it has none, when
 any other role has one of them, when relax or abandon sits outside a
-host-bound role, or when carries and the input-carrier role and its carried
-kinds disagree. A kind no domain bears an effect for is carried by an
-input-carrier binding or declares why it bears none.
+host-bound role, when carries and the input-carrier role and its carried
+kinds disagree, when a carried kind is not an API kind, when its entry power
+is not `off` or `running`, when it decides its removal at run without the
+recorded-removal methods, or when it probes quiescence without realizing a
+Machine. A kind no domain bears an effect for is carried by an input-carrier
+binding or declares why it bears none.
+
+A binding's role follows what its effect lives on, and
+`TestEveryBindingHoldsItsPinnedRole` pins each one. realizes-machine creates or
+powers the Machine its block names (the four substrate arms); claims-machine
+claims the server behind a provided Machine and never powers it (the hardware
+claim); prepares-host changes the operating system, disks or firewall of the
+one Machine its block names (enrollment, discovery, installation, erase, the
+provided-host settings, the firewall); runs-on-host places a service or its
+content on Machines it does not prepare (the managed services, mirrors, Ceph
+hosts and physical retirement); cluster acts on a cluster or its objects
+through that cluster's API (installation, media, networking, add-ons, Ceph
+objects, exports, SMB, sign-on, replication); service lives on no Machine of
+its own: the controller prerequisites, the package tree and the Ceph image
+resolution (records other steps serve or read), and the KubeVirt provider host, which
+reads an existing hosting cluster; input-carrier realizes nothing and carries
+the kinds that bear no effect of their own (the libvirt provider host carries
+Network, which the KubeVirt host has none of).
 
 Each binding also answers `Facts(block)`, a pure reading of one frozen block:
 its host links (each a Machine with the relation `runs-on`, a Machine its

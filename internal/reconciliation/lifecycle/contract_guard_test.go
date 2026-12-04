@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +20,56 @@ var deletedContractPorts = []string{"QuiescenceProber", "RemovalPreparationCarri
 
 // deletedFactsPorts are the per-block ports a block's Facts replaced.
 var deletedFactsPorts = []string{"HostBound", "NodeBound", "OnlineRemoval", "OnlineRetirement", "PreStopRemoval", "OnlineKeptHosts"}
+
+// deletedPortMethods are the methods of the deleted ports; no production
+// interface, named or anonymous, may ask for one again.
+var deletedPortMethods = []string{"ProbesQuiescence", "DecidedAtRun", "RootResetContract", "HostMachines", "NodeMachines",
+	"RequiresOnlineRemoval", "RequiresPreStopRemoval", "OnlineRetirementHosts", "OnlineKeptHosts"}
+
+// productionInterfaces names, over every production package, each declared
+// interface, each method an interface type asks for, named or anonymous, and
+// each interface asserted by name.
+func productionInterfaces(t *testing.T) (names, methods []string) {
+	t.Helper()
+	for _, root := range []string{filepath.Join("..", ".."), filepath.Join("..", "..", "..", "cmd")} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				switch typed := node.(type) {
+				case *ast.TypeSpec:
+					if _, isInterface := typed.Type.(*ast.InterfaceType); isInterface {
+						names = append(names, typed.Name.Name)
+					}
+				case *ast.InterfaceType:
+					for _, field := range typed.Methods.List {
+						for _, name := range field.Names {
+							methods = append(methods, name.Name)
+						}
+					}
+				case *ast.TypeAssertExpr:
+					switch asserted := typed.Type.(type) {
+					case *ast.Ident:
+						names = append(names, asserted.Name)
+					case *ast.SelectorExpr:
+						names = append(names, asserted.Sel.Name)
+					}
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return names, methods
+}
 
 // engineAssertions names every interface the non-test lifecycle code
 // declares or asserts by name, outside the composition guard.
@@ -99,6 +150,17 @@ func TestNoEngineCodeAssertsADeletedContractPort(t *testing.T) {
 	for _, port := range deletedFactsPorts {
 		if slices.Contains(declared, port) || slices.Contains(asserted, port) {
 			t.Errorf("engine code declares or asserts %s, which a block's Facts replaced", port)
+		}
+	}
+	names, methods := productionInterfaces(t)
+	for _, port := range append(slices.Clone(deletedContractPorts), deletedFactsPorts...) {
+		if slices.Contains(names, port) {
+			t.Errorf("production code declares or asserts %s, which the Contract record or a block's Facts replaced", port)
+		}
+	}
+	for _, method := range deletedPortMethods {
+		if slices.Contains(methods, method) {
+			t.Errorf("a production interface asks for %s, which the Contract record or a block's Facts replaced", method)
 		}
 	}
 }

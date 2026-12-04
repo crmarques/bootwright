@@ -3,6 +3,8 @@ package lifecycle
 import (
 	"slices"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 )
@@ -26,6 +28,11 @@ func ContractFaces() []ContractFace {
 		{capability.ProducedIdentity, "ProducedIdentifier", func(c Capability) bool { _, has := c.(ProducedIdentifier); return has }},
 		{capability.Carries, "Carrier", func(c Capability) bool { _, has := c.(Carrier); return has }},
 	}
+}
+
+func recordsRemoval(bound Capability) bool {
+	_, records := bound.(RecordedRemoval)
+	return records
 }
 
 func contractOf(bound Capability) capability.Contract {
@@ -61,7 +68,7 @@ func CheckContract(binding CapabilityBinding, bound Capability) error {
 		return refuse("reads machine power exactly when its role realizes a Machine, and this one does not")
 	case machine && contract.Has(capability.Deletion) == contract.Has(capability.Release):
 		return refuse("realizes a Machine and must either delete or release it")
-	case !machine && (contract.Has(capability.Deletion) || contract.Has(capability.Release) || contract.NoRootReset != ""):
+	case !machine && (contract.Has(capability.Deletion) || contract.Has(capability.Release) || contract.Has(capability.RootReset) || contract.NoRootReset != ""):
 		return refuse("deletes, releases or resets no Machine it does not realize")
 	case machine && contract.Has(capability.RootReset) == (contract.NoRootReset != ""):
 		return refuse("realizes a Machine and must name its root reset or say why it has none")
@@ -73,8 +80,14 @@ func CheckContract(binding CapabilityBinding, bound Capability) error {
 		return refuse("carries objects exactly when its role is " + string(capability.InputCarrier) + " and it names their kinds, and this one does not")
 	case contract.RetirementNeed != "" && !reconciliation.KnownNeed(contract.RetirementNeed):
 		return refuse("declares the unknown retirement need " + contract.RetirementNeed)
-	case contract.EntryPower != "" && contract.EntryPower != capability.EntryOff && contract.EntryPower != capability.EntryRunning:
-		return refuse("declares the unknown entry power " + string(contract.EntryPower))
+	case contract.EntryPower != capability.EntryOff && contract.EntryPower != capability.EntryRunning:
+		return refuse("declares no known entry power")
+	case slices.ContainsFunc(contract.Carried, func(kind string) bool { return !slices.Contains(api.Kinds(), api.Kind(kind)) }):
+		return refuse("carries a kind the API does not define")
+	case contract.DecidedAtRun && !recordsRemoval(bound):
+		return refuse("decides its removal at run only through the RecordedRemoval methods, which it lacks")
+	case contract.ProbesQuiescence && !machine:
+		return refuse("probes quiescence only for a Machine it realizes")
 	}
 	return nil
 }
