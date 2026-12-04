@@ -12466,7 +12466,7 @@ held on that Network (Machine addresses, gateway, managed host address, cluster
 VIPs); MetalLB pools lie in one Network that their `l2.interface` reaches; Ceph
 public and cluster CIDRs are disjoint. An ethernet bridge or pool interface
 warns `api.unverified`: an agent installation keeps kernel names. NMState
-ports by MAC identifier wait for the owed live agent check.
+ports by MAC identifier wait for the [owed live agent check](../../docs/acceptance.md#ledger).
 
 **Commits:** fd92eb126 (machine networks), d747fea3b (bridge mappings and
 carriage), 4a5db07d2 (MetalLB and Ceph), with the independent review's three
@@ -13274,7 +13274,7 @@ hosts a libvirt provider waits for that provider's host block, which installs
 
 **Commits:** this commit. Gates: listed in its message. No live run or push
 occurred. **Limitations:** the live proof on an SSH host is owed to the
-operator; an executable that exists but fails to run is still an error on a
+operator ([ledger](../../docs/acceptance.md#ledger)); an executable that exists but fails to run is still an error on a
 removal.
 
 ### X350 — Proof and preview
@@ -14308,7 +14308,7 @@ refusal test,
 occurred. **Limitations:** an OSD that cephadm later re-creates on a replaced
 disk takes its class from the per-class document, not from the authored path
 record; the class of an existing OSD never changes, so a changed class needs
-the OSD re-created outside Bootwright. A live run on IBM Storage Ceph is owed.
+the OSD re-created outside Bootwright. A live run on IBM Storage Ceph is [owed](../../docs/acceptance.md#ledger).
 
 ### X403 — The selected time servers alone under the image mirror
 

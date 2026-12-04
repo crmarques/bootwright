@@ -81,6 +81,7 @@ type milestoneCheck struct {
 
 	decisionSet map[int]bool
 	cases       map[string]bool
+	profiles    map[string]bool
 }
 
 func (c *milestoneCheck) report(path string, line int, format string, args ...any) {
@@ -528,7 +529,7 @@ func (c *milestoneCheck) delivered() {
 }
 
 func milestoneFindings(sources map[string]string) []string {
-	c := &milestoneCheck{sources: sources, rows: map[string][]milestoneItem{}, planned: map[string]bool{}, pageOf: map[string]string{}, pageItems: map[string][]milestoneItem{}, cases: gateCases(sources)}
+	c := &milestoneCheck{sources: sources, rows: map[string][]milestoneItem{}, planned: map[string]bool{}, pageOf: map[string]string{}, pageItems: map[string][]milestoneItem{}, cases: gateCases(sources), profiles: profileKeys(sources)}
 	for _, required := range []string{milestoneStatusPath, milestoneBacklogPath, milestoneDeliveredPath} {
 		if _, ok := sources[required]; !ok {
 			c.report(required, 0, "missing")

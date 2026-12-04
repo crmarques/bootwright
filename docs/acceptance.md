@@ -107,7 +107,7 @@ the overdue backlog.
 ## Gate line
 
 Each item with an operator gate ends its `### B<n>` section on its
-[milestone page](../specs/milestones.md#status) with one Gate line, after its
+[milestone page](../specs/milestones.md#status) with one Gate line, the last line of the section and after its
 `Live acceptance` line:
 
 ```text
@@ -122,10 +122,17 @@ Each item with an operator gate ends its `### B<n>` section on its
 
 `make docs-check` checks every Gate line present: one per item, the form
 above, a case that exists and a subject of relative paths. It requires one on
-an item numbered above B2222 that awaits operator acceptance and whose
-environment is not `no-live-run`; earlier items gain one when their delivery
-records it. A sentence of a milestone page that says a run is `owed under` an
-item links that item, which has a row, or a row of this ledger.
+an item that awaits operator acceptance, whose environment is not `no-live-run`
+and whose `Live acceptance` origin is `P5` or a later phase, so the rule dates
+from when the item became owed; an earlier item gains one when its delivery
+records it.
+
+A sentence of a milestone page that says a run is `owed under` an item, and a
+sentence of the delivered and backlog records that says a live run or the
+operator is `owed`, or that an item `awaits` a live run, links an item that has
+a row, [the ledger](#ledger) or the [Journey row](#journey-row) page, so the
+owed run is never untracked. An awaiting item's own section is exempt: its
+`Live acceptance` line already tracks the run.
 
 ## Journey row
 
@@ -138,11 +145,11 @@ can make it stale.
 | Date | The day the journey ended, `YYYY-MM-DD`. |
 | Build | `Commit <40-digit id>; Source clean`, the build the run proves. |
 | Case | The case or profile key of the item's [Gate line](#gate-line). |
-| Profile | The coverage profile the run qualifies, or `none`. |
+| Profile | The profile key of a coverage page the run qualifies, or `none`. |
 | Subject | The paths of the item's Gate line, as accepted. |
 | Drills | Each drill of the case's `## Drills` table the run completed, with the read-back it counted on. |
-| Facts | The host facts the run lists by name, or `none`. |
-| Deviations | The `contractKnownDeviations` keys open for the bindings the run touched at its build, or `none`. |
+| Facts | The host facts the run lists by name, or `none`. Free text until the rule for counting host facts defines a fact-name form, which `make docs-check` does not check yet. |
+| Deviations | The `contractKnownDeviations` keys, in backticks and separated by `, `, open for the bindings the run touched at its build, or `none`. |
 | Log digest | As in the [row format](#row-format). |
 | Accepted by | As in the [row format](#row-format). |
 
