@@ -108,6 +108,13 @@ type removalReading struct {
 	retired map[string]bool
 }
 
+func (r removalReading) relaxations() map[string][]string {
+	if r.plan == nil {
+		return nil
+	}
+	return frozenLoci(*r.plan)
+}
+
 type positionedWarning struct {
 	position   int
 	diagnostic diagnostics.Diagnostic

@@ -31,6 +31,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/crmarques/bootwright/internal/cli"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
@@ -776,6 +777,7 @@ type walkEngine struct {
 	capabilities lifecycle.CapabilityResolver
 	services     cli.Services
 	secretTypes  map[string]string
+	attended     func(confirm.Confirmer) lifecycle.Service
 }
 
 func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, roots []string) *walkEngine {
@@ -826,7 +828,12 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 		t.Fatalf("the walk composes a real host port: %v", found)
 	}
 	service := lifecycle.New(repository, compiler, custody.binder, testLifecycleHost{}, automationDigest{}, testLifecycleGuard{}, capabilities, options)
-	return &walkEngine{t: t, name: name, runner: runner, repository: repository, root: root, service: service, capabilities: capabilities, services: services, secretTypes: walkSecretTypes(t, sources)}
+	attended := func(confirmer confirm.Confirmer) lifecycle.Service {
+		operator := options
+		operator.Confirmer = confirmer
+		return lifecycle.New(repository, compiler, custody.binder, testLifecycleHost{}, automationDigest{}, testLifecycleGuard{}, capabilities, operator)
+	}
+	return &walkEngine{t: t, name: name, runner: runner, repository: repository, root: root, service: service, capabilities: capabilities, services: services, secretTypes: walkSecretTypes(t, sources), attended: attended}
 }
 
 // walkInputRoots are the directories a corpus input is read from: its own

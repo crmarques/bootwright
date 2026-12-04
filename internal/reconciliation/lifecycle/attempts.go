@@ -359,7 +359,7 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 	s.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Detail: "resolving the unknown outcome from live evidence", Status: "running", Position: position, Total: total})
 	read := func(target reconciliation.Block, as reconciliation.Verb) (Observation, error) {
 		var observation Observation
-		_, runErr := s.invoke(ctx, run, target, invokeRecords{applyProved: applyProved, preparations: preparations, log: log, attempt: attemptNumber, resolution: number}, position, total, func(inner context.Context, execution Execution) (Result, error) {
+		_, runErr := s.invoke(ctx, run, target, invokeRecords{applyProved: applyProved, preparations: preparations, log: log, attempt: attemptNumber, resolution: number, relaxations: reading.relaxations()}, position, total, func(inner context.Context, execution Execution) (Result, error) {
 			observe := capability.Observe
 			if as == reconciliation.Destroy {
 				observe = s.removalObserver(run, capability)
@@ -620,7 +620,7 @@ func (s engine) invoke(ctx context.Context, run invocation, block reconciliation
 		execution := Execution{
 			Operation: operation.ID, Context: tx.Identity().Name, Incarnation: tx.Identity().Incarnation, Continuation: continuation, Attempt: attempt, Resolution: resolution, Block: block,
 			ApplyOperation: owner, ApplyProved: records.applyProved, ApplyPreparations: clonedPreparations(records.preparations), Prepare: prepare, Released: s.released(run, block),
-			Launch: launch, Material: lent, Proved: records.proved,
+			Launch: launch, Material: lent, Proved: records.proved, Relaxations: records.relaxations,
 			LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 				return s.locateTool(inner, store, view, tx.Identity().Name, operation, plan, tool)
 			},
@@ -686,6 +686,7 @@ type invokeRecords struct {
 	preparations        []json.RawMessage
 	log                 *operationstore.Log
 	attempt, resolution int
+	relaxations         map[string][]string
 }
 
 // stageReading names the controller stage command that settles a failure the

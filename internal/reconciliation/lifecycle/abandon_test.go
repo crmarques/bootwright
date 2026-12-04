@@ -373,3 +373,36 @@ func TestAContinuationRefusesAnAbandonmentTheStepNeverFroze(t *testing.T) {
 		t.Fatalf("the unfrozen abandonment continued: %+v, destroys %v", diagnostics.Of(err), h.capability.destroys[destroys:])
 	}
 }
+
+// A fresh destroy that resolves an unknown apply effect of a partly
+// abandoned step through the removal's own check hands that check the
+// relaxations the destroy plan froze.
+func TestAResolutionReadOfAPartlyAbandonedStepCarriesTheFrozenRelaxations(t *testing.T) {
+	t.Parallel()
+	h := scheduled(t, 1, definition("provider"), dependent("enrollment", "provider"), definition("artifact"))
+	partly := &partlyAbandoning{abandoningTestCapability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"enrollment": true}}, guards: "artifact"}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: partly} })
+	h.capability.outcomeFor = map[string]Result{"artifact": {Outcome: reconciliation.OutcomeUnknown}}
+	if _, err := apply(h); err == nil {
+		t.Fatal("the interrupted artifact completed")
+	}
+	h.capability.outcomeFor = nil
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectPartial}, {Effect: reconciliation.EffectNoEffect}}
+	before := len(h.capability.executions)
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment")}}); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	read := false
+	for _, execution := range h.capability.executions[before:] {
+		if execution.Block.ID != "artifact" || execution.Resolution == 0 || len(relaxedLoci(execution.Block)) == 0 {
+			continue
+		}
+		read = true
+		if !slices.Equal(execution.Relaxations["enrollment"], []string{Abandon}) {
+			t.Errorf("the resolution's removal check of artifact read relaxations %v", execution.Relaxations)
+		}
+	}
+	if !read {
+		t.Fatal("no resolution read artifact through the removal's own check")
+	}
+}
