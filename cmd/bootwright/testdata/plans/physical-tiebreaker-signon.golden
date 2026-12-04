@@ -704,6 +704,7 @@ block os-install-ceph-dc1-01
   retains the installed operating system of ceph-dc1-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc1-01" removed
   effect host-setting machine/ceph-dc1-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect credential machine/ceph-dc1-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
   effect credential machine/ceph-dc1-01/root "the subscription registration of ceph-dc1-01" removed
   effect data machine/ceph-dc1-01/root "the installed operating system of ceph-dc1-01" retained released-machine
 block os-install-ceph-dc1-02
@@ -723,6 +724,7 @@ block os-install-ceph-dc1-02
   retains the installed operating system of ceph-dc1-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc1-02" removed
   effect host-setting machine/ceph-dc1-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect credential machine/ceph-dc1-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
   effect credential machine/ceph-dc1-02/root "the subscription registration of ceph-dc1-02" removed
   effect data machine/ceph-dc1-02/root "the installed operating system of ceph-dc1-02" retained released-machine
 block os-install-ceph-dc2-01
@@ -742,6 +744,7 @@ block os-install-ceph-dc2-01
   retains the installed operating system of ceph-dc2-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc2-01" removed
   effect host-setting machine/ceph-dc2-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect credential machine/ceph-dc2-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
   effect credential machine/ceph-dc2-01/root "the subscription registration of ceph-dc2-01" removed
   effect data machine/ceph-dc2-01/root "the installed operating system of ceph-dc2-01" retained released-machine
 block os-install-ceph-dc2-02
@@ -761,6 +764,7 @@ block os-install-ceph-dc2-02
   retains the installed operating system of ceph-dc2-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of ceph-dc2-02" removed
   effect host-setting machine/ceph-dc2-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect credential machine/ceph-dc2-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
   effect credential machine/ceph-dc2-02/root "the subscription registration of ceph-dc2-02" removed
   effect data machine/ceph-dc2-02/root "the installed operating system of ceph-dc2-02" retained released-machine
 block os-time-ceph-dc3-arbiter

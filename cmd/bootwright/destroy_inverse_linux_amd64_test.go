@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/mirrorfill"
+	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -224,7 +225,7 @@ var actsWhileRetiring = map[string]string{ceph.HostImplementation: "the owned Ce
 func TestEveryEffectHasADisposition(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	releasedCluster := false
+	releasedCluster, fleetAccess := false, map[string]bool{}
 	for _, planned := range plannedCorpus(t) {
 		for arm, relaxations := range removalArms(resolver, planned.plan.Plan) {
 			preview, err := lifecycle.RemovalPreview(context.Background(), resolver, planned.plan.Plan, relaxations)
@@ -265,6 +266,9 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 						(actsWhileRetiring[block.Implementation] == "" || !strings.HasPrefix(effect.Object, actsWhileRetiring[block.Implementation])) {
 						t.Errorf("%s: the %s removal step %s retires with its hosts and still freezes %s, which its own removal does not touch while retiring", planned.name, arm, block.ID, effect.Line())
 					}
+					if block.Implementation == installation.Implementation && strings.HasPrefix(effect.Object, "the fleet SSH key") && arm == "plain" {
+						fleetAccess[disposition.Kind] = true
+					}
 					if location.Scope == reconciliation.LocationCluster && block.Implementation == agentinstall.InstallImplementation && arm == "plain" &&
 						disposition.Equal(reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}) {
 						releasedCluster = true
@@ -275,6 +279,9 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 	}
 	if !releasedCluster {
 		t.Error("no bare-metal removal keeps its agent-installed cluster retained released-machine")
+	}
+	if !fleetAccess[reconciliation.DispositionRetained] || !fleetAccess[reconciliation.DispositionLeavesWith] {
+		t.Errorf("the physical installations' fleet key and sudoers entry froze only %v, want it retained on a released Machine and leaving with an erased root", fleetAccess)
 	}
 }
 

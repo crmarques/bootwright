@@ -365,6 +365,9 @@ func effects(request Request) []reconciliation.LocatedEffect {
 	if request.Registration != nil {
 		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectCredential, reconciliation.RootOf(machine), "the subscription registration of "+machine))
 	}
+	if request.Target.Physical {
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectCredential, reconciliation.RootOf(machine), "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote", reconciliation.RetainedReleasedMachine))
+	}
 	slices.SortFunc(effects, reconciliation.CompareEffects)
 	return effects
 }
