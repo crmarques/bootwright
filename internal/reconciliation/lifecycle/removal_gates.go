@@ -470,8 +470,13 @@ func (s Service) probeQuiescent(ctx context.Context, store OperationStore, conte
 		return Quiescence{}, err
 	}
 	defer release()
+	lent, err := material.lendBound(block, ConsumeQuiescence)
+	if err != nil {
+		return Quiescence{}, err
+	}
+	defer clear(lent)
 	return capability.Quiescent(ctx, Probe{
-		ApplyOperation: applyOperation, ApplyProved: applyProved, Context: contextName, Block: block, Launch: launch, Material: material.of(block.ID),
+		ApplyOperation: applyOperation, ApplyProved: applyProved, Context: contextName, Block: block, Launch: launch, Material: lent,
 		RetiredWithHosts: phases.retired[block.ID], LendProduced: lend,
 	})
 }

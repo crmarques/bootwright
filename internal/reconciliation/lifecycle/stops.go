@@ -161,6 +161,10 @@ var (
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a capability declared or requested something the engine refuses to compose", Remedy: "report the message as a defect",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
+	lendUndeclared = diagnostics.Stop{Code: "lend.undeclared", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
+		Meaning: "a capability reads bound material its block does not declare for that read, so the engine lends it nothing", Remedy: "report the message as a defect",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	engineOtherBuild = diagnostics.Stop{Code: "engine.other-build", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
 		Meaning: "this executable cannot prove it would continue or remove the operation as the build that registered it", Remedy: "repeat the command with the build that registered the operation",
@@ -479,7 +483,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
 )
 
-var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineRecordsDenied, engineRecordsDevice, engineEscaped, engineStartUnrecorded,
+var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineRecordsDenied, engineRecordsDevice, engineEscaped, engineStartUnrecorded, lendUndeclared,
 	applyUnresolved, destroyUnresolved, applyIncomplete, destroyIncomplete, startPowerRefused, destroyInUse, destroyAccessUnproved, destroyConsumerSurvives,
 	engineFinalizationDue, engineRecordsContradict, engineOtherVerbIncomplete, applyRecordsMissing, destroyRecordsMissing, applyInputChanged,
 	applyNotAnAddition, applyPrerequisiteLost, applyNothingDeclared, applyStageEmpty, applyControllerUnproved, applyTargetOwnershipMissing, applyTargetUnknown, applyStageExcludesRetry, applyUntilUnknown,

@@ -3009,6 +3009,7 @@ held the same way.
 | `kubevirt.ownership-unavailable` | the operation that owns a KubeVirt machine's VirtualMachine is not known to its run, so no adapter ran |
 | `kubevirt.plan-without-state` | the KubeVirt capability was asked to plan without compiled desired state |
 | `kubevirt.unconfigured` | the KubeVirt capability runs without its adapter, so nothing ran |
+| `lend.undeclared` | a capability reads bound material its block does not declare for that read, so the engine lends it nothing |
 | `libvirt.request-invalid` | a plan reached the libvirt capability without compiled state, or a request it composed breaks its shape or its bounds, so no adapter ran |
 | `libvirt.unconfigured` | a libvirt capability runs without its adapter |
 | `logs.truncated` | a warning: an attempt's retained output was cut short at its bound, so it holds less than the adapter printed |

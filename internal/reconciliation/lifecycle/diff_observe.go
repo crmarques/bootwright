@@ -48,7 +48,7 @@ func (s Service) observeDiff(ctx context.Context, name string, read *diffRead) e
 		return nil
 	}
 	presents := read.presents.narrowed(blocks)
-	material := stepMaterial{bound: map[string]map[string]secrets.Material{}, base: presents.lineage, steps: presents.steps}
+	material := stepMaterial{opened: map[string]map[string]secrets.Material{}, base: presents.lineage, steps: presents.steps, capabilities: s.capabilities}
 	defer material.clear()
 	if failed, err := s.reopenEach(ctx, name, presents.bindings(), material); err != nil {
 		return engineBindingLost.Fail(
@@ -145,7 +145,12 @@ func (s Service) inspectAll(ctx context.Context, view RunView, store recordReade
 			settle(waiting[index], outcome.Value)
 		},
 	}, waiting, func(ctx context.Context, block reconciliation.Block) (blockReading, error) {
-		return s.inspect(ctx, view, store, approved, read, block, material.of(block.ID), shared), nil
+		lent, err := material.lendBound(block, ConsumeDiffObservation)
+		if err != nil {
+			return blockReading{}, err
+		}
+		defer clear(lent)
+		return s.inspect(ctx, view, store, approved, read, block, lent, shared), nil
 	})
 	status := "ok"
 	for _, reading := range readings {
@@ -315,8 +320,14 @@ func (s Service) projectReadings(read *diffRead, blocks []reconciliation.Block, 
 		if err != nil {
 			err = planCapabilityDefect.Fail("the evidence of block "+block.ID+" could not be projected", "")
 		}
-		if lent := refuseLentMaterial(projections, material.of(block.ID), block.ID, read.context.Name); lent != nil {
-			return lent
+		lent, lendErr := material.lendBound(block, ConsumeDiffObservation)
+		if lendErr != nil {
+			return lendErr
+		}
+		refused := refuseLentMaterial(projections, lent, block.ID, read.context.Name)
+		clear(lent)
+		if refused != nil {
+			return refused
 		}
 		var discovers []api.Kind
 		if discoverer, ok := capability.(Discoverer); ok {

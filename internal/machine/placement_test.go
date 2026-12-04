@@ -212,3 +212,30 @@ func TestBootstrapUsesOneExplicitPrivilegeAndCredentialForItsOwnUser(t *testing.
 		}
 	}
 }
+
+// A placement's arm and fields agree: a local placement carries no SSH
+// access, and an SSH one pins its endpoint, identity and host key.
+func TestPlacementCheckRefusesSSHMaterialOnALocalPlacement(t *testing.T) {
+	t.Parallel()
+	local := Placement{Connection: ConnectionLocal, Machine: "controller"}
+	ssh := Placement{Connection: ConnectionSSH, Machine: "host", Address: "192.0.2.10", Port: 22, User: "root", PrivateKeyRef: "key", KnownHostsRef: "pin"}
+	for name, placement := range map[string]Placement{"local": local, "ssh": ssh} {
+		if err := placement.Check(); err != nil {
+			t.Errorf("the %s placement refuses: %v", name, err)
+		}
+	}
+	refused := map[string]Placement{"unnamed": {Connection: ConnectionLocal}, "unpinned ssh": {Connection: ConnectionSSH, Machine: "host", Address: "192.0.2.10", Port: 22, User: "root", PrivateKeyRef: "key"}}
+	for field, set := range map[string]func(*Placement){
+		"address": func(p *Placement) { p.Address = "192.0.2.10" }, "port": func(p *Placement) { p.Port = 22 }, "user": func(p *Placement) { p.User = "root" },
+		"identity": func(p *Placement) { p.PrivateKeyRef = "key" }, "host key": func(p *Placement) { p.KnownHostsRef = "pin" },
+	} {
+		placement := local
+		set(&placement)
+		refused["local with "+field] = placement
+	}
+	for name, placement := range refused {
+		if placement.Check() == nil {
+			t.Errorf("the %s placement passes its check", name)
+		}
+	}
+}

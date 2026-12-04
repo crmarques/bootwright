@@ -256,19 +256,10 @@ func (t operationPlan) recorded(own ...string) []string {
 }
 
 type stepMaterial struct {
-	bound map[string]map[string]secrets.Material
-	steps map[string]string
-	base  string
-}
-
-func (m stepMaterial) of(block string) map[string]secrets.Material {
-	if binding, routed := m.steps[block]; routed {
-		return m.bound[binding]
-	}
-	if material, found := m.bound[m.base]; found {
-		return material
-	}
-	return map[string]secrets.Material{}
+	opened       map[string]map[string]secrets.Material
+	steps        map[string]string
+	base         string
+	capabilities CapabilityResolver
 }
 
 func (m stepMaterial) routes(block string) bool {
@@ -277,18 +268,18 @@ func (m stepMaterial) routes(block string) bool {
 }
 
 func (m stepMaterial) clear() {
-	for _, material := range m.bound {
+	for _, material := range m.opened {
 		clearMaterial(material)
 	}
 }
 
-func singleMaterial(material map[string]secrets.Material) stepMaterial {
-	return stepMaterial{bound: map[string]map[string]secrets.Material{"": material}}
+func singleMaterial(material map[string]secrets.Material, capabilities CapabilityResolver) stepMaterial {
+	return stepMaterial{opened: map[string]map[string]secrets.Material{"": material}, capabilities: capabilities}
 }
 
 func (s Service) reopenEach(ctx context.Context, name string, bindings []string, into stepMaterial) (string, error) {
 	for _, binding := range bindings {
-		if _, reopened := into.bound[binding]; reopened || binding == "" {
+		if _, reopened := into.opened[binding]; reopened || binding == "" {
 			continue
 		}
 		bound, err := s.binder.Reopen(ctx, custody.BindingRequest{ContextName: name, BindingID: binding})
@@ -302,7 +293,7 @@ func (s Service) reopenEach(ctx context.Context, name string, bindings []string,
 		for _, item := range bound {
 			material[item.Version.Declaration.Name] = item.Material
 		}
-		into.bound[binding] = material
+		into.opened[binding] = material
 	}
 	return "", nil
 }

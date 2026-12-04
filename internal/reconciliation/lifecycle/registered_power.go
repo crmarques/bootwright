@@ -12,7 +12,6 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets"
-	"github.com/crmarques/bootwright/internal/secrets/custody"
 )
 
 func (s Service) startReach(ctx context.Context, capability Capability, execution Execution, current string) error {
@@ -69,7 +68,7 @@ func (s Service) machinePower(run invocation, execution Execution) func(context.
 				}))
 				return start.(func() error)()
 			}
-			return s.options.DriveMachine(ctx, run.machineExecution(execution, proof.Block.ID), proof, on)
+			return s.driveMachine(ctx, run.material, execution, proof, on)
 		}
 		return engineRecordsDamaged.Fail("no proved managed Machine/"+name+" is available for this power transition", "")
 	}
@@ -77,7 +76,7 @@ func (s Service) machinePower(run invocation, execution Execution) func(context.
 
 func (s Service) drivePredecessor(ctx context.Context, run invocation, execution Execution, proof BlockEvidence) error {
 	if run.material.routes(proof.Block.ID) {
-		return s.options.DriveMachine(ctx, run.machineExecution(execution, proof.Block.ID), proof, true)
+		return s.driveMachine(ctx, run.material, execution, proof, true)
 	}
 	owner, err := run.store.ReadOperation(ctx, proof.Operation)
 	if err != nil {
@@ -91,23 +90,23 @@ func (s Service) drivePredecessor(ctx context.Context, run invocation, execution
 	if err != nil {
 		return err
 	}
-	values, err := s.binder.Reopen(ctx, custody.BindingRequest{ContextName: execution.Context, BindingID: chain.rebound(binding)})
+	material := stepMaterial{opened: map[string]map[string]secrets.Material{}, base: chain.rebound(binding), capabilities: s.capabilities}
+	defer material.clear()
+	if _, err := s.reopenEach(ctx, execution.Context, []string{material.base}, material); err != nil {
+		return err
+	}
+	return s.driveMachine(ctx, material, execution, proof, true)
+}
+
+// driveMachine presents a Machine's power its own step's binding, never the running step's, narrowed to what it declares.
+func (s Service) driveMachine(ctx context.Context, material stepMaterial, execution Execution, proof BlockEvidence, on bool) error {
+	lent, err := material.lendBound(proof.Block, ConsumeRegisteredPower)
 	if err != nil {
 		return err
 	}
-	material := make(map[string]secrets.Material, len(values))
-	for _, value := range values {
-		material[value.Version.Declaration.Name] = value.Material
-	}
-	defer clearMaterial(material)
-	execution.Material = material
-	return s.options.DriveMachine(ctx, execution, proof, true)
-}
-
-// machineExecution presents a Machine's power its own step's binding, never the running step's.
-func (run invocation) machineExecution(execution Execution, machine string) Execution {
-	execution.Material = run.material.of(machine)
-	return execution
+	defer clear(lent)
+	execution.Material = lent
+	return s.options.DriveMachine(ctx, execution, proof, on)
 }
 
 func (s Service) machineStopped(run invocation, execution Execution) func(context.Context, string) (bool, error) {
@@ -207,7 +206,11 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 	}
 	owner := member.operation.ID
 	execution := Execution{Operation: base.Operation, Context: base.Context, Incarnation: base.Incarnation, Attempt: base.Attempt, Block: block,
-		ApplyOperation: owner, Launch: base.Launch, Material: run.material.of(id), Log: base.Log, Output: base.Output}
+		ApplyOperation: owner, Launch: base.Launch, Log: base.Log, Output: base.Output}
+	if execution.Material, err = run.material.lendBound(block, ConsumeRegisteredPower); err != nil {
+		return err
+	}
+	defer clear(execution.Material)
 	if execution.ApplyProved, err = s.applyDependencies(ctx, run.store, owner, id); err != nil {
 		return err
 	}

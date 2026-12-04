@@ -84,7 +84,7 @@ func (r Request) validate() error {
 	if r.BudgetSeconds <= 0 || r.BudgetSeconds > int64(addons.MaxBudget/time.Second) || r.Deadline() > lifecycle.MaxDeadline {
 		return fmt.Errorf("invalid add-on instance budget")
 	}
-	if !r.Placement.Local() || r.Placement.Machine == "" || r.Placement.Address != "" || r.Placement.PrivateKeyRef != "" || r.Placement.KnownHostsRef != "" || r.Placement.Port != 0 || r.Placement.User != "" {
+	if !r.Placement.Local() || r.Placement.Check() != nil {
 		return fmt.Errorf("add-on instance must run on the controller")
 	}
 	if r.Tool.Kind != "openshift-clients" || r.Tool.Compatibility != "openshift" || r.Tool.Version == "" {

@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"errors"
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -34,6 +35,18 @@ type Placement struct {
 }
 
 func (p Placement) Local() bool { return p.Connection == ConnectionLocal }
+
+func (p Placement) Check() error {
+	switch {
+	case p.Machine == "":
+		return errors.New("a placement names no Machine")
+	case p.Local() && (p.Address != "" || p.Port != 0 || p.User != "" || p.PrivateKeyRef != "" || p.KnownHostsRef != ""):
+		return errors.New("a local placement carries SSH access")
+	case p.Connection == ConnectionSSH && !p.PinnedSSH():
+		return errors.New("an SSH placement does not pin its endpoint, identity and host key")
+	}
+	return nil
+}
 
 // Installed reports the arm that reaches a Machine this context installs: over
 // SSH as the account its installation created, which escalates through the

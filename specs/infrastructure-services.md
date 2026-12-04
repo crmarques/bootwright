@@ -79,7 +79,9 @@ The controller arm requires this context's verified
 [host binding](contexts.md#controller-relationship-and-host-binding) and the
 controller runtime of the running build's lock, which a completed setup
 publishes. A missing, contradictory or stale binding refuses before effects
-and names `install`.
+and names `install`. A controller placement names no SSH address, port,
+user, private key or host pin, and asks for no SSH material; a request decoder
+that carries one refuses it (`TestPlacementCheckRefusesSSHMaterialOnALocalPlacement`).
 
 The SSH arm binds the [lifecycle login](api/machines.md#addresses-and-access)
 and the private key and host-pin Secret versions in the plan. For a declared

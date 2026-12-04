@@ -146,7 +146,12 @@ func (s Service) recordedMachinePower(ctx context.Context, run invocation, execu
 	if err != nil {
 		return BlockEvidence{}, Quiescence{}, err
 	}
-	state, err := reader.StartPower(ctx, Probe{ApplyOperation: owner, Context: execution.Context, Block: original, ApplyProved: deps, PreviousEvidence: proof.Evidence, Launch: execution.Launch, Material: run.material.of(original.ID)})
+	lent, err := run.material.lendBound(original, ConsumeStartPower)
+	if err != nil {
+		return BlockEvidence{}, Quiescence{}, err
+	}
+	defer clear(lent)
+	state, err := reader.StartPower(ctx, Probe{ApplyOperation: owner, Context: execution.Context, Block: original, ApplyProved: deps, PreviousEvidence: proof.Evidence, Launch: execution.Launch, Material: lent})
 	return proof, state, err
 }
 
@@ -179,7 +184,7 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 		live = append(live, proof)
 	}
 	for _, proof := range live {
-		if err := s.options.DriveMachine(ctx, run.machineExecution(execution, proof.Block.ID), proof, false); err != nil {
+		if err := s.driveMachine(ctx, run.material, execution, proof, false); err != nil {
 			return err
 		}
 		run.stoppedAgain(proof.Object)
@@ -309,7 +314,7 @@ func (s Service) proveKeptPower(ctx context.Context, store recordReader, name st
 			event := ProgressEvent{Phase: CheckPhase, Block: "kept-power-" + target.Block, Position: index + 1, Total: len(stage.KeptPower),
 				Description: "prove the kept Machine/" + target.Machine + " is " + powerWord(target.Power) + ", changing nothing", Status: "running"}
 			s.report(ctx, event)
-			state, err := s.readKeptPower(ctx, store, name, member.operation.ID, original, reader, launch, material.of(original.ID))
+			state, err := s.readKeptPower(ctx, store, name, member.operation.ID, original, reader, launch, material)
 			proved := state.Settled()
 			if target.Power == operationstore.PoweredOn {
 				proved = state.State == Live
@@ -380,14 +385,20 @@ func (s Service) proveKeptPower(ctx context.Context, store recordReader, name st
 	return destroyKeptHostStopped.Fail("the staged destroy takes back steps on kept Machines in the power state each needs, and "+strings.Join(found, "; "), remedy)
 }
 
-func (s Service) readKeptPower(ctx context.Context, store recordReader, name, owner string, original reconciliation.Block, reader MachineStartPower, launch prerequisites.PythonLaunch, material map[string]secrets.Material) (Quiescence, error) {
+func (s Service) readKeptPower(ctx context.Context, store recordReader, name, owner string, original reconciliation.Block, reader MachineStartPower, launch prerequisites.PythonLaunch, material stepMaterial) (Quiescence, error) {
 	references, err := reader.StartPowerSecrets(original)
 	if err != nil {
 		return Quiescence{}, err
 	}
+	held, err := material.lendBound(original, ConsumeKeptPower)
+	if err != nil {
+		return Quiescence{}, err
+	}
+	defer clear(held)
 	lent := map[string]secrets.Material{}
+	defer clear(lent)
 	for _, reference := range references {
-		value, found := material[reference]
+		value, found := held[reference]
 		if !found {
 			return Quiescence{}, startPowerRefused.Fail("the staged destroy's binding holds no access for the kept Machine/"+original.Object, "restore its frozen credentials")
 		}

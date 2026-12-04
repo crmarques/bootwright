@@ -69,8 +69,13 @@ func (s Service) checkDestroyStart(ctx context.Context, store recordReader, name
 		if describer, described := capability.(applyStartDescriber); described {
 			description = describer.ApplyStartCheck(block)
 		}
-		probe := Probe{Context: name, Block: block, ApplyOperation: owner, Material: material.of(block.ID)}
-		err := s.runStartCheck(ctx, checker, probe, "destroy-start-", description)
+		lent, err := material.lendBound(block, ConsumeStartCheck)
+		if err != nil {
+			return nil, err
+		}
+		probe := Probe{Context: name, Block: block, ApplyOperation: owner, Material: lent}
+		err = s.runStartCheck(ctx, checker, probe, "destroy-start-", description)
+		clear(lent)
 		if err == nil {
 			continue
 		}

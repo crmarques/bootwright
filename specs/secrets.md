@@ -423,7 +423,9 @@ lifecycle consumer: it binds every consumed declaration before operation
 registration, reopens bound material for each attempt, and releases the binding
 only after a completed destroy has removed the effects that needed it. Each
 adapter run is lent, of that material, only the parts its material files name,
-as a view that copies nothing, and no Secret those files do not name. The
+as a view that copies nothing, and no Secret those files do not name; the
+block's Go code is lent only what its capability declares for that read
+([lent material](security.md#lent-material)). The
 binding holds whole versions, so an artifact server's serving certificate
 Secret is bound with the key the server's own block writes, and a consumer that
 verifies the server against it, under the

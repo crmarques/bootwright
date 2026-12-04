@@ -164,18 +164,17 @@ func hostKeysOf(plan, own reconciliation.Plan, material stepMaterial) func(hostK
 		if slices.ContainsFunc(own.Blocks, func(block reconciliation.Block) bool {
 			return block.Kind == string(api.Machine) && block.Object == claim.machine
 		}) {
-			return material.of("")
+			return material.lendHostKey(material.base, claim.knownHostsRef)
 		}
 		for _, block := range plan.Blocks {
 			if block.Kind != string(api.Machine) || block.Object != claim.machine {
 				continue
 			}
-			held := material.of(block.ID)
-			if _, pinned := held[claim.knownHostsRef]; pinned {
+			if held := material.lendHostKey(material.presents(block.ID), claim.knownHostsRef); len(held) != 0 {
 				return held
 			}
 		}
-		return material.of("")
+		return material.lendHostKey(material.base, claim.knownHostsRef)
 	}
 }
 

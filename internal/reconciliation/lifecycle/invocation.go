@@ -291,6 +291,9 @@ func attemptOutputRemediation(execution Execution) string {
 // Materials lists exactly which bound parts a placement needs on disk. A local
 // placement needs none; the SSH arm needs its identity and host key.
 func Materials(placement machineref.Placement) []MaterialFile {
+	if placement.Local() {
+		return nil
+	}
 	var files []MaterialFile
 	if placement.PrivateKeyRef != "" {
 		files = append(files, MaterialFile{Name: "id", Part: secrets.PrivateKeyPart, Secret: placement.PrivateKeyRef, Variable: "identity"})

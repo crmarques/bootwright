@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -551,13 +552,15 @@ func (s Service) invoke(ctx context.Context, run invocation, block reconciliatio
 			}
 		}
 		owner, ownerErr := ownerID(ctx, store, operation, block.ID)
-		if ownerErr != nil {
-			return ownerErr
+		lent, lendErr := run.material.lendBound(block, ConsumeAttempt)
+		if err := cmp.Or(ownerErr, lendErr); err != nil {
+			return err
 		}
+		defer clear(lent)
 		execution := Execution{
 			Operation: operation.ID, Context: tx.Identity().Name, Incarnation: tx.Identity().Incarnation, Continuation: continuation, Attempt: attempt, Resolution: resolution, Block: block,
 			ApplyOperation: owner, ApplyProved: records.applyProved, ApplyPreparations: clonedPreparations(records.preparations), Prepare: prepare, Released: s.released(run, block),
-			Launch: launch, Material: run.material.of(block.ID), Proved: records.proved,
+			Launch: launch, Material: lent, Proved: records.proved,
 			LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 				return s.locateTool(inner, store, view, tx.Identity().Name, operation, plan, tool)
 			},

@@ -55,7 +55,12 @@ func (s Service) prove(ctx context.Context, name string, block reconciliation.Bl
 		return nil
 	}
 	if prover, ok := capability.(bindingProver); ok {
-		return prover.ProveBinding(ctx, name, block, material.of(block.ID))
+		lent, err := material.lendBound(block, ConsumeBindingProof)
+		if err != nil {
+			return err
+		}
+		defer clear(lent)
+		return prover.ProveBinding(ctx, name, block, lent)
 	}
 	return nil
 }

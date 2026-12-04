@@ -1291,7 +1291,7 @@ func (c *testCapability) Apply(ctx context.Context, execution Execution) (Result
 	c.mutex.Lock()
 	c.applies = append(c.applies, execution.Block.ID)
 	c.calls = append(c.calls, "apply:"+execution.Block.ID)
-	c.material = append(c.material, execution.Material)
+	c.material = append(c.material, maps.Clone(execution.Material))
 	c.executions = append(c.executions, execution)
 	hold, released, scripted, failure := c.hold, c.released, c.outcomeFor[execution.Block.ID], c.errorFor[execution.Block.ID]
 	c.mutex.Unlock()

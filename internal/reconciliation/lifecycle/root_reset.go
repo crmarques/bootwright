@@ -6,7 +6,6 @@ import (
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
-	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 func frozenBlanked(block reconciliation.Block) []string {
@@ -168,13 +167,15 @@ func (s Service) rootReset(ctx context.Context, run invocation, execution Execut
 	if err != nil {
 		return RootReset{}, err
 	}
-	presented, lent := run.material.of(original.ID), map[string]secrets.Material{}
+	lent, err := run.material.lendBound(original, ConsumeRootReset)
+	if err != nil {
+		return RootReset{}, err
+	}
 	for _, reference := range references {
-		value, found := presented[reference]
-		if !found {
+		if _, found := lent[reference]; !found {
+			clear(lent)
 			return RootReset{}, startPowerRefused.Fail("the staged destroy's binding holds no access for the kept Machine/"+original.Object, "restore its frozen credentials")
 		}
-		lent[reference] = value
 	}
 	owner := target.member.operation.ID
 	deps, err := s.applyDependencies(ctx, run.store, owner, original.ID)

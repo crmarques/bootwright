@@ -1,0 +1,255 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	machineref "github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/secrets"
+)
+
+// lendingDouble names, per block, the Secrets it references and their classes.
+type lendingDouble struct {
+	Capability
+	references map[string][]string
+	classes    map[string]secrets.Classes
+	refuse     bool
+	retained   *[]map[string]secrets.Material
+}
+
+func (d lendingDouble) SecretReferences(block reconciliation.Block) ([]string, error) {
+	if d.refuse {
+		return nil, errors.New("undecodable request")
+	}
+	return d.references[block.ID], nil
+}
+
+func (d lendingDouble) SecretClasses(block reconciliation.Block) (secrets.Classes, error) {
+	return d.classes[block.ID], nil
+}
+
+func (d lendingDouble) ProveBinding(_ context.Context, _ string, _ reconciliation.Block, material map[string]secrets.Material) error {
+	*d.retained = append(*d.retained, material)
+	if len(material) == 0 {
+		return errors.New("lent nothing")
+	}
+	return nil
+}
+
+type resettingDouble struct {
+	lendingDouble
+	reset []string
+}
+
+func (resettingDouble) RootResetContract() (string, string) { return "reset", "digest" }
+func (r resettingDouble) RootResetSecrets(reconciliation.Block) ([]string, error) {
+	return r.reset, nil
+}
+func (resettingDouble) RootResetRefusal(reconciliation.Block) string { return "" }
+func (resettingDouble) ResetRootDisk(context.Context, RootReset) (reconciliation.Outcome, reconciliation.EffectState, error) {
+	return "", "", nil
+}
+func (resettingDouble) ObserveRootDisk(context.Context, RootReset) (reconciliation.EffectState, error) {
+	return "", nil
+}
+
+type lendResolver struct{ capability Capability }
+
+func (lendResolver) Bindings() []CapabilityBinding { return nil }
+func (r lendResolver) Resolve(string, string) (Capability, bool) {
+	return r.capability, r.capability != nil
+}
+
+func lendBlock(id string) reconciliation.Block {
+	return reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: id, Kind: string(api.Machine), Implementation: "machine-v1"}}
+}
+
+func servingPair() secrets.Material {
+	return secrets.NewMaterial(map[secrets.Part][]byte{secrets.CertificatePart: []byte("CERT"), secrets.PrivateKeyPart: []byte("KEY")})
+}
+
+func lendingMaterial(capability Capability, bound map[string]secrets.Material) stepMaterial {
+	return stepMaterial{opened: map[string]map[string]secrets.Material{"bind-1": bound}, base: "bind-1", capabilities: lendResolver{capability}}
+}
+
+// Two blocks presented by one binding each read only the Secrets their own
+// capability declares for them, never the other's.
+func TestTwoBlocksWithDifferentSecretsNeverSeeEachOthers(t *testing.T) {
+	t.Parallel()
+	double := lendingDouble{references: map[string][]string{"alpha": {"alpha-key"}, "beta": {"beta-key"}}}
+	material := lendingMaterial(double, map[string]secrets.Material{"alpha-key": servingPair(), "beta-key": servingPair()})
+	for block, want := range map[string]string{"alpha": "alpha-key", "beta": "beta-key"} {
+		for _, consumer := range MaterialConsumers {
+			lent, err := material.lendBound(lendBlock(block), consumer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := slices.Sorted(maps.Keys(lent))
+			if consumer == ConsumeRootReset {
+				if len(got) != 0 {
+					t.Errorf("%s's %s was lent %v by a capability that resets no root disk", block, consumer, got)
+				}
+				continue
+			}
+			if !slices.Equal(got, []string{want}) {
+				t.Errorf("%s's %s was lent %v, want only %s", block, consumer, got, want)
+			}
+		}
+	}
+}
+
+// A Secret a block holds as a trust anchor lends its certificate, never its
+// private key, while the block that serves with it is lent both parts.
+func TestATrustAnchorLendsItsCertificateOnly(t *testing.T) {
+	t.Parallel()
+	double := lendingDouble{
+		references: map[string][]string{"server": {"serving"}, "client": {"serving"}},
+		classes:    map[string]secrets.Classes{"server": secrets.Classes{}.Add(secrets.EffectMaterial, "serving"), "client": secrets.Classes{}.Add(secrets.TrustAnchor, "serving")},
+	}
+	material := lendingMaterial(double, map[string]secrets.Material{"serving": servingPair()})
+	for block, want := range map[string][]secrets.Part{"server": {secrets.CertificatePart, secrets.PrivateKeyPart}, "client": {secrets.CertificatePart}} {
+		lent, err := material.lendBound(lendBlock(block), ConsumeAttempt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := lent["serving"].Parts(); !slices.Equal(got, want) {
+			t.Errorf("%s was lent the parts %v, want %v", block, got, want)
+		}
+	}
+}
+
+// A root reset is lent only the Secrets its reset names.
+func TestARootResetIsLentOnlyWhatItsResetNames(t *testing.T) {
+	t.Parallel()
+	double := resettingDouble{lendingDouble: lendingDouble{references: map[string][]string{"node": {"bmc", "pull"}}}, reset: []string{"bmc"}}
+	material := lendingMaterial(double, map[string]secrets.Material{"bmc": servingPair(), "pull": servingPair()})
+	lent, err := material.lendBound(lendBlock("node"), ConsumeRootReset)
+	if err != nil || !slices.Equal(slices.Sorted(maps.Keys(lent)), []string{"bmc"}) {
+		t.Fatalf("the root reset was lent %v (%v), want only bmc", slices.Sorted(maps.Keys(lent)), err)
+	}
+}
+
+// A block whose capability cannot name what it reads is lent nothing and
+// refuses as a defect.
+func TestALendTheCapabilityCannotDeclareRefusesUndeclared(t *testing.T) {
+	t.Parallel()
+	material := lendingMaterial(lendingDouble{refuse: true}, map[string]secrets.Material{"alpha-key": servingPair()})
+	lent, err := material.lendBound(lendBlock("alpha"), ConsumeAttempt)
+	reported := diagnostics.Of(err)
+	if lent != nil || len(reported) != 1 || reported[0].Code != "lend.undeclared" {
+		t.Fatalf("lent %v with %+v", lent, reported)
+	}
+	if exits := lendUndeclared.Exits; len(exits) != 1 || exits[0].Kind != diagnostics.ExitDefect {
+		t.Fatalf("lend.undeclared names the exits %+v, want the defect report", exits)
+	}
+	if _, err := material.lendBound(lendBlock("alpha"), MaterialConsumer("unknown")); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "lend.undeclared" {
+		t.Fatalf("an unknown consumer was lent material: %v", err)
+	}
+}
+
+// The binding proof is lent a map the engine empties once the proof returns,
+// so a capability that keeps it holds nothing afterwards.
+func TestTheLentMapIsClearedWhenTheCallReturns(t *testing.T) {
+	t.Parallel()
+	var retained []map[string]secrets.Material
+	double := lendingDouble{references: map[string][]string{"alpha": {"alpha-key"}}, retained: &retained}
+	h := newHarness(t)
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = lendResolver{double} })
+	material := lendingMaterial(double, map[string]secrets.Material{"alpha-key": servingPair()})
+	if err := h.service.prove(context.Background(), testContextName, lendBlock("alpha"), material); err != nil {
+		t.Fatal(err)
+	}
+	if len(retained) != 1 || len(retained[0]) != 0 {
+		t.Fatalf("the proof kept %v after it returned", retained)
+	}
+	if value, _ := material.opened["bind-1"]["alpha-key"].Part(secrets.CertificatePart); string(value) != "CERT" {
+		t.Fatal("clearing the lent map cleared the binding's own material")
+	}
+}
+
+// The host-key qualifier reads only the value of the known_hosts Secret its
+// claim names, from the binding that presents the Machine block pinning it.
+func TestTheHostKeyQualifierReadsOnlyThePinnedKnownHostsValue(t *testing.T) {
+	t.Parallel()
+	pin := secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("pinned"), secrets.PrivateKeyPart: []byte("KEY")})
+	material := stepMaterial{
+		opened: map[string]map[string]secrets.Material{
+			"own":  {"services-known-hosts": servingPair(), "services-key": servingPair()},
+			"kept": {"services-known-hosts": pin, "services-key": servingPair()},
+		},
+		base: "own", steps: map[string]string{"machine-services": "kept"},
+	}
+	machine := lendBlock("machine-services")
+	machine.Object = "services"
+	read := hostKeysOf(reconciliation.Plan{Blocks: []reconciliation.Block{machine}}, reconciliation.Plan{}, material)(hostKeyedClaim{machine: "services", knownHostsRef: "services-known-hosts"})
+	if got := slices.Sorted(maps.Keys(read)); !slices.Equal(got, []string{"services-known-hosts"}) {
+		t.Fatalf("the qualifier read %v", got)
+	}
+	if parts := read["services-known-hosts"].Parts(); !slices.Equal(parts, []secrets.Part{secrets.ValuePart}) {
+		t.Fatalf("the qualifier read the parts %v of the pinned Machine's known_hosts", parts)
+	}
+}
+
+// lendReaders are the only functions that read the reopened bindings.
+var lendReaders = []string{"lendFrom", "lendHostKey", "clear", "reopenEach"}
+
+// No engine code reads the reopened bindings but the lend functions: every
+// other consumer takes what lendBound declares.
+func TestOnlyTheLendFunctionsReadTheReopenedBindings(t *testing.T) {
+	t.Parallel()
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		for _, read := range openedReads(t, path) {
+			t.Errorf("%s reads the reopened bindings outside lendBound", read)
+		}
+	}
+}
+
+func openedReads(t *testing.T, path string) []string {
+	t.Helper()
+	set := token.NewFileSet()
+	file, err := parser.ParseFile(set, path, nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reads []string
+	for _, declaration := range file.Decls {
+		function, isFunction := declaration.(*ast.FuncDecl)
+		if isFunction && slices.Contains(lendReaders, function.Name.Name) {
+			continue
+		}
+		ast.Inspect(declaration, func(node ast.Node) bool {
+			if selector, isSelector := node.(*ast.SelectorExpr); isSelector && selector.Sel.Name == "opened" {
+				reads = append(reads, set.Position(selector.Pos()).String())
+			}
+			return true
+		})
+	}
+	return reads
+}
+
+// A local placement asks for no SSH material, whatever it carries.
+func TestALocalPlacementListsNoSSHMaterial(t *testing.T) {
+	t.Parallel()
+	local := machineref.Placement{Connection: machineref.ConnectionLocal, Machine: "controller", PrivateKeyRef: "key", KnownHostsRef: "pin"}
+	if files := Materials(local); len(files) != 0 {
+		t.Fatalf("a local placement lists %+v", files)
+	}
+}

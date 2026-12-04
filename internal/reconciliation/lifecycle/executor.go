@@ -112,7 +112,7 @@ type bound struct {
 
 // bind binds a fresh apply's Secrets and reopens each step's presenting binding.
 func (s Service) bind(ctx context.Context, name string, decided operationPlan) (bound, error) {
-	held := bound{material: stepMaterial{bound: map[string]map[string]secrets.Material{}}}
+	held := bound{material: stepMaterial{opened: map[string]map[string]secrets.Material{}, capabilities: s.capabilities}}
 	if decided.fresh && decided.verb == reconciliation.Apply && decided.reopen == "" && len(decided.binding.secrets) != 0 {
 		distinct, kept, err := s.bindDistinct(decided)
 		if err != nil {

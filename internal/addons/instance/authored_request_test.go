@@ -346,3 +346,24 @@ func TestAnApplyOfATamperedAuthoredRequestRefusesBeforeAnyRunnerCall(t *testing.
 		})
 	}
 }
+
+// An instance request whose local placement carries SSH access refuses to
+// decode.
+func TestAnInstanceRequestRefusesALocalPlacementCarryingSSHAccess(t *testing.T) {
+	data := authoredPlan(t, fixtureRegistry(t), authoredCatalog([]string{"widget"}, executableAuthoredAddOn(t, "widget"))).Definitions[0].Request
+	if _, err := DecodeRequest(data); err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatal(err)
+	}
+	fields["placement"].(map[string]any)["privateKeyRef"] = "key"
+	carried, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeRequest(carried); err == nil || !strings.Contains(err.Error(), "must run on the controller") {
+		t.Fatalf("a local placement carrying an SSH identity decoded: %v", err)
+	}
+}

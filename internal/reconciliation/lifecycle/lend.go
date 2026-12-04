@@ -1,0 +1,131 @@
+package lifecycle
+
+import (
+	"slices"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/secrets"
+)
+
+// MaterialConsumer is one closed kind of read of a block's bound material (specs/security.md, Lent material).
+type MaterialConsumer string
+
+const (
+	ConsumeAttempt         MaterialConsumer = "attempt"
+	ConsumeStartCheck      MaterialConsumer = "start check"
+	ConsumeBindingProof    MaterialConsumer = "binding proof"
+	ConsumeQuiescence      MaterialConsumer = "quiescence probe"
+	ConsumeStartPower      MaterialConsumer = "start power proof"
+	ConsumeKeptPower       MaterialConsumer = "kept power read"
+	ConsumeRegisteredPower MaterialConsumer = "registered power"
+	ConsumeDiffObservation MaterialConsumer = "diff observation"
+	ConsumeRootReset       MaterialConsumer = "root reset"
+)
+
+var MaterialConsumers = []MaterialConsumer{
+	ConsumeAttempt, ConsumeStartCheck, ConsumeBindingProof, ConsumeQuiescence, ConsumeStartPower,
+	ConsumeKeptPower, ConsumeRegisteredPower, ConsumeDiffObservation, ConsumeRootReset,
+}
+
+// lendDeclaration is each Secret a consumer reads with its parts; nil lends every part.
+type lendDeclaration map[string][]secrets.Part
+
+var anchorParts = []secrets.Part{secrets.ValuePart, secrets.UsernamePart, secrets.CertificatePart, secrets.PublicKeyPart}
+
+func declaredLends(capability Capability, block reconciliation.Block, consumer MaterialConsumer) (lendDeclaration, error) {
+	if !slices.Contains(MaterialConsumers, consumer) {
+		return nil, lendUndeclared.Fail("the engine lends material to an unknown consumer "+string(consumer)+" of block "+block.ID, "")
+	}
+	declared := lendDeclaration{}
+	if consumer == ConsumeRootReset {
+		resetter, resets := capability.(RootDiskReset)
+		if !resets {
+			return declared, nil
+		}
+		references, err := resetter.RootResetSecrets(block)
+		if err != nil {
+			return nil, lendUndeclared.Fail("the capability of block "+block.ID+" cannot name the Secrets its root reset reads", "")
+		}
+		for _, reference := range references {
+			declared[reference] = nil
+		}
+		return declared, nil
+	}
+	referencer, names := capability.(SecretReferencer)
+	if !names {
+		return declared, nil
+	}
+	references, err := referencer.SecretReferences(block)
+	if err != nil {
+		return nil, lendUndeclared.Fail("the capability of block "+block.ID+" cannot name the Secrets it reads", "")
+	}
+	classes := secrets.Classes{}
+	if classifier, classifies := capability.(SecretClassifier); classifies {
+		if classes, err = classifier.SecretClasses(block); err != nil {
+			return nil, lendUndeclared.Fail("the capability of block "+block.ID+" cannot class the Secrets it reads", "")
+		}
+	}
+	for _, reference := range references {
+		anchor := classes.Of(reference) == secrets.TrustAnchor
+		switch {
+		case reference == "":
+		case anchor:
+			declared[reference] = anchorParts
+		default:
+			declared[reference] = nil
+		}
+	}
+	return declared, nil
+}
+
+// LentMaterial is exactly the declared parts of bound; its holder clears the map, never the bytes.
+func LentMaterial(capability Capability, block reconciliation.Block, consumer MaterialConsumer, bound map[string]secrets.Material) (map[string]secrets.Material, error) {
+	declared, err := declaredLends(capability, block, consumer)
+	if err != nil {
+		return nil, err
+	}
+	lent := make(map[string]secrets.Material, len(declared))
+	for name, parts := range declared {
+		material, held := bound[name]
+		if !held {
+			continue
+		}
+		if parts == nil {
+			parts = material.Parts()
+		}
+		lent[name] = material.Lend(parts...)
+	}
+	return lent, nil
+}
+
+// lendBound is the only reader of the reopened bindings; the caller clears its map on return.
+func (m stepMaterial) lendBound(block reconciliation.Block, consumer MaterialConsumer) (map[string]secrets.Material, error) {
+	return m.lendFrom(m.presents(block.ID), block, consumer)
+}
+
+func (m stepMaterial) lendFrom(binding string, block reconciliation.Block, consumer MaterialConsumer) (map[string]secrets.Material, error) {
+	if m.capabilities == nil {
+		return map[string]secrets.Material{}, nil
+	}
+	capability, found := m.capabilities.Resolve(block.Kind, block.Implementation)
+	if !found {
+		return map[string]secrets.Material{}, nil
+	}
+	return LentMaterial(capability, block, consumer, m.opened[binding])
+}
+
+// lendHostKey lends the host-key qualifier only the value of the known_hosts Secret its claim names.
+func (m stepMaterial) lendHostKey(binding, knownHostsRef string) map[string]secrets.Material {
+	lent := map[string]secrets.Material{}
+	if material, held := m.opened[binding][knownHostsRef]; held {
+		lent[knownHostsRef] = material.Lend(secrets.ValuePart)
+	}
+	return lent
+}
+
+func (m stepMaterial) presents(block string) string {
+	if binding, routed := m.steps[block]; routed {
+		return binding
+	}
+	return m.base
+}

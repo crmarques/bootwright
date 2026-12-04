@@ -56,12 +56,18 @@ func (s Service) checkApplyStart(ctx context.Context, run invocation, states map
 		if err != nil {
 			return err
 		}
-		probe := Probe{Context: run.tx.Identity().Name, Block: block, ApplyOperation: owner, Material: run.material.of(block.ID)}
+		lent, err := run.material.lendBound(block, ConsumeStartCheck)
+		if err != nil {
+			return err
+		}
+		probe := Probe{Context: run.tx.Identity().Name, Block: block, ApplyOperation: owner, Material: lent}
 		description := ""
 		if describer, described := capability.(applyStartDescriber); described {
 			description = describer.ApplyStartCheck(block)
 		}
-		if err := s.runStartCheck(ctx, checker, probe, "apply-start-", description); err != nil {
+		err = s.runStartCheck(ctx, checker, probe, "apply-start-", description)
+		clear(lent)
+		if err != nil {
 			return err
 		}
 	}
