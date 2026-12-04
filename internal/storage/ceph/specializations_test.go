@@ -93,13 +93,16 @@ func TestHostEvidenceSpecializationsMemberIsOptionalAndClosed(t *testing.T) {
 		}
 	}
 	for name, member := range malformedSpecializations() {
-		_, err := observe(withSpecializations(t, plain, "uid", member))
-		if d := diagnostics.Of(err); len(d) != 1 || d[0].Message != "Ceph host evidence names malformed specialization ids" {
-			t.Errorf("%s: %v", name, d)
+		observation, err := observe(withSpecializations(t, plain, "uid", member))
+		got, explained := NewHost(nil).Unresolved(reconciliation.Apply, e.Block, observation.Evidence, nil)
+		if err != nil || observation.Effect != reconciliation.EffectUnknown || !explained || got.Cause != lifecycle.UnknownContradictory || !strings.Contains(got.Reason, "Ceph host evidence names malformed specialization ids") {
+			t.Errorf("%s: %+v (%v) explained as %+v (%t)", name, observation, err, got, explained)
 		}
 	}
 	other := preparedEvidence(t, e, r, func(v *HostEvidence) { v.Version = "ceph-host-evidence-v2" })
-	if _, err := observe(other); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Message != "Ceph host evidence names another request" {
-		t.Fatalf("host evidence of another version read as %v", diagnostics.Of(err))
+	observation, err := observe(other)
+	got, explained := NewHost(nil).Unresolved(reconciliation.Apply, e.Block, observation.Evidence, nil)
+	if err != nil || observation.Effect != reconciliation.EffectUnknown || !explained || !strings.Contains(got.Reason, "Ceph host evidence names another request") {
+		t.Fatalf("host evidence of another version read as %+v (%v), explained as %+v", observation, err, got)
 	}
 }

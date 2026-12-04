@@ -119,12 +119,11 @@ func (c *addonCapability) ReadsMaterialOnlyInApply(block reconciliation.Block) b
 	return strings.HasPrefix(block.ID, "addon-") || strings.HasPrefix(block.ID, "signon-")
 }
 
-func (c *addonCapability) UnresolvedAdded(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool) {
-	return Unresolved{Reason: "an object is foreign", Remedy: "remove the object"}, true
-}
-
-func (c *addonCapability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage) (Unresolved, bool) {
-	return Unresolved{Reason: "an object is foreign", Remedy: "destroy and apply again"}, true
+func (c *addonCapability) Unresolved(_ reconciliation.Verb, _ reconciliation.Block, _ json.RawMessage, owned []OwnedBlock) (Unresolved, bool) {
+	if owned != nil {
+		return Unresolved{Cause: UnknownForeign, Subject: "an object", Reason: "an object is foreign", Remedy: "remove the object"}, true
+	}
+	return Unresolved{Cause: UnknownForeign, Subject: "an object", Reason: "an object is foreign", Remedy: "destroy and apply again"}, true
 }
 
 type additiveFixture struct {

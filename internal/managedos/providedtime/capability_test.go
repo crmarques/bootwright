@@ -158,13 +158,13 @@ func TestTimeRefusalsRenderOnlyTheAdapterDetailsTheyRecognize(t *testing.T) {
 
 func TestTimeUnresolvedApplyIsDriftNamingTheServers(t *testing.T) {
 	execution := timeExecution(t)
-	if _, ok := (Capability{}).Unresolved(reconciliation.Destroy, execution.Block, json.RawMessage(`{}`)); ok {
+	if _, ok := (Capability{}).Unresolved(reconciliation.Destroy, execution.Block, json.RawMessage(`{}`), nil); ok {
 		t.Fatal("a destroy was explained as drift")
 	}
-	if _, ok := (Capability{}).Unresolved(reconciliation.Apply, execution.Block, nil); ok {
+	if _, ok := (Capability{}).Unresolved(reconciliation.Apply, execution.Block, nil, nil); ok {
 		t.Fatal("a missing record was explained as drift")
 	}
-	if _, ok := (Capability{}).Unresolved(reconciliation.Apply, execution.Block, json.RawMessage(`{"servers":[]}`)); !ok {
+	if _, ok := (Capability{}).Unresolved(reconciliation.Apply, execution.Block, json.RawMessage(`{"servers":[]}`), nil); !ok {
 		t.Fatal("an unproved apply was not explained")
 	}
 }

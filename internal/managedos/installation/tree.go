@@ -324,7 +324,7 @@ func (c TreeCapability) observe(ctx context.Context, execution lifecycle.Executi
 func (TreeCapability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "installation consumers precede their package tree in removal"}, nil
 }
-func (TreeCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage) (lifecycle.Unresolved, bool) {
+func (TreeCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeTreeRequest(block.Request)
 	if err != nil {
 		return lifecycle.Unresolved{}, false

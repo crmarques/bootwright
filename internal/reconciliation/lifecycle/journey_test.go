@@ -1224,6 +1224,10 @@ func (c *testCapability) Removal(_ context.Context, block reconciliation.Block) 
 
 // Quiescent answers from the fixture, and settles by default so a removal that
 // is not exercising the gate is not written as though it were.
+func (*testCapability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool) {
+	return Unresolved{}, false
+}
+
 func (c *testCapability) Quiescent(_ context.Context, probe Probe) (Quiescence, error) {
 	c.record(&c.probes, probe.Block.ID)
 	c.mutex.Lock()

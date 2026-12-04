@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -224,27 +225,49 @@ func (e HostEvidence) empty() bool {
 	return !e.Ready && !e.Removed && !e.Route && e.FIPS == nil && e.ImageID == "" && e.UID == 0 && e.GID == 0 && e.Label == "" && e.PolicySHA256 == "" && e.CephadmSHA256 == "" && e.PlanDigest == "" && len(e.Devices) == 0
 }
 
-func (e HostEvidence) prepared(r HostRequest) bool {
+func (e HostEvidence) prepared(r HostRequest) bool { return e.preparedRefusal(r) == "" }
+
+func (e HostEvidence) preparedRefusal(r HostRequest) string {
 	host, ok := r.target()
-	if !ok || !e.Ready || e.Removed || !e.Route || !hex64(e.ImageID) || e.UID <= 0 || e.UID != e.GID || e.UID >= 65536 || e.Label != SharedLabel ||
-		!hex64(e.PolicySHA256) || !hex64(e.CephadmSHA256) || !hex64(e.PlanDigest) || len(e.Devices) != len(host.Devices) {
-		return false
+	switch {
+	case !ok:
+		return "the frozen request names no such host"
+	case !e.Ready:
+		return "it does not report the preparation ready"
+	case e.Removed:
+		return "it reports the preparation released"
+	case !e.Route:
+		return "the native SSH route inside the image is not proved"
+	case !hex64(e.ImageID):
+		return "the pulled image reports no image identity"
+	case e.UID <= 0 || e.UID != e.GID || e.UID >= 65536:
+		return "the image's runtime user and group are not one unprivileged identity"
+	case e.Label != SharedLabel:
+		return "the shared SELinux label is " + strconv.Quote(e.Label) + ", not " + SharedLabel
+	case !hex64(e.PolicySHA256):
+		return "it reports no digest of the runtime policy"
+	case !hex64(e.CephadmSHA256):
+		return "it reports no digest of the cephadm executable"
+	case !hex64(e.PlanDigest):
+		return "it reports no digest of the package plan"
+	case len(e.Devices) != len(host.Devices):
+		return "it reports " + strconv.Itoa(len(e.Devices)) + " devices where the request froze " + strconv.Itoa(len(host.Devices))
 	}
 	if observed := host.Provided && r.Cluster.Security != nil && r.Cluster.Security.FIPS; observed != (e.FIPS != nil) || observed && !e.FIPS.proved(host.FIPSSubpolicies) {
-		return false
+		return "its FIPS proof does not match the frozen security policy"
 	}
 	for i, device := range host.Devices {
 		if host.Physical {
 			if !physicalBinding(e.Devices[i], device) {
-				return false
+				return "device " + device.Path + " is not bound to the physical identity the request froze"
 			}
 			continue
 		}
 		if e.Devices[i].Path != device.Path || e.Devices[i].Serial != device.Serial || !validDeviceID(e.Devices[i].DeviceID) {
-			return false
+			return "device " + device.Path + " does not report the frozen path and serial " + device.Serial + " with a native identity"
 		}
 	}
-	return true
+	return ""
 }
 
 func physicalBinding(observed HostDevice, device Device) bool {
@@ -656,7 +679,7 @@ func (c HostCapability) Observe(ctx context.Context, e lifecycle.Execution) (lif
 	}
 	evidence, err := decodeHostEvidence(result.Evidence, e.Block.RequestDigest)
 	if err != nil {
-		return unknown, err
+		return hostUnknown(r, result.Evidence), nil
 	}
 	return lifecycle.Observation{Effect: hostEffect(evidence, r), Evidence: result.Evidence}, nil
 }
@@ -718,12 +741,16 @@ func (c HostCapability) ObserveRemoval(ctx context.Context, e lifecycle.Executio
 	}
 	host, _ := frozen.target()
 	if keptBlock(e.Block) {
-		observed, evidence, err := c.releaseKept(ctx, e, "observe")
+		prepared, result, err := c.runKept(ctx, e, "observe")
 		if err != nil {
 			return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 		}
+		observed, err := decodeHostEvidence(result.Evidence, e.Block.RequestDigest)
+		if err != nil || !observed.identifies(prepared) {
+			return hostUnknown(prepared, result.Evidence), nil
+		}
 		if observed.Removed {
-			return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
+			return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: result.Evidence}, nil
 		}
 		return lifecycle.Observation{Effect: reconciliation.EffectNoEffect}, nil
 	}

@@ -16,12 +16,12 @@ type unresolvedCase struct {
 	explains bool
 }
 
-func requireUnresolved(t *testing.T, reporter lifecycle.UnresolvedReporter, block reconciliation.Block, cases map[string]unresolvedCase) {
+func requireUnresolved(t *testing.T, reporter lifecycle.Capability, block reconciliation.Block, cases map[string]unresolvedCase) {
 	t.Helper()
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
-			got, explains := reporter.Unresolved(test.verb, block, test.evidence)
-			if explains != test.explains || got != test.want {
+			got, explains := reporter.Unresolved(test.verb, block, test.evidence, nil)
+			if explains != test.explains || !sameExplanation(got, test.want) {
 				t.Fatalf("unresolved = %+v (%t), want %+v (%t)", got, explains, test.want, test.explains)
 			}
 		})
@@ -79,4 +79,11 @@ func TestUnresolvedNamesTheRefusingCheck(t *testing.T) {
 			"no evidence":                    {reconciliation.Apply, json.RawMessage(nil), lifecycle.Unresolved{}, false},
 		})
 	})
+}
+
+// sameExplanation compares the words of two explanations and holds an
+// explanation to a closed cause and a subject.
+func sameExplanation(got, want lifecycle.Unresolved) bool {
+	explained := got.Reason != ""
+	return got.Reason == want.Reason && got.Remedy == want.Remedy && explained == (got.Cause != "") && explained == (got.Subject != "")
 }

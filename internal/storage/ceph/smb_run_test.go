@@ -109,9 +109,8 @@ func TestSMBObserveReportsTheProvedEffect(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := NewSMB(&recordingRunner{result: result}).Observe(context.Background(), e)
-			refusedStop(t, err, cephEvidenceUnproved, "Ceph SMB evidence does not prove the frozen ownership and resource scope", "")
-			if got.Effect != reconciliation.EffectUnknown || len(got.Evidence) != 0 {
-				t.Fatalf("tampered observation = %+v", got)
+			if err != nil || got.Effect != reconciliation.EffectUnknown || string(got.Evidence) != string(result.Evidence) || len(got.Produced) != 0 {
+				t.Fatalf("tampered observation = %+v (%v)", got, diagnostics.Of(err))
 			}
 		})
 	}

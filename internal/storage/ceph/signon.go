@@ -566,7 +566,7 @@ func (c SignOnCapability) Apply(ctx context.Context, e lifecycle.Execution) (lif
 
 func (c SignOnCapability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
-	_, unit, err := c.prepare(ctx, e)
+	request, unit, err := c.prepare(ctx, e)
 	if err != nil {
 		return unknown, err
 	}
@@ -583,7 +583,8 @@ func (c SignOnCapability) Observe(ctx context.Context, e lifecycle.Execution) (l
 	}
 	effect, err := EvaluateEvidence(result.Evidence, unit, e.Block.RequestDigest, false)
 	if err != nil {
-		return unknown, err
+		unknown.Evidence, unknown.Unknown = result.Evidence, signOnUnread(request, result.Evidence)
+		return unknown, nil
 	}
 	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, nil
 }

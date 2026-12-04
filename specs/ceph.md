@@ -1435,7 +1435,9 @@ physical retirement proof below for every physical host. An installed host whose
 preparation and core cluster blocks are both positively unstarted needs no
 native cleanup receipt. Its disk policy still applies. Foreign state or an interrupted unproved
 cleanup refuses or remains partial. Generic online removal remains closed by
-the client-quiescence requirement.
+the client-quiescence requirement. The physical retirement's observations read
+only the policy and receipts it recorded, so they record no evidence that can
+stay unknown, and a record they cannot read is their failure.
 
 After a successful native removal, the worker reads the original absence
 checks immediately and up to four more times, five seconds apart while any

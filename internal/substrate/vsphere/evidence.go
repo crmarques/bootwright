@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -68,6 +69,10 @@ const (
 	retiring
 )
 
+func (p phase) String() string {
+	return [...]string{"creating", "ready", "retiring"}[p]
+}
+
 func (e Evidence) phase() phase {
 	if e.Retiring {
 		return retiring
@@ -87,10 +92,21 @@ func validateOwned(data []byte, r Request, digest string, expected phase) error 
 	if !validVMHome(e.VMHome) || !storeReference.MatchString(e.StagingDatastoreRef) {
 		return unproved.Fail("vCenter did not identify the retained VM configuration file and staging datastore", "restore the registered VM inventory")
 	}
-	if e.phase() != expected || expected != ready && e.Power != "poweredOff" || e.Retiring && e.Postcondition || e.Absent || !e.Owned ||
-		owner != r.Owner || !ok || operation == "" || !instanceUUID.MatchString(e.InstanceUUID) ||
-		!vmReference.MatchString(e.MoRef) || !slices.Contains([]string{"poweredOff", "poweredOn", "suspended"}, e.Power) {
-		return unproved.Fail("the VM identity, ownership marker and power state were not proved", "")
+	switch {
+	case e.Retiring && e.Postcondition:
+		return unproved.Fail("the VM reports both retiring its disks and a proved creation", "")
+	case e.Absent || !e.Owned:
+		return unproved.Fail("vCenter does not report the VM as owned by this context", "")
+	case e.phase() != expected:
+		return unproved.Fail("the VM is "+e.phase().String()+", not "+expected.String(), "")
+	case expected != ready && e.Power != "poweredOff":
+		return unproved.Fail("the VM is "+e.Power+" while it is "+expected.String(), "")
+	case owner != r.Owner || !ok || operation == "":
+		return unproved.Fail("the VM's ownership marker names another owner", "")
+	case !instanceUUID.MatchString(e.InstanceUUID) || !vmReference.MatchString(e.MoRef):
+		return unproved.Fail("vCenter did not return a valid instance UUID and managed object reference for the VM", "")
+	case !slices.Contains([]string{"poweredOff", "poweredOn", "suspended"}, e.Power):
+		return unproved.Fail("the VM's power state "+strconv.Quote(e.Power)+" is not one vCenter reports", "")
 	}
 	names := map[string]bool{"root": true}
 	for _, disk := range r.DataDisks {

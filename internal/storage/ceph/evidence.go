@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/canonicaljson"
@@ -493,9 +494,17 @@ func everyDocumentRuns(e Evidence, r Request) bool {
 	return len(documents) != 0
 }
 
-func validateScope(e Evidence, r Request) bool {
-	if !subsetNames(e.Hosts, hostNames(r)) || !validOSDs(e, r, false) || !validDaemons(e, r) {
-		return false
+func validateScope(e Evidence, r Request) bool { return scopeRefusal(e, r) == "" }
+
+func scopeRefusal(e Evidence, r Request) string {
+	if !subsetNames(e.Hosts, hostNames(r)) {
+		return "it reports a host outside the frozen host set, or one twice"
+	}
+	if !validOSDs(e, r, false) {
+		return "it reports an OSD outside the frozen device set, twice, or without an identity"
+	}
+	if !validDaemons(e, r) {
+		return "it reports a daemon of no frozen service document or on a host outside that document's placement"
 	}
 	mons, _ := servicePlacement(r, "mon")
 	mgrs, _ := servicePlacement(r, "mgr")
@@ -503,27 +512,48 @@ func validateScope(e Evidence, r Request) bool {
 	if e.MGRActive != "" {
 		active = append(active, e.MGRActive)
 	}
-	if !subsetNames(e.Monitors, mons) || !subsetNames(append(active, e.MGRStandbys...), mgrs) {
-		return false
+	if !subsetNames(e.Monitors, mons) {
+		return "it reports a monitor outside the frozen monitor placement"
+	}
+	if !subsetNames(append(active, e.MGRStandbys...), mgrs) {
+		return "it reports a manager outside the frozen manager placement"
 	}
 	row, found := actions[r.Action]
 	if !found {
-		return e.Resource.Path == "" && e.Client == ""
+		if e.Resource.Path != "" || e.Client != "" {
+			return "it reports a resource or client for an action that has none"
+		}
+		return ""
 	}
-	return row.scope(e, r)
+	if !row.scope(e, r) {
+		return "the resource or client it reports is outside the frozen scope of the " + r.Action + " action"
+	}
+	return ""
 }
 
-func validateReady(e Evidence, r Request) bool {
+func validateReady(e Evidence, r Request) bool { return readyRefusal(e, r) == "" }
+
+func readyRefusal(e Evidence, r Request) string {
 	if !sameNames(e.Hosts, hostNames(r)) {
-		return false
+		return "the hosts it reports are not exactly the frozen hosts"
 	}
 	_, monCount := servicePlacement(r, "mon")
 	_, mgrCount := servicePlacement(r, "mgr")
-	if monCount <= 0 || len(e.Monitors) != monCount || mgrCount <= 0 || e.MGRActive == "" || len(e.MGRStandbys)+1 != mgrCount || !validOSDs(e, r, true) || !slices.Contains([]string{"HEALTH_OK", "HEALTH_WARN", "HEALTH_ERR"}, e.Health) {
-		return false
+	switch {
+	case monCount <= 0 || len(e.Monitors) != monCount:
+		return "it reports " + strconv.Itoa(len(e.Monitors)) + " monitors in quorum where the request froze " + strconv.Itoa(monCount)
+	case mgrCount <= 0 || e.MGRActive == "" || len(e.MGRStandbys)+1 != mgrCount:
+		return "its active and standby managers are not the " + strconv.Itoa(mgrCount) + " the request froze"
+	case !validOSDs(e, r, true):
+		return "its OSDs are not exactly the declared data devices, each with an identity"
+	case !slices.Contains([]string{"HEALTH_OK", "HEALTH_WARN", "HEALTH_ERR"}, e.Health):
+		return "its health state " + strconv.Quote(e.Health) + " is not one the cluster reports"
 	}
 	row, found := actions[r.Action]
-	return found && row.ready(e, r)
+	if !found || !row.ready(e, r) {
+		return "the " + r.Action + " resource it reports is not present as the request froze it"
+	}
+	return ""
 }
 
 // EvaluateEvidence rejects foreign, incomplete or contradictory identity
@@ -534,48 +564,117 @@ func EvaluateEvidence(data []byte, r Request, digest string, removal bool) (reco
 	if err != nil {
 		return reconciliation.EffectUnknown, err
 	}
-	if e.Version != EvidenceVersion || e.Request != digest || digest == "" || e.Action != r.Action || e.Owner != r.Owner || r.Owner == "" || e.FSID != r.FSID || r.FSID == "" || !validateScope(e, r) || !validDashboard(e, r) || !validEndpoint(e, r) || !validSSO(e, r) || !validIncarnation(e.Incarnation) || !validStretchEvidence(e, r) || !validReadings(e, r) || !validReadiness(e) {
+	effect, refused := readEvidence(e, r, digest, removal)
+	if refused.message != "" {
 		return reconciliation.EffectUnknown, evidenceFailure()
 	}
+	return effect, nil
+}
+
+type evidenceRefusal struct {
+	message       string
+	contradictory bool
+}
+
+func refusedBy(message string) evidenceRefusal { return evidenceRefusal{message: message} }
+func contradictedBy(message string) evidenceRefusal {
+	return evidenceRefusal{message: message, contradictory: true}
+}
+
+func identityRefusal(e Evidence, r Request, digest string) evidenceRefusal {
+	switch {
+	case e.Version != EvidenceVersion:
+		return contradictedBy("it is evidence version " + strconv.Quote(e.Version) + " where this build reads " + EvidenceVersion)
+	case e.Request != digest || digest == "":
+		return contradictedBy("it names another request than the frozen one")
+	case e.Action != r.Action:
+		return contradictedBy("it is evidence of the " + strconv.Quote(e.Action) + " action where the block froze " + strconv.Quote(r.Action))
+	case e.Owner != r.Owner || r.Owner == "":
+		return refusedBy("it names another owner than the operation that applied the block")
+	case e.FSID != r.FSID || r.FSID == "":
+		return refusedBy("it names FSID " + e.FSID + " where the block's owner derives " + r.FSID)
+	}
+	return evidenceRefusal{}
+}
+
+func shapeRefusal(e Evidence, r Request) evidenceRefusal {
+	if message := scopeRefusal(e, r); message != "" {
+		return refusedBy(message)
+	}
+	switch {
+	case !validDashboard(e, r):
+		return refusedBy("its dashboard or monitor addresses are outside the frozen hosts or malformed")
+	case !validEndpoint(e, r):
+		return refusedBy("the endpoint it reports does not match the frozen endpoint")
+	case !validSSO(e, r):
+		return refusedBy("it reports a single sign-on state this action has none of")
+	case !validIncarnation(e.Incarnation):
+		return refusedBy("its monitor map creation time is malformed")
+	case !validStretchEvidence(e, r):
+		return refusedBy("its stretch state does not match the frozen stretch topology")
+	case !validReadings(e, r):
+		return refusedBy("its pool or inventory reading is inconsistent with the frozen request")
+	case !validReadiness(e):
+		return refusedBy("its readiness facts are malformed")
+	}
+	return evidenceRefusal{}
+}
+
+func absentReading(e Evidence, r Request, removal bool) (reconciliation.EffectState, evidenceRefusal) {
+	unknown := reconciliation.EffectUnknown
+	if r.Action == "cluster" && (!sameNames(e.Hosts, hostNames(r)) || len(e.Monitors) != 0 || len(e.OSDs) != 0 || e.MGRActive != "" || len(e.MGRStandbys) != 0) {
+		return unknown, contradictedBy("it reports the cluster absent yet lists monitors, OSDs or managers, or not every frozen host")
+	}
+	if e.Resource != (ResourceEvidence{}) || e.Client != "" || len(e.Daemons) != 0 || e.Endpoint != (EndpointEvidence{}) || e.SSO != "" {
+		return unknown, contradictedBy("it reports the resource absent yet names a resource, client, daemon or endpoint")
+	}
+	if removal {
+		if !e.Removed {
+			return unknown, refusedBy("it reports the resource absent without reporting its removal complete")
+		}
+		return reconciliation.EffectCompleted, evidenceRefusal{}
+	}
+	return reconciliation.EffectNoEffect, evidenceRefusal{}
+}
+
+func readEvidence(e Evidence, r Request, digest string, removal bool) (reconciliation.EffectState, evidenceRefusal) {
+	unknown := reconciliation.EffectUnknown
+	if refused := identityRefusal(e, r, digest); refused.message != "" {
+		return unknown, refused
+	}
+	if refused := shapeRefusal(e, r); refused.message != "" {
+		return unknown, refused
+	}
 	if e.Ready && (!e.Owned || !e.Exists || e.Partial || e.Removed) || e.Removed && (!e.Owned || e.Exists || e.Ready || e.Partial) || e.Partial && (!e.Owned || !e.Exists || e.Ready || e.Removed) {
-		return reconciliation.EffectUnknown, evidenceFailure()
+		return unknown, contradictedBy("its ready, partial, removed, exists and owned flags contradict one another")
 	}
 	// Daemon absence cannot prove cluster disk/key/authorization cleanup. No
 	// image is qualified to publish such a removal proof in this version.
 	if removal && r.Action == "cluster" && !e.Ready {
-		return reconciliation.EffectUnknown, evidenceFailure()
+		return unknown, refusedBy("daemon absence cannot prove the cluster's disks, keys and authorization removed")
 	}
 	if !e.Exists && !e.Ready && !e.Partial {
-		if r.Action == "cluster" && (!sameNames(e.Hosts, hostNames(r)) || len(e.Monitors) != 0 || len(e.OSDs) != 0 || e.MGRActive != "" || len(e.MGRStandbys) != 0) {
-			return reconciliation.EffectUnknown, evidenceFailure()
-		}
-		if e.Resource != (ResourceEvidence{}) || e.Client != "" || len(e.Daemons) != 0 || e.Endpoint != (EndpointEvidence{}) || e.SSO != "" {
-			return reconciliation.EffectUnknown, evidenceFailure()
-		}
-		if removal {
-			if !e.Removed {
-				return reconciliation.EffectUnknown, evidenceFailure()
-			}
-			return reconciliation.EffectCompleted, nil
-		}
-		return reconciliation.EffectNoEffect, nil
+		return absentReading(e, r, removal)
 	}
 	if !e.Owned {
-		return reconciliation.EffectUnknown, evidenceFailure()
+		return unknown, refusedBy("it reports a resource no owner this block recognizes holds")
 	}
 	if e.Ready {
-		if !validateReady(e, r) || !readinessGates(e, r) {
-			return reconciliation.EffectUnknown, evidenceFailure()
+		if message := readyRefusal(e, r); message != "" {
+			return unknown, refusedBy(message)
+		}
+		if message := gateRefusal(e, r); message != "" {
+			return unknown, refusedBy(message)
 		}
 		if removal {
-			return reconciliation.EffectNoEffect, nil
+			return reconciliation.EffectNoEffect, evidenceRefusal{}
 		}
-		return reconciliation.EffectCompleted, nil
+		return reconciliation.EffectCompleted, evidenceRefusal{}
 	}
 	if e.Partial {
-		return reconciliation.EffectPartial, nil
+		return reconciliation.EffectPartial, evidenceRefusal{}
 	}
-	return reconciliation.EffectUnknown, evidenceFailure()
+	return unknown, contradictedBy("it reports the resource existing and owned, neither ready nor partial")
 }
 
 func nvmeofResource(e Evidence, r Request) bool {

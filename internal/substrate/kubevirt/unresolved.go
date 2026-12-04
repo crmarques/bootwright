@@ -12,7 +12,7 @@ import (
 // this context's, and a host that did not answer are each named with the
 // VirtualMachine; otherwise the check that decided names the difference.
 // Evidence it cannot read, or for another request, is left to the engine.
-func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
+func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeMachineRequest(block.Request)
 	if err != nil {
 		return lifecycle.Unresolved{}, false
@@ -20,8 +20,10 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 	vm := "VirtualMachine " + request.Namespace + "/" + request.Name
 	if len(evidence) == 0 {
 		return lifecycle.Unresolved{
-			Reason: "its observation returned no evidence for " + vm,
-			Remedy: "read why in the resolution log and restore the host cluster of InfraProvider/" + request.Provider + " so the observation reaches it",
+			Cause:   lifecycle.UnknownUnanswered,
+			Subject: vm,
+			Reason:  "its observation returned no evidence for " + vm,
+			Remedy:  "read why in the resolution log and restore the host cluster of InfraProvider/" + request.Provider + " so the observation reaches it",
 		}, true
 	}
 	observed, err := decodeMachineEvidence(evidence, block.RequestDigest)
@@ -31,13 +33,17 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 	switch {
 	case observed.Foreign:
 		return lifecycle.Unresolved{
-			Reason: vm + " exists and is not this context's",
-			Remedy: "remove or rename " + vm + ", which this context does not own, or correct the namespace of InfraProvider/" + request.Provider,
+			Cause:   lifecycle.UnknownForeign,
+			Subject: vm,
+			Reason:  vm + " exists and is not this context's",
+			Remedy:  "remove or rename " + vm + ", which this context does not own, or correct the namespace of InfraProvider/" + request.Provider,
 		}, true
 	case !observed.Answered:
 		return lifecycle.Unresolved{
-			Reason: "the host cluster of InfraProvider/" + request.Provider + " did not answer for " + vm,
-			Remedy: unansweredRemedy(request),
+			Cause:   lifecycle.UnknownUnanswered,
+			Subject: vm,
+			Reason:  "the host cluster of InfraProvider/" + request.Provider + " did not answer for " + vm,
+			Remedy:  unansweredRemedy(request),
 		}, true
 	}
 	effect, refused := lifecycle.ReadEffect(machineReading(request, block.RequestDigest), verb, evidence)
@@ -49,7 +55,7 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 
 // Unresolved says why a provider proof's observation proved nothing: the
 // check that failed or the field its presence check refused.
-func (HostCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
+func (HostCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeHostRequest(block.Request)
 	if err != nil || len(evidence) == 0 || verb == reconciliation.Destroy {
 		return lifecycle.Unresolved{}, false

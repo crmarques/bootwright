@@ -254,13 +254,6 @@ func (p plannedCapability) Keep(ctx context.Context, execution Execution) ([]Pro
 	return nil, nil
 }
 
-func (p plannedCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (Unresolved, bool) {
-	if reporter, ok := p.Capability.(UnresolvedReporter); ok {
-		return reporter.Unresolved(verb, block, evidence)
-	}
-	return Unresolved{}, false
-}
-
 func (p plannedCapability) HostMachines(block reconciliation.Block) ([]string, error) {
 	if bound, ok := p.Capability.(HostBound); ok {
 		return bound.HostMachines(block)

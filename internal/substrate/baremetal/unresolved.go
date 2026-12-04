@@ -13,7 +13,7 @@ import (
 // never leaves the block unknown from evidence. Empty evidence, evidence for
 // another request and evidence that does not decode are left to the engine's
 // general reason.
-func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
+func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeRequest(block.Request)
 	if err != nil || len(evidence) == 0 || verb == reconciliation.Destroy {
 		return lifecycle.Unresolved{}, false

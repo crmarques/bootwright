@@ -41,10 +41,17 @@ func TestUnresolvedNamesTheRefusingCheck(t *testing.T) {
 		"no evidence":                  {reconciliation.Apply, nil, lifecycle.Unresolved{}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, explains := New(nil).Unresolved(test.verb, block, test.evidence)
-			if explains != test.explains || got != test.want {
+			got, explains := New(nil).Unresolved(test.verb, block, test.evidence, nil)
+			if explains != test.explains || !sameExplanation(got, test.want) {
 				t.Fatalf("unresolved = %+v (%t), want %+v (%t)", got, explains, test.want, test.explains)
 			}
 		})
 	}
+}
+
+// sameExplanation compares the words of two explanations and holds an
+// explanation to a closed cause and a subject.
+func sameExplanation(got, want lifecycle.Unresolved) bool {
+	explained := got.Reason != ""
+	return got.Reason == want.Reason && got.Remedy == want.Remedy && explained == (got.Cause != "") && explained == (got.Subject != "")
 }

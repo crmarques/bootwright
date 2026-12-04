@@ -173,7 +173,8 @@ func (c SignOnCapability) observeSuspended(ctx context.Context, e lifecycle.Exec
 		return unknown, cephResultInvalid.Fail("Ceph sign-on returned a value it never produces", "")
 	}
 	if _, err := decodeSuspensionEvidence(result.Evidence, e.Block.RequestDigest, signOnSuspended); err != nil {
-		return unknown, err
+		unknown.Evidence, unknown.Unknown = result.Evidence, signOnUnread(r, result.Evidence)
+		return unknown, nil
 	}
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: result.Evidence}, nil
 }

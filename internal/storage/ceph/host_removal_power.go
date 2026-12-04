@@ -108,7 +108,7 @@ func (c HostCapability) observeRetainedHostRemoval(ctx context.Context, e lifecy
 	proof, err := decodeHostEvidence(result.Evidence, e.Block.RequestDigest)
 	if err != nil || !proof.identifies(r) || proof.NativeRemoved && !retained(proof, r) ||
 		!proof.NativeRemoved && (!proof.empty() || proof.Removed) {
-		return unknown, cephUnproved.Fail("the retained-root removal observation did not prove the original Ceph host", "")
+		return hostUnknown(r, result.Evidence), nil
 	}
 	return lifecycle.Observation{Effect: reconciliation.EffectPartial, Evidence: result.Evidence}, nil
 }

@@ -17,11 +17,10 @@ const (
 	unprovedChain   = "no Bootwright command changes this; the apply's records prove the pinned CSV's installation and the installed CSV reports Succeeded, so leave the Subscription as it is and let the owner of the upgrade, the GitOps source, verify that the operator reached the installed CSV"
 )
 
-func (c Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage) (lifecycle.Unresolved, bool) {
-	return c.unresolved(verb, block, data, func(co.Ref) string { return destroyAndApply })
-}
-
-func (c Capability) UnresolvedAdded(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, lineage []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
+func (c Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, lineage []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
+	if lineage == nil {
+		return c.unresolved(verb, block, data, func(co.Ref) string { return destroyAndApply })
+	}
 	cluster := ""
 	if request, err := DecodeRequest(block.Request); err == nil {
 		cluster = request.Cluster
@@ -82,7 +81,7 @@ func (c Capability) unresolved(verb reconciliation.Verb, block reconciliation.Bl
 	}
 	for _, object := range evidence.Observations {
 		if object.Ownership == co.Foreign {
-			return lifecycle.Unresolved{Reason: object.Kind + "/" + object.Namespace + "/" + object.Name + " is foreign", Remedy: remedy(object.Ref)}, true
+			return lifecycle.Unresolved{Cause: lifecycle.UnknownForeign, Subject: object.Kind + "/" + object.Namespace + "/" + object.Name, Reason: object.Kind + "/" + object.Namespace + "/" + object.Name + " is foreign", Remedy: remedy(object.Ref)}, true
 		}
 	}
 	var gaps []co.RetentionGap
@@ -92,7 +91,7 @@ func (c Capability) unresolved(verb reconciliation.Verb, block reconciliation.Bl
 	}
 	if len(gaps) == 0 {
 		if failed, ok := failedRead(evidence.Evidence); ok {
-			return lifecycle.Unresolved{Reason: failed + " of add-on " + request.Package + " on " + request.Cluster + " could not be read", Remedy: readAgain}, true
+			return lifecycle.Unresolved{Cause: lifecycle.UnknownUnanswered, Subject: failed + " of add-on " + request.Package + " on " + request.Cluster, Reason: failed + " of add-on " + request.Package + " on " + request.Cluster + " could not be read", Remedy: readAgain}, true
 		}
 	}
 	gapped, gapReason := map[string]bool{}, ""
@@ -104,7 +103,7 @@ func (c Capability) unresolved(verb reconciliation.Verb, block reconciliation.Bl
 		gapReason += "Subscription/" + gap.Namespace + "/" + gap.Subscription + " reports CSV " + gap.Installed + " in place of the pinned CSV " + gap.Expected + ", and its upgrade chain cannot be proved: " + gap.Detail()
 	}
 	if len(gaps) > 0 && !other {
-		return lifecycle.Unresolved{Reason: gapReason, Remedy: unprovedChain}, true
+		return lifecycle.Unresolved{Cause: lifecycle.UnknownContradictory, Subject: "add-on " + request.Package + " on " + request.Cluster, Reason: gapReason, Remedy: unprovedChain}, true
 	}
 	also := ""
 	if gapReason != "" {
@@ -115,9 +114,9 @@ func (c Capability) unresolved(verb reconciliation.Verb, block reconciliation.Bl
 			continue
 		}
 		subscription := co.Ref{Kind: "Subscription", Namespace: olm.Namespace, Name: olm.Subscription}
-		return lifecycle.Unresolved{Reason: "Subscription/" + olm.Namespace + "/" + olm.Subscription + " reports CSV " + olm.InstalledCSV + " without proving the declared installation" + also, Remedy: remedy(subscription)}, true
+		return lifecycle.Unresolved{Cause: lifecycle.UnknownContradictory, Subject: "Subscription/" + olm.Namespace + "/" + olm.Subscription, Reason: "Subscription/" + olm.Namespace + "/" + olm.Subscription + " reports CSV " + olm.InstalledCSV + " without proving the declared installation" + also, Remedy: remedy(subscription)}, true
 	}
-	return lifecycle.Unresolved{Reason: "add-on " + request.Package + " on " + request.Cluster + " did not prove its objects and checks" + also, Remedy: remedy(co.Ref{})}, true
+	return lifecycle.Unresolved{Cause: lifecycle.UnknownContradictory, Subject: "add-on " + request.Package + " on " + request.Cluster, Reason: "add-on " + request.Package + " on " + request.Cluster + " did not prove its objects and checks" + also, Remedy: remedy(co.Ref{})}, true
 }
 
 func failedRead(evidence co.Evidence) (string, bool) {

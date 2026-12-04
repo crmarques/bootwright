@@ -181,10 +181,10 @@ func (d contractDouble) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Q
 	return lifecycle.Quiescence{State: lifecycle.Quiescent}, nil
 }
 
-func (d contractDouble) Unresolved(_ reconciliation.Verb, block reconciliation.Block, data json.RawMessage) (lifecycle.Unresolved, bool) {
+func (d contractDouble) Unresolved(_ reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	evidence, named := d.doubleEvidence(lifecycle.Execution{Block: block}, data)
 	if !named || evidence.Marker == "owned" || evidence.Marker == "" {
 		return lifecycle.Unresolved{}, false
 	}
-	return lifecycle.Unresolved{Reason: "the double's marker belongs to " + evidence.Marker, Remedy: "remove the foreign marker"}, true
+	return lifecycle.UnknownCause{Kind: lifecycle.UnknownForeign, Subject: "the double's marker", Sibling: evidence.Marker}.Unresolved(), true
 }

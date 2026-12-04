@@ -163,11 +163,5 @@ func (c Capability) observeWaived(ctx context.Context, execution lifecycle.Execu
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	effect := reconciliation.EffectUnknown
-	if waivedRetention(result.Evidence, execution.Block.RequestDigest) {
-		effect = reconciliation.EffectCompleted
-	} else if eraseUnfinished(result.Evidence, execution.Block.RequestDigest) {
-		effect = reconciliation.EffectPartial
-	}
-	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, nil
+	return observedRemoval(request, true, execution.Block.RequestDigest, result.Evidence), nil
 }

@@ -240,6 +240,14 @@ type Capability interface {
 	// tell the removal's postcondition from a target it could not read reports
 	// inconclusive, never completed or no-effect; a failed read stays unknown.
 	ObserveRemoval(context.Context, Execution) (Observation, error)
+	// Unresolved says, with its closed cause and subject, why an observation of
+	// a frozen block proved nothing, from only the evidence it recorded, for the
+	// verb the operation froze. owned lists the lineage's blocks for a block of
+	// an unfinished additive apply and is nil otherwise. It reports false for
+	// evidence it cannot explain, and always for a capability that records none
+	// that can stay unknown; it is on the port so no capability is silently
+	// left on the engine's general reason.
+	Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool)
 }
 
 // Keeper is the optional half of a capability whose removal deletes a copy of
@@ -624,21 +632,6 @@ type NothingLive interface {
 	RecordProves(block reconciliation.Block, evidence json.RawMessage) bool
 }
 
-// UnresolvedReporter lets a capability say why an observation of one of its
-// frozen blocks proved nothing, from the evidence that observation recorded,
-// which is empty when it read none, for the verb the operation froze: an
-// apply's and a removal's resolutions read the same evidence differently. It
-// reads what was recorded and nothing else, so the refusal that follows the
-// observation and a later status say the same thing. It reports false for
-// evidence it cannot explain, and the engine then gives its own general reason.
-// Only the words are the capability's: an explained block stays unknown
-// exactly as an unexplained one does. A resolution whose observation could not
-// run is explained by the failure it recorded, before any capability reads its
-// evidence.
-type UnresolvedReporter interface {
-	Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage) (Unresolved, bool)
-}
-
 // ToolLocator is the controller stage capability's answer to every other block
 // of its plan: where the closure its frozen block proved published one
 // executable on this host. The engine hands it what that block proved in the
@@ -673,18 +666,17 @@ type OwnedBlock struct {
 	Block     reconciliation.Block
 }
 
-type AddedUnresolvedReporter interface {
-	UnresolvedAdded(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool)
-}
-
 // Unresolved is why one effect's outcome stayed unknown, in the operator's
 // terms: the foreign object, named, the target that could not be read, with
 // its host or endpoint, or the listener with nothing of the target behind it.
 // Remedy is what the operator does before repeating the verb, which then
-// observes the effect again.
+// observes the effect again. Cause is the closed kind of unknown and Subject
+// the target it names, with its host.
 type Unresolved struct {
-	Reason string
-	Remedy string
+	Cause   UnknownKind
+	Subject string
+	Reason  string
+	Remedy  string
 }
 
 // OperationStore is the durable record set one operation publishes through.
@@ -1045,7 +1037,7 @@ func (c UnknownCause) Unresolved() Unresolved {
 	if c.Detail != "" {
 		reason += ": " + c.Detail
 	}
-	return Unresolved{Reason: reason, Remedy: known.Remedy}
+	return Unresolved{Cause: c.Kind, Subject: subject, Reason: reason, Remedy: known.Remedy}
 }
 
 func Undecodable(subject string, err error) *UnknownCause {

@@ -66,6 +66,10 @@ func (installedSystem) Destroy(context.Context, lifecycle.Execution) (lifecycle.
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"removed":true}`)}, nil
 }
 
+func (installedSystem) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
+	return lifecycle.Unresolved{}, false
+}
+
 func (installedSystem) ObserveRemoval(context.Context, lifecycle.Execution) (lifecycle.Observation, error) {
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted}, nil
 }

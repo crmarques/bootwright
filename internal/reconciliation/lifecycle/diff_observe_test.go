@@ -345,6 +345,10 @@ func TestAnObjectWithoutAProjectorFallsBackToTheAppliedSide(t *testing.T) {
 
 type plainObserver struct{ observer *projectingCapability }
 
+func (p plainObserver) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, owned []OwnedBlock) (Unresolved, bool) {
+	return p.observer.Unresolved(verb, block, evidence, owned)
+}
+
 func (p plainObserver) Claimed(catalog api.Catalog) []string {
 	return p.observer.Claimed(catalog)
 }

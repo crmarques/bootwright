@@ -28,7 +28,7 @@ type fillSurface interface {
 	Observe(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
 	ObserveRemoval(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
 	Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error)
-	Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage) (lifecycle.Unresolved, bool)
+	Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool)
 	SecretReferences(reconciliation.Block) ([]string, error)
 	SecretClasses(reconciliation.Block) (secrets.Classes, error)
 	ProveBinding(context.Context, string, reconciliation.Block, map[string]secrets.Material) error
@@ -259,12 +259,12 @@ func pinnedTranscript(t *testing.T, kind pinnedKind) []byte {
 	for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
 		for _, scenario := range pinnedScenarios {
 			data := kind.evidence(scenario, block.RequestDigest, block.Request)
-			unresolved, ok := surface.Unresolved(verb, block, data)
-			line("unresolved %s %s: %v %+v", verb, scenario, ok, unresolved)
+			unresolved, ok := surface.Unresolved(verb, block, data, nil)
+			line("unresolved %s %s: %v %+v", verb, scenario, ok, struct{ Reason, Remedy string }{unresolved.Reason, unresolved.Remedy})
 		}
-		_, ok := surface.Unresolved(verb, block, json.RawMessage(`{`))
+		_, ok := surface.Unresolved(verb, block, json.RawMessage(`{`), nil)
 		line("unresolved %s garbage: %v", verb, ok)
-		_, ok = surface.Unresolved(verb, broken, nil)
+		_, ok = surface.Unresolved(verb, broken, nil, nil)
 		line("unresolved %s broken request: %v", verb, ok)
 	}
 

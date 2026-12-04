@@ -516,7 +516,8 @@ func (c SMBCapability) Observe(ctx context.Context, e lifecycle.Execution) (life
 	}
 	effect, err := EvaluateSMBEvidence(result.Evidence, r, e.ApplyOperation, FSIDFor(e.ApplyOperation, r.Cluster), e.Block.RequestDigest, false)
 	if err != nil {
-		return unknown, err
+		unknown.Evidence, unknown.Unknown = result.Evidence, smbUnread(r, result.Evidence)
+		return unknown, nil
 	}
 	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, nil
 }

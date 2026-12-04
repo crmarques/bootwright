@@ -2173,7 +2173,7 @@ rule, and the engine step that reads it.
 | Removal settlement | `RecordedRemoval`, `RemovalPreparationCarrier`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
 | Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow and the [produced material](#produced-material-custody) it reads. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof, `MaterialRuleExemption` | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
-| Admission and explanation | `UnsupportedReporter`, `UnresolvedReporter`, `AddedUnresolvedReporter`, `DeltaAdmitter`, `AddedObjectsAdmitter`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records. | admission, resolution, status |
+| Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AddedObjectsAdmitter`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
 | Inspection | `Projector`, `Discoverer`, `Carrier` | A binding projects the fields it observes and carries objects it realizes without a block. | diff and status |
 
 `TestEveryBindingFacetMatchesItsGolden` pins each binding's ports and
@@ -2563,6 +2563,12 @@ blocks by the apply's observation and then by its own check
 check reads as this context's own, however that target drifted from the
 apply's request, and refuses only a block neither reading proves, naming what
 keeps the target from reading as this context's own and the removal's remedy.
+Every capability answers through `Unresolved` on its port with the closed
+cause of the unknown and the subject it names; one whose observations record
+no evidence that can stay unknown says so with the spec section that states
+it, and the contract suite refuses that claim once it drives the binding
+unknown. An observation that read evidence it refuses returns that evidence,
+never a failure, so its capability is the one that explains it.
 Evidence the capability cannot explain gets the general
 reason that the observation proved neither the effect nor its absence, and an
 unproved block no resolution has observed yet says that no observation has

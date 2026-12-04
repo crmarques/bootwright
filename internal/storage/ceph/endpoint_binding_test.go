@@ -56,12 +56,18 @@ func TestGatewayCompletionProvesBoundLeaf(t *testing.T) {
 					}
 				} else {
 					result, err := capability.Observe(context.Background(), e)
-					if good && (err != nil || result.Effect != reconciliation.EffectCompleted) || !good && (err == nil || result.Effect != reconciliation.EffectUnknown || len(result.Produced) != 0) {
+					if good && (err != nil || result.Effect != reconciliation.EffectCompleted) || !good && (err != nil || result.Effect != reconciliation.EffectUnknown || len(result.Produced) != 0 || string(result.Evidence) != string(runner.result.Evidence)) {
 						t.Fatalf("outcome=%v error=%v", result, err)
 					}
 				}
 				if runner.calls != 1 {
 					t.Fatalf("unexpected calls %d", runner.calls)
+				}
+				if operation == "observe" && !good {
+					explained, ok := capability.Unresolved(reconciliation.Apply, e.Block, runner.result.Evidence, nil)
+					if !ok || explained.Cause != lifecycle.UnknownDriftedFrozen || fingerprint == "wrong" && !strings.Contains(explained.Reason, "certificate the management gateway endpoint serves") {
+						t.Fatalf("a %s endpoint certificate is explained as %+v (%t)", fingerprint, explained, ok)
+					}
 				}
 			})
 		}

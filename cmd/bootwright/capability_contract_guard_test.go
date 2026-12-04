@@ -532,3 +532,45 @@ func TestAPhysicalCephRetirementRefusesWithoutItsPolicy(t *testing.T) {
 		t.Fatal("no physical Ceph core block is retired with its hosts")
 	}
 }
+
+type contractDeclaresNone struct{ lifecycle.Capability }
+
+func (contractDeclaresNone) RecordsNoUnknownEvidence() string {
+	return "a planted declaration (specs/state-reconciliation.md#resolving-an-unknown-outcome)"
+}
+
+type contractConstantReason struct{ lifecycle.Capability }
+
+func (contractConstantReason) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
+	return lifecycle.Unresolved{Cause: lifecycle.UnknownForeign, Subject: "the target", Reason: "the target is foreign", Remedy: "remove it"}, true
+}
+
+// TestTheUnresolvedPropertyCatchesPlantedPlaceholders holds the host firewall
+// and disk discovery rows to a capability that declares it records no evidence
+// that can stay unknown and to one that gives one reason for every evidence:
+// the property names both, and the unplanted capabilities pass it.
+func TestTheUnresolvedPropertyCatchesPlantedPlaceholders(t *testing.T) {
+	t.Parallel()
+	runner := &contractRunner{}
+	resolver := withContractHostPorts(buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{}), runner)
+	for _, implementation := range []string{hostfirewall.FirewallImplementation, diskdiscovery.DiscoveryImplementation} {
+		index := slices.IndexFunc(contractRows(), func(row contractRow) bool { return row.implementation == implementation })
+		row := contractRows()[index]
+		example := contractExampleOf(t, resolver, runner, row.example)
+		capability, _ := resolver.Resolve(row.kind, row.implementation)
+		block := example.frozen(row.binding())[0]
+		for name, planted := range map[string]lifecycle.Capability{"none": capability, "declares none": contractDeclaresNone{capability}, "one reason": contractConstantReason{capability}} {
+			found := &contractFindings{failures: map[string][]string{}}
+			contractUnresolved(t, row, example, block, planted, runner, found)
+			failures := strings.Join(found.failures[implementation+"/observe-unknown-explained"], "\n")
+			switch {
+			case name == "none" && failures != "":
+				t.Errorf("the unplanted %s already deviates: %s", implementation, failures)
+			case name == "declares none" && !strings.Contains(failures, "yet its drift reads as unknown"):
+				t.Errorf("%s with a planted declaration passed: %q", implementation, failures)
+			case name == "one reason" && !strings.Contains(failures, "share the reason"):
+				t.Errorf("%s with one planted reason passed: %q", implementation, failures)
+			}
+		}
+	}
+}

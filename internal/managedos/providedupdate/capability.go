@@ -295,12 +295,18 @@ func (Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Execut
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence}, err
 }
 
-func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage) (lifecycle.Unresolved, bool) {
+func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := decodeBlock(block)
 	if verb != reconciliation.Apply || err != nil || len(data) == 0 {
 		return lifecycle.Unresolved{}, false
 	}
-	return lifecycle.Drifted(verb, "the release update on Machine "+block.Object, lifecycle.PlacedOn(request.Placement),
+	subject := "the release update on Machine " + block.Object
+	if _, err := reconciliation.DecodeEvidence[Evidence](data, 4096, "provided OS update"); err != nil {
+		cause := lifecycle.Undecodable(subject, err)
+		cause.Host = lifecycle.PlacedOn(request.Placement)
+		return cause.Unresolved(), true
+	}
+	return lifecycle.Drifted(verb, subject, lifecycle.PlacedOn(request.Placement),
 		updateUnproved.Fail("Machine/"+block.Object+" did not prove its release-scoped update and any required reboot", "check the host's installed release and boot before repeating the operation"))
 }
 

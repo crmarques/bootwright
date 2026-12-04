@@ -1,0 +1,12 @@
+Unresolved ceph-example
+  Reason  Ceph cluster 6f1c0a2e-0000-5000-8000-000000000000 on Machine node-1 at 192.0.2.1 is held by an owner other than this block: its FSID is not the 5effe704-a878-5cae-8b43-c81f7112832a that the owner apply-original derives for Ceph cluster example
+  Remedy  remove or correct the object outside Bootwright, then repeat the operation
+Unresolved ceph-example
+  Reason  nothing answered its read of the monitor quorum of Ceph cluster example on Machine node-1 at 192.0.2.1: 0 of 3 frozen monitors answered and the cluster health reads "HEALTH_ERR"
+  Remedy  restore the target it ran against so an observation can read it
+Unresolved ceph-volumes
+  Reason  Ceph pool volumes on Machine node-1 at 192.0.2.1 is held by an owner other than this block: resource 5 exists on Ceph cluster 5effe704-a878-5cae-8b43-c81f7112832a but no ownership this block recognizes marks it
+  Remedy  remove or correct the object outside Bootwright, then repeat the operation
+Unresolved ceph-example
+  Reason  nothing answered its read of the cephadm orchestrator of Ceph cluster example on Machine node-1 at 192.0.2.1: it listed no hosts of the 3 the request froze
+  Remedy  restore the target it ran against so an observation can read it

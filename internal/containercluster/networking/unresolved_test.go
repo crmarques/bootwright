@@ -46,7 +46,7 @@ func TestAnUnreadNetworkObjectIsObservedAgainAndOnlyAForeignOneIsTakenBack(t *te
 		if err != nil {
 			t.Fatal(err)
 		}
-		unresolved, ok := New(networkRunner{}, addons.Registry{}).Unresolved(reconciliation.Apply, block, raw)
+		unresolved, ok := New(networkRunner{}, addons.Registry{}).Unresolved(reconciliation.Apply, block, raw, nil)
 		if !ok || unresolved.Remedy != want || !strings.Contains(unresolved.Reason, ref.Kind+"/"+ref.Name) {
 			t.Fatalf("%s object: unresolved = %+v, %v; want the remedy %q", ownership, unresolved, ok, want)
 		}

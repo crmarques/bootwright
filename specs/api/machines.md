@@ -803,7 +803,10 @@ attempt made, and a continued apply keeps each block it left running as
 recorded, for the next continuation to resolve under
 [attempts and unknown outcomes](../state-reconciliation.md#attempts-and-unknown-outcomes).
 `TestApplyStartRefusalPausesBeforeTheFirstAttempt` and
-`TestApplyStartRefusalPreservesAnInterruptedBlockRecord` hold both.
+`TestApplyStartRefusalPreservesAnInterruptedBlockRecord` hold both. An
+enrollment's observation reads the account ready, partial or absent, so it
+records no evidence that can stay unknown; a reading it cannot make is its
+failure.
 Apply reads the hardware through the pinned bootstrap login without sudo
 and holds the host claim before creating the account. When bootstrap sudo
 requires a terminal, Bootwright proves a read-only check through a remote

@@ -94,7 +94,7 @@ func (c Capability) Quiescent(ctx context.Context, p lifecycle.Probe) (lifecycle
 	}
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "secondary networks retire with their cluster"}, nil
 }
-func (c Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage) (lifecycle.Unresolved, bool) {
+func (c Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	if verb == reconciliation.Destroy {
 		return lifecycle.Unresolved{}, false
 	}
@@ -107,15 +107,15 @@ func (c Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bl
 	}
 	for _, object := range e.Observations {
 		if object.Ownership == co.Foreign {
-			return lifecycle.Unresolved{Reason: object.Kind + "/" + object.Name + " is foreign", Remedy: "destroy and apply again"}, true
+			return lifecycle.Unresolved{Cause: lifecycle.UnknownForeign, Subject: object.Kind + "/" + object.Name, Reason: object.Kind + "/" + object.Name + " is foreign", Remedy: "destroy and apply again"}, true
 		}
 	}
 	for _, object := range e.Observations {
 		if object.Ownership == co.Unknown {
-			return lifecycle.Unresolved{Reason: object.Kind + "/" + object.Name + " could not be read", Remedy: "let the cluster's API answer its reads, then repeat apply, which observes it again"}, true
+			return lifecycle.Unresolved{Cause: lifecycle.UnknownUnanswered, Subject: object.Kind + "/" + object.Name, Reason: object.Kind + "/" + object.Name + " could not be read", Remedy: "let the cluster's API answer its reads, then repeat apply, which observes it again"}, true
 		}
 	}
-	return lifecycle.Unresolved{Reason: "secondary network objects or readiness remain unproven", Remedy: "repeat apply to inspect the node enactments and network conditions"}, true
+	return lifecycle.Unresolved{Cause: lifecycle.UnknownContradictory, Subject: "the secondary network objects", Reason: "secondary network objects or readiness remain unproven", Remedy: "repeat apply to inspect the node enactments and network conditions"}, true
 }
 
 func (c Capability) RetiresOffline() bool { return true }

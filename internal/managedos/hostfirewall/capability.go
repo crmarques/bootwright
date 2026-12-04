@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -324,6 +325,9 @@ func (c Capability) observe(ctx context.Context, execution lifecycle.Execution, 
 	observation.Evidence = result.Evidence
 	evidence, err := decodeFirewallEvidence(result.Evidence, execution.Block.RequestDigest)
 	if err != nil {
+		if cause := evidenceCause(request, execution.Block.RequestDigest, result.Evidence, removal); cause != nil && cause.Kind == lifecycle.UnknownUndecodable {
+			observation.Unknown = cause
+		}
 		return observation, nil
 	}
 	observation.Effect = firewallEffect(evidence, request, digests, removal)
@@ -411,8 +415,24 @@ func decodeFirewallEvidence(data []byte, digest string) (FirewallEvidence, error
 }
 
 func firewallEffect(evidence FirewallEvidence, request FirewallRequest, digests map[string]string, removal bool) reconciliation.EffectState {
-	if !evidence.Ready && !removal || len(evidence.Services) != len(request.Services) {
-		return reconciliation.EffectUnknown
+	effect, _ := readFirewall(evidence, request, digests, removal)
+	return effect
+}
+
+type unreadable struct {
+	kind   lifecycle.UnknownKind
+	detail string
+}
+
+func readFirewall(evidence FirewallEvidence, request FirewallRequest, digests map[string]string, removal bool) (reconciliation.EffectState, *unreadable) {
+	unknown := func(kind lifecycle.UnknownKind, detail string) (reconciliation.EffectState, *unreadable) {
+		return reconciliation.EffectUnknown, &unreadable{kind: kind, detail: detail}
+	}
+	if !evidence.Ready && !removal {
+		return unknown(lifecycle.UnknownUnanswered, "the firewall did not report itself ready")
+	}
+	if len(evidence.Services) != len(request.Services) {
+		return unknown(lifecycle.UnknownUnanswered, "it answered for "+strconv.Itoa(len(evidence.Services))+" of the "+strconv.Itoa(len(request.Services))+" firewalld services this block froze")
 	}
 	complete, clean := true, true
 	if len(request.SSHSources) != 0 {
@@ -423,46 +443,55 @@ func firewallEffect(evidence FirewallEvidence, request FirewallRequest, digests 
 			complete = false
 		case "drifted":
 			complete, clean = false, false
+		case "":
+			return unknown(lifecycle.UnknownUnanswered, "it did not report the SSH source admission policy")
+		case "foreign":
+			return unknown(lifecycle.UnknownForeign, "the SSH source admission policy is held by an owner other than this block")
 		default:
-			return reconciliation.EffectUnknown
+			return unknown(lifecycle.UnknownContradictory, "it reports the SSH source admission policy as "+strconv.Quote(evidence.SSHPolicy))
 		}
 	} else if evidence.SSHPolicy != "" {
-		return reconciliation.EffectUnknown
+		return unknown(lifecycle.UnknownContradictory, "it reports an SSH source admission policy this block froze none of")
 	}
 	if len(request.Services) == 0 && len(request.SSHSources) == 0 {
-		return reconciliation.EffectCompleted
+		return reconciliation.EffectCompleted, nil
 	}
 	for index, service := range evidence.Services {
-		if service.Name != request.Services[index].Name || !validMemberships(service.Memberships) {
-			return reconciliation.EffectUnknown
+		if service.Name != request.Services[index].Name {
+			return unknown(lifecycle.UnknownContradictory, "it answers for the firewalld service "+service.Name+" where this block froze "+request.Services[index].Name)
+		}
+		if !validMemberships(service.Memberships) {
+			return unknown(lifecycle.UnknownContradictory, "the zone memberships it reports for the firewalld service "+service.Name+" are not a sorted unique set")
 		}
 		switch service.State {
 		case firewallOwned:
 			if len(service.Digest) != sha256.Size*2 || strings.Trim(service.Digest, "0123456789abcdef") != "" {
-				return reconciliation.EffectUnknown
+				return unknown(lifecycle.UnknownContradictory, "it reports no valid content digest for the firewalld service "+service.Name)
 			}
 			clean = false
 			complete = complete && service.Digest == digests[service.Name] && service.Covered && len(service.Memberships) != 0
 		case firewallAbsent:
 			if service.Digest != "" || len(service.Memberships) != 0 {
-				return reconciliation.EffectUnknown
+				return unknown(lifecycle.UnknownContradictory, "it reports the firewalld service "+service.Name+" absent while it holds a digest or zone memberships")
 			}
 			complete = false
+		case "foreign":
+			return unknown(lifecycle.UnknownForeign, "the firewalld service "+service.Name+" is one this context did not write")
 		default:
-			return reconciliation.EffectUnknown
+			return unknown(lifecycle.UnknownContradictory, "it reports the firewalld service "+service.Name+" in the state "+strconv.Quote(service.State))
 		}
 	}
 	switch {
 	case complete && removal:
-		return reconciliation.EffectNoEffect
+		return reconciliation.EffectNoEffect, nil
 	case complete:
-		return reconciliation.EffectCompleted
+		return reconciliation.EffectCompleted, nil
 	case clean && removal:
-		return reconciliation.EffectCompleted
+		return reconciliation.EffectCompleted, nil
 	case clean:
-		return reconciliation.EffectNoEffect
+		return reconciliation.EffectNoEffect, nil
 	}
-	return reconciliation.EffectPartial
+	return reconciliation.EffectPartial, nil
 }
 
 func validMemberships(memberships []FirewallMembership) bool {

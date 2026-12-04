@@ -83,11 +83,15 @@ func (SignOnCapability) AdmitAdded(lineage reconciliation.Plan, added reconcilia
 	return nil
 }
 
-func (SignOnCapability) UnresolvedAdded(verb reconciliation.Verb, block reconciliation.Block, _ json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
+func (SignOnCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, owned []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	r, err := DecodeSignOnRequest(block.Request)
 	if err != nil || verb != reconciliation.Apply {
 		return lifecycle.Unresolved{}, false
 	}
-	return lifecycle.Unresolved{Reason: "Ceph sign-on " + r.Object + " of " + r.Cluster + " did not prove its oauth2-proxy daemons, the dashboard's single sign-on and the gateway's enforcement",
+	if owned == nil {
+		return signOnRecorded(r, block, data)
+	}
+	subject := signOnSubject(r)
+	return lifecycle.Unresolved{Cause: lifecycle.UnknownContradictory, Subject: subject, Reason: subject + " did not prove its oauth2-proxy daemons, the dashboard's single sign-on and the gateway's enforcement",
 		Remedy: "check the oauth2-proxy daemons with ceph orch ps --daemon_type oauth2-proxy and the identity provider of OIDCProvider " + r.Provider.Name + "; the lineage's one destroy takes the sign-on back with its cluster"}, true
 }

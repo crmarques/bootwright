@@ -88,15 +88,15 @@ func TestAnUnresolvedAddedInstanceNamesTheContinuationNotADestroy(t *testing.T) 
 	evidence := fixtureEvidence(t, request, block.RequestDigest)
 	evidence.Observations[0].Ownership = co.Foreign
 	capability := New(nil, fixtureRegistry(t), nil)
-	plain, ok := capability.Unresolved(reconciliation.Apply, block, encoded(t, evidence))
+	plain, ok := capability.Unresolved(reconciliation.Apply, block, encoded(t, evidence), nil)
 	if !ok || plain.Remedy != "destroy and apply again" {
 		t.Fatalf("a plain apply's instance is explained %+v", plain)
 	}
-	added, ok := capability.UnresolvedAdded(reconciliation.Apply, block, encoded(t, evidence), nil)
+	added, ok := capability.Unresolved(reconciliation.Apply, block, encoded(t, evidence), []lifecycle.OwnedBlock{})
 	if !ok || added.Reason != plain.Reason || strings.Contains(added.Remedy, "destroy") || added.Remedy == "" {
 		t.Fatalf("an added instance is explained %+v beside %+v", added, plain)
 	}
-	if _, ok := capability.UnresolvedAdded(reconciliation.Destroy, block, encoded(t, evidence), nil); ok {
+	if _, ok := capability.Unresolved(reconciliation.Destroy, block, encoded(t, evidence), []lifecycle.OwnedBlock{}); ok {
 		t.Fatal("a removal was explained as an addition")
 	}
 }
@@ -120,11 +120,11 @@ func TestAFailedReadIsObservedAgainNotDestroyed(t *testing.T) {
 		}
 		change(&evidence)
 		foreign := strings.HasPrefix(name, "a foreign")
-		plain, ok := capability.Unresolved(reconciliation.Apply, block, encoded(t, evidence))
+		plain, ok := capability.Unresolved(reconciliation.Apply, block, encoded(t, evidence), nil)
 		if !ok || foreign != (plain.Remedy == destroyAndApply) || foreign == (plain.Remedy == readAgain) {
 			t.Errorf("%s: a plain apply's instance is explained %+v", name, plain)
 		}
-		added, ok := capability.UnresolvedAdded(reconciliation.Apply, block, encoded(t, evidence), nil)
+		added, ok := capability.Unresolved(reconciliation.Apply, block, encoded(t, evidence), []lifecycle.OwnedBlock{})
 		if !ok || added.Reason != plain.Reason || strings.Contains(added.Remedy, "destroy") || foreign == (added.Remedy == readAgain) {
 			t.Errorf("%s: an added instance is explained %+v", name, added)
 		}
@@ -152,9 +152,9 @@ func TestAnUnresolvedAddedInstanceNeverInvitesDeletingAnObjectAnotherInstanceDec
 		"a sibling instance of the lineage declares it": {lineage: []lifecycle.OwnedBlock{{Operation: "op-root", Block: sibling}}, holds: "op-root"},
 		"the block itself is no owner":                  {lineage: []lifecycle.OwnedBlock{{Operation: "op-self", Block: block}}, deletes: true},
 		"an instance of another cluster is no owner":    {lineage: []lifecycle.OwnedBlock{{Operation: "op-other", Block: elsewhere}}, deletes: true},
-		"no instance of the lineage declares it":        {deletes: true},
+		"no instance of the lineage declares it":        {lineage: []lifecycle.OwnedBlock{}, deletes: true},
 	} {
-		unresolved, ok := capability.UnresolvedAdded(reconciliation.Apply, block, encoded(t, evidence), test.lineage)
+		unresolved, ok := capability.Unresolved(reconciliation.Apply, block, encoded(t, evidence), test.lineage)
 		if !ok {
 			t.Fatalf("%s: nothing explained", name)
 		}
@@ -186,10 +186,10 @@ func TestAnUpgradeChainOLMRetentionBrokeIsNamedAndNeverAnInvitationToDestroy(t *
 		var out []lifecycle.Unresolved
 		for _, call := range []func() (lifecycle.Unresolved, bool){
 			func() (lifecycle.Unresolved, bool) {
-				return capability.Unresolved(reconciliation.Apply, block, encoded(t, e))
+				return capability.Unresolved(reconciliation.Apply, block, encoded(t, e), nil)
 			},
 			func() (lifecycle.Unresolved, bool) {
-				return capability.UnresolvedAdded(reconciliation.Apply, block, encoded(t, e), nil)
+				return capability.Unresolved(reconciliation.Apply, block, encoded(t, e), []lifecycle.OwnedBlock{})
 			},
 		} {
 			unresolved, ok := call()
@@ -265,7 +265,7 @@ func TestAnUpgradeChainOLMRetentionBrokeIsNamedAndNeverAnInvitationToDestroy(t *
 	e = fixtureEvidence(t, request, block.RequestDigest)
 	collected(&e)
 	e.OLM[0].Gap.Cause = "planDeleted"
-	if _, ok := capability.Unresolved(reconciliation.Apply, block, encoded(t, e)); ok {
+	if _, ok := capability.Unresolved(reconciliation.Apply, block, encoded(t, e), nil); ok {
 		t.Error("a gap outside the closed set of causes was read")
 	}
 }

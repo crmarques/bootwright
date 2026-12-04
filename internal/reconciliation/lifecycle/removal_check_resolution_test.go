@@ -133,7 +133,7 @@ func TestARefusedRemovalReportsOnlyTheBlocksItsCheckCouldNotProve(t *testing.T) 
 // apply check reads as nothing it can name does.
 type removalReader struct{ *testCapability }
 
-func (removalReader) Unresolved(verb reconciliation.Verb, block reconciliation.Block, _ json.RawMessage) (Unresolved, bool) {
+func (removalReader) Unresolved(verb reconciliation.Verb, block reconciliation.Block, _ json.RawMessage, _ []OwnedBlock) (Unresolved, bool) {
 	if verb != reconciliation.Destroy {
 		return Unresolved{}, false
 	}
@@ -163,7 +163,7 @@ func TestAnApplyBlockTheRemovalLeftUnknownIsExplainedByTheRemovalsReading(t *tes
 
 type bothVerbsReader struct{ *testCapability }
 
-func (bothVerbsReader) Unresolved(verb reconciliation.Verb, block reconciliation.Block, _ json.RawMessage) (Unresolved, bool) {
+func (bothVerbsReader) Unresolved(verb reconciliation.Verb, block reconciliation.Block, _ json.RawMessage, _ []OwnedBlock) (Unresolved, bool) {
 	return Unresolved{Reason: "the " + string(verb) + " reading cannot place " + block.ID, Remedy: "restore " + block.ID + " for " + string(verb)}, true
 }
 

@@ -285,7 +285,7 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 
 var _ lifecycle.ProvingClaimer = Capability{}
 
-func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage) (lifecycle.Unresolved, bool) {
+func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeRequest(block.Request)
 	if err != nil || len(data) == 0 || verb == reconciliation.Destroy {
 		return lifecycle.Unresolved{}, false

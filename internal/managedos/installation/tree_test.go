@@ -241,7 +241,7 @@ func TestATreeObservationOfUndecodableEvidenceNamesItsCause(t *testing.T) {
 			t.Fatalf("%s: an undecodable observation read %+v (%v)", name, observation, err)
 		}
 	}
-	unresolved, explains := capability.Unresolved(reconciliation.Apply, execution.Block, malformed)
+	unresolved, explains := capability.Unresolved(reconciliation.Apply, execution.Block, malformed, nil)
 	if !explains || !strings.HasPrefix(unresolved.Reason, "its evidence of the installation package tree could not be read") {
 		t.Fatalf("an undecodable tree record explains itself as %+v (%t)", unresolved, explains)
 	}

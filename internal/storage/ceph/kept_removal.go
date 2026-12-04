@@ -280,12 +280,17 @@ func (c HostCapability) KeptHostsRemoval(ctx context.Context, block reconciliati
 	return removal, nil
 }
 
-func (c HostCapability) releaseKept(ctx context.Context, e lifecycle.Execution, operation string) (HostEvidence, json.RawMessage, error) {
+func (c HostCapability) runKept(ctx context.Context, e lifecycle.Execution, operation string) (HostRequest, lifecycle.RunResult, error) {
 	r, err := c.prepare(ctx, e)
 	if err != nil {
-		return HostEvidence{}, nil, err
+		return HostRequest{}, lifecycle.RunResult{}, err
 	}
 	result, err := c.run(ctx, e, operation, r, operation == "observe")
+	return r, result, err
+}
+
+func (c HostCapability) releaseKept(ctx context.Context, e lifecycle.Execution, operation string) (HostEvidence, json.RawMessage, error) {
+	r, result, err := c.runKept(ctx, e, operation)
 	if err != nil {
 		return HostEvidence{}, nil, err
 	}

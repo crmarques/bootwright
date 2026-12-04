@@ -437,22 +437,22 @@ func (c Capability) binding(ctx context.Context, e lifecycle.Execution, r Discov
 	return b, e.Prepare(ctx, raw)
 }
 
-func (c Capability) run(ctx context.Context, e lifecycle.Execution, operation string) (lifecycle.RunResult, error) {
+func (c Capability) invoke(ctx context.Context, e lifecycle.Execution, operation string) (lifecycle.RunResult, DiscoveryRequest, diskselection.Binding, error) {
 	r, err := DecodeDiscoveryRequest(e.Block.Request)
 	if err != nil {
-		return lifecycle.RunResult{}, err
+		return lifecycle.RunResult{}, r, diskselection.Binding{}, err
 	}
 	b, err := c.binding(ctx, e, r, operation == "apply")
 	if err != nil {
-		return lifecycle.RunResult{}, err
+		return lifecycle.RunResult{}, r, b, err
 	}
 	if c.runner == nil {
-		return lifecycle.RunResult{}, discoveryUnconfigured.Fail("disk discovery has no runner", "")
+		return lifecycle.RunResult{}, r, b, discoveryUnconfigured.Fail("disk discovery has no runner", "")
 	}
 	raw, _ := json.Marshal(b)
 	port := r.MachinePort
 	if port.UserVariable == "" || port.PasswordVariable == "" {
-		return lifecycle.RunResult{}, discoveryRequestInvalid.Fail("the frozen machine port names no controller account material", "")
+		return lifecycle.RunResult{}, r, b, discoveryRequestInvalid.Fail("the frozen machine port names no controller account material", "")
 	}
 	files := []lifecycle.MaterialFile{
 		{Name: "bmc-user", Part: secrets.UsernamePart, Secret: r.Controller.CredentialsRef, Variable: port.UserVariable},
@@ -464,9 +464,14 @@ func (c Capability) run(ctx context.Context, e lifecycle.Execution, operation st
 	}
 	wire, err := r.Canonical()
 	if err != nil {
-		return lifecycle.RunResult{}, err
+		return lifecycle.RunResult{}, r, b, err
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(e, lifecycle.Invocation{Implementation: DiscoveryImplementation, Operation: operation, Variable: discoveryVariable, Canonical: wire, Placement: r.Placement, Materials: files, Values: map[string]string{"bindingBase64": base64.StdEncoding.EncodeToString(raw)}, Deadline: time.Duration(r.DeadlineSeconds)*time.Second + time.Hour}))
+	return result, r, b, err
+}
+
+func (c Capability) run(ctx context.Context, e lifecycle.Execution, operation string) (lifecycle.RunResult, error) {
+	result, r, b, err := c.invoke(ctx, e, operation)
 	if err != nil {
 		return result, err
 	}
@@ -481,6 +486,26 @@ func (c Capability) run(ctx context.Context, e lifecycle.Execution, operation st
 	return result, nil
 }
 
+func (c Capability) observed(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, DiscoveryEvidence, bool, error) {
+	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
+	result, r, b, err := c.invoke(ctx, e, "observe")
+	if err != nil {
+		return unknown, DiscoveryEvidence{}, false, err
+	}
+	unknown.Evidence = result.Evidence
+	if cause := evidenceCause(r, e.Block.RequestDigest, result.Evidence); cause != nil {
+		if cause.Kind == lifecycle.UnknownUndecodable {
+			unknown.Unknown = cause
+		}
+		return unknown, DiscoveryEvidence{}, false, nil
+	}
+	proof, report, _ := discoveryEvidence(result.Evidence, e.Block.RequestDigest)
+	if proof.Completed && !reflect.DeepEqual(report.Binding, b) {
+		return unknown, proof, false, discoveryIncomplete.Fail("disk discovery did not prove this attempt and its cleanup", "")
+	}
+	return unknown, proof, true, nil
+}
+
 func (c Capability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	r, err := c.run(ctx, e, "apply")
 	if err != nil {
@@ -493,19 +518,15 @@ func (c Capability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: r.Evidence}, nil
 }
 func (c Capability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	r, err := c.run(ctx, e, "observe")
-	if err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
+	observation, proof, proved, err := c.observed(ctx, e)
+	if err != nil || !proved {
+		return observation, err
 	}
-	proof, _, err := discoveryEvidence(r.Evidence, e.Block.RequestDigest)
-	if err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
-	}
-	effect := reconciliation.EffectPartial
+	observation.Effect = reconciliation.EffectPartial
 	if proof.Completed && proof.Cleaned {
-		effect = reconciliation.EffectCompleted
+		observation.Effect = reconciliation.EffectCompleted
 	}
-	return lifecycle.Observation{Effect: effect, Evidence: r.Evidence}, nil
+	return observation, nil
 }
 func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	// Completed discovery must never power off an OS installed later.
@@ -532,20 +553,18 @@ func (c Capability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (
 	if err := frozenCompletion(e.Block); err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	r, err := c.run(ctx, e, "observe")
-	if err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
+	observation, proof, proved, err := c.observed(ctx, e)
+	if err != nil || !proved {
+		return observation, err
 	}
-	proof, _, err := discoveryEvidence(r.Evidence, e.Block.RequestDigest)
-	if err == nil && proof.Cleaned {
-		return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: r.Evidence}, nil
-	}
-	if err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
+	if proof.Cleaned {
+		observation.Effect = reconciliation.EffectCompleted
+		return observation, nil
 	}
 	// A valid unfinished observation proves owned custody or a pristine
 	// external boundary. Cleanup must be allowed before inventory completes.
-	return lifecycle.Observation{Effect: reconciliation.EffectPartial, Evidence: r.Evidence}, nil
+	observation.Effect = reconciliation.EffectPartial
+	return observation, nil
 }
 
 func completedDiscovery(evidence json.RawMessage, digest string) bool {

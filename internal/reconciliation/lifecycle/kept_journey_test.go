@@ -188,6 +188,10 @@ func (c clusterCapabilities) Destroy(ctx context.Context, execution lifecycle.Ex
 	return c.pick(execution.Block).Destroy(ctx, located(execution))
 }
 
+func (c clusterCapabilities) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, owned []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
+	return c.pick(block).Unresolved(verb, block, evidence, owned)
+}
+
 func (c clusterCapabilities) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	return c.pick(execution.Block).ObserveRemoval(ctx, located(execution))
 }

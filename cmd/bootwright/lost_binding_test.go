@@ -61,6 +61,10 @@ func (removableCapability) Destroy(context.Context, lifecycle.Execution) (lifecy
 	return lifecycle.Result{}, errNotReached
 }
 
+func (removableCapability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
+	return lifecycle.Unresolved{}, false
+}
+
 func (removableCapability) ObserveRemoval(context.Context, lifecycle.Execution) (lifecycle.Observation, error) {
 	return lifecycle.Observation{}, errNotReached
 }

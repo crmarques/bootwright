@@ -19,7 +19,7 @@ import (
 // first difference from the frozen request, such as the controller's image,
 // the system it exposes, a power state or a disk's size. Evidence it cannot
 // read, or for another request, is left to the engine's general reason.
-func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
+func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeMachineRequest(block.Request)
 	if err != nil {
 		return lifecycle.Unresolved{}, false
@@ -27,8 +27,10 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 	host := lifecycle.PlacedOn(request.Placement)
 	if len(evidence) == 0 {
 		return lifecycle.Unresolved{
-			Reason: "its observation returned no evidence from " + host,
-			Remedy: "read why in the resolution log and restore " + host + " so the observation reaches it",
+			Cause:   lifecycle.UnknownUnanswered,
+			Subject: host,
+			Reason:  "its observation returned no evidence from " + host,
+			Remedy:  "read why in the resolution log and restore " + host + " so the observation reaches it",
 		}, true
 	}
 	observed, err := decodeMachineEvidence(evidence, block.RequestDigest)
@@ -39,18 +41,24 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 	switch {
 	case observed.Domain != "" && !observed.Owned:
 		return lifecycle.Unresolved{
-			Reason: "domain " + observed.Domain + " on " + host + " does not carry this context's ownership",
-			Remedy: "remove or rename domain " + observed.Domain + " on " + host + ", which this context does not own",
+			Cause:   lifecycle.UnknownForeign,
+			Subject: "domain " + observed.Domain + " on " + host,
+			Reason:  "domain " + observed.Domain + " on " + host + " does not carry this context's ownership",
+			Remedy:  "remove or rename domain " + observed.Domain + " on " + host + ", which this context does not own",
 		}, true
 	case !observed.Answered:
 		return lifecycle.Unresolved{
-			Reason: "the libvirt connection " + request.URI + " on " + host + " did not answer for domain " + request.Domain,
-			Remedy: "restore the libvirt connection " + request.URI + " on " + host + " so it answers for that domain",
+			Cause:   lifecycle.UnknownUnanswered,
+			Subject: "the libvirt connection " + request.URI + " on " + host,
+			Reason:  "the libvirt connection " + request.URI + " on " + host + " did not answer for domain " + request.Domain,
+			Remedy:  "restore the libvirt connection " + request.URI + " on " + host + " so it answers for that domain",
 		}, true
 	case observed.Listener != nil && *observed.Listener && !machineRemains(observed):
 		return lifecycle.Unresolved{
-			Reason: "something listens on the controller socket " + socket + " on " + host + ", yet none of domain " + request.Domain + ", its controller unit and its disks is present",
-			Remedy: "stop what listens on " + socket + " on " + host,
+			Cause:   lifecycle.UnknownForeign,
+			Subject: "the controller socket " + socket + " on " + host,
+			Reason:  "something listens on the controller socket " + socket + " on " + host + ", yet none of domain " + request.Domain + ", its controller unit and its disks is present",
+			Remedy:  "stop what listens on " + socket + " on " + host,
 		}, true
 	}
 	effect, refused := lifecycle.ReadEffect(machineReading(request, block.RequestDigest), verb, evidence)
@@ -65,7 +73,7 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 // verb's checks accept is named by the check that decided. Empty evidence,
 // evidence for another request and evidence that does not decode are left to
 // the engine's general reason.
-func (HostCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
+func (HostCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeHostRequest(block.Request)
 	if err != nil || len(evidence) == 0 {
 		return lifecycle.Unresolved{}, false

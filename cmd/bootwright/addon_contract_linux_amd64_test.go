@@ -153,11 +153,3 @@ func TestRetirementOnlyCapabilitiesRefuseMalformedFrozenRequest(t *testing.T) {
 		}
 	}
 }
-
-func (c contractAddonCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
-	reporter, ok := c.Capability.(lifecycle.UnresolvedReporter)
-	if !ok {
-		return lifecycle.Unresolved{}, false
-	}
-	return reporter.Unresolved(verb, block, evidence)
-}

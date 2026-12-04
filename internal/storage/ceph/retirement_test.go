@@ -88,8 +88,8 @@ func TestRetiredDestroyAndItsObservationRecordRetirementWithoutTheRunner(t *test
 			if _, err := capability.Destroy(context.Background(), unflagged); err == nil || runner.calls != 1 || runner.request.Operation != "destroy" {
 				t.Fatalf("the unflagged destroy did not reach the runner: calls %d (%v)", runner.calls, err)
 			}
-			if _, err := capability.ObserveRemoval(context.Background(), unflagged); err == nil || runner.calls != 2 || runner.request.Operation != "observe" {
-				t.Fatalf("the unflagged removal observation did not reach the runner: calls %d (%v)", runner.calls, err)
+			if observed, err := capability.ObserveRemoval(context.Background(), unflagged); err != nil || observed.Effect != reconciliation.EffectUnknown || observed.Unknown == nil || observed.Unknown.Kind != lifecycle.UnknownUndecodable || runner.calls != 2 || runner.request.Operation != "observe" {
+				t.Fatalf("the unflagged removal observation did not reach the runner: calls %d (%+v, %v)", runner.calls, observed, err)
 			}
 			runner.calls = 0
 			e.ApplyProved = nil

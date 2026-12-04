@@ -293,7 +293,7 @@ func (s Service[R, E]) reading(call prepared[R], digest string) lifecycle.Effect
 // is named by the check that decided. Empty evidence, evidence for another
 // request and evidence that does not decode are left to the engine's general
 // reason.
-func (s Service[R, E]) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
+func (s Service[R, E]) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := s.decode(block, "")
 	if err != nil || len(evidence) == 0 {
 		return lifecycle.Unresolved{}, false

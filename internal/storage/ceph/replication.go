@@ -280,7 +280,10 @@ func (c ReplicationCapability) Observe(ctx context.Context, e lifecycle.Executio
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, cephResultInvalid.Fail("replication returned unexpected private material", "")
 	}
 	effect, err := EvaluateReplicationEvidence(result.Evidence, r, e.ApplyOperation, e.Block.RequestDigest)
-	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, err
+	if err != nil {
+		return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Evidence: result.Evidence, Unknown: replicationUnread(r, result.Evidence)}, nil
+	}
+	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, nil
 }
 func (ReplicationCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
 

@@ -602,7 +602,7 @@ func TestABlocksSecretsAreItsPlacementsSSHSecrets(t *testing.T) {
 func TestAnIncompleteReadOfThisRequestIsNamedAsDrift(t *testing.T) {
 	block := servicesBlock(t)
 	incomplete := []byte(`{"absent":false,"addresses":[],"postcondition":false,"request":"` + block.RequestDigest + `","version":"` + EvidenceVersion + `"}`)
-	unresolved, drifted := New(nil).Unresolved(reconciliation.Apply, block, incomplete)
+	unresolved, drifted := New(nil).Unresolved(reconciliation.Apply, block, incomplete, nil)
 	if !drifted || !strings.Contains(unresolved.Reason, "the network interfaces of Machine services on Machine services at 192.0.2.9") ||
 		!strings.Contains(unresolved.Reason, "is not what its apply froze") || !strings.HasPrefix(unresolved.Remedy, "restore ") {
 		t.Fatalf("unresolved = %+v, %v", unresolved, drifted)
@@ -619,7 +619,7 @@ func TestAnIncompleteReadOfThisRequestIsNamedAsDrift(t *testing.T) {
 		"a complete read":    {reconciliation.Apply, block, evidenceOf(t, block.RequestDigest, "52:54:00:9a:1b:01")},
 		"a block no request": {reconciliation.Apply, reconciliation.Block{}, incomplete},
 	} {
-		if got, drifted := New(nil).Unresolved(probe.verb, probe.block, probe.evidence); drifted || got != (lifecycle.Unresolved{}) {
+		if got, drifted := New(nil).Unresolved(probe.verb, probe.block, probe.evidence, nil); drifted || got != (lifecycle.Unresolved{}) {
 			t.Errorf("%s drifted as %+v", name, got)
 		}
 	}

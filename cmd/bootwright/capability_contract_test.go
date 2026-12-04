@@ -509,15 +509,6 @@ func contractPlanningOnly(row contractRow) bool {
 // shrinks.
 func contractKnownDeviations() map[string]string {
 	return map[string]string{
-		"os-host-firewall-v1/observe-unknown-explained":                    "B2051",
-		"os-disk-discovery-v1/observe-unknown-explained":                   "B2050",
-		"storage-ceph-host-v1/observe-unknown-explained":                   "B589",
-		"storage-ceph-core-v1/observe-unknown-explained":                   "B589",
-		"storage-ceph-replication-v1/observe-unknown-explained":            "B589",
-		"storage-ceph-smb-v1/observe-unknown-explained":                    "B589",
-		"storage-ceph-signon-v1/observe-unknown-explained":                 "B589",
-		"ceph-export-v1/observe-unknown-explained":                         "B589",
-		"machine-vsphere-v1/observe-unknown-explained":                     "B589",
 		"storage-ceph-replication-v1/runner-free-refuses-without-evidence": "new:ceph-retirement-without-cluster-proof",
 		"storage-ceph-smb-v1/runner-free-refuses-without-evidence":         "new:ceph-retirement-without-cluster-proof",
 		"ceph-export-v1/runner-free-refuses-without-evidence":              "new:ceph-retirement-without-cluster-proof",
@@ -525,6 +516,7 @@ func contractKnownDeviations() map[string]string {
 		"ceph-export-v1/diff-observation":                                  "new:consumer-diff-observation-output",
 		"machine-kubevirt-v1/apply-proof-slot-unproved":                    "new:kubevirt-refused-proof-certainty",
 		"machine-kubevirt-v1/destroy-proof-slot-unproved":                  "new:kubevirt-refused-proof-certainty",
+		"machine-vsphere-v1/observe-unknown-explained":                     "new:unresolved-without-original-receipt",
 		"os-disk-discovery-v1/apply-outcome-of-runner-error":               "B2049",
 		"os-disk-discovery-v1/destroy-outcome-of-runner-error":             "B2049",
 	}
@@ -797,6 +789,9 @@ func contractHoldRows(t *testing.T, resolver capabilityResolver, runner *contrac
 		if (len(row.reads) != 0) != (row.readsWhy != "") {
 			t.Fatalf("%s reads evidence unlike the contract's default exactly when its row names the spec that says why", row.implementation)
 		}
+		for _, block := range example.frozen(row.binding()) {
+			contractUnresolved(t, row, example, block, capability, runner, findings)
+		}
 		if !contractPlanningOnly(row) {
 			contractEffects(t, row, example, capability, runner, findings)
 		}
@@ -955,7 +950,6 @@ func contractEffects(t *testing.T, row contractRow, example contractExample, cap
 		contractEvidence(t, row, example, block, capability, execution, runner, findings)
 		contractObservations(row, block, capability, execution, runner, findings)
 		contractObservationFailures(row, block, capability, execution, runner, findings)
-		contractUnresolved(t, row, block, capability, execution, runner, findings)
 		contractProduced(t, row, execution, capability, runner, findings)
 		contractReadOnly(row, block, capability, execution, runner, findings)
 		contractDiffObservation(row, block, capability, execution, runner, findings)
@@ -1954,35 +1948,73 @@ func contractObservationFailures(row contractRow, block reconciliation.Block, ca
 	}
 }
 
-// contractUnresolved proves a binding names why its apply's resolution left a
-// block unknown from evidence this request's own (specs/state-reconciliation.md,
-// Attempts and unknown outcomes): it reports unresolved blocks, and over its
-// row's drift, which its apply's observation reads as unknown, it explains
-// that evidence with a reason and a remedy.
-func contractUnresolved(t *testing.T, row contractRow, block reconciliation.Block, capability lifecycle.Capability, execution lifecycle.Execution, runner *contractRunner, findings *contractFindings) {
+// contractUnresolved proves a binding names why a resolution left one of its
+// blocks unknown from the evidence that resolution recorded
+// (specs/state-reconciliation.md, Attempts and unknown outcomes). Every
+// binding either explains, with a closed cause, a subject, a reason and a
+// remedy, or declares with a spec section that it records no evidence that can
+// stay unknown. Its row's drift, which its apply's observation reads as unknown
+// and returns as evidence rather than as a failure, is explained, and no two
+// kinds of evidence it explains share a reason. A declaration is refused when
+// the binding explains anything or its drift reads as unknown.
+func contractUnresolved(t *testing.T, row contractRow, example contractExample, block reconciliation.Block, capability lifecycle.Capability, runner *contractRunner, findings *contractFindings) {
 	t.Helper()
-	if !contractRuns(row, "observe") {
-		return
+	declared, declares := capability.(interface{ RecordsNoUnknownEvidence() string })
+	if declares && !specAnchorExists(t, declared.RecordsNoUnknownEvidence()) {
+		findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: it declares it records no evidence that can stay unknown without naming an existing spec section: %q", block.ID, declared.RecordsNoUnknownEvidence()))
 	}
-	reporter, ok := capability.(lifecycle.UnresolvedReporter)
-	if !ok {
-		findings.record(row, "observe-unknown-explained", block.ID+": the capability names no reason for an unknown block")
-		return
+	variants := []struct {
+		name     string
+		evidence json.RawMessage
+	}{{"empty evidence", nil}, {"undecodable evidence", json.RawMessage(`"undecodable"`)}}
+	if row.drift != nil {
+		execution := contractExecutionOf(t, row, example, block, newContractSeed(example))
+		runner.leave(t, row, execution)
+		drift := contractPresenceOver(t, row, execution, block.RequestDigest, row.drift)
+		variants = append(variants, struct {
+			name     string
+			evidence json.RawMessage
+		}{"its drift", drift})
+		if contractRuns(row, "observe") {
+			runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: drift}, nil)
+			_, observation, err := contractCall(capability, "observe", execution)
+			switch {
+			case observation.Effect != reconciliation.EffectUnknown:
+				findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: its drift reads as %q, not unknown", block.ID, observation.Effect))
+			case declares:
+				findings.record(row, "observe-unknown-explained", block.ID+": it declares it records no evidence that can stay unknown, yet its drift reads as unknown")
+			case len(diagnostics.Of(err)) != 0:
+				findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: its drift is returned as the failure %v, so a resolution records that failure and never reads the evidence", block.ID, diagnostics.Of(err)))
+			}
+		}
 	}
-	if row.drift == nil {
-		return
+	reasons := map[string]string{}
+	for _, variant := range variants {
+		unresolved, explains := capability.Unresolved(reconciliation.Apply, block, variant.evidence, nil)
+		switch {
+		case !explains && variant.name == "its drift" && !declares:
+			findings.record(row, "observe-unknown-explained", block.ID+": its drift is not explained")
+		case !explains:
+		case declares:
+			findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: it declares it records no evidence that can stay unknown, yet explains %s", block.ID, variant.name))
+		case !slices.Contains(lifecycle.UnknownKinds(), unresolved.Cause) || unresolved.Subject == "" || unresolved.Reason == "" || unresolved.Remedy == "":
+			findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: %s is explained without a closed cause, a subject, a reason and a remedy: %+v", block.ID, variant.name, unresolved))
+		case unresolved.Reason == contractGeneralReason:
+			findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: %s is explained with the engine's general reason", block.ID, variant.name))
+		case reasons[unresolved.Reason] != "":
+			findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: %s and %s share the reason %q", block.ID, reasons[unresolved.Reason], variant.name, unresolved.Reason))
+		default:
+			reasons[unresolved.Reason] = variant.name
+		}
 	}
-	evidence := contractPresenceOver(t, row, execution, block.RequestDigest, row.drift)
-	runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: evidence}, nil)
-	if _, observation, _ := contractCall(capability, "observe", execution); observation.Effect != reconciliation.EffectUnknown {
-		findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: its drift reads as %q, not unknown", block.ID, observation.Effect))
-		return
-	}
-	unresolved, explains := reporter.Unresolved(reconciliation.Apply, block, evidence)
-	if !explains || unresolved.Reason == "" || unresolved.Remedy == "" {
-		findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: its drift is explained as %+v (%t)", block.ID, unresolved, explains))
+	if !declares && len(reasons) == 0 {
+		findings.record(row, "observe-unknown-explained", block.ID+": it names no reason for any unknown evidence and declares none it records")
 	}
 }
+
+// contractGeneralReason is the engine's reason for evidence no capability
+// explains, which a capability's own explanation never repeats.
+const contractGeneralReason = "its observation proved neither the effect nor its absence"
 
 // contractMaterial synthesizes well-formed material for every Secret a plan
 // declares, by the type its declaration names.
@@ -2513,7 +2545,7 @@ var contractPropertyOperations = map[string][]string{
 	"destroy-evidence-proves-absence": {"destroy"}, "destroy-outcome-of-cancellation": {"destroy"}, "destroy-replay-identical": {"destroy"},
 	"observe-request": {"observe"}, "observe-evidence-proves-request": {"observe"}, "observe-absence-proves-no-effect": {"observe"},
 	"observe-no-effect-proves-no-effect": {"observe"}, "observe-partial-proves-partial": {"observe"}, "observe-unproved": {"observe"},
-	"observe-returns-runner-failure": {"observe"}, "observe-unknown-explained": {"observe"}, "observe-cancellation-unproved": {"observe"},
+	"observe-returns-runner-failure": {"observe"}, "observe-cancellation-unproved": {"observe"},
 	"diff-observation":        {"observe"},
 	"observe-removal-request": {"observe-removal"}, "observe-removal-unproved": {"observe-removal"}, "observe-removal-evidence-proves-request": {"observe-removal"},
 	"observe-removal-proves-absence": {"observe-removal"}, "observe-removal-reads-presence": {"observe-removal"}, "observe-removal-reads-partial": {"observe-removal"},

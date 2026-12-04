@@ -170,11 +170,11 @@ func TestRegistrationRemovalRetainsTheHostWithoutRunningAnAdapter(t *testing.T) 
 
 func TestRegistrationUnresolvedNamesTheRegistration(t *testing.T) {
 	execution := registrationExecution(t)
-	got, ok := Capability{}.Unresolved(reconciliation.Apply, execution.Block, json.RawMessage(`{}`))
+	got, ok := Capability{}.Unresolved(reconciliation.Apply, execution.Block, json.RawMessage(`{}`), nil)
 	if !ok || !strings.Contains(got.Reason, "the Satellite registration of Machine witness") {
 		t.Fatalf("unresolved = %+v, %v", got, ok)
 	}
-	if _, ok := (Capability{}).Unresolved(reconciliation.Destroy, execution.Block, json.RawMessage(`{}`)); ok {
+	if _, ok := (Capability{}).Unresolved(reconciliation.Destroy, execution.Block, json.RawMessage(`{}`), nil); ok {
 		t.Fatal("a destroy was reported unresolved")
 	}
 }

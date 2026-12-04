@@ -146,6 +146,10 @@ func (m *fleetMachines) Destroy(_ context.Context, execution lifecycle.Execution
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"absent":true}`)}, nil
 }
 
+func (*fleetMachines) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
+	return lifecycle.Unresolved{}, false
+}
+
 func (*fleetMachines) ObserveRemoval(context.Context, lifecycle.Execution) (lifecycle.Observation, error) {
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"absent":true}`)}, nil
 }

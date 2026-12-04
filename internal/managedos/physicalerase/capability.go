@@ -256,22 +256,30 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	result, err := c.run(ctx, execution, request, effective, "observe")
+	result, validate, err := c.invoke(ctx, execution, request, effective, "observe")
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	effect := reconciliation.EffectUnknown
-	if eraseEvidence(result.Evidence, effective, execution.Block.RequestDigest, true) == nil {
-		effect = reconciliation.EffectCompleted
-	} else if eraseUnfinished(result.Evidence, execution.Block.RequestDigest) {
-		effect = reconciliation.EffectPartial
+	observation := observedRemoval(effective, false, execution.Block.RequestDigest, result.Evidence)
+	if observation.Effect == reconciliation.EffectUnknown {
+		return observation, nil
 	}
-	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, nil
+	if proof, _ := reconciliation.DecodeEvidence[EraseEvidence](result.Evidence, 32768, "physical erase"); proof.Receipt != nil {
+		data, _ := json.Marshal(proof.Receipt)
+		if err := validate(data); err != nil {
+			return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
+		}
+	}
+	return observation, nil
 }
 
-func eraseUnfinished(data json.RawMessage, digest string) bool {
-	proof, err := reconciliation.DecodeEvidence[EraseEvidence](data, 32768, "physical erase")
-	return err == nil && proof.Version == EraseImplementation && proof.Request == digest && !proof.Removed && !proof.Retained
+func observedRemoval(effective EraseRequest, waived bool, digest string, evidence json.RawMessage) lifecycle.Observation {
+	effect, unread := removalReading(effective, waived, digest, evidence)
+	observation := lifecycle.Observation{Effect: effect, Evidence: evidence}
+	if unread != nil && unread.decode != nil {
+		observation.Unknown = unread.cause("the physical erase of the declared disks", "Machine "+effective.Install.Identity.Object)
+	}
+	return observation
 }
 
 func (Capability) NothingRecorded(block reconciliation.Block, records lifecycle.RemovalRecords) bool {
@@ -411,74 +419,7 @@ func (c Capability) identity(execution lifecycle.Execution, request EraseRequest
 }
 
 func (c Capability) run(ctx context.Context, execution lifecycle.Execution, request, effective EraseRequest, operation string) (lifecycle.RunResult, error) {
-	if c.runner == nil {
-		return lifecycle.RunResult{}, stopUnconfigured.Fail("physical erase runner is missing", "")
-	}
-	if operation == "destroy" && execution.PrepareRemoval == nil {
-		return lifecycle.RunResult{}, stopCustodyUnavailable.Fail("physical erase requires durable removal receipt custody before any effect", "continue the original destroy through the lifecycle engine")
-	}
-	values, err := c.identity(execution, request)
-	if err != nil {
-		return lifecycle.RunResult{}, err
-	}
-	install := request.Install
-	if install.Target.Hardware == nil {
-		return lifecycle.RunResult{}, stopRecordsMissing.Fail("physical erase has no frozen physical hardware", "")
-	}
-	recorded, err := installedRootWWN(execution, request)
-	if err != nil {
-		return lifecycle.RunResult{}, err
-	}
-	if err := eraseRootRules(request.Targets, install.Target.Hardware.RootDevice, install.Target.Hardware, recorded); err != nil {
-		return lifecycle.RunResult{}, err
-	}
-	rootWWN := install.Target.Hardware.WWN
-	if rootWWN == "" {
-		rootWWN = recorded
-	}
-	values["rootWWNBase64"] = base64.StdEncoding.EncodeToString([]byte(rootWWN))
-	key, err := installation.AuthorizedKey(execution, install)
-	if err != nil {
-		return lifecycle.RunResult{}, err
-	}
-	values["authorizedKey"] = key
-	values["originalAttempt"] = fmt.Sprintf("%s/%s/%d", execution.Operation, execution.Block.ID, execution.Attempt)
-	values["applyOperation"] = execution.ApplyOperation
-	if execution.Block.Relaxation != "" {
-		values["relaxationBase64"] = base64.StdEncoding.EncodeToString([]byte(execution.Block.Relaxation))
-	}
-	if values["applyOperation"] == "" {
-		return lifecycle.RunResult{}, stopRecordsMissing.Fail("physical erase has no original apply operation", "")
-	}
-	port := install.Target.MachinePort
-	if port.UserVariable == "" || port.PasswordVariable == "" {
-		return lifecycle.RunResult{}, stopRecordsMissing.Fail("the frozen machine port names no controller account material", "")
-	}
-	materials := []lifecycle.MaterialFile{
-		{Name: "fleet-id", Part: secrets.PrivateKeyPart, Secret: install.FleetKeyRef, Variable: "fleetIdentity"},
-		{Name: "bmc-user", Part: secrets.UsernamePart, Secret: install.Target.Controller.CredentialsRef, Variable: port.UserVariable},
-		{Name: "bmc-password", Part: secrets.PasswordPart, Secret: install.Target.Controller.CredentialsRef, Variable: port.PasswordVariable},
-		{Name: "artifact-ca", Part: secrets.CertificatePart, Secret: install.TLSCertificateRef, Variable: "artifactCertificate"},
-	}
-	if port.CAVariable != "" {
-		materials = append(materials, lifecycle.MaterialFile{Name: "bmc-ca", Part: secrets.CertificatePart, Secret: install.Target.Controller.TrustBundleRef, Variable: port.CAVariable})
-	}
-	canonical, err := request.Canonical()
-	if err != nil {
-		return lifecycle.RunResult{}, err
-	}
-	deadline := time.Duration(request.DeadlineSeconds)*time.Second + 2*time.Hour
-	if operation == "observe" {
-		deadline = 3 * time.Minute
-	}
-	validate := func(data json.RawMessage) error {
-		return eraseLineage(data, effective, execution, values["pinnedUUIDBase64"])
-	}
-	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: EraseImplementation, Operation: operation, Variable: eraseVariable, Canonical: canonical,
-		Placement: install.Placement, Materials: materials, Values: values, Deadline: deadline, RemovalPreparation: validate,
-		Groups: eraseGroupIDs(execution.Block), GroupNote: eraseGroupNote(install.Address),
-		Refusals: eraseRefusals(execution.Context, execution.Continuation, install.Identity.Object, install.Target.Controller.Endpoint, install.Address,
-			eraseCustody(execution.Context, install.Identity.Object, execution.ApplyOperation), erasePublication(request))}))
+	result, validate, err := c.invoke(ctx, execution, request, effective, operation)
 	if err != nil {
 		return result, err
 	}
@@ -493,6 +434,78 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, requ
 		}
 	}
 	return result, nil
+}
+
+func (c Capability) invoke(ctx context.Context, execution lifecycle.Execution, request, effective EraseRequest, operation string) (lifecycle.RunResult, func(json.RawMessage) error, error) {
+	if c.runner == nil {
+		return lifecycle.RunResult{}, nil, stopUnconfigured.Fail("physical erase runner is missing", "")
+	}
+	if operation == "destroy" && execution.PrepareRemoval == nil {
+		return lifecycle.RunResult{}, nil, stopCustodyUnavailable.Fail("physical erase requires durable removal receipt custody before any effect", "continue the original destroy through the lifecycle engine")
+	}
+	values, err := c.identity(execution, request)
+	if err != nil {
+		return lifecycle.RunResult{}, nil, err
+	}
+	install := request.Install
+	if install.Target.Hardware == nil {
+		return lifecycle.RunResult{}, nil, stopRecordsMissing.Fail("physical erase has no frozen physical hardware", "")
+	}
+	recorded, err := installedRootWWN(execution, request)
+	if err != nil {
+		return lifecycle.RunResult{}, nil, err
+	}
+	if err := eraseRootRules(request.Targets, install.Target.Hardware.RootDevice, install.Target.Hardware, recorded); err != nil {
+		return lifecycle.RunResult{}, nil, err
+	}
+	rootWWN := install.Target.Hardware.WWN
+	if rootWWN == "" {
+		rootWWN = recorded
+	}
+	values["rootWWNBase64"] = base64.StdEncoding.EncodeToString([]byte(rootWWN))
+	key, err := installation.AuthorizedKey(execution, install)
+	if err != nil {
+		return lifecycle.RunResult{}, nil, err
+	}
+	values["authorizedKey"] = key
+	values["originalAttempt"] = fmt.Sprintf("%s/%s/%d", execution.Operation, execution.Block.ID, execution.Attempt)
+	values["applyOperation"] = execution.ApplyOperation
+	if execution.Block.Relaxation != "" {
+		values["relaxationBase64"] = base64.StdEncoding.EncodeToString([]byte(execution.Block.Relaxation))
+	}
+	if values["applyOperation"] == "" {
+		return lifecycle.RunResult{}, nil, stopRecordsMissing.Fail("physical erase has no original apply operation", "")
+	}
+	port := install.Target.MachinePort
+	if port.UserVariable == "" || port.PasswordVariable == "" {
+		return lifecycle.RunResult{}, nil, stopRecordsMissing.Fail("the frozen machine port names no controller account material", "")
+	}
+	materials := []lifecycle.MaterialFile{
+		{Name: "fleet-id", Part: secrets.PrivateKeyPart, Secret: install.FleetKeyRef, Variable: "fleetIdentity"},
+		{Name: "bmc-user", Part: secrets.UsernamePart, Secret: install.Target.Controller.CredentialsRef, Variable: port.UserVariable},
+		{Name: "bmc-password", Part: secrets.PasswordPart, Secret: install.Target.Controller.CredentialsRef, Variable: port.PasswordVariable},
+		{Name: "artifact-ca", Part: secrets.CertificatePart, Secret: install.TLSCertificateRef, Variable: "artifactCertificate"},
+	}
+	if port.CAVariable != "" {
+		materials = append(materials, lifecycle.MaterialFile{Name: "bmc-ca", Part: secrets.CertificatePart, Secret: install.Target.Controller.TrustBundleRef, Variable: port.CAVariable})
+	}
+	canonical, err := request.Canonical()
+	if err != nil {
+		return lifecycle.RunResult{}, nil, err
+	}
+	deadline := time.Duration(request.DeadlineSeconds)*time.Second + 2*time.Hour
+	if operation == "observe" {
+		deadline = 3 * time.Minute
+	}
+	validate := func(data json.RawMessage) error {
+		return eraseLineage(data, effective, execution, values["pinnedUUIDBase64"])
+	}
+	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: EraseImplementation, Operation: operation, Variable: eraseVariable, Canonical: canonical,
+		Placement: install.Placement, Materials: materials, Values: values, Deadline: deadline, RemovalPreparation: validate,
+		Groups: eraseGroupIDs(execution.Block), GroupNote: eraseGroupNote(install.Address),
+		Refusals: eraseRefusals(execution.Context, execution.Continuation, install.Identity.Object, install.Target.Controller.Endpoint, install.Address,
+			eraseCustody(execution.Context, install.Identity.Object, execution.ApplyOperation), erasePublication(request))}))
+	return result, validate, err
 }
 
 func eraseLineage(data json.RawMessage, request EraseRequest, execution lifecycle.Execution, encodedUUID string) error {

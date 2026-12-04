@@ -257,7 +257,7 @@ func TestAnUnfinishedUpdateIsAPositivePartialAndAForeignOneStaysUnknown(t *testi
 		t.Fatal(err)
 	}
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: request.Identity.Block, Object: "rhel-01", Request: canonical}, RequestDigest: "digest"}
-	unresolved, explains := New(nil).Unresolved(reconciliation.Apply, block, evidence)
+	unresolved, explains := New(nil).Unresolved(reconciliation.Apply, block, evidence, nil)
 	if !explains || !strings.Contains(unresolved.Reason, "the installed machine holds an update record of another installation") {
 		t.Fatalf("unresolved = %+v (%t)", unresolved, explains)
 	}

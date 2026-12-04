@@ -14,7 +14,7 @@ import (
 // none of the verb's checks accept is named by the check that decided. Empty
 // evidence, evidence for another request and evidence that does not decode are
 // left to the engine's general reason.
-func (MediaCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
+func (MediaCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeMediaRequest(block.Request)
 	if err != nil || len(evidence) == 0 {
 		return lifecycle.Unresolved{}, false
@@ -34,7 +34,7 @@ func (MediaCapability) Unresolved(verb reconciliation.Verb, block reconciliation
 // none of the verb's checks accept is named by the check that decided. Empty
 // evidence, evidence for another request and evidence that does not decode are
 // left to the engine's general reason.
-func (InstallCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
+func (InstallCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeInstallRequest(block.Request)
 	if err != nil || len(evidence) == 0 {
 		return lifecycle.Unresolved{}, false
@@ -59,7 +59,9 @@ func bootedSilence(target string, request InstallRequest) lifecycle.Unresolved {
 	slices.Sort(machines)
 	machines = slices.Compact(machines)
 	return lifecycle.Unresolved{
-		Reason: target + " recorded a boot of its nodes from its image, and now nothing answers, no node runs and no node presents media, so the cluster may be installed on nodes that are off",
+		Cause:   lifecycle.UnknownUnanswered,
+		Subject: target,
+		Reason:  target + " recorded a boot of its nodes from its image, and now nothing answers, no node runs and no node presents media, so the cluster may be installed on nodes that are off",
 		Remedy: "run bootwright destroy --context " + request.Identity.Context + " before installing it again, or, if its nodes finished installing, start them with bootwright machine start --context " +
 			request.Identity.Context + " --name " + strings.Join(machines, ",") + " so the installed cluster answers",
 	}

@@ -3,6 +3,7 @@ package ceph
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -60,11 +61,19 @@ func subset(values, of []string) bool {
 	return true
 }
 
-func readinessGates(e Evidence, r Request) bool {
+func readinessGates(e Evidence, r Request) bool { return gateRefusal(e, r) == "" }
+
+func gateRefusal(e Evidence, r Request) string {
 	g := e.Readiness
-	license := r.Action != "cluster" || g.License == "accepted" || g.License == "unneeded"
-	pgs := g.PGs.Clean == g.PGs.Total && (g.PGs.Total > 0 || r.Action == "cluster")
-	return license && pgs && healthReady(e, r)
+	switch {
+	case r.Action == "cluster" && g.License != "accepted" && g.License != "unneeded":
+		return "the IBM Ceph license is " + strconv.Quote(g.License) + ", not accepted"
+	case g.PGs.Clean != g.PGs.Total || g.PGs.Total == 0 && r.Action != "cluster":
+		return strconv.FormatInt(g.PGs.Clean, 10) + " of " + strconv.FormatInt(g.PGs.Total, 10) + " placement groups are clean"
+	case !healthReady(e, r):
+		return "the cluster health " + strconv.Quote(e.Health) + " carries a check this request does not tolerate"
+	}
+	return ""
 }
 
 func healthReady(e Evidence, r Request) bool {

@@ -566,10 +566,16 @@ func (c Capability) observe(ctx context.Context, e lifecycle.Execution, removal 
 	if err != nil {
 		return unknown, err
 	}
-	effect, err := evaluateExecutionEvidence(result.Evidence, r, e, removal)
-	if err != nil {
+	effect, refused, unavailable := evaluateBoundEvidence(result.Evidence, r, e, removal)
+	if unavailable != nil {
 		lifecycle.ClearProduced(result.Produced)
-		return unknown, err
+		return unknown, unavailable
+	}
+	if refused != nil {
+		lifecycle.ClearProduced(result.Produced)
+		unknown.Evidence = result.Evidence
+		unknown.Unknown = unreadCause(r, e.Block.Object, result.Evidence)
+		return unknown, nil
 	}
 	if effect != reconciliation.EffectCompleted || removal {
 		lifecycle.ClearProduced(result.Produced)

@@ -619,7 +619,7 @@ func TestClusterInstallObservationReadsNoEffectOnlyWhenNoNodeWasHandedTheImage(t
 		execution, _ := installExecution(t, singleNodeCatalog(), testDigest)
 		block := execution.Block
 		block.Object = "sno"
-		if _, explains := NewInstall(nil).Unresolved(reconciliation.Apply, block, silent(true, false)); explains {
+		if _, explains := NewInstall(nil).Unresolved(reconciliation.Apply, block, silent(true, false), nil); explains {
 			t.Fatal("an area no node was handed the image in is explained as booted")
 		}
 	})
@@ -627,12 +627,12 @@ func TestClusterInstallObservationReadsNoEffectOnlyWhenNoNodeWasHandedTheImage(t
 		execution, _ := installExecution(t, singleNodeCatalog(), testDigest)
 		block := execution.Block
 		block.Object = "sno"
-		got, explains := NewInstall(nil).Unresolved(reconciliation.Apply, block, silent(true, true))
+		got, explains := NewInstall(nil).Unresolved(reconciliation.Apply, block, silent(true, true), nil)
 		want := lifecycle.Unresolved{
 			Reason: "the installation of OpenShiftCluster sno on Machine controller recorded a boot of its nodes from its image, and now nothing answers, no node runs and no node presents media, so the cluster may be installed on nodes that are off",
 			Remedy: "run bootwright destroy --context " + testContext + " before installing it again, or, if its nodes finished installing, start them with bootwright machine start --context " + testContext + " --name sno-01 so the installed cluster answers",
 		}
-		if !explains || got != want {
+		if !explains || !sameExplanation(got, want) {
 			t.Fatalf("unresolved = %+v (%t), want %+v", got, explains, want)
 		}
 	})

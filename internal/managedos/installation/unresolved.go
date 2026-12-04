@@ -13,7 +13,7 @@ import (
 // the frozen request and its digest derive. Empty evidence, evidence for
 // another request and evidence that does not decode are left to the engine's
 // general reason.
-func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
+func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := DecodeRequest(block.Request)
 	if err != nil || len(evidence) == 0 {
 		return lifecycle.Unresolved{}, false

@@ -431,7 +431,7 @@ func TestAnImageObservationOfUndecodableEvidenceNamesItsCause(t *testing.T) {
 	if err != nil || observation.Effect != reconciliation.EffectUnknown || observation.Unknown == nil || observation.Unknown.Kind != lifecycle.UnknownUndecodable {
 		t.Fatalf("an undecodable observation read %+v (%v)", observation, err)
 	}
-	unresolved, explains := capability.Unresolved(reconciliation.Apply, block, malformed)
+	unresolved, explains := capability.Unresolved(reconciliation.Apply, block, malformed, nil)
 	if !explains || !strings.HasPrefix(unresolved.Reason, "its evidence of the selected Ceph image resolution could not be read") {
 		t.Fatalf("an undecodable image record explains itself as %+v (%t)", unresolved, explains)
 	}

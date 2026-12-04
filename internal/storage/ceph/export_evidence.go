@@ -36,10 +36,35 @@ type ConsumerEvidence struct {
 	Version    string                       `json:"version"`
 }
 
+func decodeConsumerEvidence(data []byte) (ConsumerEvidence, error) {
+	return reconciliation.DecodeEvidence[ConsumerEvidence](data, 16384, "Ceph consumer")
+}
+
 func EvaluateExportEvidence(data []byte, r ConsumerRequest, owner, digest string) (reconciliation.EffectState, error) {
-	e, err := reconciliation.DecodeEvidence[ConsumerEvidence](data, 16384, "Ceph consumer")
-	if err != nil || e.Version != ConsumerEvidenceVersion || e.Name != r.Name || e.Owner != owner || e.FSID != FSIDFor(owner, r.Cluster) || e.Request != digest {
-		return reconciliation.EffectUnknown, cephEvidenceMismatch.Fail("Ceph consumer evidence does not match its frozen identity", "")
+	e, err := decodeConsumerEvidence(data)
+	if err != nil {
+		return reconciliation.EffectUnknown, cephEvidenceMismatch.Fail("Ceph consumer evidence does not match its frozen identity, principals and endpoints", "")
+	}
+	effect, refused := readExportEvidence(e, r, owner, digest)
+	if refused.message != "" {
+		return reconciliation.EffectUnknown, cephEvidenceMismatch.Fail("Ceph consumer evidence does not match its frozen identity, principals and endpoints", "")
+	}
+	return effect, nil
+}
+
+func readExportEvidence(e ConsumerEvidence, r ConsumerRequest, owner, digest string) (reconciliation.EffectState, evidenceRefusal) {
+	unknown := reconciliation.EffectUnknown
+	switch {
+	case e.Version != ConsumerEvidenceVersion:
+		return unknown, contradictedBy("it is evidence version " + strconv.Quote(e.Version) + " where this build reads " + ConsumerEvidenceVersion)
+	case e.Name != r.Name:
+		return unknown, contradictedBy("it describes consumer " + e.Name + ", not " + r.Name)
+	case e.Owner != owner:
+		return unknown, refusedBy("it names another owner than the operation that applied the block")
+	case e.FSID != FSIDFor(owner, r.Cluster):
+		return unknown, refusedBy("it names FSID " + e.FSID + " where the block's owner derives " + FSIDFor(owner, r.Cluster))
+	case e.Request != digest:
+		return unknown, contradictedBy("it names another request than the frozen one")
 	}
 	prefix := ConsumerPrincipalPrefix(owner, r.Name)
 	principals := map[string]map[string]string{}
@@ -54,14 +79,24 @@ func EvaluateExportEvidence(data []byte, r ConsumerRequest, owner, digest string
 	if r.Gateway != nil {
 		rgw = prefix + "-ops"
 	}
-	if e.KeyType != r.KeyType || r.Monitors[e.Leader] != e.Address || e.Address == "" || string(want) != string(got) || string(entries) != string(actual) || e.RGWUser != rgw {
-		return reconciliation.EffectUnknown, cephEvidenceMismatch.Fail("Ceph consumer evidence does not prove its principals and endpoints", "")
+	switch {
+	case e.KeyType != r.KeyType:
+		return unknown, refusedBy("its CephX key type " + strconv.Quote(e.KeyType) + " is not the frozen " + strconv.Quote(r.KeyType))
+	case r.Monitors[e.Leader] != e.Address || e.Address == "":
+		return unknown, refusedBy("its monitor leader " + strconv.Quote(e.Leader) + " does not answer at the frozen monitor address")
+	case string(want) != string(got):
+		return unknown, refusedBy("the CephX principals it lists are not exactly the ones the request froze")
+	case string(entries) != string(actual):
+		return unknown, refusedBy("the external details it lists are not exactly the entries the request froze")
+	case e.RGWUser != rgw:
+		return unknown, refusedBy("its object gateway operations user is not the frozen " + strconv.Quote(rgw))
 	}
 	if !e.Ready {
-		return reconciliation.EffectPartial, nil
+		return reconciliation.EffectPartial, evidenceRefusal{}
 	}
-	return reconciliation.EffectCompleted, nil
+	return reconciliation.EffectCompleted, evidenceRefusal{}
 }
+
 func ConsumerPrincipalPrefix(owner, name string) string {
 	sum := sha256.Sum256([]byte("bootwright.storage-export.principal-v1\x00" + owner + "\x00" + name))
 	return "bw-" + hex.EncodeToString(sum[:8])
@@ -183,17 +218,21 @@ func (c ConsumerCapability) Observe(ctx context.Context, e lifecycle.Execution) 
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
 	effect, err := EvaluateExportEvidence(result.Evidence, r, e.ApplyOperation, e.Block.RequestDigest)
-	if err == nil && effect == reconciliation.EffectCompleted {
-		err = validateExportProduced(result.Produced, r, e.ApplyOperation)
-	}
-	if err != nil || effect != reconciliation.EffectCompleted {
-		lifecycle.ClearProduced(result.Produced)
-		result.Produced = nil
-	}
+	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown, Evidence: result.Evidence}
 	if err != nil {
-		effect = reconciliation.EffectUnknown
+		lifecycle.ClearProduced(result.Produced)
+		unknown.Unknown = consumerUnread(r, result.Evidence)
+		return unknown, nil
 	}
-	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence, Produced: result.Produced}, err
+	if effect == reconciliation.EffectCompleted {
+		if err := validateExportProduced(result.Produced, r, e.ApplyOperation); err != nil {
+			lifecycle.ClearProduced(result.Produced)
+			return unknown, nil
+		}
+		return lifecycle.Observation{Effect: effect, Evidence: result.Evidence, Produced: result.Produced}, nil
+	}
+	lifecycle.ClearProduced(result.Produced)
+	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, nil
 }
 func (ConsumerCapability) RequiresOnlineRemoval(reconciliation.Block) bool { return true }
 func (ConsumerCapability) RetirementNeed() string                          { return reconciliation.NeedHostReleased }

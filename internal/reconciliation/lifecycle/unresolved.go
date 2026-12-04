@@ -57,7 +57,9 @@ func (s Service) explainIn(ctx context.Context, store recordReader, head operati
 // explain says why one block's observation proved nothing, from the evidence
 // that observation recorded, for the verb the operation froze. The capability
 // that froze the block names the reason when it can, and otherwise the engine
-// gives the one every such observation shares. Evidence an observation did not
+// gives the one every such observation shares. A block of an unfinished
+// additive apply is read with the blocks its lineage owns, and every other
+// block with none. Evidence an observation did not
 // return reaches the capability empty, whether it was never recorded or was
 // recorded as null, so the refusal after an observation and a later status
 // read the same thing.
@@ -72,16 +74,12 @@ func (s Service) explain(owner operationstore.Operation, owned []OwnedBlock, ver
 	if !ok {
 		return unexplained
 	}
-	if added, ok := capability.(AddedUnresolvedReporter); ok && owner.Verb == reconciliation.Apply && owner.Predecessor != "" && owner.State != reconciliation.OperationDone {
-		if unresolved, ok := added.UnresolvedAdded(verb, block, evidence, owned); ok && unresolved.Reason != "" && unresolved.Remedy != "" {
-			return unresolved
-		}
+	if owner.Verb == reconciliation.Apply && owner.Predecessor != "" && owner.State != reconciliation.OperationDone {
+		owned = append([]OwnedBlock{}, owned...)
+	} else {
+		owned = nil
 	}
-	reporter, ok := capability.(UnresolvedReporter)
-	if !ok {
-		return unexplained
-	}
-	if unresolved, ok := reporter.Unresolved(verb, block, evidence); ok && unresolved.Reason != "" && unresolved.Remedy != "" {
+	if unresolved, ok := capability.Unresolved(verb, block, evidence, owned); ok && unresolved.Reason != "" && unresolved.Remedy != "" {
 		return unresolved
 	}
 	return unexplained
@@ -113,9 +111,9 @@ func Drifted(verb reconciliation.Verb, subject, host string, refused error) (Unr
 	target := subject + " on " + host
 	reason := target + " is not what its " + string(verb) + " froze: " + reported[0].Message
 	if verb == reconciliation.Destroy {
-		return Unresolved{Reason: reason, Remedy: "restore " + target + " so its observation reads it as this context's own"}, true
+		return Unresolved{Cause: UnknownDriftedFrozen, Subject: target, Reason: reason, Remedy: "restore " + target + " so its observation reads it as this context's own"}, true
 	}
-	return Unresolved{Reason: reason, Remedy: "restore " + target + " to what its frozen request names"}, true
+	return Unresolved{Cause: UnknownDriftedFrozen, Subject: target, Reason: reason, Remedy: "restore " + target + " to what its frozen request names"}, true
 }
 
 // unresolvedFailure is the diagnostic of one effect an observation left

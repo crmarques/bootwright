@@ -23,7 +23,7 @@ type fillCapability interface {
 	Observe(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
 	ObserveRemoval(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
 	Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error)
-	Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage) (lifecycle.Unresolved, bool)
+	Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool)
 	SecretReferences(reconciliation.Block) ([]string, error)
 	SecretClasses(reconciliation.Block) (secrets.Classes, error)
 	ProveBinding(context.Context, string, reconciliation.Block, map[string]secrets.Material) error
@@ -228,7 +228,7 @@ func (c fill[R, E]) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quies
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: c.quiescent}, nil
 }
 
-func (c fill[R, E]) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage) (lifecycle.Unresolved, bool) {
+func (c fill[R, E]) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	request, err := c.decode(block.Request)
 	if err != nil {
 		return lifecycle.Unresolved{}, false

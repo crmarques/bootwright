@@ -409,7 +409,7 @@ func (ImageCapability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecy
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "a resolved image reference holds nothing in use"}, nil
 }
 
-func (ImageCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage) (lifecycle.Unresolved, bool) {
+func (ImageCapability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	r, err := DecodeImageRequest(block.Request)
 	if err != nil {
 		return lifecycle.Unresolved{}, false

@@ -766,7 +766,8 @@ attempt's output; cancelling the install sends `SIGTERM` to dnf's process
 group. A preview that finds no match or cannot resolve the install refuses,
 and the attempt is failed with nothing changed. A failed install, which may
 have changed the host, leaves the attempt unknown, and its resolution reads
-presence again. When the controller Machine selects a proxy, dnf receives that
+presence again, which proves the closure complete or absent: the stage records
+no evidence that can stay unknown, and a reading it cannot make is its failure. When the controller Machine selects a proxy, dnf receives that
 route as `https_proxy` and `no_proxy`.
 
 Target clients are published into a

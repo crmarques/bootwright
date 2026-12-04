@@ -108,8 +108,8 @@ func TestUnresolvedMachineObservationsMatchTheirGoldensAndNameWhy(t *testing.T) 
 		"malformed evidence":                 {json.RawMessage(`{"domain":`), lifecycle.Unresolved{}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, explains := NewMachine(nil).Unresolved(reconciliation.Apply, block, test.evidence)
-			if explains != test.explains || got != test.want {
+			got, explains := NewMachine(nil).Unresolved(reconciliation.Apply, block, test.evidence, nil)
+			if explains != test.explains || !sameExplanation(got, test.want) {
 				t.Fatalf("unresolved = %+v (%t), want %+v (%t)", got, explains, test.want, test.explains)
 			}
 			if !test.explains || test.evidence == nil {
@@ -152,9 +152,9 @@ func TestADriftedMachineNamesItsFirstDifference(t *testing.T) {
 			}
 			test.drift(&evidence)
 			data := encode(t, evidence)
-			got, explains := NewMachine(nil).Unresolved(reconciliation.Apply, block, data)
+			got, explains := NewMachine(nil).Unresolved(reconciliation.Apply, block, data, nil)
 			want := lifecycle.Unresolved{Reason: "domain " + request.Domain + " on " + host + " is not what its apply froze: " + test.refusal, Remedy: remedy}
-			if !explains || got != want {
+			if !explains || !sameExplanation(got, want) {
 				t.Fatalf("unresolved = %+v (%t), want %+v", got, explains, want)
 			}
 			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: data}}
@@ -162,7 +162,7 @@ func TestADriftedMachineNamesItsFirstDifference(t *testing.T) {
 			if err != nil || observation.Effect != reconciliation.EffectNoEffect {
 				t.Fatalf("the removal read the drifted machine as %s (%v), want no effect", observation.Effect, err)
 			}
-			if _, explains := NewMachine(nil).Unresolved(reconciliation.Destroy, block, data); explains {
+			if _, explains := NewMachine(nil).Unresolved(reconciliation.Destroy, block, data, nil); explains {
 				t.Fatal("a removal explained evidence it reads as no effect")
 			}
 		})
@@ -225,10 +225,17 @@ func TestUnresolvedHostNamesTheRefusingCheck(t *testing.T) {
 		"no evidence":                                   {reconciliation.Apply, nil, lifecycle.Unresolved{}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, explains := NewHost(nil).Unresolved(test.verb, block, test.evidence)
-			if explains != test.explains || got != test.want {
+			got, explains := NewHost(nil).Unresolved(test.verb, block, test.evidence, nil)
+			if explains != test.explains || !sameExplanation(got, test.want) {
 				t.Fatalf("unresolved = %+v (%t), want %+v (%t)", got, explains, test.want, test.explains)
 			}
 		})
 	}
+}
+
+// sameExplanation compares the words of two explanations and holds an
+// explanation to a closed cause and a subject.
+func sameExplanation(got, want lifecycle.Unresolved) bool {
+	explained := got.Reason != ""
+	return got.Reason == want.Reason && got.Remedy == want.Remedy && explained == (got.Cause != "") && explained == (got.Subject != "")
 }

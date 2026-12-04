@@ -355,7 +355,7 @@ func TestForeignRegistrationStaysUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: request.Identity.Block, Object: "rhel-01", Request: canonical}, RequestDigest: "digest"}
-	unresolved, explains := New(nil).Unresolved(reconciliation.Apply, block, evidence)
+	unresolved, explains := New(nil).Unresolved(reconciliation.Apply, block, evidence, nil)
 	if !explains || !strings.Contains(unresolved.Reason, "the installed machine is registered with a subscription consumer this installation did not create") {
 		t.Fatalf("unresolved = %+v (%t)", unresolved, explains)
 	}

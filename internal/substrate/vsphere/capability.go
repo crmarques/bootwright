@@ -147,6 +147,9 @@ func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, opera
 	}
 	observed, err := decode(result.Evidence, e.Block.RequestDigest)
 	if err != nil {
+		if operation == "observe" {
+			return result, nil
+		}
 		return result, err
 	}
 	if err := sameReceipt(r, held, observed, r.Owner+":"+e.ApplyOperation); err != nil {

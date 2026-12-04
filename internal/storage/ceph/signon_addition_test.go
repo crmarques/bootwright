@@ -149,11 +149,11 @@ func TestAnAddedSignOnIsAdmittedOnlyBesideAnInstalledGatewayAndItsFrozenImage(t 
 
 func TestAnUnresolvedAddedSignOnNamesWhatToCheckBeforeTheContinuation(t *testing.T) {
 	added, _ := signOnFreePlan(t, signOnCatalog(t, true)).Block(SignOnBlockID("example"))
-	unresolved, ok := (SignOnCapability{}).UnresolvedAdded(reconciliation.Apply, added, nil, nil)
+	unresolved, ok := (SignOnCapability{}).Unresolved(reconciliation.Apply, added, nil, []lifecycle.OwnedBlock{})
 	if !ok || !strings.Contains(unresolved.Reason, "ceph-sso of example") || !strings.Contains(unresolved.Remedy, "orch ps --daemon_type oauth2-proxy") || strings.Contains(unresolved.Remedy, "apply again") {
 		t.Fatalf("the unresolved sign-on reads %+v", unresolved)
 	}
-	if _, ok := (SignOnCapability{}).UnresolvedAdded(reconciliation.Destroy, added, nil, nil); ok {
+	if _, ok := (SignOnCapability{}).Unresolved(reconciliation.Destroy, added, nil, []lifecycle.OwnedBlock{}); ok {
 		t.Fatal("a removal explains the added sign-on")
 	}
 }
@@ -170,8 +170,7 @@ func TestAnAddedSignOnBringsOnlyItselfAndTheProviderItNames(t *testing.T) {
 }
 
 var (
-	_ lifecycle.AddedObjectsAdmitter    = SignOnCapability{}
-	_ lifecycle.DeltaAdmitter           = SignOnCapability{}
-	_ lifecycle.ApplyOnlyMaterial       = SignOnCapability{}
-	_ lifecycle.AddedUnresolvedReporter = SignOnCapability{}
+	_ lifecycle.AddedObjectsAdmitter = SignOnCapability{}
+	_ lifecycle.DeltaAdmitter        = SignOnCapability{}
+	_ lifecycle.ApplyOnlyMaterial    = SignOnCapability{}
 )
