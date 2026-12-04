@@ -85,7 +85,7 @@ func TestCapacityAdmissionCountsWhatTheApplyWritesBesideItsGuests(t *testing.T) 
 	t.Parallel()
 	fixture := capacityWritesFixture(t)
 	admit := func(observer capacity.Observer, starting []reconciliation.Block) error {
-		return libvirtCapacityAdmission(capacity.Budget{Observer: observer})(context.Background(), "lab", fixture.catalog, map[string]lifecycle.ObjectOwnership{}, starting)
+		return admitCapacity(capacity.Budget{Observer: observer})(context.Background(), "lab", fixture.catalog, map[string]lifecycle.ObjectOwnership{}, starting)
 	}
 	fits := fixture.guests + fixture.reserve
 	err := admit(filesystemFacts{available: fits + fixture.writes - 1}, fixture.starting)

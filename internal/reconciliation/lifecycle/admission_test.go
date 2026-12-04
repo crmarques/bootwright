@@ -16,39 +16,36 @@ func TestApplyAdmissionRefusesBeforeClaimBindingAndNativeEffects(t *testing.T) {
 	refused := errors.New("capacity unknown")
 	calls := 0
 	h.reconfigure(func(c *TestConfig) {
-		c.Options.ApplyAdmission = func(_ context.Context, name string, catalog api.Catalog, owned map[string]ObjectOwnership, _ []reconciliation.Block) error {
+		c.Options.Admissions = plantedRow(func(_ context.Context, request AdmissionRequest) error {
 			calls++
-			if name != testContextName || len(catalog.OfKind(api.Environment)) != 1 || len(owned) != 0 {
+			if request.ContextName != testContextName || len(request.Catalog.OfKind(api.Environment)) != 1 || len(request.Owned) != 0 {
 				t.Fatal("admission did not receive the fresh locked snapshot")
 			}
 			return refused
-		}
+		})
 	})
-	if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil {
-		t.Fatal(err)
-	}
-	if calls != 0 {
-		t.Fatal("pure planning performed an external admission probe")
+	if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Apply}); !errors.Is(err, refused) || calls != 1 {
+		t.Fatalf("the dry run = %v after %d calls, want the refusal apply gives", err, calls)
 	}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); !errors.Is(err, refused) {
 		t.Fatalf("apply = %v", err)
 	}
-	if calls != 1 || len(h.workspace.area.files) != 0 || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
+	if calls != 2 || len(h.workspace.area.files) != 0 || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
 		t.Fatal("refused admission claimed, bound or performed an effect")
 	}
 	h.reconfigure(func(c *TestConfig) {
-		c.Options.ApplyAdmission = func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error {
+		c.Options.Admissions = plantedRow(func(context.Context, AdmissionRequest) error {
 			return nil
-		}
+		})
 	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
 	h.reconfigure(func(c *TestConfig) {
-		c.Options.ApplyAdmission = func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error {
+		c.Options.Admissions = plantedRow(func(context.Context, AdmissionRequest) error {
 			t.Fatal("settled apply or destroy ran admission")
 			return refused
-		}
+		})
 	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
@@ -64,13 +61,13 @@ func TestApplyRechecksAdmissionUnderTheExclusiveTransaction(t *testing.T) {
 	refused := errors.New("capacity changed")
 	calls := 0
 	h.reconfigure(func(c *TestConfig) {
-		c.Options.ApplyAdmission = func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error {
+		c.Options.Admissions = plantedRow(func(context.Context, AdmissionRequest) error {
 			calls++
 			if calls == 1 {
 				return nil
 			}
 			return refused
-		}
+		})
 	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); !errors.Is(err, refused) {
 		t.Fatalf("apply = %v", err)
@@ -92,14 +89,14 @@ func TestApplyAdmissionReceivesOnlyTheBlocksTheTransitionMayStart(t *testing.T) 
 	record := func(h *harness) *[][]string {
 		seen := &[][]string{}
 		h.reconfigure(func(c *TestConfig) {
-			c.Options.ApplyAdmission = func(_ context.Context, _ string, _ api.Catalog, _ map[string]ObjectOwnership, starting []reconciliation.Block) error {
+			c.Options.Admissions = plantedRow(func(_ context.Context, request AdmissionRequest) error {
 				ids := []string{}
-				for _, block := range starting {
+				for _, block := range request.Starting {
 					ids = append(ids, block.ID)
 				}
 				*seen = append(*seen, ids)
 				return nil
-			}
+			})
 		})
 		return seen
 	}

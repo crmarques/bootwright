@@ -31,18 +31,6 @@ func wireStoragePreflight(state inventory.EffectiveState, reconciler lifecycle.S
 	return preflight.Service{Graph: effectiveGraph{state: state}, Ownership: machineOwnership{reconciler: reconciler}, Project: libvirt.CapacityAllocations, Writes: preflightWrites(deps), Capacity: capacity.Budget{Observer: remoteObserver(state, &reconciler, deps)}, Guests: preflight.GuestChecks{Commands: preflightCommands(state, reconciler, deps)}, HostPorts: preflightHostPorts, Selection: currentSelection(deps.Selection)}
 }
 
-func libvirtCapacityAdmission(checker capacity.CapacityChecker) lifecycle.ApplyAdmission {
-	if checker == nil {
-		checker = capacity.Budget{Observer: preflightlocal.Observer{}}
-	}
-	return func(ctx context.Context, contextName string, catalog api.Catalog, owned map[string]lifecycle.ObjectOwnership, starting []reconciliation.Block) error {
-		if err := requireCapacityLogin(contextName, catalog, starting); err != nil {
-			return err
-		}
-		return libvirt.AdmitCapacity(ctx, contextName, catalog, owned, starting, checker, installation.CapacityWrites(installation.FrozenSizes(starting)))
-	}
-}
-
 func requireCapacityLogin(contextName string, catalog api.Catalog, starting []reconciliation.Block) error {
 	for _, block := range starting {
 		if block.Implementation != libvirt.MachineImplementation {

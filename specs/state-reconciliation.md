@@ -2474,6 +2474,44 @@ bound. It names the Machine whose value holds the delimiter or key and the
 field, read from that Machine's request, and its remedy ends with that same
 command, with `--context`.
 
+## Checks before the first effect
+
+One ordered list, `Options.Admissions`, holds the checks an apply runs before
+its first effect that planning alone cannot decide. Each row has an id, a
+guard over the blocks it reads, and a run point. An invocation row runs on
+every apply invocation, fresh or continuing, over the blocks that invocation
+may start, with ownership from their recorded states: before registration,
+and again under the exclusive transaction before registration or any native
+effect. An attempt row runs just before each block its guard names, and a
+refusal there fails only that attempt, before its effect, so a later apply
+retries it. `apply --dry-run` runs the invocation rows as the apply does, over
+the same blocks in the same order, and lists each attempt row whose guard
+names a starting block as `deferred`. A row refuses by returning its own stop, or
+with [`engine.admission-failed` or
+`engine.admission-unknown`](cli/stops.md#plans-preparations-and-authorizations)
+when one of its rows is `failed` or `unknown`; nothing forces past a refusal. A dry run binds no
+credential and never elevates: a row that would needs either answers
+`deferred` there and runs when apply starts. A row reads observations, never
+writes, and never reopens the lifecycle while the engine holds its snapshot.
+The composition root lists every row as a value of its own type and builds no
+admission chain (`TestTheCompositionRootBuildsNoAdmissionClosure`). The
+plan-time refusals above and the removal [gates](#gates) stay with the
+engine; the [preflight](cli/output.md#preflight) shows these rows.
+
+| Row | Run point | What it reads | In a dry run |
+| --- | --- | --- | --- |
+| `controller-fips` | invocation | the controller kernel FIPS flag when a selected cluster declares FIPS | runs |
+| `listener-firewall` | invocation | the controller firewall's admission of each listener socket a starting block needs and no firewall block of the same invocation prepares | runs |
+| `host-port` | invocation | the host ports each Machine must admit, from the desired state only | runs |
+| `capacity` | invocation, guarded by a starting libvirt Machine block | [capacity admission](substrates.md#capacity-admission) of every provider host | runs on a local provider host; deferred on a remote one, whose observation needs its managed login |
+| `block-firewall` | attempt, guarded by a block that needs a socket a managed host firewall publishes | the controller firewall's admission of those sockets | deferred |
+
+The engine's own entry checks run at their own points:
+[power](#power-before-a-new-apply-or-destroy) before a new apply or destroy
+(the `initial-power` row of the dry run), the removal [gates](#gates),
+including start access on every destroy invocation, and the [operation-area
+admission](contexts.md#operation-area-admission) before each durable write.
+
 ## Attempts and unknown outcomes
 
 The executor allocates the next attempt number and durably records `running`

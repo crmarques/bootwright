@@ -1229,8 +1229,10 @@ that is not shut off rather than forcing it, under the
 
 ## Capacity admission
 
-Before an apply claims an operation or binds secrets, when its selection holds
-a libvirt Machine block that may still start or resolve, it observes each
+Before every apply invocation, fresh or continuing, claims an operation or binds secrets, when
+the blocks it may start hold a libvirt Machine block, the `capacity` row of the
+[checks before the first effect](state-reconciliation.md#checks-before-the-first-effect)
+observes each
 provider host's aggregate libvirt CPU, memory and backing-filesystem disk
 capacity against every declared libvirt guest placed there, including guests
 outside the selection, and the reserve the provider authors in
@@ -1244,7 +1246,9 @@ domain, process and backing-file proofs. A foreign configured domain,
 including an inactive one, reserves its vCPUs. Memory uses the observed
 available memory plus the proved owned resident memory; disk uses the actual
 backing-filesystem availability plus the unique proved allocations. Pure
-planning probes nothing, a continuation whose Machine blocks are all done is
+planning probes nothing; `apply --dry-run` runs the row on a local provider
+host and shows it `deferred` for a remote one, whose observation needs the
+managed login a dry run never binds. A continuation whose Machine blocks are all done is
 not gated, and [container-cluster preflight](openshift-clusters.md#preflight)
 and storage preflight report the same checks.
 

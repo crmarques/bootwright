@@ -16,7 +16,6 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/proxy"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
-	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 )
@@ -179,40 +178,4 @@ func plannedControllerSockets(catalog api.Catalog, name string, plan reconciliat
 		return managed && startingIDs[request.Identity.Block]
 	})
 	return sockets, required, nil
-}
-
-func firewallPlanInspection(inspector firewall.Inspector) lifecycle.PlanInspection {
-	return func(ctx context.Context, name string, catalog api.Catalog, plan reconciliation.Plan, starting []reconciliation.Block) ([]lifecycle.PlanCheck, error) {
-		sockets, required, err := plannedControllerSockets(catalog, name, plan, starting)
-		if err != nil {
-			return nil, err
-		}
-		checks, err := firewall.CheckSockets(ctx, inspector, sockets)
-		if err != nil {
-			return nil, err
-		}
-		rows := make([]lifecycle.PlanCheck, 0, len(checks))
-		for _, check := range checks {
-			remedy := ""
-			if check.Observation.Status != "open" {
-				remedy = listenerFirewallRemedy(catalog, name, check.Socket)
-			}
-			rows = append(rows, lifecycle.PlanCheck{ID: "listener-firewall", Status: check.Observation.Status, Summary: check.Summary(), Remedy: remedy})
-		}
-		return rows, firewall.AdmitRequired(checks, required)
-	}
-}
-
-func firewallApplyAdmission(inspector firewall.Inspector) lifecycle.ListenerAdmission {
-	return func(ctx context.Context, name string, catalog api.Catalog, plan reconciliation.Plan, starting []reconciliation.Block) error {
-		sockets, required, err := plannedControllerSockets(catalog, name, plan, starting)
-		if err != nil {
-			return err
-		}
-		checks, err := firewall.CheckSockets(ctx, inspector, sockets)
-		if err != nil {
-			return err
-		}
-		return firewall.AdmitRequired(checks, required)
-	}
 }

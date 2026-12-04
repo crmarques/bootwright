@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"slices"
 	"testing"
 
@@ -82,18 +81,18 @@ func TestManagedControllerFirewallPrecedesReadinessAndRechecksBeforeListenerEffe
 	if listener.ID == "" {
 		t.Fatal("no listener")
 	}
-	if err := firewallApplyAdmission(probe)(context.Background(), "lab", catalog, plan, []reconciliation.Block{firewall, listener}); err != nil {
+	if err := admitWith(listenerAdmission{inspector: probe}, lifecycle.AdmissionRequest{ContextName: "lab", Catalog: catalog, Plan: plan, Starting: []reconciliation.Block{firewall, listener}}); err != nil {
 		t.Fatal("repair refused before firewall runs", err)
 	}
-	if err := firewallBlockAdmission(probe)(context.Background(), plan, listener); err == nil {
+	if err := admitWith(blockFirewallAdmission{inspector: probe}, lifecycle.AdmissionRequest{Plan: plan, Block: listener}); err == nil {
 		t.Fatal("started a listener before its live firewall proof")
 	}
 	probe.status = "open"
-	if err := firewallBlockAdmission(probe)(context.Background(), plan, listener); err != nil {
+	if err := admitWith(blockFirewallAdmission{inspector: probe}, lifecycle.AdmissionRequest{Plan: plan, Block: listener}); err != nil {
 		t.Fatal(err)
 	}
 	probe.status = "closed"
-	if err := firewallApplyAdmission(probe)(context.Background(), "lab", catalog, plan, []reconciliation.Block{listener}); err == nil {
+	if err := admitWith(listenerAdmission{inspector: probe}, lifecycle.AdmissionRequest{ContextName: "lab", Catalog: catalog, Plan: plan, Starting: []reconciliation.Block{listener}}); err == nil {
 		t.Fatal("deferred admission when firewall is not being prepared")
 	}
 }

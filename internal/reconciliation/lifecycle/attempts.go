@@ -212,10 +212,8 @@ func logOutcome(ctx context.Context, boundary *logBoundary, log *operationstore.
 }
 
 func (s Service) applyAdmitted(ctx context.Context, plan reconciliation.Plan, capability Capability, execution Execution, operation operationstore.Operation) (Result, error) {
-	if s.options.BlockAdmission != nil {
-		if err := s.options.BlockAdmission(ctx, plan, execution.Block); err != nil {
-			return Result{Outcome: reconciliation.OutcomeFailed}, err
-		}
+	if err := s.attemptAdmissions(ctx, plan, execution.Block); err != nil {
+		return Result{Outcome: reconciliation.OutcomeFailed}, err
 	}
 	if operation.Predecessor != "" {
 		if err := s.startReach(ctx, capability, execution, operation.ID); err != nil {

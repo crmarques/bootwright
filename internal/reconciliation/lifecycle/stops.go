@@ -297,6 +297,14 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryAuthorize,
 		Meaning: "the operation needs a confirmation the invocation cannot ask for", Remedy: "repeat the command on a terminal, or with --yes once the plan is reviewed",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitAuthorize}}}
+	engineAdmissionFailed = diagnostics.Stop{Code: "engine.admission-failed", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "a check before the first effect found a prerequisite that does not hold", Remedy: "correct what the check names, then repeat the command",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+	engineAdmissionUnknown = diagnostics.Stop{Code: "engine.admission-unknown", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "a check before the first effect could not prove a prerequisite, and an unknown fact never authorizes an effect", Remedy: "make the fact the check names observable, then repeat the command",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineInputInvalid = diagnostics.Stop{Code: "engine.input-invalid", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "an invocation option holds a value the engine refuses", Remedy: "repeat the command with the value the message names",
@@ -489,7 +497,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applyRestoreEmpty, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation,
 	engineInvocationOutcomeUnrecorded, engineRecordsDamaged, applyProducedInputMissing, engineRecaptureMismatch, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,
 	prepareRefused, prepareUnsupported,
-	engineBorrowedSSH, engineConfirmationRequired, engineInputInvalid, engineCredentialMoved, engineFinalizationIncomplete,
+	engineBorrowedSSH, engineConfirmationRequired, engineAdmissionFailed, engineAdmissionUnknown, engineInputInvalid, engineCredentialMoved, engineFinalizationIncomplete,
 	destroyReleaseIncomplete, destroyUnprovedEffects, engineOutcomeUnknown, authorizeRelaxationChanged, authorizeAbandonUnattended, diffContextMoved,
 	engineCredentialUnapplied, engineCredentialClusterUnknown, engineCredentialLoginInapplicable, engineCredentialExternal, engineCredentialCustody, engineCredentialPending,
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,

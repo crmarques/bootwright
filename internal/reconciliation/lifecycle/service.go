@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -21,10 +20,6 @@ type Executable struct {
 	Version, Commit string
 	Modified        bool
 }
-
-// ApplyAdmission observes prerequisites outside pure planning, before claims.
-// It must not reopen lifecycle services while holding its snapshot.
-type ApplyAdmission func(context.Context, string, api.Catalog, map[string]ObjectOwnership, []reconciliation.Block) error
 
 // ExecutionContract identifies the current request, evidence, persisted formats and effect pins.
 type ExecutionContract struct {
@@ -48,10 +43,7 @@ type Options struct {
 	Clock             Clock
 	Entropy           reconciliation.Entropy
 	Selection         CurrentSelection
-	ApplyAdmission    ApplyAdmission
-	ListenerAdmission ListenerAdmission
-	BlockAdmission    func(context.Context, reconciliation.Plan, reconciliation.Block) error
-	PlanInspection    PlanInspection
+	Admissions        []Admission
 	Readiness         Readiness
 	EffectBearing     EffectBearing
 	HostKeys          ControllerHostKeys
@@ -182,7 +174,7 @@ func (s engine) planWithin(ctx context.Context, request PlanRequest, scope *reco
 	if err := s.refuseBindingHealth(ctx, name, decided, read); err != nil {
 		return result, err
 	}
-	inspectApply := s.options.PlanInspection != nil && decided.verb == reconciliation.Apply
+	inspectApply := s.admitsInvocations() && decided.verb == reconciliation.Apply
 	if result.Finalizes || result.Settled || decided.unclaimed || (!request.Readiness && !inspectApply) {
 		return result, nil
 	}
@@ -207,7 +199,7 @@ func (s engine) planWithin(ctx context.Context, request PlanRequest, scope *reco
 			if err != nil {
 				return err
 			}
-			checks, err := s.options.PlanInspection(ctx, name, state.Effective(), decided.plan, decided.starting())
+			checks, err := invocationRows(ctx, s.options.Admissions, admissionRequest(name, state.Effective(), decided, true))
 			result.Checks = append(result.Checks, checks...)
 			return err
 		}

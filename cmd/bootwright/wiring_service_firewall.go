@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"net/netip"
 	"slices"
 
@@ -144,33 +143,27 @@ func firewallAncestors(plan reconciliation.Plan, id string) map[string]bool {
 	return found
 }
 
-func firewallBlockAdmission(inspector firewall.Inspector) func(context.Context, reconciliation.Plan, reconciliation.Block) error {
-	return func(ctx context.Context, plan reconciliation.Plan, block reconciliation.Block) error {
-		required := firewallAncestors(plan, block.ID)
-		var sockets []firewall.Socket
-		for _, ancestor := range plan.Blocks {
-			if !required[ancestor.ID] {
+func blockSockets(plan reconciliation.Plan, block reconciliation.Block) ([]firewall.Socket, map[string]bool) {
+	required := firewallAncestors(plan, block.ID)
+	var sockets []firewall.Socket
+	for _, ancestor := range plan.Blocks {
+		if !required[ancestor.ID] {
+			continue
+		}
+		request, managed := frozenHostFirewall(plan, ancestor.ID)
+		if !managed {
+			continue
+		}
+		for _, service := range request.Services {
+			if service.Publisher != ancestor.ID {
 				continue
 			}
-			request, managed := frozenHostFirewall(plan, ancestor.ID)
-			if !managed {
-				continue
-			}
-			for _, service := range request.Services {
-				if service.Publisher != ancestor.ID {
-					continue
-				}
-				for _, address := range service.Addresses {
-					for _, port := range service.Ports {
-						sockets = append(sockets, firewall.Socket{Object: ancestor.Kind + "/" + ancestor.Object, Block: ancestor.ID, Address: address, Port: port.Number, Protocol: port.Transport})
-					}
+			for _, address := range service.Addresses {
+				for _, port := range service.Ports {
+					sockets = append(sockets, firewall.Socket{Object: ancestor.Kind + "/" + ancestor.Object, Block: ancestor.ID, Address: address, Port: port.Number, Protocol: port.Transport})
 				}
 			}
 		}
-		checks, err := firewall.CheckSockets(ctx, inspector, sockets)
-		if err != nil {
-			return err
-		}
-		return firewall.AdmitRequired(checks, required)
 	}
+	return sockets, required
 }

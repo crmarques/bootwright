@@ -1072,9 +1072,11 @@ type ControllerPrecursor interface {
 	PrecedesController(reconciliation.BlockDefinition) bool
 }
 
-type PlanInspection func(context.Context, string, api.Catalog, reconciliation.Plan, []reconciliation.Block) ([]PlanCheck, error)
-
-type ListenerAdmission func(context.Context, string, api.Catalog, reconciliation.Plan, []reconciliation.Block) error
+// AdmissionCheck returns the rows of one Options.Admissions entry; an error
+// or a failed or unknown row refuses.
+type AdmissionCheck interface {
+	Admit(context.Context, AdmissionRequest) ([]PlanCheck, error)
+}
 
 type AdminCredentialRunner interface {
 	Run(context.Context, RunRequest) (RunResult, error)

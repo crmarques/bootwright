@@ -70,15 +70,11 @@ func TestAHostPortRowNamesTheManagedOSOrTheManualRemedy(t *testing.T) {
 	ports := func(api.Catalog) ([]hostfirewall.HostPortRequirement, error) {
 		return []hostfirewall.HostPortRequirement{requirement("rhel-fw"), requirement("rhel-01"), requirement("controller")}, nil
 	}
-	upstream := []lifecycle.PlanCheck{{ID: "listener-firewall", Status: "open", Summary: "listener"}}
-	inspect := hostPortPlanInspection(ports, func(context.Context, string, api.Catalog, reconciliation.Plan, []reconciliation.Block) ([]lifecycle.PlanCheck, error) {
-		return upstream, nil
-	})
-	checks, err := inspect(context.Background(), "lab", catalog, reconciliation.Plan{}, nil)
-	if err != nil || len(checks) != 4 || checks[0] != upstream[0] {
+	checks, err := hostPortRow{requirements: ports}.Admit(context.Background(), lifecycle.AdmissionRequest{ContextName: "lab", Catalog: catalog, DryRun: true})
+	if err != nil || len(checks) != 3 {
 		t.Fatalf("checks = %+v, %v", checks, err)
 	}
-	realized, installed, provided := checks[1], checks[2], checks[3]
+	realized, installed, provided := checks[0], checks[1], checks[2]
 	admits := "443/tcp, 8443/udp, IP protocol vrrp"
 	if realized.ID != hostPortCheck || realized.Status != hostPortRealized || realized.Remedy != "" ||
 		realized.Summary != "Machine/rhel-fw admits "+admits+" on the interface whose network holds 198.51.100.60, else the interface on 198.51.100.0/24 for ceph-ingress-rgw: realized by the managed OS before the clusters stage" {

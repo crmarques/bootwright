@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,7 +8,6 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
-	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
 	"github.com/crmarques/bootwright/internal/storage/preflight"
@@ -55,20 +53,6 @@ func preflightHostPorts(catalog api.Catalog) ([]preflight.HostPortRequirement, e
 		requirements = append(requirements, preflight.HostPortRequirement{Machine: requirement.Machine, Publisher: requirement.Publisher, Networks: slices.Clone(requirement.Networks), Protocols: slices.Clone(requirement.Protocols), Ports: ports})
 	}
 	return requirements, nil
-}
-
-func hostPortPlanInspection(requirements hostfirewall.HostPortRequirements, next lifecycle.PlanInspection) lifecycle.PlanInspection {
-	return func(ctx context.Context, name string, catalog api.Catalog, plan reconciliation.Plan, starting []reconciliation.Block) ([]lifecycle.PlanCheck, error) {
-		checks, err := next(ctx, name, catalog, plan, starting)
-		if err != nil {
-			return checks, err
-		}
-		rows, err := hostPortChecks(catalog, requirements)
-		if err != nil {
-			return nil, err
-		}
-		return append(checks, rows...), nil
-	}
 }
 
 func hostPortChecks(catalog api.Catalog, requirements hostfirewall.HostPortRequirements) ([]lifecycle.PlanCheck, error) {

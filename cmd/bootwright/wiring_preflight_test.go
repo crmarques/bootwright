@@ -43,12 +43,12 @@ func TestStorageCapacityAdmissionSkipsTransitionsThatAllocateNoGuest(t *testing.
 		"nothing left to start":            {},
 	}
 	for name, starting := range cases {
-		if err := libvirtCapacityAdmission(nil)(context.Background(), "lab", catalog, owned, starting); err != nil {
+		if err := admitCapacity(nil)(context.Background(), "lab", catalog, owned, starting); err != nil {
 			t.Fatalf("%s: admission = %v", name, diagnostics.Of(err))
 		}
 	}
 	starting := []reconciliation.Block{block(reconciliation.StageClusters, "CephCluster", "lab-ceph"), block(reconciliation.StageMachines, libvirt.MachineKind, allocations[0].Machine)}
-	err = libvirtCapacityAdmission(nil)(context.Background(), "lab", catalog, owned, starting)
+	err = admitCapacity(nil)(context.Background(), "lab", catalog, owned, starting)
 	var failure *diagnostics.Failure
 	if !errors.As(err, &failure) || len(failure.Diagnostics) == 0 {
 		t.Fatalf("a transition starting a libvirt Machine with unknown capacity = %v", err)
@@ -173,5 +173,12 @@ func TestTheEscalatedCapacityProbeKeepsSudoRefusalApartFromAnAbsentPath(t *testi
 		if status != test.status || (err != nil) != test.refused {
 			t.Fatalf("sudo %t exit %d = %d, %v", test.sudo, test.exit, status, err)
 		}
+	}
+}
+
+func admitCapacity(checker capacity.CapacityChecker) func(context.Context, string, api.Catalog, map[string]lifecycle.ObjectOwnership, []reconciliation.Block) error {
+	return func(ctx context.Context, name string, catalog api.Catalog, owned map[string]lifecycle.ObjectOwnership, starting []reconciliation.Block) error {
+		_, err := capacityAdmission{checker: checker}.Admit(ctx, lifecycle.AdmissionRequest{ContextName: name, Catalog: catalog, Owned: owned, Starting: starting})
+		return err
 	}
 }

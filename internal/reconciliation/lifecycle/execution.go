@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -153,7 +154,7 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 }
 
 func (s engine) admitApply(ctx context.Context, name string, decided operationPlan) error {
-	if decided.verb != reconciliation.Apply || (s.options.ApplyAdmission == nil && s.options.ListenerAdmission == nil) {
+	if decided.verb != reconciliation.Apply || !s.admitsInvocations() {
 		return nil
 	}
 	return s.workspace.ReadLifecycle(ctx, name, func(view View) error {
@@ -165,13 +166,20 @@ func (s engine) admitApplyView(ctx context.Context, view View, decided operation
 	if err := s.proveInvocationIdentity(view.Identity()); err != nil {
 		return err
 	}
-	if decided.verb != reconciliation.Apply || (s.options.ApplyAdmission == nil && s.options.ListenerAdmission == nil) {
+	if decided.verb != reconciliation.Apply || !s.admitsInvocations() {
 		return nil
 	}
 	state, err := s.compile(ctx, view)
 	if err != nil {
 		return err
 	}
+	_, err = invocationRows(ctx, s.options.Admissions, admissionRequest(view.Identity().Name, state.Effective(), decided, false))
+	return err
+}
+
+// admissionRequest carries the starting blocks of one invocation and the
+// ownership its recorded states prove.
+func admissionRequest(name string, catalog api.Catalog, decided operationPlan, dryRun bool) AdmissionRequest {
 	owned := map[string]ObjectOwnership{}
 	for _, block := range decided.plan.Blocks {
 		current := decided.states[block.ID]
@@ -179,16 +187,7 @@ func (s engine) admitApplyView(ctx context.Context, view View, decided operation
 			recordOwnership(owned, block, reconciliation.Apply, current)
 		}
 	}
-	starting := decided.starting()
-	if s.options.ListenerAdmission != nil {
-		if err := s.options.ListenerAdmission(ctx, view.Identity().Name, state.Effective(), decided.plan, starting); err != nil {
-			return err
-		}
-	}
-	if s.options.ApplyAdmission != nil {
-		return s.options.ApplyAdmission(ctx, view.Identity().Name, state.Effective(), owned, starting)
-	}
-	return nil
+	return AdmissionRequest{ContextName: name, Catalog: catalog, Plan: decided.plan, Starting: decided.starting(), Owned: owned, DryRun: dryRun}
 }
 
 // BorrowedSSHRefusal keeps preview and execution on the same access contract.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -49,10 +48,10 @@ func TestAPlanOverAnAdditionCompilesEachRevisionOnce(t *testing.T) {
 	f, calls := countedAddition(t)
 	inspected := 0
 	f.reconfigure(func(c *TestConfig) {
-		c.Options.PlanInspection = func(context.Context, string, api.Catalog, reconciliation.Plan, []reconciliation.Block) ([]PlanCheck, error) {
+		c.Options.Admissions = plantedRow(func(context.Context, AdmissionRequest) error {
 			inspected++
-			return nil, nil
-		}
+			return nil
+		})
 	})
 	lent := f.binder.producedReads
 	if _, err := f.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil {

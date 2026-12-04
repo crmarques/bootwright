@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -109,10 +108,7 @@ func servicePlan(t *testing.T, name string) (reconciliation.Plan, lifecycle.Cont
 	secrets := wireSecrets(deps, compiler)
 	capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, compiler, secrets.binder)
 	var frozen reconciliation.Plan
-	options.PlanInspection = func(_ context.Context, _ string, _ api.Catalog, plan reconciliation.Plan, _ []reconciliation.Block) ([]lifecycle.PlanCheck, error) {
-		frozen = plan
-		return nil, nil
-	}
+	options.Admissions = []lifecycle.Admission{{ID: "plan-capture", Point: lifecycle.AdmitInvocation, Check: planCapture{plan: &frozen}}}
 	service := lifecycle.New(deps.Lifecycle.Workspace, compiler, secrets.binder, deps.Lifecycle.Host, automationDigest{}, deps.Lifecycle.Guard, capabilities, options)
 	result, err := service.Plan(context.Background(), lifecycle.PlanRequest{ContextName: name, Verb: reconciliation.Apply})
 	if err != nil {
@@ -173,4 +169,13 @@ func refusalMessages(err error) []string {
 func firstChange(want, got reconciliation.Plan) reconciliation.BlockChange {
 	first, _ := reconciliation.Compare(want, got).First()
 	return first
+}
+
+// planCapture is the capture point: the one invocation row of a preview
+// reads the plan the preview froze.
+type planCapture struct{ plan *reconciliation.Plan }
+
+func (c planCapture) Admit(_ context.Context, request lifecycle.AdmissionRequest) ([]lifecycle.PlanCheck, error) {
+	*c.plan = request.Plan
+	return nil, nil
 }

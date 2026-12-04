@@ -8,6 +8,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/firewall"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 type firewallProbe struct {
@@ -52,7 +53,7 @@ func TestControllerFirewallPlanPreflightAndDependentAdmission(t *testing.T) {
 				t.Fatal(row, status)
 			}
 		}
-		preview, err := firewallPlanInspection(probe)(context.Background(), "lab", catalog, full, []reconciliation.Block{consumer})
+		preview, err := listenerAdmission{inspector: probe}.Admit(context.Background(), lifecycle.AdmissionRequest{ContextName: "lab", Catalog: catalog, Plan: full, Starting: []reconciliation.Block{consumer}, DryRun: true})
 		var expected int
 		for _, candidate := range sockets {
 			if candidate.Block == listener.ID {
@@ -62,12 +63,12 @@ func TestControllerFirewallPlanPreflightAndDependentAdmission(t *testing.T) {
 		if (err == nil) != (status == "open") || len(preview) != expected || preview[0].Status != status {
 			t.Fatal(preview, err)
 		}
-		err = firewallApplyAdmission(probe)(context.Background(), "lab", catalog, full, []reconciliation.Block{consumer})
+		err = admitWith(listenerAdmission{inspector: probe}, lifecycle.AdmissionRequest{ContextName: "lab", Catalog: catalog, Plan: full, Starting: []reconciliation.Block{consumer}})
 		if (err == nil) != (status == "open") {
 			t.Fatalf("dependent admission %s: %v", status, err)
 		}
 		before := len(probe.sockets)
-		if err := firewallApplyAdmission(probe)(context.Background(), "lab", catalog, full, []reconciliation.Block{{BlockDefinition: reconciliation.BlockDefinition{ID: "controller", Stage: reconciliation.StageController}}}); err != nil {
+		if err := admitWith(listenerAdmission{inspector: probe}, lifecycle.AdmissionRequest{ContextName: "lab", Catalog: catalog, Plan: full, Starting: []reconciliation.Block{{BlockDefinition: reconciliation.BlockDefinition{ID: "controller", Stage: reconciliation.StageController}}}}); err != nil {
 			t.Fatal("controller-only stage refused", err)
 		}
 		if len(probe.sockets) != before {
@@ -119,4 +120,9 @@ func TestSocketTargetNamesTheObjectAddressPortAndProtocol(t *testing.T) {
 			t.Errorf("target %q, want %q", got, row.want)
 		}
 	}
+}
+
+func admitWith(check lifecycle.AdmissionCheck, request lifecycle.AdmissionRequest) error {
+	_, err := check.Admit(context.Background(), request)
+	return err
 }

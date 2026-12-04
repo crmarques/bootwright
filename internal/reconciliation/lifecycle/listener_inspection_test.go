@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -15,16 +14,16 @@ func TestPublicInspectionReportsUnknownWithoutBlockingPurePreview(t *testing.T) 
 	h := newHarness(t, "artifact-server-lab")
 	calls := 0
 	h.reconfigure(func(c *TestConfig) {
-		c.Options.PlanInspection = func(_ context.Context, name string, _ api.Catalog, full reconciliation.Plan, starting []reconciliation.Block) ([]PlanCheck, error) {
+		c.Options.Admissions = []Admission{{ID: "listener-firewall", Point: AdmitInvocation, Check: admissionFunc(func(_ context.Context, request AdmissionRequest) ([]PlanCheck, error) {
 			calls++
-			if name != testContextName || len(full.Blocks) != 1 || len(starting) != 1 {
+			if request.ContextName != testContextName || len(request.Plan.Blocks) != 1 || len(request.Starting) != 1 || !request.DryRun {
 				t.Fatal("inspection lost its complete plan and selection")
 			}
-			return []PlanCheck{{ID: "listener-firewall", Status: "unknown", Summary: "runtime firewall unavailable", Remedy: "verify manually"}}, nil
-		}
+			return []PlanCheck{{ID: "listener-firewall", Status: "open", Summary: "runtime firewall admits the socket"}}, nil
+		})}}
 	})
 	result, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
-	if err != nil || calls != 1 || result.Checks[0].Status != "unknown" {
+	if err != nil || calls != 1 || result.Checks[0].Status != "open" {
 		t.Fatal(result, err, calls)
 	}
 	if len(h.workspace.area.files) != 0 || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
@@ -39,16 +38,16 @@ func TestListenerAdmissionRefusesBeforeRegistrationAndRechecksExclusive(t *testi
 		calls := 0
 		refused := errors.New("listener firewall closed")
 		h.reconfigure(func(c *TestConfig) {
-			c.Options.ListenerAdmission = func(_ context.Context, name string, _ api.Catalog, plan reconciliation.Plan, starting []reconciliation.Block) error {
+			c.Options.Admissions = plantedRow(func(_ context.Context, request AdmissionRequest) error {
 				calls++
-				if name != testContextName || len(plan.Blocks) != 1 || len(starting) != 1 {
+				if request.ContextName != testContextName || len(request.Plan.Blocks) != 1 || len(request.Starting) != 1 || request.DryRun {
 					t.Fatal("listener admission lost frozen plan")
 				}
 				if calls == reject {
 					return refused
 				}
 				return nil
-			}
+			})
 		})
 		if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); !errors.Is(err, refused) {
 			t.Fatal(err)
@@ -66,13 +65,13 @@ func TestBlockAdmissionRefusesBeforeTheEffectAndCanBeRetried(t *testing.T) {
 	refused := failure("preflight.failed", "live prerequisite disappeared", "restore the prerequisite and retry")
 	calls := 0
 	h.reconfigure(func(c *TestConfig) {
-		c.Options.BlockAdmission = func(_ context.Context, plan reconciliation.Plan, block reconciliation.Block) error {
+		c.Options.Admissions = []Admission{{ID: "block-firewall", Point: AdmitAttempt, Check: admissionFunc(func(_ context.Context, request AdmissionRequest) ([]PlanCheck, error) {
 			calls++
-			if len(plan.Blocks) != 1 || block.ID != "artifact-server-lab" {
+			if len(request.Plan.Blocks) != 1 || request.Block.ID != "artifact-server-lab" {
 				t.Fatal("lost frozen block")
 			}
-			return refused
-		}
+			return nil, refused
+		})}}
 	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 		t.Fatal("live admission passed")
@@ -82,7 +81,7 @@ func TestBlockAdmissionRefusesBeforeTheEffectAndCanBeRetried(t *testing.T) {
 	if calls != 1 || len(h.capability.applies) != 0 {
 		t.Fatal("effect crossed failed live admission")
 	}
-	h.reconfigure(func(c *TestConfig) { c.Options.BlockAdmission = nil })
+	h.reconfigure(func(c *TestConfig) { c.Options.Admissions = nil })
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}

@@ -781,7 +781,11 @@ with a diagnostic and a next action. Every check is one `lifecycle.PlanCheck`
 row of the plan's `checks` list, with `id`, `status`, `summary` and `remedy`,
 the last empty when the check needs none.
 
-Apply checks the controller setup only when the selection includes its
+An apply preview's rows come first from the [checks before the first
+effect](../state-reconciliation.md#checks-before-the-first-effect), the list
+the apply runs before registration, in its order; an attempt row shows as
+`deferred`, and so does a row that needs a credential or elevation, which a
+dry run never uses. Apply checks the controller setup only when the selection includes its
 controller stage. Capacity checks use planned substrate work. Firewall checks
 follow the selected blocks and the listeners they use. Cluster checks follow
 the selected clusters when their prerequisite blocks are complete.

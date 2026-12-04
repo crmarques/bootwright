@@ -25,7 +25,7 @@ func TestAdmissionCountsNoMediaWhenOnlyAFirewallOrGuestBlockStarts(t *testing.T)
 	fixture := capacityWritesFixture(t)
 	for _, implementation := range []string{hostfirewall.FirewallImplementation, libvirt.MachineImplementation} {
 		starting := []reconciliation.Block{{BlockDefinition: reconciliation.BlockDefinition{Kind: libvirt.MachineKind, Object: "rhel-01", Implementation: implementation}}}
-		admission := libvirtCapacityAdmission(capacity.Budget{Observer: filesystemFacts{available: fixture.guests + fixture.reserve}})
+		admission := admitCapacity(capacity.Budget{Observer: filesystemFacts{available: fixture.guests + fixture.reserve}})
 		if err := admission(context.Background(), "lab", fixture.catalog, map[string]lifecycle.ObjectOwnership{}, starting); err != nil {
 			t.Fatalf("a %s block alone was charged installer media: %v", implementation, diagnostics.Of(err))
 		}
@@ -110,7 +110,7 @@ func TestAdmissionObservesEachServerAndPoolOnce(t *testing.T) {
 	t.Parallel()
 	fixture := capacityWritesFixture(t)
 	facts := countingFacts{filesystemFacts{available: 1 << 50}, &sync.Mutex{}, map[string]int{}}
-	if err := libvirtCapacityAdmission(capacity.Budget{Observer: facts})(context.Background(), "lab", fixture.catalog, map[string]lifecycle.ObjectOwnership{}, fixture.starting); err != nil {
+	if err := admitCapacity(capacity.Budget{Observer: facts})(context.Background(), "lab", fixture.catalog, map[string]lifecycle.ObjectOwnership{}, fixture.starting); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
 	if len(facts.paths) != 2 {

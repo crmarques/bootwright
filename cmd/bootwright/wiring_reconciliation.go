@@ -472,11 +472,8 @@ func lifecycleComposition(deps lifecycleDependencies, controller controllerDepen
 	options := lifecycleOptions(deps, clock, runner)
 	options.ProveUpdateScalar = compiler.ProvePlainScalarReplacement
 	options.Preparations = append(discoveryPreparations(capabilities), enrollmentPreparations(capabilities)...)
-	options.ApplyAdmission = fipsApplyAdmission(controller.Host, libvirtCapacityAdmission(deps.Capacity))
-	options.ListenerAdmission = firewallApplyAdmission(controller.Firewall)
-	options.BlockAdmission = firewallBlockAdmission(controller.Firewall)
+	options.Admissions = lifecycleAdmissions(controller, deps.Capacity)
 	options.HostKeys = deps.HostKeys
-	options.PlanInspection = fipsPlanInspection(controller.Host, hostPortPlanInspection(hostPortRequirements, firewallPlanInspection(controller.Firewall)))
 	if binder != nil {
 		options.Readiness = statusReadiness(binder, lifecycleMedia(deps))
 	}
