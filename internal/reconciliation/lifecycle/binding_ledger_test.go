@@ -104,6 +104,14 @@ func bindingLedgerCases() map[string]struct {
 				plan: reconciliation.Plan{Blocks: []reconciliation.Block{cluster}}, presents: presenting{lineage: "b1"}, replacements: map[string]string{"b8": "b9"}, release: []string{"b1", "s1"}},
 			want: ledgerSets{Reopen: []string{"b1"}, Strict: []string{"b1"}, Recorded: []string{"b1", "b9"}, Collect: []string{"b1", "s1", "b9"}, Base: "b1"},
 		},
+		"finalizing destroy": {
+			decided: operationPlan{fresh: true, finalize: true, verb: reconciliation.Destroy, plan: reconciliation.Plan{Blocks: []reconciliation.Block{cluster}}, presents: presenting{lineage: "b1"}},
+			want:    ledgerSets{Reopen: []string{"b1"}, Recorded: []string{"b1"}, Collect: []string{"b1"}, Base: "b1"},
+		},
+		"noop apply continuation": {
+			decided: operationPlan{noop: true, verb: reconciliation.Apply, operation: operationstore.Operation{ID: "op2", Verb: reconciliation.Apply, Bindings: []string{"b1"}}, plan: reconciliation.Plan{Blocks: []reconciliation.Block{cluster}}},
+			want:    ledgerSets{Reopen: []string{"b1"}, Recorded: []string{"b1"}, Collect: []string{"b1"}, Base: "b1"},
+		},
 		"unclaimed destroy": {
 			decided: operationPlan{fresh: true, unclaimed: true, verb: reconciliation.Destroy, presents: presenting{lineage: "b1"}},
 			want:    ledgerSets{Reopen: []string{"b1"}, Recorded: []string{"b1"}, Collect: []string{"b1"}, Base: "b1"},
