@@ -168,7 +168,7 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: leavingWith(covering, phases.leavesWith[block.ID])}
 			case declared.Disposition.Kind == "" && !waives && locations.witness(location, witnesses) != "":
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: locations.witness(location, witnesses)}
-			case declared.Disposition.Kind == reconciliation.DispositionRemoved && (!waives || locations.witness(location, witnesses) == ""):
+			case declared.Disposition.Kind == reconciliation.DispositionRemoved:
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}
 			case reason != "":
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reason}

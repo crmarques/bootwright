@@ -3723,9 +3723,9 @@ its step retires with its hosts or does not claim to remove it, and is removed w
 its step is the covering step or removes it; the `leaves-with` block of a
 step that retires with its hosts is in its `leavesWith`, and a step that
 does not retire leaves with the first covering step of the plan. An effect
-on a location that stays is removed when its step removes it, except on a
-host its step retires with under `erase=<m>:retain` or `abandon=<m>`, where
-the step's own removal does not reach it. A step that retires with its hosts
+on a location that stays is removed when its step claims removed, under
+`erase=<m>:retain` or `abandon=<m>` as elsewhere, since a step claims
+removed only what its own removal takes. A step that retires with its hosts
 claims removed only what its own removal takes while retiring (the Ceph
 host's cleanup of a retained root, the Ceph core's teardown of a provided
 tiebreaker); an effect it leaves unclaimed on a host that stays leaves with
