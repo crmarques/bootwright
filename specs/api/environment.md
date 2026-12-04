@@ -640,3 +640,8 @@ Proxy, mirror, Satellite and endpoint URLs verify TLS by default and contain no
 userinfo. Defaults never create Secret objects; Secrets and Entitlements are
 first-class kinds. Lifecycle authorization is command intent, never desired
 state.
+
+A Machine is a node of at most two clusters, as a converged node serves one
+OpenShiftCluster and one CephCluster; one that more clusters name is refused
+with `api.invariant` at `spec`, naming the Machine and its clusters
+(`TestAMachineOfMoreThanTwoClustersRefusesAtValidation`).

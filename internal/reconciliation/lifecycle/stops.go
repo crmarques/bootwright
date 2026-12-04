@@ -141,6 +141,10 @@ var (
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a capability planned a block it may not plan", Remedy: "report the message as a defect",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
+	planInputInvalid = diagnostics.Stop{Code: "plan.input-invalid", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
+		Meaning: "the context's frozen desired state breaks a rule validation states", Remedy: "repair the input with validate and import it again",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	planHostKeyUnbound = diagnostics.Stop{Code: "plan.host-key-unbound", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "an SSH placement binds no host key, or reaches the controller where its pinned key does not apply", Remedy: "author access.ssh.knownHostsRef on the Machine the message names",
@@ -495,7 +499,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	applyUnresolved, destroyUnresolved, applyIncomplete, destroyIncomplete, startPowerRefused, destroyInUse, destroyAccessUnproved, destroyConsumerSurvives,
 	engineRecordsContradict, engineOtherVerbIncomplete, applyRecordsMissing, destroyRecordsMissing, applyInputChanged,
 	applyNotAnAddition, applyPrerequisiteLost, applyNothingDeclared, applyStageEmpty, applyControllerUnproved, applyTargetOwnershipMissing, applyTargetUnknown, applyStageExcludesRetry, applyUntilUnknown,
-	planInputUncompilable, planCapabilityMissing, planCapabilityDefect, planHostKeyUnbound, planEnvironmentInvalid,
+	planInputUncompilable, planInputInvalid, planCapabilityMissing, planCapabilityDefect, planHostKeyUnbound, planEnvironmentInvalid,
 	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, destroyInverseMoved, destroyInverseUnstated, planPowerConflict, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,
 	authorizeMissing, authorizeStale, authorizeRebindInvalid, destroyStageSelected,
 	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applyRestoreEmpty, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation,

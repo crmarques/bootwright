@@ -47,3 +47,19 @@ func TestASecondStorageArmPassesSelectionAndAdmissionThroughItsMembership(t *tes
 		t.Fatalf("admission = %+v", issues)
 	}
 }
+
+// A Machine may be a node of one container and one storage cluster, never of
+// three clusters, and validation names it and its clusters.
+func TestAMachineOfMoreThanTwoClustersRefusesAtValidation(t *testing.T) {
+	env, controller := controllerEnvironment(), controllerMachine(true, true)
+	two := api.NewCatalog([]api.Object{env, controller, fakeArmStorage("array-1", "node"), fakeArmStorage("array-2", "node")})
+	if issues := environment.Validate(env, two, fakeArmMembers); len(issues) != 0 {
+		t.Fatalf("a Machine of two clusters = %+v", issues)
+	}
+	three := api.NewCatalog([]api.Object{env, controller, fakeArmStorage("array-1", "node"), fakeArmStorage("array-2", "node"), fakeArmStorage("array-3", "node", "other")})
+	issues := environment.Validate(env, three, fakeArmMembers)
+	if len(issues) != 1 || issues[0].Code != "api.invariant" ||
+		issues[0].Message != "Machine/node is a node of more than 2 clusters: CephCluster/array-1, CephCluster/array-2, CephCluster/array-3" {
+		t.Fatalf("a Machine of three clusters = %+v", issues)
+	}
+}

@@ -3980,8 +3980,10 @@ realizing blocks. A name the plan the apply registers or continues holds no bloc
 (`TestASelectedTargetThePlanHoldsNoBlockForRefusesNamingIt`).
 The planner freezes generated and child blocks' cluster ownership alongside
 their typed object identity. A Machine step's owners are every cluster the Machine
-is a node of, so a converged node keeps both; a Machine named by more than two
-clusters refuses `plan.capability-defect`
+is a node of, so a converged node keeps both; a frozen desired state in which
+more than two clusters name a Machine, which
+[validation refuses](api/environment.md#aggregate-invariants-and-read-only-boundary),
+refuses `plan.input-invalid`
 (`TestClusterMachineOwnersFreezesEveryOwnerOfAConvergedNode`). A cluster selector refuses a frozen plan whose
 child blocks lack that ownership with `apply.target-ownership-missing`
 (`TestAClusterSelectionOverAPlanWithoutClusterOwnershipRefusesTargetOwnershipMissing`).

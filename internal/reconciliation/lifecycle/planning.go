@@ -224,7 +224,7 @@ func admitDefinitions(definitions []reconciliation.BlockDefinition, state *compi
 		definition.ClusterOwners = clusterOwners(state.Effective(), definition)
 		if owners := members[definition.Object]; definition.Kind == string(api.Machine) && len(owners) != 0 {
 			if len(owners) > 2 {
-				return nil, planCapabilityDefect.Fail("Machine/"+definition.Object+" is a node of more than two clusters: "+strings.Join(owners, ", "), "make the Machine a node of at most two clusters")
+				return nil, planInputInvalid.Fail("Machine/"+definition.Object+" is a node of more than two clusters: "+strings.Join(owners, ", "), "")
 			}
 			definition.ClusterOwners = slices.Clone(owners)
 		}

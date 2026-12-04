@@ -47,7 +47,7 @@ func TestClusterMachineOwnersFreezesEveryOwnerOfAConvergedNode(t *testing.T) {
 		t.Fatal("--stage machines naming both clusters does not seed their shared Machine")
 	}
 	_, err = admittedOwners(t, convergedCluster(api.OpenShiftCluster, "ocp", "node-a"), convergedCluster(api.CephCluster, "ceph", "node-a"), convergedCluster(api.CephCluster, "ceph-b", "node-a"))
-	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "plan.capability-defect" {
+	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "plan.input-invalid" || reported[0].Cause != diagnostics.CauseInput {
 		t.Fatalf("a Machine of three clusters = %+v", reported)
 	}
 }

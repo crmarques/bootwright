@@ -242,6 +242,7 @@ The lifecycle engine's refusals of a plan, a preparation or an authorization
 | `engine.admission-failed` | operation | none | target | - | fix-then-repeat | a check before the first effect found a prerequisite that does not hold | correct what the check names, then repeat the command |
 | `engine.admission-unknown` | operation | none | target | - | fix-then-repeat | a check before the first effect could not prove a prerequisite, and an unknown fact never authorizes an effect | make the fact the check names observable, then repeat the command |
 | `plan.input-uncompilable` | context | none | input | - | change-input | the context's frozen desired state could not be compiled | repair the input with validate and import it again |
+| `plan.input-invalid` | context | none | input | - | change-input | the context's frozen desired state breaks a rule validation states | repair the input with validate and import it again |
 | `plan.capability-missing` | context | none | build | - | none | no lifecycle capability of this build plans the selected state | use a build that carries the capability; report it if this build should |
 | `plan.capability-defect` | context | none | defect | - | none | a capability planned a block it may not plan | report the message as a defect |
 | `plan.power-conflict` | context | none | defect | - | none | one removal step needs a Machine on and another needs it off in no frozen order, so nothing was registered | report the message as a defect |

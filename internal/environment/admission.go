@@ -1,6 +1,7 @@
 package environment
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ func Validate(object api.Object, catalog api.Catalog, members func(api.Object) (
 	spec := object.Spec()
 	issues := fleetKeyIssues(spec.Get("remoteMachinesAccessKey", "keyRef"), catalog)
 	issues = append(issues, validateController(object, catalog, Members(members))...)
+	issues = append(issues, validateNodeOwners(catalog, Members(members))...)
 	issues = append(issues, validateArtifactMirror(object, catalog)...)
 	issues = append(issues, validateImageMirror(object, catalog)...)
 	if rescue := spec.Get("lifecycle", "rescue"); rescue.Present() {
@@ -102,6 +104,33 @@ func sharesRoleKey(role api.KeyRole, key api.Value, others map[api.KeyRole][]api
 		}
 	}
 	return false
+}
+
+const MaxNodeOwners = 2
+
+func validateNodeOwners(catalog api.Catalog, members func(api.Object) (Membership, bool)) []api.Issue {
+	owners := map[string][]string{}
+	for _, cluster := range catalog.Objects() {
+		membership, bound := members(cluster)
+		if !bound || !api.ValidLexical(api.LexicalName, cluster.Name()) {
+			continue
+		}
+		for _, node := range membership.Nodes {
+			if node.Machine != "" && !slices.Contains(owners[node.Machine], cluster.Identity()) {
+				owners[node.Machine] = append(owners[node.Machine], cluster.Identity())
+			}
+		}
+	}
+	issues := []api.Issue{}
+	for _, machine := range slices.Sorted(maps.Keys(owners)) {
+		if clusters := owners[machine]; len(clusters) > MaxNodeOwners && len(issues) < api.MaxIssues {
+			slices.Sort(clusters)
+			issues = append(issues, api.Issue{Code: "api.invariant", Field: "$.spec",
+				Message:     "Machine/" + machine + " is a node of more than " + strconv.Itoa(MaxNodeOwners) + " clusters: " + strings.Join(clusters, ", "),
+				Remediation: "make Machine/" + machine + " a node of at most " + strconv.Itoa(MaxNodeOwners) + " clusters"})
+		}
+	}
+	return issues
 }
 
 func validateController(environment api.Object, catalog api.Catalog, members func(api.Object) (Membership, bool)) []api.Issue {
