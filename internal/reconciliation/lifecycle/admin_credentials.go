@@ -520,6 +520,7 @@ func (s AdminCredentialService) updateLogin(ctx context.Context, tx Transaction,
 	if err != nil {
 		return "", err
 	}
+	defer clear(execution.Material)
 	identity, err := login.updater.AdminCredentialIdentity(ctx, execution, login.login)
 	if err != nil {
 		return "", err

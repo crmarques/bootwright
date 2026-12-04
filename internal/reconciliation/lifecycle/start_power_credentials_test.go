@@ -127,4 +127,11 @@ func TestStartPowerLendsATrustAnchorWithoutItsPrivateKey(t *testing.T) {
 	if !slices.Equal(parts, []secrets.Part{secrets.CertificatePart}) {
 		t.Fatalf("the start power reading was lent the parts %v of a trust anchor", parts)
 	}
+	h.binder.versionMaterial["bmc-v2"] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.CertificatePart: []byte("CERT"), secrets.PrivateKeyPart: []byte("KEY")})
+	if _, err := h.service.readStartPower(ctx, target, prerequisites.PythonLaunch{}, []string{"bmc"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(parts, []secrets.Part{secrets.CertificatePart}) {
+		t.Fatalf("the start power reading was lent the parts %v of a rebound trust anchor", parts)
+	}
 }

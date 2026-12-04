@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -28,6 +29,7 @@ type signOnCapability struct {
 	seen                 []string
 	preparations         []string
 	executionsSuspension []Execution
+	lent                 []map[string]secrets.Material
 }
 
 func (c *signOnCapability) SignOnCluster(block reconciliation.Block) (string, error) {
@@ -45,6 +47,7 @@ func (c *signOnCapability) PrepareSignOnSuspension(_ context.Context, e Executio
 	c.prepares++
 	c.record("prepare")
 	c.executionsSuspension = append(c.executionsSuspension, e)
+	c.lent = append(c.lent, maps.Clone(e.Material))
 	return json.RawMessage(`{"baseline":` + string(rune('0'+c.prepares)) + `}`), nil
 }
 
@@ -53,6 +56,7 @@ func (c *signOnCapability) SuspendSignOn(_ context.Context, e Execution, prepara
 	c.record("suspend")
 	c.preparations = append(c.preparations, string(preparation))
 	c.executionsSuspension = append(c.executionsSuspension, e)
+	c.lent = append(c.lent, maps.Clone(e.Material))
 	if err := c.suspendErr; err != nil {
 		c.suspendErr = nil
 		return SignOnProof{}, err
@@ -64,6 +68,7 @@ func (c *signOnCapability) ResumeSignOn(_ context.Context, e Execution) (SignOnP
 	c.resumes++
 	c.record("resume")
 	c.executionsSuspension = append(c.executionsSuspension, e)
+	c.lent = append(c.lent, maps.Clone(e.Material))
 	if err := c.resumeErr; err != nil {
 		c.resumeErr = nil
 		return SignOnProof{}, err
@@ -417,9 +422,12 @@ func TestSignOnLendsItsBlockOnlyItsDeclaredParts(t *testing.T) {
 	if len(capability.executionsSuspension) == 0 {
 		t.Fatal("the suspend ran nothing")
 	}
-	for _, e := range capability.executionsSuspension {
-		if parts := e.Material["edge-tls"].Parts(); !slices.Equal(parts, []secrets.Part{secrets.CertificatePart}) {
+	for index, e := range capability.executionsSuspension {
+		if parts := capability.lent[index]["edge-tls"].Parts(); !slices.Equal(parts, []secrets.Part{secrets.CertificatePart}) {
 			t.Fatalf("the sign-on was lent the parts %v of its trust anchor", parts)
+		}
+		if len(e.Material) != 0 {
+			t.Fatalf("the sign-on kept %v after it returned", e.Material)
 		}
 	}
 }

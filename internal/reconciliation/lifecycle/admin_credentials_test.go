@@ -33,6 +33,7 @@ type credentialCapability struct {
 	generated int
 	order     []string
 	material  []map[string]secrets.Material
+	held      []map[string]secrets.Material
 }
 
 var consoleLogin = AdminLogin{Name: "console", User: "kubeadmin", Output: "admin-password", Seed: "seed", Custody: AdminProducedPassword}
@@ -45,6 +46,7 @@ func (c *credentialCapability) AdminLogins(block reconciliation.Block) ([]AdminL
 }
 func (c *credentialCapability) AdminCredentialIdentity(_ context.Context, e Execution, login AdminLogin) (string, error) {
 	c.material = append(c.material, maps.Clone(e.Material))
+	c.held = append(c.held, e.Material)
 	if login.Custody == AdminProducedPassword {
 		return "original-cluster-admin", nil
 	}
@@ -295,9 +297,12 @@ func TestAdminCredentialUpdateLendsItsBlockOnlyItsDeclaredParts(t *testing.T) {
 	if len(capability.material) == 0 {
 		t.Fatal("the update lent nothing")
 	}
-	for _, lent := range capability.material {
+	for index, lent := range capability.material {
 		if parts := lent["edge-tls"].Parts(); !slices.Equal(parts, []secrets.Part{secrets.CertificatePart}) {
 			t.Fatalf("the update was lent the parts %v of its trust anchor", parts)
+		}
+		if len(capability.held[index]) != 0 {
+			t.Fatalf("the update kept %v after it returned", capability.held[index])
 		}
 	}
 }

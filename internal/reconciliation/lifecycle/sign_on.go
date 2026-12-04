@@ -160,6 +160,7 @@ func (s SignOnService) run(ctx context.Context, request SignOnRequest, suspend b
 			if err != nil {
 				return err
 			}
+			defer clear(execution.Material)
 			if suspend {
 				return s.suspend(ctx, records, current, execution, result)
 			}

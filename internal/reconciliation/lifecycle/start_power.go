@@ -510,7 +510,12 @@ func (s Service) readStartPower(ctx context.Context, target startTarget, launch 
 	if err != nil {
 		return Quiescence{}, err
 	}
-	for name, value := range borrowed {
+	defer clearMaterial(borrowed)
+	rebound, err := LentMaterial(s.capabilityOf(probe.Block), probe.Block, ConsumeStartPower, borrowed)
+	if err != nil {
+		return Quiescence{}, err
+	}
+	for name, value := range rebound {
 		material[name] = value
 	}
 	probe.Material = material
