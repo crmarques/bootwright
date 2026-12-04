@@ -133,6 +133,10 @@ def main():
             module.exit_json(changed=False, checks=redfish_hardware_check.inspect(client, check))
             return
         observation = observe(client)
+        if observation.get("failures") and getattr(client, "unanswered", False):
+            module.fail_json(msg="the management controller did not answer the hardware inventory read",
+                             unanswered=True, transient=True)
+            return
         if module.params.get("volume_ref"):
             if not module.params["verify"] or not module.params["endpoint"].startswith("https://"):
                 raise redfish_root_volume.Refused(redfish_root_volume.REFUSAL)
@@ -146,7 +150,8 @@ def main():
         module.fail_json(msg=str(failure), root_disk_refused=True, unanswered=False)
     except redfish_control.ControllerError as failure:
         module.fail_json(msg="the management controller could not be inspected: %s" % failure,
-                         unanswered=not isinstance(failure, redfish_control.UnverifiedCertificate))
+                         unanswered=not isinstance(failure, redfish_control.UnverifiedCertificate),
+                         transient=failure.transient)
     else:
         module.exit_json(changed=False, observation=observation, tpm_usable=tpm)
 

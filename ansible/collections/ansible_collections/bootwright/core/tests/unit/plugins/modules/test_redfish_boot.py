@@ -2522,6 +2522,49 @@ def test_unanswered_system_read_preserves_controller_cause(monkeypatch):
         redfish_system_inspect.observe(connect(monkeypatch, firmware))
 
 
+def inspect_main(monkeypatch, firmware):
+    """One redfish_system_inspect run on the firmware, as the target proof makes it."""
+    monkeypatch.setattr(redfish_control, "_opener", firmware.opener)
+    monkeypatch.setattr(redfish_control.time, "sleep", firmware.pauses.append)
+    ending = Module({"endpoint": firmware.endpoint, "user": "operator", "password": PASSWORD, "verify": True,
+                     "ca_data": ""})
+    monkeypatch.setattr(redfish_system_inspect, "AnsibleModule", ending.build)
+    redfish_system_inspect.main()
+    return ending.ended
+
+
+# The target proof repeats its read only while the result says `transient`: a
+# refused account is named unanswered but never transient, so a wrong password
+# is one login per proof rather than one per repeat, which a controller with a
+# failed-login lockout would count against the account.
+@pytest.mark.parametrize("status, transient", [(401, False), (403, False), (404, False), (503, True)])
+def test_an_inspection_says_whether_its_failure_is_transient(monkeypatch, status, transient):
+    firmware = emulator()
+    firmware.resources[firmware.system] = (status, None, {})
+    ended, result = inspect_main(monkeypatch, firmware)
+    assert ended == "fail" and result["unanswered"] is True and result["transient"] is transient
+
+
+# An inventory read the controller did not answer is not a hardware mismatch: it
+# fails as unanswered and transient, so the proof reads again and, if it stays
+# unanswered, names target-unanswered. An answered member it cannot use is still
+# an inventory failure the proof refuses as a mismatch.
+def test_an_unanswered_inventory_read_is_transient_not_a_mismatch(monkeypatch):
+    firmware = emulator()
+    collection = firmware.system + "/EthernetInterfaces"
+    firmware.resources[collection] = (503, None, {})
+    ended, result = inspect_main(monkeypatch, firmware)
+    assert ended == "fail" and result["unanswered"] is True and result["transient"] is True
+    assert result["msg"] == "the management controller did not answer the hardware inventory read"
+    assert "observation" not in result
+
+    answered = emulator()
+    answered.resources[collection] = {"Members": [{"@odata.id": collection + "/1"}]}
+    answered.resources[collection + "/1"] = (404, None, {})
+    ended, result = inspect_main(monkeypatch, answered)
+    assert ended == "exit" and result["observation"]["failures"]
+
+
 @pytest.mark.parametrize("private", [True, False])
 def test_import_replay_refuses_verification_drift_even_for_public_media(monkeypatch, private):
     firmware = emulator()

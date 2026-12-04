@@ -20,11 +20,15 @@
   register: substrate_baremetal_machine_target
   failed_when: false
   no_log: true
-  # A controller that did not answer is read again, since a busy BMC often answers the next
-  # read; any answered result, a mismatch included, ends the repeats at once. The guard keeps
-  # a result with no `unanswered` from failing the expression
+  # A read the controller did not answer, or answered busy, is transient and made again, since
+  # a busy BMC often answers the next read; retries 3 is at most four reads with three pauses of
+  # 10 s, as ansible-core counts the first run apart from its retries. Any other result ends the
+  # repeats at once: an answered mismatch, and a refused account or missing resource, which stays
+  # named target-unanswered but is never sent again, so a wrong password is one login per proof
+  # on a controller that locks an account out after failed logins. The guard keeps a result with
+  # no `transient` from failing the expression
   # (.agents/knowledge/ansible-core-retries-and-timeouts.md).
-  until: not (substrate_baremetal_machine_target.unanswered | default(false) | bool)
+  until: not (substrate_baremetal_machine_target.transient | default(false) | bool)
   retries: 3
   delay: 10
 

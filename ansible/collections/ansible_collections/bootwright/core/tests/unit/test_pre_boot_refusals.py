@@ -153,10 +153,16 @@ PHYSICAL = {
     FACTS["baremetal"]: "identity-mismatch",
 }
 
-UNANSWERED = dict(inspected(power="", serial="", uuid="", addresses=[]), msg="reading the system failed: HTTP 503", unanswered=True)
+UNANSWERED = dict(inspected(power="", serial="", uuid="", addresses=[]), msg="reading the system failed: HTTP 503",
+                  unanswered=True, transient=True)
 PROVED = {
     "the declared machine, off": (inspected(), None),
     "a controller that did not answer": (UNANSWERED, "target-unanswered"),
+    "a controller that refused the account": (
+        {"msg": "reading the system failed: HTTP 401", "unanswered": True, "transient": False}, "target-unanswered"),
+    "an inventory the controller did not answer": (
+        {"msg": "the management controller did not answer the hardware inventory read", "unanswered": True,
+         "transient": True}, "target-unanswered"),
     "an unproved root disk": ({"msg": "root disk proof refused", "root_disk_refused": True, "unanswered": False}, "hardware-mismatch"),
     "a declared address the machine does not report": (inspected(addresses=MACS[:1]), "hardware-mismatch"),
     "an inventory read only in part": (inspected(failures=["EthernetInterfaces/2"]), "hardware-mismatch"),
@@ -174,14 +180,16 @@ def test_a_physical_proof_names_the_refusal_its_failed_check_makes(registered, r
 
 
 # The proof's one read is made again, a bounded number of times, only while the
-# controller did not answer; an answered mismatch, a refused root disk and a
-# success each end it at the first attempt, so no mismatch is ever re-read.
+# controller's failure is transient: it did not answer or answered busy. An
+# answered mismatch, a refused root disk, a success and a refused account each
+# end it at the first attempt, so no mismatch is re-read and a wrong password
+# makes one login attempt per proof, never one per repeat.
 def test_the_physical_read_is_repeated_only_while_the_controller_does_not_answer():
     read = next(task for task in proof("baremetal", "target_proof.yml") if READS["baremetal"] in task)
     assert read["retries"] == 3 and read["delay"] == 10 and read["failed_when"] is False
-    for registered, refusal in PROVED.values():
+    for registered, _refusal in PROVED.values():
         rendering = Templar(loader=LOADER, variables={REGISTERED["baremetal"]: registered})
-        assert rendering.evaluate_conditional(read["until"]) is (refusal != "target-unanswered"), registered
+        assert rendering.evaluate_conditional(read["until"]) is not registered.get("transient", False), registered
 
 
 def test_a_failed_read_that_says_nothing_of_the_controller_ends_the_repeats():
