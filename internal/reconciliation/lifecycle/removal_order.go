@@ -55,7 +55,7 @@ func stopGates(plan reconciliation.Plan) []reconciliation.Block {
 	return gates
 }
 
-func (s Service) removalOrder(graph reconciliation.Plan, phases removalPhases) (map[string]frozenStep, []reconciliation.BlockDefinition) {
+func (s Service) removalOrder(graph reconciliation.Plan, phases removalPhases) (map[string]frozenStep, []reconciliation.BlockDefinition, error) {
 	original := map[string][]string{}
 	var preStop []string
 	for _, block := range graph.Blocks {
@@ -88,7 +88,10 @@ func (s Service) removalOrder(graph reconciliation.Plan, phases removalPhases) (
 		}
 		order[block.ID] = dependencies
 	}
-	gates := s.gateOrder(graph, phases, order)
+	gates, err := s.gateOrder(graph, phases, order)
+	if err != nil {
+		return nil, nil, err
+	}
 	steps := map[string]frozenStep{}
 	for _, block := range graph.Blocks {
 		step := frozenStep{phase: phaseOf(block.ID, phases), dependencies: slices.Compact(slices.Sorted(slices.Values(order[block.ID])))}
@@ -101,10 +104,10 @@ func (s Service) removalOrder(graph reconciliation.Plan, phases removalPhases) (
 		}
 		steps[block.ID] = step
 	}
-	return steps, gates
+	return steps, gates, nil
 }
 
-func (s Service) gateOrder(graph reconciliation.Plan, phases removalPhases, order map[string][]string) []reconciliation.BlockDefinition {
+func (s Service) gateOrder(graph reconciliation.Plan, phases removalPhases, order map[string][]string) ([]reconciliation.BlockDefinition, error) {
 	eligible := func(block reconciliation.Block) bool {
 		_, contained, _ := s.containers(nil, block)
 		return block.Relaxation != Abandon && !contained
@@ -165,7 +168,11 @@ func (s Service) gateOrder(graph reconciliation.Plan, phases removalPhases, orde
 			order[block.ID] = append(order[block.ID], effects...)
 		}
 	}
-	for index, group := range s.retirementGroups(graph, phases, order, gated) {
+	groups, err := s.retirementGroups(graph, phases, order, gated)
+	if err != nil {
+		return nil, err
+	}
+	for index, group := range groups {
 		common := dependentsOfAll(order, group.after)
 		gate := add("retirement-"+strconv.Itoa(index+1), group.members, group.after)
 		for _, block := range graph.Blocks {
@@ -192,7 +199,7 @@ func (s Service) gateOrder(graph reconciliation.Plan, phases removalPhases, orde
 			order[id] = []string{gate}
 		}
 	}
-	return gates
+	return gates, nil
 }
 
 type retirementGroup struct {
@@ -200,13 +207,16 @@ type retirementGroup struct {
 	members []reconciliation.Block
 }
 
-func (s Service) retirementGroups(graph reconciliation.Plan, phases removalPhases, order map[string][]string, gated map[string]bool) []retirementGroup {
+func (s Service) retirementGroups(graph reconciliation.Plan, phases removalPhases, order map[string][]string, gated map[string]bool) ([]retirementGroup, error) {
 	waitFor := map[string][]string{}
 	for _, block := range graph.Blocks {
 		if !phases.retired[block.ID] {
 			continue
 		}
-		facts, _ := s.factsOf(block)
+		facts, err := s.factsOf(block)
+		if err != nil {
+			return nil, err
+		}
 		for _, host := range facts.OnlineRetirement {
 			waitFor[host] = append(waitFor[host], block.ID)
 		}
@@ -216,8 +226,11 @@ func (s Service) retirementGroups(graph reconciliation.Plan, phases removalPhase
 	for _, block := range graph.Blocks {
 		after := waitFor[block.Object]
 		_, contained, _ := s.containers(nil, block)
-		if len(after) == 0 || gated[block.ID] || !s.realizes(block) || block.Relaxation == Abandon || contained || !dependentsOfAll(order, after)[block.ID] {
+		if len(after) == 0 || gated[block.ID] || !s.realizes(block) || block.Relaxation == Abandon || contained {
 			continue
+		}
+		if !dependentsOfAll(order, after)[block.ID] {
+			return nil, engineRecordsDamaged.Fail("Machine/"+block.Object+" does not follow its online retirement", "")
 		}
 		key := strings.Join(after, "\x00")
 		at, found := byKey[key]
@@ -229,7 +242,7 @@ func (s Service) retirementGroups(graph reconciliation.Plan, phases removalPhase
 		groups[at].members = append(groups[at].members, block)
 		gated[block.ID] = true
 	}
-	return groups
+	return groups, nil
 }
 
 func reachingAny(order map[string][]string, targets map[string]bool) func(string) bool {

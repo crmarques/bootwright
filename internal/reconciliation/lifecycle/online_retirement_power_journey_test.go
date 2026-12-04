@@ -293,3 +293,39 @@ func TestAnUnknownRetirementGateWhoseHostsStillRunIsRetriedAndStopsThemBeforeThe
 		t.Fatalf("the continuation did not retry the stop step before the Machine removal: %v", cluster.calls)
 	}
 }
+
+type strayRetirementCluster struct{ *liveRetirementCluster }
+
+func (c strayRetirementCluster) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	facts, err := c.liveRetirementCluster.Facts(block)
+	facts.OnlineRetirement = append(facts.OnlineRetirement, "example-node-c")
+	return facts, err
+}
+
+func TestAMachineThatDoesNotFollowItsOnlineRetirementRefusesTheRemoval(t *testing.T) {
+	t.Parallel()
+	fleet := &fleetMachines{}
+	machine := &liveRetirementMachine{probedMachines: &probedMachines{fleetMachines: fleet}}
+	cluster := strayRetirementCluster{&liveRetirementCluster{fleetMachines: fleet}}
+	bindings := []lifecycle.BoundCapability{
+		{Binding: lifecycle.CapabilityBinding{Kind: string(api.Machine), Implementation: fleetMachineImplementation, Family: reconciliation.ManagedMachineFamily}, Capability: machine},
+		{Binding: lifecycle.CapabilityBinding{Kind: string(api.CephCluster), Implementation: "fixture-cluster"}, Capability: cluster},
+	}
+	var definitions []reconciliation.BlockDefinition
+	for _, name := range []string{"example-node-a", "example-node-b", "example-node-c"} {
+		definitions = append(definitions, reconciliation.BlockDefinition{ID: "machine-" + name, Description: "create the Machine", Stage: reconciliation.StageMachines,
+			Kind: string(api.Machine), Object: name, Implementation: fleetMachineImplementation, ContentDigest: strings.Repeat("c", 64), Request: json.RawMessage(`{"name":"` + name + `"}`)})
+	}
+	definitions = append(definitions, reconciliation.BlockDefinition{ID: "cluster-example", Description: "create the cluster", Stage: reconciliation.StageClusters, Kind: string(api.CephCluster), Object: "example",
+		Implementation: "fixture-cluster", ContentDigest: strings.Repeat("e", 64), Dependencies: []string{"machine-example-node-a", "machine-example-node-b"}, Request: json.RawMessage(`{"name":"example"}`)})
+	journey := lifecycle.NewBoundJourney(t, bindings, lifecycle.CapabilityPlan{Definitions: definitions})
+	if apply, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil || apply.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("apply = %+v (%v)", apply, err)
+	}
+	setRunning(fleet, false)
+	_, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) == 0 || reported[0].Code != "engine.records-damaged" || reported[0].Message != "Machine/example-node-c does not follow its online retirement" || len(fleet.removed) != 0 || len(cluster.calls) != 0 {
+		t.Fatalf("the destroy = %+v; removed %v, actions %v", reported, fleet.removed, cluster.calls)
+	}
+}

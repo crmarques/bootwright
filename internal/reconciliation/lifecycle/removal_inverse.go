@@ -60,6 +60,9 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 		return reconciliation.Plan{}, err
 	}
 	phases := s.computePhases(plan)
+	if phases.refused != nil {
+		return reconciliation.Plan{}, phases.refused
+	}
 	if err := s.refuseUnsafeAbandonment(plan, phases); err != nil {
 		return reconciliation.Plan{}, err
 	}
@@ -133,6 +136,9 @@ func proveInverse(ctx context.Context, replay CapabilityResolver, plan reconcili
 	remedy := "continue or replace the removal with the build that registered it"
 	if operation.ID != "" {
 		remedy = "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
+	}
+	if phases.refused != nil {
+		return phases, phases.refused
 	}
 	for _, block := range plan.Blocks {
 		if reconciliation.IsStopGate(block.BlockDefinition) {

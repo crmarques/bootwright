@@ -4837,13 +4837,19 @@ waits on every online effect and on what its Machines wait on; and
 common step after them waiting on it. The preview lists them as steps, so its
 order is the run order (`TestThePreviewOrderIsTheRunOrder`). A stop step's
 attempt stops its Machines through their registered power path and proves them
-off; one whose Machines this invocation's entry proof read off and no step
-started settles from that proof (`TestAGateSettledByTheEntryProofReadsNoPower`),
-and a Machine that reads no power is probed before the attempt, a live one
-pausing the removal. A continuation proves a done stop step again before its
+off (proof `power`); one whose Machines this invocation's entry proof read off
+and no step or capability started since settles from that proof (`entry`,
+`TestAGateSettledByTheEntryProofReadsNoPower`,
+`TestAFreshRetirementGateReadsPowerAfterItsRetirementStartedItsHosts`); one
+whose Machines keep-going holds back records `held`; and a Machine that reads
+no power is probed before the attempt, a live one pausing the removal. A
+Machine that does not follow the retirement naming it refuses the plan
+(`engine.records-damaged`), and a stop step states nothing its Machines do
+not derive. A continuation proves a done stop step again before its
 next dependent
 (`TestADestroyOverADestroyStopsEveryManagedTargetAtItsGate`), and resolves an
-unknown one by reading its Machines' power. Stop steps own nothing, and their
+unknown one by reading its Machines' power, retrying it while one runs
+(`TestAnUnknownRetirementGateWhoseHostsStillRunIsRetriedAndStopsThemBeforeTheirRemoval`). Stop steps own nothing, and their
 Machines and edges are proved like the phases (`destroy.inverse-moved`).
 
 ## Controller-host protection

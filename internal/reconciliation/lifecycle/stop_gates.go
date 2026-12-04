@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -104,13 +105,7 @@ func (s engine) gateAttempt(ctx context.Context, run invocation, block reconcili
 	}
 	defer boundary.close(ctx, log)
 	s.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Status: "running", Position: position, Total: total})
-	evidence := gateEvidence{Machines: []string{}, Proof: "entry"}
-	for _, member := range stops {
-		evidence.Machines = append(evidence.Machines, member.Object)
-		if !run.gates.provedOff[member.ID] || run.started([]string{member.Object}) {
-			evidence.Proof = "power"
-		}
-	}
+	evidence := entryEvidence(run, block, stops)
 	outcome, runErr := reconciliation.OutcomeUnchanged, error(nil)
 	if evidence.Proof == "power" {
 		outcome = reconciliation.OutcomeChanged
@@ -136,6 +131,20 @@ func (s engine) gateAttempt(ctx context.Context, run invocation, block reconcili
 	}
 	s.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Status: string(state), Position: position, Total: total})
 	return state, true, runErr
+}
+
+func entryEvidence(run invocation, gate reconciliation.Block, stops []reconciliation.Block) gateEvidence {
+	evidence := gateEvidence{Machines: []string{}, Proof: "entry"}
+	for _, member := range stops {
+		evidence.Machines = append(evidence.Machines, member.Object)
+		if !run.gates.provedOff[member.ID] || run.started([]string{member.Object}) {
+			evidence.Proof = "power"
+		}
+	}
+	if request, err := reconciliation.StopGateMembers(gate.BlockDefinition); err == nil && len(stops) == 0 && slices.ContainsFunc(request.Blocks, func(id string) bool { return run.gates.held[id] }) {
+		evidence.Proof = "held"
+	}
+	return evidence
 }
 
 func (s engine) resolveGate(ctx context.Context, run invocation, block reconciliation.Block, position, total int, retry bool) (reconciliation.BlockState, bool, error) {

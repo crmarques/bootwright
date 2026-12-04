@@ -25,7 +25,6 @@ func IsStopGate(definition BlockDefinition) bool {
 
 func StopGateDefinition(name string, members []Block, dependencies []string) (BlockDefinition, error) {
 	request := StopGateRequest{Blocks: []string{}, Machines: []string{}}
-	impacts := []string{}
 	for _, member := range members {
 		request.Blocks = append(request.Blocks, member.ID)
 		if !slices.Contains(request.Machines, member.Object) {
@@ -34,18 +33,27 @@ func StopGateDefinition(name string, members []Block, dependencies []string) (Bl
 	}
 	slices.Sort(request.Blocks)
 	slices.Sort(request.Machines)
-	for _, machine := range request.Machines {
-		impacts = append(impacts, "stop Machine/"+machine+" and prove it powered off")
-	}
 	encoded, err := json.Marshal(request)
 	if err != nil {
 		return BlockDefinition{}, planError("lifecycle stop gate request cannot be encoded")
 	}
 	return BlockDefinition{
-		ID: StopGatePrefix + name, Description: "stop the Machines of the " + name + " group and prove them powered off", Stage: StageMachines,
-		Dependencies: slices.Sorted(slices.Values(dependencies)), Impacts: impacts, Consumes: []string{}, Groups: []Group{},
+		ID: StopGatePrefix + name, Description: stopGateDescription(name), Stage: StageMachines,
+		Dependencies: slices.Sorted(slices.Values(dependencies)), Impacts: stopGateImpacts(request.Machines), Consumes: []string{}, Groups: []Group{},
 		Kind: StopGateKind, Object: name, Implementation: StopGateEngine, ContentDigest: StopGateContentDigest, Request: encoded,
 	}, nil
+}
+
+func stopGateDescription(name string) string {
+	return "stop the Machines of the " + name + " group and prove them powered off"
+}
+
+func stopGateImpacts(machines []string) []string {
+	impacts := []string{}
+	for _, machine := range machines {
+		impacts = append(impacts, "stop Machine/"+machine+" and prove it powered off")
+	}
+	return impacts
 }
 
 func StopGateMembers(block BlockDefinition) (StopGateRequest, error) {
@@ -64,7 +72,8 @@ func validateStopGates(known map[string]BlockDefinition) error {
 			continue
 		}
 		if gate.ID != StopGatePrefix+gate.Object || gate.Implementation != StopGateEngine || gate.ContentDigest != StopGateContentDigest || gate.Stage != StageMachines ||
-			gate.Inverse != nil || len(gate.Consumes) != 0 || gate.Relaxation != "" || len(gate.Prerequisites) != 0 {
+			gate.Inverse != nil || len(gate.Consumes) != 0 || gate.Relaxation != "" || len(gate.Prerequisites) != 0 || gate.Description != stopGateDescription(gate.Object) ||
+			len(gate.Exclusive) != 0 || gate.Throttle != "" || len(gate.ClusterOwners) != 0 || len(gate.Groups) != 0 {
 			return planError("lifecycle stop gate " + gate.ID + " is not an engine stop gate")
 		}
 		request, err := StopGateMembers(gate)
@@ -85,6 +94,9 @@ func validateStopGates(known map[string]BlockDefinition) error {
 		slices.Sort(machines)
 		if !slices.Equal(slices.Compact(machines), request.Machines) {
 			return planError("lifecycle stop gate " + gate.ID + " names Machines its blocks do not realize")
+		}
+		if !slices.Equal(gate.Impacts, stopGateImpacts(request.Machines)) {
+			return planError("lifecycle stop gate " + gate.ID + " states impacts other than stopping its Machines")
 		}
 	}
 	return nil

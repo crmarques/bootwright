@@ -366,3 +366,34 @@ func TestKeepGoingStopsAdmissionWhenTheConfinedFailuresMachinesAreUnreadable(t *
 func (c *hostedRemoval) Facts(block reconciliation.Block) (Facts, error) {
 	return doubleFacts(c, block)
 }
+
+func TestAStopStepWhoseMachinesAreAllHeldRecordsItHeldThem(t *testing.T) {
+	t.Parallel()
+	machineBlock := onMachine(dependent("machine", "provider"), "node")
+	independent := onMachine(definition("independent"), "other")
+	definitions := []reconciliation.BlockDefinition{definition("enrollment"), dependent("provider", "enrollment"), machineBlock, independent}
+	gate, err := reconciliation.StopGateDefinition("managed", []reconciliation.Block{{BlockDefinition: machineBlock}, {BlockDefinition: independent}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := reconciliation.NewPlan(reconciliation.Destroy, append(definitions, gate))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := plan.Block(gate.ID)
+	for name, want := range map[string]gateEvidence{
+		"all held":       {Machines: []string{}, Proof: "held"},
+		"one stopped":    {Machines: []string{"other"}, Proof: "power"},
+		"one proved off": {Machines: []string{"other"}, Proof: "entry"},
+	} {
+		run := invocation{plan: plan, gates: gateEntry{held: map[string]bool{"machine": true, "independent": true}, provedOff: map[string]bool{"independent": name == "one proved off"}}}
+		var stops []reconciliation.Block
+		if name != "all held" {
+			run.gates.held["independent"] = false
+			stops = []reconciliation.Block{{BlockDefinition: independent}}
+		}
+		if got := entryEvidence(run, block, stops); !slices.Equal(got.Machines, want.Machines) || got.Proof != want.Proof {
+			t.Errorf("%s: the stop step records %+v, want %+v", name, got, want)
+		}
+	}
+}

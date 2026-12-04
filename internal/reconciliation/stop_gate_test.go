@@ -76,3 +76,25 @@ func TestTheFoldOwnsNoGate(t *testing.T) {
 		t.Fatal("the fold owns the done stop gate")
 	}
 }
+
+func TestAStopGateStatesNothingItsMembersDoNotDerive(t *testing.T) {
+	t.Parallel()
+	blocks, gate := gateTestBlocks(t)
+	for name, tamper := range map[string]func(*BlockDefinition){
+		"description":    func(g *BlockDefinition) { g.Description = "stop nothing" },
+		"impacts":        func(g *BlockDefinition) { g.Impacts = []string{"delete Machine/a"} },
+		"no impacts":     func(g *BlockDefinition) { g.Impacts = nil },
+		"exclusive key":  func(g *BlockDefinition) { g.Exclusive = []string{"pool"} },
+		"throttle":       func(g *BlockDefinition) { g.Throttle = "bmc" },
+		"cluster owners": func(g *BlockDefinition) { g.ClusterOwners = []string{"service"} },
+		"groups": func(g *BlockDefinition) {
+			g.Groups = []Group{{ID: "x", Description: "a group", Machines: []string{"a"}}}
+		},
+	} {
+		tampered := gate
+		tamper(&tampered)
+		if _, err := NewPlan(Destroy, append(slices.Clone(blocks), tampered)); !refusedFor(err, "stop gate "+gate.ID+" ") {
+			t.Errorf("a stop gate with another %s = %v", name, err)
+		}
+	}
+}
