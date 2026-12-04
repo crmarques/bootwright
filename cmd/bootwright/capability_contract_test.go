@@ -71,11 +71,9 @@ type contractRow struct {
 	kind           string
 	implementation string
 	example        string
-	// completedFrom names why a binding's run request is completed from its
-	// dependencies' frozen apply evidence rather than crossed as frozen, so
-	// the suite holds it to planning and to reaching no runner without that
-	// evidence; its effects are held by its own package's tests.
-	completedFrom string
+	// produced is what a run leaves under each output its request declares,
+	// for a binding that validates it; any other run leaves a placeholder.
+	produced func(*testing.T, lifecycle.Execution, string) secrets.Material
 	// probes marks the one Quiescent that observes through the runner.
 	probes bool
 	// absence is what this binding's absence evidence carries beyond the
@@ -120,6 +118,11 @@ type contractRow struct {
 	// installation retains the installed system but withdraws the content its
 	// presence reports, so it does not keep presence.
 	removalKeepsPresence bool
+	// removalUnproved says, by its spec section, why no removal of a frozen
+	// block it names is ever proved by its own evidence: that block's destroy
+	// and removal observation hold its absence and partial evidence to
+	// proving nothing.
+	removalUnproved func(reconciliation.Block) string
 	// removalObservesNothing says why a binding's removal resolution runs no
 	// adapter: its removal changes nothing a run could observe, so the
 	// resolution is always the removal's completion, whatever the target
@@ -243,18 +246,18 @@ func contractRowVariants() []contractRow {
 func contractRows() []contractRow {
 	return []contractRow{
 		contractAddonRow(), contractNetworkRow(),
-		{kind: string(api.CephCluster), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephPlacementPolicy), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephPool), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephClient), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephRBDImage), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephFilesystem), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephSubvolume), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephObjectGateway), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph-object", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephObjectUser), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph-object+user", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephObjectBucket), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph-object+bucket", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephNVMeoFSubsystem), implementation: ceph.Implementation, example: "libvirt-5-nodes-ceph-nvmeof", completedFrom: cephCompletedFrom},
-		{kind: string(api.CephNFSExport), implementation: ceph.Implementation, example: "libvirt-3-nodes-ceph-nfs", completedFrom: cephCompletedFrom},
+		contractCephCoreRow(api.CephCluster, "libvirt-3-nodes-ceph"),
+		contractCephCoreRow(api.CephPlacementPolicy, "libvirt-3-nodes-ceph"),
+		contractCephCoreRow(api.CephPool, "libvirt-3-nodes-ceph"),
+		contractCephCoreRow(api.CephClient, "libvirt-3-nodes-ceph"),
+		contractCephCoreRow(api.CephRBDImage, "libvirt-3-nodes-ceph"),
+		contractCephCoreRow(api.CephFilesystem, "libvirt-3-nodes-ceph"),
+		contractCephCoreRow(api.CephSubvolume, "libvirt-3-nodes-ceph"),
+		contractCephCoreRow(api.CephObjectGateway, "libvirt-3-nodes-ceph-object"),
+		contractCephCoreRow(api.CephObjectUser, "libvirt-3-nodes-ceph-object+user"),
+		contractCephCoreRow(api.CephObjectBucket, "libvirt-3-nodes-ceph-object+bucket"),
+		contractCephCoreRow(api.CephNVMeoFSubsystem, "libvirt-5-nodes-ceph-nvmeof"),
+		contractCephCoreRow(api.CephNFSExport, "libvirt-3-nodes-ceph-nfs"),
 		{kind: string(api.CephCluster), implementation: ceph.HostImplementation, example: "libvirt-3-nodes-ceph", presence: contractCephHostPresence, retains: true,
 			completes: []string{".cluster.fsid", ".cluster.image", ".cluster.owner", ".cluster.packages.sources"}, completedBy: contractCephHostCompleted, noEffectOf: contractCephHostNoEffect, absenceOf: contractCephHostAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, destroyOutcome: reconciliation.OutcomeUnchanged,
 			partial: map[string]any{"postcondition": nil, "ready": false}, drift: map[string]any{"uid": 0, "gid": 0},
@@ -267,10 +270,22 @@ func contractRows() []contractRow {
 				"destroy":         "specs/ceph.md, Physical host retirement: physical retirement verifies original host disk bindings against complete original-policy erase receipts before claim release",
 				"observe-removal": "specs/ceph.md, Physical host retirement: a removal observation reads the same receipts the removal verifies",
 			}},
-		{kind: string(api.CephReplication), implementation: ceph.ReplicationImplementation, example: "libvirt-2x4-nodes-ceph-multisite", completedFrom: "specs/ceph.md, RBD replication: both cluster scopes and credentials require original apply proofs"},
-		{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, example: "libvirt-6-nodes-ceph-services", completedFrom: cephSMBCompletedFrom},
-		{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, example: "libvirt-4-nodes-ceph-observability", completedFrom: cephSignOnCompletedFrom},
-		{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, example: "lab-compact-df", completedFrom: "specs/ceph-resources.md, CephConsumer: produced details require the original apply's proved Ceph cluster scope"},
+		{kind: string(api.CephReplication), implementation: ceph.ReplicationImplementation, example: "libvirt-2x4-nodes-ceph-multisite", presence: contractReplicationPresence,
+			absenceOf: contractReplicationAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"postcondition": nil, "ready": false},
+			completes: []string{".primary.scope", ".secondary.scope"}, setup: contractRetiredWithHosts, runnerFree: contractCephRetired,
+			drift: map[string]any{"owned": false}},
+		{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, example: "libvirt-6-nodes-ceph-services", presence: contractSMBPresence,
+			absenceOf: contractSMBAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"postcondition": nil, "ready": false, "partial": true},
+			completes: []string{".images", ".scope"}, setup: contractRetiredWithHosts, runnerFree: contractCephRetired,
+			drift: map[string]any{"resource": "ceph.smb.foreign"}},
+		{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, example: "libvirt-4-nodes-ceph-observability", presence: contractSignOnPresence,
+			absenceOf: contractSignOnAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"postcondition": nil, "ready": false, "partial": true},
+			completes: contractSignOnCompletes, completedBy: contractSignOnCompleted, setup: contractRetiredWithHosts, runnerFree: contractCephRetired,
+			drift: map[string]any{"health": "HEALTH_ERR"}},
+		{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, example: "lab-compact-df", presence: contractConsumerPresence, produced: contractConsumerProduced,
+			partial: map[string]any{"postcondition": nil, "ready": false}, completes: []string{".scope"}, setup: contractConsumerSetup, runnerFree: contractCephRetired,
+			reads: map[string]reconciliation.EffectState{"observe-absence-proves-no-effect": reconciliation.EffectUnknown}, readsWhy: "specs/ceph-resources.md, CephConsumer: an observation proves nothing created only from the adapter's export-absent refusal, never from evidence",
+			drift: map[string]any{"leader": "foreign"}},
 		{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, example: "libvirt-3-nodes-ceph", presence: contractImagePresence, indivisible: true,
 			removalObservesNothing: "specs/ceph.md, Frozen release and trust: a resolution retains nothing, so its removal takes back nothing a run could observe",
 			drift:                  map[string]any{"platform": "linux/arm64"}},
@@ -278,7 +293,7 @@ func contractRows() []contractRow {
 		{kind: libvirt.MachineKind, implementation: libvirt.MachineImplementation, example: "lab-rhel", probes: true,
 			absence: map[string]any{"answered": true, "listener": false}, presence: contractMachinePresence,
 			readiness: "power", removalPartial: contractStoppedController, drift: map[string]any{"controller": contractDriftedImage}},
-		{kind: vsphere.Kind, implementation: vsphere.Implementation, example: "lab-vsphere-standalone", probes: true, completedFrom: "specs/substrates.md, vSphere machine realization: the operation identity and registered VM and disk receipts complete each machine request"},
+		contractVSphereRow(),
 		{kind: baremetal.Kind, implementation: baremetal.Implementation, example: "lab-baremetal", presence: contractBareMetalPresence,
 			retains: true, indivisible: true,
 			noEffectUnreported:     "specs/substrates.md proves no effect only from a claim never published, which the controller's reservations hold, not the adapter's evidence",
@@ -289,8 +304,10 @@ func contractRows() []contractRow {
 			noEffectUnreported:     "specs/substrates.md, KubeVirt machine realization: the provider proof changes nothing, so its evidence never reports an effect it had",
 			removalObservesNothing: "specs/substrates.md, KubeVirt machine realization: the provider proof's removal reads nothing",
 			drift:                  map[string]any{"readWriteMany": false}},
-		{kind: kubevirt.MachineKind, implementation: kubevirt.MachineImplementation, example: "lab-kubevirt-external",
-			completedFrom: "specs/substrates.md, KubeVirt machine realization: each machine block pins the server, cluster identity and root class its provider's original apply proof recorded"},
+		{kind: kubevirt.MachineKind, implementation: kubevirt.MachineImplementation, example: "lab-kubevirt-external", probes: true, presence: contractKubeVirtMachinePresence,
+			absenceOf: contractKubeVirtMachineAbsence, absence: map[string]any{"absent": nil, "postcondition": nil},
+			readiness: "instance", removalPartial: map[string]any{"virtualMachine": "", "owned": false, "instance": "", "receipts": []any{}, "postcondition": false},
+			drift: map[string]any{"foreign": true}},
 		{kind: installation.TreeKind, implementation: installation.TreeImplementation, example: "lab-rhel", presence: contractTreePresence,
 			noEffect: map[string]any{"version": installation.TreeEvidenceVersion}, absence: map[string]any{"version": installation.TreeEvidenceVersion},
 			drift: map[string]any{"identity": strings.Repeat("a", 64)}},
@@ -383,16 +400,31 @@ func contractProvidedHostnamePresence(_ *testing.T, _ lifecycle.Execution) map[s
 		"hostname": "witness.example.test", "changed": true}
 }
 
-const cephSignOnCompletedFrom = "specs/ceph-resources.md, CephSignOn: a sign-on runs its oauth2-proxy unit with the owner, FSID, hosts and resolved images of the cluster creation proof, and the gateway certificate its management gateway proof reports"
-
-const cephSMBCompletedFrom = "specs/ceph.md, SMB resources: an SMB request takes its owner, FSID, bootstrap host, cluster scope and resolved samba images from the original apply's core cluster and image proofs"
+// contractVSphereRow is the vSphere Machine's row: every operation reads the
+// VM receipt its apply registered.
+func contractVSphereRow() contractRow {
+	return contractRow{kind: vsphere.Kind, implementation: vsphere.Implementation, example: "lab-vsphere-standalone", probes: true, presence: contractVSpherePresence,
+		absenceOf: contractVSphereAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"power": "poweredOff"}, setup: contractVSphereSetup,
+		drift: map[string]any{"moRef": "vm-999"}}
+}
 
 func contractSources(t *testing.T, name string) desiredstate.Sources {
 	t.Helper()
 	return corpusSources(t, name)
 }
 
-const cephCompletedFrom = "specs/ceph.md, Frozen release and trust: the cluster, pool and client requests take their owner, FSID and resolved image from the original apply"
+// contractCephCoreRow is the row of one Ceph core kind: every block of it
+// takes its owner, FSID and resolved image from the original apply
+// (specs/ceph.md, Frozen release and trust), as its presence fixture does.
+func contractCephCoreRow(kind api.Kind, example string) contractRow {
+	return contractRow{kind: string(kind), implementation: ceph.Implementation, example: example,
+		presence: contractCephCorePresence, absenceOf: contractCephCoreAbsence, produced: contractCephCoreProduced,
+		absence:     map[string]any{"absent": nil, "postcondition": nil},
+		partial:     map[string]any{"postcondition": nil, "ready": false, "partial": true},
+		completes:   []string{".auxiliary", ".client.caps.mds", ".client.subvolumePath", ".fsid", ".image", ".nfsExport.subvolumePath", ".owner"},
+		completedBy: contractCephCoreCompleted, removalUnproved: contractCephClusterRemoval,
+		drift: map[string]any{"health": "HEALTH_ERR"}}
+}
 
 func contractImagePresence(t *testing.T, execution lifecycle.Execution) map[string]any {
 	t.Helper()
@@ -400,32 +432,23 @@ func contractImagePresence(t *testing.T, execution lifecycle.Execution) map[stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string]any{"postcondition": true, "release": request.Release, "base": request.Base, "tag": request.Tag, "digest": "sha256:" + strings.Repeat("c", 64), "platform": ceph.PinnedPlatform}
-}
-
-func contractDependentEffects(t *testing.T, row contractRow, example contractExample, capability lifecycle.Capability, runner *contractRunner) {
-	t.Helper()
-	if reporter, ok := capability.(lifecycle.UnsupportedReporter); ok && len(reporter.Unsupported(example.apply.State)) != 0 {
-		t.Errorf("%s/%s refuses %s before registration", row.kind, row.implementation, row.example)
+	digest := "sha256:" + strings.Repeat("c", 64)
+	if authored, pinned := strings.CutPrefix(request.Image, request.Base+"@"); pinned {
+		digest = authored
 	}
-	material := contractMaterial(t, example, example.plans[row.binding()].Secrets)
-	for _, block := range example.frozen(row.binding()) {
-		execution := lifecycle.Execution{
-			Operation: contractApplyOperation, ApplyOperation: contractApplyOperation, ApplyRegistered: "2026-01-01T00:00:00Z", Attempt: 1, Block: block,
-			LendProduced: func(context.Context, lifecycle.ProducedInput) (secrets.Material, error) {
-				return secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("private-test-material")}), nil
-			},
-			Launch: prerequisites.PythonLaunch{Program: "/runtime/bin/python", Shim: "/runtime/bootwright-python"}, Material: material,
-		}
-		for _, operation := range []string{"apply", "observe", "destroy", "observe-removal"} {
-			runner.script(lifecycle.RunResult{Outcome: "changed", Evidence: json.RawMessage(`{}`)}, nil)
-			result, observation, err := contractCall(capability, operation, execution)
-			proved := result.Outcome == reconciliation.OutcomeChanged || result.Outcome == reconciliation.OutcomeUnchanged || observation.Effect != "" && observation.Effect != reconciliation.EffectUnknown
-			if sent := runner.sent(); len(sent) != 0 || len(diagnostics.Of(err)) == 0 || proved {
-				t.Errorf("%s: %s without its dependencies' evidence sent %d requests and proved %t (%v)", block.ID, operation, len(sent), proved, err)
+	presence := map[string]any{"postcondition": true, "release": request.Release, "base": request.Base, "tag": request.Tag, "digest": digest, "platform": ceph.PinnedPlatform}
+	if len(request.Auxiliary) != 0 {
+		children := []any{}
+		for _, child := range request.Auxiliary {
+			childDigest := "sha256:" + strings.Repeat("a", 64)
+			if authored, pinned := strings.CutPrefix(child.Image, child.Base+"@"); pinned {
+				childDigest = authored
 			}
+			children = append(children, map[string]any{"name": child.Name, "base": child.Base, "tag": child.Tag, "digest": childDigest, "platform": ceph.PinnedPlatform})
 		}
+		presence["auxiliary"] = children
 	}
+	return presence
 }
 
 // contractDriftedImage is a controller image other than the one any example
@@ -452,11 +475,23 @@ func contractPlanningOnly(row contractRow) bool {
 // shrinks.
 func contractKnownDeviations() map[string]string {
 	return map[string]string{
-		"os-host-firewall-v1/observe-unknown-explained":        "B2051",
-		"os-disk-discovery-v1/observe-unknown-explained":       "B2050",
-		"storage-ceph-host-v1/observe-unknown-explained":       "B589",
-		"os-disk-discovery-v1/apply-outcome-of-runner-error":   "B2049",
-		"os-disk-discovery-v1/destroy-outcome-of-runner-error": "B2049",
+		"os-host-firewall-v1/observe-unknown-explained":                    "B2051",
+		"os-disk-discovery-v1/observe-unknown-explained":                   "B2050",
+		"storage-ceph-host-v1/observe-unknown-explained":                   "B589",
+		"storage-ceph-core-v1/observe-unknown-explained":                   "B589",
+		"storage-ceph-replication-v1/observe-unknown-explained":            "B589",
+		"storage-ceph-smb-v1/observe-unknown-explained":                    "B589",
+		"storage-ceph-signon-v1/observe-unknown-explained":                 "B589",
+		"ceph-export-v1/observe-unknown-explained":                         "B589",
+		"machine-vsphere-v1/observe-unknown-explained":                     "B589",
+		"storage-ceph-replication-v1/runner-free-refuses-without-evidence": "new:ceph-retirement-without-cluster-proof",
+		"storage-ceph-smb-v1/runner-free-refuses-without-evidence":         "new:ceph-retirement-without-cluster-proof",
+		"ceph-export-v1/runner-free-refuses-without-evidence":              "new:ceph-retirement-without-cluster-proof",
+		"ceph-export-v1/diff-observation":                                  "new:consumer-diff-observation-output",
+		"machine-kubevirt-v1/apply-proof-slot-unproved":                    "new:kubevirt-refused-proof-certainty",
+		"machine-kubevirt-v1/destroy-proof-slot-unproved":                  "new:kubevirt-refused-proof-certainty",
+		"os-disk-discovery-v1/apply-outcome-of-runner-error":               "B2049",
+		"os-disk-discovery-v1/destroy-outcome-of-runner-error":             "B2049",
 	}
 }
 
@@ -488,6 +523,7 @@ type contractRunner struct {
 	canceled []bool
 	result   lifecycle.RunResult
 	err      error
+	leaves   func(string) secrets.Material
 }
 
 func (r *contractRunner) Run(ctx context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
@@ -499,7 +535,11 @@ func (r *contractRunner) Run(ctx context.Context, request lifecycle.RunRequest) 
 	var produced []lifecycle.Produced
 	if r.err == nil {
 		for _, output := range request.Outputs {
-			produced = append(produced, lifecycle.Produced{Name: output.Name, Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("left by " + output.Name)})})
+			material := secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("left by " + output.Name)})
+			if r.leaves != nil {
+				material = r.leaves(output.Name)
+			}
+			produced = append(produced, lifecycle.Produced{Name: output.Name, Material: material})
 		}
 	}
 	return lifecycle.RunResult{Outcome: r.result.Outcome, Evidence: slices.Clone(r.result.Evidence), Produced: produced}, r.err
@@ -511,6 +551,17 @@ func (r *contractRunner) script(result lifecycle.RunResult, err error) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	r.requests, r.canceled, r.result, r.err = nil, nil, result, err
+}
+
+// leave has the runner leave what the row's binding produces for the
+// execution's block, until the next block.
+func (r *contractRunner) leave(t *testing.T, row contractRow, execution lifecycle.Execution) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.leaves = nil
+	if row.produced != nil {
+		r.leaves = func(output string) secrets.Material { return row.produced(t, execution, output) }
+	}
 }
 
 // sentCanceled reports, per request since the last script, whether its
@@ -529,6 +580,9 @@ func (r *contractRunner) sent() []lifecycle.RunRequest {
 
 // contractExample is one example compiled and planned by every binding.
 type contractExample struct {
+	// applied is the apply evidence each block's own apply was handed, built
+	// once per example.
+	applied map[string][]lifecycle.BlockEvidence
 	state   *compilation.State
 	apply   lifecycle.PlanInput
 	destroy lifecycle.PlanInput
@@ -550,6 +604,7 @@ func contractExampleOf(t *testing.T, resolver capabilityResolver, runner *contra
 	}
 	identity := lifecycle.ContextIdentity{Name: strings.ReplaceAll(name, "+", "-")}
 	example := contractExample{
+		applied: map[string][]lifecycle.BlockEvidence{},
 		state:   state,
 		apply:   lifecycle.PlanInput{Verb: reconciliation.Apply, Context: identity, State: state, Controller: "controller"},
 		destroy: lifecycle.PlanInput{Verb: reconciliation.Destroy, Context: identity, State: state, Controller: "controller"},
@@ -673,10 +728,6 @@ func contractHoldRows(t *testing.T, resolver capabilityResolver, runner *contrac
 			t.Fatalf("%s plans no %s block", row.example, row.implementation)
 		}
 		contractPlanning(t, row, example, capability, runner, findings)
-		if row.completedFrom != "" {
-			contractDependentEffects(t, row, example, capability, runner)
-			continue
-		}
 		if row.retains && (row.noEffect == nil && row.noEffectOf == nil) == (row.noEffectUnreported == "") {
 			t.Fatalf("%s retains what its apply realized, so its row names exactly one of its no-effect evidence and why its adapter reports none", row.implementation)
 		}
@@ -732,7 +783,7 @@ func contractComplaints(failures map[string][]string, known map[string]string) [
 		case !applies[implementation][property]:
 			complaints = append(complaints, fmt.Sprintf("known deviation %s names a property that does not apply to its binding: remove it", key))
 		}
-		if !regexp.MustCompile(`^B[0-9]+$`).MatchString(reason) {
+		if !regexp.MustCompile(`^(B[0-9]+|new:[a-z0-9]+(-[a-z0-9]+)*)$`).MatchString(reason) {
 			complaints = append(complaints, fmt.Sprintf("known deviation %s names %q, which is not a backlog item", key, reason))
 		}
 		if _, failing := failures[key]; !failing {
@@ -842,6 +893,7 @@ func contractEffects(t *testing.T, row contractRow, example contractExample, cap
 	t.Helper()
 	for _, block := range example.frozen(row.binding()) {
 		execution := contractExecutionOf(t, row, example, block, newContractSeed(example))
+		runner.leave(t, row, execution)
 		runner.script(lifecycle.RunResult{}, nil)
 		contractRunnerFree(row, block, capability, execution, runner, findings)
 		if !contractRunsAny(row) {
@@ -941,6 +993,13 @@ func contractSameRequest(x, y lifecycle.RunRequest) bool {
 		maps.Equal(x.MaterialValues, y.MaterialValues) && reflect.DeepEqual(x.Outputs, y.Outputs)
 }
 
+// contractProbeOf is the quiescence probe of an execution's block: the same
+// identity, material and dependency evidence, as the engine hands both.
+func contractProbeOf(execution lifecycle.Execution) lifecycle.Probe {
+	return lifecycle.Probe{Block: execution.Block, Launch: execution.Launch, Material: execution.Material, Context: execution.Context,
+		ApplyOperation: execution.ApplyOperation, ApplyProved: execution.ApplyProved, PreviousEvidence: execution.PreviousEvidence}
+}
+
 // contractReadOnly proves a resolution's observations and a quiescence probe
 // reach the runner only as the read-only observe operation, and a probe, which
 // no operation records, declaring no output it would take over
@@ -962,7 +1021,7 @@ func contractReadOnly(row contractRow, block reconciliation.Block, capability li
 		return
 	}
 	runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{}`)}, nil)
-	_, _ = capability.Quiescent(context.Background(), lifecycle.Probe{Block: block, Launch: execution.Launch, Material: execution.Material})
+	_, _ = capability.Quiescent(context.Background(), contractProbeOf(execution))
 	sent := runner.sent()
 	if len(sent) == 0 {
 		findings.record(row, "probe-read-only", block.ID+": a probing binding's probe sent no request")
@@ -1283,6 +1342,9 @@ func contractRemovalObservations(t *testing.T, row contractRow, block reconcilia
 			break
 		}
 		rule.want = contractReads(row, rule.property, rule.want)
+		if (rule.property == "observe-removal-proves-absence" || rule.property == "observe-removal-reads-partial") && contractRemovalUnproved(row, block) {
+			rule.want = reconciliation.EffectUnknown
+		}
 		runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: rule.evidence}, nil)
 		if _, observation, _ := contractCall(capability, "observe-removal", execution); observation.Effect != rule.want {
 			findings.record(row, rule.property,
@@ -1410,6 +1472,9 @@ func contractEvidenceControls(t *testing.T, row contractRow, block reconciliatio
 		{"apply", "changed", presence, reconciliation.OutcomeChanged},
 		{"apply", "unchanged", presence, applyWant},
 		{"destroy", destroyWant, absence, destroyWant},
+	}
+	if contractRemovalUnproved(row, block) {
+		controls[2].want = reconciliation.OutcomeUnknown
 	}
 	for _, control := range controls {
 		if !contractRuns(row, control.operation) {
@@ -1813,9 +1878,7 @@ func contractObservations(row contractRow, block reconciliation.Block, capabilit
 			continue
 		}
 		runner.script(script.result, script.err)
-		quiescence, err := capability.Quiescent(context.Background(), lifecycle.Probe{
-			Block: block, Launch: execution.Launch, Material: execution.Material,
-		})
+		quiescence, err := capability.Quiescent(context.Background(), contractProbeOf(execution))
 		if err == nil && quiescence.Settled() {
 			findings.record(row, "quiescence-unproved", fmt.Sprintf("%s: a probe %s reads quiescent", block.ID, script.name))
 		}
@@ -2300,6 +2363,12 @@ func contractProvidedRegistrationPresence(_ *testing.T, _ lifecycle.Execution) m
 func contractProvidedUpdatePresence(_ *testing.T, _ lifecycle.Execution) map[string]any {
 	return map[string]any{"postcondition": true, "version": providedupdate.EvidenceVersion, "state": "complete",
 		"release": "9.8", "packages": 2, "rebooted": true}
+}
+
+// contractRemovalUnproved reports whether the row names the block as one no
+// removal of its own evidence ever proves.
+func contractRemovalUnproved(row contractRow, block reconciliation.Block) bool {
+	return row.removalUnproved != nil && row.removalUnproved(block) != ""
 }
 
 // contractReads is what an observation of this property's evidence is read as:

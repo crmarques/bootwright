@@ -533,14 +533,16 @@ installation method touches only this list:
    binding and one synthetic double to planning, removal, failure, unknown
    outcome, cancellation, replay and evidence. The suite hands each binding
    the evidence of its dependencies that the engine composes
-   (`lifecycle.ProvedEvidence` and `lifecycle.ApplyEvidence`), and runs every
-   effect property its operations reach on the destructive bindings: physical
-   erase, disk discovery, host firewall, physical retirement and the Ceph
-   host over its virtual and physical examples. A property a binding does
-   not run, because it answers that operation from its frozen block without
-   the runner, is named by the row with the spec that says so, and each
-   deviation is itemized. A row naming `completedFrom` runs only the
-   dependent-effects subset until WP5.4 (TG-P01) extends the suite to them.
+   (`lifecycle.ProvedEvidence` and `lifecycle.ApplyEvidence`), each
+   dependency answering with its own row's presence fixture, and runs every
+   effect property its operations reach on every runner-driven binding. So
+   every such row builds a presence fixture its binding's strict decoder
+   accepts, including a binding that completes its request from its
+   dependencies' evidence, and names the paths it completes. A property a
+   binding does not run, because it answers that operation from its frozen
+   block without the runner, is named by the row with the spec that says
+   so, and each property a binding still fails is an exact entry of
+   `contractKnownDeviations` naming its backlog item.
 7. For a substrate arm, its arm in the `api/v1alpha1` schema and
    [Machine API](api/machines.md) tables; its `Arms`, `Realized`, `armFacts`
    and machine-bound rows in the general substrate package, its entries in

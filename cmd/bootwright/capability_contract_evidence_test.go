@@ -18,13 +18,14 @@ const contractApplyOperation = "op-0123456789abcdef0123456789abcdef"
 // contractSeed is the evidence a binding's dependencies left, composed by the
 // engine's own ProvedEvidence and ApplyEvidence over the example's frozen
 // plan. Each dependency answers the presence fixture of its own row at its
-// real request digest, so the binding is handed the sets production hands it;
-// a dropped block answers as a block with no attempt, which carries no
-// evidence.
+// real request digest, built over the evidence its own dependencies left, so
+// the binding is handed the sets production hands it; a dropped block answers
+// as a block with no attempt, which carries no evidence.
 type contractSeed struct {
 	rows    map[lifecycle.CapabilityBinding]contractRow
 	example contractExample
 	dropped map[string]bool
+	applied map[string][]lifecycle.BlockEvidence
 }
 
 func newContractSeed(example contractExample) contractSeed {
@@ -32,7 +33,11 @@ func newContractSeed(example contractExample) contractSeed {
 	for _, row := range append(contractRows(), contractDoubleRow()) {
 		rows[row.binding()] = row
 	}
-	return contractSeed{rows: rows, example: example, dropped: map[string]bool{}}
+	applied := example.applied
+	if applied == nil {
+		applied = map[string][]lifecycle.BlockEvidence{}
+	}
+	return contractSeed{rows: rows, example: example, dropped: map[string]bool{}, applied: applied}
 }
 
 // without is the seed with one block's evidence missing.
@@ -60,8 +65,24 @@ func (s contractSeed) fixture(t *testing.T, dependency reconciliation.Block) lif
 	}
 	record.Attempts, record.State = 1, reconciliation.BlockDone
 	execution := lifecycle.Execution{ApplyOperation: contractApplyOperation, Block: dependency, Material: contractMaterial(t, s.example, s.example.plans[row.binding()].Secrets)}
+	execution.ApplyProved = s.appliedOver(t, dependency)
 	record.Evidence = contractPresence(t, row, execution, dependency.RequestDigest)
 	return record
+}
+
+// appliedOver is the apply evidence a dependency's own apply was handed, with
+// nothing dropped: what its presence fixture is built over, whatever this seed
+// drops.
+func (s contractSeed) appliedOver(t *testing.T, dependency reconciliation.Block) []lifecycle.BlockEvidence {
+	t.Helper()
+	if proved, built := s.applied[dependency.ID]; built {
+		return proved
+	}
+	whole := s
+	whole.dropped = map[string]bool{}
+	_, proved := whole.evidence(t, dependency)
+	s.applied[dependency.ID] = proved
+	return proved
 }
 
 // evidence composes both sets for one block of the example's plan.

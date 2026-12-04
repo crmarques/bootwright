@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
@@ -43,15 +44,12 @@ func contractDestructiveRows(t *testing.T) []contractRow {
 }
 
 // TestEveryDestructiveBindingRunsItsEffectProperties keeps the destructive
-// bindings out of the dependent-effects exemption: each runs every effect
-// property its operations reach, and an operation it answers without the runner
-// names the spec section that says so.
+// bindings whole in the suite: each runs every effect property its operations
+// reach, and an operation it answers without the runner names the spec
+// section that says so.
 func TestEveryDestructiveBindingRunsItsEffectProperties(t *testing.T) {
 	t.Parallel()
 	for _, row := range contractDestructiveRows(t) {
-		if row.completedFrom != "" {
-			t.Errorf("%s runs only the dependent-effects subset: it destroys state, so it runs every applicable effect property", row.implementation)
-		}
 		for operation, why := range row.runnerFree {
 			if !contractNamesASpec(why) {
 				t.Errorf("%s answers %s without the runner and names no spec for it", row.implementation, operation)
@@ -68,34 +66,60 @@ func TestEveryDestructiveBindingRunsItsEffectProperties(t *testing.T) {
 	}
 }
 
-// contractConsumedDependencies names, per destructive binding, the blocks of
-// its apply's dependency chain whose evidence it reads: the id prefixes of the
-// direct ones and of the distant ones. A binding reads no more than it needs, so
-// the rest of the chain does not stop it.
+// contractConsumedDependencies names, per destructive or Ceph binding, the
+// blocks of its apply's dependency chain whose evidence it reads: the id
+// prefixes of the direct ones and of the distant ones. A binding reads no more
+// than it needs, so the rest of the chain does not stop it. Every Ceph core
+// block reads its cluster's image resolution, and an export or client of a
+// subvolume that subvolume's creation; its other steps read the creation
+// proof of their cluster, and a sign-on its management gateway's apply proof.
 var contractConsumedDependencies = map[string]struct{ direct, distant []string }{
 	diskdiscovery.DiscoveryImplementation: {direct: []string{"machine-"}},
 	hostfirewall.FirewallImplementation:   {direct: []string{"os-install-"}},
 	physicalerase.EraseImplementation:     {direct: []string{"machine-"}},
 	ceph.PhysicalRetirementImplementation: {direct: []string{"machine-"}},
 	ceph.HostImplementation:               {direct: []string{"ceph-image-", "machine-", "os-install-"}, distant: []string{"os-package-tree-"}},
+	ceph.Implementation:                   {direct: []string{"ceph-subvolume-"}, distant: []string{"ceph-image-"}},
+	ceph.ReplicationImplementation:        {direct: []string{"ceph-cluster-"}},
+	ceph.SMBImplementation:                {direct: []string{"ceph-cluster-"}},
+	ceph.SignOnImplementation:             {direct: []string{"ceph-cluster-", "ceph-service-ceph-lab-mgmt-gateway"}},
+	ceph.ConsumerImplementation:           {direct: []string{"ceph-cluster-"}},
+}
+
+// contractCephRows are the rows of every Ceph binding whose apply completes
+// its request from its dependencies' evidence.
+func contractCephRows() []contractRow {
+	var rows []contractRow
+	for _, row := range contractRows() {
+		switch row.implementation {
+		case ceph.Implementation, ceph.ReplicationImplementation, ceph.SMBImplementation, ceph.SignOnImplementation, ceph.ConsumerImplementation:
+			rows = append(rows, row)
+		}
+	}
+	return rows
 }
 
 // TestADestructiveBindingRefusesWhenADependencysEvidenceIsMissing drops each
-// direct and distant block whose evidence a destructive binding reads, in turn,
-// from the evidence the engine composes, and holds its apply to a refusal that
-// proved nothing before any effect reaches the runner. A control with every
-// block present is not refused. A prerequisite is composed by the engine, which
-// no destructive example binds: the lifecycle package drops one.
+// direct and distant block whose evidence a destructive or Ceph binding reads,
+// in turn, from the evidence the engine composes, and holds its apply to a
+// refusal that proved nothing before any effect reaches the runner. A control
+// with every block present is not refused. A prerequisite is composed by the
+// engine, which no destructive example binds: the lifecycle package drops one.
 func TestADestructiveBindingRefusesWhenADependencysEvidenceIsMissing(t *testing.T) {
 	t.Parallel()
 	runner := &contractRunner{}
 	resolver := withContractHostPorts(buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{}), runner)
-	for _, row := range contractDestructiveRows(t) {
+	examples := map[string]contractExample{}
+	for _, row := range append(contractDestructiveRows(t), contractCephRows()...) {
 		consumed, listed := contractConsumedDependencies[row.implementation]
 		if !listed || len(consumed.direct) == 0 {
 			t.Fatalf("%s names no direct dependency whose evidence it reads", row.implementation)
 		}
-		example := contractExampleOf(t, resolver, runner, row.example)
+		example, built := examples[row.example]
+		if !built {
+			example = contractExampleOf(t, resolver, runner, row.example)
+			examples[row.example] = example
+		}
 		capability, ok := resolver.Resolve(row.kind, row.implementation)
 		if !ok {
 			t.Fatalf("%s does not resolve", row.implementation)
@@ -131,7 +155,7 @@ func TestADestructiveBindingRefusesWhenADependencysEvidenceIsMissing(t *testing.
 			}
 		}
 		if (len(consumed.distant) != 0) != distantSeen {
-			t.Errorf("%s: its distant dependencies %v and the distant blocks its plan drops disagree", row.implementation, consumed.distant)
+			t.Errorf("%s/%s: its distant dependencies %v and the distant blocks its plan drops disagree", row.kind, row.implementation, consumed.distant)
 		}
 	}
 }
@@ -209,6 +233,34 @@ func TestTheReplayPropertyCatchesAPlantedErasureDefect(t *testing.T) {
 	}
 }
 
+// TestTheReplayPropertyCatchesAPlantedCephDefect holds a Ceph core row's
+// replay property, whose request the binding completes from its
+// dependencies' evidence, to a capability whose destroy changes on a replay:
+// the property names the replay, and the unplanted capability passes it.
+func TestTheReplayPropertyCatchesAPlantedCephDefect(t *testing.T) {
+	t.Parallel()
+	runner := &contractRunner{}
+	resolver := withContractHostPorts(buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{}), runner)
+	index := slices.IndexFunc(contractRows(), func(row contractRow) bool {
+		return row.implementation == ceph.Implementation && row.kind == string(api.CephPool)
+	})
+	row := contractRows()[index]
+	example := contractExampleOf(t, resolver, runner, row.example)
+	capability, _ := resolver.Resolve(row.kind, row.implementation)
+	block := example.frozen(row.binding())[0]
+	execution := contractExecutionOf(t, row, example, block, newContractSeed(example))
+	clean := &contractFindings{failures: map[string][]string{}}
+	contractReplay(row, block, capability, execution, runner, clean)
+	if len(clean.failures) != 0 {
+		t.Fatalf("the unplanted Ceph pool binding already deviates: %v", clean.failures)
+	}
+	found := &contractFindings{failures: map[string][]string{}}
+	contractReplay(row, block, &contractReplayBreaker{Capability: capability}, execution, runner, found)
+	if _, caught := found.failures[ceph.Implementation+"/destroy-replay-identical"]; !caught {
+		t.Fatalf("the replay property missed a Ceph destroy that changes on a replay; it found %v", found.failures)
+	}
+}
+
 // TestKnownDeviationsAreHeldExactly keeps the deviation list exact: a failure
 // no entry itemizes, an entry whose property now holds, an entry for a property
 // its binding does not run, and an entry naming no backlog item are each a
@@ -230,6 +282,8 @@ func TestKnownDeviationsAreHeldExactly(t *testing.T) {
 		{"a property its binding does not run", map[string][]string{erase + "/apply-request": {"x"}}, map[string]string{erase + "/apply-request": "B589"}, "does not apply to its binding"},
 		{"a property the suite does not have", map[string][]string{firewall + "/nonsense": {"x"}}, map[string]string{firewall + "/nonsense": "B589"}, "names no binding or property"},
 		{"a reason that is no item", map[string][]string{applicable: {"x"}}, map[string]string{applicable: "later"}, "not a backlog item"},
+		{"a defect whose item integration allocates", map[string][]string{applicable: {"x"}}, map[string]string{applicable: "new:firewall-unknown"}, ""},
+		{"a stale Ceph entry", map[string][]string{}, map[string]string{ceph.Implementation + "/observe-unknown-explained": "B589"}, ceph.Implementation + "/observe-unknown-explained now holds"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			complaints := strings.Join(contractComplaints(row.failures, row.known), "\n")
