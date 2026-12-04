@@ -1,0 +1,14 @@
+# Generated, its SANs derive from the artifact server's HTTPS endpoints and the
+# controller's fqdn address, so neither list is authored. Otherwise the operator
+# supplies it with bootwright secret set.
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: artifact-server-tls
+spec:
+  type: tlsCertificate
+
+  source:
+    generated:
+      issuerRef: internal-ca
+      commonName: controller.example.test

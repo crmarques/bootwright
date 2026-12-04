@@ -1,0 +1,8 @@
+apiVersion: bootwright.io/v1alpha1
+kind: OIDCProvider
+metadata:
+  name: ceph-oidc
+spec:
+  management: external
+
+  issuerURL: "https://sso.example.test/realms/ceph"

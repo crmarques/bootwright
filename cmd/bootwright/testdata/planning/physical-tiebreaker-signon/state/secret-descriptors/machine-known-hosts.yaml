@@ -1,0 +1,6 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-dc3-arbiter-known-hosts
+spec:
+  type: opaque

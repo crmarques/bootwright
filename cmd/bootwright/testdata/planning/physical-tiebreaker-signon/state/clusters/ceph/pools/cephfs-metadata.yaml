@@ -1,0 +1,7 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephPool
+metadata:
+  name: cephfs-metadata
+spec:
+  clusterRef: ceph-shape
+  role: cephfsMetadata

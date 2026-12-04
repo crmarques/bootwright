@@ -2661,6 +2661,13 @@ verbs, as the [lifecycle unit](#lifecycle-unit) states. An incomplete apply
 and a failed removal are not held to this, because blocks that are not `done`
 are legitimate in both.
 
+A whole removal through the real Service, after a whole apply of the same
+input, refuses before any removal while a Machine it must prove stopped runs
+or answers unknown, removes the online removals before a deferred Machine's
+quiescence read and that read before its removal, and ends with every step of
+the removal plan done. Held by: `TestEveryCorpusRemovalPassesItsGates` and
+`TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof`.
+
 ### Contradictory records
 
 A removal of an incomplete apply refuses instead where the apply's records

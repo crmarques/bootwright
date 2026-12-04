@@ -1,0 +1,59 @@
+# The host key this machine's installation delivers, so completion is proved
+# against a key known before the machine is ever contacted. ECDSA P-256, because
+# a FIPS-mode installation refuses an Ed25519 host key.
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-dc1-01-host-key
+spec:
+  type: sshKeyPair
+
+  source:
+    generated:
+      keyType: ecdsaP256
+      comment: ceph-dc1-01-host-key
+---
+# The host key this machine's installation delivers, so completion is proved
+# against a key known before the machine is ever contacted. ECDSA P-256, because
+# a FIPS-mode installation refuses an Ed25519 host key.
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-dc1-02-host-key
+spec:
+  type: sshKeyPair
+
+  source:
+    generated:
+      keyType: ecdsaP256
+      comment: ceph-dc1-02-host-key
+---
+# The host key this machine's installation delivers, so completion is proved
+# against a key known before the machine is ever contacted. ECDSA P-256, because
+# a FIPS-mode installation refuses an Ed25519 host key.
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-dc2-01-host-key
+spec:
+  type: sshKeyPair
+
+  source:
+    generated:
+      keyType: ecdsaP256
+      comment: ceph-dc2-01-host-key
+---
+# The host key this machine's installation delivers, so completion is proved
+# against a key known before the machine is ever contacted. ECDSA P-256, because
+# a FIPS-mode installation refuses an Ed25519 host key.
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: ceph-dc2-02-host-key
+spec:
+  type: sshKeyPair
+
+  source:
+    generated:
+      keyType: ecdsaP256
+      comment: ceph-dc2-02-host-key

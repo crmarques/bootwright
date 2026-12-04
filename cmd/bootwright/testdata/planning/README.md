@@ -28,6 +28,7 @@ example's listing is in `exampleRefusals`.
 | Input | What it witnesses |
 | --- | --- |
 | `env-ha-shape` | The environment-ha template's shape, anonymized (`TestEnvHaShapeKeepsEveryClass` lists its classes). |
+| `physical-tiebreaker-signon` | A stretched Ceph cluster on installed physical hosts with a provided tiebreaker (update, hostname, registration and time), a CephSignOn and a CephConsumer naming no object gateway, reduced from `env-ha-shape` with a tiebreaker its lifecycle key already reaches, which the removal walk applies and destroys whole. |
 | `services-on-installed-machine` | Every managed service kind on a Machine Bootwright installs, behind its managed firewall. |
 | `services-over-ssh` | Every managed service kind on an OS-ready Machine reached over SSH. |
 | `artifact-server-through-mirror` | An ArtifactServer pulling a public image through the managed image mirror. |

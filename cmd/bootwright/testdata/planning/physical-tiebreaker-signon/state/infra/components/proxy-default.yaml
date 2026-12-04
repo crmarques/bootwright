@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Proxy
+metadata:
+  name: "default"
+spec:
+  management: external
+
+  connection:
+    httpProxy: "http://proxy.example.test:3128"
+    httpsProxy: "http://proxy.example.test:3128"

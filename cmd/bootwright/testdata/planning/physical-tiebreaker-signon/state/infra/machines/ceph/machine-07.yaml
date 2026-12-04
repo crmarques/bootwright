@@ -1,0 +1,59 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ceph-dc3-arbiter
+spec:
+  site: dc3
+
+  os:
+    provided:
+      updates:
+        policy: withinRelease
+        release: "9.8"
+      subscription:
+        entitlementRef: rhel-satellite
+      ntp:
+        - serverRef: default-01
+        - serverRef: default-02
+
+  firewall:
+    management: managed
+    ssh:
+      allowedSources:
+        - machine:
+            machineRef: controller
+            addressRef: ip
+        - machine:
+            machineRef: ceph-dc1-01
+            addressRef: ssh
+        - machine:
+            machineRef: ceph-dc1-02
+            addressRef: ssh
+        - machine:
+            machineRef: ceph-dc2-01
+            addressRef: ssh
+        - machine:
+            machineRef: ceph-dc2-02
+            addressRef: ssh
+
+  network:
+    addresses:
+      - name: fqdn
+        address: ceph-dc3-arbiter.machines.example.test
+      - name: ssh
+        address: 192.0.2.133
+
+  access:
+    ssh:
+      addressRef: ssh
+      user: bootwright
+      knownHostsRef: ceph-dc3-arbiter-known-hosts
+
+      auth:
+        privateKeyRef: ceph-dc3-arbiter-lifecycle-key
+
+    lifecycle:
+      user: bootwright
+      privateKeyRef: ceph-dc3-arbiter-lifecycle-key
+      knownHostsRef: ceph-dc3-arbiter-known-hosts
+      privilege: sudo

@@ -1,0 +1,15 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Entitlement
+metadata:
+  name: rhel-satellite
+spec:
+  type: redhatRhel
+
+  rhsm:
+    management: managed
+    organizationRef: satellite-org
+    activationKeyRef: satellite-activation-key
+    satellite:
+      hostname: satellite.example.test
+      contentBaseURL: https://satellite.example.test/pulp/content
+      trustBundleRef: satellite-ca-bundle
