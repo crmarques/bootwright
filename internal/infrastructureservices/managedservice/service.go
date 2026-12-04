@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -65,6 +67,7 @@ type KindPort[R Frozen] struct {
 	Bound         func(material map[string]secrets.Material, secret, contextName string) error
 	Certificate   Certificate
 	Materials     func(execution lifecycle.Execution, request R, operation string) (lifecycle.Execution, []lifecycle.MaterialFile, error)
+	SocketHeld    diagnostics.Stop
 }
 
 // Service realizes one managed service kind. It owns what completion,
@@ -404,10 +407,18 @@ func (s Service[R, E]) run(ctx context.Context, execution lifecycle.Execution, o
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
+	refusals := ReadinessRefusals(s.port.Kind, frame.Identity.Service, frame.Placement.Machine, frame.BindAddress, frame.Ports)
+	if operation == string(reconciliation.Destroy) {
+		held := s.port.SocketHeld
+		if held.Code == "" {
+			held = serviceSocketHeld
+		}
+		maps.Copy(refusals, SocketHeldRefusals(held, s.port.Kind, frame.Identity.Service, frame.BindAddress, frame.Ports))
+	}
 	return s.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: s.port.Implementation, Operation: operation, Variable: s.port.Variable,
 		Canonical: canonical, Placement: placement, Materials: materials, Values: values,
-		Refusals: ReadinessRefusals(s.port.Kind, frame.Identity.Service, frame.Placement.Machine, frame.BindAddress, frame.Ports),
+		Refusals: refusals,
 	}))
 }
 

@@ -35,7 +35,9 @@ options:
         names. C(foreign-listener) identifies a socket another daemon holds;
         C(unassigned-bind-address) identifies an explicit address the host
         cannot use; C(container-runtime) identifies a host whose podman does
-        not run. All three are checked before effects. Readiness also names C(readiness-timeout)
+        not run. All three are checked before effects. A removal names
+        C(socket-held) for a socket still held where the service bound once
+        its unit and container are gone. Readiness also names C(readiness-timeout)
         or C(listener-failed); the artifact server's names an unusable certificate
         proof C(readiness-unproved), and a valid unequal fingerprint C(certificate-mismatch).
     type: str

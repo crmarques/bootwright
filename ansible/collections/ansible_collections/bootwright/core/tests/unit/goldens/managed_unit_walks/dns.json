@@ -1760,6 +1760,7 @@
         },
         {
           "arguments": {
+            "foreign": true,
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
@@ -2083,6 +2084,7 @@
         },
         {
           "arguments": {
+            "foreign": true,
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",

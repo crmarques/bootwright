@@ -625,6 +625,7 @@ def refusal_action(protocol):
     ({"reason": "foreign-listener", "port": "8443"}, "foreign-listener-8443"),
     ({"reason": "unassigned-bind-address", "port": 53}, "unassigned-bind-address-53"),
     ({"reason": "container-runtime", "port": 53}, "container-runtime-53"),
+    ({"reason": "socket-held", "port": 8443}, "socket-held-8443"),
     ({"reason": "other", "port": 53}, None),
     ({"port": 53}, None),
     ({"reason": "foreign-listener"}, None),

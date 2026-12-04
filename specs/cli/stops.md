@@ -466,6 +466,7 @@ The managed infrastructure service capability's stops (`internal/infrastructures
 | `service.listener-failed` | adapter-run | possible | target | - | fix-then-repeat | the listener refused or returned an invalid readiness answer | restore the declared service listener and retry the operation |
 | `service.readiness-timeout` | adapter-run | unproved | deadline | - | repeat | the listener did not answer within its bounded readiness window | repeat the operation, which observes the listener before anything else starts |
 | `service.readiness-unproved` | adapter-run | unproved | target | - | repeat | the listener supplied no usable readiness evidence | repeat the operation, which observes the listener before anything else starts |
+| `service.socket-held` | adapter-run | possible | target | - | fix-then-repeat | a socket is still held where a removed service bound, so its removal is unproved and its host reservation is kept | stop the process that holds the socket, then repeat the destroy |
 
 ## Bare-metal substrate stops
 
@@ -668,6 +669,7 @@ The managed artifact server's stops (`internal/infrastructureservices/artifactse
 | `artifact.listener-unanswered` | block | possible | target | - | repeat | an artifact server's listener did not answer with an HTTP status line | repeat the operation, which observes the artifact server again |
 | `artifact.certificate-evidence-invalid` | block | possible | records | - | repeat | an artifact server's listener reported a certificate it should not have, or none it should have | repeat the operation, which observes the artifact server again |
 | `artifact.certificate-mismatch` | block | possible | target | - | fix-then-repeat | an artifact server's listener presented a different certificate than the operation bound | restore the certificate the operation bound, then repeat the operation |
+| `artifact.socket-held` | adapter-run | possible | target | - | fix-then-repeat | a socket is still held where a removed artifact server bound, so its removal is unproved and its host reservation is kept | stop the process that holds the socket, then repeat the destroy |
 
 ## Machine placement stops
 

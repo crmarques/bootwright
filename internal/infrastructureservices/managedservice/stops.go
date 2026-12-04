@@ -50,6 +50,9 @@ var (
 	serviceReadinessTimeout = diagnostics.Stop{Code: "service.readiness-timeout", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseDeadline, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the listener did not answer within its bounded readiness window", Remedy: "repeat the operation, which observes the listener before anything else starts"}
+	serviceSocketHeld = diagnostics.Stop{Code: "service.socket-held", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "a socket is still held where a removed service bound, so its removal is unproved and its host reservation is kept", Remedy: "stop the process that holds the socket, then repeat the destroy"}
 	serviceReadinessUnproved = diagnostics.Stop{Code: "service.readiness-unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the listener supplied no usable readiness evidence", Remedy: "repeat the operation, which observes the listener before anything else starts"}
@@ -57,6 +60,6 @@ var (
 
 var stops = []diagnostics.Stop{serviceRequestInvalid, serviceNameUnsafe, serviceEgressUnsupported, serviceUnconfigured, servicePasswordFileFailed,
 	serviceOutcomeUnusable, serviceEvidenceMismatch, servicePostconditionUnmet, serviceCertificateMismatch, serviceForeignListener,
-	serviceContainerRuntimeMissing, serviceBindAddressUnassigned, serviceListenerFailed, serviceReadinessTimeout, serviceReadinessUnproved}
+	serviceContainerRuntimeMissing, serviceBindAddressUnassigned, serviceListenerFailed, serviceReadinessTimeout, serviceReadinessUnproved, serviceSocketHeld}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

@@ -103,10 +103,35 @@
     status: running
   no_log: true
 
+# Absence includes every reserved socket free: once the unit is inactive and
+# no container exists, a socket still held where the service bound is a
+# process the removal left or another daemon took, so the removal publishes no
+# evidence and its host reservation stays held. The runner reports the refusal
+# named first as the service's own diagnostic; the failure that follows names
+# every socket in the retained run output.
 - name: Prove every owned resource is gone
   bootwright.core.infra_service_inspect:
     request: '{{ bootwright_managed_service_request }}'
+    foreign: true
   register: infra_managed_service_after
+
+- name: Name a socket still held where the service bound to the runner
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: refused
+    reason: socket-held
+    port: '{{ infra_managed_service_after.foreign[0].port }}'
+  when: infra_managed_service_after.foreign | length > 0
+  no_log: true
+
+- name: Refuse a removal whose socket is still held
+  ansible.builtin.fail:
+    msg: >-
+      a socket is still held where the removed service bound, so its host reservation is kept:
+      {% for socket in infra_managed_service_after.foreign %}{{ socket.transport }}
+      {{ ('[' ~ socket.address ~ ']') if ':' in socket.address else socket.address }}:{{ socket.port
+      }}{{ '' if loop.last else '; ' }}{% endfor %}
+  when: infra_managed_service_after.foreign | length > 0
 
 - name: Report absence verification completion
   bootwright.core.infra_service_protocol:

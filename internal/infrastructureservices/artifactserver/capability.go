@@ -41,7 +41,8 @@ func port() managedservice.KindPort[Request] {
 			{"start-service", "start the managed service"},
 			{"verify-readiness", "verify every listener answers"},
 		},
-		Requests: Requests,
+		Requests:   Requests,
+		SocketHeld: artifactSocketHeld,
 		Bound: func(material map[string]secrets.Material, secret, contextName string) error {
 			_, err := BoundServingMaterial(material, secret, contextName)
 			return err

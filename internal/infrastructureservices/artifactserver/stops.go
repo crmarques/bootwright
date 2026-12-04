@@ -32,9 +32,12 @@ var (
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "an artifact server's listener presented a different certificate than the operation bound", Remedy: "restore the certificate the operation bound, then repeat the operation",
 		RetryBoundary: "the listener is read once the run that bound its certificate has journaled every effect, and a repeat converges the same service"}
+	artifactSocketHeld = diagnostics.Stop{Code: "artifact.socket-held", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "a socket is still held where a removed artifact server bound, so its removal is unproved and its host reservation is kept", Remedy: "stop the process that holds the socket, then repeat the destroy"}
 )
 
 var stops = []diagnostics.Stop{artifactContextInvalid, artifactNameUnsafe, artifactServerUnmanaged, artifactPrivateUnverified,
-	artifactListenersMismatch, artifactListenerUnanswered, artifactCertificateEvidenceInvalid, artifactCertificateMismatch}
+	artifactListenersMismatch, artifactListenerUnanswered, artifactCertificateEvidenceInvalid, artifactCertificateMismatch, artifactSocketHeld}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

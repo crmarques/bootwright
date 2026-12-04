@@ -1032,3 +1032,48 @@ func TestAServiceOnAProviderHostMachineReachedOverSSHRequiresTheHostBlock(t *tes
 		}
 	}
 }
+
+func TestADestroyRefusesAHeldSocketAsAFailedRemoval(t *testing.T) {
+	catalog := catalogOf(controller(), service(api.Proxy, "lab-proxy"))
+	plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
+		Verb: reconciliation.Destroy, Context: lifecycle.ContextIdentity{Name: testContext},
+		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen, err := reconciliation.NewPlan(reconciliation.Apply, plan.Definitions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
+	request, err := DecodeRequest(call.Block.Request, testDefinition().Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reason := SocketHeldReason + "-" + infrastructureservices.FormatPort(request.Port)
+	applied := &scriptedRunner{err: errors.New("unused")}
+	if _, err := NewCapability(testDefinition(), applied).Apply(context.Background(), call); err == nil || applied.requests[0].Refusals[reason] != nil {
+		t.Fatalf("an apply was handed refusals %v, want none for a held socket", applied.requests[0].Refusals)
+	}
+	recorder := &scriptedRunner{err: errors.New("unused")}
+	if _, err := NewCapability(testDefinition(), recorder).Destroy(context.Background(), call); err == nil {
+		t.Fatal("a failed run was accepted")
+	}
+	held := recorder.requests[0].Refusals[reason]
+	if held == nil {
+		t.Fatalf("a destroy was handed refusals %v, want %s", recorder.requests[0].Refusals, reason)
+	}
+	result, err := NewCapability(testDefinition(), &scriptedRunner{err: held}).Destroy(context.Background(), call)
+	if result.Outcome != reconciliation.OutcomeFailed {
+		t.Fatalf("a held socket = %+v (%v), want failed so a repeat converges once it is free", result, err)
+	}
+	socket := infrastructureservices.HostPort(request.BindAddress, request.Port)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "service.socket-held" || reported[0].Certainty == diagnostics.CertaintyUnproved ||
+		reported[0].Object == nil || reported[0].Object.Name != request.Identity.Service ||
+		!strings.Contains(reported[0].Message, socket) || !strings.Contains(reported[0].Message, "host reservation is kept") ||
+		!strings.Contains(reported[0].Remediation, "stop the process that holds the socket") {
+		t.Fatalf("the refusal = %#v, want service.socket-held naming %s and the holder to stop", reported, socket)
+	}
+}

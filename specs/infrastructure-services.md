@@ -509,13 +509,18 @@ at each start until its start limit is left
 (`test_a_destroy_resets_a_unit_it_finds_failed`), removes the container,
 removes the owned content root and then reobserves. Positive absence requires
 the unit absent, neither defined nor listed failed, the container absent, the
-content root absent and every reserved socket free. An already-absent service reports `completed`
-with that same absence evidence. Destroy removes no image from the host store
-and no unrelated file.
-
-Not yet met: managed-service and artifact-server absence checks release socket
-reservations without proving every reserved socket free; tracked as
-[B323](milestones/backlog.md#b323).
+content root absent and every reserved socket free. Its final read takes the
+host's socket tables once the unit is inactive and no container exists, as
+the apply's [foreign listener](#host-reservations) proof does; a socket
+still held at an address its bind covers refuses `service.socket-held`, or
+`artifact.socket-held` for the artifact server, naming the socket, before any
+absence evidence, so the removal stays `failed`, the context keeps its host
+reservation, and a repeat converges once the holder is stopped
+(`test_a_destroy_refuses_a_held_socket`,
+`TestADestroyRefusesAHeldSocketAsAFailedRemoval`). The removal's own
+observation of an unknown destroy attempt reads no socket table. An
+already-absent service reports `completed` with that same absence evidence.
+Destroy removes no image from the host store and no unrelated file.
 
 **Unknown resolution.** Observation is read-only against the frozen request and
 exact identity. Live state matching the frozen request in full is positive

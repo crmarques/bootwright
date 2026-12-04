@@ -574,3 +574,33 @@ func TestOnlyAnApplyIsLentTheServingKeyPair(t *testing.T) {
 		t.Fatalf("serving files lent %v, want %v", lent, want)
 	}
 }
+
+func TestADestroyRefusesAHeldSocketAsAFailedRemoval(t *testing.T) {
+	material, _ := issue(t, validOptions())
+	call := execution(t, material)
+	request, err := DecodeRequest(call.Block.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := &fakeRunner{err: errors.New("unused")}
+	if _, err := New(recorder, fixedClock{}).Destroy(context.Background(), call); err == nil {
+		t.Fatal("a failed run was accepted")
+	}
+	refusals := recorder.requests[0].Refusals
+	for _, port := range []string{"8080", "8443"} {
+		if refusals["socket-held-"+port] == nil {
+			t.Fatalf("a destroy was handed refusals %v, want socket-held-%s", slices.Sorted(maps.Keys(refusals)), port)
+		}
+	}
+	result, err := New(&fakeRunner{err: refusals["socket-held-8443"]}, fixedClock{}).Destroy(context.Background(), call)
+	if result.Outcome != reconciliation.OutcomeFailed {
+		t.Fatalf("a held socket = %+v (%v), want failed so a repeat converges once it is free", result, err)
+	}
+	socket := infrastructureservices.HostPort(request.BindAddress, 8443)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "artifact.socket-held" || reported[0].Object == nil || reported[0].Object.Kind != Kind ||
+		reported[0].Object.Name != request.Identity.Service || !strings.Contains(reported[0].Message, socket) ||
+		!strings.Contains(reported[0].Remediation, "stop the process that holds the socket") {
+		t.Fatalf("the refusal = %#v, want artifact.socket-held naming %s on %s/%s", reported, socket, Kind, request.Identity.Service)
+	}
+}

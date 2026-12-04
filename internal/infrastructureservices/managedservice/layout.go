@@ -45,6 +45,20 @@ func serviceRefusal(stop diagnostics.Stop, message, remediation, kind, service s
 	return failure
 }
 
+const SocketHeldReason = "socket-held"
+
+func SocketHeldRefusals(stop diagnostics.Stop, kind, service, bindAddress string, ports []int) map[string]error {
+	identity := kind + "/" + service
+	refusals := map[string]error{}
+	for _, port := range ports {
+		message := "a socket is still held at " + infrastructureservices.HostPort(bindAddress, port) + " after the removal of " + identity +
+			" took back its unit and container, so its host reservation is kept"
+		remedy := "stop the process that holds the socket on the placement host, then repeat the destroy; the retained run output lists every socket found"
+		refusals[SocketHeldReason+"-"+infrastructureservices.FormatPort(port)] = serviceRefusal(stop, message, remedy, kind, service)
+	}
+	return refusals
+}
+
 const ContainerRuntimeReason = "container-runtime"
 
 func ContainerRuntimeRefusals(kind, service, machine string, ports []int) map[string]error {

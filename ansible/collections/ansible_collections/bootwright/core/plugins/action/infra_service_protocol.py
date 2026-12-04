@@ -19,13 +19,15 @@ from ansible_collections.bootwright.core.plugins.module_utils.managed_unit impor
 # The refusals a managed service names to its runner before the run fails, each
 # one the runner reports as the service's own diagnostic for a port: an
 # missing container runtime, an unassigned address or a socket another daemon
-# holds, checked before effects.
-SERVICE_REFUSALS = ("container-runtime", "foreign-listener", "unassigned-bind-address", "readiness-timeout", "listener-failed")
+# holds, checked before effects, and a socket still held once its removal
+# took back the unit and container.
+SERVICE_REFUSALS = ("container-runtime", "foreign-listener", "unassigned-bind-address", "readiness-timeout", "listener-failed",
+                    "socket-held")
 # The artifact server names the same ones, and its readiness also a
 # certificate it could not prove or one other than the bound one.
 ARTIFACT_SERVER_REFUSALS = (
     "container-runtime", "foreign-listener", "unassigned-bind-address", "readiness-timeout",
-    "readiness-unproved", "listener-failed", "certificate-mismatch",
+    "readiness-unproved", "listener-failed", "certificate-mismatch", "socket-held",
 )
 
 

@@ -182,3 +182,39 @@ def test_a_destroy_counts_a_reset_as_a_change(entry):
     for reset, outcome in [({"changed": True}, "changed"), ({"changed": False, "skipped": True}, "unchanged")]:
         templar = Templar(loader=LOADER, variables=dict(base, **{SHARED + "_reset": reset}))
         assert str(templar.template(module["outcome"])).strip() == outcome, reset
+
+
+def protocol_of(task):
+    return next((value for key, value in task.items() if key.endswith("_protocol")), None) or {}
+
+
+HELD = [{"transport": "tcp", "address": "192.0.2.1", "port": 8443}, {"transport": "udp", "address": "fd00::1", "port": 53}]
+
+
+# Positive absence includes every reserved socket free, so the final read of a
+# removal also reads the socket tables, which the module does only once the unit
+# is inactive and no container exists. A socket still held there is named to the
+# runner as the service's own refusal and fails the run before any removal
+# evidence is published, so the removal stays failed and its host reservation
+# stays held until a repeat finds the socket free.
+@pytest.mark.parametrize("entry, prefix, request_", DESTROYS, ids=["managed service", "artifact server"])
+def test_a_destroy_refuses_a_held_socket(entry, prefix, request_):
+    tasks = load_tasks(SHARED, entry)
+    proof = index_of(tasks, lambda task: task.get("name") == "Prove every owned resource is gone", "proves absence")
+    refused = index_of(tasks, lambda task: protocol_of(task).get("reason") == "socket-held", "names the refusal")
+    failed = index_of(tasks, lambda task: "ansible.builtin.fail" in task and "_after.foreign" in str(task.get("when")), "refuses")
+    published = [index for index, task in enumerate(tasks) if protocol_of(task).get("phase") == "completed"]
+    assert tasks[proof]["bootwright.core.infra_service_inspect"]["foreign"] is True
+    assert tasks[proof]["register"] == SHARED + "_after"
+    assert published and proof < refused < failed == refused + 1 < min(published)
+    assert all(protocol_of(tasks[index]).get("removed") is True for index in published)
+    assert str(tasks[refused]["when"]) == str(tasks[failed]["when"]) == SHARED + "_after.foreign | length > 0"
+    assert SHARED + "_after.foreign[0].port" in str(protocol_of(tasks[refused])["port"])
+    assert tasks[refused].get("no_log") is True and "no_log" not in tasks[failed]
+    for foreign, held in ((HELD, True), ([], False)):
+        templar = Templar(loader=LOADER, variables={SHARED + "_after": {"foreign": foreign}})
+        assert evaluate(templar, tasks[failed]["when"]) is held
+        assert evaluate(templar, tasks[refused]["when"]) is held
+    templar = Templar(loader=LOADER, variables={SHARED + "_after": {"foreign": HELD}})
+    message = templar.template(tasks[failed]["ansible.builtin.fail"]["msg"])
+    assert message.endswith("so its host reservation is kept: tcp 192.0.2.1:8443; udp [fd00::1]:53"), message

@@ -2136,6 +2136,7 @@
         },
         {
           "arguments": {
+            "foreign": true,
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
@@ -2449,6 +2450,7 @@
         },
         {
           "arguments": {
+            "foreign": true,
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
