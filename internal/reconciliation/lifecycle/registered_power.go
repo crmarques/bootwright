@@ -273,9 +273,7 @@ const (
 	startedHostAnswerPoll  = 30 * time.Second
 )
 
-// awaitHost reads a hosted Machine again while the host cluster this removal
-// started has not answered for it, until the bound passes on the clock or in
-// pauses, whichever comes first.
+// awaitHost rereads a hosted Machine its started host left unanswered until the bound passes on the clock or in pauses.
 func (s Service) awaitHost(ctx context.Context, read func() (Quiescence, error), state Quiescence) (Quiescence, error) {
 	deadline := s.options.Clock.Now().Add(startedHostAnswerBound)
 	for range int(startedHostAnswerBound / startedHostAnswerPoll) {

@@ -581,8 +581,7 @@ type CapabilityBinding struct {
 type CapabilityResolver interface {
 	Bindings() []CapabilityBinding
 	Resolve(kind, implementation string) (Capability, bool)
-	// Agree refuses a binding whose declared contract disagrees with its
-	// role, faces and methods.
+	// Agree refuses a binding whose declared contract disagrees with its role, faces and methods.
 	Agree() error
 }
 
@@ -1062,8 +1061,7 @@ type ControllerPrecursor interface {
 	PrecedesController(reconciliation.BlockDefinition) bool
 }
 
-// AdmissionCheck returns the rows of one Options.Admissions entry; an error
-// or a failed or unknown row refuses.
+// AdmissionCheck returns the rows of one Options.Admissions entry; an error or a failed or unknown row refuses.
 type AdmissionCheck interface {
 	Admit(context.Context, AdmissionRequest) ([]PlanCheck, error)
 }

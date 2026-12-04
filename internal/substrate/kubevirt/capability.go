@@ -187,8 +187,7 @@ func (c HostCapability) mutation(operation string) lifecycle.Mutation[HostReques
 	}
 }
 
-// Observe repeats the proof read-only: a holding proof is completed, any
-// other answer unknown.
+// Observe repeats the proof read-only: a holding proof is completed, any other answer unknown.
 func (c HostCapability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
 	request, err := c.prepare(ctx, execution)

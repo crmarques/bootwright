@@ -175,8 +175,7 @@ func (d decider) factsOver(view View, operation operationstore.Operation, frozen
 	}
 }
 
-// decideOver marks a due finalization, which the verb performs and then decides
-// again. A preview also takes it over the record that finalization would leave.
+// decideOver marks a due finalization the verb performs and decides again; a preview decides over the record it would leave.
 func (d decider) decideOver(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, read facts) (operationPlan, error) {
 	operation, frozen, states := read.operation, read.frozen, read.states
 	if classify(verb, read.held) == transitionFinalize {
