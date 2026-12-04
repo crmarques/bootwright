@@ -343,3 +343,33 @@ func TestAbandoningAMachineThatGuardsOthersRefusesNamingTheGuardingStep(t *testi
 		t.Fatalf("the destroy without the abandonment = %v", diagnostics.Of(err))
 	}
 }
+
+// A plan that holds an abandonment it did not freeze on a step whose part this
+// executable relaxes by it refuses on continuation before the step runs,
+// rather than running the step under a plan-wide abandonment.
+func TestAContinuationRefusesAnAbandonmentTheStepNeverFroze(t *testing.T) {
+	t.Parallel()
+	h, _ := partlyAbandoned(t, "artifact")
+	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment")}}); err == nil {
+		t.Fatal("the interrupted removal completed")
+	}
+	h.capability.outcomes = nil
+	h.capability.observeErr = nil
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectNoEffect}}
+	refreeze(t, h, currentOperation(t, h), func(plan *reconciliation.Plan) {
+		for index := range plan.Blocks {
+			if plan.Blocks[index].ID == "artifact" {
+				plan.Blocks[index].Inverse.Relaxed = nil
+				if !plan.Blocks[index].Inverse.Stated() {
+					plan.Blocks[index].Inverse = nil
+				}
+			}
+		}
+	})
+	destroys := len(h.capability.destroys)
+	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment")}})
+	if firstCode(err) != destroyInverseMoved.Code || !strings.Contains(diagnostics.Of(err)[0].Message, "did not freeze it on the step artifact") || len(h.capability.destroys) != destroys {
+		t.Fatalf("the unfrozen abandonment continued: %+v, destroys %v", diagnostics.Of(err), h.capability.destroys[destroys:])
+	}
+}

@@ -310,3 +310,18 @@ func TestCompareIncludesTheKeptRootsABlockBlanks(t *testing.T) {
 		t.Fatalf("a different root reset reads %s", got)
 	}
 }
+
+func TestCompareReadsARelaxedPartAsChanged(t *testing.T) {
+	removal := func(relaxed ...RelaxedLocus) Plan {
+		step := definition("alpha")
+		step.Inverse = &Inverse{LeavesWith: []string{"bravo"}, Relaxed: relaxed}
+		plan, err := NewPlan(Destroy, []BlockDefinition{step, definition("bravo", "alpha")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan
+	}
+	if got := changeOf(Compare(removal(), removal(RelaxedLocus{Machine: "tie", Method: RelaxAbandon})), "alpha"); got != Changed {
+		t.Fatalf("a part relaxed only by the fresh plan reads %s", got)
+	}
+}

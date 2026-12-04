@@ -90,6 +90,7 @@ func TestABMCProvedOffCephHostPassesManagerRetirementUnderAFrozenRelaxationAndKe
 	fleet := &poweredOffFleet{running: map[string]bool{}}
 	fleet.bind(t, &e, hosts)
 	e.Relaxations = map[string][]string{off: {lifecycle.PoweredOff}}
+	freezeRelaxed(&e, off, lifecycle.PoweredOff)
 	names, _ := json.Marshal([]string{off})
 	runner := &tiebreakerRunner{managers: func(request lifecycle.RunRequest) (lifecycle.RunResult, error) {
 		if fleet.running[off] || request.MaterialValues["skipped"] != base64.StdEncoding.EncodeToString(names) {
@@ -188,6 +189,7 @@ func TestAPoweredOffRelaxationRefusesAHostFoundOn(t *testing.T) {
 			fleet := &poweredOffFleet{running: map[string]bool{}}
 			fleet.bind(t, &e, hosts)
 			e.Relaxations = map[string][]string{off: {lifecycle.PoweredOff}}
+			freezeRelaxed(&e, off, lifecycle.PoweredOff)
 			runner := &tiebreakerRunner{managers: func(request lifecycle.RunRequest) (lifecycle.RunResult, error) {
 				if point == "after" {
 					fleet.running[off] = true

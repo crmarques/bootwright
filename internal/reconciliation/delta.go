@@ -107,7 +107,7 @@ func effects(block Block) []byte {
 	}
 	block.Groups = groups
 	if block.Inverse != nil {
-		block.Inverse = &Inverse{LeavesWith: block.Inverse.LeavesWith, Basis: block.Inverse.Basis, KeptHosts: block.Inverse.KeptHosts, Blanks: block.Inverse.Blanks, Covers: block.Inverse.Covers, Needs: block.Inverse.Needs, Survivors: block.Inverse.Survivors, Recorded: block.Inverse.Recorded, Hosts: block.Inverse.Hosts, Influence: block.Inverse.Influence}
+		block.Inverse = &Inverse{LeavesWith: block.Inverse.LeavesWith, Basis: block.Inverse.Basis, KeptHosts: block.Inverse.KeptHosts, Blanks: block.Inverse.Blanks, Covers: block.Inverse.Covers, Needs: block.Inverse.Needs, Survivors: block.Inverse.Survivors, Recorded: block.Inverse.Recorded, Hosts: block.Inverse.Hosts, Influence: block.Inverse.Influence, Relaxed: block.Inverse.Relaxed}
 		if !block.Inverse.Stated() {
 			block.Inverse = nil
 		}

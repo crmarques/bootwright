@@ -121,7 +121,7 @@ func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) e
 	if err != nil {
 		return err
 	}
-	skipped := poweredOffMachines(r, e.Relaxations)
+	skipped := poweredOffMachines(r, ownRelaxations(e.Block))
 	if !saved {
 		if err := provePoweredOff(ctx, e, skipped); err != nil {
 			return err
@@ -156,7 +156,7 @@ func observeManagerPower(ctx context.Context, e lifecycle.Execution, r Request) 
 	if e.MachineStopped == nil {
 		return managerPower{}, managerRetirementPowerError()
 	}
-	skipped := poweredOffMachines(r, e.Relaxations)
+	skipped := poweredOffMachines(r, ownRelaxations(e.Block))
 	if err := provePoweredOff(ctx, e, skipped); err != nil {
 		return managerPower{}, err
 	}
@@ -180,7 +180,7 @@ func (c Capability) managers(ctx context.Context, e lifecycle.Execution, operati
 	if err != nil {
 		return ManagersEvidence{}, err
 	}
-	return c.managerRound(ctx, e, r, operation, poweredOffMachines(r, e.Relaxations))
+	return c.managerRound(ctx, e, r, operation, poweredOffMachines(r, ownRelaxations(e.Block)))
 }
 
 func (c Capability) managerRound(ctx context.Context, e lifecycle.Execution, r Request, operation string, skipped []string) (ManagersEvidence, error) {

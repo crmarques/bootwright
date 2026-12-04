@@ -252,7 +252,27 @@ func (s Service) proveRelaxed(plan reconciliation.Plan, remedy string) error {
 				"the removal plan froze the step "+block.ID+" relaxed by "+relaxationToken(locus.Machine, locus.Method)+", and this executable offers no such relaxation of that step", remedy)
 		}
 	}
+	held := frozenLoci(plan)
+	for _, block := range plan.Blocks {
+		loci, offers := s.capabilityOf(block).(RemovalLoci)
+		if !offers || RecordedNoAction(block) || block.Inverse != nil && len(block.Inverse.KeptHosts) != 0 {
+			continue
+		}
+		for _, declared := range loci.Loci(block) {
+			for _, method := range held[declared.Machine] {
+				if !relaxable(declared, method) || frozenPart(block, declared.Machine, method) {
+					continue
+				}
+				return destroyInverseMoved.Fail(
+					"the removal plan holds "+relaxationToken(declared.Machine, method)+" and did not freeze it on the step "+block.ID+", whose part on Machine/"+declared.Machine+" this executable relaxes by it", remedy)
+			}
+		}
+	}
 	return nil
+}
+
+func frozenPart(block reconciliation.Block, machine, method string) bool {
+	return block.Relaxation == method && block.Object == machine || slices.Contains(relaxedLoci(block), reconciliation.RelaxedLocus{Machine: machine, Method: method})
 }
 
 func finalizedRelaxations(marked operationPlan) map[string][]string {

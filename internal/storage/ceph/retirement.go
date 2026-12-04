@@ -158,7 +158,7 @@ func (c Capability) retirement(ctx context.Context, e lifecycle.Execution) (Requ
 	if len(installedMachines(r)) == 0 {
 		return r, nil, cephRequestInvalid.Fail("a Ceph block retires only with the host Machines its frozen request names", "")
 	}
-	want := clusterRetirementOf(r, tiebreakerAbandoned(r, e.Relaxations))
+	want := clusterRetirementOf(r, tiebreakerAbandoned(r, ownRelaxations(e.Block)))
 	evidence, err := json.Marshal(want)
 	if err != nil {
 		return r, nil, cephRequestInvalid.Fail("the Ceph retirement evidence cannot be encoded", "")
@@ -174,14 +174,14 @@ func (c Capability) retire(ctx context.Context, e lifecycle.Execution) (lifecycl
 	if err != nil {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
 	}
-	abandoned := tiebreakerAbandoned(r, e.Relaxations)
+	abandoned := tiebreakerAbandoned(r, ownRelaxations(e.Block))
 	if retiresManagersOf(r, abandoned, e.Relaxations) {
 		if err := c.retireManagers(ctx, e); err != nil {
 			return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
 		}
 	}
 	if _, removes := removesTiebreaker(r); removes && !abandoned {
-		if err := provePoweredOff(ctx, e, poweredOffMachines(r, e.Relaxations)); err != nil {
+		if err := provePoweredOff(ctx, e, poweredOffMachines(r, ownRelaxations(e.Block))); err != nil {
 			return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
 		}
 		removal, err := c.tiebreaker(ctx, e, "destroy")
@@ -200,7 +200,7 @@ func (c Capability) observeRetirement(ctx context.Context, e lifecycle.Execution
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	abandoned := tiebreakerAbandoned(r, e.Relaxations)
+	abandoned := tiebreakerAbandoned(r, ownRelaxations(e.Block))
 	needsManagers := retiresManagersOf(r, abandoned, e.Relaxations)
 	managerProof := false
 	if needsManagers {

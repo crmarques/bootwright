@@ -388,6 +388,7 @@ func TestAnAbandonedTiebreakerLeavesNoTiebreakerMemberAndTheDataHostsRetire(t *t
 	runner := &tiebreakerRunner{evidence: removedTiebreaker(r, true, true)}
 	e := tiebreakerExecution(t, r)
 	e.Relaxations = map[string][]string{"tie": {lifecycle.Abandon}}
+	freezeRelaxed(&e, "tie", lifecycle.Abandon)
 	capability := New(api.CephCluster, runner).WithProofs(dependencyProofs{})
 	result, err := capability.Destroy(context.Background(), e)
 	if err != nil || result.Outcome != reconciliation.OutcomeChanged || len(runner.runs) != 0 {
@@ -400,6 +401,18 @@ func TestAnAbandonedTiebreakerLeavesNoTiebreakerMemberAndTheDataHostsRetire(t *t
 	observed, err := capability.ObserveRemoval(context.Background(), e)
 	if err != nil || observed.Effect != reconciliation.EffectCompleted || len(runner.runs) != 0 {
 		t.Fatalf("observation %+v %v, runs %d", observed, diagnostics.Of(err), len(runner.runs))
+	}
+}
+
+// The cluster block decides the tiebreaker's abandonment from its own frozen
+// part: a plan-wide abandon its step never froze still reads the tiebreaker.
+func TestAPlanWideAbandonTheClusterStepNeverFrozeStillReadsTheTiebreaker(t *testing.T) {
+	r := providedStretchRequest(t)
+	runner := &tiebreakerRunner{evidence: removedTiebreaker(r, true, true)}
+	e := tiebreakerExecution(t, r)
+	e.Relaxations = map[string][]string{"tie": {lifecycle.Abandon}}
+	if _, err := New(api.CephCluster, runner).WithProofs(dependencyProofs{}).ObserveRemoval(context.Background(), e); len(runner.runs) == 0 {
+		t.Fatalf("an unfrozen abandonment skipped the tiebreaker read (%v)", diagnostics.Of(err))
 	}
 }
 
@@ -452,4 +465,11 @@ func TestAnAbandonedTiebreakersRemovalTakesNothingBackFromIt(t *testing.T) {
 			t.Errorf("the abandoned removal still states %q", impact)
 		}
 	}
+}
+
+func freezeRelaxed(e *lifecycle.Execution, machine, method string) {
+	if e.Block.Inverse == nil {
+		e.Block.Inverse = &reconciliation.Inverse{}
+	}
+	e.Block.Inverse.Relaxed = append(e.Block.Inverse.Relaxed, reconciliation.RelaxedLocus{Machine: machine, Method: method})
 }
