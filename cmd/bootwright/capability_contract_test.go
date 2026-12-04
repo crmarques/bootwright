@@ -190,6 +190,11 @@ type contractRow struct {
 	// never reaching the runner, so no property that scripts the runner holds
 	// it there.
 	runnerFree map[string]string
+	// absenceRefusal is the adapter refusal, by its token, through which this
+	// binding's observation learns that its apply created nothing, where no
+	// evidence of its says so: the observation of its absence scripts that
+	// refusal in place of the absence fixture.
+	absenceRefusal string
 	// unretired is the stop a removal and its observation of this binding
 	// refuse with, proving nothing, when the same destroy does not retire the
 	// binding's hosts: a binding whose only removal is its retirement with them.
@@ -313,8 +318,8 @@ func contractRows() []contractRow {
 			drift: map[string]any{"health": "HEALTH_ERR"}},
 		{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, example: "lab-compact-df", presence: contractConsumerPresence, produced: contractConsumerProduced,
 			partial: map[string]any{"postcondition": nil, "ready": false}, completes: []string{".scope"}, setup: contractConsumerSetup, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
-			reads: map[string]reconciliation.EffectState{"observe-absence-proves-no-effect": reconciliation.EffectUnknown}, readsWhy: "specs/ceph-resources.md, CephConsumer: an observation proves nothing created only from the adapter's export-absent refusal, never from evidence",
-			drift: map[string]any{"leader": "foreign"}},
+			absenceRefusal: "export-absent",
+			drift:          map[string]any{"leader": "foreign"}},
 		{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, example: "libvirt-3-nodes-ceph", presence: contractImagePresence, indivisible: true,
 			removalObservesNothing: "specs/ceph.md, Frozen release and trust: a resolution retains nothing, so its removal takes back nothing a run could observe",
 			drift:                  map[string]any{"platform": "linux/arm64"}},
@@ -553,6 +558,7 @@ type contractRunner struct {
 	canceled []bool
 	result   lifecycle.RunResult
 	err      error
+	refuse   string
 	leaves   func(string) secrets.Material
 }
 
@@ -572,6 +578,13 @@ func (r *contractRunner) Run(ctx context.Context, request lifecycle.RunRequest) 
 			produced = append(produced, lifecycle.Produced{Name: output.Name, Material: material})
 		}
 	}
+	if r.refuse != "" {
+		refusal, offered := request.Refusals[r.refuse]
+		if !offered {
+			refusal = errors.New("the run offers no refusal " + r.refuse)
+		}
+		return lifecycle.RunResult{Outcome: reconciliation.OutcomeFailed}, refusal
+	}
 	return lifecycle.RunResult{Outcome: r.result.Outcome, Evidence: slices.Clone(r.result.Evidence), Produced: produced}, r.err
 }
 
@@ -580,7 +593,15 @@ func (r *contractRunner) Run(ctx context.Context, request lifecycle.RunRequest) 
 func (r *contractRunner) script(result lifecycle.RunResult, err error) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
-	r.requests, r.canceled, r.result, r.err = nil, nil, result, err
+	r.requests, r.canceled, r.result, r.err, r.refuse = nil, nil, result, err, ""
+}
+
+// refusing has the runner answer the next runs with the adapter refusal its
+// token names in the run's own refusals.
+func (r *contractRunner) refusing(token string) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.requests, r.canceled, r.refuse = nil, nil, token
 }
 
 // leave has the runner leave what the row's binding produces for the
@@ -1463,6 +1484,9 @@ func contractEvidenceKinds(t *testing.T, row contractRow, block reconciliation.B
 		}
 		want = contractReads(row, observed.property, want)
 		runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: observed.evidence}, nil)
+		if observed.property == "observe-absence-proves-no-effect" && row.absenceRefusal != "" {
+			runner.refusing(row.absenceRefusal)
+		}
 		if _, observation, _ := contractCall(capability, "observe", execution); observation.Effect != want {
 			findings.record(row, observed.property,
 				fmt.Sprintf("%s: an observation of %s proved %q, want %q", block.ID, observed.evidence, observation.Effect, want))
