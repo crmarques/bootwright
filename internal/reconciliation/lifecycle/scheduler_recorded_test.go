@@ -19,6 +19,12 @@ func (s blockRecordStore) Block(context.Context, string, string) (operationstore
 	return s.record, s.err
 }
 
+type logOpenRefusing struct{ OperationStore }
+
+func (logOpenRefusing) OpenLog(context.Context, string) (*operationstore.Log, error) {
+	return nil, errors.New("the resolution log cannot open")
+}
+
 func TestANothingRecordedAttemptOrResolutionReportsRecordedFalse(t *testing.T) {
 	t.Parallel()
 	block := reconciliation.Block{BlockDefinition: definition("alpha")}
@@ -31,6 +37,30 @@ func TestANothingRecordedAttemptOrResolutionReportsRecordedFalse(t *testing.T) {
 	}
 	if state, recorded, err := engine.resolveUnknown(context.Background(), invocation{}, block, 1, 1, removalReading{}, "", false); state != "" || recorded || err == nil {
 		t.Fatalf("a resolution without its capability returned %q recorded=%t (%v)", state, recorded, err)
+	}
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("alpha")})
+	h.capability.outcomeFor = map[string]Result{"alpha": {Outcome: reconciliation.OutcomeUnknown, Evidence: attemptReceipt}}
+	if err := applyOnce(h); err == nil {
+		t.Fatal("an apply whose attempt was lost completed")
+	}
+	operation, _ := durableOperation(t, h)
+	plan, err := recordsOf(h).ReadPlan(context.Background(), operation.ID)
+	if err != nil || len(plan.Blocks) != 1 {
+		t.Fatalf("the plan = %+v (%v)", plan, err)
+	}
+	var boundary *logBoundary
+	err = h.workspace.MutateLifecycle(context.Background(), testContextName, func(tx Transaction) error {
+		store := logOpenRefusing{h.service.options.Operations(tx.Operations(), tx.Logs())}
+		boundary = newLogBoundary(store, operation.ID, nil)
+		run := invocation{tx: tx, store: store, boundary: boundary, operation: operation, plan: plan}
+		state, recorded, err := h.service.serving(command{}).resolveUnknown(context.Background(), run, plan.Blocks[0], 1, 1, removalReading{}, "", false)
+		if state != "" || recorded || err != nil {
+			t.Fatalf("a resolution whose log cannot open returned %q recorded=%t (%v)", state, recorded, err)
+		}
+		return nil
+	})
+	if err != nil || !boundary.faulted() {
+		t.Fatalf("the log that could not open latched no fault (%v)", err)
 	}
 }
 
