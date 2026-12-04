@@ -21,7 +21,7 @@ func TestAStepTakenBackFromRunningHostsRefusesWhenTheStagedDestroyDeletesItsOthe
 	h := cluster.h
 	cluster.failApply(t)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step storage is taken back from Machine/provided-1 while they run") ||
 		!strings.Contains(reported[0].Message, "(B1895)") || !strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context lab --stage clusters") {
@@ -46,7 +46,7 @@ func TestAStepThatGoesWithAKeptTeardownRefusesWithoutIt(t *testing.T) {
 	completeApply(t, h)
 	cluster.power("node-1", true)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageAddOns), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step mirror is taken back from its kept hosts with the teardown of the step storage it depends on") ||
 		!strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context lab --stage add-ons, which names no cluster") {

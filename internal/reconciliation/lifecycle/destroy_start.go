@@ -40,7 +40,7 @@ func (s Service) promptDestroyStart(ctx context.Context, name string, decided op
 	return nil
 }
 
-func (s Service) checkDestroyStart(ctx context.Context, store recordReader, name string, decided operationPlan, material stepMaterial, deferred map[string]error) (map[string]error, error) {
+func (s engine) checkDestroyStart(ctx context.Context, store recordReader, name string, decided operationPlan, material stepMaterial, deferred map[string]error) (map[string]error, error) {
 	var held map[string]error
 	var chain lineage
 	for _, block := range decided.plan.Blocks {
@@ -83,7 +83,7 @@ func (s Service) checkDestroyStart(ctx context.Context, store recordReader, name
 			return nil, err
 		}
 		refusal := withCause(err, s.accessUnproved(ctx, name, decided, capability, block))
-		if !s.keepGoing {
+		if !s.command.keepGoing {
 			return nil, refusal
 		}
 		if held == nil {
@@ -94,7 +94,7 @@ func (s Service) checkDestroyStart(ctx context.Context, store recordReader, name
 	return held, nil
 }
 
-func (s Service) accessUnproved(ctx context.Context, name string, decided operationPlan, capability any, block reconciliation.Block) error {
+func (s engine) accessUnproved(ctx context.Context, name string, decided operationPlan, capability any, block reconciliation.Block) error {
 	account := "its declared bootstrap account"
 	if namer, ok := capability.(startAccountNamer); ok {
 		if named := namer.StartAccount(ctx, block); named != "" {
@@ -105,7 +105,7 @@ func (s Service) accessUnproved(ctx context.Context, name string, decided operat
 	if !decided.fresh {
 		outcome = "so this run started no further removal"
 	}
-	if s.keepGoing {
+	if s.command.keepGoing {
 		outcome = "so its removal and every removal ordered after it wait"
 	}
 	return destroyAccessUnproved.Fail("Machine/"+block.Object+" could not prove first access as "+account+", "+outcome,

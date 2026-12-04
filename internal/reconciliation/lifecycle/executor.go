@@ -17,7 +17,7 @@ import (
 // fresh apply raises its running evidence and claims its operation directory
 // before it binds, so nothing it binds, claims or reserves is ever held under
 // evidence that lets the context be updated or deleted.
-func (s Service) execute(ctx context.Context, name string, decided operationPlan) (*OperationResult, error) {
+func (s engine) execute(ctx context.Context, name string, decided operationPlan, check func(View) error) (*OperationResult, error) {
 	// A fresh transition reads the bindings the context holds before any of
 	// its transactions, so what it collects once it registers existed before
 	// it began: a binding issued since is never touched.
@@ -27,25 +27,25 @@ func (s Service) execute(ctx context.Context, name string, decided operationPlan
 	}
 	record := &registering{}
 	if decided.fresh && decided.verb == reconciliation.Apply {
-		protected, err := s.protect(ctx, name, decided, record)
+		protected, err := s.protect(ctx, name, decided, record, check)
 		if err != nil {
 			return nil, s.unregistered(ctx, name, decided, "", record, err)
 		}
 		decided = protected
-		s.startCheck = nil
+		check = nil
 	}
 	if !decided.fresh && decided.verb == reconciliation.Apply && len(decided.rebinds) != 0 {
-		if err := s.admitContinuingRebind(ctx, name, decided); err != nil {
+		if err := s.admitContinuingRebind(ctx, name, decided, check); err != nil {
 			return nil, err
 		}
 	}
-	rebound, err := s.rebind(ctx, name, decided)
+	rebound, err := s.rebind(ctx, name, decided, check)
 	if err != nil {
 		return nil, s.unregistered(ctx, name, decided, "", record, err)
 	}
 	decided = rebound
 	if len(decided.rebound) != 0 {
-		s.startCheck = nil
+		check = nil
 	}
 	opened, err := s.bind(ctx, name, decided)
 	if err != nil {
@@ -60,7 +60,7 @@ func (s Service) execute(ctx context.Context, name string, decided operationPlan
 	var unreleased error
 	var kept []string
 	var keptErr error
-	err = s.mutateAdmitted(ctx, name, s.startCheck, func(tx Transaction) error {
+	err = s.mutateAdmitted(ctx, name, check, func(tx Transaction) error {
 		result, err = s.run(ctx, tx, decided, opened, record)
 		if decided.fresh && decided.verb == reconciliation.Apply && record.outcome == registered {
 			kept, keptErr = lineageBindings(recordingContext(ctx), s.store(tx), record.operation)
@@ -111,7 +111,7 @@ type bound struct {
 }
 
 // bind binds a fresh apply's Secrets and reopens each step's presenting binding.
-func (s Service) bind(ctx context.Context, name string, decided operationPlan) (bound, error) {
+func (s engine) bind(ctx context.Context, name string, decided operationPlan) (bound, error) {
 	held := bound{material: stepMaterial{opened: map[string]map[string]secrets.Material{}, capabilities: s.capabilities}}
 	if decided.fresh && decided.verb == reconciliation.Apply && decided.reopen == "" && len(decided.binding.secrets) != 0 {
 		distinct, kept, err := s.bindDistinct(decided)
@@ -169,7 +169,7 @@ func logBindingEvents(ctx context.Context, logging *logBoundary, log *operations
 }
 
 // run joins every adapter before releasing its execution scope and transaction.
-func (s Service) run(ctx context.Context, tx Transaction, decided operationPlan, opened bound, record *registering) (*OperationResult, error) {
+func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, opened bound, record *registering) (*OperationResult, error) {
 	material := opened.material
 	if err := s.admitApplyView(ctx, tx, decided); err != nil {
 		return nil, err
@@ -205,7 +205,7 @@ func (s Service) run(ctx context.Context, tx Transaction, decided operationPlan,
 		return nil, err
 	}
 	ctx = s.invocationContext(ctx)
-	result := &OperationResult{Context: tx.Identity(), Verb: string(operation.Verb), Steps: steps(plan, nil), KeepGoing: s.keepGoing, Scope: decided.scope()}
+	result := &OperationResult{Context: tx.Identity(), Verb: string(operation.Verb), Steps: steps(plan, nil), KeepGoing: s.command.keepGoing, Scope: decided.scope()}
 	// A log fault requests cancellation of the work in flight, never of the
 	// records that settle it, which are written under the recording boundary.
 	work, cancel := context.WithCancel(ctx)

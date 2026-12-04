@@ -204,7 +204,7 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 	return nil
 }
 
-func (s Service) removalStart(ctx context.Context, tx Transaction, store OperationStore, located approved, decided operationPlan, material stepMaterial) ([]*removalMachineGroup, map[string]error, map[string]error, error) {
+func (s engine) removalStart(ctx context.Context, tx Transaction, store OperationStore, located approved, decided operationPlan, material stepMaterial) ([]*removalMachineGroup, map[string]error, map[string]error, error) {
 	if decided.verb != reconciliation.Destroy {
 		return nil, nil, nil, nil
 	}

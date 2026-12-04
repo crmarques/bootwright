@@ -250,7 +250,7 @@ func TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses(t *testing.T) {
 				c.Capabilities = familyResolver{boundResolver: resolver, families: map[CapabilityBinding]string{machine: reconciliation.ManagedMachineFamily}}
 			})
 			abandon := map[string]string{"rhel-01": Abandon}
-			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: abandon})
+			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Relaxations: abandon}})
 			if !test.refuses {
 				if err != nil {
 					t.Fatalf("an abandonment beside a taken root refused: %v", diagnostics.Of(err))

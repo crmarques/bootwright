@@ -57,11 +57,11 @@ func TestAnUnregisteredNameTheDestroyDoesNotUnregisterRefusesOverNothingToRemove
 			t.Parallel()
 			for verb, run := range map[string]func(*harness) error{
 				"preview": func(h *harness) error {
-					_, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Unregistered: []string{"charlie"}})
+					_, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Unregistered: []string{"charlie"}}})
 					return err
 				},
 				"destroy": func(h *harness) error {
-					_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Unregistered: []string{"charlie"}, SkipConfirmation: true})
+					_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Unregistered: []string{"charlie"}}, SkipConfirmation: true})
 					return err
 				},
 			} {
@@ -81,7 +81,7 @@ func TestAnUnregisteredNameTheDestroyDoesNotUnregisterRefusesOverNothingToRemove
 		c.Capabilities = testResolver{capability: &modifierCapability{testCapability: h.capability}}
 	})
 	completeApply(t, h)
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Unregistered: []string{"charlie"}, SkipConfirmation: true}); err != nil {
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Unregistered: []string{"charlie"}}, SkipConfirmation: true}); err != nil {
 		t.Fatalf("the destroy that unregisters charlie returned %v", err)
 	}
 	if block, _ := currentPlan(t, h).Block("charlie"); block.Relaxation != Unregistered {

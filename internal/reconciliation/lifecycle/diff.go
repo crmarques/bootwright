@@ -100,6 +100,10 @@ func relativeFiles(sources desiredstate.Sources, files []desiredstate.SourceFile
 }
 
 func (s Service) Diff(ctx context.Context, request DiffRequest) (*DiffResult, error) {
+	return s.serving(command{}).diff(ctx, request)
+}
+
+func (s engine) diff(ctx context.Context, request DiffRequest) (*DiffResult, error) {
 	if err := s.available(ctx); err != nil {
 		return nil, err
 	}
@@ -135,7 +139,7 @@ func (s Service) Diff(ctx context.Context, request DiffRequest) (*DiffResult, er
 	return read.result(), nil
 }
 
-func (s Service) readDiff(ctx context.Context, view View, observed, updatePolicy bool) (diffRead, error) {
+func (s engine) readDiff(ctx context.Context, view View, observed, updatePolicy bool) (diffRead, error) {
 	var store recordReader = s.store(view)
 	read := diffRead{context: view.Identity()}
 	index, err := store.Index(ctx)
@@ -280,7 +284,7 @@ func (s Service) appliedState(ctx context.Context, view View, owning operationst
 	return state, sources, ""
 }
 
-func (s Service) freshPlan(ctx context.Context, view View, desired *compilation.State) (reconciliation.Plan, string) {
+func (s engine) freshPlan(ctx context.Context, view View, desired *compilation.State) (reconciliation.Plan, string) {
 	plan, err := s.planSelected(ctx, view, desired, planningOwners)
 	if err != nil {
 		return reconciliation.Plan{}, firstMessage(err)
@@ -288,7 +292,7 @@ func (s Service) freshPlan(ctx context.Context, view View, desired *compilation.
 	return plan, ""
 }
 
-func (s Service) planSelected(ctx context.Context, view View, state *compilation.State, owners ownersOf) (reconciliation.Plan, error) {
+func (s engine) planSelected(ctx context.Context, view View, state *compilation.State, owners ownersOf) (reconciliation.Plan, error) {
 	if err := s.refuseUnsupported(state, nil); err != nil {
 		return reconciliation.Plan{}, err
 	}
@@ -296,7 +300,7 @@ func (s Service) planSelected(ctx context.Context, view View, state *compilation
 	return plan, err
 }
 
-func (s Service) rebuiltBlocks(ctx context.Context, view View, owning operationstore.Operation, owningPlan reconciliation.Plan, frozen desiredstate.Sources) []string {
+func (s engine) rebuiltBlocks(ctx context.Context, view View, owning operationstore.Operation, owningPlan reconciliation.Plan, frozen desiredstate.Sources) []string {
 	if owning.ID == "" || !s.otherBuild(owning) {
 		return nil
 	}

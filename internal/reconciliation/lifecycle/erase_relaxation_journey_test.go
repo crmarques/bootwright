@@ -130,7 +130,7 @@ func TestAPlannedWaiverOfAPhysicalEraseDestroysWithoutBootingTheWorker(t *testin
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	preview, err := journey.Service.Plan(ctx, lifecycle.PlanRequest{Verb: reconciliation.Destroy, ContextName: lifecycle.JourneyContext, Relaxations: relaxations})
+	preview, err := journey.Service.Plan(ctx, lifecycle.PlanRequest{Verb: reconciliation.Destroy, ContextName: lifecycle.JourneyContext, Command: lifecycle.Command{Relaxations: relaxations}})
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
@@ -150,7 +150,7 @@ func TestAPlannedWaiverOfAPhysicalEraseDestroysWithoutBootingTheWorker(t *testin
 	if digest == waiverDigest(t, declared.Authorizations) {
 		t.Fatal("the data-loss digest does not bind the waiver")
 	}
-	result, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Relaxations: relaxations,
+	result, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Command: lifecycle.Command{Relaxations: relaxations},
 		Authorizations: []string{reconciliation.AuthorizationDataLoss + "=" + digest}})
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
 		t.Fatalf("the waived destroy = %+v (%v)", result, diagnostics.Of(err))

@@ -630,7 +630,7 @@ func TestAStagedDestroyBlanksTheRootDisksOfKeptKubeVirtNodesAndTheRestoreInstall
 	for _, name := range kubevirtNodes {
 		realized[name] = host.machines[name]
 	}
-	staged := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Floor: string(reconciliation.StageClusters),
+	staged := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Command: lifecycle.Command{Floor: string(reconciliation.StageClusters)},
 		Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
 	holdKubevirtSecrets(journey)
 	if _, err := journey.Service.Destroy(context.Background(), staged); err == nil || len(host.resets) != 0 {

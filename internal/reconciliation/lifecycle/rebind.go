@@ -243,7 +243,7 @@ func (s Service) referencing(block reconciliation.Block, step, secret, remedy st
 	return capability, slices.Contains(references, secret), err
 }
 
-func (s Service) rebind(ctx context.Context, name string, decided operationPlan) (operationPlan, error) {
+func (s Service) rebind(ctx context.Context, name string, decided operationPlan, check func(View) error) (operationPlan, error) {
 	if len(decided.rebinds) == 0 {
 		return decided, nil
 	}
@@ -288,8 +288,8 @@ func (s Service) rebind(ctx context.Context, name string, decided operationPlan)
 		request := custody.RebindRequest{ContextName: name, BindingID: binding, Names: slices.Sorted(slices.Values(named[binding])), Distinct: distinct, Kept: kept, Rotating: slices.Sorted(slices.Values(decided.rebinds))}
 		var issued secretstore.Binding
 		var err error
-		if s.startCheck != nil {
-			issued, err = s.admittedRebind(ctx, request)
+		if check != nil {
+			issued, err = s.admittedRebind(ctx, request, check)
 		} else {
 			issued, err = s.binder.Rebind(ctx, request)
 		}
@@ -384,7 +384,7 @@ func (r rebindings) issued() []string {
 	return issued
 }
 
-func (s Service) admittedRebind(ctx context.Context, request custody.RebindRequest) (secretstore.Binding, error) {
+func (s Service) admittedRebind(ctx context.Context, request custody.RebindRequest, check func(View) error) (secretstore.Binding, error) {
 	binder, ok := s.binder.(interface {
 		PrepareRebind(context.Context, custody.RebindRequest) (custody.ScopedRebind, error)
 	})
@@ -396,7 +396,7 @@ func (s Service) admittedRebind(ctx context.Context, request custody.RebindReque
 		return secretstore.Binding{}, err
 	}
 	var issued secretstore.Binding
-	err = s.mutateAdmitted(ctx, request.ContextName, s.startCheck, func(tx Transaction) error {
+	err = s.mutateAdmitted(ctx, request.ContextName, check, func(tx Transaction) error {
 		return tx.Secrets(ctx, func(selected secretstore.Context, area secretstore.Area) error {
 			var err error
 			issued, err = issue(ctx, selected, area)

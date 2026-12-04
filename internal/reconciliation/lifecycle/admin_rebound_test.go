@@ -56,7 +56,7 @@ func reboundAndRestored(t *testing.T, h *harness) (string, string) {
 	t.Helper()
 	applied, _ := durableOperation(t, h)
 	h.binder.versions["bmc"] = "ver-2"
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
 	removal, _ := currentRecord(t, h)

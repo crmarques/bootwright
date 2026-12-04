@@ -300,9 +300,9 @@ func TestInvocationParallelismBoundsApplyAndDestroyStartPower(t *testing.T) {
 				go func() {
 					var err error
 					if verb == reconciliation.Apply {
-						_, err = h.service.Apply(t.Context(), ApplyRequest{SkipConfirmation: true, Parallelism: limit})
+						_, err = h.service.Apply(t.Context(), ApplyRequest{SkipConfirmation: true, Command: Command{Parallelism: limit}})
 					} else {
-						_, err = h.service.Destroy(t.Context(), DestroyRequest{SkipConfirmation: true, Parallelism: limit})
+						_, err = h.service.Destroy(t.Context(), DestroyRequest{SkipConfirmation: true, Command: Command{Parallelism: limit}})
 					}
 					finished <- err
 				}()
@@ -378,7 +378,7 @@ func TestCanceledStartPowerJoinsInFlightReadingsWithoutAdmittingMore(t *testing.
 	})
 	finished := make(chan error, 1)
 	go func() {
-		_, err := h.service.Apply(ctx, ApplyRequest{SkipConfirmation: true, Parallelism: 2})
+		_, err := h.service.Apply(ctx, ApplyRequest{SkipConfirmation: true, Command: Command{Parallelism: 2}})
 		finished <- err
 	}()
 	for range 2 {

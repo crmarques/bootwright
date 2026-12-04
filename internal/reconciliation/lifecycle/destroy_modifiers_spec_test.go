@@ -44,41 +44,43 @@ var destroyModifierRows = map[string]struct {
 	token    bool
 }{
 	"`--stage <floor>`": {probes: []modifierProbe{
-		func(floor stagedFloor, _ string) DestroyRequest { return DestroyRequest{Floor: string(floor.stage)} },
-		func(stagedFloor, string) DestroyRequest {
-			return DestroyRequest{Floor: string(reconciliation.StageSubstrates)}
+		func(floor stagedFloor, _ string) DestroyRequest {
+			return DestroyRequest{Command: Command{Floor: string(floor.stage)}}
 		},
 		func(stagedFloor, string) DestroyRequest {
-			return DestroyRequest{Floor: string(reconciliation.StageAddOns)}
+			return DestroyRequest{Command: Command{Floor: string(reconciliation.StageSubstrates)}}
+		},
+		func(stagedFloor, string) DestroyRequest {
+			return DestroyRequest{Command: Command{Floor: string(reconciliation.StageAddOns)}}
 		},
 	}},
 	"`--stage <floor> --clusters <names>`": {clusters: true, probes: []modifierProbe{
 		func(stagedFloor, string) DestroyRequest {
-			return DestroyRequest{Floor: string(reconciliation.StageClusters), Clusters: []string{"a"}}
+			return DestroyRequest{Command: Command{Floor: string(reconciliation.StageClusters), FloorClusters: []string{"a"}}}
 		},
 		func(stagedFloor, string) DestroyRequest {
-			return DestroyRequest{Floor: string(reconciliation.StageClusters), Clusters: []string{"b"}}
+			return DestroyRequest{Command: Command{Floor: string(reconciliation.StageClusters), FloorClusters: []string{"b"}}}
 		},
 		func(stagedFloor, string) DestroyRequest {
-			return DestroyRequest{Floor: string(reconciliation.StageClusters), Clusters: []string{"a", "b"}}
+			return DestroyRequest{Command: Command{Floor: string(reconciliation.StageClusters), FloorClusters: []string{"a", "b"}}}
 		},
 	}},
 	"`--keep-going`": {probes: []modifierProbe{
-		func(stagedFloor, string) DestroyRequest { return DestroyRequest{KeepGoing: true} },
+		func(stagedFloor, string) DestroyRequest { return DestroyRequest{Command: Command{KeepGoing: true}} },
 	}},
 	"`--authorize erase=<machine>:<method>`": {token: true, probes: []modifierProbe{
 		func(_ stagedFloor, machine string) DestroyRequest {
-			return DestroyRequest{Relaxations: map[string]string{machine: EraseRetain}}
+			return DestroyRequest{Command: Command{Relaxations: map[string]string{machine: EraseRetain}}}
 		},
 	}},
 	"`--authorize abandon=<machine>`": {token: true, probes: []modifierProbe{
 		func(_ stagedFloor, machine string) DestroyRequest {
-			return DestroyRequest{Relaxations: map[string]string{machine: Abandon}}
+			return DestroyRequest{Command: Command{Relaxations: map[string]string{machine: Abandon}}}
 		},
 	}},
 	"`--unregistered <machines>`": {token: true, probes: []modifierProbe{
 		func(_ stagedFloor, machine string) DestroyRequest {
-			return DestroyRequest{Unregistered: []string{machine}}
+			return DestroyRequest{Command: Command{Unregistered: []string{machine}}}
 		},
 	}},
 	"`--dry-run`": {probes: []modifierProbe{
@@ -222,8 +224,7 @@ func heldFloor(t *testing.T, h *harness) stagedFloor {
 // previewed sends request through the destroy's preview, `destroy --dry-run`.
 func previewed(h *harness, request DestroyRequest) (*PlanResult, string) {
 	result, err := h.service.Plan(context.Background(), PlanRequest{
-		ContextName: testContextName, Verb: reconciliation.Destroy, KeepGoing: request.KeepGoing,
-		Relaxations: request.Relaxations, Unregistered: request.Unregistered, Floor: request.Floor, FloorClusters: request.Clusters,
+		ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{KeepGoing: request.Command.KeepGoing, Relaxations: request.Command.Relaxations, Unregistered: request.Command.Unregistered, Floor: request.Command.Floor, FloorClusters: request.Command.FloorClusters},
 	})
 	if err != nil {
 		return nil, "refuses `" + firstCode(err) + "`"
@@ -234,7 +235,7 @@ func previewed(h *harness, request DestroyRequest) (*PlanResult, string) {
 // removedMachine names the Machine of a step the destroy without a token
 // would remove, or a Machine no step names where it removes nothing.
 func removedMachine(h *harness, request DestroyRequest) string {
-	request.Relaxations, request.Unregistered = nil, nil
+	request.Command.Relaxations, request.Command.Unregistered = nil, nil
 	result, _ := previewed(h, request)
 	if result == nil {
 		return "unnamed"
@@ -366,7 +367,7 @@ func TestAModifierBesideAStageDecidesAsTheStage(t *testing.T) {
 				if floor == "" {
 					floor = string(heldFloor(t, h).stage)
 				}
-				stage := DestroyRequest{Floor: floor}
+				stage := DestroyRequest{Command: Command{Floor: floor}}
 				alone, outcome := previewed(h, stage)
 				machine := removedMachine(h, stage)
 				expect := func(kind string, request DestroyRequest, want string) {
@@ -374,9 +375,9 @@ func TestAModifierBesideAStageDecidesAsTheStage(t *testing.T) {
 						t.Errorf("%s at the %s floor: %s beside --stage %s, want %s", arrangement.name, floor, kind, got, want)
 					}
 				}
-				expect("--clusters without it", DestroyRequest{Clusters: []string{"a"}}, "refuses `"+engineInputInvalid.Code+"`")
-				expect("abandon=", DestroyRequest{Floor: floor, Relaxations: map[string]string{machine: Abandon}}, "refuses `"+engineInputInvalid.Code+"`")
-				expect("--keep-going", DestroyRequest{Floor: floor, KeepGoing: true}, outcome)
+				expect("--clusters without it", DestroyRequest{Command: Command{FloorClusters: []string{"a"}}}, "refuses `"+engineInputInvalid.Code+"`")
+				expect("abandon=", DestroyRequest{Command: Command{Floor: floor, Relaxations: map[string]string{machine: Abandon}}}, "refuses `"+engineInputInvalid.Code+"`")
+				expect("--keep-going", DestroyRequest{Command: Command{Floor: floor, KeepGoing: true}}, outcome)
 				if !held {
 					continue
 				}
@@ -384,8 +385,8 @@ func TestAModifierBesideAStageDecidesAsTheStage(t *testing.T) {
 				if alone != nil && (alone.Settled || len(alone.Steps) == 0) {
 					token = "refuses `" + authorizeUnneeded.Code + "`"
 				}
-				expect("erase=", DestroyRequest{Floor: floor, Relaxations: map[string]string{machine: EraseRetain}}, token)
-				expect("--unregistered", DestroyRequest{Floor: floor, Unregistered: []string{machine}}, token)
+				expect("erase=", DestroyRequest{Command: Command{Floor: floor, Relaxations: map[string]string{machine: EraseRetain}}}, token)
+				expect("--unregistered", DestroyRequest{Command: Command{Floor: floor, Unregistered: []string{machine}}}, token)
 			}
 		}
 	}

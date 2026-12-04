@@ -111,7 +111,7 @@ func TestEveryDecisionIsOfANamedVerb(t *testing.T) {
 		t.Fatalf("%s names no defect exit: %+v", engineRequestDefect.Code, engineRequestDefect.Exits)
 	}
 	err := h.workspace.ReadLifecycle(context.Background(), testContextName, func(view View) error {
-		_, err := h.service.decider(nil).decide(context.Background(), view, "", reconciliation.Selection{})
+		_, err := h.service.serving(command{}).decider(nil).decide(context.Background(), view, "", reconciliation.Selection{})
 		return err
 	})
 	if firstCode(err) != engineRequestDefect.Code {

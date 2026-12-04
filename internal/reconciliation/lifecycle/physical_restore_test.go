@@ -180,7 +180,7 @@ func TestAStagedDestroyRefusesAPhysicalMachineWhoseDisksNoDiscoveryRead(t *testi
 	completeApply(t, h)
 	physical.unreadable = true
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step discovery-node read the disks of Machine/node") ||
 		!strings.Contains(reported[0].Message, "nothing proves the restore can read them again") || !strings.Contains(reported[0].Remediation, "bootwright destroy --context lab") {
@@ -196,7 +196,7 @@ func TestAStagedDestroyAboveTheMachinesStageKeepsAPhysicalMachine(t *testing.T) 
 	h, _ := physicalHarness(t, physicalDefinition("service", reconciliation.StageClusters, "os-install-node"))
 	completeApply(t, h)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "a physical Machine stays below the clusters stage") ||
 		!strings.Contains(reported[0].Remediation, "--stage machines") {
@@ -254,7 +254,7 @@ func TestAKeptHostRemovalOnAReleasedMachineIsPlannedAsTheWholeDestroyPlansIt(t *
 			install := h.service.capabilities.(physicalResolver).install
 			completeApply(t, h)
 			install.booted = booted
-			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})
+			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 			if err != nil {
 				t.Fatalf("destroy --stage machines: %+v", diagnostics.Of(err))
 			}
@@ -432,7 +432,7 @@ func TestAStorageStepOnAReleasedPhysicalMachineRefusesTheStagedDestroy(t *testin
 	})
 	completeApply(t, h)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step storage runs on Machine/node") ||
 		!strings.Contains(reported[0].Message, "(B491)") || !strings.Contains(reported[0].Remediation, "take back the whole context with bootwright destroy --context lab") {

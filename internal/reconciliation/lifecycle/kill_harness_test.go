@@ -835,7 +835,7 @@ func killInvokeAt(ctx context.Context, service Service, verb reconciliation.Verb
 func (j killJourney) invoke(ctx context.Context, service Service, verb reconciliation.Verb) error {
 	floor := j.floor
 	if verb == reconciliation.Destroy {
-		request := DestroyRequest{ContextName: testContextName, Floor: string(floor), KeepGoing: j.keepGoing, Relaxations: maps.Clone(j.relaxations), Authorizations: slices.Clone(j.authorizations), SkipConfirmation: true}
+		request := DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(floor), KeepGoing: j.keepGoing, Relaxations: maps.Clone(j.relaxations)}, Authorizations: slices.Clone(j.authorizations), SkipConfirmation: true}
 		if resolver, kept := service.capabilities.(keptResolver); kept && slices.ContainsFunc(slices.Collect(maps.Values(resolver)), func(capability Capability) bool {
 			_, nodes := capability.(killNodes)
 			return nodes
@@ -1762,8 +1762,8 @@ func killRunStep(world killExits, step killStep) []string {
 func killInvokeStep(ctx context.Context, service Service, step killStep) error {
 	if step.verb == reconciliation.Destroy {
 		_, err := service.Destroy(ctx, DestroyRequest{
-			ContextName: testContextName, Floor: string(step.floor), Clusters: step.clusters, KeepGoing: step.keepGoing,
-			Authorizations: step.authorizations, Relaxations: step.relaxations, Unregistered: step.unregistered, SkipConfirmation: true,
+			ContextName: testContextName, Command: Command{Floor: string(step.floor), FloorClusters: step.clusters, KeepGoing: step.keepGoing, Relaxations: step.relaxations, Unregistered: step.unregistered},
+			Authorizations: step.authorizations, SkipConfirmation: true,
 		})
 		return err
 	}

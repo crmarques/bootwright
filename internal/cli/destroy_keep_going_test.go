@@ -22,9 +22,9 @@ func TestDestroyKeepGoingDispatchesOnlyForDestroy(t *testing.T) {
 		var keep bool
 		switch request := record.request.(type) {
 		case lifecycle.DestroyRequest:
-			keep = request.KeepGoing
+			keep = request.Command.KeepGoing
 		case lifecycle.PlanRequest:
-			keep = request.KeepGoing && request.Verb == "destroy" && request.Readiness
+			keep = request.Command.KeepGoing && request.Verb == "destroy" && request.Readiness
 		default:
 			t.Fatalf("%v dispatched %#v", test.args, request)
 		}

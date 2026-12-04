@@ -571,7 +571,7 @@ func TestDiffOfAnAbandonedEffectReadsUnknown(t *testing.T) {
 	})
 	f.apply(t)
 	result, err := f.service.Destroy(t.Context(), DestroyRequest{
-		ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("alpha"),
+		ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("alpha")},
 	})
 	if err != nil {
 		t.Fatal(err)

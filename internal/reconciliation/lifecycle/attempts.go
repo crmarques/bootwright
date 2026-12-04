@@ -37,14 +37,14 @@ func recordingContext(ctx context.Context) context.Context { return context.With
 // that cannot start returns no state and the block keeps the one it had: a
 // pending block stays pending and a failed one it would have retried stays
 // failed, exactly as their records still say.
-func (s Service) attempt(ctx context.Context, run invocation, block reconciliation.Block, retired map[string]bool, position, total int, warn func([]operationstore.Warning)) (reconciliation.BlockState, error) {
+func (s engine) attempt(ctx context.Context, run invocation, block reconciliation.Block, retired map[string]bool, position, total int, warn func([]operationstore.Warning)) (reconciliation.BlockState, error) {
 	if run.operation.Verb == reconciliation.Destroy && block.Relaxation == Abandon {
 		return s.abandonAttempt(ctx, run, block, position, total)
 	}
 	return s.runAttempt(ctx, run, block, retired, position, total, warn)
 }
 
-func (s Service) runAttempt(ctx context.Context, run invocation, block reconciliation.Block, retired map[string]bool, position, total int, warn func([]operationstore.Warning)) (reconciliation.BlockState, error) {
+func (s engine) runAttempt(ctx context.Context, run invocation, block reconciliation.Block, retired map[string]bool, position, total int, warn func([]operationstore.Warning)) (reconciliation.BlockState, error) {
 	if run.effects != nil && !run.effects[block.ID] {
 		return "", engineRequestDefect.Fail("block "+block.ID+" is outside the reviewed apply effects", "review the current apply preview and repeat")
 	}
@@ -283,7 +283,7 @@ func (s Service) rollForward(ctx context.Context, run invocation, block reconcil
 	return state, true, nil
 }
 
-func (s Service) resolveUnknown(ctx context.Context, run invocation, block reconciliation.Block, position, total int, reading removalReading, command string, retry bool) (reconciliation.BlockState, error) {
+func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconciliation.Block, position, total int, reading removalReading, command string, retry bool) (reconciliation.BlockState, error) {
 	tx, store, boundary, operation, plan := run.tx, run.store, run.boundary, run.operation, run.plan
 	removal := reading.plan != nil
 	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
@@ -497,7 +497,7 @@ func (s Service) released(run invocation, block reconciliation.Block) bool {
 
 // invoke runs the capability inside the controller runtime. The approved
 // runtime is the operation's own, located once before its first effect.
-func (s Service) invoke(ctx context.Context, run invocation, block reconciliation.Block, records invokeRecords, position, total int, call func(context.Context, Execution) (Result, error)) (Result, error) {
+func (s engine) invoke(ctx context.Context, run invocation, block reconciliation.Block, records invokeRecords, position, total int, call func(context.Context, Execution) (Result, error)) (Result, error) {
 	tx, store, boundary, operation, plan := run.tx, run.store, run.boundary, run.operation, run.plan
 	log, attempt, resolution := records.log, records.attempt, records.resolution
 	view := tx.Controller()
@@ -787,7 +787,7 @@ func (s Service) publishImpliedEvidence(ctx context.Context, tx Transaction, ver
 // Secret bindings, outside this transaction, so evidence that is not yet
 // pristine marks a removal whose finalization did not complete. An operation
 // that did not complete also names the exact command its records call for.
-func (s Service) finish(ctx context.Context, tx Transaction, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, selection reconciliation.Selection, pause reconciliation.Pause, faulted bool, result *OperationResult) (*OperationResult, error) {
+func (s engine) finish(ctx context.Context, tx Transaction, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, selection reconciliation.Selection, pause reconciliation.Pause, faulted bool, result *OperationResult) (*OperationResult, error) {
 	states, err := store.BlockStates(ctx, operation.ID, plan)
 	if err != nil {
 		return result, err

@@ -28,10 +28,10 @@ type decider struct {
 	floor        stagedFloor
 }
 
-func (s Service) decider(scope *reconciliation.PreparationScope) decider {
+func (s engine) decider(scope *reconciliation.PreparationScope) decider {
 	return decider{
 		preparation: scope, sources: newCompilations(s.compiler), operations: s.options.Operations,
-		capabilities: s.capabilities, preparations: s.options.Preparations, planner: s, proofs: s, relaxing: s.relaxing, changeRemedy: s.changeRemedy, floor: s.floor,
+		capabilities: s.capabilities, preparations: s.options.Preparations, planner: s, proofs: s, relaxing: s.command.relaxing, changeRemedy: s.changeRemedy, floor: s.command.floor,
 	}
 }
 
@@ -45,7 +45,7 @@ func (d decider) preparationDefinition(kind string) (PreparationDefinition, bool
 
 // decideShared takes one decision from durable state read under the shared
 // lock, together with the identity of the context it read.
-func (s Service) decideShared(ctx context.Context, name string, verb reconciliation.Verb, selection reconciliation.Selection, scope *reconciliation.PreparationScope) (operationPlan, ContextIdentity, error) {
+func (s engine) decideShared(ctx context.Context, name string, verb reconciliation.Verb, selection reconciliation.Selection, scope *reconciliation.PreparationScope) (operationPlan, ContextIdentity, error) {
 	var decided operationPlan
 	var identity ContextIdentity
 	err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {

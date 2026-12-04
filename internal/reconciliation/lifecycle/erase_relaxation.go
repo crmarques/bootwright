@@ -29,17 +29,6 @@ const (
 	relaxationDiffers
 )
 
-func (s Service) relaxingFor(command string, methods map[string]string, unregistered []string) Service {
-	s.relaxing = eraseRelaxing{command: command, methods: maps.Clone(methods)}
-	for _, name := range unregistered {
-		if s.relaxing.unregistered == nil {
-			s.relaxing.unregistered = map[string]bool{}
-		}
-		s.relaxing.unregistered[name] = true
-	}
-	return s
-}
-
 func (r eraseRelaxing) over(frozen reconciliation.Plan) relaxationChange {
 	methods, unregistered := frozenRelaxations(frozen), frozenUnregistered(frozen)
 	if r.command != relaxingDestroy && len(r.methods) == 0 && len(r.unregistered) == 0 || maps.Equal(r.methods, methods) && maps.Equal(r.unregistered, unregistered) {
@@ -144,8 +133,8 @@ func finalizedRelaxations(marked operationPlan) map[string]string {
 	return frozenRelaxations(marked.plan)
 }
 
-func (s Service) refuseInapplicableRelaxations(contextName string, decided operationPlan, finalized map[string]string) error {
-	methods := s.relaxing.methods
+func (s engine) refuseInapplicableRelaxations(contextName string, decided operationPlan, finalized map[string]string) error {
+	methods := s.command.relaxing.methods
 	if len(methods) == 0 {
 		return nil
 	}
@@ -168,11 +157,11 @@ func (s Service) refuseInapplicableRelaxations(contextName string, decided opera
 			reason = "holds no step this destroy can leave in place, so the abandonment changes nothing"
 		}
 		command := "destroy"
-		if s.relaxing.command == relaxingPlan {
+		if s.command.relaxing.command == relaxingPlan {
 			command = "destroy --dry-run"
 		}
-		flags := append(relaxationFlags(others), s.relaxing.unregisteredFlags()...)
-		if s.keepGoing {
+		flags := append(relaxationFlags(others), s.command.relaxing.unregisteredFlags()...)
+		if s.command.keepGoing {
 			flags = append(flags, "--keep-going")
 		}
 		return authorizeUnneeded.Fail(
@@ -182,17 +171,17 @@ func (s Service) refuseInapplicableRelaxations(contextName string, decided opera
 	return nil
 }
 
-func (s Service) refuseUnattendedAbandonment(contextName string, unattended bool) error {
+func (s engine) refuseUnattendedAbandonment(contextName string, unattended bool) error {
 	if !unattended {
 		return nil
 	}
-	for _, machine := range slices.Sorted(maps.Keys(s.relaxing.methods)) {
-		if s.relaxing.methods[machine] != Abandon {
+	for _, machine := range slices.Sorted(maps.Keys(s.command.relaxing.methods)) {
+		if s.command.relaxing.methods[machine] != Abandon {
 			continue
 		}
 		return authorizeAbandonUnattended.Fail(
 			"an unattended destroy cannot leave the steps of Machine/"+machine+" in place, because --authorize "+relaxationToken(machine, Abandon)+" takes a confirmation an operator answers",
-			"run "+contextCommand(contextName, s.relaxing.command, append(relaxationFlags(s.relaxing.methods), s.relaxing.unregisteredFlags()...)...)+" in a terminal without --yes, and confirm its plan")
+			"run "+contextCommand(contextName, s.command.relaxing.command, append(relaxationFlags(s.command.relaxing.methods), s.command.relaxing.unregisteredFlags()...)...)+" in a terminal without --yes, and confirm its plan")
 	}
 	return nil
 }

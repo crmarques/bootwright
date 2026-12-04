@@ -42,7 +42,7 @@ func TestDestroyKeepGoingContinuesAnIndependentRemovalAndRetriesWhatRemains(t *t
 	h.capability.secrets = []string{"lab-bmc-credentials"}
 	completeApply(t, h)
 
-	request := DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true}
+	request := DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true}
 	result, err := h.service.Destroy(t.Context(), request)
 	if err == nil || result == nil || result.Receipt.State != "failed" {
 		t.Fatalf("incomplete removal = %+v, %v", result, err)
@@ -65,7 +65,7 @@ func TestDestroyKeepGoingContinuesAnIndependentRemovalAndRetriesWhatRemains(t *t
 
 	before := untouchedOf(h)
 	preview, err := h.service.Plan(t.Context(), PlanRequest{
-		ContextName: testContextName, Verb: reconciliation.Destroy, Readiness: true, KeepGoing: true,
+		ContextName: testContextName, Verb: reconciliation.Destroy, Readiness: true, Command: Command{KeepGoing: true},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestDestroyKeepGoingStopsOnUnprovedOrUnclassifiedFailures(t *testing.T) {
 				c.Capabilities = testResolver{capability: &refusingRemoval{testCapability: h.capability, outcome: test.outcome, failure: test.failure}}
 			})
 			completeApply(t, h)
-			_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: test.keep, SkipConfirmation: true})
+			_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: test.keep}, SkipConfirmation: true})
 			if err == nil || !slices.Equal(h.capability.destroys, []string{"worker-a"}) {
 				t.Fatalf("err = %v, removals = %v", err, h.capability.destroys)
 			}
@@ -134,7 +134,7 @@ func TestKeepGoingPreviewAndDestroyRespectAGlobalRefusal(t *testing.T) {
 	anotherHost(t, h)
 	before := untouchedOf(h)
 	preview, err := h.service.Plan(t.Context(), PlanRequest{
-		ContextName: testContextName, Verb: reconciliation.Destroy, Readiness: true, KeepGoing: true,
+		ContextName: testContextName, Verb: reconciliation.Destroy, Readiness: true, Command: Command{KeepGoing: true},
 	})
 	if firstCode(err) != "engine.controller-other-host" || preview == nil ||
 		!slices.ContainsFunc(preview.Checks, func(check PlanCheck) bool {
@@ -142,7 +142,7 @@ func TestKeepGoingPreviewAndDestroyRespectAGlobalRefusal(t *testing.T) {
 		}) {
 		t.Fatalf("preview = %+v, err = %v", preview, err)
 	}
-	_, err = h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true})
+	_, err = h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true})
 	if firstCode(err) != "engine.controller-other-host" {
 		t.Fatalf("destroy = %v", err)
 	}
@@ -167,7 +167,7 @@ func TestPendingRetirementUsesItsActualWitness(t *testing.T) {
 		onlineTestCapability: &onlineTestCapability{testCapability: &testCapability{}},
 		hosts:                map[string][]string{"storage": {"storage-node"}},
 	}}
-	service := Service{capabilities: testResolver{capability: capability}, keepGoing: true}
+	service := NewForTest(TestConfig{Capabilities: testResolver{capability: capability}})
 	phases := service.computePhases(plan)
 	states := map[string]reconciliation.BlockState{
 		"storage": reconciliation.BlockDone, "other": reconciliation.BlockDone, "verify": reconciliation.BlockFailed,
@@ -190,7 +190,7 @@ func TestKeepGoingRetainsUnobservedEnrollmentAndRemovesIndependentEffects(t *tes
 		t.Fatal("the interrupted enrollment completed")
 	}
 	source := currentOperation(t, h)
-	request := DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true}
+	request := DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true}
 	h.capability.observeErr = diagnostics.NewFailure("test.unknown", "ownership could not be read", "")
 	if _, err := h.service.Destroy(t.Context(), request); !slices.ContainsFunc(diagnostics.Of(err), func(d diagnostics.Diagnostic) bool {
 		return d.Code == "destroy.unproved-effects"
@@ -215,7 +215,7 @@ func TestKeepGoingRetainsUnobservedEnrollmentAndRemovesIndependentEffects(t *tes
 		t.Fatalf("retained enrollment status = %+v, %v", status, err)
 	}
 	before := untouchedOf(h)
-	preview, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, KeepGoing: true, Readiness: true})
+	preview, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{KeepGoing: true}, Readiness: true})
 	if err != nil || preview.Steps[1].Selection != StepResolve {
 		t.Fatalf("retained enrollment preview = %+v, %v", preview, err)
 	}
@@ -282,7 +282,7 @@ func TestKeepGoingHoldsBackOnlyTheConfinedFailuresDomain(t *testing.T) {
 		}}
 	})
 	completeApply(t, h)
-	result, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true})
+	result, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true})
 	if err == nil || result == nil || result.Receipt.State != "failed" {
 		t.Fatalf("keep-going removal = %+v, %v", result, err)
 	}
@@ -320,7 +320,7 @@ func keepGoingPastAHostedFailure(t *testing.T, unreadable string) []string {
 	})
 	completeApply(t, h)
 	h.capability.destroys = nil
-	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a keep-going removal past a confined failure completed")
 	}
 	return h.capability.destroys

@@ -244,7 +244,7 @@ func TestAContinuationWithNoSameBlocksProofRefusesUnderAnotherBuild(t *testing.T
 		t.Helper()
 		operation, _ := durableOperation(t, h)
 		return h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
-			return h.service.verifyContinuation(ctx, view, operation, executionProof{}, nil)
+			return h.service.serving(command{}).verifyContinuation(ctx, view, operation, executionProof{}, nil)
 		})
 	}
 	for _, build := range otherBuilds() {

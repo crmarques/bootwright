@@ -35,9 +35,9 @@ func TestInvocationParallelismBoundsApplyAndDestroy(t *testing.T) {
 				go func() {
 					var err error
 					if verb == "apply" {
-						_, err = h.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true, Parallelism: limit})
+						_, err = h.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true, Command: Command{Parallelism: limit}})
 					} else {
-						_, err = h.service.Destroy(t.Context(), DestroyRequest{ContextName: "lab", SkipConfirmation: true, Parallelism: limit})
+						_, err = h.service.Destroy(t.Context(), DestroyRequest{ContextName: "lab", SkipConfirmation: true, Command: Command{Parallelism: limit}})
 					}
 					finished <- err
 				}()
@@ -64,8 +64,8 @@ func TestInvocationParallelismBoundsApplyAndDestroy(t *testing.T) {
 func TestNegativeParallelismRefusesBeforeLifecycleAccess(t *testing.T) {
 	t.Parallel()
 	var service Service
-	_, applyErr := service.Apply(t.Context(), ApplyRequest{Parallelism: -1})
-	_, destroyErr := service.Destroy(t.Context(), DestroyRequest{Parallelism: -1})
+	_, applyErr := service.Apply(t.Context(), ApplyRequest{Command: Command{Parallelism: -1}})
+	_, destroyErr := service.Destroy(t.Context(), DestroyRequest{Command: Command{Parallelism: -1}})
 	for _, err := range []error{applyErr, destroyErr} {
 		found := diagnostics.Of(err)
 		if len(found) != 1 || !refusedAsStop(found[0].Code, engineInputInvalid) || found[0].Message != "parallelism must not be negative" {
@@ -85,7 +85,7 @@ func TestContinuationCanChangeParallelismWithoutChangingThePlan(t *testing.T) {
 		definitions = append(definitions, next)
 	}
 	h := scheduled(t, 0, definitions...)
-	paused, err := h.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", Stages: []string{"infrastructure-services"}, SkipConfirmation: true, Parallelism: 1})
+	paused, err := h.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", Stages: []string{"infrastructure-services"}, SkipConfirmation: true, Command: Command{Parallelism: 1}})
 	if err != nil || paused.Receipt.State != "paused" {
 		t.Fatalf("pause: %+v %v", paused, err)
 	}
@@ -96,7 +96,7 @@ func TestContinuationCanChangeParallelismWithoutChangingThePlan(t *testing.T) {
 	var continued *OperationResult
 	go func() {
 		var err error
-		continued, err = h.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true, Parallelism: 12})
+		continued, err = h.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true, Command: Command{Parallelism: 12}})
 		finished <- err
 	}()
 	watch.gather(t, 12)
@@ -121,7 +121,7 @@ func TestParallelismOverrideKeepsThrottleAndExclusiveClaims(t *testing.T) {
 	h.capability.hold, h.capability.released = watch.enter, watch.leave
 	finished := make(chan error, 1)
 	go func() {
-		_, err := h.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true, Parallelism: 16})
+		_, err := h.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true, Command: Command{Parallelism: 16}})
 		finished <- err
 	}()
 	watch.gather(t, 3)

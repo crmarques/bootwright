@@ -24,7 +24,7 @@ const (
 )
 
 // proveRemovable settles source evidence under the exclusive lock before any inverse starts.
-func (s Service) proveRemovable(ctx context.Context, tx Transaction, store OperationStore, approved approved, decided operationPlan, material stepMaterial) (map[string]error, error) {
+func (s engine) proveRemovable(ctx context.Context, tx Transaction, store OperationStore, approved approved, decided operationPlan, material stepMaterial) (map[string]error, error) {
 	name := tx.Identity().Name
 	replaced, frozen, states, err := s.verifyBasis(ctx, store, decided.basis, func(basis) error {
 		return enginePlanMoved.Fail(
@@ -74,7 +74,7 @@ func (s Service) proveRemovable(ctx context.Context, tx Transaction, store Opera
 		if settled.fault == nil && len(settled.left) == 0 {
 			continue
 		}
-		if s.keepGoing && ctx.Err() == nil && canDeferSourceProof(decided, member, settled) {
+		if s.command.keepGoing && ctx.Err() == nil && canDeferSourceProof(decided, member, settled) {
 			for _, id := range settled.left {
 				deferred[id] = settled.causes[id]
 			}
@@ -161,7 +161,7 @@ type memberResolution struct {
 	causes       map[string]error
 }
 
-func (s Service) resolveMember(ctx context.Context, tx Transaction, store OperationStore, approved approved, decided operationPlan, material stepMaterial, member lineageMember, abandoned map[string]bool) (memberResolution, error) {
+func (s engine) resolveMember(ctx context.Context, tx Transaction, store OperationStore, approved approved, decided operationPlan, material stepMaterial, member lineageMember, abandoned map[string]bool) (memberResolution, error) {
 	replaced := member.operation
 	frozen, states := member.record()
 	unproved := member.unproved(abandoned)
@@ -319,7 +319,7 @@ func (s Service) reportResolution(ctx context.Context, event ProgressEvent) {
 // discovering the next obstacle each time they repeat the command. A probe
 // that cannot read its target refuses as not proved idle, because an
 // environment that cannot prove it is idle is never assumed to be.
-func (s Service) proveQuiescent(ctx context.Context, store OperationStore, contextName string, floor stagedFloor, stage *operationstore.Stage, approved approved, plan reconciliation.Plan, phases removalPhases, material stepMaterial, held lineage, skip map[string]bool) error {
+func (s engine) proveQuiescent(ctx context.Context, store OperationStore, contextName string, floor stagedFloor, stage *operationstore.Stage, approved approved, plan reconciliation.Plan, phases removalPhases, material stepMaterial, held lineage, skip map[string]bool) error {
 	var found gateFindings
 	exact := contextCommand(contextName, string(reconciliation.Destroy), invocationFlags(floor, reconciliation.Selection{}, authorizingUnfixed(plan))...)
 	blocks := slices.DeleteFunc(slices.Clone(plan.Blocks), func(block reconciliation.Block) bool { return skip[block.ID] })
@@ -330,7 +330,7 @@ func (s Service) proveQuiescent(ctx context.Context, store OperationStore, conte
 	err := s.withPython(ctx, approved, func(launch prerequisites.PythonLaunch) error {
 		settled := 0
 		outcomes := fanout.Run(ctx, fanout.Options[reconciliation.Block, Quiescence]{
-			Limit: s.Concurrency(), Throttle: s.Throttle(),
+			Limit: s.concurrency(), Throttle: s.Throttle(),
 			Key: func(block reconciliation.Block) string { return block.Throttle },
 			Settled: func(index int, _ fanout.Outcome[Quiescence]) {
 				settled++

@@ -213,7 +213,7 @@ func TestAStagedDestroysRebindReachesTheKeptMachinesPowerThroughTheRestoreAndThe
 	h.capability.access = map[string][]string{"cluster": {"bmc"}}
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
 	h.capability.definitions[1].Dependencies = []string{"base", "node-a"}
@@ -282,7 +282,7 @@ func TestAStagedRebindRefusesASecretAKeptStepRestsOn(t *testing.T) {
 	h.capability.access = map[string][]string{"cluster": {"bmc"}}
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}})
 	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != authorizeRebindInvalid.Code || !strings.Contains(reported[0].Message, "kept step base (serve base)") {
 		t.Fatalf("a staged rebind over a kept step's effect material returned %+v", reported)
 	}
@@ -323,7 +323,7 @@ func TestAnObservedDiffDuringAnUnfinishedRemovalReadsItsRebind(t *testing.T) {
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err == nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err == nil {
 		t.Fatal("a staged destroy whose removal failed reported success")
 	}
 	if _, err := h.service.Diff(context.Background(), DiffRequest{ContextName: testContextName, Observe: true}); err != nil {
@@ -381,7 +381,7 @@ func TestASignOnOfAKeptClusterReadsTheStagedRebind(t *testing.T) {
 	})
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageAddOns), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
 	restoreWith(t, h)
@@ -403,7 +403,7 @@ func TestAnAdditiveApplyStartsAPredecessorNodeWithTheLineagesRebind(t *testing.T
 	completeApply(t, h)
 	applied, _ := durableOperation(t, h)
 	h.binder.versions["bmc"] = "ver-2"
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
 	h.capability.definitions[1].Dependencies = []string{"base", "node-a"}

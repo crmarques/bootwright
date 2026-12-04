@@ -22,7 +22,7 @@ import (
 // an empty set means the operation contradicts its own block records, and a
 // removal of nothing would release the material the effects still on the host
 // need, so it refuses.
-func (s Service) freshDestroy(ctx context.Context, contextName string, frozenBy operationstore.Executable, source string, scope removalScope, startedNothing bool) (operationPlan, error) {
+func (s engine) freshDestroy(ctx context.Context, contextName string, frozenBy operationstore.Executable, source string, scope removalScope, startedNothing bool) (operationPlan, error) {
 	if scope.started == 0 && !startedNothing {
 		return operationPlan{}, engineRecordsContradict.Fail(
 			"the operation this removal supersedes records no block it still owns",
@@ -31,7 +31,7 @@ func (s Service) freshDestroy(ctx context.Context, contextName string, frozenBy 
 	if err := s.proveContracts(scope.owned, scope.contracts); err != nil {
 		return operationPlan{}, engineOtherBuild.Fail(contractMessage(err), removeWith(frozenBy))
 	}
-	plan, err := s.removalOf(ctx, scope.owned, frozenBy, removalInputs{relaxations: s.relaxing.methods, unregistered: s.relaxing.unregistered, nothing: s.nothingRecorded(scope.records), keptHosts: scope.keptHosts, blanks: scope.blanks})
+	plan, err := s.removalOf(ctx, scope.owned, frozenBy, removalInputs{relaxations: s.command.relaxing.methods, unregistered: s.command.relaxing.unregistered, nothing: s.nothingRecorded(scope.records), keptHosts: scope.keptHosts, blanks: scope.blanks})
 	if err != nil {
 		return operationPlan{}, err
 	}

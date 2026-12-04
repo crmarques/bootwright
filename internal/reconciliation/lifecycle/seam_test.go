@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -64,22 +63,12 @@ func (h *harness) reconfigure(edit func(*TestConfig)) {
 
 type testOption func(*TestConfig)
 
-func TestReconfiguredRefusesAServiceHoldingPerInvocationState(t *testing.T) {
+func TestServiceHoldsOnlyTheDependenciesNewFixes(t *testing.T) {
 	t.Parallel()
-	for name, service := range map[string]Service{
-		"keepGoing":            {keepGoing: true},
-		"completedPreparation": {completedPreparation: "alpha"},
-		"relaxing":             {relaxing: eraseRelaxing{command: "destroy"}},
-		"floor":                {floor: stagedFloor{clusters: []string{"c1"}}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			defer func() {
-				if recovered := recover(); recovered == nil || !strings.Contains(fmt.Sprint(recovered), name) {
-					t.Fatalf("reconfigured of a Service holding %s recovered %v", name, recovered)
-				}
-			}()
-			service.reconfigured(func(*TestConfig) {})
-		})
+	configured := reflect.ValueOf(TestConfig{}).Type()
+	service := reflect.ValueOf(Service{}).Type()
+	if service.NumField() != configured.NumField() {
+		t.Fatalf("Service holds %d fields and New takes %d: a field beyond its dependencies is per-invocation state, which belongs to the Command", service.NumField(), configured.NumField())
 	}
 	if set := (Service{}).perInvocation(); len(set) != 0 {
 		t.Fatalf("a Service built by New holds per-invocation fields %v", set)

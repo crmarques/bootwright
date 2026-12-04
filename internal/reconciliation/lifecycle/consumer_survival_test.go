@@ -342,7 +342,7 @@ func TestAConsumerSurvivesAReleaseWithoutAnAdmissionPowerProof(t *testing.T) {
 			}
 			before, _ := durableOperation(t, h)
 			capability.admitted = true
-			_, err = h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(tc.floor), SkipConfirmation: true})
+			_, err = h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(tc.floor)}, SkipConfirmation: true})
 			after, _ := durableOperation(t, h)
 			if firstCode(err) != tc.code || tc.managed != !strings.Contains(diagnostics.Of(err)[0].Message, pair+" and survives this destroy") || len(h.capability.destroys) != 0 || after.ID != before.ID {
 				t.Fatalf("a consumer on unproved released nodes admitted retirement: %v (%v)", h.capability.destroys, diagnostics.Of(err))

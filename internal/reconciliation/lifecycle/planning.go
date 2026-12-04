@@ -26,11 +26,11 @@ type capabilityBinding struct {
 }
 
 // planFrom asks every resolvable capability for its blocks; planning opens no payload, contacts nothing and materializes no Secret.
-func (s Service) planFrom(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope) (reconciliation.Plan, capabilityBinding, error) {
+func (s engine) planFrom(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope) (reconciliation.Plan, capabilityBinding, error) {
 	return s.planFromEvidence(ctx, view, state, scope, planningOwners)
 }
 
-func (s Service) planFromEvidence(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope, owners ownersOf) (reconciliation.Plan, capabilityBinding, error) {
+func (s engine) planFromEvidence(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope, owners ownersOf) (reconciliation.Plan, capabilityBinding, error) {
 	evidence := func(ctx context.Context, kind, object string) ([]BlockEvidence, error) {
 		return s.objectEvidenceAt(ctx, view, kind, object, owners)
 	}
@@ -55,7 +55,7 @@ func PlanOffline(ctx context.Context, capabilities CapabilityResolver, options O
 	if evidence == nil {
 		evidence = func(context.Context, string, string) ([]BlockEvidence, error) { return nil, nil }
 	}
-	planned, _, err := Service{capabilities: capabilities, options: options}.planOffline(ctx, identity, state, evidence)
+	planned, _, err := Service{capabilities: capabilities, options: options}.serving(command{}).planOffline(ctx, identity, state, evidence)
 	return planned, err
 }
 
@@ -63,7 +63,7 @@ func PlanPreparationOffline(ctx context.Context, capabilities CapabilityResolver
 	if evidence == nil {
 		evidence = func(context.Context, string, string) ([]BlockEvidence, error) { return nil, nil }
 	}
-	planner := Service{capabilities: capabilities, options: options}
+	planner := Service{capabilities: capabilities, options: options}.serving(command{})
 	admitted, err := planner.admitPreparation(scope)
 	if err != nil {
 		return OfflinePlan{}, err
@@ -75,14 +75,14 @@ func PlanPreparationOffline(ctx context.Context, capabilities CapabilityResolver
 	return planned, err
 }
 
-func (s Service) planOffline(ctx context.Context, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error)) (OfflinePlan, capabilityBinding, error) {
+func (s engine) planOffline(ctx context.Context, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error)) (OfflinePlan, capabilityBinding, error) {
 	if err := s.refuseUnsupported(state, nil); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
 	}
 	return s.planWith(ctx, identity, state, nil, evidence, nil)
 }
 
-func (s Service) planWith(ctx context.Context, identity ContextIdentity, state *compilation.State, scope *reconciliation.PreparationScope, evidence func(context.Context, string, string) ([]BlockEvidence, error), retain func([]reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, []string, error)) (OfflinePlan, capabilityBinding, error) {
+func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *compilation.State, scope *reconciliation.PreparationScope, evidence func(context.Context, string, string) ([]BlockEvidence, error), retain func([]reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, []string, error)) (OfflinePlan, capabilityBinding, error) {
 	controller, err := controllerMachine(state)
 	if err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err

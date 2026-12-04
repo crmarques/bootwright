@@ -41,7 +41,7 @@ func (s Services) invokePlanApply(ctx context.Context, values *requestValues, _ 
 		Verb: "apply", ContextName: values.text("context"),
 		Stages: values.names("stage"), Until: values.text("until"),
 		Clusters: values.names("clusters"), Machines: values.names("machines"),
-		Readiness: true, Parallelism: values.parallelism(),
+		Readiness: true, Command: applyCommand(values),
 	})
 	plan := result.lifecyclePlan
 	if err == nil && plan != nil && !plan.Settled && !plan.Finalizes && s.EnvironmentPreflight != nil {
@@ -131,10 +131,22 @@ func (s Services) checkApplyPreview(ctx context.Context, values *requestValues, 
 
 func (s Services) invokePlanDestroy(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {
 	return s.invokePlan(ctx, values, lifecycle.PlanRequest{
-		Verb: "destroy", ContextName: values.text("context"),
-		Relaxations: values.relaxations(), Unregistered: values.unregistered(), Readiness: true, Parallelism: values.parallelism(), KeepGoing: values.boolean("keep-going"),
-		Floor: values.text("stage"), FloorClusters: values.names("clusters"),
+		Verb: "destroy", ContextName: values.text("context"), Readiness: true, Command: destroyCommand(values),
 	})
+}
+
+// applyCommand and destroyCommand build the one Command an invocation
+// carries; the engine reads it and never changes it.
+func applyCommand(values *requestValues) lifecycle.Command {
+	return lifecycle.Command{Parallelism: values.parallelism()}
+}
+
+func destroyCommand(values *requestValues) lifecycle.Command {
+	return lifecycle.Command{
+		KeepGoing: values.boolean("keep-going"), Parallelism: values.parallelism(),
+		Floor: values.text("stage"), FloorClusters: values.names("clusters"),
+		Relaxations: values.relaxations(), Unregistered: values.unregistered(),
+	}
 }
 
 func (s Services) invokePlan(ctx context.Context, values *requestValues, request lifecycle.PlanRequest) (commandResult, error) {
@@ -182,7 +194,7 @@ func (s Services) invokeApply(ctx context.Context, values *requestValues, args [
 	}
 	result, err := invokeResult(ctx, values, lifecycle.ApplyRequest{
 		ContextName:      values.text("context"),
-		Parallelism:      values.parallelism(),
+		Command:          applyCommand(values),
 		Stages:           values.names("stage"),
 		Clusters:         values.names("clusters"),
 		Machines:         values.names("machines"),
@@ -207,13 +219,8 @@ func (s Services) invokeDestroy(ctx context.Context, values *requestValues, args
 	}
 	result, err := invokeResult(ctx, values, lifecycle.DestroyRequest{
 		ContextName:      values.text("context"),
-		Parallelism:      values.parallelism(),
+		Command:          destroyCommand(values),
 		Authorizations:   values.authorizations(),
-		Relaxations:      values.relaxations(),
-		Unregistered:     values.unregistered(),
-		Floor:            values.text("stage"),
-		Clusters:         values.names("clusters"),
-		KeepGoing:        values.boolean("keep-going"),
 		SkipConfirmation: values.boolean("yes"),
 		Unattended:       values.boolean("yes"),
 		SSH:              values.ssh(),

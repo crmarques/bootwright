@@ -10,13 +10,13 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-func (s Service) authorized(name string, decided operationPlan, authorizations []string, unattended bool) error {
+func (s engine) authorized(name string, decided operationPlan, authorizations []string, unattended bool) error {
 	if err := authorize(name, decided.verb, decided.floor(), decided.selection, decided.plan, decided.authorizationPlan(), authorizations, unattended); err != nil {
 		return err
 	}
 	if unattended && decided.widens != nil && len(requiredTokens(decided.plan)) == 0 {
 		flags := slices.Concat(relaxationFlags(frozenRelaxations(decided.plan)), unregisteredFlags(decided.plan))
-		if s.keepGoing {
+		if s.command.keepGoing {
 			flags = append(flags, "--keep-going")
 		}
 		return engineConfirmationRequired.Fail(

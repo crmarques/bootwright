@@ -132,8 +132,8 @@ func joinBindings(set []string, bindings ...string) []string {
 // again from what the context holds once it is done, so the invocation goes on
 // exactly as it would over an operation that had finalized on its own. A
 // finalization that leaves another behind refuses rather than repeating.
-func (s Service) finalizeFirst(ctx context.Context, name string, verb reconciliation.Verb, selection reconciliation.Selection, marked operationPlan, scope *reconciliation.PreparationScope) (operationPlan, ContextIdentity, error) {
-	if err := s.finalize(ctx, name, marked); err != nil {
+func (s engine) finalizeFirst(ctx context.Context, name string, verb reconciliation.Verb, selection reconciliation.Selection, marked operationPlan, scope *reconciliation.PreparationScope) (operationPlan, ContextIdentity, error) {
+	if err := s.finalize(ctx, name, marked, nil); err != nil {
 		return operationPlan{}, ContextIdentity{}, err
 	}
 	decided, identity, err := s.decideShared(ctx, name, verb, selection, scope)
@@ -156,13 +156,13 @@ func (s Service) finalizeFirst(ctx context.Context, name string, verb reconcilia
 // publication lowers the evidence every fresh apply still in flight raised, so
 // once it lands the bindings the context held before the finalization began
 // that no operation names are released too.
-func (s Service) finalize(ctx context.Context, name string, decided operationPlan) error {
+func (s engine) finalize(ctx context.Context, name string, decided operationPlan, check func(View) error) error {
 	var held []string
 	if decided.operation.Verb == reconciliation.Destroy && !staged(decided.operation) {
 		held = s.held(ctx, name)
 	}
 	var completion removalCompletion
-	err := s.mutateAdmitted(ctx, name, s.startCheck, func(tx Transaction) error {
+	err := s.mutateAdmitted(ctx, name, check, func(tx Transaction) error {
 		store := s.store(tx)
 		changed := func(current basis) error { return s.contextChanged(decided, decided.basis, current) }
 		operation, frozen, states, err := s.verifyBasis(ctx, store, decided.basis, changed)
@@ -244,7 +244,7 @@ func captureRemoval(ctx context.Context, store OperationStore, id string, releas
 // removal is still the context's operation, in the state it was left in. Its
 // callers pass the recording boundary, because a removal whose record reads
 // done owes these even once its invocation is interrupted.
-func (s Service) completeRemoval(ctx context.Context, name string, completion removalCompletion) error {
+func (s engine) completeRemoval(ctx context.Context, name string, completion removalCompletion) error {
 	completion.basis.context = name
 	for _, binding := range completion.release {
 		if _, err := s.binder.Release(ctx, custody.BindingRequest{ContextName: name, BindingID: binding}); err != nil {

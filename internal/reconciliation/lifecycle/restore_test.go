@@ -535,7 +535,7 @@ func TestAStagedDestroyRefusesANeverStartedStepOnAKeptMachine(t *testing.T) {
 				t.Fatalf("the apply a staged destroy starts from reads %s", failed.State)
 			}
 			before := untouchedOf(h)
-			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(test.floor), SkipConfirmation: true})
+			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(test.floor)}, SkipConfirmation: true})
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step "+test.step+" runs on Machine/machine") ||
 				!strings.Contains(reported[0].Message, test.reason) || !strings.Contains(reported[0].Remediation, test.remedy) {

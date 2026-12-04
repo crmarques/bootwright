@@ -78,7 +78,7 @@ func keyringRemedy(name string, cause error) string {
 	return remedy
 }
 
-func (s Service) refuseBindingHealth(ctx context.Context, name string, decided operationPlan, read basis) error {
+func (s engine) refuseBindingHealth(ctx context.Context, name string, decided operationPlan, read basis) error {
 	health := s.healthOf(ctx, name, decided.ledger("").Strict)
 	switch {
 	case health.unavailable != nil:
@@ -91,7 +91,7 @@ func (s Service) refuseBindingHealth(ctx context.Context, name string, decided o
 
 // unreopenable reports a failed reopen as a lost binding where the keyring
 // proves it lost, and anything else as it failed.
-func (s Service) unreopenable(ctx context.Context, name string, decided operationPlan, binding string, cause error) error {
+func (s engine) unreopenable(ctx context.Context, name string, decided operationPlan, binding string, cause error) error {
 	if ctx.Err() != nil {
 		return cause
 	}
@@ -121,7 +121,7 @@ func unreadableMaterial(err error) (string, bool) {
 // operation it was decided over, in the state it read. Only an invocation that
 // moved the context on releases a binding an operation names, so a binding
 // released since the decision reports that change instead.
-func (s Service) lostBinding(ctx context.Context, name string, decided operationPlan, read basis, binding, why string) error {
+func (s engine) lostBinding(ctx context.Context, name string, decided operationPlan, read basis, binding, why string) error {
 	err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
 		store := s.store(view)
 		index, err := store.Index(ctx)

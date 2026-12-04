@@ -278,7 +278,7 @@ func TestAnAbandonedProvidedMachineLetsEveryOtherStepRun(t *testing.T) {
 			}
 			h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = survivorResolver(c, maps.Clone(cleans)) })
 			completeApply(t, h)
-			if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: map[string]string{"arbiter": Abandon}}); err != nil {
+			if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Relaxations: map[string]string{"arbiter": Abandon}}}); err != nil {
 				t.Fatalf("an abandonment of a provided Machine refused: %v", diagnostics.Of(err))
 			}
 		})

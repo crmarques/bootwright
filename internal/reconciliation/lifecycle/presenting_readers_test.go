@@ -22,7 +22,7 @@ func TestAnAdditiveApplysStartPowerPresentsAStagedRebindOfAKeptMachine(t *testin
 	h.capability.access = map[string][]string{"cluster": {"bmc"}}
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
 	h.capability.definitions[1].Dependencies = []string{"base", "node-a"}
@@ -30,7 +30,7 @@ func TestAnAdditiveApplysStartPowerPresentsAStagedRebindOfAKeptMachine(t *testin
 	restoring, _ := currentRecord(t, h)
 	machine.read()
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
-		decided, err := h.service.decider(nil).decide(ctx, view, reconciliation.Apply, reconciliation.Selection{})
+		decided, err := h.service.serving(command{}).decider(nil).decide(ctx, view, reconciliation.Apply, reconciliation.Selection{})
 		if err != nil {
 			return err
 		}
@@ -43,10 +43,10 @@ func TestAnAdditiveApplysStartPowerPresentsAStagedRebindOfAKeptMachine(t *testin
 			return err
 		}
 		decided.fresh, decided.noop, decided.predecessor, decided.lineagePlan = true, false, restoring.ID, merged
-		if decided.entry, err = h.service.entryTargets(ctx, view, decided); err != nil {
+		if decided.entry, err = h.service.serving(command{}).entryTargets(ctx, view, decided); err != nil {
 			return err
 		}
-		prove, err := h.service.prepareStart(ctx, view, decided, decided.basis)
+		prove, err := h.service.serving(command{}).prepareStart(ctx, view, decided, decided.basis)
 		if err != nil || prove == nil {
 			t.Fatalf("the additive apply's start power: %v (%+v)", prove == nil, diagnostics.Of(err))
 		}
@@ -152,7 +152,7 @@ func TestAStagedDestroyRebindsTheRotatedSecretOfAnAddedStep(t *testing.T) {
 	f.complete(t)
 	h.binder.versions["bmc"] = "ver-2"
 	seen := presentedSecret(h, "bmc")
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
 	removal, _ := currentRecord(t, h)

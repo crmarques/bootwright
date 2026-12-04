@@ -236,7 +236,7 @@ func TestAKeptHostThatMustRunRefusesWhileItIsOff(t *testing.T) {
 		"fresh": func(*testing.T, keptOnline) {},
 		"continuation": func(t *testing.T, cluster keptOnline) {
 			cluster.storage.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
-			if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+			if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 				t.Fatal("a staged destroy whose step is unknown completed")
 			}
 			cluster.storage.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
@@ -252,7 +252,7 @@ func TestAKeptHostThatMustRunRefusesWhileItIsOff(t *testing.T) {
 			cluster.power("node-1", false)
 			before := untouchedOf(h)
 			destroys := len(cluster.storage.destroys)
-			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyKeptHostStopped.Code || !strings.Contains(reported[0].Message, "Machine/node-1") ||
 				!strings.Contains(reported[0].Remediation, "bootwright machine start --context lab --name node-1") ||
@@ -282,7 +282,7 @@ func TestAStorageClusterThatHandedOutAccessRefusesItsKeptHostRemoval(t *testing.
 	completeApply(t, h)
 	cluster.power("node-1", true)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "its dashboard credential was handed out (B491)") ||
 		reported[0].Remediation != "take back the whole context with bootwright destroy --context lab" {
@@ -300,7 +300,7 @@ func TestAKeptHostNeededBothRunningAndOffRefuses(t *testing.T) {
 	cluster.storage.hosts = []string{"node-1"}
 	cluster.failApply(t)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "Machine/node-1 is powered off") ||
 		!strings.Contains(reported[0].Message, "the step storage only while it is powered on") {
@@ -318,7 +318,7 @@ func TestAStagedDestroyRecordsItsKeptHostContractAndRefusesItMoved(t *testing.T)
 	h := cluster.h
 	cluster.failApply(t)
 	cluster.storage.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose step is unknown completed")
 	}
 	removal, _ := currentRecord(t, h)
@@ -337,7 +337,7 @@ func TestAStagedDestroyRecordsItsKeptHostContractAndRefusesItMoved(t *testing.T)
 	})
 	cluster.storage.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != engineOtherBuild.Code || !strings.Contains(reported[0].Message, "kept-host contract of block storage") {
 		t.Fatalf("a continuation under a moved kept-host contract returned %v", reported)
 	}
@@ -361,7 +361,7 @@ func TestAnUnresolvedStorageClusterRefusesItsKeptHostRemovalNamingApply(t *testi
 	cluster.power("node-1", true)
 	cluster.storage.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "its outcome is unknown") ||
 		!strings.Contains(reported[0].Remediation, "resolve the step with bootwright apply --context lab, then repeat bootwright destroy --context lab --stage clusters") {
@@ -369,7 +369,7 @@ func TestAnUnresolvedStorageClusterRefusesItsKeptHostRemovalNamingApply(t *testi
 	}
 	before.require(t, h)
 	completeApply(t, h)
-	_, err = h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err = h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "B491") {
 		t.Fatalf("destroy --stage clusters over the resolved storage cluster returned %v", reported)
 	}
@@ -384,7 +384,7 @@ func TestAStepBesideAStorageClusterOnRunningKeptHostsRefuses(t *testing.T) {
 	h := cluster.h
 	cluster.failApply(t)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step share runs on") ||
 		!strings.Contains(reported[0].Message, "the step storage is taken back from these Machines while they run") || !strings.Contains(reported[0].Message, "states no removal of its own there") || strings.Contains(reported[0].Message, "B1885") ||
@@ -407,7 +407,7 @@ func TestAKeptHostThatMustRunAndCannotBeReadIsReportedUnreadable(t *testing.T) {
 	cluster.machine.mutex.Unlock()
 	cluster.power("node-2", true)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyKeptHostStopped.Code || len(reported) == 0 ||
 		!strings.Contains(reported[0].Message, "could not be read: Machine/node-1 (its power controller did not answer)") ||
@@ -429,7 +429,7 @@ func TestAStagedDestroyOverAnUnreadKeptMachineNamesTheDeletionExit(t *testing.T)
 	cluster.machine.mutex.Lock()
 	cluster.machine.unread["node-1"] = true
 	cluster.machine.mutex.Unlock()
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyKeptHostStopped.Code || len(reported) == 0 || !strings.HasSuffix(reported[0].Remediation, "; "+unprovedPowerExit("lab")) {
 		t.Fatalf("destroy --stage clusters over an unreadable kept host returned %v", reported)
@@ -483,7 +483,7 @@ func TestAnAttemptOnKeptHostsProvesItsKeptHostContract(t *testing.T) {
 			return contract, ok
 		}
 	})
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != engineOtherBuild.Code || !strings.Contains(reported[0].Message, "kept-host contract of block storage") {
 		t.Fatalf("an attempt under a moved kept-host contract returned %v", reported)
 	}

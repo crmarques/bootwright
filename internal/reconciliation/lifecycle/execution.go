@@ -7,14 +7,14 @@ import (
 )
 
 func (s Service) Apply(ctx context.Context, request ApplyRequest) (*OperationResult, error) {
-	return s.applyWithin(ctx, request, nil)
-}
-
-func (s Service) applyWithin(ctx context.Context, request ApplyRequest, scope *reconciliation.PreparationScope) (*OperationResult, error) {
-	s, err := s.withParallelism(request.Parallelism)
+	fixed, err := parallelismOf(request.Command.Parallelism)
 	if err != nil {
 		return nil, err
 	}
+	return s.serving(fixed).applyWithin(ctx, request, nil)
+}
+
+func (s engine) applyWithin(ctx context.Context, request ApplyRequest, scope *reconciliation.PreparationScope) (*OperationResult, error) {
 	selection, err := reconciliation.ParseSelection(request.Stages, request.Until)
 	if err == nil {
 		selection, err = selection.WithTargets(request.Clusters, request.Machines)
@@ -29,7 +29,7 @@ func (s Service) applyWithin(ctx context.Context, request ApplyRequest, scope *r
 	if err != nil {
 		return nil, err
 	}
-	s.applyInvocation = newApplyInvocation(selection, scope)
+	s.invocation = newApplyInvocation(selection, scope)
 	result, err := s.applyPrepared(ctx, request, selection, scope)
 	return result, beside(err, s.closeInvocation(ctx, request.ContextName, result, err))
 }
@@ -37,14 +37,14 @@ func (s Service) applyWithin(ctx context.Context, request ApplyRequest, scope *r
 // Destroy removes what an apply recorded as owned. It accepts no stage
 // selection: a removal covers exactly the effects that exist.
 func (s Service) Destroy(ctx context.Context, request DestroyRequest) (*OperationResult, error) {
-	s, err := s.relaxingFor(relaxingDestroy, request.Relaxations, request.Unregistered).withParallelism(request.Parallelism)
-	if err == nil {
-		s, err = s.withFloor(request.Floor, request.Clusters, request.Relaxations)
-	}
+	fixed, err := destroyCommandOf(request.Command)
 	if err != nil {
 		return nil, err
 	}
-	s.keepGoing = request.KeepGoing
+	return s.serving(fixed).destroy(ctx, request)
+}
+
+func (s engine) destroy(ctx context.Context, request DestroyRequest) (*OperationResult, error) {
 	if s.options.BeginPrompts != nil {
 		var end func()
 		ctx, end = s.options.BeginPrompts(ctx)
@@ -53,7 +53,7 @@ func (s Service) Destroy(ctx context.Context, request DestroyRequest) (*Operatio
 	return s.mutate(ctx, reconciliation.Destroy, request.ContextName, reconciliation.Selection{}, request.Authorizations, request.SkipConfirmation, request.Unattended, request.SSH.Borrowed(), nil)
 }
 
-func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextName string, selection reconciliation.Selection, authorizations []string, skipConfirmation, unattended, borrowed bool, scope *reconciliation.PreparationScope) (*OperationResult, error) {
+func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextName string, selection reconciliation.Selection, authorizations []string, skipConfirmation, unattended, borrowed bool, scope *reconciliation.PreparationScope) (*OperationResult, error) {
 	if err := s.available(ctx); err != nil {
 		return nil, err
 	}
@@ -80,12 +80,12 @@ func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextNa
 	// If finalization leads to a new flow, guard even its bookkeeping writes.
 	finalized, marked := decided.finalize, decided
 	if decided.finalize {
-		s.startCheck, err = s.startAfterFinalization(ctx, identity, verb, selection, scope, decided)
+		check, err := s.startAfterFinalization(ctx, identity, verb, selection, scope, decided)
 		if err != nil {
 			return nil, err
 		}
-		if s.startCheck != nil {
-			return s.finishBeforeStart(ctx, identity, decided, selection)
+		if check != nil {
+			return s.finishBeforeStart(ctx, identity, decided, selection, check)
 		}
 		if decided, identity, err = s.finalizeFirst(ctx, name, verb, selection, decided, scope); err != nil {
 			return nil, err
@@ -142,16 +142,17 @@ func (s Service) mutate(ctx context.Context, verb reconciliation.Verb, contextNa
 	if err := s.promptStart(ctx, name, decided); err != nil {
 		return nil, err
 	}
+	var check func(View) error
 	if s.startsFlow(decided) {
-		s.startCheck, err = s.startFor(ctx, identity, decided)
+		check, err = s.startFor(ctx, identity, decided)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return s.execute(ctx, name, decided)
+	return s.execute(ctx, name, decided, check)
 }
 
-func (s Service) admitApply(ctx context.Context, name string, decided operationPlan) error {
+func (s engine) admitApply(ctx context.Context, name string, decided operationPlan) error {
 	if decided.verb != reconciliation.Apply || (s.options.ApplyAdmission == nil && s.options.ListenerAdmission == nil) {
 		return nil
 	}
@@ -160,7 +161,7 @@ func (s Service) admitApply(ctx context.Context, name string, decided operationP
 	})
 }
 
-func (s Service) admitApplyView(ctx context.Context, view View, decided operationPlan) error {
+func (s engine) admitApplyView(ctx context.Context, view View, decided operationPlan) error {
 	if err := s.proveInvocationIdentity(view.Identity()); err != nil {
 		return err
 	}
@@ -188,17 +189,6 @@ func (s Service) admitApplyView(ctx context.Context, view View, decided operatio
 		return s.options.ApplyAdmission(ctx, view.Identity().Name, state.Effective(), owned, starting)
 	}
 	return nil
-}
-
-// withParallelism changes only this invocation's service copy.
-func (s Service) withParallelism(value int) (Service, error) {
-	if value < 0 {
-		return s, engineInputInvalid.Fail("parallelism must not be negative", "use zero for the service default or a positive running-step limit")
-	}
-	if value > 0 {
-		s.options.Concurrency = value
-	}
-	return s, nil
 }
 
 // BorrowedSSHRefusal keeps preview and execution on the same access contract.

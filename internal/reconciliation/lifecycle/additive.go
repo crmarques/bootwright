@@ -292,7 +292,7 @@ func (d decider) admitted(ctx context.Context, held reconciliation.Plan, block r
 	return referencer.SecretReferences(block)
 }
 
-func (s Service) custodyProved(ctx context.Context, view View, chain lineage, added reconciliation.Plan) error {
+func (s engine) custodyProved(ctx context.Context, view View, chain lineage, added reconciliation.Plan) error {
 	if err := s.proveLineageContracts(chain); err != nil {
 		return refusal(err)
 	}
@@ -321,7 +321,7 @@ func (s Service) custodyProved(ctx context.Context, view View, chain lineage, ad
 	return nil
 }
 
-func (s Service) changeRemedy(view View) string {
+func (s engine) changeRemedy(view View) string {
 	name := view.Identity().Name
 	return "take back what it owns with " + contextCommand(name, string(reconciliation.Destroy)) + ", then run " + s.preparationRetry(name, contextCommand(name, string(reconciliation.Apply)))
 }
@@ -392,6 +392,10 @@ type candidateView struct {
 func (v candidateView) Inputs() desiredstate.Sources { return v.inputs }
 
 func (s Service) AddsTo(ctx context.Context, name string, candidate desiredstate.Sources) (string, error) {
+	return s.serving(command{}).addsTo(ctx, name, candidate)
+}
+
+func (s engine) addsTo(ctx context.Context, name string, candidate desiredstate.Sources) (string, error) {
 	if err := s.available(ctx); err != nil {
 		return "", err
 	}

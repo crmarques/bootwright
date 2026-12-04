@@ -112,9 +112,9 @@ func (s Service) settle(ctx context.Context, tx Transaction, verb reconciliation
 // protect re-proves and claims a fresh apply before raising its evidence. An
 // interrupted claim may already exclude older applies; its listing determines
 // who must restore the evidence if registration fails.
-func (s Service) protect(ctx context.Context, name string, decided operationPlan, record *registering) (operationPlan, error) {
+func (s engine) protect(ctx context.Context, name string, decided operationPlan, record *registering, check func(View) error) (operationPlan, error) {
 	protected := decided
-	err := s.mutateAdmitted(ctx, name, s.startCheck, func(tx Transaction) error {
+	err := s.mutateAdmitted(ctx, name, check, func(tx Transaction) error {
 		store := s.store(tx)
 		if _, err := s.verifyFreshApply(ctx, tx, store, decided); err != nil {
 			return err
@@ -153,7 +153,7 @@ func (s Service) protect(ctx context.Context, name string, decided operationPlan
 }
 
 // verifyFreshApply re-proves the planned basis and input under the lease.
-func (s Service) verifyFreshApply(ctx context.Context, tx Transaction, store OperationStore, decided operationPlan) (operationstore.Operation, error) {
+func (s engine) verifyFreshApply(ctx context.Context, tx Transaction, store OperationStore, decided operationPlan) (operationstore.Operation, error) {
 	changed := func(current basis) error { return s.contextChanged(decided, decided.basis, current) }
 	previous, _, _, err := s.verifyBasis(ctx, store, decided.basis, changed)
 	if err != nil {
@@ -509,7 +509,7 @@ func evidenceReading(data []byte) string {
 // fresh apply still in flight raised the evidence this lowers, or claims a
 // directory that raises it again, so it refuses before it can register a
 // binding released here.
-func (s Service) releaseUnclaimed(ctx context.Context, name string, decided operationPlan) error {
+func (s engine) releaseUnclaimed(ctx context.Context, name string, decided operationPlan) error {
 	held := s.held(ctx, name)
 	err := s.workspace.MutateLifecycle(ctx, name, func(tx Transaction) error {
 		store := s.store(tx)

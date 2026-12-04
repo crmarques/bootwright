@@ -24,7 +24,7 @@ import (
 // keyring no longer lists has refused already, and one whose material the
 // keyring cannot read, which only its reopen proves, is reported in place of
 // the refusal here, as the reopen this transition would make reports it.
-func (s Service) proveShared(ctx context.Context, name string, decided operationPlan) error {
+func (s engine) proveShared(ctx context.Context, name string, decided operationPlan) error {
 	removal := decided.fresh && decided.verb == reconciliation.Destroy
 	if !removal && (decided.fresh || decided.operation.ID == "") {
 		return nil
@@ -129,7 +129,7 @@ func recordsMoved(planned, current basis) (string, bool) {
 // and what the context holds now, because repeating the command decides again
 // from the latter, which is the only plan it may register. The operation
 // records are compared first, and the input and evidence only once they agree.
-func (s Service) contextChanged(decided operationPlan, planned, current basis) error {
+func (s engine) contextChanged(decided operationPlan, planned, current basis) error {
 	message := "the context changed after this command read it: it was planned from " + planned.describe() +
 		", and the context now holds " + current.describe()
 	records, moved := recordsMoved(planned, current)
@@ -154,7 +154,7 @@ func (s Service) contextChanged(decided operationPlan, planned, current basis) e
 
 // verifyContinuation re-proves everything a continuation depends on before it
 // does work. Drift refuses; it never re-resolves to another implementation.
-func (s Service) verifyContinuation(ctx context.Context, view View, operation operationstore.Operation, proof executionProof, located *approved) error {
+func (s engine) verifyContinuation(ctx context.Context, view View, operation operationstore.Operation, proof executionProof, located *approved) error {
 	if err := s.recordedRefusal(view, operation, proof); err != nil {
 		return err
 	}

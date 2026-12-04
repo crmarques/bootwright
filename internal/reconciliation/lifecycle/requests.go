@@ -9,19 +9,14 @@ import (
 )
 
 type PlanRequest struct {
-	Verb          reconciliation.Verb
-	Readiness     bool
-	KeepGoing     bool
-	Parallelism   int
-	ContextName   string
-	Stages        []string
-	Clusters      []string
-	Machines      []string
-	Until         string
-	Relaxations   map[string]string
-	Unregistered  []string
-	Floor         string
-	FloorClusters []string
+	Verb        reconciliation.Verb
+	Readiness   bool
+	Command     Command
+	ContextName string
+	Stages      []string
+	Clusters    []string
+	Machines    []string
+	Until       string
 }
 
 type StatusRequest struct {
@@ -95,8 +90,7 @@ type RealSide struct {
 }
 
 type ApplyRequest struct {
-	// Parallelism overrides the running-block bound for this invocation; zero uses the service default.
-	Parallelism      int
+	Command          Command
 	ContextName      string
 	Stages           []string
 	Clusters         []string
@@ -109,15 +103,9 @@ type ApplyRequest struct {
 }
 
 type DestroyRequest struct {
-	KeepGoing bool
-	// Parallelism overrides the running-block bound for this invocation; zero uses the service default.
-	Parallelism      int
+	Command          Command
 	ContextName      string
 	Authorizations   []string
-	Relaxations      map[string]string
-	Unregistered     []string
-	Floor            string
-	Clusters         []string
 	SkipConfirmation bool
 	Unattended       bool
 	SSH              machine.SSHOptions

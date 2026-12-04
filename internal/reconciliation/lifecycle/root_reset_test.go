@@ -128,7 +128,7 @@ func (c *testCapability) destroysOf() []string {
 // blankingDestroy is the staged destroy at clusters with the data-loss its
 // blanking consumes authorized.
 func blankingDestroy(h *harness) (*OperationResult, error) {
-	return h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters),
+	return h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)},
 		Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true})
 }
 
@@ -156,7 +156,7 @@ func TestAStagedDestroyBlanksTheRootDisksOfVirtualNodesAnInstallationBooted(t *t
 	applied := completeApply(t, h)
 	nodeApplies := len(cluster.machine.applies)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	if firstCode(err) != "authorize.missing" {
 		t.Fatalf("a staged destroy that blanks root disks without data-loss returned %v", diagnostics.Of(err))
 	}
@@ -229,7 +229,7 @@ func TestARootDiskResetPresentsTheRebindOfTheKeptNodesAccessCredential(t *testin
 	}
 	restoreWith(t, h)
 	h.binder.versions["bmc"] = "ver-2"
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true,
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true,
 		Authorizations: []string{reconciliation.AuthorizationDataLoss, RebindAuthorization + "bmc"}})
 	if err != nil {
 		t.Fatalf("the rebound staged destroy: %v", diagnostics.Of(err))
@@ -288,7 +288,7 @@ func TestABootedInstallationIsKeptOnlyWhereItsNodesRootDisksCanBeBlanked(t *test
 	cluster := keptClusterHarness(t, false, "")
 	cluster.install.boots = true
 	completeApply(t, cluster.h)
-	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "blanks no root disk") {
 		t.Fatalf("destroy --stage clusters over nodes whose substrate blanks nothing returned %v", reported)
 	}
@@ -349,8 +349,8 @@ func TestAPartialRootResetOfTheSecondMachineStopsRootResetUnproved(t *testing.T)
 			h := cluster.h
 			completeApply(t, h)
 			machine.lose["node-2"] = "before"
-			request := DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters),
-				Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true, KeepGoing: keepGoing}
+			request := DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters), KeepGoing: keepGoing},
+				Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
 			_, err := h.service.Destroy(context.Background(), request)
 			reported := diagnostics.Of(err)
 			if len(reported) != 2 || reported[0].Code != destroyRootResetUnproved.Code || reported[0].Certainty != diagnostics.CertaintyUnproved ||

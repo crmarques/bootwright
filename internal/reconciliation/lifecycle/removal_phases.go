@@ -29,10 +29,7 @@ func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
 	if plan.Verb != reconciliation.Destroy {
 		return removalPhases{effects: map[string]bool{}, machines: map[string]bool{}, retired: map[string]bool{}, preStop: map[string]bool{}, preStopMachines: map[string]bool{}, survivors: map[string][]SurvivingConsumer{}}
 	}
-	var proofs map[string][][]string
-	if s.keepGoing {
-		proofs = map[string][][]string{}
-	}
+	proofs := map[string][][]string{}
 	retired, consumerHosts, survivors, witnesses := s.retiredWithHosts(plan, proofs)
 	for {
 		boundary := s.deferral(plan, retired)

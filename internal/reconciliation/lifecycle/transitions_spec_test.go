@@ -399,7 +399,7 @@ func stateMachineRows() map[string]stateMachineRow {
 					arrange: func(t *testing.T, h *harness) {
 						completeApply(t, h)
 						h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
-						if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+						if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 							t.Fatal("a staged destroy whose block lost its outcome reported success")
 						}
 						h.capability.outcomes = nil
@@ -590,9 +590,9 @@ func dryRunOf(t *testing.T, h *harness, verb reconciliation.Verb) PlanRequest {
 	for index := 2; index+1 < len(fields); index++ {
 		switch fields[index] {
 		case "--stage":
-			request.Floor = fields[index+1]
+			request.Command.Floor = fields[index+1]
 		case "--clusters":
-			request.FloorClusters = strings.Split(fields[index+1], ",")
+			request.Command.FloorClusters = strings.Split(fields[index+1], ",")
 		}
 	}
 	return request
@@ -624,14 +624,14 @@ func dryRunVerb(service Service, name string) reconciliation.Verb {
 }
 
 func dryRunNamed(request PlanRequest) string {
-	return strings.Join(append([]string{string(request.Verb), "--dry-run"}, stagedFloor{stage: reconciliation.Stage(request.Floor), clusters: request.FloorClusters}.flags()...), " ")
+	return strings.Join(append([]string{string(request.Verb), "--dry-run"}, stagedFloor{stage: reconciliation.Stage(request.Command.Floor), clusters: request.Command.FloorClusters}.flags()...), " ")
 }
 
 // dryRunWants is the decision the row names for the dry run: its verb's, or
 // the destroy's at the stage it froze where the dry run names that stage.
 func dryRunWants(test stateMachineCase, request PlanRequest) string {
 	switch {
-	case request.Floor != "":
+	case request.Command.Floor != "":
 		return test.staged
 	case request.Verb == reconciliation.Destroy:
 		return test.destroy
@@ -642,10 +642,10 @@ func dryRunWants(test stateMachineCase, request PlanRequest) string {
 // dryRunDecision is the decision the dry run's verb takes at its floor.
 func dryRunDecision(t *testing.T, h *harness, request PlanRequest) string {
 	t.Helper()
-	if request.Floor == "" {
+	if request.Command.Floor == "" {
 		return decisionOver(t, h, request.Verb)
 	}
-	decision, _ := decisionAtFloor(t, h, stagedFloor{stage: reconciliation.Stage(request.Floor), clusters: request.FloorClusters})
+	decision, _ := decisionAtFloor(t, h, stagedFloor{stage: reconciliation.Stage(request.Command.Floor), clusters: request.Command.FloorClusters})
 	return decision
 }
 
@@ -662,7 +662,7 @@ func stagedRemovalStoppedBeforeItsFirstStep(t *testing.T, h *harness) {
 		return nil
 	}
 	defer func() { h.workspace.area.landing = nil }()
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose first start never landed reported success")
 	}
 }
@@ -690,7 +690,7 @@ func decisionAtFloor(t *testing.T, h *harness, floor stagedFloor) (string, opera
 	ctx := context.Background()
 	var decided operationPlan
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
-		decision := h.service.decider(nil)
+		decision := h.service.serving(command{}).decider(nil)
 		decision.floor = floor
 		var err error
 		decided, err = decision.decide(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
@@ -749,7 +749,7 @@ func decisionOver(t *testing.T, h *harness, verb reconciliation.Verb) string {
 	var decided operationPlan
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
 		var err error
-		decided, err = h.service.decider(nil).decide(ctx, view, verb, reconciliation.Selection{})
+		decided, err = h.service.serving(command{}).decider(nil).decide(ctx, view, verb, reconciliation.Selection{})
 		return err
 	})
 	if err != nil {
@@ -817,10 +817,11 @@ func requirePreviewShape(t *testing.T, h *harness, where string, test stateMachi
 	if test.shown.refused || got != test.shown || result.Verb != string(test.dryRun) {
 		t.Errorf("%s: %s shows %+v of the %s, want %+v", where, dryRunNamed(request), got, result.Verb, test.shown)
 	}
-	service, err := h.service.withFloor(request.Floor, request.FloorClusters, nil)
+	floor, err := floorOfCommand(request.Command.Floor, request.Command.FloorClusters, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	service := h.service.serving(command{floor: floor})
 	var after operationPlan
 	if err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
 		var err error
@@ -888,7 +889,7 @@ func currentNextAction(t *testing.T, h *harness) string {
 		if err != nil {
 			return err
 		}
-		next, err = h.service.decider(nil).nextOver(ctx, view, store, operation, frozen, states)
+		next, err = h.service.serving(command{}).decider(nil).nextOver(ctx, view, store, operation, frozen, states)
 		return err
 	})
 	if err != nil {

@@ -62,7 +62,7 @@ func TestADestroyAsksNoPasswordForAnAbandonedMachine(t *testing.T) {
 			return nil
 		}}}
 	})
-	result, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("enrollment")})
+	result, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment")}})
 	if err != nil || result.Receipt.State != "done" {
 		t.Fatalf("abandoning destroy = %+v, %v", result, err)
 	}
@@ -172,7 +172,7 @@ func TestADestroyStartRefusalStartsNoRemoval(t *testing.T) {
 		t.Fatalf("remediation = %q\nwant         %q", got, want)
 	}
 	checking.checked = nil
-	gone, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("node")})
+	gone, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("node")}})
 	if err != nil || gone == nil || gone.Receipt.State != "done" || slices.Contains(checking.checked, "enrollment") {
 		t.Fatalf("the abandon exit = %+v (%v), checked %v", gone, diagnostics.Of(err), checking.checked)
 	}
@@ -194,7 +194,7 @@ func TestADestroyAsAnAdministratorPassesItsStartCheck(t *testing.T) {
 func TestKeepGoingDefersOnlyTheRefusedStartAndWhatRemovalOrdersAfterIt(t *testing.T) {
 	t.Parallel()
 	h, checking := accessHarness(t)
-	request := DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true}
+	request := DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true}
 	partial, err := h.service.Destroy(t.Context(), request)
 	if partial == nil || !slices.ContainsFunc(diagnostics.Of(err), func(d diagnostics.Diagnostic) bool { return d.Code == "destroy.access-unproved" }) ||
 		!slices.Equal(h.capability.destroys, []string{"service"}) {
@@ -240,7 +240,7 @@ func TestTheDestroyPreviewNamesTheRunTimeAccount(t *testing.T) {
 func TestAContinuedDestroyRefusedAtItsStartSaysItStartedNoFurtherRemoval(t *testing.T) {
 	t.Parallel()
 	h, _ := accessHarness(t)
-	partial, _ := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true})
+	partial, _ := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true})
 	if partial == nil || !slices.Equal(h.capability.destroys, []string{"service"}) {
 		t.Fatalf("keep-going destroy = %+v, destroys %v", partial, h.capability.destroys)
 	}

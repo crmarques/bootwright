@@ -61,11 +61,11 @@ func registeredWith(executable operationstore.Executable) string {
 // supersedes the operation takes back what it owns where one may, and the
 // apply after it binds again. Otherwise only the context's deletion remains,
 // because the controller state has no supported restore.
-func (s Service) unboundExit(view View, operation operationstore.Operation) string {
+func (s engine) unboundExit(view View, operation operationstore.Operation) string {
 	if supersedable(operation) {
 		name := view.Identity().Name
 		takeBack := "take back what this operation owns with " + contextCommand(name, string(reconciliation.Destroy))
-		if s.explicitPreparation != nil {
+		if s.command.preparation.scope != nil {
 			return takeBack + " and then repeat " + s.preparationRetry(name, "")
 		}
 		return takeBack + ", after which " + contextCommand(name, string(reconciliation.Apply)) + " binds the context again"

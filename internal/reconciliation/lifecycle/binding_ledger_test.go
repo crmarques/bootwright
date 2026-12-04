@@ -129,7 +129,7 @@ func TestBindingLedgerDerivesEveryBindingSetOnce(t *testing.T) {
 			t.Parallel()
 			binder := &ledgerBinder{}
 			service := NewForTest(TestConfig{Binder: binder, Capabilities: claimResolver{}})
-			opened, err := service.bind(context.Background(), testContextName, test.decided)
+			opened, err := service.serving(command{}).bind(context.Background(), testContextName, test.decided)
 			if err != nil {
 				t.Fatalf("bind: %v", err)
 			}

@@ -24,7 +24,7 @@ import (
 
 func stagedDestroy(t *testing.T, h *harness, floor reconciliation.Stage) *OperationResult {
 	t.Helper()
-	result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(floor), SkipConfirmation: true})
+	result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(floor)}, SkipConfirmation: true})
 	if err != nil {
 		t.Fatalf("destroy --stage %s: %+v", floor, diagnostics.Of(err))
 	}
@@ -132,7 +132,7 @@ func failedStagedRemoval(t *testing.T, h *harness) {
 	t.Helper()
 	completeApply(t, h)
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose block failed reported success")
 	}
 	h.capability.outcomes = nil
@@ -218,7 +218,7 @@ func TestAStagedDestroyRefusesAStepOnAKeptMachine(t *testing.T) {
 	completeApply(t, h)
 	before := untouchedOf(h)
 	for _, floor := range []reconciliation.Stage{reconciliation.StageClusters, reconciliation.StageAddOns} {
-		_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(floor), SkipConfirmation: true})
+		_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(floor)}, SkipConfirmation: true})
 		reported := diagnostics.Of(err)
 		if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "Machine/machine") || !strings.Contains(reported[0].Remediation, "--stage machines") {
 			t.Fatalf("destroy --stage %s returned %v", floor, err)
@@ -266,7 +266,7 @@ func TestAStagedDestroyRefusesAStepBoundToAProvidedMachine(t *testing.T) {
 			})
 			completeApply(t, h)
 			before := untouchedOf(h)
-			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 			if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step service runs on Machine/provided") {
 				t.Fatalf("destroy --stage clusters returned %v", err)
 			}
@@ -292,7 +292,7 @@ func TestAStagedDestroyRefusesADependentBelowTheFloor(t *testing.T) {
 			h := stagedHarness(t, test.dependent)
 			completeApply(t, h)
 			before := untouchedOf(h)
-			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})
+			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyStageBelowFloor.Code || !strings.Contains(reported[0].Message, test.dependent.ID) || !strings.HasSuffix(reported[0].Remediation, test.remedy) {
 				t.Fatalf("destroy --stage machines returned %v %+v", err, reported)
@@ -312,7 +312,7 @@ func TestAStagedDestroyKeepsOnlyFinishedSteps(t *testing.T) {
 		stagedDefinition("charlie", reconciliation.StageClusters),
 	})
 	applyChained(t, h, map[string]Result{"alpha": {Outcome: reconciliation.OutcomeFailed}})
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); firstCode(err) != destroyStageKeepsUnfinished.Code {
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); firstCode(err) != destroyStageKeepsUnfinished.Code {
 		t.Fatalf("a staged destroy keeping a failed step returned %v", err)
 	}
 	h = newPlannedHarness(t, chainedDefinitions())
@@ -337,11 +337,11 @@ func TestAnEmptyScopeSettlesKeepingEveryBinding(t *testing.T) {
 	if current := currentOperation(t, h); current != applied || len(h.binder.released) != 0 {
 		t.Fatalf("an empty scope left %s and released %v", current, h.binder.released)
 	}
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageAddOns), Unregistered: []string{"charlie"}, SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns), Unregistered: []string{"charlie"}}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != authorizeUnneeded.Code || !strings.Contains(reported[0].Remediation, "destroy --context "+testContextName+" --stage add-ons without --unregistered charlie") {
 		t.Fatalf("an empty scope acknowledging an unregistration returned %v %+v", err, reported)
 	}
-	_, err = h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Floor: string(reconciliation.StageAddOns), Unregistered: []string{"charlie"}})
+	_, err = h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Floor: string(reconciliation.StageAddOns), Unregistered: []string{"charlie"}}})
 	if firstCode(err) != authorizeUnneeded.Code {
 		t.Fatalf("an empty scope's preview acknowledging an unregistration returned %v", err)
 	}
@@ -399,8 +399,8 @@ func TestEveryRemedyOverAStagedDestroyRepeatsItsFloor(t *testing.T) {
 		"a stale authorization":         {consumes: dataLoss, request: DestroyRequest{Authorizations: []string{"data-loss=0000000000"}}, code: authorizeStale.Code},
 		"an unneeded authorization":     {request: DestroyRequest{Authorizations: []string{"data-loss"}}, code: authorizeUnneeded.Code},
 		"a confirmation":                {consumes: dataLoss, request: DestroyRequest{Authorizations: []string{"data-loss"}}, code: engineConfirmationRequired.Code, prompt: true},
-		"an inapplicable relaxation":    {request: DestroyRequest{Relaxations: map[string]string{"charlie": EraseRetain}}, code: authorizeUnneeded.Code},
-		"an unneeded unregistration":    {request: DestroyRequest{Unregistered: []string{"charlie"}}, code: authorizeUnneeded.Code},
+		"an inapplicable relaxation":    {request: DestroyRequest{Command: Command{Relaxations: map[string]string{"charlie": EraseRetain}}}, code: authorizeUnneeded.Code},
+		"an unneeded unregistration":    {request: DestroyRequest{Command: Command{Unregistered: []string{"charlie"}}}, code: authorizeUnneeded.Code},
 		"an invalid rebind":             {request: DestroyRequest{Authorizations: []string{"rebind=Not_A_Name"}}, code: authorizeRebindInvalid.Code},
 		"an authorization at its floor": {consumes: dataLoss, code: authorizeMissing.Code, failed: true},
 	} {
@@ -417,7 +417,7 @@ func TestEveryRemedyOverAStagedDestroyRepeatsItsFloor(t *testing.T) {
 				h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 			}
 			request := test.request
-			request.ContextName, request.Floor, request.SkipConfirmation = testContextName, string(reconciliation.StageClusters), !test.prompt
+			request.ContextName, request.Command.Floor, request.SkipConfirmation = testContextName, string(reconciliation.StageClusters), !test.prompt
 			_, err := h.service.Destroy(context.Background(), request)
 			reported := diagnostics.Of(err)
 			if firstCode(err) != test.code || !strings.Contains(reported[0].Remediation, "destroy --context "+testContextName+" --stage clusters") {
@@ -519,14 +519,14 @@ func TestAResolutionThatCompletesAStagedDestroyDiscardsItsCustody(t *testing.T) 
 	h.capability.outcomes = []Result{changedWithKubeconfig(), changedWithKubeconfig(), changedWithKubeconfig()}
 	completeApply(t, h)
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 		t.Fatal("the seeded unknown staged destroy did not fire")
 	}
 	unknown, _ := currentRecord(t, h)
 	h.capability.outcomes, h.capability.observations = nil, []Observation{{Effect: reconciliation.EffectCompleted}}
 	h.capability.quiescence = map[string]Quiescence{"charlie": {State: Live, Reason: "a client still uses it"}}
-	_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true,
-		Relaxations: map[string]string{"charlie": EraseRetain}, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
+	_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters), Relaxations: map[string]string{"charlie": EraseRetain}}, SkipConfirmation: true,
+		Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 	if resolved := readOperation(t, h, unknown.ID); !trimmed(resolved) {
 		t.Fatalf("the resolution left the staged destroy %s (%v %+v)", resolved.State, err, diagnostics.Of(err))
 	}
@@ -703,7 +703,7 @@ func TestAWholeDestroyOverATrimmedContextReopensTheRebindingItsStagedDestroyMade
 	applied, _ := durableOperation(t, h)
 	h.binder.versions["bmc"] = "ver-2"
 	seen := presentedTo(h)
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters),
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)},
 		Authorizations: []string{RebindAuthorization + "bmc"}, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}

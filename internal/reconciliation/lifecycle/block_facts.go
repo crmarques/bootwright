@@ -116,7 +116,7 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 }
 
 func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, floor reconciliation.Stage, clusters []string, exits bool) StagedKept {
-	s := Service{capabilities: capabilities}
+	s := Service{capabilities: capabilities}.serving(command{})
 	states := map[string]reconciliation.BlockState{}
 	for _, block := range applied.Blocks {
 		states[block.ID] = reconciliation.BlockDone
@@ -184,7 +184,7 @@ type EntryTargets struct {
 }
 
 func ContractEntry(ctx context.Context, capabilities CapabilityResolver, applied, removal reconciliation.Plan) (EntryTargets, error) {
-	s := Service{capabilities: capabilities}
+	s := Service{capabilities: capabilities}.serving(command{})
 	apply := operationPlan{verb: reconciliation.Apply, fresh: true, plan: applied}
 	destroy := operationPlan{verb: reconciliation.Destroy, fresh: true, plan: removal, phases: s.computePhases(removal)}
 	destroy.basis.record.Verb = reconciliation.Apply

@@ -99,7 +99,7 @@ func (s Service) automaticScope(ctx context.Context, view View, selection reconc
 	return scope, outside, nil
 }
 
-func (s Service) applyPrepared(ctx context.Context, request ApplyRequest, selection reconciliation.Selection, scope *reconciliation.PreparationScope) (*OperationResult, error) {
+func (s engine) applyPrepared(ctx context.Context, request ApplyRequest, selection reconciliation.Selection, scope *reconciliation.PreparationScope) (*OperationResult, error) {
 	if s.options.BeginPrompts != nil {
 		var end func()
 		ctx, end = s.options.BeginPrompts(ctx)
@@ -116,8 +116,8 @@ func (s Service) applyPrepared(ctx context.Context, request ApplyRequest, select
 	if err != nil || !automatic || result == nil || result.Recovered == RecoveredBeforeStart || result.Receipt.State != string(reconciliation.OperationDone) || !selection.Stages.Selects(reconciliation.StageMachines) {
 		return result, err
 	}
-	s.completedPreparation = result.Receipt.Operation
-	next, err := s.mutate(ctx, reconciliation.Apply, request.ContextName, selection, request.Authorizations, request.SkipConfirmation, request.Unattended, request.SSH.Borrowed(), nil)
+	installation := engine{Service: s.Service, command: s.command.afterPreparation(result.Receipt.Operation), invocation: s.invocation}
+	next, err := installation.mutate(ctx, reconciliation.Apply, request.ContextName, selection, request.Authorizations, request.SkipConfirmation, request.Unattended, request.SSH.Borrowed(), nil)
 	if next == nil && err != nil {
 		return result, err
 	}

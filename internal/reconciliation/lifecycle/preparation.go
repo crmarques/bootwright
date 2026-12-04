@@ -64,8 +64,7 @@ func (s Service) Prepare(ctx context.Context, request PrepareRequest) (*Operatio
 	if err != nil {
 		return nil, err
 	}
-	s = s.withExplicitPreparation(scope, false)
-	return s.applyWithin(ctx, ApplyRequest{ContextName: request.ContextName, SkipConfirmation: request.SkipConfirmation}, scope)
+	return s.serving(command{preparation: s.explicitPreparationOf(scope, false)}).applyWithin(ctx, ApplyRequest{ContextName: request.ContextName, SkipConfirmation: request.SkipConfirmation}, scope)
 }
 
 func (s Service) PlanPreparation(ctx context.Context, request PrepareRequest) (*PlanResult, error) {
@@ -73,7 +72,7 @@ func (s Service) PlanPreparation(ctx context.Context, request PrepareRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	return s.withExplicitPreparation(scope, true).planWithin(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: request.ContextName}, scope)
+	return s.serving(command{preparation: s.explicitPreparationOf(scope, true)}).planWithin(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: request.ContextName}, scope)
 }
 
 func (s Service) requestedPreparation(request PrepareRequest) (*reconciliation.PreparationScope, error) {
@@ -217,23 +216,22 @@ func samePreparationEffects(held, requested *reconciliation.PreparationScope) bo
 	return held.Kind == requested.Kind && held.PreparePrerequisites == requested.PreparePrerequisites && slices.Equal(held.Targets, requested.Targets)
 }
 
-func (s Service) withExplicitPreparation(scope *reconciliation.PreparationScope, preview bool) Service {
+func (s Service) explicitPreparationOf(scope *reconciliation.PreparationScope, preview bool) explicitPreparation {
 	definition, _ := s.preparationDefinition(scope.Kind)
-	if definition.Automatic != nil {
-		s.explicitPreparation = scope
-		s.previewPreparation = preview
+	if definition.Automatic == nil {
+		return explicitPreparation{}
 	}
-	return s
+	return explicitPreparation{scope: scope, preview: preview}
 }
 
-func (s Service) preparationRetry(name, fallback string, flags ...string) string {
-	if s.explicitPreparation == nil {
+func (s engine) preparationRetry(name, fallback string, flags ...string) string {
+	if s.command.preparation.scope == nil {
 		return fallback
 	}
-	if s.previewPreparation && !slices.Contains(flags, "--dry-run") {
+	if s.command.preparation.preview && !slices.Contains(flags, "--dry-run") {
 		flags = append(flags, "--dry-run")
 	}
-	return preparationScopeCommand(name, *s.explicitPreparation, flags...)
+	return preparationScopeCommand(name, *s.command.preparation.scope, flags...)
 }
 
 func (d decider) preparationCommand(name string, plan reconciliation.Plan) string {

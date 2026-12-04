@@ -68,24 +68,16 @@ type Options struct {
 	Paths   ContextPaths
 }
 
+// Service holds only the dependencies New fixes; what one invocation asks is its Command.
 type Service struct {
-	applyInvocation *applyInvocation
-	keepGoing       bool
-	startCheck      func(View) error
-	// Only the installation phase following this invocation's completed preparation inherits admission.
-	completedPreparation string
-	explicitPreparation  *reconciliation.PreparationScope
-	previewPreparation   bool
-	workspace            Workspace
-	compiler             Compiler
-	binder               SecretBinder
-	host                 HostIdentity
-	automation           AutomationIdentity
-	guard                ExecutionGuard
-	capabilities         CapabilityResolver
-	options              Options
-	relaxing             eraseRelaxing
-	floor                stagedFloor
+	workspace    Workspace
+	compiler     Compiler
+	binder       SecretBinder
+	host         HostIdentity
+	automation   AutomationIdentity
+	guard        ExecutionGuard
+	capabilities CapabilityResolver
+	options      Options
 }
 
 func New(workspace Workspace, compiler Compiler, binder SecretBinder, host HostIdentity, automation AutomationIdentity, guard ExecutionGuard, capabilities CapabilityResolver, options Options) Service {
@@ -154,19 +146,13 @@ func (s Service) Plan(ctx context.Context, request PlanRequest) (*PlanResult, er
 	if request.Verb != reconciliation.Apply && request.Verb != reconciliation.Destroy {
 		return nil, engineRequestDefect.Fail("a plan preview was asked for no verb; only apply --dry-run and destroy --dry-run preview", "")
 	}
-	s, err := s.withParallelism(request.Parallelism)
+	fixed, err := planCommandOf(request.Verb, request.Command)
 	if err != nil {
 		return nil, err
 	}
-	s.keepGoing = request.KeepGoing && request.Verb == reconciliation.Destroy
-	if request.Floor != "" && request.Verb != reconciliation.Destroy {
-		return nil, engineInputInvalid.Fail("only a destroy takes a floor", "repeat the preview with --stage selecting what an apply starts")
-	}
-	if s, err = s.withFloor(request.Floor, request.FloorClusters, request.Relaxations); err != nil {
-		return nil, err
-	}
-	result, err := s.relaxingFor(relaxingPlan, request.Relaxations, request.Unregistered).planWithin(ctx, request, nil)
-	if s.keepGoing && result != nil && err != nil {
+	e := s.serving(fixed)
+	result, err := e.planWithin(ctx, request, nil)
+	if fixed.keepGoing && result != nil && err != nil {
 		result.Checks = append(result.Checks, PlanCheck{
 			ID: "destroy-admission", Status: "failed", Summary: "No cleanup would start under the current checks",
 		})
@@ -174,7 +160,7 @@ func (s Service) Plan(ctx context.Context, request PlanRequest) (*PlanResult, er
 	return result, err
 }
 
-func (s Service) planWithin(ctx context.Context, request PlanRequest, scope *reconciliation.PreparationScope) (*PlanResult, error) {
+func (s engine) planWithin(ctx context.Context, request PlanRequest, scope *reconciliation.PreparationScope) (*PlanResult, error) {
 	if err := s.available(ctx); err != nil {
 		return nil, err
 	}
@@ -243,7 +229,7 @@ func (s Service) planWithin(ctx context.Context, request PlanRequest, scope *rec
 	return result, err
 }
 
-func (s Service) previewReadiness(ctx context.Context, view View, decided operationPlan, read basis, result *PlanResult) error {
+func (s engine) previewReadiness(ctx context.Context, view View, decided operationPlan, read basis, result *PlanResult) error {
 	if err := s.verifyRemovalHost(ctx, view); err != nil {
 		return err
 	}
@@ -261,7 +247,7 @@ func (s Service) previewReadiness(ctx context.Context, view View, decided operat
 		result.Checks = append(result.Checks, PlanCheck{ID: "initial-power", Status: "passed", Summary: "Managed Machines are stopped or absent"})
 	}
 	if decided.verb == reconciliation.Destroy {
-		if s.keepGoing {
+		if s.command.keepGoing {
 			if err := survivorRefusal(decided.plan.Blocks, decided.phases.survivors); err != nil {
 				return err
 			}
@@ -278,7 +264,7 @@ func (s Service) previewReadiness(ctx context.Context, view View, decided operat
 // stops at the decision: it allocates no identity and writes nothing. It also
 // returns that decision and the durable state it was read from, before any
 // finalization it previews.
-func (s Service) preview(ctx context.Context, decision decider, view View, previewed reconciliation.Verb, selection reconciliation.Selection) (*PlanResult, operationPlan, basis, error) {
+func (s engine) preview(ctx context.Context, decision decider, view View, previewed reconciliation.Verb, selection reconciliation.Selection) (*PlanResult, operationPlan, basis, error) {
 	verb := previewed
 	decided, err := decision.decide(ctx, view, verb, selection)
 	if err != nil {
@@ -353,7 +339,7 @@ func (s Service) preview(ctx context.Context, decision decider, view View, previ
 		}
 		result.Receipt = Receipt{Operation: decided.operation.ID, Verb: "plan", State: "preview", Next: nextAction(decided.operation, decided.plan, decided.states)}
 	}
-	result.Context, result.Bound = view.Identity(), s.Concurrency()
+	result.Context, result.Bound = view.Identity(), s.concurrency()
 	if result.KeepGoing {
 		store := s.store(view)
 		if err := previousRemovalFailures(ctx, store, decided.basis, result.Steps); err != nil {

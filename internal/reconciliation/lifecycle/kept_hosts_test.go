@@ -287,13 +287,13 @@ func TestAKeptNodeThatIsOnRefusesEveryInvocationOfTheStagedDestroy(t *testing.T)
 		"fresh": func(*testing.T, keptCluster) {},
 		"replacement": func(t *testing.T, cluster keptCluster) {
 			cluster.install.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
-			if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+			if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 				t.Fatal("a staged destroy whose step failed completed")
 			}
 		},
 		"continuation": func(t *testing.T, cluster keptCluster) {
 			cluster.install.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
-			if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+			if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 				t.Fatal("a staged destroy whose step is unknown completed")
 			}
 			cluster.install.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
@@ -311,7 +311,7 @@ func TestAKeptNodeThatIsOnRefusesEveryInvocationOfTheStagedDestroy(t *testing.T)
 			}
 			cluster.power("node-2", true)
 			before := untouchedOf(h)
-			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyInUse.Code || !strings.Contains(reported[0].Message, "Machine/node-2 (powered on)") ||
 				!strings.Contains(reported[0].Remediation, "bootwright machine stop node-2 --context lab") || !strings.Contains(reported[0].Remediation, "bootwright destroy --context lab --stage clusters") {
@@ -346,7 +346,7 @@ func TestAStagedDestroyRefusesAnInstallationThatRecordedABoot(t *testing.T) {
 			cluster.install.boots = true
 			completeApply(t, cluster.h)
 			before := untouchedOf(cluster.h)
-			_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+			_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step install runs on Machine/node-1, Machine/node-2") ||
 				!strings.Contains(reported[0].Message, "its installation recorded a boot") || !strings.Contains(reported[0].Message, test.reason) ||
@@ -366,7 +366,7 @@ func TestAnOfflineStepIsTakenBackOnKeptNodesOnlyWithItsInstallation(t *testing.T
 	cluster := keptClusterHarness(t, false, "node-2")
 	completeApply(t, cluster.h)
 	before := untouchedOf(cluster.h)
-	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageAddOns), SkipConfirmation: true})
+	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns)}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step addon runs on Machine/node-2") {
 		t.Fatalf("destroy --stage add-ons over an add-on bound to a kept node returned %v", reported)
 	}
@@ -384,12 +384,12 @@ func TestAKeptAnswerTheRecordsNoLongerProveRefusesBeforeAnyEffect(t *testing.T) 
 			cluster := keptClusterHarness(t, false, "")
 			completeApply(t, cluster.h)
 			cluster.install.outcomes = []Result{{Outcome: outcome}}
-			if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+			if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 				t.Fatal("the arranged staged destroy completed")
 			}
 			cluster.install.outcomes, cluster.install.refuse = nil, "its installation recorded a boot"
 			before := untouchedOf(cluster.h)
-			_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+			_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 			if reported := diagnostics.Of(err); firstCode(err) != destroyInverseMoved.Code || !strings.Contains(reported[0].Message, "the step install is taken back while Machine/node-1, Machine/node-2 stay") {
 				t.Fatalf("the %s over a moved answer returned %v", name, reported)
 			}
@@ -478,7 +478,7 @@ func TestAKeptInstallationThatStopsLeavesItsMediaUnremoved(t *testing.T) {
 	cluster := keptClusterHarness(t, false, "")
 	completeApply(t, cluster.h)
 	cluster.install.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
-	if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+	if _, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose installation stopped completed")
 	}
 	if !slices.Equal(cluster.install.destroys, []string{"install"}) || len(cluster.media.destroys) != 0 {
@@ -522,7 +522,7 @@ func TestAStagedDestroyProvesKeptNodesOffPresentingTheirRebind(t *testing.T) {
 	restoreWith(t, h)
 	h.binder.versions["bmc"] = "ver-3"
 	cluster.takeReadings()
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
 	removal, _ := currentRecord(t, h)
@@ -578,12 +578,12 @@ func TestAReplacedStagedDestroyProvesKeptNodesOffWithTheirOwnBinding(t *testing.
 	h.binder.versions["bmc"] = "ver-3"
 	restoreWith(t, h)
 	cluster.install.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose step failed completed")
 	}
 	cluster.install.outcomes = nil
 	cluster.takeReadings()
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err != nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err != nil {
 		t.Fatalf("the replacement staged destroy: %+v", diagnostics.Of(err))
 	}
 	if read := cluster.takeReadings(); !allOf(read["node-1"], "second") || !allOf(read["node-2"], "second") {
@@ -615,7 +615,7 @@ func TestAStagedDestroyRebindsTheAccessCredentialOfAKeptNodeItProvesOff(t *testi
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"
 	cluster.takeReadings()
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
 	removal, _ := currentRecord(t, h)
@@ -639,7 +639,7 @@ func TestAContinuedStagedDestroyRebindsTheAccessCredentialOfAKeptNode(t *testing
 	h := cluster.h
 	completeApply(t, h)
 	cluster.install.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose step is unknown completed")
 	}
 	cluster.install.outcomes = nil
@@ -647,7 +647,7 @@ func TestAContinuedStagedDestroyRebindsTheAccessCredentialOfAKeptNode(t *testing
 	started, _ := currentRecord(t, h)
 	h.binder.versions["bmc"] = "ver-2"
 	cluster.takeReadings()
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound continuation: %+v", diagnostics.Of(err))
 	}
 	removal, _ := currentRecord(t, h)

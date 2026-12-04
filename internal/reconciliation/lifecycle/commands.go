@@ -39,7 +39,7 @@ func preparationScopeCommand(contextName string, scope reconciliation.Preparatio
 // proved gone once the whole run settles, which one block's resolution cannot
 // know while others run, so it defers to the result's last diagnostic, which
 // names that destroy exactly.
-func (s Service) resolutionRemedy(contextName string, verb reconciliation.Verb, frozen reconciliation.Plan, selection reconciliation.Selection, partial bool) string {
+func (s engine) resolutionRemedy(contextName string, verb reconciliation.Verb, frozen reconciliation.Plan, selection reconciliation.Selection, partial bool) string {
 	if verb != reconciliation.Apply {
 		if partial {
 			return "run the destroy this result's last diagnostic names, which converges it"

@@ -244,7 +244,7 @@ func TestAStagedDestroyLendsTheEntriesOfTheProducersItKeeps(t *testing.T) {
 	want := []string{"producer-a-private-material", "producer-b-private-material"}
 	c.borrowed = nil
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
-	request := DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}
+	request := DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}
 	if _, err := h.service.Destroy(ctx, request); firstCode(err) == planCapabilityDefect.Code || !slices.Equal(c.borrowed, append(slices.Clone(want), want...)) {
 		t.Fatalf("the staged destroy borrowed %v (%v)", c.borrowed, diagnostics.Of(err))
 	}

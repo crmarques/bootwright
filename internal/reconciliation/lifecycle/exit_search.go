@@ -40,7 +40,7 @@ func (e takeBackExit) command(name string) string {
 	return text + ")"
 }
 
-func (s Service) exitFrom(ctx context.Context, name string, refused stagedFloor, held liveState, err error) error {
+func (s engine) exitFrom(ctx context.Context, name string, refused stagedFloor, held liveState, err error) error {
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != destroyStageKeepsHost.Code {
 		return err
@@ -52,7 +52,7 @@ func (s Service) exitFrom(ctx context.Context, name string, refused stagedFloor,
 	return destroyStageKeepsHost.Fail(reported[0].Message, reported[0].Remediation+"; "+exit)
 }
 
-func (s Service) exitRemedy(ctx context.Context, name string, refused stagedFloor, held liveState) string {
+func (s engine) exitRemedy(ctx context.Context, name string, refused stagedFloor, held liveState) string {
 	live := held.scope.owned
 	var seeded []string
 	for _, block := range live.Blocks {
@@ -121,13 +121,13 @@ func takeBackSeeds(live reconciliation.Plan, refused stagedFloor, seeded []strin
 	return seeds
 }
 
-func (s Service) impactOf(ctx context.Context, live reconciliation.Plan, seed stagedFloor, scope []string, answer keptAnswer, records func(context.Context, string) (RemovalRecords, error)) (takeBackExit, error) {
+func (s engine) impactOf(ctx context.Context, live reconciliation.Plan, seed stagedFloor, scope []string, answer keptAnswer, records func(context.Context, string) (RemovalRecords, error)) (takeBackExit, error) {
 	exit := takeBackExit{seed: seed, scope: scope}
 	owned, err := live.RetainClosed(scope)
 	if err != nil {
 		return exit, err
 	}
-	removal, err := s.removalOf(ctx, owned, operationstore.Executable{}, removalInputs{relaxations: s.relaxing.methods, unregistered: s.relaxing.unregistered,
+	removal, err := s.removalOf(ctx, owned, operationstore.Executable{}, removalInputs{relaxations: s.command.relaxing.methods, unregistered: s.command.relaxing.unregistered,
 		nothing: s.nothingRecorded(records), keptHosts: answer.hosts, blanks: answer.blanks})
 	if err != nil {
 		return exit, err

@@ -14,7 +14,7 @@ import (
 )
 
 func (s Service) schedulerOver(tx Transaction, store OperationStore, approved approved, logging *logBoundary, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState, material map[string]secrets.Material, selection reconciliation.Selection) *scheduler {
-	return s.newScheduler(invocation{tx: tx, store: store, approved: approved, boundary: logging, operation: operation, plan: plan, material: singleMaterial(material, s.capabilities)}, states, selection, s.computePhases(plan), removalPhases{})
+	return s.serving(command{}).newScheduler(invocation{tx: tx, store: store, approved: approved, boundary: logging, operation: operation, plan: plan, material: singleMaterial(material, s.capabilities)}, states, selection, s.computePhases(plan), removalPhases{})
 }
 
 func decidedDestroy(t *testing.T, h *harness) operationPlan {
@@ -22,7 +22,7 @@ func decidedDestroy(t *testing.T, h *harness) operationPlan {
 	ctx := context.Background()
 	var decided operationPlan
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) (err error) {
-		decided, err = h.service.decider(nil).decide(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
+		decided, err = h.service.serving(command{}).decider(nil).decide(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
 		return err
 	})
 	if err != nil || decided.verb != reconciliation.Destroy {
@@ -207,7 +207,7 @@ func TestPhasesAfterAFinalization(t *testing.T) {
 		}
 		marked := operationPlan{finalize: true, verb: reconciliation.Destroy, operation: operation, plan: frozen, states: states}
 		marked.basis.attempts = attempts
-		decided, err = h.service.decider(nil).afterFinalization(ctx, view, reconciliation.Destroy, reconciliation.Selection{}, marked)
+		decided, err = h.service.serving(command{}).decider(nil).afterFinalization(ctx, view, reconciliation.Destroy, reconciliation.Selection{}, marked)
 		return err
 	})
 	if err != nil || !decided.fresh || decided.verb != reconciliation.Destroy {

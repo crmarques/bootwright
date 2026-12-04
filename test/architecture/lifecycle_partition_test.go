@@ -36,7 +36,7 @@ func lifecycleFileClasses() map[string]string {
 		"outdated_clients.go": "reader", "field_projection.go": "reader", "status.go": "reader", "status_live.go": "reader", "status_readiness.go": "reader",
 		"history.go": "reader", "update_policy.go": "reader", "capacity.go": "reader",
 		"secret_holds.go": "reader", "status_resources.go": "reader", "unresolved.go": "reader",
-		"binding_proof.go": "shared", "byte_progress.go": "shared", "contracts.go": "shared", "derivations.go": "shared", "execution_contracts.go": "shared", "produced_inputs.go": "shared", "remedies.go": "shared",
+		"binding_proof.go": "shared", "byte_progress.go": "shared", "command.go": "shared", "contracts.go": "shared", "derivations.go": "shared", "execution_contracts.go": "shared", "produced_inputs.go": "shared", "remedies.go": "shared",
 		"reproof.go": "shared", "requests.go": "shared", "service.go": "shared", "support.go": "shared",
 	}
 }
@@ -44,17 +44,17 @@ func lifecycleFileClasses() map[string]string {
 func lifecyclePlannerEntries() []string {
 	return []string{
 		"decider.decide", "decider.decideFrom", "decider.decideOver", "decider.decideBy", "decider.freshApply",
-		"Service.freshDestroy", "decider.supersede", "Service.planFrom", "Service.removalOf", "decider.additive",
-		"Service.computePhases", "Service.presentation", "planPreview", "authorize",
+		"engine.freshDestroy", "decider.supersede", "engine.planFrom", "Service.removalOf", "decider.additive",
+		"Service.computePhases", "engine.presentation", "planPreview", "authorize",
 	}
 }
 
 func lifecycleEffectSinks() []string {
 	return []string{
-		"Service.execute", "Service.protect", "Service.bind", "Service.run", "Service.register", "Service.resume",
-		"Service.converge", "scheduler.converge", "Service.newScheduler", "Service.attempt", "Service.resolveUnknown",
-		"Service.invoke", "Service.finish", "Service.finalize", "Service.finalizeFirst", "Service.releaseUnclaimed",
-		"Service.completeRemoval", "Service.collect", "Service.proveRemovable", "Service.proveQuiescent",
+		"engine.execute", "engine.protect", "engine.bind", "engine.run", "engine.register", "engine.resume",
+		"engine.converge", "scheduler.converge", "engine.newScheduler", "engine.attempt", "engine.resolveUnknown",
+		"engine.invoke", "engine.finish", "engine.finalize", "engine.finalizeFirst", "engine.releaseUnclaimed",
+		"engine.completeRemoval", "Service.collect", "engine.proveRemovable", "engine.proveQuiescent",
 	}
 }
 
@@ -72,14 +72,14 @@ func lifecycleForbiddenCalls() []string {
 
 func lifecycleExecutorEntries() []string {
 	return []string{
-		"Service.execute", "Service.run", "Service.register", "Service.resume", "Service.converge", "scheduler.converge",
-		"Service.attempt", "Service.resolveUnknown", "Service.finish", "Service.finalize",
+		"engine.execute", "engine.run", "engine.register", "engine.resume", "engine.converge", "scheduler.converge",
+		"engine.attempt", "engine.resolveUnknown", "engine.finish", "engine.finalize",
 	}
 }
 
 func lifecycleReplanningTargets() []string {
 	return []string{
-		"Service.planFrom", "decider.freshApply", "Service.freshDestroy", "Service.removalOf", "Service.computePhases",
+		"engine.planFrom", "decider.freshApply", "engine.freshDestroy", "Service.removalOf", "Service.computePhases",
 		"decider.additive", "decider.decide", "decider.decideFrom", "decider.decideOver", "decider.decideBy",
 	}
 }

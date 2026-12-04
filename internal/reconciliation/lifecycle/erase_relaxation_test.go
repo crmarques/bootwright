@@ -49,7 +49,7 @@ func relaxingHarness(t *testing.T) (*harness, *relaxingTestCapability) {
 
 func destroyRelaxed(h *harness, relaxations map[string]string, authorizations ...string) (*OperationResult, error) {
 	return h.service.Destroy(context.Background(), DestroyRequest{
-		ContextName: testContextName, SkipConfirmation: true, Relaxations: relaxations, Authorizations: authorizations,
+		ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: relaxations}, Authorizations: authorizations,
 	})
 }
 
@@ -126,7 +126,7 @@ func TestAnErasePreviewShowsTheRelaxedRemovalAndTheDigestThatBindsIt(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	relaxed, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Relaxations: map[string]string{"bravo": EraseRetain}})
+	relaxed, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Command: Command{Relaxations: map[string]string{"bravo": EraseRetain}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestAnInapplicableRelaxationRefusesBeforeAnythingRuns(t *testing.T) {
 			if len(reported) != 1 || reported[0].Code != test.code || reported[0].Message != test.message || reported[0].Remediation != test.remedy {
 				t.Fatalf("the destroy refused %+v (%v)", reported, err)
 			}
-			_, err = h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Relaxations: test.relaxations})
+			_, err = h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Command: Command{Relaxations: test.relaxations}})
 			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != test.message {
 				t.Fatalf("the preview refused %+v (%v)", reported, err)
 			}
@@ -249,11 +249,11 @@ func unknownRelaxedRemoval(t *testing.T, h *harness, relaxations map[string]stri
 	return currentOperation(t, h)
 }
 
-func decisionUnder(t *testing.T, h *harness, command string, relaxations map[string]string) (string, error) {
+func decisionUnder(t *testing.T, h *harness, verb string, relaxations map[string]string) (string, error) {
 	t.Helper()
 	ctx := context.Background()
 	var decided operationPlan
-	service := h.service.relaxingFor(command, relaxations, nil)
+	service := h.service.serving(command{relaxing: relaxingOf(verb, relaxations, nil)})
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
 		var err error
 		decided, err = service.decider(nil).decide(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
@@ -410,7 +410,7 @@ func TestAFrozenUnregisteredNameSelectsTheContinuationAsARelaxationDoes(t *testi
 		"another name":             {relaxingDestroy, []string{"rhel-01", "rhel-02"}, relaxationAdded},
 		"a preview without a name": {relaxingPlan, nil, relaxationSame},
 	} {
-		if got := (Service{}).relaxingFor(tc.command, nil, tc.names).relaxing.over(frozen); got != tc.want {
+		if got := relaxingOf(tc.command, nil, tc.names).over(frozen); got != tc.want {
 			t.Errorf("%s reads %v, want %v", name, got, tc.want)
 		}
 	}
@@ -446,7 +446,7 @@ func TestPreviewRefusalNamesTheActualDestroyDryRun(t *testing.T) {
 	completeApply(t, h)
 	_, err := h.service.Plan(t.Context(), PlanRequest{
 		ContextName: testContextName, Verb: reconciliation.Destroy,
-		Relaxations: map[string]string{"absent": EraseRetain},
+		Command: Command{Relaxations: map[string]string{"absent": EraseRetain}},
 	})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != authorizeUnneeded.Code || !strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context "+testContextName) {
@@ -473,7 +473,7 @@ func TestAFinalizedOperationAdmitsExactlyTheRelaxationsItFroze(t *testing.T) {
 		{"another method for the frozen Machine", map[string]string{"c": "retain"}, true},
 		{"the frozen abandonment beside another Machine", map[string]string{"c": Abandon, "d": Abandon}, true},
 	} {
-		service := Service{relaxing: eraseRelaxing{command: "destroy", methods: check.methods}}
+		service := Service{}.serving(command{relaxing: eraseRelaxing{command: "destroy", methods: check.methods}})
 		err := service.refuseInapplicableRelaxations("lab", operationPlan{verb: reconciliation.Destroy, finalize: true}, finalized)
 		refused := slices.ContainsFunc(diagnostics.Of(err), func(entry diagnostics.Diagnostic) bool { return entry.Code == authorizeUnneeded.Code })
 		if refused != check.refused || err != nil && !refused {

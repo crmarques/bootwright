@@ -49,8 +49,8 @@ func TestTheDecisionHandsItsPreparationScopeToEveryPlanningPort(t *testing.T) {
 	}
 	for name, given := range map[string]*reconciliation.PreparationScope{"an ordinary apply": nil, "a preparation": scope} {
 		t.Run(name, func(t *testing.T) {
-			planner := &recordingPlanner{decisionPlanner: h.service}
-			d := h.service.decider(given)
+			planner := &recordingPlanner{decisionPlanner: h.service.serving(command{})}
+			d := h.service.serving(command{}).decider(given)
 			d.planner = planner
 			decided, err := decideThrough(t, h, d)
 			if err != nil || !decided.fresh {
@@ -70,8 +70,8 @@ func TestTheDecisionRefusesWhatItsPlanningPortRefusesBeforePlanning(t *testing.T
 	t.Parallel()
 	h := newHarness(t, "machine")
 	refused := errors.New("the planning port refuses")
-	planner := &recordingPlanner{decisionPlanner: h.service, refuse: refused}
-	d := h.service.decider(nil)
+	planner := &recordingPlanner{decisionPlanner: h.service.serving(command{}), refuse: refused}
+	d := h.service.serving(command{}).decider(nil)
 	d.planner = planner
 	if decided, err := decideThrough(t, h, d); !errors.Is(err, refused) || decided.fresh {
 		t.Fatalf("decision = %+v (%v), want the planning port's refusal", decided, err)

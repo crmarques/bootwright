@@ -90,13 +90,13 @@ func TestAnAbandonedEnrollmentLetsTheDestroyCompleteWithoutReachingItsHost(t *te
 	}
 	before := len(blockCalls(h, "enrollment"))
 
-	preview, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: abandoning("enrollment")})
+	preview, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Relaxations: abandoning("enrollment")}})
 	if err != nil || len(preview.Steps) != 3 || preview.Steps[1].ID != "enrollment" ||
 		preview.Steps[1].Description != "leave enrollment in place" || len(preview.Steps[1].Consumes) != 0 || len(preview.Authorizations) != 0 {
 		t.Fatalf("abandonment preview = %+v, %v", preview, err)
 	}
 
-	result, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("enrollment")})
+	result, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment")}})
 	if err != nil || result == nil || result.Receipt.State != "done" || !slices.Equal(h.capability.destroys, []string{"artifact", "provider"}) {
 		t.Fatalf("abandoning destroy = %+v, %v, effects = %v", result, err, h.capability.destroys)
 	}
@@ -116,15 +116,15 @@ func TestAnAbandonedEnrollmentLetsTheDestroyCompleteWithoutReachingItsHost(t *te
 func TestAnAbandonmentRefusesAnUnattendedDestroyAndAMachineItCannotLeave(t *testing.T) {
 	t.Parallel()
 	h := unprovedEnrollment(t)
-	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Unattended: true, Relaxations: abandoning("enrollment")})
+	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Unattended: true, Command: Command{Relaxations: abandoning("enrollment")}})
 	if firstCode(err) != "authorize.abandon-unattended" || len(h.capability.destroys) != 0 {
 		t.Fatalf("unattended abandonment = %v, effects = %v", err, h.capability.destroys)
 	}
-	_, err = h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("artifact")})
+	_, err = h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("artifact")}})
 	if firstCode(err) != "authorize.unneeded" || !strings.Contains(diagnostics.Of(err)[0].Message, "abandon=artifact") || len(h.capability.destroys) != 0 {
 		t.Fatalf("inapplicable abandonment = %v, effects = %v", err, h.capability.destroys)
 	}
-	if _, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: abandoning("artifact")}); firstCode(err) != "authorize.unneeded" {
+	if _, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Relaxations: abandoning("artifact")}}); firstCode(err) != "authorize.unneeded" {
 		t.Fatalf("inapplicable abandonment preview = %v", err)
 	}
 }
@@ -132,13 +132,13 @@ func TestAnAbandonmentRefusesAnUnattendedDestroyAndAMachineItCannotLeave(t *test
 func TestKeepGoingDefersAnEnrollmentAccessRefusalUntilItIsAbandoned(t *testing.T) {
 	t.Parallel()
 	h := unprovedEnrollment(t)
-	request := DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true}
+	request := DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true}
 	partial, err := h.service.Destroy(t.Context(), request)
 	if err == nil || partial == nil || partial.Receipt.State != "paused" || !slices.Equal(h.capability.destroys, []string{"artifact"}) {
 		t.Fatalf("partial destroy = %+v, %v, effects = %v", partial, err, h.capability.destroys)
 	}
 	before := len(blockCalls(h, "enrollment"))
-	request.Relaxations = abandoning("enrollment")
+	request.Command.Relaxations = abandoning("enrollment")
 	finished, err := h.service.Destroy(t.Context(), request)
 	if err != nil || finished == nil || finished.Receipt.State != "done" || finished.Receipt.Operation == partial.Receipt.Operation ||
 		!slices.Equal(h.capability.destroys, []string{"artifact", "provider"}) {
@@ -173,12 +173,12 @@ func TestAnAbandoningDestroyDefersNoOtherEnrollmentProof(t *testing.T) {
 		t.Fatalf("the second enrollment never started: %v", calls)
 	}
 	h.capability.observeErr = machine.EnrollmentRefused("Machine/enrollment could not prove first access as operator", "check SSH authentication")
-	request := DestroyRequest{ContextName: testContextName, KeepGoing: true, SkipConfirmation: true}
+	request := DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true}
 	partial, err := h.service.Destroy(t.Context(), request)
 	if err == nil || partial == nil || partial.Receipt.State != "paused" || !slices.Equal(h.capability.destroys, []string{"artifact"}) {
 		t.Fatalf("keep-going destroy = %+v, %v, effects = %v", partial, err, h.capability.destroys)
 	}
-	request.Relaxations = abandoning("enrollment")
+	request.Command.Relaxations = abandoning("enrollment")
 	for range 2 {
 		_, err = h.service.Destroy(t.Context(), request)
 		refused := slices.IndexFunc(diagnostics.Of(err), func(d diagnostics.Diagnostic) bool { return d.Code == "destroy.unproved-effects" })
@@ -188,10 +188,10 @@ func TestAnAbandoningDestroyDefersNoOtherEnrollmentProof(t *testing.T) {
 			t.Fatalf("partial abandonment beside a deferred proof = %v, effects = %v", diagnostics.Of(err), h.capability.destroys)
 		}
 	}
-	if _, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, KeepGoing: true, Readiness: true}); err != nil {
+	if _, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{KeepGoing: true}, Readiness: true}); err != nil {
 		t.Fatalf("keep-going preview after a refused abandonment = %v", err)
 	}
-	request.Relaxations = abandoning("enrollment", "enrollmenttwo")
+	request.Command.Relaxations = abandoning("enrollment", "enrollmenttwo")
 	finished, err := h.service.Destroy(t.Context(), request)
 	if err != nil || finished == nil || finished.Receipt.State != "done" || !slices.Equal(h.capability.destroys, []string{"artifact", "provider"}) {
 		t.Fatalf("abandoning both = %+v, %v, effects = %v", finished, err, h.capability.destroys)
@@ -212,7 +212,7 @@ func TestAnInterruptedAbandonmentResolvesWithoutReachingItsHost(t *testing.T) {
 		}
 		return nil
 	}
-	request := DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("enrollment")}
+	request := DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment")}}
 	if _, err := h.service.Destroy(t.Context(), request); err == nil || !interrupted {
 		t.Fatalf("interrupted abandonment = %v, fired = %t", err, interrupted)
 	}
@@ -257,7 +257,7 @@ func TestAnAbandoningReplacementRepeatsItsAbandonmentWhenResolutionProvesNothing
 	}
 	h.capability.outcomes = nil
 	replaced, _ := currentRecord(t, h)
-	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("bravo")})
+	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("bravo")}})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != engineOutcomeUnknown.Code || !strings.Contains(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName) ||
 		!strings.Contains(reported[0].Remediation, "--authorize abandon=bravo") {

@@ -264,15 +264,15 @@ func unregisteredFlags(plan reconciliation.Plan) []string {
 	return []string{"--unregistered", strings.Join(slices.Sorted(maps.Keys(names)), ",")}
 }
 
-func (s Service) refuseUnneededTokens(contextName string, decided, marked operationPlan) error {
+func (s engine) refuseUnneededTokens(contextName string, decided, marked operationPlan) error {
 	if err := s.refuseInapplicableRelaxations(contextName, decided, finalizedRelaxations(marked)); err != nil || !decided.unclaimed && !decided.noop {
 		return err
 	}
 	return s.acknowledgedReleases(contextName, decided)
 }
 
-func (s Service) acknowledgedReleases(contextName string, decided operationPlan) error {
-	if len(s.relaxing.unregistered) == 0 || decided.verb != reconciliation.Destroy || decided.finalize {
+func (s engine) acknowledgedReleases(contextName string, decided operationPlan) error {
+	if len(s.command.relaxing.unregistered) == 0 || decided.verb != reconciliation.Destroy || decided.finalize {
 		return nil
 	}
 	var frozen map[string]bool
@@ -280,7 +280,7 @@ func (s Service) acknowledgedReleases(contextName string, decided operationPlan)
 	if !decided.noop {
 		frozen, tokens = frozenUnregistered(decided.plan), authorizing(decided.plan)
 	}
-	for _, name := range slices.Sorted(maps.Keys(s.relaxing.unregistered)) {
+	for _, name := range slices.Sorted(maps.Keys(s.command.relaxing.unregistered)) {
 		if frozen[name] {
 			continue
 		}

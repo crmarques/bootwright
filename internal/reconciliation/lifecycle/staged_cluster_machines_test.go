@@ -121,7 +121,7 @@ func TestOneClustersTakeBackRefusesARunningOrConvergedNode(t *testing.T) {
 		if len(flags) == 4 {
 			clusters = strings.Split(flags[3], ",")
 		}
-		if _, err := converged.h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Floor: string(floor), FloorClusters: clusters}); err != nil {
+		if _, err := converged.h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Floor: string(floor), FloorClusters: clusters}}); err != nil {
 			t.Fatalf("the named exit %v refuses: %v", flags, diagnostics.Of(err))
 		}
 	}
@@ -203,7 +203,7 @@ func TestTheExitImpactReadsTheContextsRecords(t *testing.T) {
 		if records {
 			read = done
 		}
-		exit, err := h.service.impactOf(context.Background(), plan, seed, []string{"service"}, keptAnswer{}, read)
+		exit, err := h.service.serving(command{}).impactOf(context.Background(), plan, seed, []string{"service"}, keptAnswer{}, read)
 		if err != nil || exit.impact != want {
 			t.Fatalf("with records %v the impact is %v %v (%v), want %v", records, exit.impact, exit.impacts, err, want)
 		}

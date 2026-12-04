@@ -25,8 +25,8 @@ func newApplyInvocation(selection reconciliation.Selection, explicit *reconcilia
 	}}
 }
 
-func (s Service) proveInvocationIdentity(identity ContextIdentity) error {
-	if a := s.applyInvocation; a != nil && a.receipt.Sequence != 0 &&
+func (s engine) proveInvocationIdentity(identity ContextIdentity) error {
+	if a := s.invocation; a != nil && a.receipt.Sequence != 0 &&
 		(a.incarnation != identity.Incarnation || a.receipt.Revision != identity.Revision) {
 		return enginePlanMoved.Fail("the selected revision or context identity changed between phases of this apply",
 			"review the context and repeat the command")
@@ -34,8 +34,8 @@ func (s Service) proveInvocationIdentity(identity ContextIdentity) error {
 	return nil
 }
 
-func (s Service) admitInvocation(ctx context.Context, tx Transaction, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, fresh bool) error {
-	a := s.applyInvocation
+func (s engine) admitInvocation(ctx context.Context, tx Transaction, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, fresh bool) error {
+	a := s.invocation
 	if a == nil {
 		return nil
 	}
@@ -53,8 +53,8 @@ func (s Service) admitInvocation(ctx context.Context, tx Transaction, store Oper
 }
 
 // A rebind can issue custody material before the execution transaction.
-func (s Service) admitContinuingRebind(ctx context.Context, name string, decided operationPlan) error {
-	return s.mutateAdmitted(ctx, name, s.startCheck, func(tx Transaction) error {
+func (s engine) admitContinuingRebind(ctx context.Context, name string, decided operationPlan, check func(View) error) error {
+	return s.mutateAdmitted(ctx, name, check, func(tx Transaction) error {
 		store := s.store(tx)
 		changed := func(current basis) error { return s.contextChanged(decided, decided.basis, current) }
 		operation, plan, _, err := s.verifyBasis(ctx, store, decided.basis, changed)
@@ -68,15 +68,15 @@ func (s Service) admitContinuingRebind(ctx context.Context, name string, decided
 	})
 }
 
-func (s Service) invocationContext(ctx context.Context) context.Context {
-	if a := s.applyInvocation; a != nil && a.receipt.Sequence != 0 {
+func (s engine) invocationContext(ctx context.Context) context.Context {
+	if a := s.invocation; a != nil && a.receipt.Sequence != 0 {
 		return operationstore.WithApplyInvocation(ctx, a.receipt.Sequence)
 	}
 	return ctx
 }
 
-func (s Service) closeInvocation(ctx context.Context, name string, result *OperationResult, cause error) error {
-	a := s.applyInvocation
+func (s engine) closeInvocation(ctx context.Context, name string, result *OperationResult, cause error) error {
+	a := s.invocation
 	if a.receipt.Sequence == 0 {
 		return nil
 	}

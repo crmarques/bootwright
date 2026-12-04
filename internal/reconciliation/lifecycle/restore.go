@@ -231,6 +231,10 @@ type KeptChange struct {
 }
 
 func (s Service) KeptChanges(ctx context.Context, name string, candidate desiredstate.Sources) (KeptChange, error) {
+	return s.serving(command{}).keptChangesOf(ctx, name, candidate)
+}
+
+func (s engine) keptChangesOf(ctx context.Context, name string, candidate desiredstate.Sources) (KeptChange, error) {
 	if err := s.available(ctx); err != nil {
 		return KeptChange{}, err
 	}

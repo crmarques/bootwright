@@ -161,7 +161,7 @@ func TestAnAddonOfAKeptInstallationRunsOnItsNodes(t *testing.T) {
 	cluster.addon.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "edge"}}
 	completeApply(t, cluster.h)
 	before := untouchedOf(cluster.h)
-	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageAddOns), SkipConfirmation: true})
+	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns)}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step addon runs on Machine/node-1, Machine/node-2:") || strings.Contains(reported[0].Message, "ceph-1") {
 		t.Fatalf("destroy --stage add-ons over an add-on of a kept installation returned %v", reported)
 	}

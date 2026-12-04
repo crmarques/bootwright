@@ -419,7 +419,7 @@ func TestAReplacedRemovalsWaivedAttemptLetsTheReplacementTakeNothingBack(t *test
 	recorded.attemptsDecide, recorded.relaxes = true, true
 	recorded.refuse = map[string]error{"service": partialErase.Fail("the withdrawal did not complete", partialErase.Remedy)}
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true,
-		Relaxations: map[string]string{"service": EraseRetain}, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
+		Command: Command{Relaxations: map[string]string{"service": EraseRetain}}, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 	if firstCode(err) != partialErase.Code {
 		t.Fatalf("the waived removal = %v (%v), want %s", diagnostics.Of(err), err, partialErase.Code)
 	}
@@ -494,7 +494,7 @@ func TestAReplacedRemovalsAttemptKeepsItsEffectInTheReplacement(t *testing.T) {
 func TestARelaxationOfAStepWithNothingToTakeBackIsUnneeded(t *testing.T) {
 	t.Parallel()
 	h, _ := recordedHarness(t, map[string]bool{"service": true})
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Relaxations: map[string]string{"service": EraseRetain}})
+	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Relaxations: map[string]string{"service": EraseRetain}}})
 	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "authorize.unneeded" || !strings.Contains(reported[0].Message, "records prove it has nothing to take back") {
 		t.Fatalf("a relaxation of a step with nothing to take back = %+v (%v)", reported, err)
 	}

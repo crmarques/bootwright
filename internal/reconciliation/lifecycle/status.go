@@ -17,6 +17,10 @@ import (
 // Status derives the machine-readable view of durable state. It performs no
 // probe, allocates no identity and writes nothing.
 func (s Service) Status(ctx context.Context, request StatusRequest) (*StatusResult, error) {
+	return s.serving(command{}).statusOf(ctx, request)
+}
+
+func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusResult, error) {
 	if err := s.available(ctx); err != nil {
 		return nil, err
 	}
@@ -187,7 +191,7 @@ func settlement(state string) int {
 	return 0
 }
 
-func (s Service) status(ctx context.Context, view View) (*StatusResult, *api.Catalog, error) {
+func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Catalog, error) {
 	result := &StatusResult{
 		Context:         view.Identity(),
 		Clusters:        []ClusterSummary{},
@@ -288,7 +292,7 @@ func (s Service) status(ctx context.Context, view View) (*StatusResult, *api.Cat
 	return result, selected, nil
 }
 
-func (s Service) lifecycleSummary(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState, blocks []BlockResult, logs []string) (*LifecycleSummary, error) {
+func (s engine) lifecycleSummary(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState, blocks []BlockResult, logs []string) (*LifecycleSummary, error) {
 	next, err := s.decider(nil).nextOver(ctx, view, store, operation, plan, states)
 	if err != nil {
 		return nil, err
@@ -381,7 +385,7 @@ func idleSteps(view View, unindexed []string, room bool) []string {
 // then that removal and the deletion its apply's refusal names are offered. A
 // completed removal holding such a block is refused by both verbs, which name
 // the deletion the context guard admits, so that deletion alone is offered.
-func (s Service) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, next string, contradicted []string) ([]string, error) {
+func (s engine) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, next string, contradicted []string) ([]string, error) {
 	steps := []string{}
 	if operation.State == reconciliation.OperationDone {
 		held, err := unfinishedOver(ctx, store, operation, frozen, states)
@@ -523,7 +527,7 @@ func (s Service) setupGates(ctx context.Context, view View) bool {
 // replacement is a fresh removal, which is not held to that re-proof but
 // proves the host's setup like every transition that registers, so setup
 // takes its place while setup gates it.
-func (s Service) continuation(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, next string) []string {
+func (s engine) continuation(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, next string) []string {
 	command := continuationCommand(view.Identity().Name, operation, frozen, states)
 	if !pendingRemains(frozen, states) {
 		return []string{command}

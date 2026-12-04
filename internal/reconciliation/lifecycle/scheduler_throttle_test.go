@@ -105,7 +105,7 @@ func TestResolutionSkipsAFullThrottleWithoutBlockingOtherObservations(t *testing
 		"alpha": reconciliation.BlockUnknown, "bravo": reconciliation.BlockUnknown, "charlie": reconciliation.BlockUnknown,
 	}
 	service := Service{options: Options{Concurrency: 16, Throttle: 1}}
-	run := service.newScheduler(invocation{plan: plan}, states, reconciliation.Selection{}, removalPhases{}, removalPhases{})
+	run := service.serving(command{}).newScheduler(invocation{plan: plan}, states, reconciliation.Selection{}, removalPhases{}, removalPhases{})
 	run.running["alpha"], run.observed["alpha"] = true, true
 	run.held["shared"], run.throttled["ceph/first"] = "alpha", 1
 

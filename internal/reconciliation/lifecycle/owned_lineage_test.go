@@ -14,7 +14,7 @@ import (
 func TestTheOwnedLineageReadsEachRemovalStepsSettledEffect(t *testing.T) {
 	t.Parallel()
 	h := unprovedEnrollment(t)
-	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Relaxations: abandoning("enrollment")}); err != nil {
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment")}}); err != nil {
 		t.Fatal(err)
 	}
 	store := h.service.store(h.workspace.view())

@@ -1,0 +1,102 @@
+package lifecycle
+
+import (
+	"maps"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+)
+
+// Command is what the operator asked of one invocation; the CLI builds it once and nothing changes it.
+type Command struct {
+	KeepGoing     bool
+	Parallelism   int
+	Floor         string
+	FloorClusters []string
+	Relaxations   map[string]string
+	Unregistered  []string
+}
+
+type command struct {
+	keepGoing   bool
+	concurrency int
+	floor       stagedFloor
+	relaxing    eraseRelaxing
+	preparation explicitPreparation
+	// Only the installation phase following this invocation's completed preparation inherits admission.
+	completedPreparation string
+}
+
+type explicitPreparation struct {
+	scope   *reconciliation.PreparationScope
+	preview bool
+}
+
+// engine serves one command with the Service's dependencies; another command takes a new engine.
+type engine struct {
+	Service
+	command    command
+	invocation *applyInvocation
+}
+
+func (s Service) serving(c command) engine {
+	return engine{Service: s, command: c}
+}
+
+func planCommandOf(verb reconciliation.Verb, asked Command) (command, error) {
+	fixed, err := parallelismOf(asked.Parallelism)
+	if err != nil {
+		return command{}, err
+	}
+	fixed.keepGoing = asked.KeepGoing && verb == reconciliation.Destroy
+	if asked.Floor != "" && verb != reconciliation.Destroy {
+		return command{}, engineInputInvalid.Fail("only a destroy takes a floor", "repeat the preview with --stage selecting what an apply starts")
+	}
+	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations); err != nil {
+		return command{}, err
+	}
+	fixed.relaxing = relaxingOf(relaxingPlan, asked.Relaxations, asked.Unregistered)
+	return fixed, nil
+}
+
+func destroyCommandOf(asked Command) (command, error) {
+	fixed, err := parallelismOf(asked.Parallelism)
+	if err != nil {
+		return command{}, err
+	}
+	fixed.relaxing = relaxingOf(relaxingDestroy, asked.Relaxations, asked.Unregistered)
+	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations); err != nil {
+		return command{}, err
+	}
+	fixed.keepGoing = asked.KeepGoing
+	return fixed, nil
+}
+
+func parallelismOf(value int) (command, error) {
+	if value < 0 {
+		return command{}, engineInputInvalid.Fail("parallelism must not be negative", "use zero for the service default or a positive running-step limit")
+	}
+	return command{concurrency: value}, nil
+}
+
+func relaxingOf(verb string, methods map[string]string, unregistered []string) eraseRelaxing {
+	relaxing := eraseRelaxing{command: verb, methods: maps.Clone(methods)}
+	for _, name := range unregistered {
+		if relaxing.unregistered == nil {
+			relaxing.unregistered = map[string]bool{}
+		}
+		relaxing.unregistered[name] = true
+	}
+	return relaxing
+}
+
+func (c command) afterPreparation(operation string) command {
+	c.completedPreparation = operation
+	return c
+}
+
+func (e engine) concurrency() int {
+	if e.command.concurrency > 0 {
+		return e.command.concurrency
+	}
+	return e.Service.Concurrency()
+}

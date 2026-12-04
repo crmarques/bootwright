@@ -13,11 +13,11 @@ import (
 )
 
 // A failed removal's replacement continues it; a destroy of an unfinished apply starts a new flow.
-func (s Service) startsFlow(decided operationPlan) bool {
+func (s engine) startsFlow(decided operationPlan) bool {
 	if !decided.fresh || decided.verb == reconciliation.Destroy && decided.basis.record.Verb == reconciliation.Destroy {
 		return false
 	}
-	return s.completedPreparation == "" || decided.predecessor != s.completedPreparation
+	return s.command.completedPreparation == "" || decided.predecessor != s.command.completedPreparation
 }
 
 type admissionWorkspace interface {
@@ -74,7 +74,7 @@ func (s Service) containers(blocks []reconciliation.Block, block reconciliation.
 }
 
 // prepareStart freezes the fleet and identities; native readings share one observer scope under the lease.
-func (s Service) prepareStart(ctx context.Context, view View, decided operationPlan, before basis) (func(View) error, error) {
+func (s engine) prepareStart(ctx context.Context, view View, decided operationPlan, before basis) (func(View) error, error) {
 	if !s.startsFlow(decided) {
 		return nil, nil
 	}
@@ -160,7 +160,7 @@ type startReading struct {
 	err   error
 }
 
-func (s Service) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch) error {
+func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch) error {
 	if s.options.BeginInvocation != nil {
 		var release func()
 		ctx, release = s.options.BeginInvocation(ctx)
@@ -173,7 +173,7 @@ func (s Service) proveStartPower(ctx context.Context, name string, decided opera
 			native = append(native, index)
 		}
 	}
-	finished := make(chan startReading, max(1, min(s.Concurrency(), len(native))))
+	finished := make(chan startReading, max(1, min(s.concurrency(), len(native))))
 	readings := make([]startReading, len(targets))
 	next, running, failed := 0, 0, false
 	for {
@@ -268,7 +268,7 @@ func containedPower(target startTarget, targets []startTarget, readings []startR
 	return Quiescence{State: Quiescent, Reason: "every node Machine of its host cluster is proved off"}
 }
 
-func (s Service) startPowerRepeat(name string, decided operationPlan) string {
+func (s engine) startPowerRepeat(name string, decided operationPlan) string {
 	if prep := decided.removed().Preparation; decided.verb == reconciliation.Apply && prep != nil && prep.Command != string(reconciliation.Apply) {
 		return preparationScopeCommand(name, *prep)
 	}
@@ -382,7 +382,7 @@ func startOwners(ctx context.Context, store recordReader, decided operationPlan)
 	return nil, nil
 }
 
-func (s Service) entryTargets(ctx context.Context, view View, decided operationPlan) ([]reconciliation.Block, error) {
+func (s engine) entryTargets(ctx context.Context, view View, decided operationPlan) ([]reconciliation.Block, error) {
 	if !s.startsFlow(decided) {
 		return nil, nil
 	}
@@ -522,7 +522,7 @@ func (s Service) readStartPower(ctx context.Context, target startTarget, launch 
 	return target.reader.StartPower(ctx, probe)
 }
 
-func (s Service) startFor(ctx context.Context, identity ContextIdentity, decided operationPlan) (func(View) error, error) {
+func (s engine) startFor(ctx context.Context, identity ContextIdentity, decided operationPlan) (func(View) error, error) {
 	var check func(View) error
 	err := s.workspace.ReadLifecycle(ctx, identity.Name, func(view View) error {
 		if view.Identity() != identity {
@@ -535,7 +535,7 @@ func (s Service) startFor(ctx context.Context, identity ContextIdentity, decided
 	return check, err
 }
 
-func (s Service) startAfterFinalization(ctx context.Context, identity ContextIdentity, verb reconciliation.Verb, selection reconciliation.Selection, scope *reconciliation.PreparationScope, marked operationPlan) (func(View) error, error) {
+func (s engine) startAfterFinalization(ctx context.Context, identity ContextIdentity, verb reconciliation.Verb, selection reconciliation.Selection, scope *reconciliation.PreparationScope, marked operationPlan) (func(View) error, error) {
 	var check func(View) error
 	err := s.workspace.ReadLifecycle(ctx, identity.Name, func(view View) error {
 		if view.Identity() != identity {
@@ -551,8 +551,8 @@ func (s Service) startAfterFinalization(ctx context.Context, identity ContextIde
 	return check, err
 }
 
-func (s Service) finishBeforeStart(ctx context.Context, identity ContextIdentity, marked operationPlan, selection reconciliation.Selection) (*OperationResult, error) {
-	if err := s.finalize(ctx, identity.Name, marked); err != nil {
+func (s engine) finishBeforeStart(ctx context.Context, identity ContextIdentity, marked operationPlan, selection reconciliation.Selection, check func(View) error) (*OperationResult, error) {
+	if err := s.finalize(ctx, identity.Name, marked, check); err != nil {
 		return nil, err
 	}
 	next := marked.verb

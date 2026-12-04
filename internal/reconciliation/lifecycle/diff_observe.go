@@ -41,7 +41,7 @@ type fragment struct {
 	projection Projection
 }
 
-func (s Service) observeDiff(ctx context.Context, name string, read *diffRead) error {
+func (s engine) observeDiff(ctx context.Context, name string, read *diffRead) error {
 	read.observed = true
 	blocks := read.observedBlocks()
 	if len(blocks) == 0 {
@@ -118,7 +118,7 @@ func (s Service) reproveDiff(ctx context.Context, view RunView, store recordRead
 }
 
 // inspectAll starts observations in frozen order, a full throttle never holding back a later block that may run.
-func (s Service) inspectAll(ctx context.Context, view RunView, store recordReader, approved approved, read *diffRead, blocks []reconciliation.Block, material stepMaterial) map[string]blockReading {
+func (s engine) inspectAll(ctx context.Context, view RunView, store recordReader, approved approved, read *diffRead, blocks []reconciliation.Block, material stepMaterial) map[string]blockReading {
 	readings := make(map[string]blockReading, len(blocks))
 	settle := func(block reconciliation.Block, reading blockReading) {
 		reading.implementation = block.Implementation
@@ -136,7 +136,7 @@ func (s Service) inspectAll(ctx context.Context, view RunView, store recordReade
 	}
 	shared := NewSharedReadings()
 	fanout.Run(ctx, fanout.Options[reconciliation.Block, blockReading]{
-		Limit: s.Concurrency(), Throttle: s.Throttle(),
+		Limit: s.concurrency(), Throttle: s.Throttle(),
 		Key: func(block reconciliation.Block) string { return block.Throttle },
 		Settled: func(index int, outcome fanout.Outcome[blockReading]) {
 			if !outcome.Started {

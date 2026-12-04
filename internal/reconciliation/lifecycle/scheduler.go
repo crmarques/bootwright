@@ -37,7 +37,7 @@ type step struct {
 // re-evaluates as each one settles. It owns no durable state: the block
 // records remain the truth, and this decides only what runs next.
 type scheduler struct {
-	service Service
+	service engine
 	invocation
 	selection reconciliation.Selection
 	bound     int
@@ -115,7 +115,7 @@ type positionedWarning struct {
 // converge runs the operation's blocks until nothing more may start, and
 // reports whether it stopped at a stage or operator-stop boundary and what any
 // block that did not complete reported.
-func (s Service) converge(ctx context.Context, work invocation, phases removalPhases, states map[string]reconciliation.BlockState, selection reconciliation.Selection) (bool, []diagnostics.Diagnostic, error) {
+func (s engine) converge(ctx context.Context, work invocation, phases removalPhases, states map[string]reconciliation.BlockState, selection reconciliation.Selection) (bool, []diagnostics.Diagnostic, error) {
 	if work.clusterStarts == nil && (work.operation.Verb == reconciliation.Apply && work.operation.Predecessor != "" || work.operation.Verb == reconciliation.Destroy) {
 		work.clusterStarts = &sync.Map{}
 	}
@@ -134,7 +134,7 @@ func (s Service) converge(ctx context.Context, work invocation, phases removalPh
 // else, leaving the block states it was given holding what each one proved.
 // removal, when set, says a fresh removal resolves an apply's blocks, by the
 // check of the block of that plan that takes each one back.
-func (s Service) observe(ctx context.Context, work invocation, phases removalPhases, states map[string]reconciliation.BlockState, removal *reconciliation.Plan, removalPlanPhases removalPhases) (map[string]error, error) {
+func (s engine) observe(ctx context.Context, work invocation, phases removalPhases, states map[string]reconciliation.BlockState, removal *reconciliation.Plan, removalPlanPhases removalPhases) (map[string]error, error) {
 	run := s.newScheduler(work, states, reconciliation.Selection{}, phases, removalPlanPhases)
 	run.observeOnly = true
 	run.removal = removal
@@ -159,11 +159,11 @@ func (s Service) Throttle() int {
 	return s.options.Throttle
 }
 
-func (s Service) newScheduler(work invocation, states map[string]reconciliation.BlockState, selection reconciliation.Selection, phases, removalPlanPhases removalPhases) *scheduler {
+func (s engine) newScheduler(work invocation, states map[string]reconciliation.BlockState, selection reconciliation.Selection, phases, removalPlanPhases removalPhases) *scheduler {
 	plan := work.plan
 	return &scheduler{
-		keepGoing: s.keepGoing && work.operation.Verb == reconciliation.Destroy,
-		service:   s, invocation: work, selection: selection, bound: s.Concurrency(),
+		keepGoing: s.command.keepGoing && work.operation.Verb == reconciliation.Destroy,
+		service:   s, invocation: work, selection: selection, bound: s.concurrency(),
 		states: states, readiness: newReadiness(plan, states), running: map[string]bool{}, observed: map[string]bool{}, worked: map[string]bool{},
 		unstarted: map[string]bool{}, announced: map[string]int{},
 		held: map[string]string{}, leases: s.proofLeases(plan), leasedKeys: map[string]*leaseHold{}, throttled: map[string]int{}, throttle: s.Throttle(), causes: map[string]error{},

@@ -848,34 +848,34 @@ func refuseTrimmed(name string, operation operationstore.Operation) error {
 	return prepareRefused.Fail(took+", and only an apply restores it", "restore it with "+contextCommand(name, string(reconciliation.Apply))+" first")
 }
 
-func (s Service) withFloor(floor string, clusters []string, relaxations map[string]string) (Service, error) {
+func floorOfCommand(floor string, clusters []string, relaxations map[string]string) (stagedFloor, error) {
 	if floor == "" && len(clusters) != 0 {
-		return s, engineInputInvalid.Fail("--clusters narrows only a staged destroy", "repeat with --stage machines, --stage clusters or --stage add-ons, or destroy without --clusters")
+		return stagedFloor{}, engineInputInvalid.Fail("--clusters narrows only a staged destroy", "repeat with --stage machines, --stage clusters or --stage add-ons, or destroy without --clusters")
 	}
 	if floor == "" {
-		return s, nil
+		return stagedFloor{}, nil
 	}
 	if !reconciliation.ValidFloor(reconciliation.Stage(floor)) {
-		return s, engineInputInvalid.Fail("--stage "+floor+" is no stage a destroy takes back from", "name one of substrates, machines, clusters or add-ons, or destroy without --stage")
+		return stagedFloor{}, engineInputInvalid.Fail("--stage "+floor+" is no stage a destroy takes back from", "name one of substrates, machines, clusters or add-ons, or destroy without --stage")
 	}
 	if len(clusters) != 0 && !reconciliation.NarrowsToClusters(reconciliation.Stage(floor)) {
-		return s, engineInputInvalid.Fail("--clusters narrows only the machines, clusters or add-ons floor, and the "+floor+" stage holds steps no cluster owns", "repeat with --stage machines, --stage clusters or --stage add-ons, or without --clusters")
+		return stagedFloor{}, engineInputInvalid.Fail("--clusters narrows only the machines, clusters or add-ons floor, and the "+floor+" stage holds steps no cluster owns", "repeat with --stage machines, --stage clusters or --stage add-ons, or without --clusters")
 	}
 	for _, cluster := range clusters {
 		if !reconciliation.ValidSegment(cluster) {
-			return s, engineInputInvalid.Fail("--clusters names must be lowercase DNS labels", "repeat naming each cluster by its name")
+			return stagedFloor{}, engineInputInvalid.Fail("--clusters names must be lowercase DNS labels", "repeat naming each cluster by its name")
 		}
 	}
 	for machine, method := range relaxations {
 		if method == Abandon {
-			return s, engineInputInvalid.Fail("--authorize abandon="+machine+" leaves steps in place, which a staged destroy never does", "repeat without abandon=, or destroy without --stage")
+			return stagedFloor{}, engineInputInvalid.Fail("--authorize abandon="+machine+" leaves steps in place, which a staged destroy never does", "repeat without abandon=, or destroy without --stage")
 		}
 	}
-	s.floor = stagedFloor{stage: reconciliation.Stage(floor), clusters: slices.Compact(slices.Sorted(slices.Values(clusters)))}
-	if len(s.floor.clusters) == 0 {
-		s.floor.clusters = nil
+	fixed := stagedFloor{stage: reconciliation.Stage(floor), clusters: slices.Compact(slices.Sorted(slices.Values(clusters)))}
+	if len(fixed.clusters) == 0 {
+		fixed.clusters = nil
 	}
-	return s, nil
+	return fixed, nil
 }
 
 func keptSteps(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) ([]string, error) {

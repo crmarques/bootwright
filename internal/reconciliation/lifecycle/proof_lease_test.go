@@ -99,7 +99,7 @@ func TestAKeptLeaseNeedsEveryOtherDependencyOfItsInstallationAdmitted(t *testing
 		t.Fatal(err)
 	}
 	states := map[string]reconciliation.BlockState{"preflight-east": reconciliation.BlockDone, "cluster-media-east": reconciliation.BlockFailed, "cluster-install-east": reconciliation.BlockPending}
-	c := Service{}.newScheduler(invocation{plan: plan}, states, reconciliation.Selection{}, removalPhases{}, removalPhases{})
+	c := Service{}.serving(command{}).newScheduler(invocation{plan: plan}, states, reconciliation.Selection{}, removalPhases{}, removalPhases{})
 	if c.leaseKept("cluster-install-east") {
 		t.Fatal("a lease was kept for an installation whose media failed")
 	}

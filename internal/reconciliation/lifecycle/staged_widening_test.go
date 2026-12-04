@@ -32,7 +32,7 @@ func unfinishedStagedDestroys() map[string]func(*testing.T, *harness) {
 		"unknown": func(t *testing.T, h *harness) {
 			completeApply(t, h)
 			h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
-			if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+			if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 				t.Fatal("a staged destroy whose block lost its outcome reported success")
 			}
 			h.capability.outcomes = nil
@@ -88,7 +88,7 @@ func TestALowerFloorWidensAnUnfinishedStagedDestroyCumulatively(t *testing.T) {
 	h := stagedHarness(t)
 	completeApply(t, h)
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose block failed reported success")
 	}
 	h.capability.outcomes = nil
@@ -111,7 +111,7 @@ func TestALaterFloorOverAnUnfinishedStagedDestroyRefuses(t *testing.T) {
 	h := newPlannedHarness(t, chainedDefinitions())
 	failedStagedRemoval(t, h)
 	before := untouchedOf(h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageAddOns), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageChanged.Code || !strings.Contains(reported[0].Remediation, "destroy --context "+testContextName+" --stage clusters") ||
 		!strings.HasSuffix(reported[0].Remediation, "review taking back the whole context with bootwright destroy --dry-run --context "+testContextName+" and run bootwright destroy --context "+testContextName) {
@@ -137,12 +137,12 @@ func TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan(t *testing.T) {
 	h := newPlannedHarness(t, chainedDefinitions())
 	h.capability.consumes = map[string][]string{"charlie": {reconciliation.AuthorizationDataLoss}, "alpha": {reconciliation.AuthorizationDataLoss}}
 	completeApply(t, h)
-	stagedPreview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Floor: string(reconciliation.StageClusters)})
+	stagedPreview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Floor: string(reconciliation.StageClusters)}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), Authorizations: stagedPreview.Authorizations, SkipConfirmation: true, Unattended: true}); err == nil {
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, Authorizations: stagedPreview.Authorizations, SkipConfirmation: true, Unattended: true}); err == nil {
 		t.Fatal("a staged destroy whose block failed reported success")
 	}
 	h.capability.outcomes = nil
@@ -208,7 +208,7 @@ func failedStagedRetiringRemoval(t *testing.T) (*harness, *retiringTestCapabilit
 	completeApply(t, h)
 	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 	requireFired(t, err)
 	staged, _ := currentRecord(t, h)
 	leaveRunning(t, h, "storage")
@@ -255,7 +255,7 @@ func TestAWideningRefusesBeforeResolvingAStagedDestroyWhoseRuleMoved(t *testing.
 			h, c, staged := failedStagedRetiringRemoval(t)
 			c.removes["machine"] = false
 			calls := len(h.capability.calls)
-			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(floor), SkipConfirmation: true})
+			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(floor)}, SkipConfirmation: true})
 			if firstCode(err) != "destroy.inverse-moved" || len(h.capability.calls) != calls {
 				t.Fatalf("a widening over a moved rule = %v after calls %v", diagnostics.Of(err), h.capability.calls[calls:])
 			}
@@ -280,7 +280,7 @@ func TestAWideningRefusesBeforeResolvingAStagedDestroyWhoseRecordsMoved(t *testi
 		c.Capabilities = boundResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: recorded}
 	})
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	requireFired(t, err)
 	h.capability.outcomes = nil
 	staged, plan := currentRecord(t, h)
@@ -309,7 +309,7 @@ func TestAWideningDoesNotRemoveAStepTheStagedDestroyRemoved(t *testing.T) {
 	completeApply(t, h)
 	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose second block failed reported success")
 	}
 	h.capability.outcomes = nil
@@ -347,7 +347,7 @@ func TestAWideningReleasesTheStagedDestroysBindingBesideTheLineages(t *testing.T
 	h.binder.versions["bmc"] = "ver-2"
 	presentedTo(h)
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), Authorizations: []string{RebindAuthorization + "bmc"}, SkipConfirmation: true}); err == nil {
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, Authorizations: []string{RebindAuthorization + "bmc"}, SkipConfirmation: true}); err == nil {
 		t.Fatal("a staged destroy whose block failed reported success")
 	}
 	h.capability.outcomes = nil
@@ -389,7 +389,7 @@ func TestAWideningOverARestoreRemovesEachStepOnce(t *testing.T) {
 			if name == "partly removed" {
 				h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
 			}
-			if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+			if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
 				t.Fatal("a staged destroy whose block failed reported success")
 			}
 			h.capability.outcomes = nil
@@ -414,7 +414,7 @@ func TestALowerFloorWideningRepeatsItsFloorWhenResolutionProvesNothing(t *testin
 	h := newPlannedHarness(t, chainedDefinitions())
 	unfinishedStagedDestroys()["unknown"](t, h)
 	staged, _ := currentRecord(t, h)
-	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageMachines), SkipConfirmation: true})
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != engineOutcomeUnknown.Code || !strings.HasSuffix(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName+" --stage machines to observe it again") {
 		t.Fatalf("a lower floor's widening whose resolution proved nothing returned %+v", reported)

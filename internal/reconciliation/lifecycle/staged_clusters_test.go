@@ -41,7 +41,7 @@ func twoClusters(t *testing.T, extra ...reconciliation.BlockDefinition) *harness
 }
 
 func clusterDestroy(h *harness, floor reconciliation.Stage, clusters ...string) (*OperationResult, error) {
-	return h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(floor), Clusters: clusters, SkipConfirmation: true})
+	return h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(floor), FloorClusters: clusters}, SkipConfirmation: true})
 }
 
 // A staged destroy narrowed to one cluster takes back that cluster's steps and
@@ -53,7 +53,7 @@ func TestAStagedDestroyNarrowedToAClusterKeepsTheOtherCluster(t *testing.T) {
 	ctx := context.Background()
 	h := twoClusters(t)
 	completeApply(t, h)
-	preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Floor: string(reconciliation.StageClusters), FloorClusters: []string{"a"}})
+	preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Floor: string(reconciliation.StageClusters), FloorClusters: []string{"a"}}})
 	if err != nil || preview.Scope == nil || !slices.Equal(preview.Scope.Clusters, []string{"a"}) || !slices.Equal(preview.Scope.Kept, []string{"alpha", "cluster-b"}) {
 		t.Fatalf("the narrowed preview reads %+v (%v)", preview, err)
 	}
@@ -187,7 +187,7 @@ func TestAnUnfinishedNarrowedStagedDestroyContinuesAndWidensByItsClusters(t *tes
 		t.Fatalf("--clusters b over the unfinished destroy returned %v %+v", err, reported)
 	}
 	before.require(t, h)
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Floor: string(reconciliation.StageClusters), FloorClusters: []string{"a", "b"}})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Floor: string(reconciliation.StageClusters), FloorClusters: []string{"a", "b"}}})
 	if err != nil || preview.Widens == nil || preview.Widens.Operation != failed.ID || !slices.Equal(preview.Widens.FromClusters, []string{"a"}) {
 		t.Fatalf("the covering preview reads %+v (%v)", preview, err)
 	}

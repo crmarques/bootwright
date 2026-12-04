@@ -297,13 +297,13 @@ func TestUnregisteredFlagLetsTheRerunProceed(t *testing.T) {
 	}
 	holdInstallationSecrets(journey, runner.request)
 	setRunning(machines, false)
-	preview, err := journey.Service.Plan(context.Background(), lifecycle.PlanRequest{ContextName: lifecycle.JourneyContext, Verb: reconciliation.Destroy, Unregistered: []string{"rhel-01"}})
+	preview, err := journey.Service.Plan(context.Background(), lifecycle.PlanRequest{ContextName: lifecycle.JourneyContext, Verb: reconciliation.Destroy, Command: lifecycle.Command{Unregistered: []string{"rhel-01"}}})
 	if err != nil || !slices.ContainsFunc(preview.Steps, func(step lifecycle.PlanStep) bool {
 		return step.ID == installation.BlockID("rhel-01") && strings.Contains(step.Description, "unregistered with the subscription service's own tools") && !slices.Contains(step.Impacts, "unregister-subscription rhel-01")
 	}) {
 		t.Fatalf("the acknowledged preview = %+v (%v)", preview, err)
 	}
-	destroy.Unregistered = []string{"rhel-01"}
+	destroy.Command.Unregistered = []string{"rhel-01"}
 	result, err := journey.Service.Destroy(context.Background(), destroy)
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
 		t.Fatalf("the acknowledged destroy = %+v, %+v (%v)", result, diagnostics.Of(err), err)
@@ -359,7 +359,7 @@ func destroyCommand(t *testing.T, command string) lifecycle.DestroyRequest {
 		case "--authorize":
 			request.Authorizations = append(request.Authorizations, strings.Split(fields[index+1], ",")...)
 		case "--unregistered":
-			request.Unregistered = append(request.Unregistered, strings.Split(fields[index+1], ",")...)
+			request.Command.Unregistered = append(request.Command.Unregistered, strings.Split(fields[index+1], ",")...)
 		default:
 			t.Fatalf("the next step %q has an unexpected flag %q", command, fields[index])
 		}
@@ -380,7 +380,7 @@ func TestUnregisteredFlagRefusesAMachineThePlanDoesNotUnregister(t *testing.T) {
 			if name == "not registered" {
 				unknown = "rhel-01"
 			}
-			_, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Unregistered: []string{unknown}})
+			_, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Command: lifecycle.Command{Unregistered: []string{unknown}}})
 			reported := diagnostics.Of(err)
 			if len(reported) != 1 || reported[0].Code != "authorize.unneeded" ||
 				reported[0].Message != "this destroy removes no subscription registration from Machine/"+unknown+", so --unregistered "+unknown+" acknowledges nothing" ||
@@ -406,7 +406,7 @@ func TestUnregisteredFlagReleasesOnlyTheNamedMachine(t *testing.T) {
 	runner.took()
 	setRunning(machines, false)
 	holdInstallationSecrets(journey, runner.request)
-	_, _ = journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Unregistered: []string{"rhel-02"}, SkipConfirmation: true})
+	_, _ = journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Command: lifecycle.Command{Unregistered: []string{"rhel-02"}}, SkipConfirmation: true})
 	runs := runner.took()
 	slices.Sort(runs)
 	if len(runs) != 2 || !slices.Contains(runs, "destroy:running:guest") || !slices.ContainsFunc(runs, func(run string) bool { return strings.HasSuffix(run, ":skip") }) {

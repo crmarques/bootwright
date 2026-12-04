@@ -11,11 +11,11 @@ import (
 func TestDestroyNamesEachUnregisteredMachine(t *testing.T) {
 	code, _, errOut, record := runRecorded([]string{"--context", "lab", "destroy", "--unregistered", "a,b", "--unregistered", "c"})
 	request, ok := record.request.(lifecycle.DestroyRequest)
-	if code != 1 || record.calls != 1 || !ok || !slices.Equal(request.Unregistered, []string{"a", "b", "c"}) {
+	if code != 1 || record.calls != 1 || !ok || !slices.Equal(request.Command.Unregistered, []string{"a", "b", "c"}) {
 		t.Fatalf("code=%d calls=%d request=%#v stderr=%q", code, record.calls, record.request, errOut)
 	}
 	code, _, _, record = runRecorded([]string{"--context", "lab", "destroy"})
-	if request, ok := record.request.(lifecycle.DestroyRequest); code != 1 || !ok || request.Unregistered != nil {
+	if request, ok := record.request.(lifecycle.DestroyRequest); code != 1 || !ok || request.Command.Unregistered != nil {
 		t.Fatalf("a destroy naming no Machine = %#v", record.request)
 	}
 }

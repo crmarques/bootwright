@@ -20,9 +20,9 @@ func TestDestroyClustersNarrowOnlyAClusterFloor(t *testing.T) {
 		var clusters []string
 		switch request := record.request.(type) {
 		case lifecycle.DestroyRequest:
-			clusters = request.Clusters
+			clusters = request.Command.FloorClusters
 		case lifecycle.PlanRequest:
-			clusters = request.FloorClusters
+			clusters = request.Command.FloorClusters
 		}
 		if record.calls != 1 || !slices.Equal(clusters, []string{"b", "a"}) {
 			t.Fatalf("%v dispatched %#v (%s)", args, record.request, errOut)

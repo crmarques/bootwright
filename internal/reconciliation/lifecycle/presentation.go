@@ -8,7 +8,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
-func (s Service) present(ctx context.Context, name string, decided operationPlan) error {
+func (s engine) present(ctx context.Context, name string, decided operationPlan) error {
 	if s.options.Presenter == nil {
 		return engineRequestDefect.Fail("lifecycle plan presentation is not configured", "")
 	}
@@ -16,7 +16,7 @@ func (s Service) present(ctx context.Context, name string, decided operationPlan
 	if err != nil {
 		return err
 	}
-	result.Context, result.Bound = ContextIdentity{Name: name}, s.Concurrency()
+	result.Context, result.Bound = ContextIdentity{Name: name}, s.concurrency()
 	result.Receipt = Receipt{Operation: "none", Verb: string(decided.verb), State: "preview", Next: string(decided.verb)}
 	if !decided.fresh {
 		result.Receipt.Operation = decided.operation.ID
@@ -27,10 +27,10 @@ func (s Service) present(ctx context.Context, name string, decided operationPlan
 
 // presentation is the plan a transition shows: what apply and destroy present
 // before they confirm, and what plan previews of the same transition.
-func (s Service) presentation(ctx context.Context, decided operationPlan) (PlanResult, error) {
+func (s engine) presentation(ctx context.Context, decided operationPlan) (PlanResult, error) {
 	result := planPreview(decided.plan, decided.states, decided.selection, s.Throttle())
 	result.Verb, result.Warnings = string(decided.verb), append(slices.Clone(decided.binding.warnings), s.removalWarnings(decided.removed())...)
-	result.KeepGoing = s.keepGoing && decided.verb == reconciliation.Destroy
+	result.KeepGoing = s.command.keepGoing && decided.verb == reconciliation.Destroy
 	if result.KeepGoing && decided.basis.record.Verb == reconciliation.Apply {
 		markSourceProofs(result.Steps, decided.basis.blocks, abandonedBlocks(decided.plan))
 	}

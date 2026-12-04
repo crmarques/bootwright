@@ -22,11 +22,11 @@ func TestLifecycleParallelismDispatch(t *testing.T) {
 			var got int
 			switch request := record.request.(type) {
 			case lifecycle.PlanRequest:
-				got = request.Parallelism
+				got = request.Command.Parallelism
 			case lifecycle.ApplyRequest:
-				got = request.Parallelism
+				got = request.Command.Parallelism
 			case lifecycle.DestroyRequest:
-				got = request.Parallelism
+				got = request.Command.Parallelism
 			}
 			if code != 1 || record.calls != 1 || got != test.want {
 				t.Fatalf("%v: code=%d calls=%d request=%#v stderr=%q", args, code, record.calls, record.request, stderr)
