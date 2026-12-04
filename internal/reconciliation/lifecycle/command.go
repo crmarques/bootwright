@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -101,3 +102,11 @@ func (e engine) concurrency() int {
 	}
 	return e.Service.Concurrency()
 }
+
+func (c command) askedFloor() stagedFloor {
+	return stagedFloor{stage: c.floor.stage, clusters: slices.Clone(c.floor.clusters)}
+}
+
+func (r eraseRelaxing) machines() map[string]string { return maps.Clone(r.methods) }
+
+func (r eraseRelaxing) unregisteredMachines() map[string]bool { return maps.Clone(r.unregistered) }

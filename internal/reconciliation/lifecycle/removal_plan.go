@@ -31,7 +31,7 @@ func (s engine) freshDestroy(ctx context.Context, contextName string, frozenBy o
 	if err := s.proveContracts(scope.owned, scope.contracts); err != nil {
 		return operationPlan{}, engineOtherBuild.Fail(contractMessage(err), removeWith(frozenBy))
 	}
-	plan, err := s.removalOf(ctx, scope.owned, frozenBy, removalInputs{relaxations: s.command.relaxing.methods, unregistered: s.command.relaxing.unregistered, nothing: s.nothingRecorded(scope.records), keptHosts: scope.keptHosts, blanks: scope.blanks})
+	plan, err := s.removalOf(ctx, scope.owned, frozenBy, removalInputs{relaxations: s.command.relaxing.machines(), unregistered: s.command.relaxing.unregisteredMachines(), nothing: s.nothingRecorded(scope.records), keptHosts: scope.keptHosts, blanks: scope.blanks})
 	if err != nil {
 		return operationPlan{}, err
 	}

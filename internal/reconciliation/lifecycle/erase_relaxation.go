@@ -134,7 +134,7 @@ func finalizedRelaxations(marked operationPlan) map[string]string {
 }
 
 func (s engine) refuseInapplicableRelaxations(contextName string, decided operationPlan, finalized map[string]string) error {
-	methods := s.command.relaxing.methods
+	methods := s.command.relaxing.machines()
 	if len(methods) == 0 {
 		return nil
 	}
@@ -175,13 +175,14 @@ func (s engine) refuseUnattendedAbandonment(contextName string, unattended bool)
 	if !unattended {
 		return nil
 	}
-	for _, machine := range slices.Sorted(maps.Keys(s.command.relaxing.methods)) {
-		if s.command.relaxing.methods[machine] != Abandon {
+	methods := s.command.relaxing.machines()
+	for _, machine := range slices.Sorted(maps.Keys(methods)) {
+		if methods[machine] != Abandon {
 			continue
 		}
 		return authorizeAbandonUnattended.Fail(
 			"an unattended destroy cannot leave the steps of Machine/"+machine+" in place, because --authorize "+relaxationToken(machine, Abandon)+" takes a confirmation an operator answers",
-			"run "+contextCommand(contextName, s.command.relaxing.command, append(relaxationFlags(s.command.relaxing.methods), s.command.relaxing.unregisteredFlags()...)...)+" in a terminal without --yes, and confirm its plan")
+			"run "+contextCommand(contextName, s.command.relaxing.command, append(relaxationFlags(methods), s.command.relaxing.unregisteredFlags()...)...)+" in a terminal without --yes, and confirm its plan")
 	}
 	return nil
 }

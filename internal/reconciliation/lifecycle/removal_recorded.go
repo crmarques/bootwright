@@ -272,7 +272,7 @@ func (s engine) refuseUnneededTokens(contextName string, decided, marked operati
 }
 
 func (s engine) acknowledgedReleases(contextName string, decided operationPlan) error {
-	if len(s.command.relaxing.unregistered) == 0 || decided.verb != reconciliation.Destroy || decided.finalize {
+	if len(s.command.relaxing.unregisteredMachines()) == 0 || decided.verb != reconciliation.Destroy || decided.finalize {
 		return nil
 	}
 	var frozen map[string]bool
@@ -280,7 +280,7 @@ func (s engine) acknowledgedReleases(contextName string, decided operationPlan) 
 	if !decided.noop {
 		frozen, tokens = frozenUnregistered(decided.plan), authorizing(decided.plan)
 	}
-	for _, name := range slices.Sorted(maps.Keys(s.command.relaxing.unregistered)) {
+	for _, name := range slices.Sorted(maps.Keys(s.command.relaxing.unregisteredMachines())) {
 		if frozen[name] {
 			continue
 		}
