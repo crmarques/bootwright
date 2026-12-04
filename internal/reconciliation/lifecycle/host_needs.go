@@ -9,8 +9,8 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
-func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool, consumerHosts map[string][]string) (map[string][]reconciliation.HostNeed, map[string][]string) {
-	power, influence := map[string][]reconciliation.HostNeed{}, map[string][]string{}
+func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool, consumerHosts map[string][]string) (map[string][]reconciliation.HostNeed, map[string][]string, map[string]string) {
+	power, influence, gone := map[string][]reconciliation.HostNeed{}, map[string][]string{}, map[string]string{}
 	for _, block := range plan.Blocks {
 		facts, _ := s.factsOf(block)
 		var rows []reconciliation.HostNeed
@@ -22,9 +22,11 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 		if link, own := s.ownHost(block); own {
 			if link.Relation == Realizes {
 				need(reconciliation.PowerOff, link.Machine)
+				gone[block.ID] = link.Machine
 			}
 			if coverage := s.coverage(block); coverage != "" && coverage != reconciliation.CoverageWaived {
 				need(reconciliation.PowerOff, link.Machine)
+				gone[block.ID] = link.Machine
 			}
 			if facts.PreStopRemoval {
 				need(reconciliation.PowerOn, link.Machine)
@@ -48,7 +50,7 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 			influence[block.ID] = changes
 		}
 	}
-	return power, influence
+	return power, influence, gone
 }
 
 func (s Service) keptNeeds(block reconciliation.Block, hosts []string) []reconciliation.HostNeed {
@@ -137,7 +139,7 @@ func sortedNeeds(rows []reconciliation.HostNeed) []reconciliation.HostNeed {
 	return slices.Compact(rows)
 }
 
-func refusePowerConflict(plan reconciliation.Plan, power map[string][]reconciliation.HostNeed) error {
+func refusePowerConflict(plan reconciliation.Plan, power map[string][]reconciliation.HostNeed, gone map[string]string) error {
 	before := reachBefore(plan)
 	for _, on := range plan.Blocks {
 		for _, row := range power[on.ID] {
@@ -145,8 +147,15 @@ func refusePowerConflict(plan reconciliation.Plan, power map[string][]reconcilia
 				continue
 			}
 			for _, off := range plan.Blocks {
-				if off.ID == on.ID || before[on.ID][off.ID] || before[off.ID][on.ID] ||
+				if off.ID == on.ID || before[off.ID][on.ID] ||
 					!slices.Contains(power[off.ID], reconciliation.HostNeed{Machine: row.Machine, Power: reconciliation.PowerOff}) {
+					continue
+				}
+				if before[on.ID][off.ID] && gone[off.ID] == row.Machine {
+					return planPowerConflict.Fail(
+						"the removal step "+on.ID+" needs Machine/"+row.Machine+" powered on after the step "+off.ID+" deletes or erases it", "")
+				}
+				if before[on.ID][off.ID] {
 					continue
 				}
 				return planPowerConflict.Fail(

@@ -4565,7 +4565,8 @@ derivation reads only the step's [facts](#capability-contract):
 A step may hold an `off` and an `on` row on one Machine; across steps, an
 `on` and an `off` need on one Machine that the frozen graph orders neither way
 refuses the destroy before registration with `plan.power-conflict`, naming
-both steps and the Machine; two `on` needs never conflict. Every later
+both steps and the Machine, as does an `on` need ordered after a rule a or b
+step; two `on` needs never conflict. Every later
 decision recomputes the column and refuses `destroy.inverse-moved` when it
 differs. A fresh destroy's entry set is the realizing steps of the Machines
 its frozen column needs `off`; an apply keeps its entry set.

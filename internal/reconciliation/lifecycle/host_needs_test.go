@@ -69,12 +69,31 @@ func TestTwoOnNeedsOnOneMachineNeverConflict(t *testing.T) {
 		"an off need after both on needs":   {"first": {on}, "second": {on}, "machine": {off}},
 		"an off and an on need in one step": {"other": {off, on}},
 	} {
-		if err := refusePowerConflict(plan, power); err != nil {
+		if err := refusePowerConflict(plan, power, map[string]string{"machine": "m"}); err != nil {
 			t.Errorf("%s refuse %v", name, diagnostics.Of(err))
 		}
 	}
-	if err := refusePowerConflict(plan, map[string][]reconciliation.HostNeed{"first": {on}, "other": {off}}); firstCode(err) != "plan.power-conflict" {
+	if err := refusePowerConflict(plan, map[string][]reconciliation.HostNeed{"first": {on}, "other": {off}}, nil); firstCode(err) != "plan.power-conflict" {
 		t.Fatalf("an unordered on and off need = %v", diagnostics.Of(err))
+	}
+}
+
+func TestAnOnNeedAfterItsMachineIsDeletedRefusesPlanPowerConflict(t *testing.T) {
+	t.Parallel()
+	plan, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{
+		stagedDefinition("machine", reconciliation.StageMachines), stagedDefinition("late", reconciliation.StageClusters, "machine"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	power := map[string][]reconciliation.HostNeed{
+		"machine": {{Machine: "m", Power: reconciliation.PowerOff}}, "late": {{Machine: "m", Power: reconciliation.PowerOn}}}
+	err = refusePowerConflict(plan, power, map[string]string{"machine": "m"})
+	if firstCode(err) != "plan.power-conflict" || !strings.Contains(diagnostics.Of(err)[0].Message, "after the step machine deletes or erases it") {
+		t.Fatalf("an on need ordered after its Machine's deletion = %v", diagnostics.Of(err))
+	}
+	if err := refusePowerConflict(plan, power, nil); err != nil {
+		t.Fatalf("an on need ordered after an off need that keeps its Machine = %v", diagnostics.Of(err))
 	}
 }
 

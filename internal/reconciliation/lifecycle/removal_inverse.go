@@ -84,7 +84,7 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 			"these removal steps take no action of their own while their effects leave with the steps that remove their hosts: "+strings.Join(contradicted, ", "),
 			"")
 	}
-	if err := refusePowerConflict(plan, phases.power); err != nil {
+	if err := refusePowerConflict(plan, phases.power, phases.gone); err != nil {
 		return reconciliation.Plan{}, err
 	}
 	return reconciliation.NewPlan(reconciliation.Destroy, definitions)
