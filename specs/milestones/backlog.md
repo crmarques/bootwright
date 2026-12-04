@@ -2363,9 +2363,10 @@ failures. **Revive when** an operator asks for the first pre-apply check.
 
 Remove the `add-ons/_store/<name>/add-on.yaml` selection exception, its
 marker, its reader bounds and its context-manifest rule now that no
-registration journey exists; folds B365. The reader already refuses a hard-linked marker as
-`input.symlink` (`TestUnsafeMarkersFailAdmission`); removing the marker removes
-the refusal with it. Touches the input reader and context records
+registration journey exists; folds B365. The reader half is removed: the
+reader never opens or returns a marker, a hard-linked one included
+(`TestUnsafeMarkerShapesAreNeverOpened`), so the hard-linked-marker refusal
+left with it; the context-manifest rule stays until WP8.20. Touches the input reader and context records
 (`specs/api/environment.md`, `specs/api/input.md`). Parked on 2026-10-20
 (D173): the exception is dead surface now that B89 is retired, and no M4
 package needs the input-reader rules removed. **Revive when** an input-reader
