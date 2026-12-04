@@ -25,7 +25,6 @@ import secrets
 import stat
 import string
 import sys
-import tempfile
 import time
 import uuid
 
@@ -120,6 +119,8 @@ CEPHADM_TIME_UNITS = ("chrony.service", "chronyd.service", "systemd-timesyncd.se
 MANAGER_WAIT = 300
 MANAGER_INTERVAL = 5
 MANAGER_HORIZON = 480
+# A marker staging name an older build left is reaped only once its link is older than this many seconds.
+STAGE_GRACE = 60
 MANAGER_FAILURES = ("native-command", "native-timeout", "native-output")
 BOUNDED_CAUSES = {"timeout": "the command did not finish within its time bound", "output": "the command's output exceeded its byte bound",
                   "command": "the command could not be started or stopped"}
@@ -1196,13 +1197,36 @@ class Markers:
         self.root = root
         self.path = os.path.join(root, request["fsid"])
 
-    def read(self, name="owner.json"):
+    def read(self, name="owner.json", reaped=False):
         try:
             return json.loads(read_regular(os.path.join(self.path, name), private=True))
         except FileNotFoundError:
             return None
         except (ValueError, OSError):
-            raise Refusal("ownership") from None
+            if reaped or not self.reap_stages(name):
+                raise Refusal("ownership") from None
+        return self.read(name, True)
+
+    def reap_stages(self, name):
+        """Whether it unlinked a staging name an older build left linked to the marker `name`, which holds that marker at two links and so
+        refuses every read. Only a `.ownership-` name on the marker's own inode, whose link is older than STAGE_GRACE (a live writer
+        unlinks within milliseconds), is a stage."""
+        try:
+            info = os.lstat(os.path.join(self.path, name))
+            names = os.listdir(self.path)
+        except OSError:
+            return False
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 2 or info.st_uid != os.geteuid() or time.time() - info.st_ctime <= STAGE_GRACE:
+            return False
+        reaped = False
+        for candidate in names[:4096]:
+            if candidate.startswith(".ownership-"):
+                path = os.path.join(self.path, candidate)
+                stage = os.lstat(path)
+                if (stage.st_dev, stage.st_ino) == (info.st_dev, info.st_ino):
+                    os.unlink(path)
+                    reaped = True
+        return reaped
 
     def owned(self):
         record = self.read()
@@ -1222,26 +1246,23 @@ class Markers:
         require(existing is None or existing == value, "ownership")
         if existing is not None:
             return
-        # Stage and publish without replacing any concurrent ownership record.
-        # A hard link publishes the whole file with no overwrite race. Removing
-        # its private staging name leaves the sole durable link.
-        fd, stage = tempfile.mkstemp(prefix=".ownership-", dir=self.path)
+        # Publish a whole anonymous file under its name without replacing any concurrent ownership record. The link is the first and only
+        # name, so a kill at any point leaves no staging name and no second link; a repeated name fails the link.
+        directory = os.open(self.path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
+            fd = os.open(".", os.O_TMPFILE | os.O_RDWR | os.O_CLOEXEC, 0o600, dir_fd=directory)
             with os.fdopen(fd, "wb") as handle:
+                os.fchmod(fd, 0o600)
                 handle.write(canonical(value))
                 handle.flush()
-                os.fsync(handle.fileno())
-            try:
-                os.link(stage, os.path.join(self.path, name), follow_symlinks=False)
-            except FileExistsError:
-                require(self.read(name) == value, "ownership")
+                os.fsync(fd)
+                try:
+                    os.link("/proc/self/fd/" + str(fd), name, dst_dir_fd=directory, follow_symlinks=True)
+                except FileExistsError:
+                    require(self.read(name) == value, "ownership")
+            os.fsync(directory)
         finally:
-            os.unlink(stage)
-        fd = os.open(self.path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+            os.close(directory)
 
     def write_anonymous(self, name, value):
         """Publish a registry proof with exactly one link at every crash boundary."""

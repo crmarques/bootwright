@@ -1167,9 +1167,8 @@ def test_atomic_stage_journal_concurrent_publication_never_overwrites_winner(nat
     original = os.link
 
     def publish_competitor(source, destination, **kwargs):
-        with open(destination, "xb") as handle:
+        with os.fdopen(os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=kwargs["dst_dir_fd"]), "wb") as handle:
             handle.write(ceph_native.canonical(winner))
-        os.chmod(destination, 0o600)
         return original(source, destination, **kwargs)
 
     with monkeypatch.context() as patch:

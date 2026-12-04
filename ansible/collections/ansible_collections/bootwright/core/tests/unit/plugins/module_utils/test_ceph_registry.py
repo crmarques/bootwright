@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import stat
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -602,6 +603,73 @@ def test_recovery_syncs_a_single_link_registry_marker_after_lost_acknowledgment(
     assert list(directory.iterdir()) == [directory / name]
     markers.write_anonymous(name, record)
     assert len(synced) == 2
+
+
+@pytest.fixture
+def owned_directory(tmp_path):
+    markers = ceph_native.Markers({"fsid": "synthetic"}, root=str(tmp_path))
+    directory = pathlib.Path(markers.path)
+    directory.mkdir(mode=0o700)
+    return markers, directory
+
+
+def test_a_marker_has_one_link_at_every_crash_boundary_and_the_same_mode_and_content(owned_directory, monkeypatch):
+    markers, directory = owned_directory
+    name, record = "enrollment-node-1-attempt.json", {"synthetic": "intent"}
+    seen, link = [], os.link
+
+    def kill_point(source, destination, **options):
+        link(source, destination, **options)
+        seen.append(((directory / name).stat().st_nlink, sorted(path.name for path in directory.iterdir())))
+
+    monkeypatch.setattr(ceph_native.os, "link", kill_point)
+    markers.write(name, record)
+    assert seen == [(1, [name])]
+    assert list(directory.iterdir()) == [directory / name]
+    info = (directory / name).stat()
+    assert stat.S_IMODE(info.st_mode) == 0o600 and info.st_uid == os.geteuid() and info.st_nlink == 1
+    assert (directory / name).read_bytes() == ceph_native.canonical(record)
+    assert markers.read(name) == record
+    markers.write(name, record)
+    assert list(directory.iterdir()) == [directory / name]
+
+
+def test_a_marker_write_never_replaces_an_existing_name(owned_directory):
+    markers, directory = owned_directory
+    markers.write("owner.json", {"synthetic": "first"})
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.write("owner.json", {"synthetic": "second"})
+    assert markers.read("owner.json") == {"synthetic": "first"} and list(directory.iterdir()) == [directory / "owner.json"]
+
+
+def test_a_stage_an_older_build_left_linked_to_a_marker_is_reaped_before_the_marker_is_refused(owned_directory, monkeypatch):
+    markers, directory = owned_directory
+    name, record = "bootstrap-enrollment.json", {"synthetic": "scope"}
+    markers.write(name, record)
+    stage = directory / ".ownership-abcd1234"
+    os.link(directory / name, stage)
+    other = directory / ".ownership-other"
+    other.write_bytes(b"{}")
+    other.chmod(0o600)
+    assert (directory / name).stat().st_nlink == 2
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.read(name)
+    assert stage.exists()
+    now = time.time()
+    monkeypatch.setattr(ceph_native.time, "time", lambda: now + ceph_native.STAGE_GRACE + 1)
+    assert markers.read(name) == record
+    assert not stage.exists() and other.exists() and (directory / name).stat().st_nlink == 1
+
+
+def test_a_linked_stage_younger_than_the_grace_is_left_for_its_live_writer(owned_directory):
+    markers, directory = owned_directory
+    name = "bootstrap-enrollment.json"
+    markers.write(name, {"synthetic": "scope"})
+    stage = directory / ".ownership-abcd1234"
+    os.link(directory / name, stage)
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.read(name)
+    assert stage.exists()
 
 
 def rotated_login(native, password="rotated-password"):
