@@ -98,7 +98,7 @@ func (r diffRead) observedBlocks() []reconciliation.Block {
 	}
 	return slices.DeleteFunc(owned, func(block reconciliation.Block) bool {
 		_, named := r.plan.Block(block.ID)
-		return !named || r.states[block.ID] == reconciliation.BlockDone
+		return !named || r.states.Of(block.ID) == reconciliation.BlockDone
 	})
 }
 

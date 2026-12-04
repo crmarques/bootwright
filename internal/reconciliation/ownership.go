@@ -22,7 +22,7 @@ const (
 
 func LifeAfter(prior Life, verb Verb, state BlockState, effect EffectState, inverse *Inverse) Life {
 	switch {
-	case state == "" || state == BlockPending:
+	case state == BlockPending:
 		return prior
 	case state == BlockRunning && verb == Apply:
 		return LifeRealizing
@@ -51,7 +51,7 @@ func LifeAfter(prior Life, verb Verb, state BlockState, effect EffectState, inve
 type Member struct {
 	Operation string
 	Plan      Plan
-	States    map[string]BlockState
+	States    BlockStates
 	Effects   map[string]EffectState
 	Completed bool
 	TakenBack []string
@@ -108,7 +108,7 @@ func (o *Ownership) apply(index int) {
 				o.fail(planError("lifecycle block " + block.ID + " has the prerequisite " + prerequisite + ", which no earlier plan holds"))
 			}
 		}
-		state := member.States[block.ID]
+		state := member.States.Of(block.ID)
 		o.hold(Holding{Block: block, Created: block, Holder: index, Incarnation: index, State: state,
 			Life: LifeAfter(LifeAbsent, Apply, state, member.Effects[block.ID], nil)})
 	}
@@ -133,7 +133,7 @@ func (o *Ownership) remove(index int) {
 		if at, held := o.at[block.ID]; held {
 			holding = o.holdings[at]
 		}
-		state := member.States[block.ID]
+		state := member.States.Of(block.ID)
 		holding.Block, holding.Holder, holding.State = block, index, state
 		holding.Life = LifeAfter(holding.Life, Destroy, state, member.Effects[block.ID], block.Inverse)
 		o.hold(holding)
@@ -221,7 +221,7 @@ func (o Ownership) Covered() []Holding {
 		holder := o.members[holding.Holder]
 		switch {
 		case holder.Plan.Verb != Apply && holding.State != BlockDone,
-			holder.Plan.Verb == Apply && (holder.Completed || holding.State != "" && holding.State != BlockPending):
+			holder.Plan.Verb == Apply && (holder.Completed || holding.State != BlockPending):
 			covered = append(covered, holding)
 		}
 	}

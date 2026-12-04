@@ -81,7 +81,7 @@ func outdatedClient(contextName, owner string, client ProvedClient) (*OutdatedCl
 			" to install this build's default "+client.Kind+", or keep the build that applied it")
 }
 
-func (s Service) statusOutdatedClients(ctx context.Context, store recordReader, contextName string, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState, result *StatusResult) error {
+func (s Service) statusOutdatedClients(ctx context.Context, store recordReader, contextName string, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, result *StatusResult) error {
 	if operation.Verb != reconciliation.Apply {
 		return nil
 	}

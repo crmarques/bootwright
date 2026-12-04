@@ -43,7 +43,7 @@ type operationPlan struct {
 	rebound      rebindings
 	presents     presenting
 	replacements map[string]string
-	states       map[string]reconciliation.BlockState
+	states       reconciliation.BlockStates
 	selection    reconciliation.Selection
 	// phases are the removal phases of plan, decided once for every destroy;
 	// replacedPhases are those of the failed removal a fresh removal replaces,
@@ -79,7 +79,7 @@ type basis struct {
 	operation string
 	state     reconciliation.OperationState
 	record    operationstore.Operation
-	blocks    map[string]reconciliation.BlockState
+	blocks    reconciliation.BlockStates
 	attempts  map[string]int
 	// revision and input are the input revision and digest a fresh apply
 	// compiled its plan from. Every other transition plans from frozen records
@@ -118,7 +118,7 @@ func (p operationPlan) starting() []reconciliation.Block {
 	var starting []reconciliation.Block
 	effects, _ := reachableEffects(p.plan, p.states, p.selection)
 	for _, block := range p.plan.Blocks {
-		current := p.states[block.ID]
+		current := p.states.Of(block.ID)
 		if unproved(current) || effects[block.ID] {
 			starting = append(starting, block)
 		}

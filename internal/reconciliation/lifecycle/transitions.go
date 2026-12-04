@@ -31,15 +31,15 @@ type standing struct {
 	additive   bool
 }
 
-func standingOf(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) standing {
+func standingOf(operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) standing {
 	return standing{
 		held: true, verb: operation.Verb, state: decidedState(operation, frozen, states), pending: pendingRemains(frozen, states),
-		unknown: slices.ContainsFunc(frozen.Blocks, func(block reconciliation.Block) bool { return unproved(states[block.ID]) }),
+		unknown: slices.ContainsFunc(frozen.Blocks, func(block reconciliation.Block) bool { return unproved(states.Of(block.ID)) }),
 	}
 }
 
 // decidedState takes a running block no live invocation holds as unknown, so it resolves first.
-func decidedState(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) reconciliation.OperationState {
+func decidedState(operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) reconciliation.OperationState {
 	unprovedStates := maps.Clone(states)
 	for id, state := range unprovedStates {
 		if state == reconciliation.BlockRunning {
@@ -50,7 +50,7 @@ func decidedState(operation operationstore.Operation, frozen reconciliation.Plan
 }
 
 // observedState keeps a stored done or due finalization and the pause; block precedence gives the rest.
-func observedState(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) reconciliation.OperationState {
+func observedState(operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) reconciliation.OperationState {
 	if operation.State == reconciliation.OperationDone || !pendingRemains(frozen, states) {
 		return operation.State
 	}

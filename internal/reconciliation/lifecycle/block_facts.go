@@ -100,7 +100,7 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 		}
 		facts = append(facts, fact)
 	}
-	states := map[string]reconciliation.BlockState{}
+	states := reconciliation.BlockStates{}
 	for _, block := range applied.Blocks {
 		states[block.ID] = reconciliation.BlockDone
 	}
@@ -115,7 +115,7 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 
 func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, floor reconciliation.Stage, clusters []string, exits bool) StagedKept {
 	s := Service{capabilities: capabilities}.serving(command{})
-	states := map[string]reconciliation.BlockState{}
+	states := reconciliation.BlockStates{}
 	for _, block := range applied.Blocks {
 		states[block.ID] = reconciliation.BlockDone
 	}

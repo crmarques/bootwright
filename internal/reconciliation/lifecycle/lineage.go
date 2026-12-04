@@ -11,7 +11,7 @@ import (
 type lineageMember struct {
 	operation operationstore.Operation
 	plan      reconciliation.Plan
-	states    map[string]reconciliation.BlockState
+	states    reconciliation.BlockStates
 	effects   map[string]reconciliation.EffectState
 	holds     map[string]bool
 	takenBack []string
@@ -72,7 +72,7 @@ func restoredMember(ctx context.Context, store recordReader, id, predecessor str
 	if !trimmed(record) || record.Source != predecessor {
 		return lineageMember{}, engineRecordsDamaged.Fail("the operation the apply after "+predecessor+" restores is no completed staged destroy of it", "")
 	}
-	return lineageMember{operation: record, plan: reconciliation.Plan{Verb: reconciliation.Destroy}, states: map[string]reconciliation.BlockState{}, takenBack: slices.Clone(record.Stage.TakenBack)}, nil
+	return lineageMember{operation: record, plan: reconciliation.Plan{Verb: reconciliation.Destroy}, states: reconciliation.BlockStates{}, takenBack: slices.Clone(record.Stage.TakenBack)}, nil
 }
 
 func (l lineage) applies() lineage {
@@ -214,7 +214,7 @@ func (l lineage) merged(added reconciliation.Plan) (reconciliation.Plan, error) 
 }
 
 // record is a member's own record, never what the lineage holds.
-func (m lineageMember) record() (reconciliation.Plan, map[string]reconciliation.BlockState) {
+func (m lineageMember) record() (reconciliation.Plan, reconciliation.BlockStates) {
 	return m.plan, m.states
 }
 
@@ -231,11 +231,11 @@ func (l lineage) plan() (reconciliation.Plan, error) {
 	return l.ownership().Plan()
 }
 
-func (l lineage) states() map[string]reconciliation.BlockState {
+func (l lineage) states() reconciliation.BlockStates {
 	if len(l) == 1 {
 		return l[0].states
 	}
-	held := map[string]reconciliation.BlockState{}
+	held := reconciliation.BlockStates{}
 	for _, holding := range l.ownership().Holdings() {
 		if state, recorded := l[holding.Holder].states[holding.Block.ID]; recorded {
 			held[holding.Block.ID] = state
@@ -264,7 +264,7 @@ func (l lineage) ownerFor(block string) (string, error) {
 	return owner.operation.ID, err
 }
 
-func lineageEntries(ctx context.Context, store recordReader, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState) ([]LineageEntry, error) {
+func lineageEntries(ctx context.Context, store recordReader, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates) ([]LineageEntry, error) {
 	if operation.Verb != reconciliation.Apply || operation.Predecessor == "" {
 		return nil, nil
 	}
@@ -345,7 +345,7 @@ func notAnApply() error {
 	return engineRecordsDamaged.Fail("the operation this removal takes back is no apply", "")
 }
 
-func appliedView(ctx context.Context, store recordReader, applied operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState) (reconciliation.Plan, map[string]reconciliation.BlockState, error) {
+func appliedView(ctx context.Context, store recordReader, applied operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates) (reconciliation.Plan, reconciliation.BlockStates, error) {
 	if applied.Predecessor == "" {
 		return plan, states, nil
 	}
@@ -360,7 +360,7 @@ func appliedView(ctx context.Context, store recordReader, applied operationstore
 	return merged, chain.states(), nil
 }
 
-func unfinishedOver(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) ([]string, error) {
+func unfinishedOver(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) ([]string, error) {
 	if operation.Verb != reconciliation.Apply || operation.Predecessor == "" {
 		return unfinishedBlocks(frozen, states), nil
 	}
@@ -370,11 +370,7 @@ func unfinishedOver(ctx context.Context, store recordReader, operation operation
 	}
 	unfinished := []string{}
 	for _, holding := range chain.ownership().Unfinished() {
-		state := holding.State
-		if state == "" {
-			state = reconciliation.BlockPending
-		}
-		unfinished = append(unfinished, holding.Block.ID+" ("+string(state)+")")
+		unfinished = append(unfinished, holding.Block.ID+" ("+string(holding.State)+")")
 	}
 	return unfinished, nil
 }
@@ -563,9 +559,9 @@ func (l lineage) kept() map[string]bool {
 	return kept
 }
 
-func (l lineage) live() ([]string, map[string]reconciliation.BlockState) {
+func (l lineage) live() ([]string, reconciliation.BlockStates) {
 	var live []string
-	states := map[string]reconciliation.BlockState{}
+	states := reconciliation.BlockStates{}
 	folded := l.ownership()
 	for _, holding := range folded.Covered() {
 		if holding.Incarnation >= 0 && !folded.TakenBack(holding) {
@@ -618,10 +614,10 @@ func (l lineage) current(holding reconciliation.Holding) bool {
 	return own && holding.Holder == len(l)-1
 }
 
-func settledEffects(ctx context.Context, store recordReader, operation string, plan reconciliation.Plan, states map[string]reconciliation.BlockState) (map[string]reconciliation.EffectState, error) {
+func settledEffects(ctx context.Context, store recordReader, operation string, plan reconciliation.Plan, states reconciliation.BlockStates) (map[string]reconciliation.EffectState, error) {
 	effects := map[string]reconciliation.EffectState{}
 	for _, block := range plan.Blocks {
-		if state := states[block.ID]; state != reconciliation.BlockDone && state != reconciliation.BlockFailed {
+		if state := states.Of(block.ID); state != reconciliation.BlockDone && state != reconciliation.BlockFailed {
 			continue
 		}
 		record, err := store.Block(ctx, operation, block.ID)
@@ -648,7 +644,7 @@ func settledEffects(ctx context.Context, store recordReader, operation string, p
 // coveredBy is what a removal of an operation takes back, and so what every view
 // of its ownership reports: a completed apply's whole plan, an incomplete
 // apply's started blocks, or a removal's blocks not yet proved gone.
-func coveredBy(operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState) reconciliation.Plan {
+func coveredBy(operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates) reconciliation.Plan {
 	covered := reconciliation.Plan{Verb: plan.Verb, Blocks: []reconciliation.Block{}, Preparation: plan.Preparation}
 	for _, holding := range (lineage{{operation: operation, plan: plan, states: states}}).ownership().Covered() {
 		covered.Blocks = append(covered.Blocks, holding.Block)

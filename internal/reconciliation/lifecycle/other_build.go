@@ -19,13 +19,13 @@ func (s Service) otherBuild(operation operationstore.Operation) bool {
 	return operation.AutomationDigest != s.automation.CatalogDigest() || operation.Executable != current || s.options.Executable.Modified
 }
 
-func (s Service) proveExecution(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) executionProof {
+func (s Service) proveExecution(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) executionProof {
 	proof := s.provedExecution(ctx, view, operation, frozen, states)
 	proof.takesBack = supersedable(operation, frozen, states)
 	return proof
 }
 
-func (s Service) provedExecution(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) executionProof {
+func (s Service) provedExecution(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) executionProof {
 	if err := s.proveContracts(frozen, operation.Contracts); err != nil {
 		return executionProof{refusal: engineOtherBuild.Fail(contractMessage(err), remediationFor(view, operation, s.canTakeBack(ctx, operation, frozen, states)))}
 	}
@@ -69,7 +69,7 @@ func (s Service) provedExecution(ctx context.Context, view View, operation opera
 	return executionProof{proved: true}
 }
 
-func (s Service) canTakeBack(ctx context.Context, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) bool {
+func (s Service) canTakeBack(ctx context.Context, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) bool {
 	if !supersedable(operation, frozen, states) {
 		return false
 	}

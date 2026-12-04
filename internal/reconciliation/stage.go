@@ -237,10 +237,10 @@ func (s StageSelection) Names() []string {
 
 // Ready lists the blocks an operation may work on next: pending blocks whose
 // every dependency is durably done, in frozen plan order.
-func Ready(plan Plan, states map[string]BlockState) []Block {
+func Ready(plan Plan, states BlockStates) []Block {
 	ready := make([]Block, 0, len(plan.Blocks))
 	for _, block := range plan.Blocks {
-		if blockState(states, block.ID) != BlockPending || waitingOn(plan, states, block) != "" {
+		if states.Of(block.ID) != BlockPending || waitingOn(plan, states, block) != "" {
 			continue
 		}
 		ready = append(ready, cloneBlock(block))
@@ -250,7 +250,7 @@ func Ready(plan Plan, states map[string]BlockState) []Block {
 
 // Startable narrows Ready to the blocks this invocation admits. Everything
 // else stays pending; a selection never fails a block.
-func Startable(plan Plan, states map[string]BlockState, selection Selection) []Block {
+func Startable(plan Plan, states BlockStates, selection Selection) []Block {
 	startable := make([]Block, 0, len(plan.Blocks))
 	for _, block := range Ready(plan, states) {
 		if selection.Admits(block) {
@@ -276,10 +276,10 @@ type Deferral struct {
 
 // Deferrals explains every pending block a selection cannot start, so a
 // preview can show the operator what a wider selection would unblock.
-func Deferrals(plan Plan, states map[string]BlockState, selection Selection) map[string]Deferral {
+func Deferrals(plan Plan, states BlockStates, selection Selection) map[string]Deferral {
 	deferrals := map[string]Deferral{}
 	for _, block := range plan.Blocks {
-		if blockState(states, block.ID) != BlockPending {
+		if states.Of(block.ID) != BlockPending {
 			continue
 		}
 		if !selection.Admits(block) {
@@ -306,18 +306,18 @@ func Deferrals(plan Plan, states map[string]BlockState, selection Selection) map
 // absent. Ownership therefore does not move as an unproved block is resolved,
 // so a removal planned from this set stays exactly as wide once every effect
 // it covers is proved.
-func OwnedSubset(plan Plan, states map[string]BlockState) Plan {
+func OwnedSubset(plan Plan, states BlockStates) Plan {
 	return subset(plan, states, func(state BlockState) bool { return state != BlockPending })
 }
 
 // RemainingSubset is the part of a removal plan that is not yet proved gone, so
 // a fresh removal covers exactly what an incomplete one left behind.
-func RemainingSubset(plan Plan, states map[string]BlockState) Plan {
+func RemainingSubset(plan Plan, states BlockStates) Plan {
 	return Ordered(plan, func(block Block) bool {
-		if blockState(states, block.ID) != BlockDone {
+		if states.Of(block.ID) != BlockDone {
 			return true
 		}
-		return block.Inverse != nil && slices.ContainsFunc(block.Inverse.LeavesWith, func(id string) bool { return blockState(states, id) != BlockDone })
+		return block.Inverse != nil && slices.ContainsFunc(block.Inverse.LeavesWith, func(id string) bool { return states.Of(id) != BlockDone })
 	})
 }
 
@@ -351,8 +351,8 @@ func Ordered(plan Plan, keep func(Block) bool) Plan {
 	return remaining
 }
 
-func subset(plan Plan, states map[string]BlockState, keep func(BlockState) bool) Plan {
-	return subsetOf(plan, func(block Block) bool { return keep(blockState(states, block.ID)) })
+func subset(plan Plan, states BlockStates, keep func(BlockState) bool) Plan {
+	return subsetOf(plan, func(block Block) bool { return keep(states.Of(block.ID)) })
 }
 
 func subsetOf(plan Plan, keep func(Block) bool) Plan {
@@ -372,20 +372,22 @@ func subsetOf(plan Plan, keep func(Block) bool) Plan {
 }
 
 // waitingOn names the first dependency, in frozen order, that is not yet done.
-func waitingOn(plan Plan, states map[string]BlockState, block Block) string {
+func waitingOn(plan Plan, states BlockStates, block Block) string {
 	for _, candidate := range plan.Blocks {
 		if !slices.Contains(block.Dependencies, candidate.ID) {
 			continue
 		}
-		if blockState(states, candidate.ID) != BlockDone {
+		if states.Of(candidate.ID) != BlockDone {
 			return candidate.ID
 		}
 	}
 	return ""
 }
 
-func blockState(states map[string]BlockState, id string) BlockState {
-	if state, ok := states[id]; ok && state != "" {
+type BlockStates map[string]BlockState
+
+func (s BlockStates) Of(id string) BlockState {
+	if state, ok := s[id]; ok && state != "" {
 		return state
 	}
 	return BlockPending

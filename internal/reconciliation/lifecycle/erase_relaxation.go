@@ -187,7 +187,7 @@ func (s engine) refuseUnattendedAbandonment(contextName string, unattended bool)
 	return nil
 }
 
-func refuseChangedRelaxations(contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) error {
+func refuseChangedRelaxations(contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) error {
 	held := relaxationTokens(frozenRelaxations(frozen))
 	if flags := unregisteredFlags(frozen); len(flags) != 0 {
 		held = append(held, strings.Join(flags, " "))
@@ -208,7 +208,7 @@ func relaxationTokens(methods map[string]string) []string {
 	return tokens
 }
 
-func replacingTokens(ctx context.Context, capabilities CapabilityResolver, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) ([]string, error) {
+func replacingTokens(ctx context.Context, capabilities CapabilityResolver, frozen reconciliation.Plan, states reconciliation.BlockStates) ([]string, error) {
 	if capabilities == nil {
 		return nil, nil
 	}
@@ -222,7 +222,7 @@ func replacingTokens(ctx context.Context, capabilities CapabilityResolver, froze
 	for _, block := range frozen.Blocks {
 		capability, resolved := capabilities.Resolve(block.Kind, block.Implementation)
 		_, records := capability.(RecordedRemoval)
-		if !resolved || states[block.ID] == reconciliation.BlockDone || records && TakesNothingBack(block) {
+		if !resolved || states.Of(block.ID) == reconciliation.BlockDone || records && TakesNothingBack(block) {
 			continue
 		}
 		if relaxer, relaxes := capability.(RemovalRelaxer); relaxes && relaxer.RelaxesMachine(block) {

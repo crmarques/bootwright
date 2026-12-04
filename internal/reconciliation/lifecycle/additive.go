@@ -108,7 +108,7 @@ func isRefusal(err error) bool {
 	return errors.As(err, &refused)
 }
 
-func (d decider) additive(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, proveCustody bool) (*additiveAdmission, error) {
+func (d decider) additive(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, proveCustody bool) (*additiveAdmission, error) {
 	admission, err := d.addition(ctx, view, store, operation, frozen, states, proveCustody)
 	var refused notAnAddition
 	if errors.As(err, &refused) {
@@ -117,7 +117,7 @@ func (d decider) additive(ctx context.Context, view View, store recordReader, op
 	return admission, err
 }
 
-func (d decider) addition(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, proveCustody bool) (*additiveAdmission, error) {
+func (d decider) addition(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, proveCustody bool) (*additiveAdmission, error) {
 	if frozen.Preparation != nil || d.preparation != nil {
 		return d.preparationAddition(ctx, view, store, operation, frozen, states, proveCustody)
 	}
@@ -371,10 +371,7 @@ func (s Service) prerequisitesRefusal(ctx context.Context, view View, operation 
 			if !held {
 				return applyPrerequisiteLost.Fail("no apply of the lineage of "+operation.ID+" holds the prerequisite "+id, "")
 			}
-			if state := owner.states[id]; state != reconciliation.BlockDone {
-				if state == "" {
-					state = reconciliation.BlockPending
-				}
+			if state := owner.states.Of(id); state != reconciliation.BlockDone {
 				return applyPrerequisiteLost.Fail(
 					"the prerequisite "+id+" of "+block.ID+", held by the apply "+owner.operation.ID+", no longer reads done: it reads "+string(state),
 					"take back what the lineage owns with "+contextCommand(view.Identity().Name, string(reconciliation.Destroy)))

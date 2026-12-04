@@ -57,7 +57,7 @@ func unremovable(applied operationstore.Operation, cause error) error {
 	return engineRecordsDamaged.Fail(message, "")
 }
 
-func replacementOf(ctx context.Context, store recordReader, removal operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (removalScope, error) {
+func replacementOf(ctx context.Context, store recordReader, removal operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (removalScope, error) {
 	remaining := reconciliation.RemainingSubset(frozen, states)
 	scope := removalScope{contracts: removal.Contracts, owned: remaining, started: len(remaining.Blocks), presents: presenting{lineage: firstBinding(removal.Bindings)}, release: slices.Clone(removal.Bindings), records: recordsFrom(store, removal)}
 	if removal.Source == "" {
@@ -94,7 +94,7 @@ func sourceBindings(ctx context.Context, store recordReader, source string) ([]s
 	return held.released(), nil
 }
 
-func withLineagePlan(ctx context.Context, store recordReader, decided operationPlan, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (operationPlan, error) {
+func withLineagePlan(ctx context.Context, store recordReader, decided operationPlan, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (operationPlan, error) {
 	if decided.fresh || decided.verb != reconciliation.Apply || operation.Verb != reconciliation.Apply || operation.Predecessor == "" {
 		return decided, nil
 	}

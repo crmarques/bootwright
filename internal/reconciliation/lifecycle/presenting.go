@@ -135,7 +135,7 @@ func appliedPresenting(ctx context.Context, store recordReader, applied operatio
 }
 
 // currentPresenting reads a current removal's fold, so its rebinds reach what it keeps.
-func currentPresenting(ctx context.Context, store recordReader, current operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState, owning operationstore.Operation) (presenting, error) {
+func currentPresenting(ctx context.Context, store recordReader, current operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, owning operationstore.Operation) (presenting, error) {
 	if current.Verb != reconciliation.Destroy || current.Source == "" {
 		return appliedPresenting(ctx, store, owning)
 	}
@@ -146,7 +146,7 @@ func currentPresenting(ctx context.Context, store recordReader, current operatio
 	return folded.presenting(), nil
 }
 
-func withPresenting(ctx context.Context, store recordReader, decided operationPlan, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (operationPlan, error) {
+func withPresenting(ctx context.Context, store recordReader, decided operationPlan, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (operationPlan, error) {
 	if decided.fresh || decided.verb != operation.Verb || decided.operation.ID != operation.ID {
 		return decided, nil
 	}

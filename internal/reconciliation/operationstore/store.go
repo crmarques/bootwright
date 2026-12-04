@@ -907,8 +907,8 @@ func (s *Store) blockPath(id, block string) string {
 	return path.Join(id, "blocks", block, "state.json")
 }
 
-func (s *Store) BlockStates(ctx context.Context, id string, plan reconciliation.Plan) (map[string]reconciliation.BlockState, error) {
-	states := make(map[string]reconciliation.BlockState, len(plan.Blocks))
+func (s *Store) BlockStates(ctx context.Context, id string, plan reconciliation.Plan) (reconciliation.BlockStates, error) {
+	states := make(reconciliation.BlockStates, len(plan.Blocks))
 	for _, block := range plan.Blocks {
 		record, err := s.readBlock(ctx, id, block.ID)
 		if err != nil {

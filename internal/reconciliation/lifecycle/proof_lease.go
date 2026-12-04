@@ -109,7 +109,7 @@ func (c *scheduler) settleLease(finished step) {
 
 func (c *scheduler) leaseKept(consumer string) bool {
 	index := slices.IndexFunc(c.plan.Blocks, func(block reconciliation.Block) bool { return block.ID == consumer })
-	if index < 0 || !c.selection.Admits(c.plan.Blocks[index]) || c.states[consumer] != reconciliation.BlockPending || c.worked[consumer] {
+	if index < 0 || !c.selection.Admits(c.plan.Blocks[index]) || c.states.Of(consumer) != reconciliation.BlockPending || c.worked[consumer] {
 		return false
 	}
 	for _, dependency := range c.plan.Blocks[index].Dependencies {
@@ -117,8 +117,8 @@ func (c *scheduler) leaseKept(consumer string) bool {
 		switch {
 		case at < 0:
 			return false
-		case c.states[dependency] == reconciliation.BlockDone, c.running[dependency]:
-		case c.states[dependency] != reconciliation.BlockPending || c.worked[dependency] || !c.selection.Admits(c.plan.Blocks[at]):
+		case c.states.Of(dependency) == reconciliation.BlockDone, c.running[dependency]:
+		case c.states.Of(dependency) != reconciliation.BlockPending || c.worked[dependency] || !c.selection.Admits(c.plan.Blocks[at]):
 			return false
 		}
 	}

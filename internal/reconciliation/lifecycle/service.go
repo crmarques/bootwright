@@ -339,7 +339,7 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 	return &result, decided, marked.basis, nil
 }
 
-func steps(plan reconciliation.Plan, states map[string]reconciliation.BlockState) []PlanStep {
+func steps(plan reconciliation.Plan, states reconciliation.BlockStates) []PlanStep {
 	schedule := reconciliation.ScheduleOf(plan, 0)
 	position := make(map[string]int, len(plan.Blocks))
 	for index, block := range plan.Blocks {
@@ -347,12 +347,7 @@ func steps(plan reconciliation.Plan, states map[string]reconciliation.BlockState
 	}
 	out := make([]PlanStep, 0, len(plan.Blocks))
 	for _, block := range plan.Blocks {
-		state := string(reconciliation.BlockPending)
-		if states != nil {
-			if current, ok := states[block.ID]; ok && current != "" {
-				state = string(current)
-			}
-		}
+		state := string(states.Of(block.ID))
 		var after []int
 		for _, dependency := range block.Dependencies {
 			if place, known := position[dependency]; known {
@@ -381,7 +376,7 @@ func steps(plan reconciliation.Plan, states map[string]reconciliation.BlockState
 // deferred behind the first of them, while the failed blocks it retries start
 // beside every ready block that does not wait on one of them. Without a
 // selection the steps carry no marker.
-func planPreview(plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection, throttle int) PlanResult {
+func planPreview(plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection, throttle int) PlanResult {
 	schedule := reconciliation.ScheduleOf(plan, throttle)
 	result := PlanResult{
 		Steps: steps(plan, states), Stages: selection.Stages.Names(), Until: selection.Until,
@@ -448,12 +443,12 @@ func planPreview(plan reconciliation.Plan, states map[string]reconciliation.Bloc
 // heldBehind names the block a ready block waits on while admission resolves,
 // the first block it admits, or, where a selection admits no failed block, the
 // first failed block, which the apply refuses over.
-func heldBehind(plan reconciliation.Plan, states map[string]reconciliation.BlockState, admitted []int) string {
+func heldBehind(plan reconciliation.Plan, states reconciliation.BlockStates, admitted []int) string {
 	if len(admitted) != 0 {
 		return plan.Blocks[admitted[0]].ID
 	}
 	for _, block := range plan.Blocks {
-		if states[block.ID] == reconciliation.BlockFailed {
+		if states.Of(block.ID) == reconciliation.BlockFailed {
 			return block.ID
 		}
 	}
@@ -486,7 +481,7 @@ func previousRemovalFailures(ctx context.Context, store OperationStore, from bas
 }
 
 func sourceProofPreview(ctx context.Context, store OperationStore, from basis, steps []PlanStep, abandoned map[string]bool) error {
-	var states map[string]reconciliation.BlockState
+	var states reconciliation.BlockStates
 	switch {
 	case from.record.Verb == reconciliation.Apply:
 		states = from.blocks
@@ -501,9 +496,9 @@ func sourceProofPreview(ctx context.Context, store OperationStore, from basis, s
 	return nil
 }
 
-func markSourceProofs(steps []PlanStep, states map[string]reconciliation.BlockState, abandoned map[string]bool) {
+func markSourceProofs(steps []PlanStep, states reconciliation.BlockStates, abandoned map[string]bool) {
 	for index := range steps {
-		if unproved(states[steps[index].ID]) && !abandoned[steps[index].ID] {
+		if unproved(states.Of(steps[index].ID)) && !abandoned[steps[index].ID] {
 			steps[index].Selection = StepResolve
 		}
 	}

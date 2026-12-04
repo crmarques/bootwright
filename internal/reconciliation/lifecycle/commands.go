@@ -120,7 +120,7 @@ func requiredTokens(plan reconciliation.Plan) []string {
 // not proved gone, so it needs theirs. A continuation and a resolution repeat
 // the operation's own verb. An unfiltered apply continuation reviews its
 // reachable attempts. Finalization consumes nothing.
-func continuationCommand(contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) string {
+func continuationCommand(contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) string {
 	switch action := nextAction(operation, frozen, states); action {
 	case "none":
 		return ""

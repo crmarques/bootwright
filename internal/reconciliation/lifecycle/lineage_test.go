@@ -187,7 +187,7 @@ func TestAPredecessorNamingRecordWithoutPrerequisitesIsStillALineageMember(t *te
 	if owner, err := ownerID(ctx, f.store, f.head, "producer-a"); err != nil || owner != f.root.ID {
 		t.Fatalf("producer-a is routed to %q (%v), want the root", owner, err)
 	}
-	if unfinished, err := unfinishedOver(ctx, f.store, f.head, f.headPlan, map[string]reconciliation.BlockState{}); err != nil || !slices.Equal(unfinished, []string{"loose (pending)"}) {
+	if unfinished, err := unfinishedOver(ctx, f.store, f.head, f.headPlan, reconciliation.BlockStates{}); err != nil || !slices.Equal(unfinished, []string{"loose (pending)"}) {
 		t.Fatalf("unfinished = %v (%v)", unfinished, err)
 	}
 }
@@ -241,8 +241,8 @@ func (c *chainReader) ReadPlan(context.Context, string) (reconciliation.Plan, er
 	return reconciliation.Plan{Verb: reconciliation.Apply}, nil
 }
 
-func (c *chainReader) BlockStates(context.Context, string, reconciliation.Plan) (map[string]reconciliation.BlockState, error) {
-	return map[string]reconciliation.BlockState{}, nil
+func (c *chainReader) BlockStates(context.Context, string, reconciliation.Plan) (reconciliation.BlockStates, error) {
+	return reconciliation.BlockStates{}, nil
 }
 
 func chainID(index int) string { return fmt.Sprintf("op-%032x", index+1) }
@@ -322,7 +322,7 @@ func TestEveryReaderOfALineageRefusesAMissingPredecessorRecord(t *testing.T) {
 	if err := f.store.UpdateOperation(ctx, orphan); err != nil {
 		t.Fatal(err)
 	}
-	states := map[string]reconciliation.BlockState{}
+	states := reconciliation.BlockStates{}
 	for name, read := range map[string]func() error{
 		"the lineage":            func() error { _, err := appliedLineage(ctx, f.store, orphan); return err },
 		"the owner":              func() error { _, err := ownerID(ctx, f.store, orphan, "consumer"); return err },

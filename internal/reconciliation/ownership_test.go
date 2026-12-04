@@ -227,7 +227,7 @@ func TestStepLifeMatchesSpec(t *testing.T) {
 				for _, effect := range effects {
 					for _, inverse := range []*Inverse{nil, retains, leavesWith, both} {
 						want := tableLife(t, rows, prior, verb, state, effect, inverse)
-						if got := LifeAfter(prior, verb, state, effect, inverse); got != want {
+						if got := LifeAfter(prior, verb, BlockStates{"step": state}.Of("step"), effect, inverse); got != want {
 							t.Errorf("%s after %s %s %s %v: the code answers %s, the table %s", prior, verb, state, effect, inverse, got, want)
 						}
 					}

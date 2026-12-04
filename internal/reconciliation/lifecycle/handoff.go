@@ -13,7 +13,7 @@ type HandoffSummary struct {
 	Reasons []string
 }
 
-func handoff(contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, drift string) HandoffSummary {
+func handoff(contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, drift string) HandoffSummary {
 	result := HandoffSummary{Reasons: []string{}}
 	if operation.ID == "" {
 		result.Reasons = append(result.Reasons, "no apply is recorded")
@@ -25,16 +25,12 @@ func handoff(contextName string, operation operationstore.Operation, frozen reco
 		result.Reasons = append(result.Reasons, fmt.Sprintf("the apply is %s, not done", operation.State))
 	}
 	for _, block := range frozen.Blocks {
-		state := states[block.ID]
-		if state == "" {
-			state = reconciliation.BlockPending
-		}
-		if state != reconciliation.BlockDone {
+		if state := states.Of(block.ID); state != reconciliation.BlockDone {
 			result.Reasons = append(result.Reasons, fmt.Sprintf("block %s is %s, not done", block.ID, state))
 		}
 	}
 	for _, block := range frozen.Blocks {
-		if states[block.ID] == reconciliation.BlockUnknown || states[block.ID] == reconciliation.BlockRunning {
+		if state := states.Of(block.ID); state == reconciliation.BlockUnknown || state == reconciliation.BlockRunning {
 			result.Reasons = append(result.Reasons, "block "+block.ID+" has an unresolved unknown outcome")
 		}
 	}

@@ -11,10 +11,10 @@ import (
 // liveBlocks lists each running block in plan order with its newest attempt's
 // output. It probes nothing; a block an interrupted invocation left running
 // counts, and a log area that cannot be listed reads as not yet written.
-func liveBlocks(ctx context.Context, store OperationStore, reference, id string, plan reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) ([]LiveBlock, error) {
+func liveBlocks(ctx context.Context, store OperationStore, reference, id string, plan reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int) ([]LiveBlock, error) {
 	live := []LiveBlock{}
 	for _, block := range plan.Blocks {
-		if states[block.ID] != reconciliation.BlockRunning || attempts[block.ID] < 1 {
+		if states.Of(block.ID) != reconciliation.BlockRunning || attempts[block.ID] < 1 {
 			continue
 		}
 		entry := LiveBlock{Block: block.ID, Attempt: attempts[block.ID]}

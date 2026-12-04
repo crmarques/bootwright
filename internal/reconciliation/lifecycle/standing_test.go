@@ -35,7 +35,7 @@ func (c countingRecords) Block(ctx context.Context, id, block string) (operation
 	return c.OperationStore.Block(ctx, id, block)
 }
 
-func (c countingRecords) BlockStates(ctx context.Context, id string, plan reconciliation.Plan) (map[string]reconciliation.BlockState, error) {
+func (c countingRecords) BlockStates(ctx context.Context, id string, plan reconciliation.Plan) (reconciliation.BlockStates, error) {
 	c.reads["blocks "+id]++
 	return c.OperationStore.BlockStates(ctx, id, plan)
 }

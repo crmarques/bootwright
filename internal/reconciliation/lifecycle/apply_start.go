@@ -22,10 +22,10 @@ type applyStartDescriber interface {
 	ApplyStartCheck(reconciliation.Block) string
 }
 
-func applyStartBlocks(plan reconciliation.Plan, states map[string]reconciliation.BlockState, effects map[string]bool) []reconciliation.Block {
+func applyStartBlocks(plan reconciliation.Plan, states reconciliation.BlockStates, effects map[string]bool) []reconciliation.Block {
 	var blocks []reconciliation.Block
 	for _, block := range plan.Blocks {
-		if effects[block.ID] || unproved(states[block.ID]) {
+		if effects[block.ID] || unproved(states.Of(block.ID)) {
 			blocks = append(blocks, block)
 		}
 	}
@@ -45,7 +45,7 @@ func (s Service) promptApplyStart(ctx context.Context, name string, decided oper
 	return nil
 }
 
-func (s Service) checkApplyStart(ctx context.Context, run invocation, states map[string]reconciliation.BlockState) error {
+func (s Service) checkApplyStart(ctx context.Context, run invocation, states reconciliation.BlockStates) error {
 	for _, block := range applyStartBlocks(run.plan, states, run.effects) {
 		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 		checker, ok := capability.(startChecker)

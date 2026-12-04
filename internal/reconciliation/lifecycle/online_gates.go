@@ -6,18 +6,18 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-func (b removalPhases) complete(states map[string]reconciliation.BlockState) bool {
+func (b removalPhases) complete(states reconciliation.BlockStates) bool {
 	for id := range b.effects {
-		if states[id] != reconciliation.BlockDone {
+		if states.Of(id) != reconciliation.BlockDone {
 			return false
 		}
 	}
 	return true
 }
 
-func (b removalPhases) preStopDone(states map[string]reconciliation.BlockState) bool {
+func (b removalPhases) preStopDone(states reconciliation.BlockStates) bool {
 	for id := range b.preStop {
-		if states[id] != reconciliation.BlockDone {
+		if states.Of(id) != reconciliation.BlockDone {
 			return false
 		}
 	}
@@ -26,7 +26,7 @@ func (b removalPhases) preStopDone(states map[string]reconciliation.BlockState) 
 
 // proveOnlineBoundary runs once every online effect is proved absent and no adapter runs; a failure records no Machine attempt.
 func (c *scheduler) proveOnlineBoundary(ctx context.Context, block reconciliation.Block) bool {
-	if c.operation.Verb != reconciliation.Destroy || !c.phases.machines[block.ID] || unproved(c.states[block.ID]) || c.onlineProved {
+	if c.operation.Verb != reconciliation.Destroy || !c.phases.machines[block.ID] || unproved(c.states.Of(block.ID)) || c.onlineProved {
 		return true
 	}
 	if len(c.running) != 0 || !c.phases.complete(c.states) {
@@ -34,7 +34,7 @@ func (c *scheduler) proveOnlineBoundary(ctx context.Context, block reconciliatio
 	}
 	skip := map[string]bool{}
 	for _, candidate := range c.plan.Blocks {
-		if !c.phases.machines[candidate.ID] || c.states[candidate.ID] == reconciliation.BlockDone {
+		if !c.phases.machines[candidate.ID] || c.states.Of(candidate.ID) == reconciliation.BlockDone {
 			skip[candidate.ID] = true
 		}
 	}
@@ -53,12 +53,12 @@ func (c *scheduler) proveOnlineBoundary(ctx context.Context, block reconciliatio
 }
 
 func (c *scheduler) provePreStopBoundary(ctx context.Context, block reconciliation.Block) bool {
-	if c.operation.Verb != reconciliation.Destroy || c.preStopProved || c.phases.preStop[block.ID] || unproved(c.states[block.ID]) {
+	if c.operation.Verb != reconciliation.Destroy || c.preStopProved || c.phases.preStop[block.ID] || unproved(c.states.Of(block.ID)) {
 		return true
 	}
 	skip, pending := map[string]bool{}, false
 	for _, candidate := range c.plan.Blocks {
-		if !c.phases.preStopMachines[candidate.ID] || c.states[candidate.ID] == reconciliation.BlockDone {
+		if !c.phases.preStopMachines[candidate.ID] || c.states.Of(candidate.ID) == reconciliation.BlockDone {
 			skip[candidate.ID] = true
 			continue
 		}

@@ -180,8 +180,7 @@ func (s engine) admitApplyView(ctx context.Context, view View, decided operation
 func admissionRequest(name string, catalog api.Catalog, decided operationPlan, dryRun bool) AdmissionRequest {
 	owned := map[string]ObjectOwnership{}
 	for _, block := range decided.plan.Blocks {
-		current := decided.states[block.ID]
-		if current != "" && current != reconciliation.BlockPending {
+		if current := decided.states.Of(block.ID); current != reconciliation.BlockPending {
 			recordOwnership(owned, block, reconciliation.Apply, current)
 		}
 	}

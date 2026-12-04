@@ -30,7 +30,7 @@ func (t operationPlan) staged() bool {
 	return t.stage != nil || !t.fresh && staged(t.operation)
 }
 
-func (d decider) stagedDecision(ctx context.Context, view View, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (operationPlan, bool, error) {
+func (d decider) stagedDecision(ctx context.Context, view View, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int) (operationPlan, bool, error) {
 	name := view.Identity().Name
 	switch {
 	case !d.command.askedFloor().staged() && !staged(operation):
@@ -91,7 +91,7 @@ type widening struct {
 	from      stagedFloor
 }
 
-func (d decider) widen(ctx context.Context, store decisionRecords, decided operationPlan, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (operationPlan, error) {
+func (d decider) widen(ctx context.Context, store decisionRecords, decided operationPlan, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (operationPlan, error) {
 	if !staged(operation) || operation.State == reconciliation.OperationDone {
 		return decided, nil
 	}
@@ -110,12 +110,12 @@ type liveState struct {
 	chain     lineage
 	source    string
 	scope     removalScope
-	states    map[string]reconciliation.BlockState
+	states    reconciliation.BlockStates
 	unstarted []string
 	whole     reconciliation.Plan
 }
 
-func (d decider) liveOf(ctx context.Context, store decisionRecords, name string, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (liveState, error) {
+func (d decider) liveOf(ctx context.Context, store decisionRecords, name string, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int) (liveState, error) {
 	if operation.Verb == reconciliation.Apply {
 		owned := frozen
 		if operation.State != reconciliation.OperationDone {
@@ -217,10 +217,7 @@ func (s Service) takeBackScope(ctx context.Context, name string, floor stagedFlo
 	}
 	var unfinished []string
 	for _, block := range live.Blocks {
-		if state := states[block.ID]; !slices.Contains(scope, block.ID) && state != reconciliation.BlockDone {
-			if state == "" {
-				state = reconciliation.BlockPending
-			}
+		if state := states.Of(block.ID); !slices.Contains(scope, block.ID) && state != reconciliation.BlockDone {
 			unfinished = append(unfinished, block.ID+" ("+string(state)+")")
 		}
 	}
@@ -272,10 +269,10 @@ func (s Service) unstartedWith(held liveState, floor stagedFloor, scope []string
 	return slices.DeleteFunc(slices.Clone(held.unstarted), func(id string) bool { return !slices.Contains(reached, id) })
 }
 
-func keptOwners(live reconciliation.Plan, scope []string, states map[string]reconciliation.BlockState) []string {
+func keptOwners(live reconciliation.Plan, scope []string, states reconciliation.BlockStates) []string {
 	var owners []string
 	for _, block := range live.Blocks {
-		if !slices.Contains(scope, block.ID) && states[block.ID] != reconciliation.BlockDone {
+		if !slices.Contains(scope, block.ID) && states.Of(block.ID) != reconciliation.BlockDone {
 			owners = append(owners, reconciliation.ClusterOwners(live, block)...)
 		}
 	}
@@ -810,7 +807,7 @@ func refuseLeavingOutside(name string, plan reconciliation.Plan) error {
 	return nil
 }
 
-func stageChanged(name string, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, floor stagedFloor) error {
+func stageChanged(name string, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, floor stagedFloor) error {
 	held := frozenFloor(operation)
 	message := "the unfinished staged destroy " + operation.ID + " froze " + held.named() + ", not " + floor.named()
 	widen := ""
@@ -856,7 +853,7 @@ func floorOfCommand(floor string, clusters []string, relaxations map[string]stri
 	return fixed, nil
 }
 
-func keptSteps(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) ([]string, error) {
+func keptSteps(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) ([]string, error) {
 	folded, err := removalLineage(ctx, store, lineageMember{operation: operation, plan: frozen, states: states})
 	if err != nil {
 		return nil, err
@@ -963,7 +960,7 @@ type StagedScope struct {
 	KeptPowerTargets []string
 }
 
-func (d decider) decideStaged(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (operationPlan, bool, error) {
+func (d decider) decideStaged(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int) (operationPlan, bool, error) {
 	if verb == reconciliation.Apply {
 		if err := d.admitPreparationCommand(frozen, operation); err != nil {
 			return operationPlan{}, true, err
@@ -985,7 +982,7 @@ func (d decider) decideStaged(ctx context.Context, view View, store decisionReco
 	return plannedFrom(decided, operation, states, attempts), true, nil
 }
 
-func keptOver(ctx context.Context, store recordReader, verb reconciliation.Verb, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) ([]string, error) {
+func keptOver(ctx context.Context, store recordReader, verb reconciliation.Verb, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) ([]string, error) {
 	if verb != reconciliation.Destroy || !staged(operation) {
 		return nil, nil
 	}

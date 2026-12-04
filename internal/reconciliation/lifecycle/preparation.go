@@ -273,7 +273,7 @@ func (d decider) completedRestore(ctx context.Context, view View, store recordRe
 	return d.proofs.restoreProved(ctx, view, chain, owned, added)
 }
 
-func (d decider) preparationAddition(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, proveCustody bool) (*additiveAdmission, error) {
+func (d decider) preparationAddition(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, proveCustody bool) (*additiveAdmission, error) {
 	if operation.Verb != reconciliation.Apply || operation.State != reconciliation.OperationDone || (frozen.Preparation == nil && d.preparation == nil) {
 		return nil, nil
 	}

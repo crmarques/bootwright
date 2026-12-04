@@ -30,9 +30,9 @@ func unproved(state reconciliation.BlockState) bool {
 	return state == reconciliation.BlockUnknown || state == reconciliation.BlockRunning
 }
 
-func pendingRemains(plan reconciliation.Plan, states map[string]reconciliation.BlockState) bool {
+func pendingRemains(plan reconciliation.Plan, states reconciliation.BlockStates) bool {
 	for _, block := range plan.Blocks {
-		if states[block.ID] != reconciliation.BlockDone {
+		if states.Of(block.ID) != reconciliation.BlockDone {
 			return true
 		}
 	}

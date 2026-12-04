@@ -224,7 +224,7 @@ func (s Service) explainUnproved(ctx context.Context, store OperationStore, oper
 		}
 		for index := range blocks {
 			block := &blocks[index]
-			if block.State != string(reconciliation.BlockPending) || !unproved(member.states[block.ID]) {
+			if block.State != string(reconciliation.BlockPending) || !unproved(member.states.Of(block.ID)) {
 				continue
 			}
 			_, original, _ := lineage{member}.owners().of(block.ID)

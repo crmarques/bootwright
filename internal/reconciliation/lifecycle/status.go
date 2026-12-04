@@ -126,11 +126,7 @@ func (s Service) Ownership(ctx context.Context, contextName string) (map[string]
 			return err
 		}
 		for _, holding := range held.ownership().Holdings() {
-			state := holding.State
-			if state == "" {
-				state = reconciliation.BlockPending
-			}
-			recordOwnership(owned, holding.Block, held[holding.Holder].operation.Verb, state)
+			recordOwnership(owned, holding.Block, held[holding.Holder].operation.Verb, holding.State)
 		}
 		return nil
 	})
@@ -142,7 +138,7 @@ func (s Service) Ownership(ctx context.Context, contextName string) (map[string]
 
 // removedApply reads the apply a removal removes, its frozen plan and what its
 // block records reached.
-func removedApply(ctx context.Context, store recordReader, source string) (operationstore.Operation, reconciliation.Plan, map[string]reconciliation.BlockState, error) {
+func removedApply(ctx context.Context, store recordReader, source string) (operationstore.Operation, reconciliation.Plan, reconciliation.BlockStates, error) {
 	applied, err := store.ReadOperation(ctx, source)
 	if err != nil {
 		return operationstore.Operation{}, reconciliation.Plan{}, nil, err
@@ -292,7 +288,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	return result, selected, nil
 }
 
-func (s engine) lifecycleSummary(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState, blocks []BlockResult, logs []string) (*LifecycleSummary, error) {
+func (s engine) lifecycleSummary(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, blocks []BlockResult, logs []string) (*LifecycleSummary, error) {
 	next, err := s.decider(nil).nextOver(ctx, view, store, operation, plan, states)
 	if err != nil {
 		return nil, err
@@ -385,7 +381,7 @@ func idleSteps(view View, unindexed []string, room bool) []string {
 // then that removal and the deletion its apply's refusal names are offered. A
 // completed removal holding such a block is refused by both verbs, which name
 // the deletion the context guard admits, so that deletion alone is offered.
-func (s engine) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, next string, contradicted []string) ([]string, error) {
+func (s engine) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string, contradicted []string) ([]string, error) {
 	steps := []string{}
 	if operation.State == reconciliation.OperationDone {
 		held, err := unfinishedOver(ctx, store, operation, frozen, states)
@@ -530,7 +526,7 @@ func (s Service) setupGates(ctx context.Context, view View) bool {
 // replacement is a fresh removal, which is not held to that re-proof but
 // proves the host's setup like every transition that registers, so setup
 // takes its place while setup gates it.
-func (s engine) continuation(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, next string) []string {
+func (s engine) continuation(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string) []string {
 	command := continuationCommand(view.Identity().Name, operation, frozen, states)
 	if !pendingRemains(frozen, states) {
 		return []string{command}
@@ -678,12 +674,12 @@ type realizationRead struct {
 // attempt, so it is pending again. An object of a completed removal whose
 // block record does not read done is unknown. An object neither names has no
 // entry.
-func realizations(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (map[string]RealizationStatus, error) {
+func realizations(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (map[string]RealizationStatus, error) {
 	read, err := readRealizations(ctx, store, operation, frozen, states)
 	return read.objects, err
 }
 
-func readRealizations(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (realizationRead, error) {
+func readRealizations(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (realizationRead, error) {
 	if operation.Verb == reconciliation.Apply {
 		var err error
 		if frozen, states, err = appliedView(ctx, store, operation, frozen, states); err != nil {
@@ -788,15 +784,11 @@ func notDone(state reconciliation.BlockState) bool { return state != reconciliat
 
 // reachedByObject is the state each block of a frozen plan reached, grouped by
 // the object it realizes. A lost record reads as pending.
-func reachedByObject(frozen reconciliation.Plan, states map[string]reconciliation.BlockState) map[string][]reconciliation.BlockState {
+func reachedByObject(frozen reconciliation.Plan, states reconciliation.BlockStates) map[string][]reconciliation.BlockState {
 	reached := map[string][]reconciliation.BlockState{}
 	for _, block := range frozen.Blocks {
-		state := states[block.ID]
-		if state == "" {
-			state = reconciliation.BlockPending
-		}
 		identity := block.Kind + "/" + block.Object
-		reached[identity] = append(reached[identity], state)
+		reached[identity] = append(reached[identity], states.Of(block.ID))
 	}
 	return reached
 }

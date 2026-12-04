@@ -130,7 +130,7 @@ func (d decider) decideFrom(ctx context.Context, view View, verb reconciliation.
 type facts struct {
 	operation  operationstore.Operation
 	frozen     reconciliation.Plan
-	states     map[string]reconciliation.BlockState
+	states     reconciliation.BlockStates
 	attempts   map[string]int
 	held       standing
 	drift      string
@@ -168,7 +168,7 @@ func (d decider) readStanding(ctx context.Context, view View, store decisionReco
 	return read, nil
 }
 
-func (d decider) factsOver(view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) facts {
+func (d decider) factsOver(view View, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int) facts {
 	return facts{
 		operation: operation, frozen: frozen, states: states, attempts: attempts,
 		held: standingOf(operation, frozen, states), drift: inputDrift(view, operation), relaxation: d.command.relaxing.over(frozen),
@@ -300,7 +300,7 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 // re-proof, which rebuilds no runtime, or the replacement's host proof.
 // Otherwise it names the exit that proof's refusal names, followed by that
 // refusal. A finalization runs no block and is held to neither.
-func (d decider) refuseOver(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) error {
+func (d decider) refuseOver(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) error {
 	const message = "must be continued before another operation"
 	name := view.Identity().Name
 	next := nextAction(operation, frozen, states)
@@ -367,15 +367,12 @@ func unfinishedApplyExits(view View) string {
 // unfinishedBlocks names each block of a frozen plan whose record reads
 // anything but done, with the state it reads, in frozen order. A lost record
 // reads as pending.
-func unfinishedBlocks(frozen reconciliation.Plan, states map[string]reconciliation.BlockState) []string {
+func unfinishedBlocks(frozen reconciliation.Plan, states reconciliation.BlockStates) []string {
 	unfinished := []string{}
 	for _, block := range frozen.Blocks {
-		state := states[block.ID]
+		state := states.Of(block.ID)
 		if state == reconciliation.BlockDone {
 			continue
-		}
-		if state == "" {
-			state = reconciliation.BlockPending
 		}
 		unfinished = append(unfinished, block.ID+" ("+string(state)+")")
 	}
@@ -443,10 +440,10 @@ func (d decider) namedChange(ctx context.Context, view View, operation operation
 // While any block is failed, the work is the retries the scheduler would
 // start, so a selection that admits none of the failed blocks refuses whichever
 // one comes first.
-func refuseStageBoundary(contextName string, plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection) error {
+func refuseStageBoundary(contextName string, plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection) error {
 	if !selection.Stages.Selects(reconciliation.StageController) {
 		for _, block := range plan.Blocks {
-			if block.Stage == reconciliation.StageController && unproved(states[block.ID]) {
+			if block.Stage == reconciliation.StageController && unproved(states.Of(block.ID)) {
 				return applyControllerUnproved.Fail("the controller stage has an unproved effect",
 					"repeat "+widenedApply(contextName, plan, states, selection, reconciliation.StageController))
 			}
@@ -475,7 +472,7 @@ func refuseStageBoundary(contextName string, plan reconciliation.Plan, states ma
 		}
 		if kind == StepRetry {
 			for _, block := range plan.Blocks {
-				if states[block.ID] == reconciliation.BlockFailed && unstaged.Admits(block) {
+				if states.Of(block.ID) == reconciliation.BlockFailed && unstaged.Admits(block) {
 					return applyStageExcludesRetry.Fail("the block this operation must retry is outside the selected stages",
 						"repeat "+widenedApply(contextName, plan, states, selection, block.Stage))
 				}
@@ -501,7 +498,7 @@ func refuseStageBoundary(contextName string, plan reconciliation.Plan, states ma
 		"repeat "+widenedApply(contextName, plan, states, selection, ready[0].Stage))
 }
 
-func targetedBoundary(name string, plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection, kind string) error {
+func targetedBoundary(name string, plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection, kind string) error {
 	unstaged := selection
 	unstaged.Stages = nil
 	unstaged, _ = unstaged.Bind(plan)
@@ -510,7 +507,7 @@ func targetedBoundary(name string, plan reconciliation.Plan, states map[string]r
 		if !unstaged.Admits(block) {
 			continue
 		}
-		if kind == StepRetry && states[block.ID] == reconciliation.BlockFailed ||
+		if kind == StepRetry && states.Of(block.ID) == reconciliation.BlockFailed ||
 			kind == StepStart && slices.ContainsFunc(ready, func(ready reconciliation.Block) bool { return ready.ID == block.ID }) {
 			wider := selection
 			wider.Stages = append(slices.Clone(selection.Stages), block.Stage)
@@ -570,7 +567,7 @@ func bindSelection(contextName string, plan reconciliation.Plan, selection recon
 
 // widenedApply is the apply whose selection adds the stage a refusal needs, in
 // the canonical order --stage lists them, with the plan's authorizations.
-func widenedApply(name string, plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection, needed reconciliation.Stage) string {
+func widenedApply(name string, plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection, needed reconciliation.Stage) string {
 	stages := append(slices.Clone(selection.Stages), needed)
 	selection.Stages, _ = reconciliation.ParseStages(stages.Names())
 	bound, _ := selection.Bind(plan)
@@ -623,7 +620,7 @@ func (d decider) freshApply(ctx context.Context, view View, selection reconcilia
 // because a removal that lost an outcome is resolved by repeating itself.
 // Replacement is the road out of a repair that changes what a block freezes,
 // since a continuation keeps its frozen blocks.
-func supersedable(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) bool {
+func supersedable(operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) bool {
 	return replaces(operation.Verb, decidedState(operation, frozen, states))
 }
 
@@ -640,7 +637,7 @@ func mayHaveStartedNothing(operation operationstore.Operation) bool {
 
 // supersede plans a fresh removal over what an incomplete operation still owns:
 // the blocks an apply started, or the blocks a removal has not yet proved gone.
-func (d decider) supersede(ctx context.Context, view View, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (operationPlan, error) {
+func (d decider) supersede(ctx context.Context, view View, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int) (operationPlan, error) {
 	name := view.Identity().Name
 	if operation.Verb == reconciliation.Apply {
 		// An empty set the operation's own state cannot explain is refused by
@@ -692,7 +689,7 @@ func (d decider) supersede(ctx context.Context, view View, store decisionRecords
 	return plannedFrom(decided, operation, states, attempts), nil
 }
 
-func (d decider) replacing(ctx context.Context, store decisionRecords, decided operationPlan, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (operationPlan, error) {
+func (d decider) replacing(ctx context.Context, store decisionRecords, decided operationPlan, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (operationPlan, error) {
 	var err error
 	decided.replacedPhases = d.planner.computePhases(frozen)
 	if len(unprovedOutside(frozen, states, nil)) != 0 {
@@ -710,7 +707,7 @@ func (d decider) replacing(ctx context.Context, store decisionRecords, decided o
 // decision is read under the shared lock and the effects run under the
 // exclusive one, so the transition re-proves this before it registers. It
 // keeps the input a fresh apply recorded compiling its plan.
-func plannedFrom(decided operationPlan, operation operationstore.Operation, states map[string]reconciliation.BlockState, attempts map[string]int) operationPlan {
+func plannedFrom(decided operationPlan, operation operationstore.Operation, states reconciliation.BlockStates, attempts map[string]int) operationPlan {
 	planned := recorded(operation, states, attempts)
 	decided.basis.operation, decided.basis.state, decided.basis.record = planned.operation, planned.state, planned.record
 	decided.basis.blocks, decided.basis.attempts = planned.blocks, planned.attempts
@@ -720,7 +717,7 @@ func plannedFrom(decided operationPlan, operation operationstore.Operation, stat
 // recorded is the basis an operation's records give, sharing nothing with
 // them. Its bindings stay an empty set rather than none, because the record
 // it is compared with decodes an empty set that way.
-func recorded(operation operationstore.Operation, states map[string]reconciliation.BlockState, attempts map[string]int) basis {
+func recorded(operation operationstore.Operation, states reconciliation.BlockStates, attempts map[string]int) basis {
 	record := operation
 	record.Bindings = slices.Clone(operation.Bindings)
 	return basis{
@@ -733,8 +730,8 @@ func recorded(operation operationstore.Operation, states map[string]reconciliati
 // attempts it counts. A block retried by another invocation that failed again
 // leaves the state it found, so only its count shows the retry. A lost record
 // reads as pending with no attempt.
-func blockRecords(ctx context.Context, store recordReader, id string, frozen reconciliation.Plan) (map[string]reconciliation.BlockState, map[string]int, error) {
-	states := make(map[string]reconciliation.BlockState, len(frozen.Blocks))
+func blockRecords(ctx context.Context, store recordReader, id string, frozen reconciliation.Plan) (reconciliation.BlockStates, map[string]int, error) {
+	states := make(reconciliation.BlockStates, len(frozen.Blocks))
 	attempts := make(map[string]int, len(frozen.Blocks))
 	for _, block := range frozen.Blocks {
 		record, err := store.Block(ctx, id, block.ID)

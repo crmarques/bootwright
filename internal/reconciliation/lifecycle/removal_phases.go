@@ -490,25 +490,25 @@ func compareSurvivors(a, b SurvivingConsumer) int {
 	return cmp.Or(strings.Compare(a.Consumer.Kind, b.Consumer.Kind), strings.Compare(a.Consumer.Object, b.Consumer.Object), strings.Compare(a.Provider.Kind, b.Provider.Kind), strings.Compare(a.Provider.Object, b.Provider.Object))
 }
 
-func stopsAfterOnline(plan reconciliation.Plan, phases removalPhases, states map[string]reconciliation.BlockState) []string {
+func stopsAfterOnline(plan reconciliation.Plan, phases removalPhases, states reconciliation.BlockStates) []string {
 	var names []string
 	for _, block := range plan.Blocks {
-		if (phases.machines[block.ID] || phases.preStopMachines[block.ID]) && states[block.ID] != reconciliation.BlockDone && !slices.Contains(names, block.Object) {
+		if (phases.machines[block.ID] || phases.preStopMachines[block.ID]) && states.Of(block.ID) != reconciliation.BlockDone && !slices.Contains(names, block.Object) {
 			names = append(names, block.Object)
 		}
 	}
 	return names
 }
 
-func pendingRetirements(plan reconciliation.Plan, phases removalPhases, states map[string]reconciliation.BlockState) []string {
+func pendingRetirements(plan reconciliation.Plan, phases removalPhases, states reconciliation.BlockStates) []string {
 	var pending []string
 	for _, block := range plan.Blocks {
-		if !phases.retired[block.ID] || states[block.ID] != reconciliation.BlockDone {
+		if !phases.retired[block.ID] || states.Of(block.ID) != reconciliation.BlockDone {
 			continue
 		}
 		if slices.ContainsFunc(phases.retirementProofs[block.ID], func(witnesses []string) bool {
 			return !slices.ContainsFunc(witnesses, func(id string) bool {
-				return states[id] == reconciliation.BlockDone
+				return states.Of(id) == reconciliation.BlockDone
 			})
 		}) {
 			pending = append(pending, block.ID)

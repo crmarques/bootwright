@@ -75,7 +75,7 @@ func (c command) carrying(marked operationPlan) command {
 
 // finalState is the state a finalization records: the one the operation's
 // block records give.
-func finalState(frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (reconciliation.OperationState, error) {
+func finalState(frozen reconciliation.Plan, states reconciliation.BlockStates) (reconciliation.OperationState, error) {
 	return reconciliation.NextOperationState(orderedStates(frozen, states), reconciliation.NotPaused)
 }
 
@@ -297,14 +297,10 @@ func completedRemoval(decided operationPlan, result *OperationResult) bool {
 	return decided.verb == reconciliation.Destroy && result != nil && result.Receipt.State == string(reconciliation.OperationDone)
 }
 
-func orderedStates(plan reconciliation.Plan, states map[string]reconciliation.BlockState) []reconciliation.BlockState {
+func orderedStates(plan reconciliation.Plan, states reconciliation.BlockStates) []reconciliation.BlockState {
 	ordered := make([]reconciliation.BlockState, 0, len(plan.Blocks))
 	for _, block := range plan.Blocks {
-		state := states[block.ID]
-		if state == "" {
-			state = reconciliation.BlockPending
-		}
-		ordered = append(ordered, state)
+		ordered = append(ordered, states.Of(block.ID))
 	}
 	return ordered
 }

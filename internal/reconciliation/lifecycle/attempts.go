@@ -34,24 +34,24 @@ func recordingContext(ctx context.Context) context.Context { return context.With
 // is the boundary's to report, so it is never this block's cause.
 //
 // Until its running record is durable it has performed nothing, so an attempt
-// that cannot start returns no state and the block keeps the one it had: a
+// that cannot start reports nothing recorded and the block keeps the state it had: a
 // pending block stays pending and a failed one it would have retried stays
 // failed, exactly as their records still say.
-func (s engine) attempt(ctx context.Context, run invocation, block reconciliation.Block, retired map[string]bool, position, total int, warn func([]operationstore.Warning)) (reconciliation.BlockState, error) {
+func (s engine) attempt(ctx context.Context, run invocation, block reconciliation.Block, retired map[string]bool, position, total int, warn func([]operationstore.Warning)) (reconciliation.BlockState, bool, error) {
 	if run.operation.Verb == reconciliation.Destroy && block.Relaxation == Abandon {
 		return s.abandonAttempt(ctx, run, block, position, total)
 	}
 	return s.runAttempt(ctx, run, block, retired, position, total, warn)
 }
 
-func (s engine) runAttempt(ctx context.Context, run invocation, block reconciliation.Block, retired map[string]bool, position, total int, warn func([]operationstore.Warning)) (reconciliation.BlockState, error) {
+func (s engine) runAttempt(ctx context.Context, run invocation, block reconciliation.Block, retired map[string]bool, position, total int, warn func([]operationstore.Warning)) (reconciliation.BlockState, bool, error) {
 	if run.effects != nil && !run.effects[block.ID] {
-		return "", engineRequestDefect.Fail("block "+block.ID+" is outside the reviewed apply effects", "review the current apply preview and repeat")
+		return "", false, engineRequestDefect.Fail("block "+block.ID+" is outside the reviewed apply effects", "review the current apply preview and repeat")
 	}
 	tx, store, boundary, operation, plan := run.tx, run.store, run.boundary, run.operation, run.plan
 	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
 	if !ok {
-		return "", engineOtherBuild.Fail(
+		return "", false, engineOtherBuild.Fail(
 			"this executable does not offer the implementation this block froze",
 			"")
 	}
@@ -59,43 +59,43 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 	// cannot be read leaves the block exactly as it was.
 	proved, err := provedDependencies(ctx, store, operation, plan, block)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err := s.claimProved(ctx, tx, plan, block, proved); err != nil {
-		return "", err
+		return "", false, err
 	}
 	applyProved, preparations, err := s.ownedApplyRecords(ctx, store, operation, block.ID)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	reread, err := rereads(ctx, store, operation, block)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	release, err := admitAttempt(ctx, tx, store, operation, plan, block.ID, false)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer release()
 	if operation.Verb == reconciliation.Destroy {
 		if err := reproveRelease(ctx, tx, block.Kind, block.Object); err != nil {
-			return "", err
+			return "", false, err
 		}
 	}
 	number, err := store.StartAttempt(ctx, operation.ID, block.ID, s.ranUnder(block))
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	logPath, err := operationstore.AttemptLogPath(operation.ID, block.ID, number, 0)
 	if err != nil {
-		return reconciliation.BlockPending, err
+		return reconciliation.BlockPending, true, err
 	}
 	recording := recordingContext(ctx)
 	log, err := boundary.open(ctx, logPath)
 	if err != nil {
 		// The effect never ran, but an attempt proves no absence: the
 		// required-log failure leaves it unknown until an observation.
-		return reconciliation.BlockUnknown, store.CompleteAttempt(recording, operation.ID, block.ID, number,
+		return reconciliation.BlockUnknown, true, store.CompleteAttempt(recording, operation.ID, block.ID, number,
 			reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, reconciliation.BlockUnknown, nil)
 	}
 	defer boundary.close(ctx, log)
@@ -130,17 +130,17 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 	outcome, failure := logOutcome(ctx, boundary, log, block.ID, outcome, runErr)
 	effect, state, err := reconciliation.AttemptTransition(outcome)
 	if err != nil {
-		return reconciliation.BlockUnknown, err
+		return reconciliation.BlockUnknown, true, err
 	}
 	warned := warnings.reported()
 	if err := completeAttempt(recording, store, operation.ID, block.ID, number, outcome, effect, state, result.Evidence, failure, warned); err != nil {
-		return reconciliation.BlockUnknown, err
+		return reconciliation.BlockUnknown, true, err
 	}
 	if warn != nil && len(warned) != 0 {
 		warn(warned)
 	}
 	s.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Status: string(state), Position: position, Total: total})
-	return state, runErr
+	return state, true, runErr
 }
 
 func joinedOutcome(outcome reconciliation.Outcome, err error) reconciliation.Outcome {
@@ -153,25 +153,25 @@ func joinedOutcome(outcome reconciliation.Outcome, err error) reconciliation.Out
 // abandonAttempt records a step the operator left in place without its
 // adapter, its runtime or any read of its target, so it contacts nothing and
 // removes nothing.
-func (s Service) abandonAttempt(ctx context.Context, run invocation, block reconciliation.Block, position, total int) (reconciliation.BlockState, error) {
+func (s Service) abandonAttempt(ctx context.Context, run invocation, block reconciliation.Block, position, total int) (reconciliation.BlockState, bool, error) {
 	tx, store, boundary, operation, plan := run.tx, run.store, run.boundary, run.operation, run.plan
 	release, err := admitAttempt(ctx, tx, store, operation, plan, block.ID, false)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer release()
 	number, err := store.StartAttempt(ctx, operation.ID, block.ID, s.ranUnder(block))
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	logPath, err := operationstore.AttemptLogPath(operation.ID, block.ID, number, 0)
 	if err != nil {
-		return reconciliation.BlockPending, err
+		return reconciliation.BlockPending, true, err
 	}
 	recording := recordingContext(ctx)
 	log, err := boundary.open(ctx, logPath)
 	if err != nil {
-		return reconciliation.BlockUnknown, store.CompleteAttempt(recording, operation.ID, block.ID, number,
+		return reconciliation.BlockUnknown, true, store.CompleteAttempt(recording, operation.ID, block.ID, number,
 			reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, reconciliation.BlockUnknown, nil)
 	}
 	defer boundary.close(ctx, log)
@@ -179,13 +179,13 @@ func (s Service) abandonAttempt(ctx context.Context, run invocation, block recon
 	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "outcome", Block: block.ID, Detail: string(reconciliation.OutcomeAbandoned)})
 	effect, state, err := reconciliation.AttemptTransition(reconciliation.OutcomeAbandoned)
 	if err != nil {
-		return reconciliation.BlockUnknown, err
+		return reconciliation.BlockUnknown, true, err
 	}
 	if err := store.CompleteAttempt(recording, operation.ID, block.ID, number, reconciliation.OutcomeAbandoned, effect, state, nil); err != nil {
-		return reconciliation.BlockUnknown, err
+		return reconciliation.BlockUnknown, true, err
 	}
 	s.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Status: string(state), Position: position, Total: total})
-	return state, nil
+	return state, true, nil
 }
 
 func completeAttempt(ctx context.Context, store OperationStore, id, block string, number int, outcome reconciliation.Outcome, effect reconciliation.EffectState, state reconciliation.BlockState, evidence json.RawMessage, failure *operationstore.ObservationFailure, warned []operationstore.Warning) error {
@@ -281,36 +281,36 @@ func (s Service) rollForward(ctx context.Context, run invocation, block reconcil
 	return state, true, nil
 }
 
-func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconciliation.Block, position, total int, reading removalReading, command string, retry bool) (reconciliation.BlockState, error) {
+func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconciliation.Block, position, total int, reading removalReading, command string, retry bool) (reconciliation.BlockState, bool, error) {
 	tx, store, boundary, operation, plan := run.tx, run.store, run.boundary, run.operation, run.plan
 	removal := reading.plan != nil
 	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
 	if !ok {
-		return "", engineOtherBuild.Fail(
+		return "", false, engineOtherBuild.Fail(
 			"this executable cannot observe the implementation this block froze",
 			"")
 	}
 	observed, verb, err := observedAs(tx.Identity().Name, operation, block, reading.plan)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	applyProved, preparations, err := s.ownedApplyRecords(ctx, store, operation, block.ID)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	attemptNumber, err := store.LastAttempt(ctx, operation.ID, block.ID)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	number, logPath, release, err := s.startResolution(ctx, tx, store, operation, plan, block, attemptNumber, removal)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer release()
 	recording := recordingContext(ctx)
 	log, err := boundary.open(ctx, logPath)
 	if err != nil {
-		return "", nil
+		return "", false, nil
 	}
 	defer boundary.close(ctx, log)
 	s.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Detail: "resolving the unknown outcome from live evidence", Status: "running", Position: position, Total: total})
@@ -336,7 +336,7 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 	resolvedEffect, state, err := reconciliation.ResolutionTransition(effect)
 	if err != nil {
 		ClearProduced(observation.Produced)
-		return reconciliation.BlockUnknown, err
+		return reconciliation.BlockUnknown, true, err
 	}
 	// A log failure here still permits the transition positive evidence
 	// proves; the fault it latches is what blocks the work that would follow.
@@ -352,34 +352,34 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "resolution", Block: block.ID, Detail: string(resolvedEffect)})
 	outcome := reconciliation.ResolutionOutcome(resolvedEffect, observation.Outcome)
 	if err := store.CompleteResolution(recording, operation.ID, block.ID, attemptNumber, number, outcome, resolvedEffect, state, observation.Evidence, recorded); err != nil {
-		return reconciliation.BlockUnknown, err
+		return reconciliation.BlockUnknown, true, err
 	}
 	s.report(ctx, resolvedProgress(block, state, retry, position, total))
 	switch {
 	case state == reconciliation.BlockDone:
-		return state, nil
+		return state, true, nil
 	case captured != nil:
-		return state, captured
+		return state, true, captured
 	// An observation that never ran carries the reason it could not, and that
 	// reason is actionable where the unresolved diagnosis is not: it names a
 	// target the operator can restore rather than one already reachable. An
 	// undiagnosed failure says nothing more than the unresolved diagnosis.
 	case runErr != nil && (recorded != nil || ctx.Err() != nil):
-		return state, runErr
+		return state, true, runErr
 	// The removal's check proved the block this context's own or absent, and
 	// the removal takes it back next, so the apply's remedies do not apply.
 	case removal && state == reconciliation.BlockFailed:
-		return state, nil
+		return state, true, nil
 	case resolvedEffect == reconciliation.EffectNoEffect:
-		return state, engineResolvedUnperformed.Fail(
+		return state, true, engineResolvedUnperformed.Fail(
 			"the frozen effect was never performed",
 			s.resolutionRemedy(tx.Identity().Name, operation.Verb, plan, run.selection, false))
 	case resolvedEffect == reconciliation.EffectPartial || resolvedEffect == reconciliation.EffectInconclusive:
-		return state, engineResolvedPartial.Fail(retriedEffect[resolvedEffect], s.resolutionRemedy(tx.Identity().Name, operation.Verb, plan, run.selection, true))
+		return state, true, engineResolvedPartial.Fail(retriedEffect[resolvedEffect], s.resolutionRemedy(tx.Identity().Name, operation.Verb, plan, run.selection, true))
 	}
 	explanation := s.explainIn(ctx, store, operation, verb, observed, observation.Evidence)
 	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "unresolved", Block: block.ID, Detail: explanation.Reason})
-	return state, unresolvedFailure(block.ID, explanation, command)
+	return state, true, unresolvedFailure(block.ID, explanation, command)
 }
 
 func (s Service) removalResolutionExecution(ctx context.Context, run invocation, execution *Execution, target string) error {
@@ -854,7 +854,7 @@ func (s engine) finish(ctx context.Context, tx Transaction, store OperationStore
 // beside the resolution, because the removal proves the same effects itself
 // and is the road out when the repair is to the automation the operation
 // froze. A failed removal is replaced rather than continued, and says so.
-func terminalFailure(contextName string, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState, command string, preview bool) error {
+func terminalFailure(contextName string, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, command string, preview bool) error {
 	switch {
 	case operation.State == reconciliation.OperationUnknown && operation.Verb == reconciliation.Apply:
 		if preview {
@@ -887,14 +887,14 @@ func terminalFailure(contextName string, operation operationstore.Operation, pla
 // are all done is finalized, which completes that same removal. In any other
 // incomplete operation a block that reads unknown is resolved before anything
 // else starts, whatever state the operation records.
-func receiptNext(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) string {
+func receiptNext(operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) string {
 	if trimmed(operation) && !pendingRemains(frozen, states) {
 		return string(reconciliation.Apply)
 	}
 	return nextAction(operation, frozen, states)
 }
 
-func (d decider) nextOver(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (string, error) {
+func (d decider) nextOver(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (string, error) {
 	next := receiptNext(operation, frozen, states)
 	if next != string(reconciliation.Apply) {
 		return next, nil
@@ -905,7 +905,7 @@ func (d decider) nextOver(ctx context.Context, view View, store recordReader, op
 	return next, nil
 }
 
-func nextAction(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) string {
+func nextAction(operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) string {
 	switch classify(operation.Verb, standingOf(operation, frozen, states)) {
 	case transitionSettle, transitionRefuse:
 		return "none"
@@ -917,14 +917,10 @@ func nextAction(operation operationstore.Operation, frozen reconciliation.Plan, 
 	return "continue-" + string(operation.Verb)
 }
 
-func blockResults(plan reconciliation.Plan, states map[string]reconciliation.BlockState) []BlockResult {
+func blockResults(plan reconciliation.Plan, states reconciliation.BlockStates) []BlockResult {
 	out := make([]BlockResult, 0, len(plan.Blocks))
 	for _, block := range plan.Blocks {
-		state := states[block.ID]
-		if state == "" {
-			state = reconciliation.BlockPending
-		}
-		out = append(out, BlockResult{ID: block.ID, Description: block.Description, Stage: string(block.Stage), State: string(state)})
+		out = append(out, BlockResult{ID: block.ID, Description: block.Description, Stage: string(block.Stage), State: string(states.Of(block.ID))})
 	}
 	return out
 }
@@ -1098,7 +1094,7 @@ func adapterWarning(plan reconciliation.Plan, block reconciliation.Block, warnin
 	return reported, true
 }
 
-func (s Service) recordedBlockResults(ctx context.Context, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState, command string) ([]BlockResult, error) {
+func (s Service) recordedBlockResults(ctx context.Context, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, command string) ([]BlockResult, error) {
 	blocks := blockResults(plan, states)
 	waitsFor(blocks, plan)
 	for i := range blocks {

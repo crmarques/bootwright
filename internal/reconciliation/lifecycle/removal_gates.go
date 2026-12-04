@@ -214,7 +214,7 @@ func (s engine) resolveMember(ctx context.Context, tx Transaction, store Operati
 	return memberResolution{left: member.unproved(abandoned), fault: logging.err(), cause: cause, causes: causes}, nil
 }
 
-func unprovedOutside(plan reconciliation.Plan, states map[string]reconciliation.BlockState, abandoned map[string]bool) []string {
+func unprovedOutside(plan reconciliation.Plan, states reconciliation.BlockStates, abandoned map[string]bool) []string {
 	return slices.DeleteFunc(unprovedBlocks(plan, states), func(id string) bool { return abandoned[id] })
 }
 
@@ -223,14 +223,10 @@ func unprovedOutside(plan reconciliation.Plan, states map[string]reconciliation.
 // matches its blocks whether or not this removal goes on to register. A later
 // invocation then takes the ordinary road instead of observing the same
 // effects again.
-func (s Service) recordFromBlocks(ctx context.Context, tx Transaction, store OperationStore, replaced operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) error {
+func (s Service) recordFromBlocks(ctx context.Context, tx Transaction, store OperationStore, replaced operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) error {
 	ordered := make([]reconciliation.BlockState, 0, len(frozen.Blocks))
 	for _, block := range frozen.Blocks {
-		state := states[block.ID]
-		if state == "" {
-			state = reconciliation.BlockPending
-		}
-		ordered = append(ordered, state)
+		ordered = append(ordered, states.Of(block.ID))
 	}
 	next, err := reconciliation.NextOperationState(ordered, reconciliation.NotPaused)
 	if err != nil {
@@ -262,10 +258,10 @@ func (s Service) recordFromBlocks(ctx context.Context, tx Transaction, store Ope
 
 // unprovedBlocks names every block of a plan whose effect has no proved
 // outcome, in frozen order.
-func unprovedBlocks(plan reconciliation.Plan, states map[string]reconciliation.BlockState) []string {
+func unprovedBlocks(plan reconciliation.Plan, states reconciliation.BlockStates) []string {
 	var found []string
 	for _, block := range plan.Blocks {
-		if unproved(states[block.ID]) {
+		if unproved(states.Of(block.ID)) {
 			found = append(found, block.ID)
 		}
 	}

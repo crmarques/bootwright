@@ -61,8 +61,8 @@ func (s engine) proveShared(ctx context.Context, name string, decided operationP
 // context between the decision and this transaction, so the plan waiting to
 // register may no longer describe what the context owns. A context that held
 // no operation must still hold none.
-func (s Service) verifyBasis(ctx context.Context, store recordReader, planned basis, refuse func(current basis) error) (operationstore.Operation, reconciliation.Plan, map[string]reconciliation.BlockState, error) {
-	fail := func(err error) (operationstore.Operation, reconciliation.Plan, map[string]reconciliation.BlockState, error) {
+func (s Service) verifyBasis(ctx context.Context, store recordReader, planned basis, refuse func(current basis) error) (operationstore.Operation, reconciliation.Plan, reconciliation.BlockStates, error) {
+	fail := func(err error) (operationstore.Operation, reconciliation.Plan, reconciliation.BlockStates, error) {
 		return operationstore.Operation{}, reconciliation.Plan{}, nil, err
 	}
 	index, err := store.Index(ctx)

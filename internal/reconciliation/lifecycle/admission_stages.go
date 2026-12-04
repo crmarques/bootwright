@@ -45,7 +45,7 @@ func StartingClusters(request AdmissionRequest) ([]string, []string) {
 		if block.Stage != reconciliation.StageClusters || !api.IsClusterKind(api.Kind(block.Kind)) {
 			continue
 		}
-		if slices.ContainsFunc(block.Dependencies, func(dependency string) bool { return request.States[dependency] != reconciliation.BlockDone }) {
+		if slices.ContainsFunc(block.Dependencies, func(dependency string) bool { return request.States.Of(dependency) != reconciliation.BlockDone }) {
 			waiting = append(waiting, block.Object)
 		} else {
 			ready = append(ready, block.Object)

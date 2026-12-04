@@ -704,7 +704,7 @@ type OperationStore interface {
 	ReadOperation(context.Context, string) (operationstore.Operation, error)
 	ReadPlan(context.Context, string) (reconciliation.Plan, error)
 	UpdateOperation(context.Context, operationstore.Operation) error
-	BlockStates(context.Context, string, reconciliation.Plan) (map[string]reconciliation.BlockState, error)
+	BlockStates(context.Context, string, reconciliation.Plan) (reconciliation.BlockStates, error)
 	Block(context.Context, string, string) (operationstore.BlockRecord, error)
 	LostBlockRecords(context.Context, string, reconciliation.Plan) ([]string, error)
 	Attempt(context.Context, string, string, int) (operationstore.Attempt, error)
@@ -730,7 +730,7 @@ type recordReader interface {
 	Index(context.Context) (operationstore.Index, error)
 	ReadOperation(context.Context, string) (operationstore.Operation, error)
 	ReadPlan(context.Context, string) (reconciliation.Plan, error)
-	BlockStates(context.Context, string, reconciliation.Plan) (map[string]reconciliation.BlockState, error)
+	BlockStates(context.Context, string, reconciliation.Plan) (reconciliation.BlockStates, error)
 	Block(context.Context, string, string) (operationstore.BlockRecord, error)
 	Attempt(context.Context, string, string, int) (operationstore.Attempt, error)
 	LastResolution(context.Context, string, string, int) (operationstore.Attempt, bool, error)
@@ -763,7 +763,7 @@ type decisionPlanner interface {
 }
 
 type decisionProofs interface {
-	proveExecution(context.Context, View, operationstore.Operation, reconciliation.Plan, map[string]reconciliation.BlockState) executionProof
+	proveExecution(context.Context, View, operationstore.Operation, reconciliation.Plan, reconciliation.BlockStates) executionProof
 	verifyRemovalHost(context.Context, View) error
 	verifyContinuation(context.Context, View, operationstore.Operation, executionProof, *approved) error
 	proveKeptContracts(context.Context, recordReader, reconciliation.Plan, operationstore.Operation) error

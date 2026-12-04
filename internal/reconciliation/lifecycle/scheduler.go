@@ -42,7 +42,7 @@ type scheduler struct {
 	selection reconciliation.Selection
 	bound     int
 
-	states    map[string]reconciliation.BlockState
+	states    reconciliation.BlockStates
 	readiness readiness
 	// running are the blocks this invocation has in flight, unlike the durable running
 	// state: an executor that died mid-attempt, an unproved effect rather than work in progress.
@@ -115,7 +115,7 @@ type positionedWarning struct {
 // converge runs the operation's blocks until nothing more may start, and
 // reports whether it stopped at a stage or operator-stop boundary and what any
 // block that did not complete reported.
-func (s engine) converge(ctx context.Context, work invocation, phases removalPhases, states map[string]reconciliation.BlockState, selection reconciliation.Selection) (bool, []diagnostics.Diagnostic, error) {
+func (s engine) converge(ctx context.Context, work invocation, phases removalPhases, states reconciliation.BlockStates, selection reconciliation.Selection) (bool, []diagnostics.Diagnostic, error) {
 	if work.clusterStarts == nil && (work.operation.Verb == reconciliation.Apply && work.operation.Predecessor != "" || work.operation.Verb == reconciliation.Destroy) {
 		work.clusterStarts = &sync.Map{}
 	}
@@ -134,7 +134,7 @@ func (s engine) converge(ctx context.Context, work invocation, phases removalPha
 // else, leaving the block states it was given holding what each one proved.
 // removal, when set, says a fresh removal resolves an apply's blocks, by the
 // check of the block of that plan that takes each one back.
-func (s engine) observe(ctx context.Context, work invocation, phases removalPhases, states map[string]reconciliation.BlockState, removal *reconciliation.Plan, removalPlanPhases removalPhases) (map[string]error, error) {
+func (s engine) observe(ctx context.Context, work invocation, phases removalPhases, states reconciliation.BlockStates, removal *reconciliation.Plan, removalPlanPhases removalPhases) (map[string]error, error) {
 	run := s.newScheduler(work, states, reconciliation.Selection{}, phases, removalPlanPhases)
 	run.observeOnly = true
 	run.removal = removal
@@ -159,7 +159,7 @@ func (s Service) Throttle() int {
 	return s.options.Throttle
 }
 
-func (s engine) newScheduler(work invocation, states map[string]reconciliation.BlockState, selection reconciliation.Selection, phases, removalPlanPhases removalPhases) *scheduler {
+func (s engine) newScheduler(work invocation, states reconciliation.BlockStates, selection reconciliation.Selection, phases, removalPlanPhases removalPhases) *scheduler {
 	plan := work.plan
 	return &scheduler{
 		keepGoing: s.command.keepGoing && work.operation.Verb == reconciliation.Destroy,
@@ -262,7 +262,7 @@ func (c *scheduler) next() (reconciliation.Block, int, bool) {
 
 func (c *scheduler) nextPreStop() (reconciliation.Block, int, bool) {
 	for index, block := range c.plan.Blocks {
-		state := c.states[block.ID]
+		state := c.states.Of(block.ID)
 		if c.phases.preStop[block.ID] && (state == reconciliation.BlockPending || state == reconciliation.BlockFailed) && !c.running[block.ID] && !c.worked[block.ID] && c.free(block) {
 			return block, index, true
 		}
@@ -279,27 +279,27 @@ func (c *scheduler) nextPreStop() (reconciliation.Block, int, bool) {
 // is selected. The scheduler, the refusal of a selection that admits nothing and
 // the stage preview all derive from it, so the preview marks exactly what the
 // next apply admits.
-func firstAdmission(plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection, observed, worked, running map[string]bool) (string, []int) {
+func firstAdmission(plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection, observed, worked, running map[string]bool) (string, []int) {
 	return admissionOver(plan, states, selection, observed, worked, running, false, startableIn(plan, states, selection))
 }
 
-func admissionOver(plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection, observed, worked, running map[string]bool, keepGoing bool, startable func(int, reconciliation.Block) bool) (string, []int) {
+func admissionOver(plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection, observed, worked, running map[string]bool, keepGoing bool, startable func(int, reconciliation.Block) bool) (string, []int) {
 	admitted := []int{}
-	if slices.ContainsFunc(plan.Blocks, func(block reconciliation.Block) bool { return unproved(states[block.ID]) }) {
+	if slices.ContainsFunc(plan.Blocks, func(block reconciliation.Block) bool { return unproved(states.Of(block.ID)) }) {
 		for index, block := range plan.Blocks {
-			if unproved(states[block.ID]) && !observed[block.ID] && !worked[block.ID] {
+			if unproved(states.Of(block.ID)) && !observed[block.ID] && !worked[block.ID] {
 				admitted = append(admitted, index)
 			}
 		}
 		return StepResolve, admitted
 	}
 	kind := StepStart
-	if slices.ContainsFunc(plan.Blocks, func(block reconciliation.Block) bool { return states[block.ID] == reconciliation.BlockFailed }) {
+	if slices.ContainsFunc(plan.Blocks, func(block reconciliation.Block) bool { return states.Of(block.ID) == reconciliation.BlockFailed }) {
 		kind = StepRetry
 		failedAgain := false
 		for index, block := range plan.Blocks {
 			switch {
-			case states[block.ID] != reconciliation.BlockFailed, running[block.ID]:
+			case states.Of(block.ID) != reconciliation.BlockFailed, running[block.ID]:
 			case worked[block.ID]:
 				failedAgain = !keepGoing
 			case selection.Admits(block):
@@ -323,7 +323,7 @@ func admissionOver(plan reconciliation.Plan, states map[string]reconciliation.Bl
 // this invocation is working on right now.
 func (c *scheduler) anyState(is func(reconciliation.BlockState) bool) bool {
 	return slices.ContainsFunc(c.plan.Blocks, func(block reconciliation.Block) bool {
-		return is(c.states[block.ID])
+		return is(c.states.Of(block.ID))
 	})
 }
 
@@ -383,7 +383,7 @@ func (c *scheduler) free(block reconciliation.Block) bool {
 // same step the plan they confirmed listed.
 func (c *scheduler) start(ctx context.Context, block reconciliation.Block, position int) {
 	c.running[block.ID] = true
-	prior := c.states[block.ID]
+	prior := c.states.Of(block.ID)
 	observing := unproved(prior)
 	if observing {
 		c.observed[block.ID] = true
@@ -402,29 +402,29 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 	go func() {
 		var state reconciliation.BlockState
 		var err error
-		var unstarted, announced bool
+		var recorded, unstarted, announced bool
 		var warnings []operationstore.Warning
 		if observing {
 			// The observation's durable transition is authoritative even when it
 			// reports a refusal, so the operation state matches the record; one
 			// that never started recorded nothing, and the block keeps its state.
-			var rolled bool
-			if state, rolled, err = c.service.rollForward(ctx, c.invocation, block, position+1, len(c.plan.Blocks), retry); err == nil && !rolled {
-				state, err = c.service.resolveUnknown(ctx, c.invocation, block, position+1, len(c.plan.Blocks), c.reading(), command, retry)
+			state, recorded, err = c.service.rollForward(ctx, c.invocation, block, position+1, len(c.plan.Blocks), retry)
+			if err == nil && !recorded {
+				state, recorded, err = c.service.resolveUnknown(ctx, c.invocation, block, position+1, len(c.plan.Blocks), c.reading(), command, retry)
 			}
-			if state == "" || err != nil {
-				state = c.reread(ctx, block.ID, prior, state)
+			if !recorded || err != nil {
+				state = c.reread(ctx, block.ID, prior, state, recorded)
 			}
 			announced = retry && state == reconciliation.BlockFailed
 		} else {
 			// An attempt that never started performed no effect; its block
 			// holds what its record reads, running when the start landed.
-			state, err = c.service.attempt(ctx, c.invocation, block, c.phases.retired, position+1, len(c.plan.Blocks),
+			state, recorded, err = c.service.attempt(ctx, c.invocation, block, c.phases.retired, position+1, len(c.plan.Blocks),
 				func(reported []operationstore.Warning) { warnings = reported })
-			if state == "" {
+			if !recorded {
 				state, unstarted = c.durable(ctx, block.ID, prior), true
 			} else if err != nil {
-				state = c.reread(ctx, block.ID, prior, state)
+				state = c.reread(ctx, block.ID, prior, state, recorded)
 			}
 		}
 		c.results <- step{block: block.ID, state: state, err: err, unstarted: unstarted, announced: announced, position: position + 1, warnings: warnings}
@@ -444,12 +444,12 @@ func (c *scheduler) durable(ctx context.Context, block string, prior reconciliat
 	return record.State
 }
 
-func (c *scheduler) reread(ctx context.Context, block string, prior, returned reconciliation.BlockState) reconciliation.BlockState {
+func (c *scheduler) reread(ctx context.Context, block string, prior, returned reconciliation.BlockState, recorded bool) reconciliation.BlockState {
 	record, err := c.store.Block(recordingContext(ctx), c.operation.ID, block)
 	switch {
 	case err == nil && record.State != "":
 		return record.State
-	case returned != "":
+	case recorded:
 		return returned
 	}
 	return prior
@@ -490,7 +490,7 @@ func (c *scheduler) settle(finished step) {
 			delete(c.held, key)
 		}
 	}
-	c.readiness.moved(finished.block, c.states[finished.block], finished.state)
+	c.readiness.moved(finished.block, c.states.Of(finished.block), finished.state)
 	c.states[finished.block] = finished.state
 	c.settleLease(finished)
 	c.warn(finished)
@@ -514,7 +514,7 @@ func (c *scheduler) closeAnnounced(ctx context.Context) {
 	for _, block := range c.plan.Blocks {
 		position, ok := c.announced[block.ID]
 		if ok && (!c.worked[block.ID] || c.unstarted[block.ID]) {
-			c.service.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Status: string(c.states[block.ID]), Position: position, Total: len(c.plan.Blocks)})
+			c.service.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Status: string(c.states.Of(block.ID)), Position: position, Total: len(c.plan.Blocks)})
 		}
 	}
 }

@@ -53,7 +53,7 @@ func deletionCommand(view View) (string, bool) {
 // its effect in place and then release the binding that effect needs. It reads
 // only, under the lock the decision holds, before anything is presented,
 // bound, probed, registered or released.
-func refuseContradictions(ctx context.Context, store decisionRecords, contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) error {
+func refuseContradictions(ctx context.Context, store decisionRecords, contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int) error {
 	lost, err := store.LostBlockRecords(ctx, operation.ID, frozen)
 	if err != nil {
 		return err
@@ -76,24 +76,18 @@ func refuseContradictions(ctx context.Context, store decisionRecords, contextNam
 // unknown block, since an operation is recorded from its block records alone
 // (F09-06). A failed apply whose blocks are all done is no contradiction: its
 // record lags them, and a removal takes back its whole frozen plan.
-func contradictions(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int, lost []string) []string {
-	read := func(id string) reconciliation.BlockState {
-		if state := states[id]; state != "" {
-			return state
-		}
-		return reconciliation.BlockPending
-	}
+func contradictions(operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int, lost []string) []string {
 	entries := []string{}
 	accounted := false
 	for _, block := range frozen.Blocks {
-		state := read(block.ID)
+		state := states.Of(block.ID)
 		switch {
 		case state == reconciliation.BlockFailed, state == reconciliation.BlockUnknown:
 			accounted = true
 		}
 		if state != reconciliation.BlockDone {
 			for _, dependent := range frozen.Blocks {
-				if slices.Contains(dependent.Dependencies, block.ID) && read(dependent.ID) != reconciliation.BlockPending {
+				if slices.Contains(dependent.Dependencies, block.ID) && states.Of(dependent.ID) != reconciliation.BlockPending {
 					entries = append(entries, block.ID+" ("+string(state)+", yet "+dependent.ID+", which depends on it, started)")
 					break
 				}
@@ -119,7 +113,7 @@ func lostRecord(block string) string {
 // rather than skip the observation an effect that may have begun requires. A
 // failed apply whose every block is done never reaches it, because its own
 // verb finalizes it first.
-func refuseUncontinuable(ctx context.Context, store decisionRecords, capabilities CapabilityResolver, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) error {
+func refuseUncontinuable(ctx context.Context, store decisionRecords, capabilities CapabilityResolver, view View, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) error {
 	entries, err := uncontinuable(ctx, store, operation, frozen)
 	if err != nil || len(entries) == 0 {
 		return err
@@ -161,7 +155,7 @@ func uncontinuable(ctx context.Context, store decisionRecords, operation operati
 // unknown removal that lost its record beside an attempt of it. A failed
 // removal holding a block not done is replaced by a fresh removal, which reads
 // no block record of it, so a record it lost contradicts nothing that follows.
-func recordContradictions(ctx context.Context, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) ([]string, error) {
+func recordContradictions(ctx context.Context, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int) ([]string, error) {
 	if operation.State == reconciliation.OperationDone {
 		return unfinishedOver(ctx, store, operation, frozen, states)
 	}

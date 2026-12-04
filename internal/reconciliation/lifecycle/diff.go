@@ -33,12 +33,12 @@ type diffRead struct {
 	context       ContextIdentity
 	operation     operationstore.Operation
 	plan          reconciliation.Plan
-	states        map[string]reconciliation.BlockState
+	states        reconciliation.BlockStates
 	realized      map[string]RealizationStatus
 	abandoned     []reconciliation.Block
 	owning        operationstore.Operation
 	owningPlan    reconciliation.Plan
-	owningStates  map[string]reconciliation.BlockState
+	owningStates  reconciliation.BlockStates
 	desired       diffSide
 	applied       diffSide
 	markers       DiffMarkers
@@ -228,7 +228,7 @@ func (r *diffRead) readCurrent(ctx context.Context, store recordReader, id strin
 	return attempts, nil
 }
 
-func (s Service) owningApply(ctx context.Context, store recordReader, current operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState) (operationstore.Operation, reconciliation.Plan, map[string]reconciliation.BlockState, error) {
+func (s Service) owningApply(ctx context.Context, store recordReader, current operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates) (operationstore.Operation, reconciliation.Plan, reconciliation.BlockStates, error) {
 	switch {
 	case current.ID == "":
 		return operationstore.Operation{}, reconciliation.Plan{}, nil, nil
@@ -243,7 +243,7 @@ func (s Service) owningApply(ctx context.Context, store recordReader, current op
 	return removedApply(ctx, store, current.Source)
 }
 
-func keptApply(ctx context.Context, store recordReader, removal operationstore.Operation) (operationstore.Operation, reconciliation.Plan, map[string]reconciliation.BlockState, error) {
+func keptApply(ctx context.Context, store recordReader, removal operationstore.Operation) (operationstore.Operation, reconciliation.Plan, reconciliation.BlockStates, error) {
 	applied, err := store.ReadOperation(ctx, removal.Source)
 	if err != nil {
 		return operationstore.Operation{}, reconciliation.Plan{}, nil, err
@@ -585,7 +585,7 @@ func (r diffRead) appliedSide(identity string, realized bool) RealSide {
 func (r diffRead) partlyRemoved(identity string) bool {
 	removed, remaining := r.removalOf(identity)
 	return len(removed) != 0 && len(remaining) != 0 && !slices.ContainsFunc(r.plan.Blocks, func(block reconciliation.Block) bool {
-		state := r.states[block.ID]
+		state := r.states.Of(block.ID)
 		return r.realizes(block, identity) && (unproved(state) || state == reconciliation.BlockFailed)
 	})
 }
@@ -595,7 +595,7 @@ func (r diffRead) removalOf(identity string) ([]string, []string) {
 	for _, block := range r.plan.Blocks {
 		switch {
 		case !r.realizes(block, identity):
-		case r.states[block.ID] == reconciliation.BlockDone:
+		case r.states.Of(block.ID) == reconciliation.BlockDone:
 			removed = append(removed, block.ID)
 		default:
 			remaining = append(remaining, block.ID)
@@ -611,7 +611,7 @@ func (r diffRead) blocksOf(identity string) []string {
 			continue
 		}
 		named = append(named, block.ID)
-		if r.states[block.ID] != reconciliation.BlockDone {
+		if r.states.Of(block.ID) != reconciliation.BlockDone {
 			unsettled = append(unsettled, block.ID)
 		}
 	}

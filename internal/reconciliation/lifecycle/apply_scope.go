@@ -5,11 +5,11 @@ import "github.com/crmarques/bootwright/internal/reconciliation"
 // reachableEffects is the upper bound on attempts the selected apply can run.
 // An unproved predecessor can settle by observation even outside the selection.
 // Pending or failed predecessors can settle only by an admitted attempt.
-func reachableEffects(plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection) (map[string]bool, map[string]string) {
+func reachableEffects(plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection) (map[string]bool, map[string]string) {
 	effects := make(map[string]bool, len(plan.Blocks))
 	blockedBy := make(map[string]string, len(plan.Blocks))
 	for _, block := range plan.Blocks {
-		state := states[block.ID]
+		state := states.Of(block.ID)
 		if state == reconciliation.BlockDone {
 			continue
 		}
@@ -34,7 +34,7 @@ func reachableEffects(plan reconciliation.Plan, states map[string]reconciliation
 	return effects, blockedBy
 }
 
-func authorizationPlan(plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection) reconciliation.Plan {
+func authorizationPlan(plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection) reconciliation.Plan {
 	if plan.Verb != reconciliation.Apply {
 		return plan
 	}

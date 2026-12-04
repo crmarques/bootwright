@@ -12,7 +12,7 @@ type readiness struct {
 	waiting    []int
 }
 
-func newReadiness(plan reconciliation.Plan, states map[string]reconciliation.BlockState) readiness {
+func newReadiness(plan reconciliation.Plan, states reconciliation.BlockStates) readiness {
 	r := readiness{positions: make(map[string][]int, len(plan.Blocks)), dependents: make([][]int, len(plan.Blocks)), waiting: make([]int, len(plan.Blocks))}
 	for index, block := range plan.Blocks {
 		r.positions[block.ID] = append(r.positions[block.ID], index)
@@ -26,7 +26,7 @@ func newReadiness(plan reconciliation.Plan, states map[string]reconciliation.Blo
 				}
 				seen = append(seen, at)
 				r.dependents[at] = append(r.dependents[at], index)
-				if states[plan.Blocks[at].ID] != reconciliation.BlockDone {
+				if states.Of(plan.Blocks[at].ID) != reconciliation.BlockDone {
 					r.waiting[index]++
 				}
 			}
@@ -51,11 +51,11 @@ func (r readiness) moved(id string, from, to reconciliation.BlockState) {
 }
 
 func (c *scheduler) startable(index int, block reconciliation.Block) bool {
-	state := c.states[block.ID]
-	return c.deferredSource[block.ID] == nil && c.readiness.waiting[index] == 0 && (state == "" || state == reconciliation.BlockPending) && c.selection.Admits(block)
+	state := c.states.Of(block.ID)
+	return c.deferredSource[block.ID] == nil && c.readiness.waiting[index] == 0 && state == reconciliation.BlockPending && c.selection.Admits(block)
 }
 
-func startableIn(plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection) func(int, reconciliation.Block) bool {
+func startableIn(plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection) func(int, reconciliation.Block) bool {
 	var ready map[string]bool
 	return func(_ int, block reconciliation.Block) bool {
 		if ready == nil {

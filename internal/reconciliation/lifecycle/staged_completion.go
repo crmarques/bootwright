@@ -151,7 +151,7 @@ func stagedFinalized(ctx context.Context, view View, store recordReader, operati
 	}), nil
 }
 
-func trimmedReopen(ctx context.Context, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState) (frozenReopen, error) {
+func trimmedReopen(ctx context.Context, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates) (frozenReopen, error) {
 	folded, err := removalLineage(ctx, store, lineageMember{operation: operation, plan: plan, states: states})
 	if err != nil {
 		return frozenReopen{}, err
