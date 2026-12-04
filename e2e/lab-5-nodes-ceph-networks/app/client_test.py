@@ -37,7 +37,7 @@ class FakeServer:
             if path not in self.files:
                 return 404, b"{}"
             data = self.files[path]
-            return 200, (data[:-1] + b"\x00" if self.corrupt and data else data)
+            return 200, (data[:-1] + bytes([data[-1] ^ 0xFF]) if self.corrupt and data else data)
         if method == "DELETE":
             if path not in self.files:
                 return 404, b"{}"
