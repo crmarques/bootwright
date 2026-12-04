@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"testing"
 
@@ -171,8 +172,42 @@ func TestAnObservedLessorKeepsNoProofLease(t *testing.T) {
 	}
 	run.running["l1"], run.observed["l1"] = true, true
 	run.takeLease(first)
+	if len(run.leasedKeys) != 0 {
+		t.Fatalf("l1's resolution took a proof lease on %v", slices.Sorted(maps.Keys(run.leasedKeys)))
+	}
+	if second, _, ok := run.next(); !ok || second.ID != "l2" {
+		t.Fatalf("while l1 resolves, the next step = %q (%t): l2's resolution waits behind a lease l1 took only to read", second.ID, ok)
+	}
 	run.settle(step{block: "l1", state: reconciliation.BlockDone})
 	if second, _, ok := run.next(); !ok || second.ID != "l2" {
 		t.Fatalf("after l1 resolved done, nothing running, the next step = %q (%t): l2's resolution stalls behind l1's kept lease for c1", second.ID, ok)
+	}
+}
+
+func TestALessorWorkedAfterItsResolutionKeepsItsProofLease(t *testing.T) {
+	t.Parallel()
+	l1, l2 := definition("l1"), definition("l2")
+	c1, c2 := exclusive("c1", "bmc"), exclusive("c2", "bmc")
+	c1.Dependencies, c2.Dependencies = []string{"l1"}, []string{"l2"}
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{l1, l2, c1, c2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]reconciliation.BlockState{"l1": reconciliation.BlockFailed, "l2": reconciliation.BlockDone, "c1": reconciliation.BlockPending, "c2": reconciliation.BlockPending}
+	run := NewForTest(TestConfig{Options: Options{Concurrency: 4}}).schedulerOver(nil, nil, approved{}, nil, operationstore.Operation{}, plan, states, nil, reconciliation.Selection{})
+	run.leases = map[string]proofLease{"l1": {"c1": {"bmc"}}, "l2": {"c2": {"bmc"}}}
+	retried, _, ok := run.next()
+	if !ok || retried.ID != "l1" {
+		t.Fatalf("first = %q %t", retried.ID, ok)
+	}
+	run.observed["l1"] = true
+	run.running["l1"], run.worked["l1"] = true, true
+	run.takeLease(retried)
+	run.settle(step{block: "l1", state: reconciliation.BlockDone})
+	if hold := run.leasedKeys["bmc"]; hold == nil || hold.consumer != "c1" || !hold.kept {
+		t.Fatalf("l1, resolved failed and then retried done, keeps no proof lease for c1: %+v", hold)
+	}
+	if next, _, ok := run.next(); !ok || next.ID != "c1" {
+		t.Fatalf("after l1's retry, the next step = %q (%t), want c1 under l1's lease", next.ID, ok)
 	}
 }

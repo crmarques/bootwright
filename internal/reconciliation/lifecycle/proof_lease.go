@@ -73,6 +73,9 @@ func (c *scheduler) takeLease(block reconciliation.Block) {
 			delete(c.leasedKeys, key)
 		}
 	}
+	if c.onlyObserved(block.ID) {
+		return
+	}
 	for consumer, keys := range c.leases[block.ID] {
 		for _, key := range keys {
 			hold, leased := c.leasedKeys[key]
@@ -85,13 +88,17 @@ func (c *scheduler) takeLease(block reconciliation.Block) {
 	}
 }
 
+func (c *scheduler) onlyObserved(block string) bool {
+	return c.observed[block] && !c.worked[block]
+}
+
 func (c *scheduler) settleLease(finished step) {
 	for key, hold := range c.leasedKeys {
 		if !hold.lessors[finished.block] {
 			continue
 		}
 		delete(hold.lessors, finished.block)
-		if finished.state == reconciliation.BlockDone && !c.observed[finished.block] && c.leaseKept(hold.consumer) {
+		if finished.state == reconciliation.BlockDone && !c.onlyObserved(finished.block) && c.leaseKept(hold.consumer) {
 			hold.kept = true
 		}
 		if len(hold.lessors) == 0 && !hold.kept {
