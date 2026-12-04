@@ -65,7 +65,7 @@ func (s Service) stepHolds(chain lineage) []custody.Hold {
 		for _, binding := range member.operation.Bindings {
 			if _, named := at[binding]; !named {
 				at[binding] = len(holds)
-				holds = append(holds, custody.Hold{Binding: binding, Operation: holdingOperation(member.operation, observedState(member.operation, member.plan, member.states))})
+				holds = append(holds, custody.Hold{Binding: binding, Operation: holdingOperation(member.operation, member.observed())})
 			}
 		}
 	}
