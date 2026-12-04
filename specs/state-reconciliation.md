@@ -2515,6 +2515,12 @@ steps they name prove the same prerequisites when they run, and a failed or
 unknown one refuses the dry run with `preflight.failed` or
 `preflight.unknown`.
 
+One exception to the `capacity` row's reach: an additive or restoring apply
+that starts a kept libvirt Machine only to reach it for a later step, through
+the [power](#power-before-a-new-apply-or-destroy) start of that step, starts
+no block of that Machine, so the row does not run for it and capacity does
+not gate that start.
+
 The engine's own entry checks run at their own points:
 [power](#power-before-a-new-apply-or-destroy) before a new apply or destroy
 (the `initial-power` row of the dry run), the removal [gates](#gates),
