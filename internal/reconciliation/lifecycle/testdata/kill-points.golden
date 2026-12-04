@@ -1209,6 +1209,27 @@ declared-over-interrupted-apply
   release reservations#1
   release secret binding#1
   publish evidence#3
+declared-retry
+  replace apply-invocations.json#1
+  append <op>/operation.jsonl#1
+  publish evidence#1
+  replace <op>/operation.json#1
+  write <op>/blocks/b/attempt-000001-resolution-000002.json#1
+  append <op>/blocks/b/attempt-000001-resolution-000002.jsonl#1
+  append <op>/blocks/b/attempt-000001-resolution-000002.jsonl#2
+  replace <op>/blocks/b/attempt-000001-resolution-000002.json#1
+  replace <op>/blocks/b/state.json#1
+  write <op>/blocks/b/attempt-000002.json#1
+  replace <op>/blocks/b/state.json#2
+  append <op>/blocks/b/attempt-000002.jsonl#1
+  append <op>/blocks/b/attempt-000002.jsonl#2
+  append <op>/blocks/b/attempt-000002.jsonl#3
+  append <op>/blocks/b/attempt-000002.jsonl#4
+  replace <op>/blocks/b/attempt-000002.json#1
+  replace <op>/blocks/b/state.json#3
+  replace <op>/operation.json#2
+  publish evidence#2
+  replace apply-invocations.json#2
 additive
   replace apply-invocations.json#1
   ensure <op>#1

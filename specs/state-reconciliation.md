@@ -1463,13 +1463,19 @@ states counts only beside a completion.
 #### Declared retry boundary
 
 A fresh `destroy` that stops after its resolutions and before it registers,
-such as one refused at quiescence, leaves the apply operation current; an
-apply that continues it observes each `failed` block whose last resolution
-is the `declared` row with the apply's own check before any attempt, and
-retries only a block that observation leaves `failed`
-(`TestAnApplyObservesADeclaredBlockBeforeItsRetryInTheSameOperation`). A
-restoring apply plans the block in a new operation and hands its attempt no
-evidence
+such as one refused at quiescence, leaves the apply operation current. An
+apply that continues it observes a `failed` block with the apply's own check
+before any attempt, at most once per invocation, when the block's last
+resolution is the `declared` row, or an observation of it that never
+completed, or cannot be read. An observation that completed without moving
+its block counts as one that never completed, and a block a cut left
+`unknown` behind the `declared` row rolls forward to `failed` and is observed
+the same way. The apply retries only a block that observation leaves
+`failed`; a block whose observation recorded nothing starts no attempt in
+that invocation
+(`TestAnApplyObservesADeclaredBlockBeforeItsRetryInTheSameOperation`,
+`TestADeclaredRetryWaitsForAnObservationThatCompletes`). A restoring apply
+plans the block in a new operation and hands its attempt no evidence
 (`TestARestoreRetriesADeclaredBlockInANewOperationWithNoEvidence`). No other
 `failed` block is observed before its retry.
 

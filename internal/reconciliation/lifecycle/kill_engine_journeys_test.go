@@ -127,6 +127,23 @@ func (r killRotated) Apply(ctx context.Context, execution Execution) (Result, er
 	return r.killHost.Apply(ctx, execution)
 }
 
+// killDeclaredUnregistered is the first write of a fresh destroy after it
+// recorded the declared row of b and the apply its blocks give, so a destroy
+// killed there leaves the apply current with b failed behind that row.
+const killDeclaredUnregistered = "publish evidence#1"
+
+// killDeclaredObservation is every write of the continuation's observation of
+// b behind its declared row, before any attempt: the resolution record it
+// allocates, its log, its outcome and the block it moves.
+func killDeclaredObservation() []string {
+	return []string{
+		"write <op>/blocks/b/attempt-000001-resolution-000002.json#1",
+		"append <op>/blocks/b/attempt-000001-resolution-000002.jsonl#1",
+		"replace <op>/blocks/b/attempt-000001-resolution-000002.json#1",
+		"replace <op>/blocks/b/state.json#1",
+	}
+}
+
 // killEngineJourneys are the journeys whose admission takes its own branch:
 // an additive apply, an erase relaxation and a credential rebind.
 func killEngineJourneys() []killJourney {
@@ -191,9 +208,15 @@ func killEngineJourneys() []killJourney {
 			t.Fatal("the apply a declared resolution starts from did not lose b part way")
 		}
 	}
+	declaredRetried := func(ctx context.Context, t *testing.T, rig *killRig) {
+		t.Helper()
+		declaredLost(ctx, t, rig)
+		killVerbAt(ctx, t, rig, reconciliation.Destroy, "", killDeclaredUnregistered)
+	}
 	return []killJourney{
 		{name: "declared-removal", bound: killBoundDestroy, start: declaredApplied, run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "declared-over-interrupted-apply", bound: killBoundPartial, start: declaredLost, run: reconciliation.Destroy, retry: reconciliation.Destroy, reaches: killRemovalResolution()},
+		{name: "declared-retry", bound: killBoundContinuation, start: declaredRetried, run: reconciliation.Apply, retry: reconciliation.Apply, reaches: killDeclaredObservation()},
 		{name: "additive", bound: killBoundFreshApply, start: added, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "erase-relaxation", bound: killBoundDestroy, start: erasing, run: reconciliation.Destroy, retry: reconciliation.Destroy,
 			relaxations: map[string]string{killErased: EraseRetain}, authorizations: []string{reconciliation.AuthorizationDataLoss}},

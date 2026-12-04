@@ -384,7 +384,7 @@ func (c *scheduler) free(block reconciliation.Block) bool {
 func (c *scheduler) start(ctx context.Context, block reconciliation.Block, position int) {
 	c.running[block.ID] = true
 	prior := c.states.Of(block.ID)
-	declared := prior == reconciliation.BlockFailed && !c.observeOnly && !c.observed[block.ID] && c.declaredRow(ctx, block.ID)
+	declared := prior == reconciliation.BlockFailed && !c.observeOnly && !c.observed[block.ID] && c.unobserved(ctx, block.ID)
 	observing := unproved(prior) || declared
 	if observing {
 		c.observed[block.ID] = true
@@ -410,13 +410,16 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 			// reports a refusal, so the operation state matches the record; one
 			// that never started recorded nothing, and the block keeps its state.
 			state, recorded, err = c.service.rollForward(ctx, c.invocation, block, position+1, len(c.plan.Blocks), retry)
-			if err == nil && !recorded {
+			// A cut that left a declared row behind its block rolls it forward
+			// to failed, which waits on an observation as the row does.
+			waits := declared || err == nil && recorded && retry && state == reconciliation.BlockFailed && c.unobserved(ctx, block.ID)
+			if err == nil && (!recorded || waits) {
 				state, recorded, err = c.service.resolveUnknown(ctx, c.invocation, block, position+1, len(c.plan.Blocks), c.reading(), command, retry)
 			}
 			if !recorded || err != nil {
 				state = c.reread(ctx, block.ID, prior, state, recorded)
 			}
-			unstarted = declared && c.declaredRow(ctx, block.ID)
+			unstarted = waits && state == reconciliation.BlockFailed && c.unobserved(ctx, block.ID)
 			announced = retry && state == reconciliation.BlockFailed
 		} else {
 			// An attempt that never started performed no effect; its block
@@ -433,18 +436,23 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 	}()
 }
 
-// declaredRow reports whether a failed block's last resolution is the row a
-// fresh removal declared without proving the apply's effect (OD33), or cannot
-// be read: its retry observes the block first, and one whose observation
-// recorded nothing starts no attempt.
-func (c *scheduler) declaredRow(ctx context.Context, block string) bool {
+// unobserved reports whether a failed block's retry waits on an observation:
+// its last resolution is the row a fresh removal declared without proving the
+// apply's effect (OD33), an observation that never completed, one whose block
+// a cut left behind it, or one that cannot be read. Its retry observes the
+// block first, and one whose observation recorded nothing starts no attempt.
+func (c *scheduler) unobserved(ctx context.Context, block string) bool {
 	record, err := c.store.Block(recordingContext(ctx), c.operation.ID, block)
 	if err != nil || record.Attempts < 1 {
 		return err != nil
 	}
 	last, found, err := c.store.LastResolution(recordingContext(ctx), c.operation.ID, block, record.Attempts)
-	return err != nil || found && last.Removal && last.Phase == "observed" &&
-		last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown
+	if err != nil || !found {
+		return err != nil
+	}
+	_, state, err := reconciliation.RecordedResolution(last.Effect, last.Outcome)
+	return err != nil || last.Phase != "observed" || state != reconciliation.BlockFailed ||
+		last.Removal && last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown
 }
 
 // durable re-reads a block whose start or resolution reported a failure, so
