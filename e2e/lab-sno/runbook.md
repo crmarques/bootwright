@@ -37,7 +37,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | MetalLB phases (B1125), with `addons.metallb=true` | `addon-metallb-sno` | Ctrl-C during the approval wait and between the resource and the pools | entry `addon-metallb-sno` reads not `done` after the interruption and `done` after the same apply, with already-created objects `unchanged` |
 | Interrupted installation cleanup (B462) | `cluster-media-sno` | Ctrl-C after the media block is removed; then destroy | entry `cluster-media-sno` reads not `done` after the interruption |
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`.
+Contract deviations open at this build: none.
 
 ## Inputs
 

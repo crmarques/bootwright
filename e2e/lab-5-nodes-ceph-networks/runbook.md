@@ -52,7 +52,7 @@ cleanup and start again from the beginning on a clean host.
 
 None: the case runs no deliberate interruption or fault; its segregation checks are verification, not drills.
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-core-v1/observe-unknown-explained`, `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-host-v1/observe-unknown-explained`.
+Contract deviations open at this build: `storage-ceph-core-v1/runner-free-refuses-without-evidence`.
 
 ## 1. Choose the inputs
 

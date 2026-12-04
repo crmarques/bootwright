@@ -99,7 +99,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Bond failover | `ceph-host-ceph-e2e-ceph-02` | cut the active member of `ceph-02`'s bond, then restore it; no apply | entry `ceph-host-ceph-e2e-ceph-02` reads `done` after recovery |
 | Reboot (B326) | `machine-app-01` | restart all six guests | entry `machine-app-01` reads `done` before and after |
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-core-v1/observe-unknown-explained`, `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-host-v1/observe-unknown-explained`, `storage-ceph-smb-v1/observe-unknown-explained`, `storage-ceph-smb-v1/runner-free-refuses-without-evidence`.
+Contract deviations open at this build: `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-smb-v1/runner-free-refuses-without-evidence`.
 
 ## Single full apply
 

@@ -51,7 +51,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Interrupted installation wait (B66) | `cluster-install-compact` | Ctrl-C during the installation wait | entry `cluster-install-compact` reads not `done` after the interruption and `done` after the same apply |
 | Forced stop (B66) | `cluster-install-compact` | `kill -9` the apply process during the installation wait | entry `cluster-install-compact` reads `unknown`, then `done` after the next apply resolves it by observation |
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`.
+Contract deviations open at this build: none.
 
 ## Inputs
 

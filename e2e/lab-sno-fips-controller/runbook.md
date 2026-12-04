@@ -80,7 +80,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Interrupted installation wait | `cluster-install-sno` | Ctrl-C during the installation wait, in the `CTX_FIPS` context | entry `cluster-install-sno` reads not `done` after the interruption and `done` after the same apply |
 | Verified fetch (B743) | `cluster-media-sno` | read the BMC and artifact-server certificates and prove the eject removed the certificate | entry `cluster-media-sno` reads `done` before the certificate reads |
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`.
+Contract deviations open at this build: none.
 
 ## Inputs
 

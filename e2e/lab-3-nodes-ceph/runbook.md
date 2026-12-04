@@ -46,7 +46,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | One-host outage | `ceph-host-ceph-e2e-rhel-03` | `machine stop` of `rhel-03`, then `machine start`; no apply | entry `ceph-host-ceph-e2e-rhel-03` reads `done` after recovery and the settled apply |
 | Replay | `ceph-cluster-ceph-e2e` | apply and `diff --observe` on the finished context | entry `ceph-cluster-ceph-e2e` reads `done` with no new attempt |
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-core-v1/observe-unknown-explained`, `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-host-v1/observe-unknown-explained`, `storage-ceph-smb-v1/observe-unknown-explained`, `storage-ceph-smb-v1/runner-free-refuses-without-evidence`.
+Contract deviations open at this build: `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-smb-v1/runner-free-refuses-without-evidence`.
 
 ## 1. Choose the inputs
 

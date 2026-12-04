@@ -51,7 +51,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Replay | `ceph-cluster-ceph-e2e` | apply on the finished context | entry `ceph-cluster-ceph-e2e` reads `done` with no new attempt |
 | Changed intent is refused | `ceph-pool-rbd-data` | edit the rendered pool document and apply | entry `ceph-pool-rbd-data` reads `done` and unchanged after the refusal |
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-core-v1/observe-unknown-explained`, `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-host-v1/observe-unknown-explained`.
+Contract deviations open at this build: `storage-ceph-core-v1/runner-free-refuses-without-evidence`.
 
 ## 1. Choose the inputs
 

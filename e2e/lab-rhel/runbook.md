@@ -28,7 +28,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Recovery passphrase (B77), with `TPM2=true` | `os-install-rhel-01` | test the recovery passphrase, then a wrong one | entry `os-install-rhel-01` reads `done` before and after the unlock tests |
 | Manual unregistration (B76), with `REGISTER=true` | `os-install-rhel-01` | install a second time, unregister by hand, then destroy | entry `os-install-rhel-01` reads `done` before the manual removal |
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`.
+Contract deviations open at this build: none.
 
 ## Prepare
 

@@ -31,7 +31,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Interrupted network convergence (B326) | `os-install-nv-bond`, `os-install-nv-vlan`, `os-install-nv-vlan-bond` | Ctrl-C once while a `[RUNNING]` Machine row shows `apply the declared network, restart the machine and prove its network` | entry `os-install-nv-bond`, `os-install-nv-vlan`, `os-install-nv-vlan-bond` of the interrupted Machine reads not `done` after the interruption and `done` after the same apply |
 | Cut-off declaration (B326), context `nv-cutoff` | `os-install-nv-bond` | apply a declaration that sends the controller's replies to a next hop nobody answers, then render the corrected one | entry `os-install-nv-bond` reads `failed` on the refused apply and `done` after the corrected declaration |
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`.
+Contract deviations open at this build: none.
 
 ## 1. Review the inputs
 
