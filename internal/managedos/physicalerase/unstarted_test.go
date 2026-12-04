@@ -201,7 +201,7 @@ func TestAFrozenEraseOverAnUnbootedInstallRefusesWithTheReplacementExit(t *testi
 	execution.OriginalRemovalDependents = []lifecycle.BlockEvidence{refusedInstall(t, "install.foreign-installation")}
 	runner := &fakeRunner{}
 	capability := New(runner).WithIdentities(&pinReader{pinned: true, identity: machineref.HardwareIdentity{UUID: "example-system"}})
-	if !capability.DecidedAtRun() {
+	if !capability.Contract().DecidedAtRun {
 		t.Fatal("a frozen erase whose records now prove nothing to erase is refused by the engine before the capability names its exit")
 	}
 	result, err := capability.Destroy(context.Background(), execution)

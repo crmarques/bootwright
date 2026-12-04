@@ -8,6 +8,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 )
@@ -324,7 +325,7 @@ func (s Service) reachTable(lineage, added reconciliation.Plan, running bool) ([
 		if !found {
 			continue
 		}
-		if declared, declares := s.capabilityOf(block).(EntryPowerDeclarer); running && (!declares || declared.EntryPower(block) != EntryRunning) {
+		if running && contractOf(s.capabilityOf(block)).EntryPower != capability.EntryRunning {
 			continue
 		}
 		machines, err := s.reach(lineage, block)

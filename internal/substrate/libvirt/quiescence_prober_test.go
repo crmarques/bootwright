@@ -12,11 +12,11 @@ import (
 // host's quiescence is its guests', and it is not named.
 func TestAGuestIsAMachineADestroyStopsFirst(t *testing.T) {
 	var machine lifecycle.Capability = MachineCapability{}
-	if prober, ok := machine.(lifecycle.QuiescenceProber); !ok || !prober.ProbesQuiescence() {
+	if !machine.Contract().ProbesQuiescence {
 		t.Fatal("a guest's removal is not gated on an observed quiescence")
 	}
 	var host lifecycle.Capability = HostCapability{}
-	if prober, ok := host.(lifecycle.QuiescenceProber); ok && prober.ProbesQuiescence() {
+	if host.Contract().ProbesQuiescence {
 		t.Fatal("a provider host was named as a Machine to stop")
 	}
 }

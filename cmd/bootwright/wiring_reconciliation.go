@@ -135,6 +135,18 @@ func (r capabilityResolver) Bindings() []lifecycle.CapabilityBinding {
 	return bindings
 }
 
+func (r capabilityResolver) Agree() error {
+	for _, bound := range r {
+		if bound.capability == nil {
+			continue
+		}
+		if err := lifecycle.CheckContract(lifecycle.CapabilityBinding{Kind: bound.kind, Implementation: bound.implementation, Family: bound.family}, bound.capability); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Resolve answers the capability bound to exactly this kind and
 // implementation, so a block frozen against one implementation never continues
 // against another this build happens to offer for the same kind.

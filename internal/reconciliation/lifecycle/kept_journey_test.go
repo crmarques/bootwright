@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -187,6 +189,8 @@ func (c clusterCapabilities) Quiescent(ctx context.Context, probe lifecycle.Prob
 func (c clusterCapabilities) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	return c.pick(execution.Block).Destroy(ctx, located(execution))
 }
+
+func (c clusterCapabilities) Contract() capability.Contract { return capability.Contract{} }
 
 func (c clusterCapabilities) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, owned []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	return c.pick(block).Unresolved(verb, block, evidence, owned)

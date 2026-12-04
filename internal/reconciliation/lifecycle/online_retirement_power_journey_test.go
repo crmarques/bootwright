@@ -19,7 +19,11 @@ type liveRetirementMachine struct {
 	refuse string
 }
 
-func (liveRetirementMachine) ProbesQuiescence() bool { return false }
+func (m *liveRetirementMachine) Contract() hostuse.Contract {
+	contract := m.probedMachines.Contract()
+	contract.ProbesQuiescence = false
+	return contract
+}
 
 func (m *liveRetirementMachine) StartPower(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
 	if m.refuse != "" && probe.Block.Object == m.refuse {
@@ -49,7 +53,11 @@ func (*liveRetirementCluster) Hosts(reconciliation.Block) ([]hostuse.HostUse, er
 	return []hostuse.HostUse{{Machine: "example-node-a", Use: hostuse.Placed}, {Machine: "example-node-b", Use: hostuse.Placed}}, nil
 }
 
-func (*liveRetirementCluster) RetirementNeed() string { return reconciliation.NeedHostReleased }
+func (c *liveRetirementCluster) Contract() hostuse.Contract {
+	contract := c.fleetMachines.Contract()
+	contract.RetirementNeed = reconciliation.NeedHostReleased
+	return contract
+}
 
 func (c *liveRetirementCluster) OnlineRetirementHosts(block reconciliation.Block) ([]string, error) {
 	return c.HostMachines(block)

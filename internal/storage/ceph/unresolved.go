@@ -222,7 +222,3 @@ func firstMessage(err error) string {
 func (PhysicalRetirementCapability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	return lifecycle.Unresolved{}, false
 }
-
-func (PhysicalRetirementCapability) RecordsNoUnknownEvidence() string {
-	return "its observations read only the policy and receipts it recorded, and a record they cannot read is their failure (specs/ceph.md#devices-and-destructive-ownership)"
-}

@@ -240,7 +240,9 @@ func (c boundTestCapability) Hosts(block reconciliation.Block) ([]hostuse.HostUs
 	return placedOn(c.HostMachines(block))
 }
 
-func (boundTestCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
+func (boundTestCapability) Contract() hostuse.Contract {
+	return hostuse.Contract{RetirementNeed: reconciliation.NeedHostReleased}
+}
 
 func (c boundTestCapability) NodeMachines(block reconciliation.Block) ([]string, error) {
 	return c.nodes[block.ID], nil

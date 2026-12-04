@@ -471,7 +471,9 @@ matched anywhere else, and implementing a stub removes it from `stubCapabilities
 
 1. Create the package in the lifecycle-capability shape above, implementing
    every method of `Capability` in
-   `internal/reconciliation/lifecycle/contracts.go`.
+   `internal/reconciliation/lifecycle/contracts.go`, its `Contract()` record
+   (role, constants and faces, from the [capability port
+   vocabulary](#capability-port-vocabulary)) included.
 2. Graph: state each facet of the [capability
    contract](state-reconciliation.md#capability-contract) its blocks have:
    requirements, each a [reference edges](state-reconciliation.md#reference-edges)
@@ -496,7 +498,9 @@ matched anywhere else, and implementing a stub removes it from `stubCapabilities
    reads power: the Service refuses every operation with `engine.wiring-missing`,
    naming the binding, before any effect when they disagree, and
    `TestEveryProductionMachineBindingReadsPowerExactlyInTheManagedFamily`
-   holds this build to it.
+   holds this build to it. The resolver's `Agree` guard refuses the same way
+   a binding whose role, faces and methods disagree
+   (`TestEveryBindingAgreesWithItsContract`).
 6. Add its playbooks, role and protocol plugin to the
    [collection](#ansible-collection-structure).
 7. Optionally implement `Projector`, add its row to the [observable-field
@@ -674,6 +678,17 @@ decisions. Machine owns SSH session resolution and its host-key proof;
 Container cluster owns `oc`, `kubectl`, and kubeconfig behavior. These calls
 preserve the descriptor, session and export boundaries defined by
 [the access contract](cli.md#resource-inspection-and-explicit-access).
+
+### Capability port vocabulary
+
+`internal/reconciliation/capability` holds the vocabulary a capability
+declares itself in: the host uses and the `Contract()` record with its roles,
+faces, entry powers and contract identities. It imports only the core
+reconciliation package and the API, and the lifecycle engine declares none of
+its types again (`TestTheCapabilityPortHoldsItsVocabularyAlone`), so new port
+vocabulary lands there and a domain reads it without the engine. The rest of
+the port vocabulary still lives in `internal/reconciliation/lifecycle`; its
+move is a later slice.
 
 ### Lifecycle ports
 

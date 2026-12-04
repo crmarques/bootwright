@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
@@ -20,6 +21,7 @@ type resetTarget struct {
 	member   lineageMember
 	original reconciliation.Block
 	port     RootDiskReset
+	contract capability.Contract
 }
 
 func (s Service) removeBlanking(ctx context.Context, run invocation, capability Capability, execution Execution) (Result, error) {
@@ -154,9 +156,10 @@ func (s Service) resetTargetOf(operation operationstore.Operation, owned owners,
 			continue
 		}
 		member, original, found := owned.of(kept.Block)
-		port, resets := s.capabilityOf(original).(RootDiskReset)
+		bound := s.capabilityOf(original)
+		port, resets := bound.(RootDiskReset)
 		if found && resets && original.Object == machine {
-			return resetTarget{machine: machine, member: member, original: original, port: port}, true
+			return resetTarget{machine: machine, member: member, original: original, port: port, contract: contractOf(bound)}, true
 		}
 	}
 	return resetTarget{}, false

@@ -110,11 +110,11 @@ func TestACephBlockIsTakenBackFromKeptHostsOnlyWhileNothingHandedOutAccess(t *te
 	if err != nil || !slices.Equal(hosts, requestMachines(providedStretchRequest(t))) || !slices.Contains(hosts, "tie") {
 		t.Fatalf("the cluster runs its teardown on %v (%v), want every host Machine, the provided one included", hosts, err)
 	}
-	if implementation, digest := capability.KeptHostsContract(); implementation != KeptImplementation || digest != KeptContentDigest() {
-		t.Fatalf("the cluster's kept-host contract is %s %s", implementation, digest)
+	if kept := capability.Contract().KeptHosts; kept.Implementation != KeptImplementation || kept.ContentDigest != KeptContentDigest() {
+		t.Fatalf("the cluster's kept-host contract is %+v", kept)
 	}
-	if implementation, digest := NewHost(nil).KeptHostsContract(); implementation != KeptHostImplementation || digest != KeptHostContentDigest() {
-		t.Fatalf("the host preparation's kept-host contract is %s %s", implementation, digest)
+	if kept := NewHost(nil).Contract().KeptHosts; kept.Implementation != KeptHostImplementation || kept.ContentDigest != KeptHostContentDigest() {
+		t.Fatalf("the host preparation's kept-host contract is %+v", kept)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 )
 
 type releasingNodeMachine struct{ *keptNodeMachine }
@@ -214,7 +215,7 @@ func TestTheExitImpactReadsTheContextsRecords(t *testing.T) {
 // for foreign clusters then ends instead of widening forever.
 func TestForeignClustersEndWhenTheWideningStopsNarrowing(t *testing.T) {
 	t.Parallel()
-	service, plan := reachFixture(EntryRunning, EntryRunning, false)
+	service, plan := reachFixture(capability.EntryRunning, capability.EntryRunning, false)
 	var scope []string
 	for _, block := range plan.Blocks {
 		scope = append(scope, block.ID)

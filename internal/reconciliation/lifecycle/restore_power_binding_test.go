@@ -71,6 +71,8 @@ type kindResolver struct {
 	capabilities map[string]Capability
 }
 
+func (kindResolver) Agree() error { return nil }
+
 func (r kindResolver) Bindings() []CapabilityBinding { return r.bindings }
 
 func (r kindResolver) Resolve(kind, implementation string) (Capability, bool) {

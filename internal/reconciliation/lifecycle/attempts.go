@@ -982,8 +982,7 @@ func logFaultCause(err error) string {
 }
 
 func retiresOffline(capability Capability) bool {
-	retirement, ok := capability.(OfflineRetirement)
-	return ok && retirement.RetiresOffline()
+	return contractOf(capability).RetiresOffline
 }
 
 var retriedEffect = map[reconciliation.EffectState]string{

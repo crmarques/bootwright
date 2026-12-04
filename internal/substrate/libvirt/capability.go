@@ -496,10 +496,6 @@ func (HostCapability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Qui
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "its machines are probed in this removal"}, nil
 }
 
-// ProbesQuiescence says a guest's removal is gated on its domain being shut
-// off, which only the host can show.
-func (MachineCapability) ProbesQuiescence() bool { return true }
-
 func (MachineCapability) Coverage(reconciliation.Block) string { return reconciliation.CoverageDeleted }
 
 func (MachineCapability) DeletesMachine(reconciliation.Block) bool { return true }
@@ -571,12 +567,4 @@ func (HostCapability) Hosts(reconciliation.Block) ([]capability.HostUse, error) 
 
 func (MachineCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
-}
-
-func (HostCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
-}
-
-func (MachineCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryOff
 }

@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	machineref "github.com/crmarques/bootwright/internal/machine"
@@ -65,6 +67,8 @@ func (installedSystem) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Qu
 func (installedSystem) Destroy(context.Context, lifecycle.Execution) (lifecycle.Result, error) {
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"removed":true}`)}, nil
 }
+
+func (installedSystem) Contract() capability.Contract { return capability.Contract{} }
 
 func (installedSystem) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	return lifecycle.Unresolved{}, false

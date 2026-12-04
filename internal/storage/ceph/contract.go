@@ -1,0 +1,47 @@
+package ceph
+
+import (
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+)
+
+func (Capability) Contract() capability.Contract {
+	return capability.Contract{Role: capability.Cluster, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning}
+}
+
+func (ImageCapability) Contract() capability.Contract {
+	return capability.Contract{Role: capability.Service, Faces: []capability.Face{capability.RecordProves}, EntryPower: capability.EntryRunning,
+		NoMaterialRule: "a registry credential has no rule but the registry's login, which the step itself performs (specs/secrets.md#bound-material-proof)"}
+}
+
+func (ConsumerCapability) Contract() capability.Contract {
+	return capability.Contract{Role: capability.Cluster, RetirementNeed: reconciliation.NeedHostReleased, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning}
+}
+
+func (HostCapability) Contract() capability.Contract {
+	return capability.Contract{Role: capability.RunsOnHost, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true,
+		KeptHosts: capability.Identity{Implementation: KeptHostImplementation, ContentDigest: KeptHostContentDigest()}, EntryPower: capability.EntryRunning}
+}
+
+func (PhysicalRetirementCapability) Contract() capability.Contract {
+	return capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning,
+		RecordsNoUnknownEvidence: "its observations read only the policy and receipts it recorded, and a record they cannot read is their failure (specs/ceph.md#devices-and-destructive-ownership)"}
+}
+
+func (SMBCapability) Contract() capability.Contract {
+	return capability.Contract{Role: capability.Cluster, RetirementNeed: reconciliation.NeedHostReleased, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning,
+		NoMaterialRule: "the host access Secrets are proved by the Ceph host steps, and an SMB credential has no rule but the native service's own reading (specs/secrets.md#bound-material-proof)"}
+}
+
+func (SignOnCapability) Contract() capability.Contract {
+	return capability.Contract{Role: capability.Cluster, RetirementNeed: reconciliation.NeedHostReleased, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning}
+}
+
+func (ReplicationCapability) Contract() capability.Contract {
+	return capability.Contract{Role: capability.Cluster, RetirementNeed: reconciliation.NeedHostReleased, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning,
+		NoMaterialRule: "the host access Secrets of both clusters are proved by their Ceph host steps (specs/secrets.md#bound-material-proof)"}
+}
+
+func keptTeardown() capability.Identity {
+	return capability.Identity{Implementation: KeptImplementation, ContentDigest: KeptContentDigest()}
+}

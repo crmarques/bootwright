@@ -14,6 +14,8 @@ import (
 // is what a build with two implementations of one kind looks like.
 type boundResolver map[CapabilityBinding]Capability
 
+func (boundResolver) Agree() error { return nil }
+
 func (r boundResolver) Bindings() []CapabilityBinding {
 	bindings := make([]CapabilityBinding, 0, len(r))
 	for binding := range r {

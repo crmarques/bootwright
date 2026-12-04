@@ -54,8 +54,6 @@ func managerRetirementMachines(r Request) []string {
 	return slices.Compact(machines)
 }
 
-func (Capability) CarryRemovalPreparation() bool { return true }
-
 func savedManagerRetirement(e lifecycle.Execution, r Request) (bool, error) {
 	for _, data := range e.RemovalPreparations {
 		proof, err := decodeManagersEvidence(data, r, e.Block.RequestDigest)

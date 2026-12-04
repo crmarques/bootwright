@@ -10,8 +10,6 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-func (HostCapability) CarryRemovalPreparation() bool { return true }
-
 func nativeHostReceipt(e lifecycle.Execution, r HostRequest, data json.RawMessage) error {
 	evidence, err := decodeHostEvidence(data, e.Block.RequestDigest)
 	if err != nil || !evidence.NativeRemoved || !retained(evidence, r) {

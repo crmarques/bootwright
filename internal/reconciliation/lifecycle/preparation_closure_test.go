@@ -143,6 +143,8 @@ type familyBindings struct {
 	bindings []CapabilityBinding
 }
 
+func (familyBindings) Agree() error { return nil }
+
 func (r familyBindings) Bindings() []CapabilityBinding { return slices.Clone(r.bindings) }
 
 // A preparation after an apply whose lineage owns an installation keeps that

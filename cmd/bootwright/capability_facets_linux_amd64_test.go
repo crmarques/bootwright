@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -76,28 +78,23 @@ func bindingFacets(facets map[string][]string, capability lifecycle.Capability) 
 			held = append(held, name)
 		}
 	}
-	if prober, probes := capability.(lifecycle.QuiescenceProber); probes {
-		held = append(held, fmt.Sprintf("probes-quiescence=%t", prober.ProbesQuiescence()))
-	}
-	if carrier, carries := capability.(lifecycle.RemovalPreparationCarrier); carries {
-		held = append(held, fmt.Sprintf("carries-removal-preparation=%t", carrier.CarryRemovalPreparation()))
-	}
-	if retirement, retires := capability.(lifecycle.OfflineRetirement); retires {
-		held = append(held, fmt.Sprintf("retires-offline=%t", retirement.RetiresOffline()))
-	}
-	if need, declares := capability.(lifecycle.RetirementNeed); declares {
-		held = append(held, "retirement-need="+need.RetirementNeed())
-	}
-	if recorded, records := capability.(lifecycle.RecordedRemoval); records {
-		held = append(held, fmt.Sprintf("decided-at-run=%t", recorded.DecidedAtRun()))
-	}
-	if kept, keeps := capability.(lifecycle.KeptHostsContract); keeps {
-		implementation, _ := kept.KeptHostsContract()
-		held = append(held, "kept-hosts-contract="+implementation)
-	}
-	if reset, resets := capability.(lifecycle.RootDiskReset); resets {
-		implementation, _ := reset.RootResetContract()
-		held = append(held, "root-reset-contract="+implementation)
+	contract := capability.Contract()
+	for _, constant := range []struct {
+		name  string
+		value string
+		held  bool
+	}{
+		{"probes-quiescence", "true", contract.ProbesQuiescence},
+		{"carries-removal-preparation", "true", contract.CarriesRemovalPreparation},
+		{"retires-offline", "true", contract.RetiresOffline},
+		{"retirement-need", contract.RetirementNeed, contract.RetirementNeed != ""},
+		{"decided-at-run", "true", contract.DecidedAtRun},
+		{"kept-hosts-contract", contract.KeptHosts.Implementation, contract.KeptHosts.Implementation != ""},
+		{"root-reset-contract", contract.RootReset.Implementation, contract.RootReset.Implementation != ""},
+	} {
+		if constant.held {
+			held = append(held, constant.name+"="+constant.value)
+		}
 	}
 	return held
 }
@@ -221,8 +218,7 @@ func undeclaredNeeds(resolver lifecycle.CapabilityResolver) []string {
 		if _, binds := capability.(lifecycle.HostBound); !binds {
 			continue
 		}
-		need, declares := capability.(lifecycle.RetirementNeed)
-		if !declares || !reconciliation.KnownNeed(need.RetirementNeed()) {
+		if !reconciliation.KnownNeed(capability.Contract().RetirementNeed) {
 			undeclared = append(undeclared, binding.Kind+"/"+binding.Implementation)
 		}
 	}
@@ -235,7 +231,11 @@ func (plantedHostBound) HostMachines(reconciliation.Block) ([]string, error) { r
 
 type plantedUnknownNeed struct{ plantedHostBound }
 
-func (plantedUnknownNeed) RetirementNeed() string { return "host-gone" }
+func (p plantedUnknownNeed) Contract() capability.Contract {
+	contract := p.Capability.Contract()
+	contract.RetirementNeed = "host-gone"
+	return contract
+}
 
 // TestEveryHostBoundCapabilityDeclaresItsRetirementNeed holds every binding
 // that names its hosts to a known retirement need, and fails a planted one

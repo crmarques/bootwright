@@ -11,11 +11,12 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
-func (s Service) startReach(ctx context.Context, capability Capability, execution Execution, current string) error {
-	if declared, declares := capability.(EntryPowerDeclarer); !declares || declared.EntryPower(execution.Block) != EntryRunning {
+func (s Service) startReach(ctx context.Context, bound Capability, execution Execution, current string) error {
+	if contractOf(bound).EntryPower != capability.EntryRunning {
 		return nil
 	}
 	known := reconciliation.Plan{Blocks: []reconciliation.Block{execution.Block}}

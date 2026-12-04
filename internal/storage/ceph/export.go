@@ -388,7 +388,3 @@ func exportGateway(catalog api.Catalog, cluster, gateway api.Object, base Reques
 	}
 	return &ConsumerGateway{Addresses: addresses, CertificateRef: certificate, FQDN: g.Endpoint, IndexPool: g.IndexPool, Name: g.Name, Port: port, Realm: g.Realm, TLS: tls, Zone: g.Zone, ZoneGroup: g.ZoneGroup}, nil
 }
-
-func (ConsumerCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
-}

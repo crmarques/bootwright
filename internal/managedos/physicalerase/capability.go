@@ -303,8 +303,6 @@ func (Capability) NothingRemoval(ctx context.Context, block reconciliation.Block
 	}, ctx.Err()
 }
 
-func (Capability) DecidedAtRun() bool { return true }
-
 func frozenUnstarted(block reconciliation.Block, request EraseRequest, started bool) error {
 	if !started || !lifecycle.TakesNothingBack(block) {
 		return nil
@@ -587,5 +585,3 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
 }
-
-func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower { return lifecycle.EntryOff }

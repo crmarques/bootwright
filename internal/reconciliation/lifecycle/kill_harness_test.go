@@ -20,6 +20,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -206,7 +207,7 @@ func (h *killHost) RequiresOnlineRemoval(block reconciliation.Block) bool {
 	return h.online[block.ID]
 }
 
-func (*killHost) ProbesQuiescence() bool { return true }
+func (*killHost) Contract() capability.Contract { return capability.Contract{ProbesQuiescence: true} }
 
 func (h *killHost) Claimed(catalog api.Catalog) []string {
 	return plannedKinds(h.definitions, catalog)
@@ -491,8 +492,10 @@ func (killNodeMachines) StartPower(context.Context, Probe) (Quiescence, error) {
 
 const killResetContract = "machine-kill-root-reset-v1"
 
-func (n killNodes) RootResetContract() (string, string) {
-	return killResetContract, "kill-root-reset"
+func (n killNodes) Contract() capability.Contract {
+	contract := n.killHost.Contract()
+	contract.RootReset = capability.Identity{Implementation: killResetContract, ContentDigest: "kill-root-reset"}
+	return contract
 }
 
 func (n killNodes) RootResetSecrets(reconciliation.Block) ([]string, error) { return nil, nil }

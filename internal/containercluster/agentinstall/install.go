@@ -726,7 +726,3 @@ func (InstallCapability) Hosts(block reconciliation.Block) ([]capability.HostUse
 	}
 	return uses, nil
 }
-
-func (InstallCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryOff
-}

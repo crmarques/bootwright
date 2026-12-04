@@ -200,8 +200,6 @@ func (Capability) RequiresOnlineRemoval(block reconciliation.Block) bool {
 	return err != nil || !request.Preparation
 }
 
-func (Capability) RetirementNeed() string { return reconciliation.NeedRootGone }
-
 func (Capability) HostMachines(block reconciliation.Block) ([]string, error) {
 	request, err := DecodeFirewallRequest(block.Request)
 	if err != nil {
@@ -575,8 +573,4 @@ func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, err
 		uses = append(uses, capability.HostUse{Machine: machine, Use: capability.Placed})
 	}
 	return uses, nil
-}
-
-func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
 }

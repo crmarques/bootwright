@@ -175,15 +175,3 @@ func (HostCapability) KeyRoles(block reconciliation.Block) ([]secrets.KeyReferen
 	}
 	return r.Cluster.keyRoles(), nil
 }
-
-func (ImageCapability) NoMaterialRule() string {
-	return "a registry credential has no rule but the registry's login, which the step itself performs (specs/secrets.md#bound-material-proof)"
-}
-
-func (SMBCapability) NoMaterialRule() string {
-	return "the host access Secrets are proved by the Ceph host steps, and an SMB credential has no rule but the native service's own reading (specs/secrets.md#bound-material-proof)"
-}
-
-func (ReplicationCapability) NoMaterialRule() string {
-	return "the host access Secrets of both clusters are proved by their Ceph host steps (specs/secrets.md#bound-material-proof)"
-}

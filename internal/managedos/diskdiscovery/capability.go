@@ -592,8 +592,6 @@ func (Capability) NothingRemoval(ctx context.Context, b reconciliation.Block) (l
 	return lifecycle.Removal{Description: "remove nothing of the completed discovery boot of " + r.Identity.Object, Nothing: "the discovery boot of " + r.Identity.Object + " completed and cleaned up after itself, and its disk inventory stays recorded", ReplaySafe: true}, ctx.Err()
 }
 
-func (Capability) DecidedAtRun() bool { return true }
-
 func (c Capability) RereadRefusal(block reconciliation.Block, records lifecycle.RemovalRecords) string {
 	if records.State == reconciliation.BlockPending && len(records.Previous) == 0 || c.NothingRecorded(block, records) {
 		return ""
@@ -612,7 +610,6 @@ func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Q
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "discovery cleanup independently proves its own temporary boot and never stops a later installed OS"}, ctx.Err()
 }
 func (Capability) RequiresPreStopRemoval(reconciliation.Block) bool { return true }
-func (Capability) RetirementNeed() string                           { return reconciliation.NeedRootGone }
 
 func (Capability) HostMachines(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeDiscoveryRequest(block.Request)
@@ -643,8 +640,4 @@ func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, err
 		uses = append(uses, capability.HostUse{Machine: machine, Use: capability.Boot})
 	}
 	return uses, nil
-}
-
-func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
 }

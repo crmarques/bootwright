@@ -82,8 +82,6 @@ func (MachineCapability) DeletesMachine(reconciliation.Block) bool { return true
 
 func (MachineCapability) Coverage(reconciliation.Block) string { return reconciliation.CoverageDeleted }
 
-func (MachineCapability) ProbesQuiescence() bool { return true }
-
 func (c MachineCapability) prepare(ctx context.Context, e lifecycle.Execution) (Request, error) {
 	if err := ctx.Err(); err != nil {
 		return Request{}, err
@@ -316,8 +314,4 @@ func (MachineCapability) ProveBinding(_ context.Context, name string, b reconcil
 
 func (MachineCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
-}
-
-func (MachineCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryOff
 }

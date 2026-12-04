@@ -11,6 +11,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 )
 
 // moved changes a planner default while retaining the execution contract.
@@ -354,7 +355,9 @@ func TestDestroyConfirmsBeforeItsLockHoldingProofsAndRefusesBeforeRegistration(t
 // probingCapability is a capability whose quiescence is observed on the host.
 type probingCapability struct{ *testCapability }
 
-func (probingCapability) ProbesQuiescence() bool { return true }
+func (probingCapability) Contract() capability.Contract {
+	return capability.Contract{ProbesQuiescence: true}
+}
 
 // A destroy's plan names the Machines its quiescence gate observes, so the
 // operator reads what to stop before confirming rather than after a refusal.

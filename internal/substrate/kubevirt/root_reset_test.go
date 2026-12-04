@@ -129,8 +129,8 @@ func TestARootDiskResetIsCompletedOnlyUnderItsMarkOverAFreshBlankRoot(t *testing
 		lifecycle.RootReset{Execution: resetExecution(t, lifecycle.ObserveOperation), Removal: resetRemoval, Step: resetStep}); err == nil {
 		t.Fatal("a root disk reading accepted evidence for another request")
 	}
-	if implementation, digest := NewMachine(nil).RootResetContract(); implementation != RootResetImplementation || digest != RootResetContentDigest() || digest == MachineContentDigest() {
-		t.Fatalf("the reset answers the contract %s %s", implementation, digest)
+	if reset := NewMachine(nil).Contract().RootReset; reset.Implementation != RootResetImplementation || reset.ContentDigest != RootResetContentDigest() || reset.ContentDigest == MachineContentDigest() {
+		t.Fatalf("the reset answers the contract %+v", reset)
 	}
 	if references, err := NewMachine(nil).RootResetSecrets(machineBlock(t)); err != nil || !slices.Equal(references, request.SecretReferences()) {
 		t.Fatalf("the reset is lent %v (%v)", references, err)

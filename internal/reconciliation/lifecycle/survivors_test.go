@@ -19,6 +19,8 @@ type familyResolver struct {
 	families map[CapabilityBinding]string
 }
 
+func (familyResolver) Agree() error { return nil }
+
 func (r familyResolver) Bindings() []CapabilityBinding {
 	bindings := r.boundResolver.Bindings()
 	for index, binding := range bindings {

@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	capport "github.com/crmarques/bootwright/internal/reconciliation/capability"
+
 	"github.com/crmarques/bootwright/internal/diagnostics"
-	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -20,32 +21,13 @@ import (
 func TestEveryCapabilityDeclaresEntryPower(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	blocks := map[lifecycle.CapabilityBinding][]reconciliation.Block{}
-	for _, input := range plannedCorpus(t) {
-		for _, block := range input.plan.Plan.Blocks {
-			binding := lifecycle.CapabilityBinding{Kind: block.Kind, Implementation: block.Implementation}
-			blocks[binding] = append(blocks[binding], block)
-		}
-	}
 	var off []string
 	for _, binding := range resolver.Bindings() {
 		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
-		declared, declares := capability.(lifecycle.EntryPowerDeclarer)
-		if !declares {
-			t.Errorf("%s/%s declares no entry power", binding.Kind, binding.Implementation)
-			continue
-		}
-		block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "entry", Kind: binding.Kind, Implementation: binding.Implementation}}
-		entry := declared.EntryPower(block)
-		for _, planned := range blocks[lifecycle.CapabilityBinding{Kind: binding.Kind, Implementation: binding.Implementation}] {
-			if got := declared.EntryPower(planned); got != entry {
-				t.Errorf("%s/%s declares %q for %s but %q for its kind", binding.Kind, binding.Implementation, got, planned.ID, entry)
-			}
-		}
-		switch entry {
-		case lifecycle.EntryOff:
+		switch entry := capability.Contract().EntryPower; entry {
+		case capport.EntryOff:
 			off = append(off, binding.Implementation)
-		case lifecycle.EntryRunning:
+		case capport.EntryRunning:
 		default:
 			t.Errorf("%s/%s declares the entry power %q", binding.Kind, binding.Implementation, entry)
 		}
@@ -131,7 +113,7 @@ func TestAStepReachingBeyondItsPlacementRetiresOffline(t *testing.T) {
 			}
 			block, _ := input.plan.Plan.Block(row.Block)
 			capability, _ := resolver.Resolve(block.Kind, block.Implementation)
-			if offline, retires := capability.(lifecycle.OfflineRetirement); !retires || !offline.RetiresOffline() {
+			if !capability.Contract().RetiresOffline {
 				t.Errorf("%s: %s reaches %v beyond its placement %v and does not retire offline", input.name, row.Block, row.Reach, row.Placement)
 			}
 		}

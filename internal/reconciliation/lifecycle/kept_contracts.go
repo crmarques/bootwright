@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
@@ -13,9 +14,8 @@ type keptContract struct {
 
 func (s Service) keptContracts(ctx context.Context, store recordReader, operation operationstore.Operation, block reconciliation.Block) ([]keptContract, error) {
 	var contracts []keptContract
-	if port, carries := s.capabilityOf(block).(KeptHostsContract); carries && len(frozenKeptHosts(block)) != 0 {
-		implementation, digest := port.KeptHostsContract()
-		contract, err := s.keptContractOf(block, "kept-hosts", implementation, digest, "kept-host contract of block "+block.ID)
+	if kept := contractOf(s.capabilityOf(block)).KeptHosts; kept != (capability.Identity{}) && len(frozenKeptHosts(block)) != 0 {
+		contract, err := s.keptContractOf(block, "kept-hosts", kept.Implementation, kept.ContentDigest, "kept-host contract of block "+block.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -29,8 +29,7 @@ func (s Service) keptContracts(ctx context.Context, store recordReader, operatio
 		return nil, err
 	}
 	for _, target := range targets {
-		implementation, digest := target.port.RootResetContract()
-		contract, err := s.keptContractOf(target.original, "root-reset", implementation, digest, "root reset contract of Machine/"+target.machine)
+		contract, err := s.keptContractOf(target.original, "root-reset", target.contract.RootReset.Implementation, target.contract.RootReset.ContentDigest, "root reset contract of Machine/"+target.machine)
 		if err != nil {
 			return nil, err
 		}

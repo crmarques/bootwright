@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/cli"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -32,6 +34,10 @@ func (removableCapabilities) Resolve(kind, implementation string) (lifecycle.Cap
 }
 
 type removableCapability struct{}
+
+func (removableCapability) Contract() capability.Contract {
+	return capability.Contract{Role: capability.Service}
+}
 
 var errNotReached = errors.New("a refused transition reached a capability effect")
 

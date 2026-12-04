@@ -1,0 +1,80 @@
+package lifecycle
+
+import (
+	"slices"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+)
+
+type ContractFace struct {
+	Face capability.Face
+	Port string
+	Has  func(Capability) bool
+}
+
+func ContractFaces() []ContractFace {
+	return []ContractFace{
+		{capability.StartPower, "MachineStartPower", func(c Capability) bool { _, has := c.(MachineStartPower); return has }},
+		{capability.RootReset, "RootDiskReset", func(c Capability) bool { _, has := c.(RootDiskReset); return has }},
+		{capability.Deletion, "MachineDeletion", func(c Capability) bool { _, has := c.(MachineDeletion); return has }},
+		{capability.Release, "MachineRelease", func(c Capability) bool { _, has := c.(MachineRelease); return has }},
+		{capability.Relax, "RemovalRelaxer", func(c Capability) bool { _, has := c.(RemovalRelaxer); return has }},
+		{capability.Abandon, "RemovalAbandoner", func(c Capability) bool { _, has := c.(RemovalAbandoner); return has }},
+		{capability.ControllerIndependence, "ControllerIndependent", func(c Capability) bool { _, has := c.(ControllerIndependent); return has }},
+		{capability.RecordProves, "NothingLive", func(c Capability) bool { _, has := c.(NothingLive); return has }},
+		{capability.ProducedIdentity, "ProducedIdentifier", func(c Capability) bool { _, has := c.(ProducedIdentifier); return has }},
+		{capability.Carries, "Carrier", func(c Capability) bool { _, has := c.(Carrier); return has }},
+	}
+}
+
+func contractOf(bound Capability) capability.Contract {
+	if bound == nil {
+		return capability.Contract{}
+	}
+	return bound.Contract()
+}
+
+func CheckContract(binding CapabilityBinding, bound Capability) error {
+	refuse := func(why string) error {
+		return engineWiringMissing.Fail("the "+binding.Kind+" binding "+binding.Implementation+" "+why, "")
+	}
+	contract := bound.Contract()
+	if !capability.KnownRole(contract.Role) {
+		return refuse("declares no known lifecycle role")
+	}
+	for _, face := range contract.Faces {
+		if !slices.Contains(capability.Faces(), face) {
+			return refuse("declares the unknown face " + string(face))
+		}
+	}
+	for _, face := range ContractFaces() {
+		if face.Has(bound) != contract.Has(face.Face) {
+			return refuse("has the " + face.Port + " methods exactly when its contract names the " + string(face.Face) + " face, and this one does not")
+		}
+	}
+	machine := contract.Role == capability.RealizesMachine
+	switch {
+	case machine != (binding.Family == reconciliation.ManagedMachineFamily):
+		return refuse("realizes a Machine exactly when it is bound in the " + reconciliation.ManagedMachineFamily + " family, and this one does not")
+	case machine != contract.Has(capability.StartPower):
+		return refuse("reads machine power exactly when its role realizes a Machine, and this one does not")
+	case machine && contract.Has(capability.Deletion) == contract.Has(capability.Release):
+		return refuse("realizes a Machine and must either delete or release it")
+	case !machine && (contract.Has(capability.Deletion) || contract.Has(capability.Release) || contract.NoRootReset != ""):
+		return refuse("deletes, releases or resets no Machine it does not realize")
+	case machine && contract.Has(capability.RootReset) == (contract.NoRootReset != ""):
+		return refuse("realizes a Machine and must name its root reset or say why it has none")
+	case contract.Has(capability.RootReset) != (contract.RootReset != capability.Identity{}):
+		return refuse("names a root reset contract exactly when it has the root-reset face, and this one does not")
+	case (contract.Has(capability.Relax) || contract.Has(capability.Abandon)) && contract.Role != capability.PreparesHost && contract.Role != capability.RunsOnHost:
+		return refuse("relaxes or abandons only an effect on a Machine's host, which its role does not hold")
+	case contract.Has(capability.Carries) != (contract.Role == capability.InputCarrier) || contract.Has(capability.Carries) != (len(contract.Carried) != 0):
+		return refuse("carries objects exactly when its role is " + string(capability.InputCarrier) + " and it names their kinds, and this one does not")
+	case contract.RetirementNeed != "" && !reconciliation.KnownNeed(contract.RetirementNeed):
+		return refuse("declares the unknown retirement need " + contract.RetirementNeed)
+	case contract.EntryPower != "" && contract.EntryPower != capability.EntryOff && contract.EntryPower != capability.EntryRunning:
+		return refuse("declares the unknown entry power " + string(contract.EntryPower))
+	}
+	return nil
+}

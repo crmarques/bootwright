@@ -216,8 +216,7 @@ func originalRemovalDependents(ctx context.Context, store recordReader, operatio
 
 func (s Service) populateRemovalExecution(ctx context.Context, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, execution *Execution) error {
 	capability, _ := s.capabilities.Resolve(execution.Block.Kind, execution.Block.Implementation)
-	carrier, carries := capability.(RemovalPreparationCarrier)
-	proved, preparations, err := removalRecords(ctx, store, operation, plan, execution.Block, carries && carrier.CarryRemovalPreparation())
+	proved, preparations, err := removalRecords(ctx, store, operation, plan, execution.Block, contractOf(capability).CarriesRemovalPreparation)
 	if err != nil {
 		return err
 	}

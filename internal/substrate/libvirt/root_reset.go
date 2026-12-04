@@ -33,10 +33,6 @@ type RootResetEvidence struct {
 	System        string         `json:"system"`
 }
 
-func (MachineCapability) RootResetContract() (string, string) {
-	return RootResetImplementation, RootResetContentDigest()
-}
-
 func (MachineCapability) RootResetSecrets(block reconciliation.Block) ([]string, error) {
 	request, err := DecodeMachineRequest(block.Request)
 	return request.Placement.SecretReferences(), err

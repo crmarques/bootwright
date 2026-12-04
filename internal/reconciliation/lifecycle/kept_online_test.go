@@ -27,8 +27,6 @@ type keptOnlineStorage struct {
 	residue map[string]string
 }
 
-func (*keptOnlineStorage) RetirementNeed() string { return reconciliation.NeedHostReleased }
-
 func (c *keptOnlineStorage) HostMachines(reconciliation.Block) ([]string, error) {
 	return slices.DeleteFunc(slices.Clone(c.hosts), func(machine string) bool { return machine == "provided-1" }), nil
 }
@@ -57,8 +55,8 @@ func (c *keptOnlineStorage) OnlineKeptHosts(reconciliation.Block) ([]string, err
 	return slices.Clone(c.hosts), nil
 }
 
-func (c *keptOnlineStorage) KeptHostsContract() (string, string) {
-	return "store-kept-v1", c.contract
+func (c *keptOnlineStorage) Contract() hostuse.Contract {
+	return hostuse.Contract{RetirementNeed: reconciliation.NeedHostReleased, KeptHosts: hostuse.Identity{Implementation: "store-kept-v1", ContentDigest: c.contract}}
 }
 
 func (c *keptOnlineStorage) Apply(ctx context.Context, execution Execution) (Result, error) {

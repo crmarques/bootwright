@@ -251,7 +251,7 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 		if !owner.NothingRecorded(block, lifecycle.RemovalRecords{State: reconciliation.BlockDone, Previous: completed}) {
 			t.Fatal("a settled completed discovery was not read as nothing to take back")
 		}
-		if owner.NothingRecorded(block, lifecycle.RemovalRecords{State: reconciliation.BlockUnknown, Previous: completed}) || !owner.DecidedAtRun() {
+		if owner.NothingRecorded(block, lifecycle.RemovalRecords{State: reconciliation.BlockUnknown, Previous: completed}) || !owner.Contract().DecidedAtRun {
 			t.Fatal("an unfinished apply's discovery was decided before the check that settles it ran")
 		}
 		for _, read := range []struct {

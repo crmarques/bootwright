@@ -221,6 +221,8 @@ type containingResolver struct {
 	cluster Capability
 }
 
+func (containingResolver) Agree() error { return nil }
+
 func (r containingResolver) Bindings() []CapabilityBinding {
 	return append(r.claimResolver.Bindings(), CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"})
 }

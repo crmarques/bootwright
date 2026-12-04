@@ -11,6 +11,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
@@ -39,8 +40,10 @@ func testOperationStore(records, logs operationstore.Area, clock func() time.Tim
 	return operationstore.New(records, logs, clock).KeptContracts(operationstore.BlanksRoots, testResetContract, killResetContract)
 }
 
-func (m *blankingNodeMachine) RootResetContract() (string, string) {
-	return testResetContract, "test-root-reset"
+func (m *blankingNodeMachine) Contract() capability.Contract {
+	contract := m.keptNodeMachine.Contract()
+	contract.RootReset = capability.Identity{Implementation: testResetContract, ContentDigest: "test-root-reset"}
+	return contract
 }
 
 func implementationsOf(plan reconciliation.Plan) map[string]bool {

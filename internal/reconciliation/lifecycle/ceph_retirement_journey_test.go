@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
@@ -154,7 +155,9 @@ func (*fleetMachines) ObserveRemoval(context.Context, lifecycle.Execution) (life
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"absent":true}`)}, nil
 }
 
-func (*fleetMachines) ProbesQuiescence() bool { return true }
+func (*fleetMachines) Contract() capability.Contract {
+	return capability.Contract{ProbesQuiescence: true}
+}
 
 func (m *fleetMachines) Coverage(reconciliation.Block) string {
 	if m.keeps {

@@ -814,7 +814,3 @@ func (Capability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiesce
 func (Capability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{}, nil
 }
-
-func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
-}

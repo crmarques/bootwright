@@ -21,7 +21,7 @@ func removedEvidence(t *testing.T, block reconciliation.Block, state string) jso
 func TestAFirewallRemovalCarriesItsPreparationAndNamesItsEffect(t *testing.T) {
 	block := firewallBlock(t)
 	capability := New(&fakeRunner{})
-	if !capability.CarryRemovalPreparation() {
+	if !capability.Contract().CarriesRemovalPreparation {
 		t.Fatal("the removal receipt is not carried")
 	}
 	removal, err := capability.Removal(context.Background(), block)

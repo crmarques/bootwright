@@ -1,0 +1,7 @@
+package mirrorfill
+
+import "github.com/crmarques/bootwright/internal/reconciliation/capability"
+
+func (fill[R, E]) Contract() capability.Contract {
+	return capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning}
+}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
@@ -212,7 +213,9 @@ func (c *recordedCapability) NothingRemoval(_ context.Context, block reconciliat
 	return Removal{Description: "remove nothing of " + block.Object, Nothing: "its apply recorded nothing on " + block.Object}, nil
 }
 
-func (c *recordedCapability) DecidedAtRun() bool { return c.decidedAtRun }
+func (c *recordedCapability) Contract() capability.Contract {
+	return capability.Contract{DecidedAtRun: c.decidedAtRun}
+}
 
 func recordedHarness(t *testing.T, nothing map[string]bool) (*harness, *recordedCapability) {
 	t.Helper()

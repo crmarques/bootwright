@@ -312,7 +312,3 @@ func (PhysicalRetirementCapability) Hosts(block reconciliation.Block) ([]capabil
 	}
 	return hostUses(machines, capability.Boot), nil
 }
-
-func (PhysicalRetirementCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
-}

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
@@ -44,7 +45,7 @@ type BlockReach struct {
 	Block     string
 	Placement []string
 	Reach     []string
-	Entry     EntryPower
+	Entry     capability.EntryPower
 }
 
 func ContractReach(capabilities CapabilityResolver, applied reconciliation.Plan) ([]BlockReach, error) {
@@ -52,9 +53,7 @@ func ContractReach(capabilities CapabilityResolver, applied reconciliation.Plan)
 	var reaches []BlockReach
 	for _, block := range applied.Blocks {
 		row := BlockReach{Block: block.ID}
-		if declared, declares := s.capabilityOf(block).(EntryPowerDeclarer); declares {
-			row.Entry = declared.EntryPower(block)
-		}
+		row.Entry = contractOf(s.capabilityOf(block)).EntryPower
 		var err error
 		if row.Placement, err = s.placement(applied, block); err != nil {
 			return nil, err
@@ -153,8 +152,7 @@ func (s Service) removalFacts(bindings []CapabilityBinding, block reconciliation
 	abandoner, abandons := capability.(RemovalAbandoner)
 	fact.AbandonsMachine = abandons && abandoner.AbandonsMachine(block)
 	_, fact.KeepsHosts = capability.(KeptHostRemoval)
-	retirement, retiresOffline := capability.(OfflineRetirement)
-	fact.RetiresOffline = retiresOffline && retirement.RetiresOffline()
+	fact.RetiresOffline = contractOf(capability).RetiresOffline
 	var err error
 	if retiring, retires := capability.(OnlineRetirement); retires {
 		if fact.OnlineRetirement, err = retiring.OnlineRetirementHosts(block); err != nil {

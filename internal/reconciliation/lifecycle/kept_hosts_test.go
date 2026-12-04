@@ -10,11 +10,14 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 type keptResolver map[CapabilityBinding]Capability
+
+func (keptResolver) Agree() error { return nil }
 
 func (r keptResolver) Bindings() []CapabilityBinding {
 	bindings := make([]CapabilityBinding, 0, len(r))
@@ -125,7 +128,7 @@ func (keptNodeMedia) Keep(context.Context, Execution) ([]Produced, error) {
 
 type keptNodeAddon struct{ *testCapability }
 
-func (keptNodeAddon) RetiresOffline() bool { return true }
+func (keptNodeAddon) Contract() capability.Contract { return capability.Contract{RetiresOffline: true} }
 
 type keptCluster struct {
 	h       *harness

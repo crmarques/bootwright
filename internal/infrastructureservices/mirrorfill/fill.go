@@ -29,7 +29,7 @@ type fillCapability interface {
 	ProveBinding(context.Context, string, reconciliation.Block, map[string]secrets.Material) error
 	Claimed(api.Catalog) []string
 	Hosts(reconciliation.Block) ([]capability.HostUse, error)
-	EntryPower(reconciliation.Block) lifecycle.EntryPower
+	Contract() capability.Contract
 	withHostKeys(lifecycle.InstalledHostKey) fillCapability
 }
 
@@ -300,8 +300,4 @@ func (c fill[R, E]) Hosts(block reconciliation.Block) ([]capability.HostUse, err
 		return []capability.HostUse{}, nil
 	}
 	return []capability.HostUse{{Machine: placement.Machine, Use: capability.Placed}}, nil
-}
-
-func (fill[R, E]) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
 }

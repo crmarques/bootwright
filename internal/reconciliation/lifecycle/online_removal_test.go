@@ -27,7 +27,9 @@ func (c *onlineTestCapability) RequiresPreStopRemoval(block reconciliation.Block
 	return c.preStop[block.ID]
 }
 
-func (*onlineTestCapability) ProbesQuiescence() bool { return true }
+func (*onlineTestCapability) Contract() hostuse.Contract {
+	return hostuse.Contract{ProbesQuiescence: true}
+}
 
 func (c *onlineTestCapability) Quiescent(ctx context.Context, probe Probe) (Quiescence, error) {
 	c.probed = append(c.probed, probe)
@@ -240,7 +242,11 @@ func (c *retiringTestCapability) Coverage(block reconciliation.Block) string {
 	return deletedIf(c.removes[block.ID])
 }
 
-func (c *retiringTestCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
+func (c *retiringTestCapability) Contract() hostuse.Contract {
+	contract := c.onlineTestCapability.Contract()
+	contract.RetirementNeed = reconciliation.NeedHostReleased
+	return contract
+}
 
 func deletedIf(deletes bool) string {
 	if deletes {

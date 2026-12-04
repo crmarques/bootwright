@@ -78,9 +78,8 @@ func stagedArms(t *testing.T) string {
 			continue
 		}
 		reset := "kept virtual root disk refuses destroy.stage-keeps-host: no root disk reset"
-		if resetter, resets := capability.(lifecycle.RootDiskReset); resets {
-			implementation, _ := resetter.RootResetContract()
-			reset = "kept virtual root disk blanked by " + implementation
+		if _, resets := capability.(lifecycle.RootDiskReset); resets {
+			reset = "kept virtual root disk blanked by " + capability.Contract().RootReset.Implementation
 		} else if releases {
 			reset = "kept physical disks refuse destroy.stage-keeps-host: no step blanks them"
 		}

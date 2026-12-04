@@ -36,7 +36,7 @@ func lifecycleFileClasses() map[string]string {
 		"outdated_clients.go": "reader", "field_projection.go": "reader", "status.go": "reader", "status_live.go": "reader", "status_readiness.go": "reader",
 		"history.go": "reader", "update_policy.go": "reader", "capacity.go": "reader",
 		"secret_holds.go": "reader", "status_resources.go": "reader", "unresolved.go": "reader",
-		"binding_proof.go": "shared", "byte_progress.go": "shared", "command.go": "shared", "contracts.go": "shared", "derivations.go": "shared", "execution_contracts.go": "shared", "produced_inputs.go": "shared", "remedies.go": "shared",
+		"binding_proof.go": "shared", "byte_progress.go": "shared", "command.go": "shared", "contract_guard.go": "shared", "contracts.go": "shared", "derivations.go": "shared", "execution_contracts.go": "shared", "produced_inputs.go": "shared", "remedies.go": "shared",
 		"reproof.go": "shared", "requests.go": "shared", "service.go": "shared", "support.go": "shared",
 	}
 }

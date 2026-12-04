@@ -1,0 +1,96 @@
+package lifecycle
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+)
+
+// deletedContractPorts are the constant-valued ports the Contract record
+// replaced; no engine code may declare or assert them again.
+var deletedContractPorts = []string{"QuiescenceProber", "RemovalPreparationCarrier", "OfflineRetirement", "RetirementNeed",
+	"KeptHostsContract", "MaterialRuleExemption", "EntryPowerDeclarer", "RecordsNoUnknownEvidence"}
+
+// engineAssertions names every interface the non-test lifecycle code
+// declares or asserts by name, outside the composition guard.
+func engineAssertions(t *testing.T) (declared, asserted []string) {
+	t.Helper()
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") || path == "contract_guard.go" {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			switch typed := node.(type) {
+			case *ast.TypeSpec:
+				if _, isInterface := typed.Type.(*ast.InterfaceType); isInterface {
+					declared = append(declared, typed.Name.Name)
+				}
+			case *ast.TypeAssertExpr:
+				if name, named := typed.Type.(*ast.Ident); named {
+					asserted = append(asserted, name.Name)
+				}
+			}
+			return true
+		})
+	}
+	return declared, asserted
+}
+
+func unreadFaces(faces []ContractFace, asserted []string) []capability.Face {
+	var unread []capability.Face
+	for _, face := range faces {
+		if !slices.Contains(asserted, face.Port) {
+			unread = append(unread, face.Face)
+		}
+	}
+	return unread
+}
+
+// TestEveryContractFaceHasAnEngineReader holds every face of the record to a
+// port the engine reads by assertion, so a face with no reader fails.
+func TestEveryContractFaceHasAnEngineReader(t *testing.T) {
+	t.Parallel()
+	_, asserted := engineAssertions(t)
+	faces := ContractFaces()
+	if unread := unreadFaces(faces, asserted); len(unread) != 0 {
+		t.Fatalf("faces no engine code reads: %v", unread)
+	}
+	if len(faces) != len(capability.Faces()) {
+		t.Fatalf("the guard ties %d faces to ports, the record names %d", len(faces), len(capability.Faces()))
+	}
+	for _, face := range capability.Faces() {
+		if !slices.ContainsFunc(faces, func(tied ContractFace) bool { return tied.Face == face }) {
+			t.Errorf("the guard ties no port to the face %s", face)
+		}
+	}
+	planted := append(slices.Clone(faces), ContractFace{Face: "planted", Port: "PlantedFace", Has: func(Capability) bool { return false }})
+	if unread := unreadFaces(planted, asserted); !slices.Equal(unread, []capability.Face{"planted"}) {
+		t.Fatalf("a planted face with no reader is reported as %v", unread)
+	}
+}
+
+// TestNoEngineCodeAssertsADeletedContractPort fails when engine code declares
+// or asserts a constant-valued port the Contract record replaced.
+func TestNoEngineCodeAssertsADeletedContractPort(t *testing.T) {
+	t.Parallel()
+	declared, asserted := engineAssertions(t)
+	for _, port := range deletedContractPorts {
+		if slices.Contains(declared, port) || slices.Contains(asserted, port) {
+			t.Errorf("engine code declares or asserts %s, which the Contract record replaced", port)
+		}
+	}
+}

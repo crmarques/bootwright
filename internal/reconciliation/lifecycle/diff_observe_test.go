@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -344,6 +346,8 @@ func TestAnObjectWithoutAProjectorFallsBackToTheAppliedSide(t *testing.T) {
 }
 
 type plainObserver struct{ observer *projectingCapability }
+
+func (p plainObserver) Contract() capability.Contract { return p.observer.Contract() }
 
 func (p plainObserver) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, owned []OwnedBlock) (Unresolved, bool) {
 	return p.observer.Unresolved(verb, block, evidence, owned)
@@ -809,6 +813,8 @@ type recordedResolver struct {
 	observed Capability
 	recorded *recordOnly
 }
+
+func (recordedResolver) Agree() error { return nil }
 
 func (r recordedResolver) Bindings() []CapabilityBinding {
 	return []CapabilityBinding{

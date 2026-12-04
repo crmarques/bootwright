@@ -30,6 +30,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore/areadouble"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -1224,6 +1225,8 @@ func (c *testCapability) Removal(_ context.Context, block reconciliation.Block) 
 
 // Quiescent answers from the fixture, and settles by default so a removal that
 // is not exercising the gate is not written as though it were.
+func (*testCapability) Contract() capability.Contract { return capability.Contract{} }
+
 func (*testCapability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool) {
 	return Unresolved{}, false
 }
@@ -1390,6 +1393,8 @@ type testResolver struct {
 	bindings   []CapabilityBinding
 	missing    bool
 }
+
+func (testResolver) Agree() error { return nil }
 
 func (r testResolver) Bindings() []CapabilityBinding {
 	if len(r.bindings) != 0 {

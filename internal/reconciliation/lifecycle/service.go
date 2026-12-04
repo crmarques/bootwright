@@ -91,7 +91,10 @@ func (s Service) available(ctx context.Context) error {
 	if !s.configured() {
 		return availability.ErrNotImplemented
 	}
-	return s.machineFamilies()
+	if err := s.machineFamilies(); err != nil {
+		return err
+	}
+	return s.capabilities.Agree()
 }
 
 func (s Service) machineFamilies() error {

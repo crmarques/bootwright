@@ -8,8 +8,6 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-func (Capability) CarryRemovalPreparation() bool { return true }
-
 func removalReceipt(e lifecycle.Execution) (json.RawMessage, error) {
 	var saved json.RawMessage
 	for _, receipt := range e.RemovalPreparations {

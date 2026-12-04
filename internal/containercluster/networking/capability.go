@@ -117,5 +117,3 @@ func (c Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bl
 	}
 	return lifecycle.Unresolved{Cause: lifecycle.UnknownContradictory, Subject: "the secondary network objects", Reason: "secondary network objects or readiness remain unproven", Remedy: "repeat apply to inspect the node enactments and network conditions"}, true
 }
-
-func (c Capability) RetiresOffline() bool { return true }

@@ -203,11 +203,6 @@ type RuntimeLock struct {
 	AnsibleCore string
 }
 
-// MaterialRuleExemption names, with its spec, why a capability proves no bound material.
-type MaterialRuleExemption interface {
-	NoMaterialRule() string
-}
-
 // Capability is one domain's lifecycle implementation. It plans its own blocks
 // and owns what their completion, readiness, quiescence and absence mean; it
 // never schedules another domain's work or writes lifecycle state.
@@ -248,6 +243,9 @@ type Capability interface {
 	// that can stay unknown; it is on the port so no capability is silently
 	// left on the engine's general reason.
 	Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool)
+	// Contract declares the binding's role, constants and faces; the
+	// composition guard refuses one that disagrees with its methods.
+	Contract() capability.Contract
 }
 
 // Keeper is the optional half of a capability whose removal deletes a copy of
@@ -271,12 +269,6 @@ type ProvingClaimer interface {
 type KeptEntry struct {
 	Block string
 	Name  string
-}
-
-// QuiescenceProber identifies host-observed quiescence. Destroy names these
-// Machines at their stop boundary; derived quiescence needs no operator stop.
-type QuiescenceProber interface {
-	ProbesQuiescence() bool
 }
 
 // MachineStartPower observes an exact substrate target without changing the machine,
@@ -309,11 +301,6 @@ type PreStopRemoval interface {
 	RequiresPreStopRemoval(reconciliation.Block) bool
 }
 
-// RemovalPreparationCarrier inherits every attempt's preparation of the nearest replaced same-source, same-request removal that recorded any.
-type RemovalPreparationCarrier interface {
-	CarryRemovalPreparation() bool
-}
-
 type RemovalRelaxer interface {
 	RelaxesMachine(reconciliation.Block) bool
 	Relax(context.Context, reconciliation.Block, string) (Removal, error)
@@ -322,7 +309,6 @@ type RemovalRelaxer interface {
 type RecordedRemoval interface {
 	NothingRecorded(reconciliation.Block, RemovalRecords) bool
 	NothingRemoval(context.Context, reconciliation.Block) (Removal, error)
-	DecidedAtRun() bool
 }
 
 type RemovalRecords struct {
@@ -393,7 +379,6 @@ type KeptHostRemoval interface {
 }
 
 type RootDiskReset interface {
-	RootResetContract() (implementation, contentDigest string)
 	RootResetSecrets(reconciliation.Block) ([]string, error)
 	RootResetRefusal(reconciliation.Block) string
 	ResetRootDisk(context.Context, RootReset) (reconciliation.Outcome, reconciliation.EffectState, error)
@@ -408,10 +393,6 @@ type RootReset struct {
 
 type OnlineKeptHosts interface {
 	OnlineKeptHosts(reconciliation.Block) ([]string, error)
-}
-
-type KeptHostsContract interface {
-	KeptHostsContract() (implementation, contentDigest string)
 }
 
 type RemovalUnregisterer interface {
@@ -436,10 +417,6 @@ type Hosts interface {
 
 type SurvivorCleanup interface {
 	CleansSurvivors(reconciliation.Block) ([]string, error)
-}
-
-type RetirementNeed interface {
-	RetirementNeed() string
 }
 
 type RetainedRootRelease interface {
@@ -485,17 +462,6 @@ type SharedClaimer interface {
 
 type HostedConsumer interface {
 	HostObject(reconciliation.Block) (reconciliation.ObjectRef, error)
-}
-
-type EntryPower string
-
-const (
-	EntryOff     EntryPower = "off"
-	EntryRunning EntryPower = "running"
-)
-
-type EntryPowerDeclarer interface {
-	EntryPower(reconciliation.Block) EntryPower
 }
 
 type NodeBound interface {
@@ -587,6 +553,9 @@ type CapabilityBinding struct {
 type CapabilityResolver interface {
 	Bindings() []CapabilityBinding
 	Resolve(kind, implementation string) (Capability, bool)
+	// Agree refuses a binding whose declared contract disagrees with its
+	// role, faces and methods.
+	Agree() error
 }
 
 // UnsupportedReporter lets a capability refuse what it cannot realize without
@@ -1074,8 +1043,6 @@ type ControllerIndependent interface {
 type ControllerPrecursor interface {
 	PrecedesController(reconciliation.BlockDefinition) bool
 }
-
-type OfflineRetirement interface{ RetiresOffline() bool }
 
 type PlanInspection func(context.Context, string, api.Catalog, reconciliation.Plan, []reconciliation.Block) ([]PlanCheck, error)
 

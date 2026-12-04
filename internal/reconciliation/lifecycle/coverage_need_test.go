@@ -8,6 +8,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
@@ -44,7 +45,11 @@ type needingStep struct {
 	need *string
 }
 
-func (s needingStep) RetirementNeed() string { return *s.need }
+func (s needingStep) Contract() capability.Contract {
+	contract := s.retiringTestCapability.Contract()
+	contract.RetirementNeed = *s.need
+	return contract
+}
 
 func (needingStep) RequiresOnlineRemoval(reconciliation.Block) bool { return false }
 

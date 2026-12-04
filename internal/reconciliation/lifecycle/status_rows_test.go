@@ -44,6 +44,8 @@ type boundCapabilities struct {
 	capabilities []Capability
 }
 
+func (boundCapabilities) Agree() error { return nil }
+
 func (b boundCapabilities) Bindings() []CapabilityBinding { return b.bindings }
 
 func (b boundCapabilities) Resolve(kind, implementation string) (Capability, bool) {

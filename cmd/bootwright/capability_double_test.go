@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -27,6 +29,10 @@ const contractDoubleImplementation = "contract-double-v1"
 // names nothing else in this package declares, because
 // TestDocsNameEveryCheckThatWalksTheWorkingTree follows calls by name and
 // the docs checks that plan through every binding reach these methods.
+func (contractDouble) Contract() capability.Contract {
+	return capability.Contract{Role: capability.Service}
+}
+
 type contractDouble struct {
 	adapter func(context.Context, lifecycle.RunRequest) (lifecycle.RunResult, error)
 }

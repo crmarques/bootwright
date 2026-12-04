@@ -14,6 +14,8 @@ import (
 // plan what each selects independently.
 type claimResolver map[CapabilityBinding]Capability
 
+func (claimResolver) Agree() error { return nil }
+
 func (r claimResolver) Bindings() []CapabilityBinding {
 	return []CapabilityBinding{
 		{Kind: "Machine", Implementation: "machine-first-v1", Family: "substrate-machine"},

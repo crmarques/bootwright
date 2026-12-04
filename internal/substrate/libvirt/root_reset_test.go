@@ -88,8 +88,8 @@ func TestARootDiskResetIsCompletedOnlyUnderItsMarkAtTheFrozenSize(t *testing.T) 
 		lifecycle.RootReset{Execution: lifecycle.Execution{Context: "lab", Block: block, ApplyOperation: "op-applied", Resolution: 1}, Removal: "op-0123456789abcdef0123456789abcdef", Step: "cluster-install-edge"}); err == nil {
 		t.Fatal("a root disk reading decoded the machine's own evidence")
 	}
-	if implementation, digest := NewMachine(nil).RootResetContract(); implementation != RootResetImplementation || digest != RootResetContentDigest() || digest == MachineContentDigest() {
-		t.Fatalf("the reset answers the contract %s %s", implementation, digest)
+	if reset := NewMachine(nil).Contract().RootReset; reset.Implementation != RootResetImplementation || reset.ContentDigest != RootResetContentDigest() || reset.ContentDigest == MachineContentDigest() {
+		t.Fatalf("the reset answers the contract %+v", reset)
 	}
 	if refusal := NewMachine(nil).RootResetRefusal(block); refusal != "" {
 		t.Fatalf("a machine this build realized refuses its reset: %s", refusal)

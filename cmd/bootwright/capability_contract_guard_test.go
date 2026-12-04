@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
@@ -535,8 +537,10 @@ func TestAPhysicalCephRetirementRefusesWithoutItsPolicy(t *testing.T) {
 
 type contractDeclaresNone struct{ lifecycle.Capability }
 
-func (contractDeclaresNone) RecordsNoUnknownEvidence() string {
-	return "a planted declaration (specs/state-reconciliation.md#resolving-an-unknown-outcome)"
+func (c contractDeclaresNone) Contract() capability.Contract {
+	contract := c.Capability.Contract()
+	contract.RecordsNoUnknownEvidence = "a planted declaration (specs/state-reconciliation.md#resolving-an-unknown-outcome)"
+	return contract
 }
 
 type contractConstantReason struct{ lifecycle.Capability }

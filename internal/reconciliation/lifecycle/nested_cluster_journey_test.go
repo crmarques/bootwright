@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -116,6 +118,8 @@ func (c nestedHostBlocks) Destroy(_ context.Context, execution lifecycle.Executi
 	}
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"absent":true}`)}, nil
 }
+
+func (nestedHostBlocks) Contract() capability.Contract { return capability.Contract{} }
 
 func (nestedHostBlocks) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	return lifecycle.Unresolved{}, false

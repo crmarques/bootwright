@@ -13,7 +13,6 @@ type keptDependent interface {
 	lifecycle.Capability
 	lifecycle.KeptHostRemoval
 	lifecycle.OnlineKeptHosts
-	lifecycle.KeptHostsContract
 }
 
 func keptDependents(t *testing.T) map[string]struct {
@@ -68,8 +67,8 @@ func TestACephDependentIsTakenBackWithItsClustersTeardownWhileNothingHandedOutAc
 		if hosts, err := step.capability.OnlineKeptHosts(step.block); err != nil || len(hosts) == 0 {
 			t.Fatalf("%s: runs its kept removal on %v (%v)", name, hosts, err)
 		}
-		if implementation, digest := step.capability.KeptHostsContract(); implementation != KeptImplementation || digest != KeptContentDigest() {
-			t.Fatalf("%s: names the kept contract %s %s", name, implementation, digest)
+		if kept := step.capability.Contract().KeptHosts; kept.Implementation != KeptImplementation || kept.ContentDigest != KeptContentDigest() {
+			t.Fatalf("%s: names the kept contract %+v", name, kept)
 		}
 		removal, err := step.capability.KeptHostsRemoval(context.Background(), step.block)
 		if err != nil || !strings.Contains(removal.Description, "teardown") || len(removal.Impacts) != 2 || removal.Impacts[1] != keptWithCluster || len(removal.Retains) != 1 {

@@ -1959,9 +1959,10 @@ func contractObservationFailures(row contractRow, block reconciliation.Block, ca
 // the binding explains anything or its drift reads as unknown.
 func contractUnresolved(t *testing.T, row contractRow, example contractExample, block reconciliation.Block, capability lifecycle.Capability, runner *contractRunner, findings *contractFindings) {
 	t.Helper()
-	declared, declares := capability.(interface{ RecordsNoUnknownEvidence() string })
-	if declares && !specAnchorExists(t, declared.RecordsNoUnknownEvidence()) {
-		findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: it declares it records no evidence that can stay unknown without naming an existing spec section: %q", block.ID, declared.RecordsNoUnknownEvidence()))
+	declared := capability.Contract().RecordsNoUnknownEvidence
+	declares := declared != ""
+	if declares && !specAnchorExists(t, declared) {
+		findings.record(row, "observe-unknown-explained", fmt.Sprintf("%s: it declares it records no evidence that can stay unknown without naming an existing spec section: %q", block.ID, declared))
 	}
 	variants := []struct {
 		name     string
@@ -2246,12 +2247,13 @@ func TestEveryBindingThatReferencesSecretsProvesThem(t *testing.T) {
 		_, proves := capability.(interface {
 			ProveBinding(context.Context, string, reconciliation.Block, map[string]secrets.Material) error
 		})
-		exemption, exempt := capability.(lifecycle.MaterialRuleExemption)
+		exemption := capability.Contract().NoMaterialRule
+		exempt := exemption != ""
 		switch {
 		case proves && exempt:
 			t.Errorf("%s/%s both proves its bound material and declares it checks none", row.kind, row.implementation)
-		case exempt && !specAnchorExists(t, exemption.NoMaterialRule()):
-			t.Errorf("%s/%s declares it checks no bound material without naming an existing spec section that states it: %q", row.kind, row.implementation, exemption.NoMaterialRule())
+		case exempt && !specAnchorExists(t, exemption):
+			t.Errorf("%s/%s declares it checks no bound material without naming an existing spec section that states it: %q", row.kind, row.implementation, exemption)
 		case !proves && !exempt:
 			t.Errorf("%s/%s references bound Secrets in example %s but neither proves their material before registration nor declares why it checks none", row.kind, row.implementation, row.example)
 		}

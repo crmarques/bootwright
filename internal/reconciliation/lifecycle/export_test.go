@@ -104,6 +104,8 @@ func NewPortedJourney(t *testing.T, bound []BoundCapability, plan CapabilityPlan
 
 type portedResolver []BoundCapability
 
+func (portedResolver) Agree() error { return nil }
+
 func (r portedResolver) Bindings() []CapabilityBinding {
 	return sharedResolver{bound: r}.Bindings()
 }
@@ -143,6 +145,8 @@ type sharedResolver struct {
 	bound []BoundCapability
 	plan  CapabilityPlan
 }
+
+func (sharedResolver) Agree() error { return nil }
 
 func (r sharedResolver) Bindings() []CapabilityBinding {
 	bindings := make([]CapabilityBinding, 0, len(r.bound))
@@ -282,13 +286,6 @@ func (p plannedCapability) Coverage(block reconciliation.Block) string {
 	return ""
 }
 
-func (p plannedCapability) RetirementNeed() string {
-	if declared, ok := p.Capability.(RetirementNeed); ok {
-		return declared.RetirementNeed()
-	}
-	return ""
-}
-
 func (p plannedCapability) ReleasesRetainedRoots(block reconciliation.Block) (bool, error) {
 	if retained, ok := p.Capability.(RetainedRootRelease); ok {
 		return retained.ReleasesRetainedRoots(block)
@@ -313,11 +310,6 @@ func (p plannedCapability) OnlineRetirementHosts(block reconciliation.Block) ([]
 		return online.OnlineRetirementHosts(block)
 	}
 	return nil, nil
-}
-
-func (p plannedCapability) ProbesQuiescence() bool {
-	prober, ok := p.Capability.(QuiescenceProber)
-	return ok && prober.ProbesQuiescence()
 }
 
 func (p plannedCapability) ProjectedPaths() []ProjectedPath {
@@ -423,17 +415,10 @@ func (p plannedCapability) StageTail(block reconciliation.BlockDefinition) (reco
 	return reconciliation.ObjectRef{}, false, nil
 }
 
-func (p plannedCapability) RetiresOffline() bool { return retiresOffline(p.Capability) }
-
 func (j *CapabilityJourney) WithMachineDriver(drive func(context.Context, Execution, BlockEvidence, bool) error) {
 	j.Service = j.Service.reconfigured(func(c *TestConfig) { c.Options.DriveMachine = drive })
 }
 
 func (j *CapabilityJourney) WithPause(pause func(context.Context, time.Duration) error) {
 	j.Service = j.Service.reconfigured(func(c *TestConfig) { c.Options.Pause = pause })
-}
-
-func (p plannedCapability) CarryRemovalPreparation() bool {
-	carry, ok := p.Capability.(RemovalPreparationCarrier)
-	return ok && carry.CarryRemovalPreparation()
 }

@@ -674,10 +674,6 @@ func instanceRunning(phase string) bool {
 	return phase != "" && phase != "Succeeded" && phase != "Failed"
 }
 
-// ProbesQuiescence says a VirtualMachine's removal is gated on its instance
-// being absent or final, which only the host can show.
-func (MachineCapability) ProbesQuiescence() bool { return true }
-
 func (MachineCapability) RequiresOnlineRemoval(block reconciliation.Block) bool {
 	request, err := DecodeMachineRequest(block.Request)
 	return err == nil && request.HostCluster != ""
@@ -791,14 +787,6 @@ func (MachineCapability) ProveBinding(_ context.Context, contextName string, blo
 		return err
 	}
 	return request.Placement.ProveHostPin(contextName, material)
-}
-
-func (HostCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
-}
-
-func (MachineCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryOff
 }
 
 // hostMayAnswer is whether a later reading may succeed: a defect, damaged records or input it would fail again.

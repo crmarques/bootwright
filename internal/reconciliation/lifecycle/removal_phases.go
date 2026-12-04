@@ -74,7 +74,7 @@ func (s Service) preStopRemoval(plan reconciliation.Plan, boundary *removalPhase
 			continue
 		}
 		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
-		if prober, ok := capability.(QuiescenceProber); ok && prober.ProbesQuiescence() {
+		if contractOf(capability).ProbesQuiescence {
 			boundary.preStopMachines[block.ID] = true
 		}
 	}
@@ -184,7 +184,7 @@ func (s Service) deferral(plan reconciliation.Plan, retired map[string]bool) rem
 		}
 		if block.Stage == reconciliation.StageMachines && after[block.ID] && !boundary.effects[block.ID] {
 			capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
-			if prober, ok := capability.(QuiescenceProber); ok && prober.ProbesQuiescence() {
+			if contractOf(capability).ProbesQuiescence {
 				boundary.machines[block.ID] = true
 			}
 		}
@@ -306,11 +306,10 @@ func (s Service) coverageFacts(plan reconciliation.Plan) (map[string]string, map
 }
 
 func retirementNeed(capability Capability, block reconciliation.Block) string {
-	declared, declares := capability.(RetirementNeed)
-	if !declares {
+	need := contractOf(capability).RetirementNeed
+	if need == "" {
 		return ""
 	}
-	need := declared.RetirementNeed()
 	if retained, scoped := capability.(RetainedRootRelease); scoped && need == reconciliation.NeedHostReleased {
 		if releases, err := retained.ReleasesRetainedRoots(block); err != nil || !releases {
 			return reconciliation.NeedRootGone

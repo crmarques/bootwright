@@ -440,7 +440,3 @@ func (s Service[R, E]) Hosts(block reconciliation.Block) ([]capability.HostUse, 
 	}
 	return []capability.HostUse{{Machine: placement.Machine, Use: capability.Listens}}, nil
 }
-
-func (Service[R, E]) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
-}

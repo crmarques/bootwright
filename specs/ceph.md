@@ -3529,7 +3529,7 @@ is consumed; the preview names, per host, what goes and what stays.
   line or record (`test_a_fresh_bootstrap_after_the_teardown_finds_nothing_foreign`).
 
 The teardown is its own contract, `storage-ceph-kept-teardown-v1`, beside
-`storage-ceph-host-kept-release-v1` (`lifecycle.KeptHostsContract`). `test_ceph_kept_removal.py`,
+`storage-ceph-host-kept-release-v1` (the record's kept-hosts contract). `test_ceph_kept_removal.py`,
 `TestTheClusterBlockTearsTheClusterDownFromItsKeptHosts`, `TestAPhysicalKeptHostIsTornDownWithoutAnErase`,
 `TestACephDependentIsTakenBackWithItsClustersTeardownWhileNothingHandedOutAccess` and
 `TestAStepThatGoesWithAKeptTeardownRefusesWithoutIt`, `TestANarrowedStagedDestroyTakesAReplicationBackOnlyWithBothEnds` and

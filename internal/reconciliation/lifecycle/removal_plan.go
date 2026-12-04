@@ -53,7 +53,7 @@ func (s Service) stopsFirst(plan reconciliation.Plan, phases removalPhases) []st
 		if !ok {
 			continue
 		}
-		if prober, probes := capability.(QuiescenceProber); probes && prober.ProbesQuiescence() && !slices.Contains(named, block.Object) {
+		if contractOf(capability).ProbesQuiescence && !slices.Contains(named, block.Object) {
 			named = append(named, block.Object)
 		}
 	}

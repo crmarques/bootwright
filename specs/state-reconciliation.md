@@ -2157,27 +2157,47 @@ prepared, refuses every verb that runs a block or registers, naming
 
 A capability is one binding of an API kind and implementation. Beside the
 mandatory `Capability` port in `internal/reconciliation/lifecycle/contracts.go`,
-it states the rest of its lifecycle contract through its block definitions
-and the optional lifecycle ports it implements. The engine finds each port by
-type assertion and reads it at one step; a capability that lacks a port gets
-the engine's default for that facet. Each row names one facet, its ports, the
-rule, and the engine step that reads it.
+it states the rest of its lifecycle contract through its `Contract()` record,
+its block definitions and the optional lifecycle ports it implements. The
+engine finds each port by type assertion and reads it at one step; a
+capability that lacks a port gets the engine's default for that facet. Each
+row names one facet, its ports, the rule, and the engine step that reads it.
+
+**Contract record.** `Contract()` returns one closed value per binding,
+declared in `internal/reconciliation/capability`: its role (realizes-machine,
+claims-machine, prepares-host, runs-on-host, cluster, service or
+input-carrier), its constants (retirement need, entry power, probes
+quiescence, carries removal preparation, decided at run, retires offline,
+kept-hosts and root-reset contracts, the no-material-rule reason and the
+records-no-unknown declaration, each with its spec section) and the faces it
+has (start power, root reset, deletion, release, relax, abandon, controller
+independence, record proves, produced identity, carries). A per-block
+judgment stays a port method; the record only names its face. The record is
+never frozen into a plan, an execution contract or a content digest. The
+composition guard (`Agree` on the resolver, read before every verb) refuses
+`engine.wiring-missing`, naming the binding, when a face and its port's
+methods disagree, when a role that realizes a Machine lacks the start power,
+one of deletion or release, or a root reset or the reason it has none, when
+any other role has one of them, when relax or abandon sits outside a
+host-bound role, or when carries and the input-carrier role and its carried
+kinds disagree. A kind no domain bears an effect for is carried by an
+input-carrier binding or declares why it bears none.
 
 | Facet | Ports | Rule | Read by |
 | --- | --- | --- | --- |
 | Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). | planning, before the graph freezes |
-| Host relations | `Hosts` (every capability), `HostBound`, `RetirementNeed`, `RetainedRootRelease`, `SurvivorCleanup`, `NodeBound`, `HostedConsumer`, `EntryPowerDeclarer` (every capability), `HostRetirement`, `OfflineRetirement` | A block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
-| Machine power | `MachineStartPower`, `PowerContainment`, `QuiescenceProber`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
+| Host relations | `Hosts` (every capability), `HostBound`, `RetainedRootRelease`, `SurvivorCleanup`, `NodeBound`, `HostedConsumer`, `HostRetirement` | A block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
+| Machine power | `MachineStartPower`, `PowerContainment`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Removal phase | `OnlineRemoval`, `OnlineRetirement`, `PreStopRemoval`, `RemovalPrerequisites` | A removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
-| Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `OnlineKeptHosts`, `KeptHostsContract`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
-| Removal settlement | `RecordedRemoval`, `RemovalPreparationCarrier`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
+| Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `OnlineKeptHosts`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
+| Removal settlement | `RecordedRemoval`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
 | Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow and the [produced material](#produced-material-custody) it reads. | custody and attempts |
-| Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof, `MaterialRuleExemption` | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
+| Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AddedObjectsAdmitter`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
 | Inspection | `Projector`, `Discoverer`, `Carrier` | A binding projects the fields it observes and carries objects it realizes without a block. | diff and status |
 
 `TestEveryBindingFacetMatchesItsGolden` pins each binding's ports and
-constant answers in `cmd/bootwright/testdata/facets/bindings.golden`, and
+its record's constants in `cmd/bootwright/testdata/facets/bindings.golden`, and
 `TestEveryBindingFacetIsAContractRow` fails on a port a binding holds that no
 row names. `TestEveryCorpusPlanMatchesItsGolden` pins, per corpus input, each
 block's facts as the engine reads them (the Machines it names and runs on,
@@ -3128,7 +3148,7 @@ remedy.
 | --- | --- | --- | --- |
 | Leaves-with containment | at the decision under the shared lock, preview included, for a fresh staged destroy or a widening to a floor | each frozen inverse's `leavesWith` against the staged plan | [`destroy.stage-keeps-host`](cli/stops.md#staged-destroy-decisions) |
 | Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors | [`destroy.inverse-moved`](cli/stops.md#decisions) |
-| Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the `KeptHostsContract` and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
+| Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the kept-hosts and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
 | Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
 | Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
 | Kept power targets | every invocation of a staged destroy, under the exclusive lock, before the proofs below ([Kept power targets](#staged-destroy)) | `stage.keptPower` and each Machine's power through its holder's records | [`destroy.in-use`](cli/stops.md#execution-and-removal), [`destroy.kept-host-stopped`](cli/stops.md#staged-destroy-decisions) |
@@ -3409,7 +3429,7 @@ block read and, where one runs it, the executing context, or the decode refuses
 
 A step whose removal runs an effect on kept Machines that its block contract
 does not cover names that effect's contract: a teardown on hosts that stay
-running (`lifecycle.KeptHostsContract`), or the root disk reset of each Machine
+running (the `Contract()` kept-hosts contract), or the root disk reset of each Machine
 it blanks (`lifecycle.RootDiskReset`). A destroy freezing such a step records
 each fingerprint in `contracts` beside the plan's. The composed store admits
 an extra contract only when it names it (`Store.KeptContracts`), a teardown's
@@ -3454,7 +3474,7 @@ one. Every later decision that continues the removal, its preview included,
 and a replacement that resolves its unproved blocks, reads the records again and
 refuses `destroy.inverse-moved` before any effect when they no longer prove a
 frozen `nothing`, or prove it for a step frozen with its effect, unless the
-capability decides that step at run (`DecidedAtRun`): then the continuation
+capability decides that step at run (the record's decided at run): then the continuation
 runs it, and a physical erase refuses it there with `erase.install-unbooted`
 before any effect. A disk
 discovery whose apply record was running or unknown as the plan froze keeps its
@@ -4223,7 +4243,7 @@ the power state the failed run left.
 
 After admission a registered attempt may start an identified Machine to reach
 a guest or cluster that its work needs. Each capability declares its steps'
-entry power (`lifecycle.EntryPowerDeclarer`): `off` when the step powers or
+entry power (its `Contract()` record): `off` when the step powers or
 boots its own Machines, `running` otherwise. Before a `running` step a
 restoring or additive apply adds runs, the attempt starts each kept managed
 Machine the step reaches, such as an fdf binding's nodes and Ceph hosts; one
@@ -4411,7 +4431,7 @@ unread, or none when that apply never started the block. Every invocation of a
 destroy block also receives `RemovalPreparations`: the preparations its own
 removal's attempts of the block recorded, in attempt order and unread. When
 they recorded none and its capability carries removal preparations
-(`RemovalPreparationCarrier`), it receives instead every attempt's
+(its `Contract()` record), it receives instead every attempt's
 preparations of the nearest same-source removal it replaces that froze the
 block with the same request digest and recorded any. Removal reads both through the active operation store, without
 reopening the workspace lock. Context renames and a new removal identity do not create a new
@@ -4517,7 +4537,7 @@ targets the root, overwritten or with its metadata cleared, "cleared, not
 sanitized"), `data-disks` (a physical erase of data disks alone, which keeps
 the root) or `waived` (an erase waived with `erase=<machine>:retain`). A
 deleted Machine and an erased or cleared root are gone; the other two keep
-the root. Each host-bound step declares its need (`lifecycle.RetirementNeed`):
+the root. Each host-bound step declares its need in its `Contract()` record:
 `root-gone`, met only by a coverage that leaves its host's root gone, for an
 effect that lives on the root (the managed host firewall, disk discovery); or
 `host-released`, met by any coverage of the host or by a terminal release the

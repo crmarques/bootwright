@@ -8,10 +8,6 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-// CarryRemovalPreparation lets a replacement finish the shutdown of an
-// installation whose preceding removal already proved the consumer released.
-func (Capability) CarryRemovalPreparation() bool { return true }
-
 // The receipt is the validated, request-bound removal evidence. A recorded
 // release leaves just an idempotent shutdown, even after a lost power response.
 func releasedReceipt(e lifecycle.Execution, request Request) (json.RawMessage, error) {

@@ -9,11 +9,16 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 )
 
 type runningAddon struct{ keptNodeAddon }
 
-func (runningAddon) EntryPower(reconciliation.Block) EntryPower { return EntryRunning }
+func (a runningAddon) Contract() capability.Contract {
+	contract := a.keptNodeAddon.Contract()
+	contract.EntryPower = capability.EntryRunning
+	return contract
+}
 
 // OD15: a restoring apply whose re-added step needs its kept nodes running
 // refuses lifecycle.start-power inside that step's attempt when a node does

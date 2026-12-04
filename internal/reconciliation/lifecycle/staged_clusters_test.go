@@ -270,6 +270,8 @@ type managedMachineResolver struct {
 	machine Capability
 }
 
+func (managedMachineResolver) Agree() error { return nil }
+
 func (r managedMachineResolver) Bindings() []CapabilityBinding {
 	return []CapabilityBinding{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"},
 		{Kind: string(api.Machine), Implementation: "artifact-server-nginx-v1", Family: reconciliation.ManagedMachineFamily}}

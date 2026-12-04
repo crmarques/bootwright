@@ -45,10 +45,6 @@ type RootResetEvidence struct {
 	VirtualMachine string             `json:"virtualMachine"`
 }
 
-func (MachineCapability) RootResetContract() (string, string) {
-	return RootResetImplementation, RootResetContentDigest()
-}
-
 func (MachineCapability) RootResetSecrets(block reconciliation.Block) ([]string, error) {
 	request, err := DecodeMachineRequest(block.Request)
 	return request.SecretReferences(), err

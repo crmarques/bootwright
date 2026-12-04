@@ -52,6 +52,14 @@ names, and the collection's `machine_port_access` filter resolves it, so a
 consumer adds only its operation's arguments. A new arm follows
 the [implementation touch set](architecture.md#adding-an-implementation-of-an-existing-capability).
 
+Each arm's Machine binding declares the role realizes-machine in its
+[contract record](state-reconciliation.md#capability-contract): it reads the
+Machine's power, deletes (libvirt, KubeVirt, vSphere) or releases (bare
+metal) it, and resets its root disk (libvirt, KubeVirt) or says why it does
+not (vSphere, bare metal). The libvirt provider host is the input-carrier
+that carries its managed Networks. The hardware binding of a provided host
+claims the Machine and never powers it (claims-machine).
+
 ### Realized target fields
 
 `TestRealizedTargetFieldTableMatchesTarget` holds this sole field inventory

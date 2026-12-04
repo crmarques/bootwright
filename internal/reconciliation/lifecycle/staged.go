@@ -693,8 +693,7 @@ func (s Service) namedMachines(whole reconciliation.Plan, block reconciliation.B
 }
 
 func (s Service) retiresWith(whole reconciliation.Plan, block reconciliation.Block, answered map[string][]string, machines []string) bool {
-	retirement, retires := s.capabilityOf(block).(OfflineRetirement)
-	if !retires || !retirement.RetiresOffline() {
+	if !contractOf(s.capabilityOf(block)).RetiresOffline {
 		return false
 	}
 	var covered []string

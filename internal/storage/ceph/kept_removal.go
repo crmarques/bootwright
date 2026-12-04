@@ -95,14 +95,6 @@ func keptAccessRefusal(access string, records lifecycle.RemovalRecords) string {
 		", so it is taken back while its hosts stay only once bootwright apply resolved it failed"
 }
 
-func (Capability) KeptHostsContract() (string, string) {
-	return KeptImplementation, KeptContentDigest()
-}
-
-func (HostCapability) KeptHostsContract() (string, string) {
-	return KeptHostImplementation, KeptHostContentDigest()
-}
-
 func (Capability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeRequest(block.Request)
 	if err != nil {

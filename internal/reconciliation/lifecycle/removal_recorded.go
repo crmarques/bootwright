@@ -200,7 +200,7 @@ func proveRecorded(ctx context.Context, capabilities CapabilityResolver, store r
 			return err
 		}
 		frozen, nothing := TakesNothingBack(block), recorded.NothingRecorded(block, read)
-		if frozen == nothing || !frozen && recorded.DecidedAtRun() {
+		if frozen == nothing || !frozen && contractOf(capability).DecidedAtRun {
 			continue
 		}
 		message := "the removal plan froze that the step " + block.ID + " has nothing to take back, and the original apply's records no longer prove it"

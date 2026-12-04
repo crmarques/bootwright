@@ -61,10 +61,6 @@ func (SMBCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, erro
 	return r.Machines, err
 }
 
-func (SMBCapability) KeptHostsContract() (string, string) {
-	return KeptImplementation, KeptContentDigest()
-}
-
 func (c SMBCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	removal, err := c.Removal(ctx, block)
 	r, decodeErr := DecodeSMBRequest(block.Request)
@@ -86,10 +82,6 @@ func (ConsumerCapability) KeptHostsRefusal(block reconciliation.Block, records l
 func (ConsumerCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeConsumerRequest(block.Request)
 	return r.Machines, err
-}
-
-func (ConsumerCapability) KeptHostsContract() (string, string) {
-	return KeptImplementation, KeptContentDigest()
 }
 
 func (c ConsumerCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
@@ -115,10 +107,6 @@ func (ReplicationCapability) OnlineKeptHosts(block reconciliation.Block) ([]stri
 	return append(append([]string{}, r.Primary.Machines...), r.Secondary.Machines...), err
 }
 
-func (ReplicationCapability) KeptHostsContract() (string, string) {
-	return KeptImplementation, KeptContentDigest()
-}
-
 func (c ReplicationCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	removal, err := c.Removal(ctx, block)
 	r, decodeErr := DecodeReplicationRequest(block.Request)
@@ -140,10 +128,6 @@ func (SignOnCapability) KeptHostsRefusal(block reconciliation.Block, records lif
 func (SignOnCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
 	r, err := DecodeSignOnRequest(block.Request)
 	return r.Machines, err
-}
-
-func (SignOnCapability) KeptHostsContract() (string, string) {
-	return KeptImplementation, KeptContentDigest()
 }
 
 func (c SignOnCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {

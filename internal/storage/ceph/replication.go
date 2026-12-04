@@ -285,7 +285,6 @@ func (c ReplicationCapability) Observe(ctx context.Context, e lifecycle.Executio
 	}
 	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, nil
 }
-func (ReplicationCapability) RetirementNeed() string { return reconciliation.NeedHostReleased }
 
 func (ReplicationCapability) HostMachines(b reconciliation.Block) ([]string, error) {
 	r, err := DecodeReplicationRequest(b.Request)
@@ -371,8 +370,4 @@ func (ReplicationCapability) Hosts(block reconciliation.Block) ([]capability.Hos
 		return nil, err
 	}
 	return hostUses(append(slices.Clone(r.Primary.Machines), r.Secondary.Machines...), capability.Placed), nil
-}
-
-func (ReplicationCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
 }

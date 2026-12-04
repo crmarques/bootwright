@@ -532,7 +532,3 @@ func (ImageCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, 
 	}
 	return []capability.HostUse{}, nil
 }
-
-func (ImageCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
-}

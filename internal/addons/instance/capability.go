@@ -223,12 +223,6 @@ func (c Capability) AdmitAdded(lineage reconciliation.Plan, added reconciliation
 	return nil
 }
 
-func (c Capability) RetiresOffline() bool { return true }
-
 func (Capability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{}, nil
-}
-
-func (Capability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
-	return lifecycle.EntryRunning
 }
