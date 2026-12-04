@@ -15,7 +15,11 @@ Each operation's worst case, from the bounds in redfish_control:
   attach, and at most 11,810 s when every request also times out, 3 x (300 +
   60 x 32 + 24 x 35) + 2 x (30 + 24 x 35 + 10) + (30 + 24 x 35); plus one
   REQUEST_TIMEOUT for each discovery read, for each read before an attach or
-  an eject, and for each security service a private delivery reads.
+  an eject, and for each security service a private delivery reads. A fetch
+  the controller reports failed is attempted again after INSERT_FETCH_DELAYS
+  15, 30, 60 and 120 s in place of the flat pause, 25 s more than the first two
+  flat pauses, and the attempts past the third begin only while the insert still
+  fits INSERT_WINDOW, the 1,880 s of the three attempts and their pauses above.
 - eject: at most 120 s of pauses, and 870 s when every request after discovery
   times out (the detach and 24 probes).
 - the virtual-media trust an insert sets before its first attach, and what an

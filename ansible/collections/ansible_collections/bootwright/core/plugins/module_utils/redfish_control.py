@@ -48,6 +48,14 @@ REQUEST_TIMEOUT = 30
 MEDIA_TIMEOUT = 300
 INSERT_ATTEMPTS = 3
 INSERT_RETRY_DELAY = 10
+# A fetch the controller reports failed is often its route or fetch worker busy
+# for a short while, which several concurrent inserts make likelier, so it is
+# attempted again after each of these pauses in turn instead of the flat
+# INSERT_RETRY_DELAY. The attempts past INSERT_ATTEMPTS begin only while the
+# whole insert still fits INSERT_WINDOW: the three attempts at their worst, each
+# attach timeout, task poll and device read-back, and the two pauses between
+# them, which is the figure the bounds around an insert are derived from.
+INSERT_FETCH_DELAYS = (15, 30, 60, 120)
 # A boot selection or a reset lost in transport is sent at most this many times
 # in all, again only from its read-back poll, after a read that answered shows
 # the state not reached: a request urllib could not hand to the controller,
@@ -59,6 +67,9 @@ TASK_POLLS = 60
 TASK_POLL_DELAY = 2
 MEDIA_PROBES = 24
 MEDIA_PROBE_DELAY = 5
+_ATTACH_BOUND = MEDIA_TIMEOUT + TASK_POLLS * TASK_POLL_DELAY + MEDIA_PROBES * MEDIA_PROBE_DELAY
+INSERT_ATTEMPT_BOUND = _ATTACH_BOUND + MEDIA_PROBES * MEDIA_PROBE_DELAY
+INSERT_WINDOW = INSERT_ATTEMPTS * _ATTACH_BOUND + (INSERT_ATTEMPTS - 1) * (MEDIA_PROBES * MEDIA_PROBE_DELAY + INSERT_RETRY_DELAY)
 POLL_DELAY = 2
 POLL_ATTEMPTS = 60
 # A boot selection is read back like any other effect. The bound is borrowed
@@ -632,10 +643,8 @@ class Client:
                 raise ControllerError("attaching: the device presents other media and was not released: " + reason)
         if not (delegated and trust == TRUST_DISABLED):
             self._trust_media(member, trust, certificate, manager_verified)
-        reason, fetch_failed = "", False
-        for attempt in range(INSERT_ATTEMPTS):
-            if attempt:
-                self.sleep(INSERT_RETRY_DELAY)
+        started, attempt = self.clock(), 0
+        while True:
             if trust != TRUST_DISABLED:
                 self._verified_fetch(member)
             elif delegated and trust == TRUST_DISABLED:
@@ -643,9 +652,28 @@ class Client:
             reason, fetch_failed = self._attach(member, image)
             if not reason:
                 return True
-            if attempt + 1 < INSERT_ATTEMPTS and self._release(member)[1]:
+            delay = self._insert_delay(attempt, fetch_failed, started)
+            if delay is None:
+                raise ControllerError(reason, FETCH_CAUSES if fetch_failed else "", cause="media-fetch" if fetch_failed else "request")
+            if self._release(member)[1]:
                 raise ControllerError("the device was not released after " + reason)
-        raise ControllerError(reason, FETCH_CAUSES if fetch_failed else "", cause="media-fetch" if fetch_failed else "request")
+            self.sleep(delay)
+            attempt += 1
+
+    def _insert_delay(self, attempt, fetch_failed, started):
+        """The pause before the attempt after number `attempt`, or None when none follows.
+
+        A refused request is attempted INSERT_ATTEMPTS times in all, INSERT_RETRY_DELAY
+        apart. A failed fetch is attempted once more after each of INSERT_FETCH_DELAYS,
+        and an attempt past INSERT_ATTEMPTS begins only if its pause and its worst case
+        still end inside INSERT_WINDOW from the first attempt.
+        """
+        delays = INSERT_FETCH_DELAYS if fetch_failed else (INSERT_RETRY_DELAY,) * (INSERT_ATTEMPTS - 1)
+        if attempt >= len(delays):
+            return None
+        if attempt + 1 >= INSERT_ATTEMPTS and self.clock() - started + delays[attempt] + INSERT_ATTEMPT_BOUND > INSERT_WINDOW:
+            return None
+        return delays[attempt]
 
     def _configure_media_verification(self, member, image, wanted):
         occupied, current = self.media_state()

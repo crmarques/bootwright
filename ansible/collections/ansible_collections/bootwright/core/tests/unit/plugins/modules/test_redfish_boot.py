@@ -859,15 +859,15 @@ ASYNCHRONOUS = {
                                        False, 3, ""),
     "exception": (FOLLOWED, [], (200, {"TaskState": "Exception", "TaskStatus": "Critical",
                                        "Messages": [{"MessageId": "ConnectionFailed"}]}, {}),
-                  False, 3, "task Exception (ConnectionFailed)"),
+                  False, 5, "task Exception (ConnectionFailed)"),
     "exception with one message object": (FOLLOWED, [], (200, {"TaskState": "Exception", "TaskStatus": "Warning",
                                                                "Messages": {"MessageId": "iBMC.1.0.ConnectionFailed"}}, {}),
-                                          False, 3, "task Exception (iBMC.1.0.ConnectionFailed)"),
+                                          False, 5, "task Exception (iBMC.1.0.ConnectionFailed)"),
     "completed with a warning": (FOLLOWED, [], completing({"TaskState": "Completed", "TaskStatus": "Warning"}),
                                  False, 1, ""),
     "monitor 404": ((202, None, {"Location": MONITOR}), [], (404, None, {}), True, 1, ""),
     "location elsewhere": ((202, None, {"Location": "https://elsewhere.test" + TASK}), [], RUNNING, True, 0, ""),
-    "still running": (FOLLOWED, [], RUNNING, False, 12, "still Running after 4 polls"),
+    "still running": (FOLLOWED, [], RUNNING, False, 20, "still Running after 4 polls"),
 }
 
 
@@ -992,7 +992,7 @@ def test_a_failed_fetch_names_the_controller_side_causes(monkeypatch):
     assert len(module.ended[1]["msg"]) <= 512
 
     silent = emulator()
-    for _attempt in range(redfish_control.INSERT_ATTEMPTS):
+    for _attempt in range(1 + len(redfish_control.INSERT_FETCH_DELAYS)):
         silent.script("POST", silent.system + INSERT, FOLLOWED)
     silent.resources[TASK] = (200, COMPLETED, {})
     with pytest.raises(ControllerError) as failure:
@@ -1005,6 +1005,84 @@ def test_a_failed_fetch_names_the_controller_side_causes(monkeypatch):
         run(monkeypatch, refusing, "insert", image="http://server.test:8080/os/m/install.iso")
     assert "HTTP 400" in str(failure.value) and "Base.1.0.ActionParameterValueFormatError" in str(failure.value)
     assert redfish_control.FETCH_CAUSES not in str(failure.value)
+
+
+def backoffs(firmware):
+    """The pauses between attempts, without the task and read-back polls' own."""
+    return [pause for pause in firmware.pauses if pause not in (redfish_control.TASK_POLL_DELAY, redfish_control.MEDIA_PROBE_DELAY)]
+
+
+# A fetch the controller reports failed is often a busy BMC or route for a short
+# while, so it is attempted again later, each pause longer than the last, up to
+# five attempts in all.
+def test_a_failed_fetch_is_retried_with_a_growing_backoff(monkeypatch):
+    firmware = xfusion()
+    firmware.fetch_failure = "iBMC.1.0.ConnectionFailed"
+    with pytest.raises(ControllerError) as failure:
+        run(monkeypatch, firmware, "insert", image=IMAGE)
+    assert str(failure.value).endswith("; " + redfish_control.FETCH_CAUSES)
+    assert redfish_control.INSERT_FETCH_DELAYS == (15, 30, 60, 120)
+    assert backoffs(firmware) == list(redfish_control.INSERT_FETCH_DELAYS)
+    attach = EXPECTED["xfusion"]["attach"][0]
+    assert len([path for _method, path, _payload in writes(firmware) if path.endswith(attach)]) == 5
+
+
+def test_a_fetch_that_clears_during_the_backoff_attaches_the_image(monkeypatch):
+    firmware = xfusion()
+    firmware.fetch_failure = "iBMC.1.0.ConnectionFailed"
+    client = connect(monkeypatch, firmware)
+
+    def pause(seconds):
+        firmware.pauses.append(seconds)
+        if len(backoffs(firmware)) == 3:
+            firmware.fetch_failure = ""
+
+    client.sleep = pause
+    assert redfish_boot.drive(client, "insert", 3, IMAGE) == (True, "Off", "https://server.test/os/m/install.iso")
+    assert backoffs(firmware) == [15, 30, 60]
+    assert len([path for _method, path, _payload in writes(firmware) if path.endswith("InsertMedia")]) == 4
+
+
+# A request the controller refused is not a fetch that may clear: it keeps the
+# short flat pause and its three attempts.
+def test_a_refused_attach_keeps_its_flat_pause_and_three_attempts(monkeypatch):
+    firmware = xfusion()
+    with pytest.raises(ControllerError, match="HTTP 400"):
+        run(monkeypatch, firmware, "insert", image="http://server.test:8080/os/m/install.iso")
+    assert backoffs(firmware) == [redfish_control.INSERT_RETRY_DELAY] * (redfish_control.INSERT_ATTEMPTS - 1)
+    assert len([path for _method, path, _payload in writes(firmware) if path.endswith("InsertMedia")]) == 3
+
+
+# The attempts past the first three begin only while the whole insert still
+# fits the window the margins around it are derived from, so a slow controller
+# is never kept longer than that window.
+def test_the_later_fetch_retries_stay_inside_the_insert_window(monkeypatch):
+    firmware = xfusion()
+    firmware.fetch_failure = "iBMC.1.0.ConnectionFailed"
+    client = connect(monkeypatch, firmware)
+    now = [0.0]
+    client.clock = lambda: now[0]
+
+    def pause(seconds):
+        firmware.pauses.append(seconds)
+        now[0] += seconds
+
+    client.sleep = pause
+    monkeypatch.setattr(redfish_control, "INSERT_WINDOW", 15 + 30 + 60 + redfish_control.INSERT_ATTEMPT_BOUND - 1)
+    with pytest.raises(ControllerError, match="ConnectionFailed"):
+        redfish_boot.drive(client, "insert", 3, IMAGE)
+    assert backoffs(firmware) == [15, 30]
+    assert len([path for _method, path, _payload in writes(firmware) if path.endswith("InsertMedia")]) == 3
+
+
+def test_the_insert_window_is_what_the_margins_account_for():
+    attach = (redfish_control.MEDIA_TIMEOUT + redfish_control.TASK_POLLS * redfish_control.TASK_POLL_DELAY
+              + redfish_control.MEDIA_PROBES * redfish_control.MEDIA_PROBE_DELAY)
+    release = redfish_control.MEDIA_PROBES * redfish_control.MEDIA_PROBE_DELAY
+    assert redfish_control.INSERT_ATTEMPT_BOUND == attach + release
+    assert redfish_control.INSERT_WINDOW == 1880 == (
+        redfish_control.INSERT_ATTEMPTS * attach + (redfish_control.INSERT_ATTEMPTS - 1) * (release + redfish_control.INSERT_RETRY_DELAY))
+    assert sum(redfish_control.INSERT_FETCH_DELAYS) == 225
 
 
 def test_the_fetch_causes_fit_the_module_failure():
