@@ -317,7 +317,7 @@ func RemainingSubset(plan Plan, states BlockStates) Plan {
 		if states.Of(block.ID) != BlockDone {
 			return true
 		}
-		return block.Inverse != nil && slices.ContainsFunc(block.Inverse.LeavesWith, func(id string) bool { return states.Of(id) != BlockDone })
+		return slices.ContainsFunc(block.Inverse.Leaving(), func(id string) bool { return states.Of(id) != BlockDone })
 	})
 }
 

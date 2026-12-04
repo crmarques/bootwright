@@ -2036,6 +2036,9 @@ selection as the rules above do; and a removal's refuses, as
 apply holding a block that is not `done`, records that leave nothing to remove,
 and a frozen request this executable cannot read. A failed removal is previewed
 as the fresh removal `destroy` starts over what it has not yet proved gone,
+a `done` step still [`leaving`](#step-life) by its inverse or an effect
+included
+(`TestRemainingSubsetReopensADoneStepAnEffectOfWhichLeavesWithAPendingOne`),
 unless its blocks are all `done`, when its finalization is due.
 Over unfinished apply, `apply --dry-run` previews its continuation and
 `destroy --dry-run` previews the removal of its owned effects. Where a

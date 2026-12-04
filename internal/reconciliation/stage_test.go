@@ -347,3 +347,27 @@ func TestRemainingSubsetReopensADoneStepLeavingWithAPendingOne(t *testing.T) {
 		}
 	}
 }
+
+// A done step that does not itself retire with its hosts, but one of whose
+// effects leaves with a step not yet done, is still leaving (Inverse.Leaving),
+// so the remaining removal reopens it exactly as the fold holds it, and a
+// replacement plans it again under its own coverage.
+func TestRemainingSubsetReopensADoneStepAnEffectOfWhichLeavesWithAPendingOne(t *testing.T) {
+	install := staged("install", StageClusters)
+	install.Inverse = &Inverse{Effects: []LocatedEffect{{Class: EffectData, Location: RootOf("m"), Object: "the installed operating system of m",
+		Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: []string{"machine"}}}}}
+	plan, err := NewPlan(Destroy, []BlockDefinition{install, staged("machine", StageMachines, "install")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, _ := plan.Block("install")
+	if LifeAfter(LifeRealized, Destroy, BlockDone, EffectCompleted, held.Inverse) != LifeLeaving {
+		t.Fatalf("the fold does not read the step as leaving: %v", held.Inverse.Leaving())
+	}
+	for state, reopens := range map[BlockState]bool{BlockFailed: true, BlockPending: true, BlockDone: false} {
+		remaining := RemainingSubset(plan, map[string]BlockState{"install": BlockDone, "machine": state})
+		if got := slices.Contains(ids(remaining.Blocks), "install"); got != reopens {
+			t.Fatalf("with the Machine step %s the remaining removal is %v, want install %t", state, ids(remaining.Blocks), reopens)
+		}
+	}
+}
