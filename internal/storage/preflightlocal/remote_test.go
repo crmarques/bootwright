@@ -133,6 +133,26 @@ func TestEachRemoteCommandCarriesItsNamedOutputBound(t *testing.T) {
 	if !slices.Equal(got, want) || remoteListingBound != remoteDomainDirectories*remoteEntryBound*(remotePathBound+1) {
 		t.Fatalf("bounds = %v, want %v", got, want)
 	}
+	remote = completeRemote()
+	delete(remote.answers, findCommand)
+	remote.answers[rootFind("/etc/libvirt/qemu")] = []byte{}
+	remote.answers[childFind("/run/libvirt", "qemu")] = []byte{}
+	if _, err := (Observer{Remote: remote}).Observe(context.Background(), remoteTarget()); err != nil {
+		t.Fatal(err)
+	}
+	bounds := map[string]int{}
+	for _, call := range remote.calls {
+		bounds[strings.Join(call.argv, " ")] = call.bound
+	}
+	for argv, bound := range map[string]int{
+		rootFind("/etc/libvirt/qemu"):      remoteListingBound / remoteDomainDirectories,
+		rootFind("/run/libvirt/qemu"):      remoteListingBound / remoteDomainDirectories,
+		childFind("/run/libvirt", "qemu"): remoteFactBound,
+	} {
+		if bounds[argv] != bound {
+			t.Fatalf("%s ran with bound %d, want %d (calls %v)", argv, bounds[argv], bound, bounds)
+		}
+	}
 }
 
 func TestRemoteDiskIdentityIsStablePerFilesystemAndNeverLocal(t *testing.T) {

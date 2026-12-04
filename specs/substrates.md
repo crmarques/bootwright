@@ -1310,7 +1310,16 @@ authored or observed value forms shell text
 - `stat --file-system` of the pool path, or its nearest existing ancestor, for
   its disk;
 - the libvirt domain definitions under `/etc/libvirt/qemu` and
-  `/run/libvirt/qemu`, which it lists and then reads in one bounded read.
+  `/run/libvirt/qemu`, which it lists in one bounded `find` and then reads in
+  one bounded read. When that listing fails, it lists each root alone, each
+  within half the listing bound; a root that does not list counts as holding
+  no domain only when a successful listing of an existing ancestor, `find
+  PARENT -mindepth 1 -maxdepth 1 -name CHILD -print` within the fact bound,
+  walking up while the parent itself does not list, names no such child. A
+  failed command never proves absence, since it also means a read the login
+  is denied, so a root an ancestor shows present but that does not list stays
+  unknown (`TestRemoteObservationReadsAnAbsentDomainRootOnlyFromAParentListing`,
+  `TestEachRemoteCommandCarriesItsNamedOutputBound`).
 
 Each command travels as one SSH command string that the remote account's
 login shell parses, every word quoted by `sshlocal.quoteWord`. When the
