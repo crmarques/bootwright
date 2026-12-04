@@ -264,3 +264,32 @@ func TestAFreshRetirementGateReadsPowerAfterItsRetirementStartedItsHosts(t *test
 		t.Fatalf("the retirement gate did not stop the hosts its retirement started before their removal: %v", cluster.calls)
 	}
 }
+
+var unprovedStop = diagnostics.Stop{Code: "test.unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved, Cause: diagnostics.CauseUnclassified,
+	Recovery: diagnostics.RecoveryRepeat, Meaning: "a test power driver lost its outcome", Remedy: "repeat the operation"}
+
+func TestAnUnknownRetirementGateWhoseHostsStillRunIsRetriedAndStopsThemBeforeTheirRemoval(t *testing.T) {
+	t.Parallel()
+	lost := true
+	journey, cluster, fleet := startingRetirementJourney(t, func(start bool) error {
+		if !start && lost {
+			lost = false
+			return unprovedStop.Fail("the stop has no answer", "")
+		}
+		return nil
+	})
+	destroy := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}
+	result, err := journey.Service.Destroy(context.Background(), destroy)
+	if err == nil || result.Receipt.State != string(reconciliation.OperationUnknown) || lost || len(fleet.removed) != 0 {
+		t.Fatalf("the destroy whose stop step lost its outcome = %s (%+v), removed %v", result.Receipt.State, diagnostics.Of(err), fleet.removed)
+	}
+	interrupted := result.Receipt.Operation
+	cluster.calls = []string{"retire"}
+	result, err = journey.Service.Destroy(context.Background(), destroy)
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || result.Receipt.Operation != interrupted {
+		t.Fatalf("the continuation over a stop step whose hosts still run = %s %s (%+v); actions %v", result.Receipt.Operation, result.Receipt.State, diagnostics.Of(err), cluster.calls)
+	}
+	if !stoppedBeforeRemoval(cluster.calls) {
+		t.Fatalf("the continuation did not retry the stop step before the Machine removal: %v", cluster.calls)
+	}
+}
