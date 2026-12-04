@@ -192,21 +192,24 @@ func TestStatusOffersTheFinalizingApplyBeforeTheDeletionOfALostBinding(t *testin
 // names it in the reopen's words and offers only the deletion. Any other
 // failing listing leaves the keyring unavailable: the plan and both verbs
 // refuse with the secret store's own failure before anything is presented,
-// and status names that failure and offers the deletion alone, no verb.
+// and status names that failure and offers the store's own remedy first and the
+// deletion second, no verb.
 func TestBindingHealthAgreesAcrossStatusPlanAndBothVerbs(t *testing.T) {
 	t.Parallel()
 	exit := []string{"bootwright context delete --name lab --purge --allow-orphans"}
 	for name, test := range map[string]struct {
-		lose func(*testing.T, *harness)
-		code string
-		why  string
+		lose   func(*testing.T, *harness)
+		code   string
+		why    string
+		remedy string
 	}{
 		"a binding the keyring no longer lists": {lose: deleteBinding, code: "engine.binding-lost", why: "which the context's keyring no longer lists"},
 		"a corrupt keyring": {lose: failListing("store.corrupt", "referenced secret artifact is missing"), code: "engine.binding-lost",
 			why: "whose material the context's keyring cannot read: referenced secret artifact is missing"},
 		"an undecryptable keyring": {lose: failListing("store.crypto", "secret material could not be decrypted"), code: "engine.binding-lost",
 			why: "whose material the context's keyring cannot read: secret material could not be decrypted"},
-		"a keyring whose key is unavailable": {lose: failListing("store.key-unavailable", "secret encryption key is missing or unsafe"), code: "secret.store.key-unavailable"},
+		"a keyring whose key is unavailable": {lose: failListing("store.key-unavailable", "secret encryption key is missing or unsafe"), code: "secret.store.key-unavailable",
+			remedy: "make the Secret store key or unlock session available and repeat the command"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -222,7 +225,11 @@ func TestBindingHealthAgreesAcrossStatusPlanAndBothVerbs(t *testing.T) {
 			if test.why == "" {
 				named = "the context's keyring cannot list its Secret bindings (secret.store.key-unavailable: secret encryption key is missing or unsafe), so no verb reopens the Secret binding bind-1 the apply " + operation.ID + " (failed) froze"
 			}
-			if len(report.Status.Contradictions) != 1 || !strings.HasPrefix(report.Status.Contradictions[0], named) || !slices.Equal(report.Status.NextSteps, exit) {
+			offers := exit
+			if test.remedy != "" {
+				offers = append([]string{test.remedy}, exit...)
+			}
+			if len(report.Status.Contradictions) != 1 || !strings.HasPrefix(report.Status.Contradictions[0], named) || !slices.Equal(report.Status.NextSteps, offers) {
 				t.Fatalf("status names %q and offers %q", report.Status.Contradictions, report.Status.NextSteps)
 			}
 			for verb, refused := range map[string]verbReport{"plan": report.Plan, "apply": report.Apply, "destroy": report.Destroy} {

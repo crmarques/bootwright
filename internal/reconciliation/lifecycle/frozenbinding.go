@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -21,8 +22,8 @@ func (t operationPlan) presenter(block string) string {
 
 // bindingHealth is the one reading of the keyring for the frozen bindings a transition reopens.
 type bindingHealth struct {
-	lost, why   string
-	unavailable error
+	lost, why, remedy string
+	unavailable       error
 }
 
 // healthOf: a listing failing as corrupt or undecryptable fails every reopen
@@ -37,7 +38,7 @@ func (s Service) healthOf(ctx context.Context, name string, frozen []string) bin
 		if why, unreadable := unreadableMaterial(err); unreadable {
 			return bindingHealth{lost: frozen[0], why: why}
 		}
-		return bindingHealth{unavailable: unavailableKeyring(name, err)}
+		return bindingHealth{unavailable: unavailableKeyring(name, err), remedy: keyringRemedy(name, err)}
 	}
 	for _, binding := range frozen {
 		if !slices.Contains(listed, binding) {
@@ -53,15 +54,17 @@ func unavailableKeyring(name string, cause error) error {
 	if len(reported) == 0 {
 		return cause
 	}
-	remedy := reported[0].Remediation
-	if remedy == "" {
-		remedy = diagnostics.DefaultRemediation(reported[0].Code)
-	}
-	if remedy == "" {
-		remedy = "restore access to the context's keyring and repeat the command"
-	}
 	return diagnostics.NewFailureWithRemediation(reported[0].Code, reported[0].Message, "",
-		remedy+", or run "+lostBindingExit(name)+", which abandons what the operation owns where it is")
+		keyringRemedy(name, cause)+", or run "+lostBindingExit(name)+", which abandons what the operation owns where it is")
+}
+
+// keyringRemedy is the store's own way back to a listable keyring.
+func keyringRemedy(name string, cause error) string {
+	remedy := "restore access to the context's keyring and repeat the command"
+	if reported := diagnostics.Of(cause); len(reported) != 0 {
+		remedy = cmp.Or(reported[0].Remediation, diagnostics.DefaultRemediationFor(reported[0].Code, name), remedy)
+	}
+	return remedy
 }
 
 func (s Service) refuseBindingHealth(ctx context.Context, name string, decided operationPlan, read basis) error {
@@ -279,7 +282,8 @@ func frozenReopenOf(ctx context.Context, store OperationStore, capabilities Capa
 }
 
 // nameBindingHealth names an unhealthy keyring in the refusal's words and
-// offers only the finalizing apply, which reopens nothing, and the deletion.
+// offers the finalizing apply, which reopens nothing, the store's own remedy
+// of an unavailable keyring, and the deletion.
 func (s Service) nameBindingHealth(ctx context.Context, name string, result *StatusResult, frozen frozenReopen) {
 	if len(frozen.reopens) == 0 {
 		return
@@ -299,8 +303,11 @@ func (s Service) nameBindingHealth(ctx context.Context, name string, result *Sta
 		return
 	}
 	result.NextSteps = []string{lostBindingExit(name)}
+	if health.remedy != "" {
+		result.NextSteps = []string{health.remedy, lostBindingExit(name)}
+	}
 	if frozen.finalizes {
-		result.NextSteps = []string{contextCommand(name, string(reconciliation.Apply)), lostBindingExit(name)}
+		result.NextSteps = append([]string{contextCommand(name, string(reconciliation.Apply))}, result.NextSteps...)
 	}
 }
 

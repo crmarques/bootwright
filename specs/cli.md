@@ -998,7 +998,9 @@ by running its verb over the records and holds the steps to exactly them):
   keyring cannot be listed for any other reason, such as
   `secret.store.key-unavailable`, in place of any step above,
   `bootwright context delete --name <name> --purge --allow-orphans`, because
-  no verb can reopen that binding and nothing stands in for it
+  no verb can reopen that binding and nothing stands in for it; over a keyring
+  that cannot be listed, the secret store's own remedy comes first and the
+  deletion second
   ([continuation and removal](state-reconciliation.md#continuation-and-removal)),
   preceded by `bootwright apply --context <name>` over an apply whose blocks
   are all `done`,

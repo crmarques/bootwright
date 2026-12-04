@@ -168,6 +168,7 @@
         "the context's keyring cannot list its Secret bindings (secret.store.key-unavailable: secret encryption key is missing or unsafe), so no verb reopens the Secret binding bind-1 the apply operation-1 (failed) froze"
       ],
       "nextSteps": [
+        "make the Secret store key or unlock session available and repeat the command",
         "bootwright context delete --name lab --purge --allow-orphans"
       ]
     },
