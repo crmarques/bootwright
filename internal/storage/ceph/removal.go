@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -162,6 +163,9 @@ func (c cephRemoval) Quiescent(ctx context.Context, probe lifecycle.Probe) (life
 		if len(r.machines) != 0 {
 			pending, err := r.pending(ctx, probe.Execution())
 			if refused := (policyRefused{}); errors.As(err, &refused) {
+				if reported := diagnostics.Of(refused.error); refused.waivable && len(reported) == 1 && reported[0].Code == cephRetirementRefused.Code {
+					return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: reported[0].Message, Remedy: reported[0].Remediation, Refused: true, Repeats: true, Refusal: cephRetirementRefused}, nil
+				}
 				return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: "physical retirement requires every host's original erase policy and a terminal verified erase receipt", Refused: true, Repeats: true, Refusal: cephHostsSurvive}, nil
 			}
 			if err != nil {

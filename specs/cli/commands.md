@@ -484,7 +484,10 @@ Machine's name, a lowercase DNS label, and `<method>` is `metadataClear` or
 contain commas. A `logicalOverwrite` method, an unknown method, a name that is
 not a Machine name, an empty `erase=`, a missing `:` side and a Machine named
 twice are usage errors, and `logicalOverwrite` is refused because a relaxation
-never strengthens or restates the declared method. Whether a Machine can be relaxed, and what the relaxation changes, is
+never strengthens or restates the declared method. `retain` on a physical
+Ceph host with a selected disk no declared erase covers also waives that
+disk's erase and is confirmed in a terminal, listing each disk that keeps
+Ceph data. Whether a Machine can be relaxed, and what the relaxation changes, is
 owned by [state reconciliation](../state-reconciliation.md#confirmation-and-authorization).
 `rebind=<secret>` names one Secret by its API name and
 presents a rotated access credential at its current version through the

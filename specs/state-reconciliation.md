@@ -3219,7 +3219,6 @@ that is not a row here is a defect.
 | --- | --- | --- |
 | `ceph.proof-mismatch` | the proof of an earlier Ceph block names another request, operation or host set than the block that reads it | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `ceph.records-missing` | a Ceph block holds no original apply, identity or proof that its operation needs, or holds an ambiguous one | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
-| `ceph.retirement-refused` | a physical Ceph host holds no disk-erasure authority that covers every selected disk, so its retirement took nothing back | automatic retirement needs every selected data, DB and WAL disk in a hardware.dataDisks entry of each Machine, as originally applied, with a non-retain onRemoval; without it only bootwright context delete --name <context> --purge --allow-orphans remains, which abandons what the context owns |
 | `destroy.records-missing` | a completed destroy records no completion for blocks it froze, so nothing proves their effects removed | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `discovery.records-missing` | the records a disk discovery builds on hold no inventory, proof or identity the block names | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `engine.binding-lost` | a Secret binding the operation froze is lost, so its material cannot be lent again | delete the context with bootwright context delete --name <context> --purge --allow-orphans, which abandons what it named |
@@ -5523,6 +5522,19 @@ Machine that already clears only metadata on every target, is reported as it
 refused. A relaxation waives only the erase it names: it never relaxes
 identity, ownership, power, probe or digest checks of any effect it does not
 waive.
+
+`erase=<machine>:retain` also waives a physical Ceph host's part of its
+cluster's [physical retirement](ceph.md#devices-and-destructive-ownership)
+where a selected OSD disk has no declared erase, a context applied before
+removal prerequisites refused it (OD37): that part freezes as
+`{machine, retain}` among the retirement step's relaxed parts, several
+Machines may waive one step together, its impacts name each disk that
+keeps Ceph data, and its effects retain each uncovered disk's data with the
+reason `operator-waiver`. Such a plan is attended, as an abandonment is: the
+terminal question lists every such disk before the digest, and an
+unattended run refuses `authorize.relaxation-unattended`
+(`TestTheCephDiskWaiverAsksAtTheTerminalAndListsEachDisk`). The waiver skips
+no contact: the host must answer for its FSID cleanup.
 
 A fresh removal plans from the blocks it takes back with no relaxation,
 whatever an earlier removal froze, and applies only the relaxations its own

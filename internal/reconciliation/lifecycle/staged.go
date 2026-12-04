@@ -918,9 +918,19 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 			}
 		}
 	}
-	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing)
+	for _, block := range scoped.Blocks {
+		for _, impact := range block.Impacts {
+			if fields := strings.Fields(impact); len(fields) == 3 && fields[0] == KeepsCephDataImpact {
+				binding.Retained = append(binding.Retained, "Machine/"+fields[1]+" "+fields[2])
+			}
+		}
+	}
+	slices.Sort(binding.Retained)
+	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing, decided.plan)
 	return binding, nil
 }
+
+const KeepsCephDataImpact = "keep-ceph-data"
 
 var diskImpacts = []string{"remove-disk", "remove-data-volume", "metadata-clear", "clear-disk", "logical-overwrite", "boot-offline-erase"}
 

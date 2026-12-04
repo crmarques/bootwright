@@ -63,6 +63,23 @@ func TestARefusalOverAnAttendedPlanNamesNoYes(t *testing.T) {
 	}
 }
 
+// OD37: a waiver that leaves Ceph data on disks names each such disk before
+// the digest the answer binds.
+func TestTheCephDiskWaiverQuestionListsEachDisk(t *testing.T) {
+	var prompt bytes.Buffer
+	answer := strings.NewReader("y\n")
+	question := confirm.Question{Kind: confirm.Destroy, Context: "lab", Plan: &confirm.PlanBinding{Digest: "0123456789abcdef", Steps: 2, Attended: true,
+		Retained: []string{"Machine/metal-01 /dev/disk/by-id/wwn-0x1", "Machine/metal-01 /dev/disk/by-id/wwn-0x2"}}}
+	if err := NewConfirmation(func(_ context.Context, p []byte) (int, error) { return answer.Read(p) }, &prompt, func() (bool, error) { return true, nil }).
+		Confirm(context.Background(), question); err != nil {
+		t.Fatal(err)
+	}
+	want := "Confirm destroy for context lab: keeping Ceph data on Machine/metal-01 /dev/disk/by-id/wwn-0x1, Machine/metal-01 /dev/disk/by-id/wwn-0x2, plan " + ShownDigest("0123456789abcdef") + ", 2 steps? [y/N] "
+	if prompt.String() != want {
+		t.Fatalf("prompt = %q, want %q", prompt.String(), want)
+	}
+}
+
 // A staged destroy's human preview names the power each kept Machine must be
 // in, which the run proves, so an operator who follows the help does not stop
 // a host the destroy needs running.

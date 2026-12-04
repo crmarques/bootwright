@@ -410,6 +410,7 @@ binding CephCluster storage-ceph-host-v1 storage-host
 binding CephCluster storage-ceph-physical-retirement-v1 storage-physical-retirement
   HostRetirement
   Hosts
+  RemovalLoci
   RemovalPrerequisites
   SecretClassifier
   SecretReferencer

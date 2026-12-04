@@ -171,13 +171,20 @@ func physicalPolicyFailure() error {
 }
 
 func (r PhysicalRetirementRequest) authorized() error {
+	return r.authorizedWaiving(nil)
+}
+
+func (r PhysicalRetirementRequest) authorizedWaiving(relaxations map[string][]string) error {
 	for _, host := range r.Hosts {
+		if slices.Contains(relaxations[host.Machine], lifecycle.EraseRetain) {
+			continue
+		}
 		if len(host.EraseTargets) == 0 && (len(host.Devices) != 0 || !host.RetainRoot) {
 			return physicalRemovalRefusal()
 		}
 		for _, device := range host.Devices {
 			if !host.covers(device) {
-				return cephRetirementRefused.Fail("physical Ceph retirement requires explicit erasure of every selected data, DB and WAL disk", "include every selected Ceph disk, by its WWN or its serial number and size, in a hardware.dataDisks entry of each Machine, as originally applied, with a non-retain onRemoval; without it only bootwright context delete --name <context> --purge --allow-orphans remains, which abandons what the context owns")
+				return cephRetirementRefused.Fail("physical Ceph retirement of Machine/"+host.Machine+" requires explicit erasure of every selected data, DB and WAL disk, and "+device.Path+" has none", retirementRemedy(host.Machine))
 			}
 		}
 	}
@@ -244,8 +251,66 @@ func (PhysicalRetirementCapability) RetiresHost(block, dependent reconciliation.
 		return false
 	}
 	return slices.ContainsFunc(request.Hosts, func(host PhysicalRetirementHost) bool {
-		return host.Machine == machine && host.RetainRoot && len(host.Devices) == 0 && len(host.EraseTargets) == 0
+		return host.Machine == machine && host.RetainRoot && len(host.EraseTargets) == 0 && (len(host.Devices) == 0 || waivedDisks(block, machine))
 	})
+}
+
+func waivedDisks(block reconciliation.Block, machine string) bool {
+	return block.Inverse != nil && slices.Contains(block.Inverse.Relaxed, reconciliation.RelaxedLocus{Machine: machine, Method: lifecycle.EraseRetain})
+}
+
+func (h PhysicalRetirementHost) uncovered() bool {
+	return slices.ContainsFunc(h.Devices, func(device Device) bool { return !h.covers(device) })
+}
+
+func (PhysicalRetirementCapability) Loci(block reconciliation.Block) []lifecycle.Locus {
+	request, err := DecodePhysicalRetirementRequest(block.Request)
+	if err != nil {
+		return nil
+	}
+	var loci []lifecycle.Locus
+	for _, host := range request.Hosts {
+		if host.uncovered() {
+			loci = append(loci, lifecycle.Locus{Machine: host.Machine, Methods: []string{lifecycle.EraseRetain}})
+		}
+	}
+	return loci
+}
+
+func (c PhysicalRetirementCapability) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (lifecycle.Removal, error) {
+	removal, err := c.Removal(ctx, block)
+	if err != nil {
+		return lifecycle.Removal{}, err
+	}
+	request, _ := DecodePhysicalRetirementRequest(block.Request)
+	at := slices.IndexFunc(request.Hosts, func(host PhysicalRetirementHost) bool { return host.Machine == machine && host.uncovered() })
+	if method != lifecycle.EraseRetain || at < 0 {
+		return lifecycle.Removal{}, cephRequestInvalid.Fail("the physical Ceph retirement of "+request.Cluster+" offers no "+method+" relaxation for Machine/"+machine, "")
+	}
+	for _, device := range request.Hosts[at].Devices {
+		removal.Impacts = append(removal.Impacts, lifecycle.KeepsCephDataImpact+" "+machine+" "+device.Path)
+		if !request.Hosts[at].covers(device) {
+			removal.Effects = append(removal.Effects, reconciliation.RetainedEffect(reconciliation.EffectData, diskLocation(machine, device),
+				"the Ceph data on "+device.Path+" of "+machine+", whose erase this destroy waives; the cluster's FSID state is still removed from the host", reconciliation.RetainedOperatorWaiver))
+		}
+	}
+	slices.SortFunc(removal.Effects, reconciliation.CompareEffects)
+	return removal, nil
+}
+
+func diskLocation(machine string, device Device) string {
+	disk := reconciliation.LocationMachine + "/" + machine + "/" + reconciliation.MachineDisk + "/"
+	for _, id := range []string{device.Serial, device.WWN} {
+		if _, err := reconciliation.ParseLocation(disk + id); id != "" && err == nil {
+			return disk + id
+		}
+	}
+	return disk + "hex:" + hex.EncodeToString([]byte(device.Path))
+}
+
+func retirementRemedy(machine string) string {
+	return "for a Machine/" + machine + " that answers, repeat bootwright destroy --dry-run with --authorize erase=" + machine + ":" + lifecycle.EraseRetain +
+		", review the disks that keep their Ceph data, then run bootwright destroy with that token in a terminal and confirm them; for one that cannot answer, only bootwright context delete --name <context> --purge --allow-orphans remains, which abandons what the context owns"
 }
 
 func (h PhysicalRetirementHost) covers(device Device) bool {

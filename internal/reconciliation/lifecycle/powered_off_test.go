@@ -103,7 +103,7 @@ func TestPoweredOffIsAttended(t *testing.T) {
 	if firstCode(err) != "authorize.relaxation-unattended" || !strings.Contains(diagnostics.Of(err)[0].Message, "--authorize powered-off=provider") || len(h.capability.destroys) != 0 {
 		t.Fatalf("unattended powered-off = %v, effects = %v", diagnostics.Of(err), h.capability.destroys)
 	}
-	if !attendedRelaxation(relaxingOf(relaxingDestroy, nil, nil, []string{"provider"})) {
+	if !attendedRelaxation(relaxingOf(relaxingDestroy, nil, nil, []string{"provider"}), reconciliation.Plan{}) {
 		t.Fatal("powered-off is not attended")
 	}
 }

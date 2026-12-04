@@ -118,11 +118,11 @@ func (c PhysicalRetirementCapability) completed(ctx context.Context, e lifecycle
 				continue
 			}
 		}
-		if err := (PhysicalRetirementRequest{Hosts: r.Hosts[index : index+1]}).authorized(); err != nil {
+		if err := (PhysicalRetirementRequest{Hosts: r.Hosts[index : index+1]}).authorizedWaiving(e.Relaxations); err != nil {
 			return nil, err
 		}
 		cleanup, hostUnstarted := "", false
-		waived := waivedRoot(host, e.Relaxations)
+		waived, disks := waivedRoot(host, e.Relaxations), slices.Contains(e.Relaxations[host.Machine], lifecycle.EraseRetain)
 		if host.RetainRoot || waived {
 			if unstarted {
 				hostUnstarted, err = originalHostUnstarted(e, r.Cluster, host, waived)
@@ -136,7 +136,7 @@ func (c PhysicalRetirementCapability) completed(ctx context.Context, e lifecycle
 			if err != nil {
 				return nil, err
 			}
-			if len(r.Hosts[index].EraseTargets) == 0 || waived {
+			if len(r.Hosts[index].EraseTargets) == 0 || disks {
 				receipts = append(receipts, PhysicalRetirementReceipt{Machine: host.Machine, Cleanup: cleanup, HostPreparationUnstarted: hostUnstarted})
 				continue
 			}
@@ -344,7 +344,10 @@ func originalCoreUnstarted(e lifecycle.Execution, cluster string) (bool, error) 
 	return found && unstarted, nil
 }
 
-type policyRefused struct{ error }
+type policyRefused struct {
+	error
+	waivable bool
+}
 
 func (r policyRefused) Unwrap() error { return r.error }
 
@@ -368,13 +371,13 @@ func authorizePhysicalRetirement(e lifecycle.Execution, r Request) error {
 			evidence.Owner != e.ApplyOperation || evidence.FSID != FSIDFor(e.ApplyOperation, r.Cluster) {
 			return physicalPolicyFailure()
 		}
-		if err := policy.authorized(); err != nil {
-			return policyRefused{err}
+		if err := policy.authorizedWaiving(e.Relaxations); err != nil {
+			return policyRefused{err, true}
 		}
 		found = &policy
 	}
 	if found == nil {
-		return policyRefused{physicalRemovalRefusal()}
+		return policyRefused{physicalRemovalRefusal(), false}
 	}
 	physical := policyHosts(*found)
 	for _, host := range r.Hosts {

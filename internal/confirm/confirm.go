@@ -71,6 +71,7 @@ type PlanBinding struct {
 	Floor     []string
 	Widening  string
 	Attended  bool
+	Retained  []string
 }
 
 // ServerKey is the server identity a trust-on-first-use question shows.

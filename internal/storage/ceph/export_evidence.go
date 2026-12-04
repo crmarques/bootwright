@@ -260,7 +260,7 @@ func (c ConsumerCapability) removal() cephRemoval {
 			}
 			pending, err := pendingPhysicalClusters(e, []string{r.Cluster}, r.Machines)
 			if err == nil && r.PhysicalHosts && len(pending) == 0 {
-				err = policyRefused{physicalRemovalRefusal()}
+				err = policyRefused{physicalRemovalRefusal(), false}
 			}
 			return len(pending) != 0, err
 		}

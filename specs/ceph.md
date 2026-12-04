@@ -1634,14 +1634,14 @@ relaxed removal, or its waived retention matched by the original policy's
 targets and MAC set, retires the host, because retirement proves the cluster
 no longer uses the disks, not that they are blank. A waived host keeps every
 byte of its disks no earlier removal's erase overwrote, and a waived root
-keeps its installed OS. The destroy reads the waiver from its plan-wide
-relaxations, never from the frozen request: the host step of a waived root
-runs the same FSID-scoped native cleanup and observation as for a root the
-policy retains, powering the host on for it, and the verification records
-that host by its cleanup receipt instead of an erase receipt; the cluster
-block stops every manager first, as for a retained root
-(`TestAWaiverOnARootErasedCephHostCleansTheKeptRoot`,
-`TestAWaivedRootRetiresWithItsHostCleanupReceipt`).
+keeps its installed OS; its host step, reading the plan-wide relaxations,
+still runs the FSID-scoped cleanup of a retained root, and the verification
+records the host by that cleanup receipt
+(`TestAWaivedRootRetiresWithItsHostCleanupReceipt`). A selected disk no
+declared erase covers refuses `ceph.retirement-refused`; on a host that
+answers, an attended `--authorize erase=<machine>:retain` (OD37) lists each
+disk that keeps Ceph data and records the host the same way, never as erased
+(`TestAWaivedCephDiskPassesThePhysicalRetirementOnlyUnderItsWaiver`).
 A stopped host, a released claim, or a pending disposition proves no erasure.
 
 When the original core cluster block is positively unstarted, the terminal

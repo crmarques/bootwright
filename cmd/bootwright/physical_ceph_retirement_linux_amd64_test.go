@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
@@ -59,6 +60,11 @@ func physicalCephRetirementPlan(t *testing.T, omitted bool) reconciliation.Plan 
 		}
 		sources = editedExample(t, "physical-3-nodes-ceph", edits...)
 	}
+	return physicalCephPlanOf(t, sources)
+}
+
+func physicalCephPlanOf(t *testing.T, sources desiredstate.Sources) reconciliation.Plan {
+	t.Helper()
 	state, _ := compileAcceptance(t, sources)
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, productionDefinitions(t, state, "physical-3-nodes-ceph"))
 	if err != nil {
@@ -267,5 +273,52 @@ func TestAWaivedRootEraseRetiresAPhysicalCephClusterWithItsHosts(t *testing.T) {
 		if leaves := preview.LeavesWith[cluster]; !slices.Contains(leaves, physicalerase.EraseBlockID(waived)) || !slices.Contains(preview.Retired, cluster) {
 			t.Fatalf("under %v the cluster leaves with %v (retired %v), want the erase of %s among its witnesses", relaxations, leaves, preview.Retired, waived)
 		}
+	}
+}
+
+// OD37: a physical cluster applied before WP1.4 with an OSD disk no erase
+// covers freezes erase=<m>:retain as a waiver of that host's part of the
+// physical retirement, naming each disk that keeps Ceph data, and retires
+// with its hosts; a host whose disks the erase covers offers no such part.
+func TestAWaivedCephDiskLetsAPhysicalClusterRetireOnReachableHosts(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	applied := physicalCephPlanOf(t, editedExample(t, "physical-3-nodes-ceph", exampleEdit{"infra/machines/metal-01.yaml", "        onRemoval: metadataClear\n", ""}))
+	policy, cluster := ceph.PhysicalRetirementBlockID("ceph-lab"), ceph.ClusterBlockID("ceph-lab")
+	preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, map[string]string{"metal-01": lifecycle.EraseRetain})
+	if err != nil {
+		t.Fatalf("the waiver refuses: %v", diagnostics.Of(err))
+	}
+	block, _ := preview.Plan.Block(policy)
+	request, err := ceph.DecodePhysicalRetirementRequest(block.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := request.Hosts[slices.IndexFunc(request.Hosts, func(host ceph.PhysicalRetirementHost) bool { return host.Machine == "metal-01" })]
+	if block.Inverse == nil || !slices.Equal(block.Inverse.Relaxed, []reconciliation.RelaxedLocus{{Machine: "metal-01", Method: lifecycle.EraseRetain}}) ||
+		!slices.Contains(block.Consumes, reconciliation.AuthorizationDataLoss) || len(host.Devices) == 0 {
+		t.Fatalf("the physical retirement froze %+v, consumes %v", block.Inverse, block.Consumes)
+	}
+	for _, device := range host.Devices {
+		if !slices.Contains(block.Impacts, lifecycle.KeepsCephDataImpact+" metal-01 "+device.Path) {
+			t.Fatalf("the waiver's impacts %v do not name %s", block.Impacts, device.Path)
+		}
+		if !slices.ContainsFunc(block.Inverse.Effects, func(effect reconciliation.LocatedEffect) bool {
+			location, err := reconciliation.ParseLocation(effect.Location)
+			return err == nil && location.Machine == "metal-01" && location.Part == reconciliation.MachineDisk && effect.Class == reconciliation.EffectData &&
+				strings.Contains(effect.Object, device.Path) && effect.Disposition.Kind == reconciliation.DispositionRetained && effect.Disposition.Reason == reconciliation.RetainedOperatorWaiver
+		}) {
+			t.Fatalf("the waiver froze the effects %+v, none retaining the Ceph data on %s by the operator's waiver", block.Inverse.Effects, device.Path)
+		}
+	}
+	if !slices.Contains(preview.Retired, cluster) || !slices.Contains(preview.LeavesWith[cluster], physicalerase.EraseBlockID("metal-01")) {
+		t.Fatalf("the waived cluster leaves with %v (retired %v)", preview.LeavesWith[cluster], preview.Retired)
+	}
+	covered, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, map[string]string{"metal-02": lifecycle.EraseRetain})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if block, _ := covered.Plan.Block(policy); block.Inverse != nil && len(block.Inverse.Relaxed) != 0 {
+		t.Fatalf("a host whose disks the erase covers froze %+v", block.Inverse.Relaxed)
 	}
 }

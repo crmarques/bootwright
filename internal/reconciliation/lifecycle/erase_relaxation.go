@@ -193,7 +193,7 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 	switch {
 	case len(parts)+len(counted) == 0:
 		return removal, blockRelaxation{}, nil
-	case len(parts) > 1:
+	case len(parts) > 1 && slices.ContainsFunc(parts, func(part reconciliation.RelaxedLocus) bool { return part.Method != EraseRetain }):
 		return Removal{}, blockRelaxation{}, engineWiringMissing.Fail("the removal step "+block.ID+" offers more than one Machine part a relaxation names, and a step relaxes one", "")
 	}
 	var result Removal
@@ -332,7 +332,12 @@ func (s engine) refuseUncountedPoweredOff(contextName string, decided operationP
 
 var attendedRelaxations = []string{Abandon, PoweredOff}
 
-func (r eraseRelaxing) attended() (string, string, bool) {
+func (r eraseRelaxing) attended(plan reconciliation.Plan) (string, string, bool) {
+	for _, machine := range waivedPartly(plan) {
+		if r.methods[machine] == EraseRetain {
+			return machine, EraseRetain, true
+		}
+	}
 	for _, machine := range slices.Sorted(maps.Keys(r.methods)) {
 		if slices.Contains(attendedRelaxations, r.methods[machine]) {
 			return machine, r.methods[machine], true
@@ -344,20 +349,36 @@ func (r eraseRelaxing) attended() (string, string, bool) {
 	return "", "", false
 }
 
-func attendedRelaxation(r eraseRelaxing) bool {
-	_, _, attended := r.attended()
+func attendedRelaxation(r eraseRelaxing, plan reconciliation.Plan) bool {
+	_, _, attended := r.attended(plan)
 	return attended
 }
 
-func (s engine) refuseUnattendedRelaxation(contextName string, unattended bool) error {
-	machine, method, attended := s.command.relaxing.attended()
+func waivedPartly(plan reconciliation.Plan) []string {
+	var machines []string
+	for _, block := range plan.Blocks {
+		for _, locus := range relaxedLoci(block) {
+			if locus.Method == EraseRetain && !slices.Contains(machines, locus.Machine) {
+				machines = append(machines, locus.Machine)
+			}
+		}
+	}
+	slices.Sort(machines)
+	return machines
+}
+
+func (s engine) refuseUnattendedRelaxation(contextName string, plan reconciliation.Plan, unattended bool) error {
+	machine, method, attended := s.command.relaxing.attended(plan)
 	if !unattended || !attended {
 		return nil
 	}
 	methods := s.command.relaxing.machines()
 	what := "leave the steps of Machine/" + machine + " in place"
-	if method == PoweredOff {
+	switch method {
+	case PoweredOff:
 		what = "count the managers of Machine/" + machine + " stopped on its power proof"
+	case EraseRetain:
+		what = "keep the Ceph data on the disks of Machine/" + machine
 	}
 	return authorizeRelaxationUnattended.Fail(
 		"an unattended destroy cannot "+what+", because --authorize "+relaxationToken(machine, method)+" takes a confirmation an operator answers",

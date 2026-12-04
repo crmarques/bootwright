@@ -24,7 +24,7 @@ func (HostCapability) Contract() capability.Contract {
 }
 
 func (PhysicalRetirementCapability) Contract() capability.Contract {
-	return capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning,
+	return capability.Contract{Role: capability.RunsOnHost, Faces: []capability.Face{capability.Relax}, EntryPower: capability.EntryRunning,
 		RecordsNoUnknownEvidence: "its observations read only the policy and receipts it recorded, and a record they cannot read is their failure (specs/ceph.md#devices-and-destructive-ownership)"}
 }
 
