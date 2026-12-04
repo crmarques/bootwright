@@ -509,14 +509,14 @@ func contractPlanningOnly(row contractRow) bool {
 // shrinks.
 func contractKnownDeviations() map[string]string {
 	return map[string]string{
-		"storage-ceph-replication-v1/runner-free-refuses-without-evidence": "new:ceph-retirement-without-cluster-proof",
-		"storage-ceph-smb-v1/runner-free-refuses-without-evidence":         "new:ceph-retirement-without-cluster-proof",
-		"ceph-export-v1/runner-free-refuses-without-evidence":              "new:ceph-retirement-without-cluster-proof",
-		"storage-ceph-core-v1/runner-free-refuses-without-evidence":        "new:ceph-retirement-without-cluster-proof",
-		"ceph-export-v1/diff-observation":                                  "new:consumer-diff-observation-output",
-		"machine-kubevirt-v1/apply-proof-slot-unproved":                    "new:kubevirt-refused-proof-certainty",
-		"machine-kubevirt-v1/destroy-proof-slot-unproved":                  "new:kubevirt-refused-proof-certainty",
-		"machine-vsphere-v1/observe-unknown-explained":                     "new:unresolved-without-original-receipt",
+		"storage-ceph-replication-v1/runner-free-refuses-without-evidence": "B2234",
+		"storage-ceph-smb-v1/runner-free-refuses-without-evidence":         "B2234",
+		"ceph-export-v1/runner-free-refuses-without-evidence":              "B2234",
+		"storage-ceph-core-v1/runner-free-refuses-without-evidence":        "B2234",
+		"ceph-export-v1/diff-observation":                                  "B2236",
+		"machine-kubevirt-v1/apply-proof-slot-unproved":                    "B2242",
+		"machine-kubevirt-v1/destroy-proof-slot-unproved":                  "B2242",
+		"machine-vsphere-v1/observe-unknown-explained":                     "B2264",
 		"os-disk-discovery-v1/apply-outcome-of-runner-error":               "B2049",
 		"os-disk-discovery-v1/destroy-outcome-of-runner-error":             "B2049",
 	}

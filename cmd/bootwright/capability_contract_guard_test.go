@@ -489,9 +489,9 @@ func TestTheRunnerFreePropertyRecordsAnOperationThatReachesTheRunner(t *testing.
 // block of a physical cluster retired with its hosts to the runner-free
 // properties, and to refusing its removal and its observation when only the
 // physical retirement policy's evidence is missing (specs/ceph.md, Physical
-// host retirement). The virtual retirement's known deviation
-// (new:ceph-retirement-without-cluster-proof) shares the suite's key, so the
-// suite alone would not see a physical retirement recorded without it.
+// host retirement). The virtual retirement's known deviation (B2234) shares
+// the suite's key, so the suite alone would not see a physical retirement
+// recorded without it.
 func TestAPhysicalCephRetirementRefusesWithoutItsPolicy(t *testing.T) {
 	t.Parallel()
 	runner := &contractRunner{}
