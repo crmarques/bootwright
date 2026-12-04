@@ -1442,7 +1442,11 @@ post-boot restore, the trust the BMC holds until the eject.
   `not-read` with the exit `a later apply of Machine/<m> ejects it and settles
   its trust; or eject it with the BMC's own tools`; that apply's eject converges
   to the frozen target. A removal that ejects its own bare-metal media replaces
-  this retained line with a removed one.
+  this retained line with a removed one. When the same plan erases the Machine,
+  the erase releases every media of the BMC before it boots and ejects with the
+  trust it set after, so both leave with the erase step; under
+  `erase=<m>:retain` they stay retained `operator-waiver`
+  (`TestAnErasedBareMetalInstallsMediaLeavesWithItsErase`).
 
 An installation without a registration answers `skip` for these effects alone
 and reads no guest. A removal whose plan froze one answer and whose records now

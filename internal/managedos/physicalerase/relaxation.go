@@ -186,6 +186,9 @@ func eraseEffects(request EraseRequest, relaxation string) []reconciliation.Loca
 	}
 	media := request.Install.Target.Controller.VirtualMedia
 	effects = append(effects, substrate.KeptMediaTrust(machine, media.Trust, media.EnableVerification, media.RemoveCertificate)...)
+	if relaxation != lifecycle.EraseRetain {
+		effects = append(effects, lifecycle.ReleasedMedia(machine))
+	}
 	slices.SortFunc(effects, reconciliation.CompareEffects)
 	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
 }

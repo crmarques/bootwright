@@ -584,6 +584,9 @@ func TestADataDiskWhoseIdentifierIsOutsideTheGrammarNeverLocatesAtTheRoot(t *tes
 		if _, err := reconciliation.ParseLocation(effect.Location); err != nil {
 			t.Fatalf("the effect %s is outside the location grammar", effect.Line())
 		}
+		if effect.Class != reconciliation.EffectDiskOverwrite {
+			continue
+		}
 		locations = append(locations, effect.Location)
 	}
 	want := []string{"machine/metal-01/disk/hex:57442d41424320313233", "machine/metal-01/disk/sha256:" + sha256Hex(long), "machine/metal-01/root"}

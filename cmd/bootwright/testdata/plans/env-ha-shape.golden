@@ -1390,6 +1390,7 @@ block physical-erase-ceph-dc1-01
   group erase-2 machines ceph-dc1-01
   cluster-owner ceph-shape
   covers data-disks
+  effect configuration machine/ceph-dc1-01/bmc "every virtual media in Machine/ceph-dc1-01's BMC, released before its erase boots and ejected with the trust it set after" removed
   effect host-setting machine/ceph-dc1-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ceph-dc1-01/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc1-01" retained released-machine
   effect disk-overwrite machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC1-01-D01" removed
@@ -1407,6 +1408,7 @@ block physical-erase-ceph-dc1-02
   group erase-2 machines ceph-dc1-02
   cluster-owner ceph-shape
   covers data-disks
+  effect configuration machine/ceph-dc1-02/bmc "every virtual media in Machine/ceph-dc1-02's BMC, released before its erase boots and ejected with the trust it set after" removed
   effect host-setting machine/ceph-dc1-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ceph-dc1-02/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc1-02" retained released-machine
   effect disk-overwrite machine/ceph-dc1-02/disk/EXAMPLE-CEPH-DC1-02-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC1-02-D01" removed
@@ -1424,6 +1426,7 @@ block physical-erase-ceph-dc1-03
   group erase-2 machines ceph-dc1-03
   cluster-owner ceph-shape
   covers data-disks
+  effect configuration machine/ceph-dc1-03/bmc "every virtual media in Machine/ceph-dc1-03's BMC, released before its erase boots and ejected with the trust it set after" removed
   effect host-setting machine/ceph-dc1-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ceph-dc1-03/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc1-03" retained released-machine
   effect disk-overwrite machine/ceph-dc1-03/disk/EXAMPLE-CEPH-DC1-03-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC1-03-D01" removed
@@ -1441,6 +1444,7 @@ block physical-erase-ceph-dc2-01
   group erase-2 machines ceph-dc2-01
   cluster-owner ceph-shape
   covers data-disks
+  effect configuration machine/ceph-dc2-01/bmc "every virtual media in Machine/ceph-dc2-01's BMC, released before its erase boots and ejected with the trust it set after" removed
   effect host-setting machine/ceph-dc2-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ceph-dc2-01/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc2-01" retained released-machine
   effect disk-overwrite machine/ceph-dc2-01/disk/EXAMPLE-CEPH-DC2-01-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC2-01-D01" removed
@@ -1458,6 +1462,7 @@ block physical-erase-ceph-dc2-02
   group erase-2 machines ceph-dc2-02
   cluster-owner ceph-shape
   covers data-disks
+  effect configuration machine/ceph-dc2-02/bmc "every virtual media in Machine/ceph-dc2-02's BMC, released before its erase boots and ejected with the trust it set after" removed
   effect host-setting machine/ceph-dc2-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ceph-dc2-02/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc2-02" retained released-machine
   effect disk-overwrite machine/ceph-dc2-02/disk/EXAMPLE-CEPH-DC2-02-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC2-02-D01" removed
@@ -1475,6 +1480,7 @@ block physical-erase-ceph-dc2-03
   group erase-2 machines ceph-dc2-03
   cluster-owner ceph-shape
   covers data-disks
+  effect configuration machine/ceph-dc2-03/bmc "every virtual media in Machine/ceph-dc2-03's BMC, released before its erase boots and ejected with the trust it set after" removed
   effect host-setting machine/ceph-dc2-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ceph-dc2-03/bmc "the artifact server's certificate authority imported into the BMC of ceph-dc2-03" retained released-machine
   effect disk-overwrite machine/ceph-dc2-03/disk/EXAMPLE-CEPH-DC2-03-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC2-03-D01" removed

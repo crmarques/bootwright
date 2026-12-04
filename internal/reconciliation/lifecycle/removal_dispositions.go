@@ -172,7 +172,7 @@ func (l effectLocations) waiverOf(steps []string) string {
 func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, claims map[string]removalClaim) (map[string][]reconciliation.LocatedEffect, map[string]string, error) {
 	locations := s.effectLocations(plan, phases)
 	installed, claimed := s.hostRoles(plan)
-	effects, bases := map[string][]reconciliation.LocatedEffect{}, map[string]string{}
+	effects, bases, releases := map[string][]reconciliation.LocatedEffect{}, map[string]string{}, mediaReleases(plan, claims)
 	for _, block := range plan.Blocks {
 		claim := claims[block.ID]
 		facts, _ := s.factsOf(block)
@@ -204,6 +204,8 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{locations.witness(location, witnesses)}}
 			case declared.Disposition.Kind == reconciliation.DispositionRemoved:
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}
+			case declared.Disposition.Reason == reconciliation.RetainedNotRead && !waives && len(releasing(releases[declared.Location], block.ID)) != 0:
+				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: releasing(releases[declared.Location], block.ID)}
 			case reason != "" && (declared.Disposition.Exit == "" || waives):
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reason}
 			case declared.Disposition.Kind == "" && bound && !retires:
@@ -230,6 +232,27 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 		bases[block.ID] = reconciliation.BasisDeclared
 	}
 	return effects, bases, nil
+}
+
+func mediaReleases(plan reconciliation.Plan, claims map[string]removalClaim) map[string][]string {
+	releases := map[string][]string{}
+	for _, block := range plan.Blocks {
+		claim := claims[block.ID]
+		if claim.takesNoAction() {
+			continue
+		}
+		for _, effect := range claim.effects {
+			location, err := reconciliation.ParseLocation(effect.Location)
+			if err == nil && location.Scope == reconciliation.LocationMachine && ReleasedMedia(location.Machine).Equal(effect) {
+				releases[effect.Location] = append(releases[effect.Location], block.ID)
+			}
+		}
+	}
+	return releases
+}
+
+func releasing(steps []string, block string) []string {
+	return slices.DeleteFunc(slices.Clone(steps), func(step string) bool { return step == block })
 }
 
 func (s Service) retiredHosts(block reconciliation.Block, phases removalPhases, installed, claimed map[string]bool) map[string]string {
