@@ -2210,9 +2210,14 @@ binding; `runs-on`, a Machine its effect leaves with; or `node-of`, a node of
 the cluster it installs), whether
 it is bound to those hosts, whether its removal runs online or before the stop,
 the Machines its retirement waits for while they run, and whether a staged
-destroy takes it back from its kept hosts while they run. The engine reads them
-live wherever it needs them and never freezes them into a plan; a block whose
-facts cannot be read refuses its removal, naming the block. It finds a
+destroy takes it back from its kept hosts while they run. The facts record
+itself is never frozen, but what a destroy derives from it is: the removal
+plan's inverse freezes each step's `leavesWith`, covers, needs, survivors and
+kept hosts, which every later decision proves again
+(`destroy.inverse-moved`), and a staged destroy freezes its kept power. The
+phases and stop groups (online removal, pre-stop removal and online
+retirement) are read live. A block whose facts cannot be read refuses its
+removal with `engine.other-build`, naming the block. It finds a
 Machine's own steps, its power targets, a host's role and a staged destroy's
 fleet only from these links, never from a block's kind or a binding's family;
 `TestEveryCorpusBlockLinksItsMachineByItsRole` holds every corpus block to the

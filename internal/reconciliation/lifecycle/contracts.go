@@ -216,7 +216,7 @@ type Capability interface {
 	// would be removed under the authorization its apply acknowledged instead
 	// of the authorization removing it needs.
 	Removal(context.Context, reconciliation.Block) (Removal, error)
-	// Facts reads one frozen block's host links and removal phase, never frozen into a plan.
+	// Facts reads one frozen block's host links and removal phase; a destroy freezes what it derives from them.
 	Facts(reconciliation.Block) (Facts, error)
 	Apply(context.Context, Execution) (Result, error)
 	// Observe reads a frozen block of an apply, read-only, and reports the
