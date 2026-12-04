@@ -48,6 +48,7 @@ func finalization(ctx context.Context, store decisionRecords, verb reconciliatio
 // give; no decision after the mark reads the evidence, reservations or Secret
 // bindings it also completes.
 func (d decider) afterFinalization(ctx context.Context, view View, verb reconciliation.Verb, selection reconciliation.Selection, marked operationPlan) (operationPlan, error) {
+	d = d.carrying(marked)
 	next, err := finalState(marked.plan, marked.states)
 	if err != nil {
 		return operationPlan{}, err
@@ -57,6 +58,19 @@ func (d decider) afterFinalization(ctx context.Context, view View, verb reconcil
 	decided, err := d.decideOver(ctx, view, d.store(view), verb, selection, d.factsOver(view, operation, marked.plan, marked.states, marked.basis.attempts))
 	decided, err = d.withPhases(ctx, d.store(view), decided, err)
 	return d.withEntry(ctx, view, decided, err)
+}
+
+func (d decider) carrying(marked operationPlan) decider {
+	return decider{preparation: d.preparation, sources: d.sources, operations: d.operations, capabilities: d.capabilities, preparations: d.preparations,
+		planner: d.planner, proofs: d.proofs, changeRemedy: d.changeRemedy, command: d.command.carrying(marked)}
+}
+
+func (c command) carrying(marked operationPlan) command {
+	next := c
+	if marked.finalize && marked.verb == reconciliation.Destroy && !c.floor.staged() && staged(marked.operation) {
+		next.floor = frozenFloor(marked.operation)
+	}
+	return next
 }
 
 // finalState is the state a finalization records: the one the operation's
@@ -122,6 +136,7 @@ func (s engine) finalizeFirst(ctx context.Context, name string, verb reconciliat
 	if err := s.finalize(ctx, name, marked, nil); err != nil {
 		return operationPlan{}, ContextIdentity{}, err
 	}
+	s = engine{Service: s.Service, command: s.command.carrying(marked), invocation: s.invocation}
 	decided, identity, err := s.decideShared(ctx, name, verb, selection, scope)
 	if err != nil {
 		return operationPlan{}, ContextIdentity{}, err

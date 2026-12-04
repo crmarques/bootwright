@@ -461,3 +461,67 @@ func TestUnattendedWideningWithoutAReviewDigestRefuses(t *testing.T) {
 		t.Fatalf("refused widening moved from %s to %s with %d effects", before, got, len(h.capability.destroys)-effects)
 	}
 }
+
+// A destroy without --from-stage over a staged destroy whose finalization is
+// due, its record running or already done with its evidence not yet
+// published, completes that finalization at the floor the staged destroy froze
+// and settles: its preview says so, and it takes back nothing more. Only the
+// next destroy without --from-stage, once the staged destroy has ended, is a
+// whole removal, and it presents exactly the plan and digest its preview
+// showed.
+func TestADestroyWithoutAFloorFinalizesAStagedDestroyAtItsFrozenFloor(t *testing.T) {
+	t.Parallel()
+	arrangements := map[string]func(*testing.T, *harness, []byte){
+		"running": func(t *testing.T, h *harness, _ []byte) {
+			rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
+		},
+		"done with its evidence unpublished": func(_ *testing.T, h *harness, applied []byte) {
+			h.workspace.evidence = applied
+		},
+	}
+	for name, arrange := range arrangements {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			h := newPlannedHarness(t, chainedDefinitions())
+			completeApply(t, h)
+			applied := slices.Clone(h.workspace.evidence)
+			stagedDestroy(t, h, reconciliation.StageClusters)
+			arrange(t, h, applied)
+			staged, _ := currentRecord(t, h)
+			h.capability.destroys = nil
+			preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy})
+			if err != nil || !preview.Finalizes || !preview.Continuation || preview.Plan != "" || !slices.Equal(previewStepIDs(preview.Steps), []string{"charlie"}) {
+				t.Fatalf("the preview of the finalization reads %+v (%v)", preview, diagnostics.Of(err))
+			}
+			result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
+			if err != nil || !result.Settled || result.Recovered != RecoveredFinalization {
+				t.Fatalf("the finalizing destroy returned %+v (%v)", result, diagnostics.Of(err))
+			}
+			finalized, plan := currentRecord(t, h)
+			if finalized.ID != staged.ID || !trimmed(finalized) || finalized.Stage.Floor != reconciliation.StageClusters || !slices.Equal(planIDs(plan), []string{"charlie"}) ||
+				len(h.capability.destroys) != 0 || !bytes.Equal(h.workspace.evidence, trimmedEvidence(t)) || len(h.binder.released) != 0 {
+				t.Fatalf("the finalizing destroy recorded %+v over %v, removed %v and left %s", finalized, planIDs(plan), h.capability.destroys, h.workspace.evidence)
+			}
+			whole, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy})
+			if err != nil || whole.Finalizes || whole.Scope != nil || whole.Plan == "" || !slices.Equal(previewStepIDs(whole.Steps), []string{"bravo", "alpha"}) {
+				t.Fatalf("the preview after the staged destroy ended reads %+v (%v)", whole, diagnostics.Of(err))
+			}
+			presented := len(h.presenter.presented)
+			if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+				t.Fatalf("the whole destroy returned %+v", diagnostics.Of(err))
+			}
+			if len(h.presenter.presented) != presented+1 || h.presenter.presented[presented].Plan != whole.Plan {
+				t.Fatalf("the whole destroy presented %+v, its preview the digest %s", h.presenter.presented[presented:], whole.Plan)
+			}
+		})
+	}
+}
+
+func previewStepIDs(steps []PlanStep) []string {
+	ids := []string{}
+	for _, step := range steps {
+		ids = append(ids, step.ID)
+	}
+	return ids
+}

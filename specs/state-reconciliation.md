@@ -3482,7 +3482,11 @@ set, its own scope with what every staged destroy it `replaces` took back.
   destroy whose cumulative taken-back set grows, as do the same or a lower floor
   naming its clusters and more, or none. No spelling widens it to the whole
   context: continue it to its end, after which a `destroy` without
-  `--from-stage` removes what the context still owns; a later floor, or clusters leaving one
+  `--from-stage` removes what the context still owns, as the continuation's
+  preview says under `Afterwards`. One that first completes the staged
+  destroy's interrupted finalization, its record done or not, keeps that floor
+  and settles, as its preview shows
+  (`TestADestroyWithoutAFloorFinalizesAStagedDestroyAtItsFrozenFloor`); a later floor, or clusters leaving one
   of its own out, refuses `destroy.stage-changed`, naming the floor covering
   both. Either names it by `replaces` and resolves its
   unproved blocks first, under a remedy that repeats the widening. The preview

@@ -263,6 +263,49 @@ staged-killed-continued
   replace <op>/blocks/b/state.json#1
   replace <op>/operation.json#1
   publish evidence#1
+staged-killed-lower-floor
+  append <op>/operation.jsonl#1
+  write <op>/blocks/b/attempt-000001-resolution-000001.json#1
+  append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#1
+  append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#2
+  replace <op>/blocks/b/attempt-000001-resolution-000001.json#1
+  replace <op>/blocks/b/state.json#1
+  replace <op>/operation.json#1
+  publish evidence#1
+  publish evidence#2
+  ensure <op>#1
+  ensure <op>/blocks#1
+  write <op>/plan.json#1
+  write <op>/operation.json#1
+  replace index.json#1
+  ensure <op>#2
+  append <op>/operation.jsonl#2
+  reprove reservations#1
+  ensure <op>/blocks/b#1
+  replace <op>/blocks/b/state.json#2
+  write <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/state.json#3
+  ensure <op>/blocks/b#2
+  append <op>/blocks/b/attempt-000001.jsonl#1
+  append <op>/blocks/b/attempt-000001.jsonl#2
+  append <op>/blocks/b/attempt-000001.jsonl#3
+  append <op>/blocks/b/attempt-000001.jsonl#4
+  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/state.json#4
+  reprove reservations#2
+  ensure <op>/blocks/c#1
+  replace <op>/blocks/c/state.json#1
+  write <op>/blocks/c/attempt-000001.json#1
+  replace <op>/blocks/c/state.json#2
+  ensure <op>/blocks/c#2
+  append <op>/blocks/c/attempt-000001.jsonl#1
+  append <op>/blocks/c/attempt-000001.jsonl#2
+  append <op>/blocks/c/attempt-000001.jsonl#3
+  append <op>/blocks/c/attempt-000001.jsonl#4
+  replace <op>/blocks/c/attempt-000001.json#1
+  replace <op>/blocks/c/state.json#3
+  replace <op>/operation.json#2
+  publish evidence#3
 staged-then-whole
   reprove reservations#1
   publish evidence#1

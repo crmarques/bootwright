@@ -81,9 +81,6 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 	}
 	// If finalization leads to a new flow, guard even its bookkeeping writes.
 	finalized, marked := decided.finalize, decided
-	if decided.finalize && verb == reconciliation.Destroy && !s.command.floor.staged() && staged(decided.operation) && decided.operation.State != reconciliation.OperationDone {
-		s.command.floor = frozenFloor(decided.operation)
-	}
 	if decided.finalize {
 		check, err := s.startAfterFinalization(ctx, identity, verb, selection, scope, decided)
 		if err != nil {

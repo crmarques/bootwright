@@ -104,11 +104,7 @@ func (t operationPlan) widened() string {
 	if t.widens == nil {
 		return ""
 	}
-	to := "the whole context"
-	if floor := t.floor(); floor.staged() {
-		to = floor.named()
-	}
-	return "which widens the unfinished staged destroy " + t.widens.operation + " from " + t.widens.from.named() + " to " + to
+	return "which widens the unfinished staged destroy " + t.widens.operation + " from " + t.widens.from.named() + " to " + t.floor().named()
 }
 
 type liveState struct {

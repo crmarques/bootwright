@@ -236,6 +236,9 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		if len(scope.KeptPowerTargets) != 0 {
 			closing = append(closing, field{Label: "Kept power", Value: strings.Join(scope.KeptPowerTargets, "; ")})
 		}
+		if result.Continuation {
+			closing = append(closing, field{Label: "Afterwards", Value: "once this staged destroy ends, a destroy without --from-stage takes back the whole context"})
+		}
 		closing = append(closing, field{Label: "Restore", Value: fmt.Sprintf("the next apply restores the %d steps this takes back over the %d it keeps, whose frozen values change only once a destroy takes them back", len(scope.Removed), len(scope.Kept))})
 	}
 	if len(result.External) != 0 {
@@ -511,8 +514,6 @@ func planOpening(result *lifecycle.PlanResult) string {
 		return "restores what operation " + result.Restores + " took back; runs none of the steps the context keeps"
 	case result.Widens != nil && result.Scope != nil:
 		return "this destroy widens the unfinished staged destroy " + result.Widens.Operation + " from " + floorName(result.Widens.From, result.Widens.FromClusters) + " to " + floorName(result.Scope.Floor, result.Scope.Clusters)
-	case result.Widens != nil:
-		return "this destroy widens the unfinished staged destroy " + result.Widens.Operation + " from " + floorName(result.Widens.From, result.Widens.FromClusters) + " to the whole context"
 	}
 	return ""
 }

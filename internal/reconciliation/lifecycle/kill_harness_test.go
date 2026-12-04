@@ -113,6 +113,13 @@ const (
 	// records the attempt unknown, and the second observes it partial and
 	// converges it. One killed after the loss needs only one.
 	killBoundLostOnce = 2
+	// killBoundStagedThenWhole is two destroys. A whole destroy over a
+	// trimmed staged destroy raises its evidence before it registers, so one
+	// killed before its index lands leaves that staged destroy current and due
+	// its finalization: the first retry completes it at the floor it froze and
+	// settles, taking back nothing more, and only the second is whole. One
+	// killed after its index landed needs only one.
+	killBoundStagedThenWhole = 2
 )
 
 // killLedger names every kill point whose store fails the harness today, by
@@ -1351,10 +1358,11 @@ func killJourneys() []killJourney {
 		{name: "staged-root-reset", bound: killBoundDestroy, start: booted, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters, reaches: killRootReset()},
 		{name: "staged-replacement", bound: killBoundReplacement, start: stagedFailed, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters},
 		{name: "staged-lower-floor", bound: killBoundDestroy, start: trimmedAt(reconciliation.StageClusters), run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageSubstrates},
-		{name: "staged-failed-continued", bound: killBoundReplacement, start: stagedFailed, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters},
+		{name: "staged-failed-continued", bound: killBoundReplacement, start: stagedFailed, run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "staged-failed-lower-floor", bound: killBoundReplacement, start: stagedFailed, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageSubstrates},
-		{name: "staged-killed-continued", bound: killBoundPartial, start: stagedKilled, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters, reaches: killRemovalResolution()},
-		{name: "staged-then-whole", bound: killBoundDestroy, start: trimmedAt(reconciliation.StageClusters), run: reconciliation.Destroy, retry: reconciliation.Destroy},
+		{name: "staged-killed-continued", bound: killBoundPartial, start: stagedKilled, run: reconciliation.Destroy, retry: reconciliation.Destroy, reaches: killRemovalResolution()},
+		{name: "staged-killed-lower-floor", bound: killBoundPartial, start: stagedKilled, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageSubstrates, reaches: killRemovalResolution()},
+		{name: "staged-then-whole", bound: killBoundStagedThenWhole, start: trimmedAt(reconciliation.StageClusters), run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "staged-kept-online", bound: killBoundDestroy, start: keptOnline, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters},
 		{name: "a", bound: killBoundFreshApply, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "b", bound: killBoundDestroy, start: applied, run: reconciliation.Destroy, retry: reconciliation.Destroy},
