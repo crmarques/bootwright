@@ -443,9 +443,16 @@ type HostedConsumer interface {
 type HostRelation string
 
 const (
-	RunsOn HostRelation = "runs-on"
-	NodeOf HostRelation = "node-of"
+	Realizes HostRelation = "realizes"
+	Claims   HostRelation = "claims"
+	Prepares HostRelation = "prepares"
+	RunsOn   HostRelation = "runs-on"
+	NodeOf   HostRelation = "node-of"
 )
+
+func (r HostRelation) Own() bool {
+	return r == Realizes || r == Claims || r == Prepares
+}
 
 type HostLink struct {
 	Machine  string
@@ -464,6 +471,11 @@ type Facts struct {
 	OnlineRetirement []string
 	KeptOnline       bool
 	OnlineKept       []string
+}
+
+func (f Facts) Of(relation HostRelation, machine string) Facts {
+	f.Hosts = append([]HostLink{{Machine: machine, Relation: relation}}, f.Hosts...)
+	return f
 }
 
 func LinkHosts(relation HostRelation, machines []string) []HostLink {

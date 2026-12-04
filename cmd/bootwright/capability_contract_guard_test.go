@@ -301,7 +301,7 @@ func TestKnownDeviationsAreHeldExactly(t *testing.T) {
 }
 
 // TestEveryProductionMachineBindingReadsPowerExactlyInTheManagedFamily holds
-// the build's own bindings to the rule the Service enforces when it starts: a
+// the build's own bindings to the rule the composition guard enforces: a
 // capability that reads machine power is bound in the managed machine family,
 // and a binding in it reads power.
 func TestEveryProductionMachineBindingReadsPowerExactlyInTheManagedFamily(t *testing.T) {

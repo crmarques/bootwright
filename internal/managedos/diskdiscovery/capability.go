@@ -615,7 +615,7 @@ func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Q
 }
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	r, err := DecodeDiscoveryRequest(block.Request)
-	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, []string{r.Identity.Object}), Bound: true, PreStopRemoval: true}, err
+	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, []string{r.Identity.Object}), Bound: true, PreStopRemoval: true}.Of(lifecycle.Prepares, block.Object), err
 }
 
 func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, error) {

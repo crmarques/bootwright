@@ -47,7 +47,7 @@ func (s Service) admitRebinds(ctx context.Context, name string, decided operatio
 		return decided, nil
 	}
 	without := "repeat the same command without --authorize " + RebindAuthorization
-	if len(decided.ledger("").Strict) == 0 {
+	if len(s.ledger(decided, "").Strict) == 0 {
 		return operationPlan{}, authorizeRebindInvalid.Fail(
 			"this "+string(decided.verb)+" reopens no Secret binding, so no Secret is rebound", without+rebinds[0])
 	}
@@ -61,7 +61,7 @@ func (s Service) admitRebinds(ctx context.Context, name string, decided operatio
 		item.Material.Clear()
 	}
 	pins := map[string]map[string]string{}
-	frozen := decided.ledger("").Strict
+	frozen := s.ledger(decided, "").Strict
 	for _, binding := range frozen {
 		if pins[binding], err = s.pinnedVersions(ctx, name, binding); err != nil {
 			return operationPlan{}, err
@@ -103,7 +103,7 @@ func (s Service) admitRebinds(ctx context.Context, name string, decided operatio
 }
 
 func (s Service) pinnedLeniently(ctx context.Context, name string, decided operationPlan, secret string) bool {
-	for _, binding := range decided.ledger("").Lenient {
+	for _, binding := range s.ledger(decided, "").Lenient {
 		if pinned, err := s.pinnedVersions(ctx, name, binding); err == nil {
 			if _, held := pinned[secret]; held {
 				return true
@@ -328,7 +328,7 @@ func (s Service) rebind(ctx context.Context, name string, decided operationPlan,
 	if !decided.fresh {
 		decided.operation.Rebound = joinRebound(decided.operation.Rebound, replaced)
 		decided.replacements = decided.operation.Rebound
-		decided.operation.Bindings = decided.ledger("").Recorded
+		decided.operation.Bindings = s.ledger(decided, "").Recorded
 	}
 	return decided, nil
 }

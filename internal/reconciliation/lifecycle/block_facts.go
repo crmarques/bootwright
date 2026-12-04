@@ -68,7 +68,6 @@ func ContractReach(capabilities CapabilityResolver, applied reconciliation.Plan)
 
 func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied, removal reconciliation.Plan) ([]BlockFacts, []StagedKept, error) {
 	s := Service{capabilities: capabilities}
-	bindings := capabilities.Bindings()
 	var facts []BlockFacts
 	for _, block := range applied.Blocks {
 		fact := BlockFacts{Block: block.ID}
@@ -95,7 +94,7 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 		precursor, precedes := capability.(ControllerPrecursor)
 		fact.ControllerPrecursor = precedes && precursor.PrecedesController(block.BlockDefinition)
 		if removed, found := removal.Block(block.ID); found {
-			if err := s.removalFacts(bindings, removed, &fact); err != nil {
+			if err := s.removalFacts(removed, &fact); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -133,9 +132,9 @@ func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, a
 	return StagedKept{Floor: floor, Scope: scope, Hosts: answer.hosts, Blanks: answer.blanks, Online: answer.online, Power: answer.power, Refusal: err}
 }
 
-func (s Service) removalFacts(bindings []CapabilityBinding, block reconciliation.Block, fact *BlockFacts) error {
+func (s Service) removalFacts(block reconciliation.Block, fact *BlockFacts) error {
 	capability := s.capabilityOf(block)
-	fact.PowerTarget = managedPowerTarget(bindings, block)
+	fact.PowerTarget = s.realizes(block)
 	deletion, deletes := capability.(MachineDeletion)
 	fact.DeletesMachine = deletes && deletion.DeletesMachine(block)
 	release, releases := capability.(MachineRelease)

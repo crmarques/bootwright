@@ -18,12 +18,12 @@ type bindingLedger struct {
 }
 
 // ledger reads nothing; created is the binding a fresh apply's bind issued.
-func (t operationPlan) ledger(created string) bindingLedger {
-	held := bindingLedger{Release: t.release, Lenient: t.lenient()}
+func (s Service) ledger(t operationPlan, created string) bindingLedger {
+	held := bindingLedger{Release: t.release, Lenient: s.lenient(t)}
 	switch {
 	case t.verb == reconciliation.Destroy:
 		held.base, held.steps = t.presents.lineage, t.presents.steps
-		held.Reopen = t.presented()
+		held.Reopen = s.presented(t)
 		held.Recorded = t.recorded(held.Reopen...)
 		held.Strict = slices.Clone(held.Reopen)
 	case t.restoring():

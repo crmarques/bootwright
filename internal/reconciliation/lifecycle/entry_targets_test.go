@@ -334,3 +334,7 @@ func TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff(t *testing.T) {
 }
 
 func (c nodeCluster) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }
+
+func (m fleetPower) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.testCapability.Facts(block))
+}

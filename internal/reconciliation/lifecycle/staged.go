@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -251,11 +250,11 @@ func (s Service) takeBackScope(ctx context.Context, name string, floor stagedFlo
 
 func (s Service) landsOnOwnedMachine(name string, floor stagedFloor, live reconciliation.Plan, scope []string) error {
 	for _, machine := range live.Blocks {
-		if !floor.ownsMachine(machine) {
+		if !floor.ownsMachine(machine, s.isStep(machine)) {
 			continue
 		}
 		for _, block := range live.Blocks {
-			if block.Kind == string(api.Machine) && block.Object == machine.Object || slices.Contains(scope, block.ID) {
+			if s.stepOf(block, machine.Object) || slices.Contains(scope, block.ID) {
 				continue
 			}
 			placed, err := s.placement(live, block)
@@ -276,7 +275,7 @@ func (s Service) unstartedWith(held liveState, floor stagedFloor, scope []string
 		return held.unstarted
 	}
 	reached := s.closureFrom(held.whole, func(block reconciliation.Block) bool {
-		return floor.seeds(held.whole, block) || slices.Contains(scope, block.ID)
+		return floor.seeds(held.whole, block, s.isStep(block)) || slices.Contains(scope, block.ID)
 	})
 	return slices.DeleteFunc(slices.Clone(held.unstarted), func(id string) bool { return !slices.Contains(reached, id) })
 }
@@ -307,7 +306,7 @@ func (s Service) widened(live reconciliation.Plan, floor stagedFloor) stagedFloo
 }
 
 func (s Service) closure(live reconciliation.Plan, floor stagedFloor) []string {
-	return s.closureFrom(live, func(block reconciliation.Block) bool { return floor.seeds(live, block) })
+	return s.closureFrom(live, func(block reconciliation.Block) bool { return floor.seeds(live, block, s.isStep(block)) })
 }
 
 func (s Service) closureFrom(live reconciliation.Plan, seeds func(reconciliation.Block) bool) []string {
@@ -571,23 +570,25 @@ func onlineHolder(answer keptAnswer, machines []string) string {
 
 type keptFleet struct {
 	managed, deleted, virtual, released, claimed map[string]bool
-	releasing                                    map[string]bool
+	releasing                                    map[string]string
 }
 
 func (s Service) fleetOf(live reconciliation.Plan, scope []string) keptFleet {
-	fleet := keptFleet{managed: map[string]bool{}, deleted: map[string]bool{}, virtual: map[string]bool{}, released: map[string]bool{}, claimed: map[string]bool{}, releasing: map[string]bool{}}
+	fleet := keptFleet{managed: map[string]bool{}, deleted: map[string]bool{}, virtual: map[string]bool{}, released: map[string]bool{}, claimed: map[string]bool{}, releasing: map[string]string{}}
 	for _, block := range live.Blocks {
-		if block.Kind != string(api.Machine) {
+		host, own := s.ownHost(block)
+		if !own {
 			continue
 		}
-		fleet.managed[block.Object] = true
+		machine := host.Machine
+		fleet.managed[machine] = true
 		if deletion, deletes := s.capabilityOf(block).(MachineDeletion); deletes && deletion.DeletesMachine(block) {
-			fleet.virtual[block.Object] = true
-			fleet.deleted[block.Object] = fleet.deleted[block.Object] || slices.Contains(scope, block.ID)
+			fleet.virtual[machine] = true
+			fleet.deleted[machine] = fleet.deleted[machine] || slices.Contains(scope, block.ID)
 		}
 		if release, releases := s.capabilityOf(block).(MachineRelease); releases && release.ReleasesMachine(block) {
-			fleet.claimed[block.Object], fleet.releasing[block.ID] = true, true
-			fleet.released[block.Object] = fleet.released[block.Object] || slices.Contains(scope, block.ID)
+			fleet.claimed[machine], fleet.releasing[block.ID] = true, machine
+			fleet.released[machine] = fleet.released[machine] || slices.Contains(scope, block.ID)
 		}
 	}
 	return fleet
@@ -644,7 +645,7 @@ func (s Service) unblankable(whole reconciliation.Plan, steps, machines []string
 	for _, machine := range machines {
 		var reset RootDiskReset
 		for _, block := range whole.Blocks {
-			if candidate, resets := s.capabilityOf(block).(RootDiskReset); resets && block.Kind == string(api.Machine) && block.Object == machine {
+			if candidate, resets := s.capabilityOf(block).(RootDiskReset); resets && s.stepOf(block, machine) {
 				if refusal := candidate.RootResetRefusal(block); refusal != "" {
 					return "Machine/" + machine + " " + refusal, nil
 				}
@@ -656,7 +657,7 @@ func (s Service) unblankable(whole reconciliation.Plan, steps, machines []string
 		}
 		for _, block := range whole.Blocks {
 			deletion, deletes := s.capabilityOf(block).(MachineDeletion)
-			own := block.Kind == string(api.Machine) && block.Object == machine && deletes && deletion.DeletesMachine(block)
+			own := s.stepOf(block, machine) && deletes && deletion.DeletesMachine(block)
 			if slices.Contains(steps, block.ID) || own {
 				continue
 			}
@@ -673,8 +674,10 @@ func (s Service) unblankable(whole reconciliation.Plan, steps, machines []string
 func (s Service) namedMachines(whole reconciliation.Plan, block reconciliation.Block) ([]string, error) {
 	var machines []string
 	for _, id := range block.Dependencies {
-		if dependency, found := whole.Block(id); found && dependency.Kind == string(api.Machine) {
-			machines = append(machines, dependency.Object)
+		if dependency, found := whole.Block(id); found {
+			if host, own := s.ownHost(dependency); own {
+				machines = append(machines, host.Machine)
+			}
 		}
 	}
 	facts, err := s.factsOf(block)
@@ -724,17 +727,16 @@ func (s Service) keptPower(name string, whole reconciliation.Plan, answer *keptA
 		}
 	}
 	slices.Sort(machines)
-	bindings := s.capabilities.Bindings()
 	for _, machine := range slices.Compact(machines) {
 		found := false
 		for _, block := range whole.Blocks {
-			if block.Kind == string(api.Machine) && block.Object == machine && managedPowerTarget(bindings, block) {
+			if s.realizes(block) && s.stepOf(block, machine) {
 				answer.power, found = append(answer.power, operationstore.KeptPower{Block: block.ID, Machine: machine, Power: needs[machine]}), true
 			}
 		}
 		if !found && needs[machine] == operationstore.PoweredOn {
 			at := slices.IndexFunc(whole.Blocks, func(block reconciliation.Block) bool {
-				return block.Kind == string(api.Machine) && block.Object == machine
+				return s.stepOf(block, machine)
 			})
 			if at >= 0 {
 				answer.power, found = append(answer.power, operationstore.KeptPower{Block: whole.Blocks[at].ID, Machine: machine, Power: operationstore.Reachable}), true
@@ -777,8 +779,8 @@ func (s Service) walkMachines(plan reconciliation.Plan, block reconciliation.Blo
 			continue
 		}
 		seen[step.ID] = true
-		if step.Kind == string(api.Machine) {
-			machines = append(machines, step.Object)
+		if host, own := s.ownHost(step); own {
+			machines = append(machines, host.Machine)
 		}
 		named, err := s.namedMachines(plan, step)
 		if err != nil {
@@ -786,7 +788,7 @@ func (s Service) walkMachines(plan reconciliation.Plan, block reconciliation.Blo
 		}
 		machines = append(machines, named...)
 		for _, id := range step.Dependencies {
-			if dependency, found := plan.Block(id); found && dependency.Kind != string(api.Machine) && dependency.Stage.AtOrAbove(reconciliation.StageClusters) && lands(step, dependency) {
+			if dependency, found := plan.Block(id); found && !s.isStep(dependency) && dependency.Stage.AtOrAbove(reconciliation.StageClusters) && lands(step, dependency) {
 				pending = append(pending, dependency)
 			}
 		}
@@ -797,7 +799,7 @@ func (s Service) walkMachines(plan reconciliation.Plan, block reconciliation.Blo
 
 func (f keptFleet) physicalInScope(live reconciliation.Plan, scope []string, machine string) bool {
 	return f.claimed[machine] && slices.ContainsFunc(live.Blocks, func(block reconciliation.Block) bool {
-		return block.Kind == string(api.Machine) && block.Object == machine && f.releasing[block.ID] && slices.Contains(scope, block.ID)
+		return f.releasing[block.ID] == machine && slices.Contains(scope, block.ID)
 	})
 }
 

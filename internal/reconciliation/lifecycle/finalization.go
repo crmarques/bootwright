@@ -183,7 +183,7 @@ func (s engine) finalize(ctx context.Context, name string, decided operationPlan
 		if err := releaseHeld(recording, tx); err != nil {
 			return err
 		}
-		completion, err = captureRemoval(recording, store, operation.ID, decided.ledger("").Release)
+		completion, err = captureRemoval(recording, store, operation.ID, s.ledger(decided, "").Release)
 		return err
 	})
 	if err != nil || decided.operation.Verb == reconciliation.Apply || staged(decided.operation) {
@@ -192,7 +192,7 @@ func (s engine) finalize(ctx context.Context, name string, decided operationPlan
 	if err := incompleteRemoval(name, s.completeRemoval(recordingContext(ctx), name, completion)); err != nil {
 		return err
 	}
-	s.collect(ctx, name, held, decided.ledger("").Release)
+	s.collect(ctx, name, held, s.ledger(decided, "").Release)
 	return nil
 }
 

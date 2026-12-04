@@ -461,3 +461,7 @@ func TestAContinuedRestoreRebindsTheAccessCredentialOfAKeptMachine(t *testing.T)
 		t.Fatalf("the Machine's removal presented %v", got)
 	}
 }
+
+func (m *keptPowerMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.testCapability.Facts(block))
+}

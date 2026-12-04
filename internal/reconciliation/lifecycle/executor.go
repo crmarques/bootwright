@@ -124,7 +124,7 @@ func (s engine) bind(ctx context.Context, name string, decided operationPlan) (b
 		}
 		held.created = result.ID
 	}
-	held.ledger = decided.ledger(held.created)
+	held.ledger = s.ledger(decided, held.created)
 	held.material.base, held.material.steps = held.ledger.base, held.ledger.steps
 	if failed, err := s.reopenEach(ctx, name, held.ledger.Reopen, held.material); err != nil {
 		held.material.clear()

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -79,7 +78,7 @@ func keyringRemedy(name string, cause error) string {
 }
 
 func (s engine) refuseBindingHealth(ctx context.Context, name string, decided operationPlan, read basis) error {
-	health := s.healthOf(ctx, name, decided.ledger("").Strict)
+	health := s.healthOf(ctx, name, s.ledger(decided, "").Strict)
 	switch {
 	case health.unavailable != nil:
 		return health.unavailable
@@ -144,13 +143,13 @@ func (s engine) lostBinding(ctx context.Context, name string, decided operationP
 	if err != nil {
 		return err
 	}
-	objects := objectsOf(presentedBy(decided, binding))
+	objects := objectsOf(s.presentedBy(decided, binding))
 	return engineBindingLost.Fail(
 		lostBindingMessage(decided.basis.record, observedState(decided.basis.record, decided.plan, decided.basis.blocks), binding, why, objects),
 		"run "+lostBindingExit(name)+", which abandons the objects named here where they are: Bootwright supports no restore of a keyring")
 }
 
-func presentedBy(decided operationPlan, binding string) reconciliation.Plan {
+func (s Service) presentedBy(decided operationPlan, binding string) reconciliation.Plan {
 	held := decided.plan
 	if !decided.fresh {
 		held = coveredBy(decided.operation, decided.plan, decided.states)
@@ -169,7 +168,7 @@ func presentedBy(decided operationPlan, binding string) reconciliation.Plan {
 		return kept
 	case decided.verb == reconciliation.Destroy:
 		for _, block := range decided.keptSteps() {
-			if block.Kind == string(api.Machine) {
+			if s.isStep(block) {
 				held.Blocks = append(slices.Clone(held.Blocks), block)
 			}
 		}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 )
 
@@ -161,6 +162,42 @@ func TestNoEngineCodeAssertsADeletedContractPort(t *testing.T) {
 	for _, method := range deletedPortMethods {
 		if slices.Contains(methods, method) {
 			t.Errorf("a production interface asks for %s, which the Contract record or a block's Facts replaced", method)
+		}
+	}
+}
+
+// familyMachine reads machine power and declares the role its test names,
+// with every face its methods hold.
+type familyMachine struct {
+	machineCapability
+	role capability.Role
+}
+
+func (m familyMachine) Contract() capability.Contract {
+	contract := capability.Contract{Role: m.role}
+	for _, face := range ContractFaces() {
+		if face.Has(m) {
+			contract.Faces = append(contract.Faces, face.Face)
+		}
+	}
+	return contract
+}
+
+// With the engine reading power targets from Facts alone, the guard is what
+// ties the realizing role to the family other domains address a Machine by.
+func TestTheGuardTiesTheRealizingRoleToItsFamily(t *testing.T) {
+	t.Parallel()
+	for name, row := range map[string]struct {
+		role   capability.Role
+		family string
+	}{
+		"a realizing binding in no family":      {capability.RealizesMachine, ""},
+		"a realizing binding in another family": {capability.RealizesMachine, "os-install"},
+		"a service bound in the machine family": {capability.Service, "substrate-machine"},
+	} {
+		err := CheckContract(CapabilityBinding{Kind: "Machine", Implementation: "machine-v1", Family: row.family}, familyMachine{machineCapability{&testCapability{}}, row.role})
+		if reported := diagnostics.Of(err); len(reported) != 1 || !strings.Contains(reported[0].Message, "Machine binding machine-v1 realizes a Machine exactly when it is bound in the substrate-machine family") {
+			t.Errorf("%s: the guard returned %v", name, diagnostics.Of(err))
 		}
 	}
 }

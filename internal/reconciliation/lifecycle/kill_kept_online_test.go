@@ -82,3 +82,7 @@ func TestTheKeptOnlineJourneyKeepsItsMachineRunning(t *testing.T) {
 }
 
 func (c killOnline) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }
+
+func (m killMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.killHost.Facts(block))
+}

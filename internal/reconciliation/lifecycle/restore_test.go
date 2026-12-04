@@ -853,3 +853,7 @@ func TestARestoreRecreatesAStepWhoseRemovalRetainedResidue(t *testing.T) {
 		t.Fatalf("the whole destroy over the restored lineage removed %v", h.capability.destroys)
 	}
 }
+
+func (m restorePowerMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.testCapability.Facts(block))
+}

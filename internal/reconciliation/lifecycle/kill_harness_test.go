@@ -1944,3 +1944,7 @@ func TestASettlingFloorReclaimsAStoppedRestoresClaim(t *testing.T) {
 func (c *killHost) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }
 
 func (c killNodes) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }
+
+func (m killNodeMachines) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.killNodes.Facts(block))
+}

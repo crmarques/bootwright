@@ -404,8 +404,8 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 	}, nil
 }
 
-func (MachineCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}.Of(lifecycle.Realizes, block.Object), nil
 }
 
 func (c MachineCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {

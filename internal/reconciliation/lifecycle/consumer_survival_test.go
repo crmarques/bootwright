@@ -406,3 +406,7 @@ func TestAFreshDestroyRefusesWhileAReleasedConsumerNodeRuns(t *testing.T) {
 func (c *consumingTestCapability) Facts(block reconciliation.Block) (Facts, error) {
 	return doubleFacts(c, block)
 }
+
+func (m releasingMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.deletingMachine.Facts(block))
+}

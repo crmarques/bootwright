@@ -331,7 +331,7 @@ func groups(verb reconciliation.Verb, request Request) []reconciliation.Group {
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	request, err := DecodeRequest(block.Request)
-	return lifecycle.Facts{PreStopRemoval: err == nil && request.Registration != nil}, err
+	return lifecycle.Facts{PreStopRemoval: err == nil && request.Registration != nil}.Of(lifecycle.Prepares, block.Object), err
 }
 
 // Removal reads a frozen installation block as the removal of what it

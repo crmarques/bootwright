@@ -166,7 +166,9 @@ func (Capability) Removal(_ context.Context, block reconciliation.Block) (lifecy
 	return removal(request), err
 }
 
-func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}.Of(lifecycle.Prepares, block.Object), nil
+}
 
 func removal(request Request) lifecycle.Removal {
 	return lifecycle.Removal{Description: "remove the owned login " + request.Placement.User + " and keep its home data",

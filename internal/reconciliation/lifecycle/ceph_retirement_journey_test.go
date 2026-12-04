@@ -405,6 +405,6 @@ func directImageRoute(string, []lifecycle.BlockEvidence) (prerequisites.SetupEgr
 	return prerequisites.SetupEgress{NoProxy: []string{}}, nil
 }
 
-func (*fleetMachines) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+func (m *fleetMachines) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.OwnFacts(m, block), nil
 }

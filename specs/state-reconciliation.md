@@ -2204,19 +2204,26 @@ the kinds that bear no effect of their own (the libvirt provider host carries
 Network, which the KubeVirt host has none of).
 
 Each binding also answers `Facts(block)`, a pure reading of one frozen block:
-its host links (each a Machine with the relation `runs-on`, a Machine its
-effect leaves with, or `node-of`, a node of the cluster it installs), whether
+its host links (each a Machine with a relation: `realizes`, `claims` or
+`prepares` for the one Machine a Machine step belongs to, by the role of its
+binding; `runs-on`, a Machine its effect leaves with; or `node-of`, a node of
+the cluster it installs), whether
 it is bound to those hosts, whether its removal runs online or before the stop,
 the Machines its retirement waits for while they run, and whether a staged
 destroy takes it back from its kept hosts while they run. The engine reads them
 live wherever it needs them and never freezes them into a plan; a block whose
-facts cannot be read refuses its removal, naming the block.
+facts cannot be read refuses its removal, naming the block. It finds a
+Machine's own steps, its power targets, a host's role and a staged destroy's
+fleet only from these links, never from a block's kind or a binding's family;
+`TestEveryCorpusBlockLinksItsMachineByItsRole` holds every corpus block to the
+link its role gives, and the guard keeps realizes-machine to the
+`substrate-machine` family other domains address a Machine by.
 
 | Facet | Ports | Rule | Read by |
 | --- | --- | --- | --- |
 | Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). | planning, before the graph freezes |
 | Host relations | `Hosts` (every capability), `RetainedRootRelease`, `SurvivorCleanup`, `HostedConsumer`, `HostRetirement` | Through the port's facts and these, a block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
-| Machine power | `MachineStartPower`, `PowerContainment`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A managed Machine's binding is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
+| Machine power | `MachineStartPower`, `PowerContainment`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A block that realizes its Machine is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
@@ -3632,8 +3639,8 @@ releases what the context held and publishes pristine evidence, so
 [uninstall](controller.md#the-uninstall-flow) may follow. What it abandoned
 stays on its host, and once the context is deleted no record names it.
 
-Only an abandonment of an installed Machine (one the removal plan holds in
-`reconciliation.ManagedMachineFamily`) whose root this destroy keeps, by a
+Only an abandonment of an installed Machine (one a block of the removal plan
+realizes) whose root this destroy keeps, by a
 data-only or waived erase or none, refuses `destroy.abandon-unsafe` before
 registration, and only while a step that is not abandoned and performs an
 effect still reaches that Machine to take back what it placed there, naming
@@ -4529,9 +4536,9 @@ host's BMC, boot media or installer before its operating system exists),
 listeners); an empty answer names no host, and a contract test fails a
 binding that gives none (`TestEveryCapabilityAnswersItsHosts`). A capability
 never says whether a host is installed or provided: the engine derives each
-host's role from the removal plan. A host is installed when the plan holds a
-Machine block bound in `reconciliation.ManagedMachineFamily` for it; provided when it holds instead
-the host's hardware claim, bound in `reconciliation.HardwareClaimFamily`, or
+host's role from the removal plan. A host is installed when a block of the plan
+realizes it (its `realizes` link); provided when a block holds instead
+the host's hardware claim (its `claims` link), or
 when the step's `runs-on` facts leave it out of the hosts that must leave
 with it, as each Ceph step does for a tiebreaker its request marks provided;
 otherwise its role is unknown. A host its `runs-on` facts name that its

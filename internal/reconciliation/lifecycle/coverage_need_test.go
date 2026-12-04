@@ -348,3 +348,7 @@ func TestAReplacementWithoutASourceReopensADoneLeavingStep(t *testing.T) {
 }
 
 func (c needingStep) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }
+
+func (m poweredMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.abandoningInstallation.Facts(block))
+}

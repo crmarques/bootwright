@@ -59,6 +59,18 @@ func (abandoningClaim) Abandon(_ context.Context, block reconciliation.Block) (R
 	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Retains: []string{"the server, left in place"}, Consumes: []string{}}, nil
 }
 
+func (c abandoningClaim) Facts(block reconciliation.Block) (Facts, error) {
+	return claimedFacts(c.machineBinding.Facts(block))
+}
+
+// realizingBinding is the Machine binding of an installed Machine: its blocks
+// realize the Machine they name.
+type realizingBinding struct{ machineBinding }
+
+func (c realizingBinding) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(c.machineBinding.Facts(block))
+}
+
 const hardwareImplementation = "machine-hardware-v1"
 
 // providedDefinitions add to the hosted shape a provided Machine "arbiter"
@@ -80,7 +92,7 @@ func survivorResolver(c *retiringTestCapability, cleans map[string][]string) fam
 			{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}:        machineBinding{c},
 			{Kind: "Machine", Implementation: hardwareImplementation}:            abandoningClaim{machineBinding{c}},
 		},
-		families: map[CapabilityBinding]string{{Kind: "Machine", Implementation: hardwareImplementation}: reconciliation.HardwareClaimFamily},
+		families: map[CapabilityBinding]string{},
 	}
 }
 
@@ -201,7 +213,7 @@ func TestAnInstalledOrUnreportedHostNeedsAWitness(t *testing.T) {
 				c.hosts["storage"] = []string{"arbiter", "ghost", "rhel-01"}
 			}
 			resolver := survivorResolver(c, nil)
-			resolver.families[CapabilityBinding{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}] = reconciliation.ManagedMachineFamily
+			resolver.boundResolver[CapabilityBinding{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}] = realizingBinding{machineBinding{c}}
 			if test.reported != nil {
 				resolver.boundResolver[CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}] = underReporting{cleaningStep{c, nil}, test.reported}
 			}

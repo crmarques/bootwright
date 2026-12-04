@@ -257,8 +257,8 @@ func TestDeferredEnrollmentProtectsItsNativePowerTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := Service{capabilities: testResolver{bindings: []CapabilityBinding{
-		{Kind: machineBlock.Kind, Implementation: machineBlock.Implementation, Family: reconciliation.ManagedMachineFamily},
+	service := Service{capabilities: testResolver{capability: machineCapability{&testCapability{}}, bindings: []CapabilityBinding{
+		{Kind: machineBlock.Kind, Implementation: machineBlock.Implementation},
 	}}}
 	skip := heldRemovalBlocks(plan, map[string]error{"enrollment": machine.EnrollmentSudoTTYRefused("node", "operator")})
 	group := service.deferMachineStops(plan, skip)

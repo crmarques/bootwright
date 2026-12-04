@@ -128,7 +128,7 @@ func TestBindingLedgerDerivesEveryBindingSetOnce(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			binder := &ledgerBinder{}
-			service := NewForTest(TestConfig{Binder: binder, Capabilities: claimResolver{}})
+			service := NewForTest(TestConfig{Binder: binder, Capabilities: claimResolver{{Kind: string(api.Machine)}: ledgerMachine{}}})
 			opened, err := service.serving(command{}).bind(context.Background(), testContextName, test.decided)
 			if err != nil {
 				t.Fatalf("bind: %v", err)
@@ -143,4 +143,11 @@ func TestBindingLedgerDerivesEveryBindingSetOnce(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ledgerMachine answers only the facts of a kept Machine's own step.
+type ledgerMachine struct{ Capability }
+
+func (c ledgerMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return ownFacts(c, block), nil
 }

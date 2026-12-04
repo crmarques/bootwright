@@ -255,14 +255,21 @@ func (p plannedCapability) Keep(ctx context.Context, execution Execution) ([]Pro
 }
 
 // Facts answers the wrapped capability's facts as a block bound to its hosts
-// that names no node or kept-online host, as the wrapper has always answered.
+// that names no node or kept-online host, as the wrapper has always answered,
+// keeping the Machine the block realizes, claims or prepares.
 func (p plannedCapability) Facts(block reconciliation.Block) (Facts, error) {
 	facts, err := p.Capability.Facts(block)
+	var hosts []HostLink
+	for _, link := range facts.Hosts {
+		if link.Relation.Own() {
+			hosts = append(hosts, link)
+		}
+	}
 	if err != nil {
 		facts = Facts{}
 	}
 	facts.Bound, facts.KeptOnline, facts.OnlineKept = true, false, nil
-	hosts := LinkHosts(RunsOn, facts.Machines(RunsOn))
+	hosts = append(hosts, LinkHosts(RunsOn, facts.Machines(RunsOn))...)
 	if p.nodes {
 		hosts = append(hosts, LinkHosts(NodeOf, facts.Machines(NodeOf))...)
 	}
@@ -420,3 +427,5 @@ func (j *CapabilityJourney) WithMachineDriver(drive func(context.Context, Execut
 func (j *CapabilityJourney) WithPause(pause func(context.Context, time.Duration) error) {
 	j.Service = j.Service.reconfigured(func(c *TestConfig) { c.Options.Pause = pause })
 }
+
+func OwnFacts(double any, block reconciliation.Block) Facts { return ownFacts(double, block) }

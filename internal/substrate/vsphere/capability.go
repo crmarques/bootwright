@@ -78,8 +78,8 @@ func (c MachineCapability) Removal(ctx context.Context, b reconciliation.Block) 
 	return actions(reconciliation.Destroy, r), nil
 }
 
-func (MachineCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}.Of(lifecycle.Realizes, block.Object), nil
 }
 
 func (MachineCapability) DeletesMachine(reconciliation.Block) bool { return true }

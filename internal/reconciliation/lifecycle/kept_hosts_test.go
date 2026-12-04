@@ -665,3 +665,7 @@ func TestAContinuedStagedDestroyRebindsTheAccessCredentialOfAKeptNode(t *testing
 func (c *keptNodeInstall) Facts(block reconciliation.Block) (Facts, error) {
 	return doubleFacts(c, block)
 }
+
+func (m keptNodeMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.testCapability.Facts(block))
+}

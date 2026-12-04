@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
@@ -20,10 +19,10 @@ func (s Service) startReach(ctx context.Context, bound Capability, execution Exe
 		return nil
 	}
 	known := reconciliation.Plan{Blocks: []reconciliation.Block{execution.Block}}
-	bindings, kept := s.capabilities.Bindings(), map[string]bool{}
+	kept := map[string]bool{}
 	for _, proof := range execution.ApplyProved {
 		known.Blocks = append(known.Blocks, proof.Block)
-		if proof.Block.Kind == string(api.Machine) && managedPowerTarget(bindings, proof.Block) && proof.Operation != current {
+		if s.realizes(proof.Block) && proof.Operation != current {
 			kept[proof.Block.Object] = true
 		}
 	}
@@ -52,9 +51,8 @@ func (s Service) startReach(ctx context.Context, bound Capability, execution Exe
 
 func (s Service) machinePower(run invocation, execution Execution) func(context.Context, string, bool) error {
 	return func(ctx context.Context, name string, on bool) error {
-		bindings := s.capabilities.Bindings()
 		for _, proof := range execution.ApplyProved {
-			if proof.Object != name || !managedPowerTarget(bindings, proof.Block) {
+			if proof.Object != name || !s.realizes(proof.Block) {
 				continue
 			}
 			if proof.State != reconciliation.BlockDone || s.options.DriveMachine == nil {
@@ -113,7 +111,7 @@ func (s Service) driveMachine(ctx context.Context, material stepMaterial, execut
 func (s Service) machineStopped(run invocation, execution Execution) func(context.Context, string) (bool, error) {
 	return func(ctx context.Context, name string) (bool, error) {
 		for _, dependency := range execution.ApplyProved {
-			if dependency.Object != name || !managedPowerTarget(s.capabilities.Bindings(), dependency.Block) {
+			if dependency.Object != name || !s.realizes(dependency.Block) {
 				continue
 			}
 			_, state, err := s.recordedMachinePower(ctx, run, execution, dependency.Block)
@@ -158,10 +156,9 @@ func (s Service) containedRemoval(ctx context.Context, run invocation, execution
 	if len(hosts) == 0 || run.clusterStarts == nil {
 		return engineRecordsDamaged.Fail("the original apply of block "+execution.Block.ID+" does not record the node Machines of the host cluster its hosted Machines run on", "")
 	}
-	bindings := s.capabilities.Bindings()
 	hosts = slices.DeleteFunc(hosts, func(host string) bool {
 		return !slices.ContainsFunc(execution.ApplyProved, func(proof BlockEvidence) bool {
-			return proof.Object == host && managedPowerTarget(bindings, proof.Block)
+			return proof.Object == host && s.realizes(proof.Block)
 		})
 	})
 	power := s.machinePower(run, execution)

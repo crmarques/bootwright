@@ -680,7 +680,7 @@ func instanceRunning(phase string) bool {
 
 func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	request, err := DecodeMachineRequest(block.Request)
-	return lifecycle.Facts{OnlineRemoval: err == nil && request.HostCluster != ""}, err
+	return lifecycle.Facts{OnlineRemoval: err == nil && request.HostCluster != ""}.Of(lifecycle.Realizes, block.Object), err
 }
 
 func (MachineCapability) PowerContainer(block reconciliation.Block) (reconciliation.ObjectRef, error) {

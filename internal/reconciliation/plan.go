@@ -141,8 +141,6 @@ type Block struct {
 
 const ManagedMachineFamily = "substrate-machine"
 
-const HardwareClaimFamily = "machine-hardware"
-
 type Plan struct {
 	Preparation *PreparationScope `json:"preparation,omitempty"`
 	Verb        Verb              `json:"verb"`

@@ -453,3 +453,7 @@ func TestRegisteredDestroyResumesAfterAnUnprovedColdStart(t *testing.T) {
 		})
 	}
 }
+
+func (m *probedMachines) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.OwnFacts(m, block), nil
+}

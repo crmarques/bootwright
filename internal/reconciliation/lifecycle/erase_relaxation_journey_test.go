@@ -191,6 +191,6 @@ func waiverDigest(t *testing.T, tokens []string) string {
 	return ""
 }
 
-func (installedSystem) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+func (c installedSystem) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.OwnFacts(c, block), nil
 }

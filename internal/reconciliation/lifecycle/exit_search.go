@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -56,7 +55,7 @@ func (s engine) exitRemedy(ctx context.Context, name string, refused stagedFloor
 	live := held.scope.owned
 	var seeded []string
 	for _, block := range live.Blocks {
-		if refused.seeds(live, block) {
+		if refused.seeds(live, block, s.isStep(block)) {
 			seeded = append(seeded, block.ID)
 		}
 	}
@@ -138,7 +137,7 @@ func (s engine) impactOf(ctx context.Context, live reconciliation.Plan, seed sta
 	}
 	for _, block := range removal.Blocks {
 		capability := s.capabilityOf(block)
-		if block.Kind == string(api.Machine) {
+		if s.isStep(block) {
 			if deletion, deletes := capability.(MachineDeletion); deletes && deletion.DeletesMachine(block) {
 				note(impactErase, "deletes Machine/"+block.Object)
 			} else if release, releases := capability.(MachineRelease); releases && release.ReleasesMachine(block) {

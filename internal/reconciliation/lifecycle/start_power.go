@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
@@ -283,14 +282,13 @@ func unprovedPowerExit(name string) string {
 }
 
 func (s Service) powerTargets(decided operationPlan) ([]reconciliation.Block, error) {
-	bindings := s.capabilities.Bindings()
 	plan := decided.removed()
 	if decided.restores != "" {
 		plan = decided.plan
 	}
 	var blocks []reconciliation.Block
 	for _, block := range plan.Blocks {
-		if managedPowerTarget(bindings, block) {
+		if s.realizes(block) {
 			blocks = append(blocks, block)
 		}
 	}
@@ -316,7 +314,6 @@ type reachNeed struct {
 }
 
 func (s Service) reachTable(lineage, added reconciliation.Plan, running bool) ([]reachNeed, error) {
-	bindings := s.capabilities.Bindings()
 	var needs []reachNeed
 	for _, step := range added.Blocks {
 		block, found := lineage.Block(step.ID)
@@ -332,7 +329,7 @@ func (s Service) reachTable(lineage, added reconciliation.Plan, running bool) ([
 		}
 		for _, machine := range machines {
 			for _, kept := range lineage.Blocks {
-				if kept.Kind != string(api.Machine) || kept.Object != machine || !managedPowerTarget(bindings, kept) {
+				if !s.realizes(kept) || !s.stepOf(kept, machine) {
 					continue
 				}
 				if _, readded := added.Block(kept.ID); readded {
@@ -397,7 +394,8 @@ func (s engine) entryTargets(ctx context.Context, view View, decided operationPl
 		return blocks, nil
 	}
 	// Automatic discovery's frozen plan can select fewer machines than its installation admits.
-	return s.fleetBlocks(ctx, view, func(bound CapabilityBinding) bool { return bound.Family == reconciliation.ManagedMachineFamily })
+	fleet, err := s.fleetBlocks(ctx, view, func(_ CapabilityBinding, bound Capability) bool { _, reads := bound.(MachineStartPower); return reads })
+	return slices.DeleteFunc(fleet, func(block reconciliation.Block) bool { return !s.realizes(block) }), err
 }
 
 func automaticPreparation(decided operationPlan) bool {
@@ -427,13 +425,14 @@ func (s Service) containment(ctx context.Context, view View, decided operationPl
 	if len(kinds) == 0 || !automaticPreparation(decided) {
 		return known, managed, nil
 	}
-	fleet, err := s.fleetBlocks(ctx, view, func(bound CapabilityBinding) bool {
-		return bound.Family != reconciliation.ManagedMachineFamily && slices.Contains(kinds, bound.Kind)
+	fleet, err := s.fleetBlocks(ctx, view, func(binding CapabilityBinding, bound Capability) bool {
+		_, reads := bound.(MachineStartPower)
+		return !reads && slices.Contains(kinds, binding.Kind)
 	})
 	return append(known, fleet...), managed, err
 }
 
-func (s Service) fleetBlocks(ctx context.Context, view View, keep func(CapabilityBinding) bool) ([]reconciliation.Block, error) {
+func (s Service) fleetBlocks(ctx context.Context, view View, keep func(CapabilityBinding, Capability) bool) ([]reconciliation.Block, error) {
 	state, err := s.compile(ctx, view)
 	if err != nil {
 		return nil, err
@@ -445,12 +444,9 @@ func (s Service) fleetBlocks(ctx context.Context, view View, keep func(Capabilit
 	input := s.planInput(view, state, controller, nil)
 	var blocks []reconciliation.Block
 	for _, bound := range s.capabilities.Bindings() {
-		if !keep(bound) {
-			continue
-		}
 		capability, ok := s.capabilities.Resolve(bound.Kind, bound.Implementation)
-		if !ok {
-			return nil, planCapabilityMissing.Fail("a machine implementation cannot be resolved", "")
+		if !ok || !keep(bound, capability) {
+			continue
 		}
 		contribution, err := capability.Plan(ctx, input)
 		if err != nil {
@@ -560,8 +556,4 @@ func (s engine) finishBeforeStart(ctx context.Context, identity ContextIdentity,
 	result.Receipt.Next = string(next)
 	result.NextCommand = s.preparationRetry(identity.Name, contextCommand(identity.Name, "apply --dry-run", invocationFlags(stagedFloor{}, selection, nil)...), "--dry-run")
 	return result, nil
-}
-
-func managedPowerTarget(bindings []CapabilityBinding, block reconciliation.Block) bool {
-	return slices.Contains(bindings, CapabilityBinding{Kind: block.Kind, Implementation: block.Implementation, Family: reconciliation.ManagedMachineFamily})
 }

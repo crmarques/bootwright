@@ -5318,7 +5318,7 @@ func TestUnknownApplyResultNamesItsRecovery(t *testing.T) {
 
 func (c *testCapability) Facts(block reconciliation.Block) (Facts, error) {
 	if c.factsErr != nil {
-		return Facts{}, c.factsErr
+		return ownFacts(c, block), c.factsErr
 	}
 	return doubleFacts(c, block)
 }

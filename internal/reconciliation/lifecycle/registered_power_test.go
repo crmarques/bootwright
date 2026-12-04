@@ -220,7 +220,7 @@ func TestAnAddedStepNeverStartsAProvidedMachine(t *testing.T) {
 	t.Parallel()
 	service, plan := reachFixture(capability.EntryRunning, capability.EntryRunning, false)
 	resolver := service.capabilities.(keptResolver)
-	resolver[CapabilityBinding{Kind: "Machine", Implementation: "provided-machine-v1"}] = reachMachineCapability{}
+	resolver[CapabilityBinding{Kind: "Machine", Implementation: "provided-machine-v1"}] = providedReachMachine{}
 	resolver[CapabilityBinding{Kind: "CephCluster", Implementation: "ceph-host-v1"}] = powerCephHosts{hosts: []string{"ceph-1", "provided-1"}}
 	plan.Blocks = append(plan.Blocks, reachBlock("machine-provided-1", "Machine", "provided-machine-v1", "provided-1", reconciliation.StageMachines, nil))
 	for index := range plan.Blocks {
@@ -246,6 +246,19 @@ func (c powerCephHosts) Facts(block reconciliation.Block) (Facts, error) {
 	return doubleFacts(c, block)
 }
 
-func (powerEntry) Facts(reconciliation.Block) (Facts, error) { return Facts{}, nil }
+func (c powerEntry) Facts(block reconciliation.Block) (Facts, error) { return ownFacts(c, block), nil }
 
-func (reachMachineCapability) Facts(reconciliation.Block) (Facts, error) { return Facts{}, nil }
+func (c reachMachineCapability) Facts(block reconciliation.Block) (Facts, error) {
+	return ownFacts(c, block), nil
+}
+
+func (reachMachineCapability) hostRelation() HostRelation { return Realizes }
+
+// providedReachMachine is a provided Machine's step, which prepares its host and realizes none.
+type providedReachMachine struct{ reachMachineCapability }
+
+func (c providedReachMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return ownFacts(c, block), nil
+}
+
+func (providedReachMachine) hostRelation() HostRelation { return Prepares }

@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -72,12 +71,12 @@ func (f stagedFloor) named() string {
 	return named + " of clusters " + strings.Join(f.clusters, ", ")
 }
 
-func (f stagedFloor) seeds(plan reconciliation.Plan, block reconciliation.Block) bool {
-	return block.Stage.AtOrAbove(f.stage) && (len(f.clusters) == 0 || f.names(plan, block) || f.ownsMachine(block))
+func (f stagedFloor) seeds(plan reconciliation.Plan, block reconciliation.Block, step bool) bool {
+	return block.Stage.AtOrAbove(f.stage) && (len(f.clusters) == 0 || f.names(plan, block) || f.ownsMachine(block, step))
 }
 
-func (f stagedFloor) ownsMachine(block reconciliation.Block) bool {
-	return f.stage == reconciliation.StageMachines && block.Kind == string(api.Machine) && len(block.ClusterOwners) != 0 &&
+func (f stagedFloor) ownsMachine(block reconciliation.Block, step bool) bool {
+	return f.stage == reconciliation.StageMachines && step && len(block.ClusterOwners) != 0 &&
 		!slices.ContainsFunc(block.ClusterOwners, func(owner string) bool { return !slices.Contains(f.clusters, owner) })
 }
 

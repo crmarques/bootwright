@@ -99,17 +99,13 @@ func (s Service) hostsOf(block reconciliation.Block) []string {
 }
 
 func (s Service) hostRoles(plan reconciliation.Plan) (map[string]bool, map[string]bool) {
-	bindings := s.capabilities.Bindings()
 	installed, provided := map[string]bool{}, map[string]bool{}
 	for _, block := range plan.Blocks {
-		if block.Kind != string(api.Machine) {
-			continue
-		}
-		if managedPowerTarget(bindings, block) {
-			installed[block.Object] = true
-		}
-		if slices.Contains(bindings, CapabilityBinding{Kind: block.Kind, Implementation: block.Implementation, Family: reconciliation.HardwareClaimFamily}) {
-			provided[block.Object] = true
+		switch link, own := s.ownHost(block); {
+		case own && link.Relation == Realizes:
+			installed[link.Machine] = true
+		case own && link.Relation == Claims:
+			provided[link.Machine] = true
 		}
 	}
 	for machine := range installed {
@@ -216,7 +212,7 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 			return true
 		}
 		coverage := s.coverage(block)
-		if block.Kind != string(api.Machine) || block.Object != machine || coverage == "" {
+		if !s.stepOf(block, machine) || coverage == "" {
 			return false
 		}
 		return need == reconciliation.NeedHostReleased || need == reconciliation.NeedRootGone && reconciliation.RootGone(coverage)
@@ -270,7 +266,7 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 func (s Service) coverage(block reconciliation.Block) string {
 	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
 	covering, covers := capability.(HostCoverage)
-	if !ok || !covers || block.Kind != string(api.Machine) || s.recordsNothing(block) {
+	if _, own := s.ownHost(block); !ok || !covers || !own || s.recordsNothing(block) {
 		return ""
 	}
 	if coverage := covering.Coverage(block); reconciliation.KnownCoverage(coverage) {
@@ -311,10 +307,9 @@ func retirementNeed(capability Capability, block reconciliation.Block) string {
 }
 
 func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, before map[string]map[string]bool) (map[string][]string, map[string][]SurvivingConsumer) {
-	bindings := s.capabilities.Bindings()
 	removed := func(machine string) bool {
 		return slices.ContainsFunc(plan.Blocks, func(candidate reconciliation.Block) bool {
-			if candidate.Kind != string(api.Machine) || candidate.Object != machine {
+			if !s.stepOf(candidate, machine) {
 				return false
 			}
 			capability, ok := s.capabilities.Resolve(candidate.Kind, candidate.Implementation)
@@ -325,7 +320,7 @@ func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, befo
 				return true
 			}
 			release, releases := capability.(MachineRelease)
-			return releases && release.ReleasesMachine(candidate) && managedPowerTarget(bindings, candidate)
+			return releases && release.ReleasesMachine(candidate) && s.realizes(candidate)
 		})
 	}
 	hosts, survivors := map[string][]string{}, map[string][]SurvivingConsumer{}

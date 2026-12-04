@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -204,7 +203,7 @@ func (t operationPlan) keptSteps() []reconciliation.Block {
 }
 
 // presented are the lineage's binding and those presenting its plan's steps and kept Machines.
-func (t operationPlan) presented() []string {
+func (s Service) presented(t operationPlan) []string {
 	held := joinBindings(nil, t.presents.lineage)
 	for _, block := range t.plan.Blocks {
 		if !t.applyOnly[block.ID] {
@@ -212,7 +211,7 @@ func (t operationPlan) presented() []string {
 		}
 	}
 	for _, block := range t.keptSteps() {
-		if block.Kind == string(api.Machine) {
+		if s.isStep(block) {
 			held = joinBindings(held, t.presents.of(block.ID))
 		}
 	}
@@ -220,8 +219,8 @@ func (t operationPlan) presented() []string {
 	return held
 }
 
-func (t operationPlan) lenient() []string {
-	strict := t.presented()
+func (s Service) lenient(t operationPlan) []string {
+	strict := s.presented(t)
 	var held []string
 	for _, block := range t.plan.Blocks {
 		if binding := t.presents.of(block.ID); t.applyOnly[block.ID] && !slices.Contains(strict, binding) {

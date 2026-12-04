@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -23,10 +22,9 @@ type removalMachineGroup struct {
 }
 
 func (s Service) deferMachineStops(plan reconciliation.Plan, skip map[string]bool) *removalMachineGroup {
-	bindings := s.capabilities.Bindings()
 	var machines []reconciliation.Block
 	for _, block := range plan.Blocks {
-		if !skip[block.ID] && managedPowerTarget(bindings, block) {
+		if !skip[block.ID] && s.realizes(block) {
 			machines = append(machines, block)
 			skip[block.ID] = true
 		}
@@ -60,12 +58,11 @@ func (s Service) retirementStopGroups(decided operationPlan, skip map[string]boo
 			waitFor[host] = append(waitFor[host], block.ID)
 		}
 	}
-	bindings := s.capabilities.Bindings()
 	var groups []*removalMachineGroup
 	byPrerequisites := map[string]*removalMachineGroup{}
 	for _, block := range decided.plan.Blocks {
 		after := waitFor[block.Object]
-		if skip[block.ID] || len(after) == 0 || !managedPowerTarget(bindings, block) {
+		if skip[block.ID] || len(after) == 0 || !s.realizes(block) {
 			continue
 		}
 		key := strings.Join(after, "\x00")
@@ -307,7 +304,7 @@ func (s Service) proveKeptPower(ctx context.Context, store recordReader, name st
 			}
 			member, original, found := owned.of(target.Block)
 			reader, reads := s.capabilityOf(original).(MachineStartPower)
-			if !found || original.Kind != string(api.Machine) || original.Object != target.Machine || !reads {
+			if !found || !s.stepOf(original, target.Machine) || !reads {
 				return engineRecordsDamaged.Fail("the staged destroy keeps Machine/"+target.Machine+", which no step of its lineage can read the power of", "")
 			}
 			event := ProgressEvent{Phase: CheckPhase, Block: "kept-power-" + target.Block, Position: index + 1, Total: len(stage.KeptPower),

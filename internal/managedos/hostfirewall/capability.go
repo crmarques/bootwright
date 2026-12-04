@@ -198,9 +198,9 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	request, err := DecodeFirewallRequest(block.Request)
 	if err != nil {
-		return lifecycle.Facts{Bound: true, OnlineRemoval: true}, err
+		return lifecycle.Facts{Bound: true, OnlineRemoval: true}.Of(lifecycle.Prepares, block.Object), err
 	}
-	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, []string{request.Identity.Object}), Bound: true, OnlineRemoval: !request.Preparation}, nil
+	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, []string{request.Identity.Object}), Bound: true, OnlineRemoval: !request.Preparation}.Of(lifecycle.Prepares, block.Object), nil
 }
 
 func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {

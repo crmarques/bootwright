@@ -210,7 +210,9 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: []string{retained(request.Identity.Object)}}, nil
 }
 
-func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}.Of(lifecycle.Prepares, block.Object), nil
+}
 
 func retentionDescription(machine string) string {
 	return "retain the Satellite registration of " + machine

@@ -129,7 +129,9 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	return eraseRemoval(request, ""), nil
 }
 
-func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}.Of(lifecycle.Prepares, block.Object), nil
+}
 
 func eraseGroups(request EraseRequest) []reconciliation.Group {
 	machines := []string{request.Install.Identity.Object}

@@ -304,12 +304,16 @@ func TestOnlyStorageReadsTheObjectGatewayReference(t *testing.T) {
 }
 
 // familyInference counts, per pinned engine file, the places that infer a
-// host from a block's kind or a binding's family instead of the block's
-// Facts. The allowance only shrinks and reaches zero when WP5.18's host links
-// replace them; a new inference fails.
+// host from a block's kind or a binding's family instead of the host links of
+// the block's Facts; a new inference fails. The composition guard keeps its
+// two: it ties the realizes-machine role to the binding family other domains
+// address a Machine by. The preparation stop's one names the kind of the
+// pending object in a diagnostic.
 var familyInference = map[string]int{
-	"staged.go":      11,
-	"start_power.go": 7,
+	"staged.go": 0, "start_power.go": 0, "removal_phases.go": 0, "staged_floor.go": 0,
+	"removal_machine_power.go": 0, "registered_power.go": 0, "presenting.go": 0, "frozenbinding.go": 0,
+	"exit_search.go": 0, "service.go": 0, "block_facts.go": 0, "binding_ledger.go": 0,
+	"preparation_closure.go": 1, "contract_guard.go": 2,
 }
 
 func TestPinnedEngineFilesInferNoNewHostFromKindOrFamily(t *testing.T) {

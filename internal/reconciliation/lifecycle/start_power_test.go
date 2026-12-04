@@ -396,3 +396,15 @@ func TestCanceledStartPowerJoinsInFlightReadingsWithoutAdmittingMore(t *testing.
 		t.Fatalf("joined %d readings, admitted %d more and wrote %d times", joined, len(entered), h.workspace.mutations)
 	}
 }
+
+func (m machineCapability) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.testCapability.Facts(block))
+}
+
+func (m powerMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.testCapability.Facts(block))
+}
+
+func (m concurrentPowerMachine) Facts(block reconciliation.Block) (Facts, error) {
+	return realizedFacts(m.testCapability.Facts(block))
+}

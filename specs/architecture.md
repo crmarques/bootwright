@@ -493,12 +493,15 @@ matched anywhere else, and implementing a stub removes it from `stubCapabilities
    `TestBoundPlaybooksCoverExactlyTheOfferedCapabilities` and
    `TestEveryBoundPlaybookExistsInTheEmbeddedCollection` fail until those
    agree with each other and the collection.
-   A capability that reads machine power (`lifecycle.MachineStartPower`) is
-   bound in `reconciliation.ManagedMachineFamily`, and a binding in that family
-   reads power: the Service refuses every operation with `engine.wiring-missing`,
-   naming the binding, before any effect when they disagree, and
+   A capability that reads machine power (`lifecycle.MachineStartPower`)
+   realizes a Machine and is bound in `reconciliation.ManagedMachineFamily`,
+   and a binding in that family reads power; its blocks link that Machine
+   `realizes` in their facts, the only place the engine reads power targets
+   from. The resolver's `Agree` guard refuses every operation with
+   `engine.wiring-missing`, naming the binding, before any effect when the
+   family, the role or the power face disagree, and
    `TestEveryProductionMachineBindingReadsPowerExactlyInTheManagedFamily`
-   holds this build to it. The resolver's `Agree` guard refuses the same way
+   holds this build to it. The guard refuses the same way
    a binding whose role, faces and methods disagree
    (`TestEveryBindingAgreesWithItsContract`).
 6. Add its playbooks, role and protocol plugin to the

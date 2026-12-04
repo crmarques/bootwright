@@ -42,7 +42,7 @@ func (s engine) proveShared(ctx context.Context, name string, decided operationP
 	if err == nil {
 		return err
 	}
-	for _, binding := range decided.ledger("").Strict {
+	for _, binding := range s.ledger(decided, "").Strict {
 		bound, reopened := s.binder.Reopen(ctx, custody.BindingRequest{ContextName: name, BindingID: binding})
 		for _, item := range bound {
 			item.Material.Clear()

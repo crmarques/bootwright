@@ -101,7 +101,9 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 		Groups:  groups(reconciliation.Destroy, request), Consumes: []string{}}, nil
 }
 
-func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}.Of(lifecycle.Claims, block.Object), nil
+}
 
 func (c Capability) PromptApplyStart(ctx context.Context, p lifecycle.Probe) error {
 	request, err := DecodeRequest(p.Block.Request)
