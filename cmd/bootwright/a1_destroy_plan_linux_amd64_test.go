@@ -5,7 +5,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
+	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -21,7 +24,7 @@ import (
 // lab-rhel+provided-time.
 const a1DestroyPlan = "testdata/a1-destroy-plan-lab-rhel+provided-time.json"
 
-var a1Build = operationstore.Executable{Version: "a1", Commit: "68a0d2e84f3c1d09a52a4b4b1f1a0d8a5f0c0e11"}
+var a1Build = operationstore.Executable{Version: "a1", Commit: "68a0d2e84f7005c4a576d3f71b09f86685115028"}
 
 // seedA1Destroy registers, beside the context's applied operation, a whole
 // destroy the A1 build registered with its frozen plan, whose hardware release
@@ -76,7 +79,9 @@ func seedA1Destroy(t *testing.T, e *walkEngine, plan reconciliation.Plan, state 
 // lacks the effects and basis this build freezes for its declared steps, so
 // its preview, its continuation and its replacement each refuse
 // destroy.inverse-moved before any effect, naming the step and the build that
-// registered it, and run no adapter.
+// registered it, and run no adapter and write nothing under the store. Where
+// the first step the proof finds moved is one this build settles by
+// declaration, the refusal says so.
 func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(a1DestroyPlan)
@@ -92,12 +97,24 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 			t.Fatalf("the A1 fixture already freezes %s's effects or basis", block.ID)
 		}
 	}
-	for name, state := range map[string]reconciliation.OperationState{"continuation": reconciliation.OperationRunning, "replacement": reconciliation.OperationFailed} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		state    reconciliation.OperationState
+		declared bool
+	}{
+		{name: "continuation", state: reconciliation.OperationRunning},
+		{name: "replacement", state: reconciliation.OperationFailed},
+		{name: "a declared step first", state: reconciliation.OperationRunning, declared: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			engine := walkOf(t, "lab-rhel+provided-time")
 			engine.applyWhole()
-			seeded := seedA1Destroy(t, engine, plan, state)
+			seededPlan := plan
+			if tc.declared {
+				seededPlan = declaredStepFirst(t, engine, plan)
+			}
+			seeded := seedA1Destroy(t, engine, seededPlan, tc.state)
 			var stored []byte
 			read := func() (operationstore.Operation, []byte) {
 				var operation operationstore.Operation
@@ -120,8 +137,12 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 				return operation, bytes
 			}
 			before, stored := read()
-			if string(stored) != string(data) {
+			if !tc.declared && string(stored) != string(data) {
 				t.Fatal("the store holds other bytes than the A1 fixture")
+			}
+			tree := storeTree(t, engine.root)
+			if !slices.ContainsFunc(slices.Collect(maps.Keys(tree)), func(name string) bool { return strings.HasSuffix(name, seeded.ID+"/plan.json") }) {
+				t.Fatalf("the store tree under %s holds no plan of %s", engine.root, seeded.ID)
 			}
 			_, previewErr := engine.service.Plan(context.Background(), lifecycle.PlanRequest{ContextName: engine.name, Verb: reconciliation.Destroy})
 			_, destroyErr := engine.service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: engine.name, SkipConfirmation: true, Unattended: true})
@@ -130,7 +151,11 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 				if !slices.Equal(refusalCodes(err), []string{"destroy.inverse-moved"}) {
 					t.Fatalf("the %s of the A1 removal answers %+v", verb, reported)
 				}
-				if message := reported[0].Message; !strings.Contains(message, "no effects and no basis") || !strings.Contains(message, "this executable computes the effects") {
+				computes := "this executable computes the effects"
+				if tc.declared {
+					computes = "settles it by declaration"
+				}
+				if message := reported[0].Message; !strings.Contains(message, "no effects and no basis") || !strings.Contains(message, computes) {
 					t.Errorf("the %s names %q", verb, message)
 				}
 				if remedy := reported[0].Remediation; !strings.Contains(remedy, seeded.ID) || !strings.Contains(remedy, a1Build.Commit) {
@@ -144,6 +169,81 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 			if after.State != before.State || after.Updated != before.Updated || string(unchanged) != string(stored) {
 				t.Fatalf("the refusal changed the A1 removal from %+v to %+v", before, after)
 			}
+			moved := storeTree(t, engine.root)
+			for name, data := range moved {
+				if old, held := tree[name]; !held || old != data {
+					t.Errorf("the refusal wrote %s", name)
+				}
+			}
+			for name := range tree {
+				if _, kept := moved[name]; !kept {
+					t.Errorf("the refusal removed %s", name)
+				}
+			}
 		})
 	}
+}
+
+// storeTree reads every file under the context store, byte for byte.
+func storeTree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	tree := map[string]string{}
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		data, err := os.ReadFile(name)
+		tree[name] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tree
+}
+
+// declaredStepFirst is the A1 plan with this build's effects and basis on
+// every step before the first one this build settles by declaration, so that
+// step is the first the proof finds moved.
+func declaredStepFirst(t *testing.T, engine *walkEngine, plan reconciliation.Plan) reconciliation.Plan {
+	t.Helper()
+	var applied reconciliation.Plan
+	err := engine.repository.MutateLifecycle(context.Background(), engine.name, func(tx lifecycle.Transaction) error {
+		store := operationstore.New(tx.Operations(), tx.Logs(), exitStamp)
+		index, err := store.Index(context.Background())
+		if err == nil {
+			applied, err = store.ReadPlan(context.Background(), index.Current)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	preview, err := lifecycle.RemovalPreview(context.Background(), engine.capabilities, applied, nil)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	definitions := make([]reconciliation.BlockDefinition, 0, len(plan.Blocks))
+	declared := ""
+	for _, block := range plan.Blocks {
+		definition := block.BlockDefinition
+		computed, _ := preview.Plan.Block(block.ID)
+		switch {
+		case computed.Inverse != nil && computed.Inverse.Basis == reconciliation.BasisDeclared && declared == "":
+			declared = block.ID
+		case declared == "" && computed.Inverse != nil:
+			inverse := reconciliation.Inverse{}
+			if definition.Inverse != nil {
+				inverse = *definition.Inverse
+			}
+			inverse.Effects, inverse.Basis = reconciliation.CloneEffects(computed.Inverse.Effects), computed.Inverse.Basis
+			definition.Inverse = &inverse
+		}
+		definitions = append(definitions, definition)
+	}
+	moved, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)
+	if err != nil || declared == "" {
+		t.Fatalf("no A1 plan with a declared step first (%q): %v", declared, diagnostics.Of(err))
+	}
+	return moved
 }

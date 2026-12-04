@@ -771,6 +771,7 @@ type walkEngine struct {
 	name         string
 	runner       *walkRunner
 	repository   *contextfs.Store
+	root         string
 	service      lifecycle.Service
 	capabilities lifecycle.CapabilityResolver
 	services     cli.Services
@@ -825,7 +826,7 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 		t.Fatalf("the walk composes a real host port: %v", found)
 	}
 	service := lifecycle.New(repository, compiler, custody.binder, testLifecycleHost{}, automationDigest{}, testLifecycleGuard{}, capabilities, options)
-	return &walkEngine{t: t, name: name, runner: runner, repository: repository, service: service, capabilities: capabilities, services: services, secretTypes: walkSecretTypes(t, sources)}
+	return &walkEngine{t: t, name: name, runner: runner, repository: repository, root: root, service: service, capabilities: capabilities, services: services, secretTypes: walkSecretTypes(t, sources)}
 }
 
 // walkInputRoots are the directories a corpus input is read from: its own
