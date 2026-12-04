@@ -75,7 +75,7 @@ var (
 		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineRecordsContradict = diagnostics.Stop{Code: "engine.records-contradict", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "an incomplete operation holds records that contradict what it started", Remedy: "read the records with bootwright status --context <context>, then delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine",
+		Meaning: "an incomplete operation holds records that contradict what it started", Remedy: "read the records with bootwright status --context <context>; a fresh destroy naming one --authorize relaxation or --unregistered acknowledgement that the unfinished steps of an incomplete destroy admit and its plan does not hold replaces it, and otherwise the only exit is to delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDeleteContext}}}
 	engineOtherVerbIncomplete = diagnostics.Stop{Code: "engine.other-verb-incomplete", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
