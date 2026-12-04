@@ -28,6 +28,7 @@ type step struct {
 	// unstarted is an attempt that could not start. It performed no effect
 	// and recorded nothing, so state is the one the block already had.
 	unstarted bool
+	observing bool
 	announced bool
 	position  int
 	warnings  []operationstore.Warning
@@ -52,7 +53,8 @@ type scheduler struct {
 	worked    map[string]bool
 	announced map[string]int
 	// An unstarted attempt blocks further admission; its refusal may affect others.
-	unstarted map[string]bool
+	unstarted           map[string]bool
+	causedByObservation map[string]bool
 	// held maps each exclusive resource in use to the block using it.
 	held          map[string]string
 	leases        map[string]proofLease
@@ -165,7 +167,7 @@ func (s engine) newScheduler(work invocation, states reconciliation.BlockStates,
 		keepGoing: s.command.keepGoing && work.operation.Verb == reconciliation.Destroy,
 		service:   s, invocation: work, selection: selection, bound: s.concurrency(),
 		states: states, readiness: newReadiness(plan, states), running: map[string]bool{}, observed: map[string]bool{}, worked: map[string]bool{},
-		unstarted: map[string]bool{}, announced: map[string]int{},
+		unstarted: map[string]bool{}, causedByObservation: map[string]bool{}, announced: map[string]int{},
 		held: map[string]string{}, leases: s.proofLeases(plan), leasedKeys: map[string]*leaseHold{}, throttled: map[string]int{}, throttle: s.Throttle(), causes: map[string]error{},
 		results: make(chan step, len(plan.Blocks)),
 		phases:  phases, removalPlanPhases: removalPlanPhases,
@@ -431,7 +433,7 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 				state = c.reread(ctx, block.ID, prior, state, recorded)
 			}
 		}
-		c.results <- step{block: block.ID, state: state, err: err, unstarted: unstarted, announced: announced, position: position + 1, warnings: warnings}
+		c.results <- step{block: block.ID, state: state, err: err, unstarted: unstarted, observing: observing, announced: announced, position: position + 1, warnings: warnings}
 	}()
 }
 
@@ -509,8 +511,10 @@ func (c *scheduler) settle(finished step) {
 	}
 	if held := errors.As(finished.err, new(retryHeld)); !held || c.causes[finished.block] == nil {
 		delete(c.causes, finished.block)
+		delete(c.causedByObservation, finished.block)
 		if finished.err != nil {
 			c.causes[finished.block] = finished.err
+			c.causedByObservation[finished.block] = finished.observing
 		}
 	}
 }
@@ -568,7 +572,7 @@ func (c *scheduler) reported(block string) []diagnostics.Diagnostic {
 	if errors.As(err, new(retryHeld)) {
 		return c.named(block, diagnostics.Of(engineOutcomeUnknown.Fail("the outcome of "+block+" is still unknown: no observation of it completed after a removal recorded its effect unread", "repeat "+c.observingCommand()+" to observe it again")))
 	}
-	if c.unstarted[block] {
+	if c.unstarted[block] && !c.causedByObservation[block] {
 		return c.named(block, diagnostics.Of(engineStartUnrecorded.Fail("the attempt of the block "+block+" could not record its start, so it performed no effect", "")))
 	}
 	return c.named(block, diagnostics.Of(engineEscaped.Fail("the block "+block+" stopped on a failure that escaped a typed boundary", "")))

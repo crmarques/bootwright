@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -236,6 +237,36 @@ func TestADeclaredRetryWaitsForAnObservationThatCompletes(t *testing.T) {
 			t.Fatalf("the continuing apply = %+v, %+v", retried, diagnostics.Of(err))
 		}
 		observedFirst(t, h, []string{"observe:install", "apply:install"})
+	})
+	t.Run("published then failed untyped", func(t *testing.T) {
+		t.Parallel()
+		h, interrupted := declaredApply(t)
+		state := path.Join(interrupted, "blocks", "install", "state.json")
+		h.workspace.area.fail["replace "+state] = errors.New("interrupted")
+		if _, err := destroy(h); err == nil {
+			t.Fatal("a destroy whose declared row never moved its block completed")
+		}
+		delete(h.workspace.area.fail, "replace "+state)
+		resetCalls(h, reconciliation.EffectNoEffect)
+		h.workspace.area.mutex.Lock()
+		h.workspace.area.failAfter = map[string]error{"replace " + state: errors.New("input/output error")}
+		h.workspace.area.mutex.Unlock()
+		stopped, err := apply(h)
+		h.workspace.area.mutex.Lock()
+		_, armed := h.workspace.area.failAfter["replace "+state]
+		h.workspace.area.mutex.Unlock()
+		if armed {
+			t.Fatal("the publish that lands and then fails never fired")
+		}
+		observedFirst(t, h, nil)
+		if firstCode(err) != "engine.escaped" || stopped == nil || stopped.Receipt.State != string(reconciliation.OperationFailed) {
+			t.Fatalf("an apply whose roll forward landed and then failed untyped = %+v, %+v", stopped, diagnostics.Of(err))
+		}
+		for _, reported := range diagnostics.Of(err) {
+			if reported.Code == "engine.start-unrecorded" || strings.Contains(reported.Message, "input/output") {
+				t.Fatalf("the stop blames a start that was never attempted, or shows the failure's own words: %+v", reported)
+			}
+		}
 	})
 }
 

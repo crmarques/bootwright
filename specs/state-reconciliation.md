@@ -1484,7 +1484,9 @@ The engine starts every attempt in one place, which reads those records again
 first (`TestEveryAttemptStartsBehindTheRetryBoundary`,
 `TestNoAttemptStartsWhileItsBlockWaitsOnAnObservation`). So a block still
 waiting starts no attempt in that invocation, whichever earlier call failed,
-and the apply stops with the cause that left it waiting, else
+and the apply stops with the failure of the roll-forward or observing step
+that left it waiting, named as any [block's cause](#block-transitions) is,
+with `engine.escaped` for one that carries no diagnostic, else
 `engine.outcome-unknown`. A restoring apply plans the block in a new operation
 and hands its attempt no evidence
 (`TestARestoreRetriesADeclaredBlockInANewOperationWithNoEvidence`). No other
@@ -1731,8 +1733,9 @@ errno, raised by a write to the record or log stores, says the host refused is
 the [engine stop](cli/stops.md#engine-stops) of that fault: a filesystem with
 no room (`ENOSPC`, `EDQUOT`, `EFBIG`), a read-only one, a denied access or a
 device error. Otherwise it is `engine.start-unrecorded` naming the block when
-the attempt recorded no start, and `engine.escaped` for any other failure
-without a diagnostic, a capability's own errno included
+an attempt recorded no start, and `engine.escaped` for any other failure
+without a diagnostic, a capability's own errno and the failure of a
+roll-forward or observing step included
 (`TestACapabilityFullDiskIsNotBlamedOnTheRecordStores`).
 
 A block that an invocation finds `running` lost its executor mid-attempt.
