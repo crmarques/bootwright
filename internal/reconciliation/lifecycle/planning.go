@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"slices"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -211,7 +212,7 @@ func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan
 	return binding, nil
 }
 
-func admitDefinitions(definitions []reconciliation.BlockDefinition, state *compilation.State, bound CapabilityBinding, contributed []reconciliation.BlockDefinition, gated bool, members map[string]string, roots map[string]bool, targeted bool) ([]reconciliation.BlockDefinition, error) {
+func admitDefinitions(definitions []reconciliation.BlockDefinition, state *compilation.State, bound CapabilityBinding, contributed []reconciliation.BlockDefinition, gated bool, members map[string][]string, roots map[string]bool, targeted bool) ([]reconciliation.BlockDefinition, error) {
 	for _, definition := range contributed {
 		if gated && len(definition.Consumes) != 0 {
 			return nil, planCapabilityDefect.Fail("a preparation cannot authorize gated destructive effects", "prepare only controller, media and inventory prerequisites")
@@ -221,8 +222,11 @@ func admitDefinitions(definitions []reconciliation.BlockDefinition, state *compi
 		}
 		definition.Family = bound.family()
 		definition.ClusterOwners = clusterOwners(state.Effective(), definition)
-		if owner := members[definition.Object]; definition.Kind == string(api.Machine) && owner != "" {
-			definition.ClusterOwners = []string{owner}
+		if owners := members[definition.Object]; definition.Kind == string(api.Machine) && len(owners) != 0 {
+			if len(owners) > 2 {
+				return nil, planCapabilityDefect.Fail("Machine/"+definition.Object+" is a node of more than two clusters: "+strings.Join(owners, ", "), "make the Machine a node of at most two clusters")
+			}
+			definition.ClusterOwners = slices.Clone(owners)
 		}
 		definitions = append(definitions, definition)
 		if targeted {

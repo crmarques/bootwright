@@ -95,7 +95,7 @@ func (s Service) automaticScope(ctx context.Context, view View, selection reconc
 		scope = &reconciliation.PreparationScope{Kind: definition.Kind, Command: string(reconciliation.Apply), Targets: slices.Compact(targets), PreparePrerequisites: true}
 		if selection.Targeted() {
 			for _, target := range scope.Targets {
-				if !slices.Contains(selection.Machines, target) && !slices.Contains(selection.Clusters, members[target]) {
+				if !slices.Contains(selection.Machines, target) && !slices.ContainsFunc(members[target], func(owner string) bool { return slices.Contains(selection.Clusters, owner) }) {
 					outside = append(outside, target)
 				}
 			}

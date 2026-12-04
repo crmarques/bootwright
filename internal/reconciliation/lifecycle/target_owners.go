@@ -33,13 +33,18 @@ func clusterOwners(catalog api.Catalog, block reconciliation.BlockDefinition) []
 }
 
 // clusterMachineOwners identifies the direct membership visible before
-// discovery supplies enough evidence to build the installation DAG.
-func clusterMachineOwners(catalog api.Catalog) map[string]string {
-	owners := map[string]string{}
+// discovery supplies enough evidence to build the installation DAG: every
+// cluster a Machine is a node of, sorted.
+func clusterMachineOwners(catalog api.Catalog) map[string][]string {
+	owners := map[string][]string{}
 	for _, object := range catalog.Clusters() {
 		for _, machine := range api.ClusterNodeMachines(object) {
-			owners[machine] = object.Name()
+			owners[machine] = append(owners[machine], object.Name())
 		}
+	}
+	for machine, names := range owners {
+		slices.Sort(names)
+		owners[machine] = slices.Compact(names)
 	}
 	return owners
 }

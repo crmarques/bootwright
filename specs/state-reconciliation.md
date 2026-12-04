@@ -3979,7 +3979,10 @@ realizing blocks. A name the plan the apply registers or continues holds no bloc
 `apply.target-unknown`, naming it, before any effect
 (`TestASelectedTargetThePlanHoldsNoBlockForRefusesNamingIt`).
 The planner freezes generated and child blocks' cluster ownership alongside
-their typed object identity. A cluster selector refuses a frozen plan whose
+their typed object identity. A Machine step's owners are every cluster the Machine
+is a node of, so a converged node keeps both; a Machine named by more than two
+clusters refuses `plan.capability-defect`
+(`TestClusterMachineOwnersFreezesEveryOwnerOfAConvergedNode`). A cluster selector refuses a frozen plan whose
 child blocks lack that ownership with `apply.target-ownership-missing`
 (`TestAClusterSelectionOverAPlanWithoutClusterOwnershipRefusesTargetOwnershipMissing`).
 The operator can continue it by stage. A block with two cluster owners, such as Ceph
