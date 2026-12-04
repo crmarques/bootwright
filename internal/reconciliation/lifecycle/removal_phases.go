@@ -382,8 +382,8 @@ func (s Service) home(plan reconciliation.Plan, consumer reconciliation.Block, c
 			return home, nil
 		}
 		found := facts.Machines(NodeOf)
-		if len(found) == 0 {
-			continue
+		if len(found) == 0 && (facts.Bound || len(facts.Hosts) != 0) {
+			return home, nil
 		}
 		machines = append(machines, found...)
 	}

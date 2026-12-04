@@ -410,3 +410,29 @@ func (c *consumingTestCapability) Facts(block reconciliation.Block) (Facts, erro
 func (m releasingMachine) Facts(block reconciliation.Block) (Facts, error) {
 	return realizedFacts(m.deletingMachine.Facts(block))
 }
+
+func TestAHomeBlockBoundToNoNodeLeavesItsConsumerNoNodes(t *testing.T) {
+	t.Parallel()
+	h, c, _ := consumerHarness(t)
+	consumed(c)
+	extra := stagedDefinition("cluster-extra", reconciliation.StageClusters, "cluster")
+	extra.Object = "cluster"
+	consumer := stagedDefinition("consumer", reconciliation.StageClusters, "cluster")
+	for _, test := range []struct {
+		definitions []reconciliation.BlockDefinition
+		want        []string
+	}{
+		{[]reconciliation.BlockDefinition{stagedDefinition("cluster", reconciliation.StageClusters), consumer}, []string{"ocp-01"}},
+		{[]reconciliation.BlockDefinition{stagedDefinition("cluster", reconciliation.StageClusters), extra, consumer}, nil},
+	} {
+		plan, err := reconciliation.NewPlan(reconciliation.Apply, test.definitions)
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, _ := plan.Block("consumer")
+		home, machines := h.service.home(plan, block, c)
+		if home != (reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "cluster"}) || !slices.Equal(machines, test.want) || (test.want == nil) != (machines == nil) {
+			t.Fatalf("home over %d blocks = %v %v, want %v", len(plan.Blocks), home, machines, test.want)
+		}
+	}
+}
