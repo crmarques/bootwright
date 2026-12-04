@@ -993,6 +993,10 @@ func (v *testView) RetainDependencies(_ context.Context, sources []prerequisites
 // engine calls it from each running block's own goroutine, so what it records
 // is guarded.
 type testCapability struct {
+	// attemptLends counts, per block, each lend of bound material to an
+	// attempt (lendBound under engine.attempt), read from the declaration it
+	// consults.
+	attemptLends map[string]int
 	requestOnly  bool
 	mutex        sync.Mutex
 	definitions  []reconciliation.BlockDefinition
@@ -1144,6 +1148,9 @@ func (c *testCapability) SecretReferences(block reconciliation.Block) ([]string,
 		return nil, err
 	}
 	c.mutex.Lock()
+	if c.attemptLends != nil && lendingAnAttempt() {
+		c.attemptLends[block.ID]++
+	}
 	definitions, bound, requestOnly := slices.Clone(c.definitions), slices.Clone(c.secrets), c.requestOnly
 	c.mutex.Unlock()
 	if requestOnly || len(definitions) == 0 || definitions[0].ID != block.ID {

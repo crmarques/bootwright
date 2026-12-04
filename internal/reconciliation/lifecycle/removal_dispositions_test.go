@@ -152,6 +152,29 @@ func TestARecomputedEffectOrBasisThatDiffersRefusesBeforeAnyEffect(t *testing.T)
 			requireMovedBeforeAnyEffect(t, h, registered, "storage", "destroy.inverse-moved")
 		})
 	}
+	t.Run("a replacement with an unproved step", func(t *testing.T) {
+		h, relaxer := relaxingHarness(t)
+		claim := func(object string) {
+			h.capability.effects = map[string][]reconciliation.LocatedEffect{"charlie": {reconciliation.RemovedEffect(reconciliation.EffectConfiguration, reconciliation.RootOf("charlie"), object)}}
+		}
+		claim("the charlie unit")
+		replaced := unknownRelaxedRemoval(t, h, nil)
+		claim("the charlie units")
+		h.capability.mutex.Lock()
+		h.capability.calls = nil
+		h.capability.mutex.Unlock()
+		h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
+		_, err := destroyRelaxed(h, map[string]string{"bravo": EraseMetadataClear}, reconciliation.AuthorizationDataLoss)
+		h.capability.mutex.Lock()
+		calls := slices.Clone(h.capability.calls)
+		h.capability.mutex.Unlock()
+		if reported := diagnostics.Of(err); firstCode(err) != "destroy.inverse-moved" || len(calls) != 0 || !strings.Contains(reported[0].Message, "charlie") {
+			t.Fatalf("the replacement of an unproved removal = %v after calls %v", reported, calls)
+		}
+		if len(relaxer.relaxed) == 0 || currentOperation(t, h) != replaced {
+			t.Fatalf("the refusal was not a replacement's (relaxed %v) or registered %s over %s", relaxer.relaxed, currentOperation(t, h), replaced)
+		}
+	})
 }
 
 // Every member the inverse freezes is proved again before any effect, so a

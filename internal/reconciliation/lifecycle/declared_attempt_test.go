@@ -3,6 +3,8 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"maps"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -48,6 +50,9 @@ func TestADeclaredRemovalRunsNoAdapterAndLendsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied := len(executedBlocks(h))
+	h.capability.mutex.Lock()
+	h.capability.attemptLends = map[string]int{}
+	h.capability.mutex.Unlock()
 	result, err := destroy(h)
 	if err != nil || result == nil || result.Receipt.State != string(reconciliation.OperationDone) {
 		t.Fatalf("destroy = %+v, %+v", result, diagnostics.Of(err))
@@ -61,6 +66,12 @@ func TestADeclaredRemovalRunsNoAdapterAndLendsNothing(t *testing.T) {
 	}
 	if executed := executedBlocks(h)[applied:]; slices.Contains(executed, "bravo") {
 		t.Fatalf("the declared step was handed an execution and its lend: %v", executed)
+	}
+	h.capability.mutex.Lock()
+	lends := maps.Clone(h.capability.attemptLends)
+	h.capability.mutex.Unlock()
+	if lends["bravo"] != 0 || lends["alpha"] == 0 {
+		t.Fatalf("attempt lends through the bound material = %v, want none for the declared step and some for alpha", lends)
 	}
 	index, err := storeOf(h).Index(context.Background())
 	if err != nil {
@@ -167,6 +178,26 @@ func TestAFreshDestroyOverAnInterruptedApplyOfADeclaredStepRecordsUnknownFailed(
 			if produced := slices.Contains(h.binder.journal, "produce install"); produced != tc.captured {
 				t.Fatalf("custody journal %v", h.binder.journal)
 			}
+			if state, rolled, err := storeOf(h).RollForward(context.Background(), applied.ID, "install"); err != nil || state != tc.state || rolled {
+				t.Fatalf("the stored resolution rolls the apply block forward to %s, %t, %v", state, rolled, err)
+			}
+			source, err := readDeferredSource(context.Background(), storeOf(h), operationstore.Operation{Source: applied.ID, DeferredSourceProofs: []string{"install"}})
+			if err != nil || source.states["install"] != tc.state {
+				t.Fatalf("the deferred source reads the apply block %s, %v", source.states["install"], diagnostics.Of(err))
+			}
 		})
+	}
+}
+
+func lendingAnAttempt() bool {
+	frames := make([]uintptr, 64)
+	stack := runtime.CallersFrames(frames[:runtime.Callers(2, frames)])
+	lends, attempts := false, false
+	for frame, more := stack.Next(); ; frame, more = stack.Next() {
+		lends = lends || strings.HasSuffix(frame.Function, ".stepMaterial.lendBound")
+		attempts = attempts || strings.HasSuffix(frame.Function, ".engine.attempt")
+		if !more {
+			return lends && attempts
+		}
 	}
 }

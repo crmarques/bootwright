@@ -2270,6 +2270,7 @@ func TestACompletionInterruptedBetweenItsWritesRollsForward(t *testing.T) {
 		"a no-effect resolution":    {outcome: reconciliation.OutcomeUnknown, resolve: reconciliation.EffectNoEffect, complete: true, want: reconciliation.BlockFailed, rolled: true},
 		"an unproving resolution":   {outcome: reconciliation.OutcomeUnknown, resolve: reconciliation.EffectUnknown, complete: true, want: reconciliation.BlockUnknown},
 		"a resolution left running": {outcome: reconciliation.OutcomeUnknown, resolve: "running", want: reconciliation.BlockUnknown},
+		"an unread resolution":      {outcome: reconciliation.OutcomeUnknown, resolve: "unread", complete: true, want: reconciliation.BlockFailed, rolled: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
@@ -2309,7 +2310,12 @@ func TestACompletionInterruptedBetweenItsWritesRollsForward(t *testing.T) {
 				if _, err := store.StartResolution(ctx, operation.ID, "alpha", 1, testBuild, false); err != nil {
 					t.Fatal(err)
 				}
-				if tc.resolve != "running" {
+				if tc.resolve == "unread" {
+					effect, state, outcome := reconciliation.UnreadResolution()
+					cut(func() error {
+						return store.CompleteResolution(ctx, operation.ID, "alpha", 1, 1, outcome, effect, state, nil, nil)
+					})
+				} else if tc.resolve != "running" {
 					effect, state, err := reconciliation.ResolutionTransition(tc.resolve)
 					if err != nil {
 						t.Fatal(err)
