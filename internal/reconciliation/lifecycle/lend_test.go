@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -331,7 +332,7 @@ func reflection(t *testing.T, path string) []string {
 	}
 	var uses []string
 	for _, imported := range file.Imports {
-		if imported.Path.Value == `"unsafe"` {
+		if imported.Path.Value == `"unsafe"` || imported.Path.Value == `"reflect"` && imported.Name != nil {
 			uses = append(uses, set.Position(imported.Pos()).String())
 		}
 	}
@@ -344,4 +345,22 @@ func reflection(t *testing.T, path string) []string {
 		return true
 	})
 	return uses
+}
+
+// An aliased or dot import of reflect cannot hide a reflective read from the
+// fitness test.
+func TestTheFitnessTestRefusesAnAliasedReflectImport(t *testing.T) {
+	t.Parallel()
+	for name, source := range map[string]string{
+		"alias": "package lifecycle\n\nimport r \"reflect\"\n\nfunc peek(m stepMaterial) any { return r.ValueOf(m).FieldByName(\"o\" + \"pened\") }\n",
+		"dot":   "package lifecycle\n\nimport . \"reflect\"\n\nfunc peek(m stepMaterial) any { return ValueOf(m) }\n",
+	} {
+		path := filepath.Join(t.TempDir(), name+".go")
+		if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if uses := reflection(t, path); len(uses) == 0 {
+			t.Errorf("the %s import of reflect passed the fitness test", name)
+		}
+	}
 }
