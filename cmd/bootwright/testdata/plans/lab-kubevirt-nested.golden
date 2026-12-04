@@ -264,7 +264,7 @@ block machine-child-01
   effect data machine/child-01/root "the virtual machine child-01 and its disks" removed
   effect configuration provider/lab-kubevirt-nested "the VirtualMachine and data volumes of child-01 in bootwright-nested" removed
   power-off child-01
-  power-on child-01
+  power-on host-01 host-02 host-03
 block machine-child-02
   Machine/child-02 machine-kubevirt-v1 stage machines request dada60386ca1bc5a
   consumes data-loss
@@ -279,7 +279,7 @@ block machine-child-02
   effect data machine/child-02/root "the virtual machine child-02 and its disks" removed
   effect configuration provider/lab-kubevirt-nested "the VirtualMachine and data volumes of child-02 in bootwright-nested" removed
   power-off child-02
-  power-on child-02
+  power-on host-01 host-02 host-03
 block machine-child-03
   Machine/child-03 machine-kubevirt-v1 stage machines request c935078fcd62d8c3
   consumes data-loss
@@ -294,7 +294,7 @@ block machine-child-03
   effect data machine/child-03/root "the virtual machine child-03 and its disks" removed
   effect configuration provider/lab-kubevirt-nested "the VirtualMachine and data volumes of child-03 in bootwright-nested" removed
   power-off child-03
-  power-on child-03
+  power-on host-01 host-02 host-03
 block substrate-host-lab-kubevirt-nested
   InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
   depends machine-child-01 machine-child-02 machine-child-03

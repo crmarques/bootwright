@@ -208,3 +208,30 @@ func TestTheLargestRemovalFitsItsHostColumnInOnePlan(t *testing.T) {
 		t.Fatalf("the largest corpus removal encodes %d bytes over %d host column rows, against a bound of %d", largest, rows, operationstore.MaxPlanBytes)
 	}
 }
+
+// TestAContainedMachineNeedsItsContainerNodesOnNotItself pins the online
+// removal of lab-kubevirt-nested's virtual machines: each needs the node
+// Machines of the cluster containing it on, and never itself, which it
+// deletes.
+func TestAContainedMachineNeedsItsContainerNodesOnNotItself(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	contained := 0
+	for _, input := range corpusRemovals(t, resolver) {
+		if input.name != "lab-kubevirt-nested" {
+			continue
+		}
+		for _, block := range input.removal.Plan.Blocks {
+			if !strings.HasPrefix(block.ID, "machine-child-") {
+				continue
+			}
+			contained++
+			if on := needsOf(block, reconciliation.PowerOn); !slices.Equal(on, []string{"host-01", "host-02", "host-03"}) {
+				t.Errorf("the contained Machine step %s needs %v on, want its container's nodes host-01 to host-03", block.ID, on)
+			}
+		}
+	}
+	if contained != 3 {
+		t.Fatalf("lab-kubevirt-nested holds %d contained Machine steps, want three", contained)
+	}
+}

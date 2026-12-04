@@ -4555,7 +4555,7 @@ derivation reads only the step's [facts](#capability-contract):
 | a | realizes its Machine | `off` on it |
 | b | covers its own Machine, other than `waived` ([coverage](#retirement-need-and-host-coverage)) | `off` on it |
 | c | pre-stop removal | `on` on its own Machine |
-| d | does not retire, with an online removal | `on` on each Machine it runs on or effects live on |
+| d | does not retire, with an online removal | `on` on each Machine it runs on or effects live on, except one it realizes, and on each node of the cluster containing its power |
 | d | does not retire, taken back online from kept hosts | `on` on each of those hosts |
 | e | waits on an online retirement | `on` on each Machine named, retired or not |
 | f | a retired provider whose consumers leave with their nodes | `off` on those nodes (D293) |
