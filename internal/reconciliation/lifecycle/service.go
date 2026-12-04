@@ -32,22 +32,22 @@ type Options struct {
 	ProveUpdateScalar func(context.Context, desiredstate.SourceFile, desiredstate.SourceFile, desiredstate.ScalarReplacement) bool
 	DriveMachine      func(context.Context, Execution, BlockEvidence, bool) error
 	// Pause waits between readings; nil waits on a timer.
-	Pause             func(context.Context, time.Duration) error
-	PasswordMatches   func([]byte, []byte) bool
-	Contracts         func(reconciliation.Block) (ExecutionContract, bool)
-	Preparations      []PreparationDefinition
-	BeginInvocation   BeginInvocation
-	BeginPrompts      BeginInvocation
-	Confirmer         confirm.Confirmer
-	Presenter         PlanPresenter
-	Progress          ProgressReporter
-	Clock             Clock
-	Entropy           reconciliation.Entropy
-	Selection         CurrentSelection
-	Admissions        []Admission
-	Readiness         Readiness
-	EffectBearing     EffectBearing
-	HostKeys          ControllerHostKeys
+	Pause           func(context.Context, time.Duration) error
+	PasswordMatches func([]byte, []byte) bool
+	Contracts       func(reconciliation.Block) (ExecutionContract, bool)
+	Preparations    []PreparationDefinition
+	BeginInvocation BeginInvocation
+	BeginPrompts    BeginInvocation
+	Confirmer       confirm.Confirmer
+	Presenter       PlanPresenter
+	Progress        ProgressReporter
+	Clock           Clock
+	Entropy         reconciliation.Entropy
+	Selection       CurrentSelection
+	Admissions      []Admission
+	Readiness       Readiness
+	EffectBearing   EffectBearing
+	HostKeys        ControllerHostKeys
 	// Concurrency bounds running blocks without entering the plan; zero takes the default.
 	Concurrency int
 	Throttle    int
