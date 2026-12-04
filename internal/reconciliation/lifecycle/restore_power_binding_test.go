@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ type keptPowerMachine struct {
 	state    string
 	readings []string
 	removals []string
+	lent     [][]string
 }
 
 func (m *keptPowerMachine) Destroy(ctx context.Context, execution Execution) (Result, error) {
@@ -40,6 +42,7 @@ func (m *keptPowerMachine) StartPower(_ context.Context, probe Probe) (Quiescenc
 	m.power.Lock()
 	defer m.power.Unlock()
 	m.readings = append(m.readings, presentedMaterial(probe.Material))
+	m.lent = append(m.lent, slices.Sorted(maps.Keys(probe.Material)))
 	return Quiescence{State: m.state, Reason: "native state"}, nil
 }
 
@@ -166,6 +169,37 @@ func TestAWholeDestroyAfterARestoreStopsAKeptMachineWithItsOwnBinding(t *testing
 	}
 	if got := machine.read(); !allOf(got, "first") {
 		t.Fatalf("the replacement read power presenting %v", got)
+	}
+}
+
+// A removal's start power proof of a kept Machine is lent only that Machine's
+// own access credential, never another step's Secret its binding holds.
+func TestARemovalsStartPowerProofIsLentOnlyTheMachinesDeclaredSecrets(t *testing.T) {
+	t.Parallel()
+	h, machine, _ := keptMachineHarness(t, `{"name":"base"}`, `{"name":"cluster","secretRef":"pull"}`)
+	completeApply(t, h)
+	stagedDestroy(t, h, reconciliation.StageClusters)
+	restoreWith(t, h)
+	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
+	if err := destroyWith(h); err == nil {
+		t.Fatal("a whole destroy whose first removals failed reported success")
+	}
+	machine.power.Lock()
+	machine.lent = nil
+	machine.power.Unlock()
+	machine.set(Live)
+	if err := destroyWith(h); err != nil {
+		t.Fatalf("the replacement destroy: %+v", diagnostics.Of(err))
+	}
+	machine.power.Lock()
+	defer machine.power.Unlock()
+	if len(machine.lent) == 0 {
+		t.Fatal("the whole destroy read no start power")
+	}
+	for _, lent := range machine.lent {
+		if !slices.Equal(lent, []string{"bmc"}) {
+			t.Fatalf("a start power proof was lent %v, want only bmc", machine.lent)
+		}
 	}
 }
 
