@@ -661,6 +661,28 @@ def test_a_stage_an_older_build_left_linked_to_a_marker_is_reaped_before_the_mar
     assert not stage.exists() and other.exists() and (directory / name).stat().st_nlink == 1
 
 
+# Two readers may reap the same stale stage, and no lock is held across the reap: the one that finds the stage already gone, at its
+# lstat or its unlink, takes it as reaped and reads the marker, instead of failing with the other's FileNotFoundError.
+@pytest.mark.parametrize("step", ["lstat", "unlink"])
+def test_a_stage_another_reader_reaped_first_is_taken_as_reaped(owned_directory, monkeypatch, step):
+    markers, directory = owned_directory
+    name, record = "bootstrap-enrollment.json", {"synthetic": "scope"}
+    markers.write(name, record)
+    stage = directory / ".ownership-abcd1234"
+    os.link(directory / name, stage)
+    now = time.time()
+    monkeypatch.setattr(ceph_native.time, "time", lambda: now + ceph_native.STAGE_GRACE + 1)
+    real = getattr(os, step)
+
+    def racing(path, *args, **kwargs):
+        if str(path) == str(stage) and stage.exists():
+            os.remove(stage)
+        return real(path, *args, **kwargs)
+    monkeypatch.setattr(ceph_native.os, step, racing)
+    assert markers.read(name) == record
+    assert not stage.exists() and (directory / name).stat().st_nlink == 1
+
+
 def test_a_linked_stage_younger_than_the_grace_is_left_for_its_live_writer(owned_directory):
     markers, directory = owned_directory
     name = "bootstrap-enrollment.json"

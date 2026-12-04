@@ -1213,7 +1213,8 @@ class Markers:
     def reap_stages(self, name):
         """Whether it unlinked a staging name an older build left linked to the marker `name`, which holds that marker at two links and so
         refuses every read. Only a `.ownership-` name on the marker's own inode, whose link is older than STAGE_GRACE (a live writer
-        unlinks within milliseconds), is a stage."""
+        unlinks within milliseconds), is a stage. No lock is held across the reap, so a stage another reader removed first, before this
+        one's lstat or unlink, counts as reaped."""
         try:
             info = os.lstat(os.path.join(self.path, name))
             names = os.listdir(self.path)
@@ -1225,9 +1226,12 @@ class Markers:
         for candidate in names[:4096]:
             if candidate.startswith(".ownership-"):
                 path = os.path.join(self.path, candidate)
-                stage = os.lstat(path)
-                if (stage.st_dev, stage.st_ino) == (info.st_dev, info.st_ino):
-                    os.unlink(path)
+                try:
+                    stage = os.lstat(path)
+                    if (stage.st_dev, stage.st_ino) == (info.st_dev, info.st_ino):
+                        os.unlink(path)
+                        reaped = True
+                except FileNotFoundError:
                     reaped = True
         return reaped
 
