@@ -13,8 +13,30 @@ from ansible_collections.bootwright.core.plugins.module_utils import cluster_obj
 READ_ATTEMPTS = 6
 PATCH_ATTEMPTS = 3
 DELAY_SECONDS = 10
-# What oc prints when the API answered and refused this build's access, which no later attempt changes.
-DETERMINISTIC = re.compile(r"x509: |You must be logged in to the server|Error from server \(Forbidden\)")
+CALL_SECONDS = 31
+# The runner ends the whole prepare or update run at two minutes, so this module ends its own sooner and names its refusal.
+BUDGET_SECONDS = 90
+clock = time.monotonic
+# What oc prints when the API answered and refused this build's access, or has no such account, which no later attempt changes.
+DETERMINISTIC = re.compile(r"x509: |You must be logged in to the server|Error from server \((Forbidden|NotFound)\)")
+
+
+class Budget:
+    """The one monotonic allowance of a module run, spent by every oc call and every pause."""
+
+    def __init__(self):
+        self.ends = clock() + BUDGET_SECONDS
+
+    def remaining(self):
+        return self.ends - clock()
+
+    def fits_another(self):
+        """Whether a pause and one more oc call still end inside the allowance."""
+        return self.remaining() >= DELAY_SECONDS + CALL_SECONDS
+
+    def deadline(self):
+        """The wall deadline of one oc call, never past the allowance."""
+        return time.time() + max(0, min(CALL_SECONDS, self.remaining()))
 
 
 class Unavailable(ValueError):
@@ -30,22 +52,23 @@ def unanswered(code, output, error, message):
         raise ValueError(message)
 
 
-def read(client, kubeconfig):
-    """read_once, read again after a read the API did not answer, READ_ATTEMPTS times in all."""
+def read(client, kubeconfig, budget=None):
+    """read_once, read again after a read the API did not answer, READ_ATTEMPTS times in all while the budget fits another."""
+    budget = budget or Budget()
     for attempt in range(READ_ATTEMPTS):
         try:
-            return read_once(client, kubeconfig)
+            return read_once(client, kubeconfig, budget)
         except Unavailable:
-            if attempt == READ_ATTEMPTS - 1:
+            if attempt == READ_ATTEMPTS - 1 or not budget.fits_another():
                 raise
             time.sleep(DELAY_SECONDS)
 
 
-def read_once(client, kubeconfig):
-    code, output, error = native.run(client, kubeconfig, ["get", "secret", "kubeadmin", "--namespace", "kube-system", "--output", "json"], time.time() + 31)
+def read_once(client, kubeconfig, budget):
+    code, output, error = native.run(client, kubeconfig, ["get", "secret", "kubeadmin", "--namespace", "kube-system", "--output", "json"], budget.deadline())
     unanswered(code, output, error, "original account unavailable")
     value = json.loads(output)
-    code, output, error = native.run(client, kubeconfig, ["get", "namespace", "kube-system", "--output", "json"], time.time() + 31)
+    code, output, error = native.run(client, kubeconfig, ["get", "namespace", "kube-system", "--output", "json"], budget.deadline())
     unanswered(code, output, error, "bootstrap namespace unavailable")
     namespace = json.loads(output)["metadata"]
     if namespace.get("deletionTimestamp") or value["metadata"].get("deletionTimestamp"):
@@ -66,9 +89,9 @@ def read_once(client, kubeconfig):
     return guard
 
 
-def pinned(client, kubeconfig, guard):
+def pinned(client, kubeconfig, guard, budget):
     """A fresh read of the account, refused unless it is the one the guard names."""
-    current = read(client, kubeconfig)
+    current = read(client, kubeconfig, budget)
     if current["uid"] != guard["uid"] or current["namespaceUID"] != guard["namespaceUID"]:
         raise ValueError("bootstrap account replaced")
     return current
@@ -80,7 +103,8 @@ def update(client, kubeconfig, candidate):
     anything else refuses. The patch's own tests keep a second attempt from replacing a changed account."""
     guard = candidate["guard"]
     desired = base64.b64encode(candidate["hash"].encode("ascii")).decode("ascii")
-    current = pinned(client, kubeconfig, guard)
+    budget = Budget()
+    current = pinned(client, kubeconfig, guard, budget)
     for attempt in range(PATCH_ATTEMPTS):
         if current["hash"] == desired:
             return
@@ -91,11 +115,13 @@ def update(client, kubeconfig, candidate):
                  {"op": "test", "path": "/data/kubeadmin", "value": guard["hash"]},
                  {"op": "replace", "path": "/data/kubeadmin", "value": desired}]
         argv = ["patch", "secret", "kubeadmin", "--namespace", "kube-system", "--type", "json", "--patch-file", "/dev/stdin"]
-        code, unused_output, error = native.run(client, kubeconfig, argv, time.time() + 31, json.dumps(patch))
-        current = pinned(client, kubeconfig, guard)
+        code, unused_output, error = native.run(client, kubeconfig, argv, budget.deadline(), json.dumps(patch))
+        current = pinned(client, kubeconfig, guard, budget)
         if code != 0 and DETERMINISTIC.search(error):
             break
         if current["hash"] != desired and attempt < PATCH_ATTEMPTS - 1:
+            if not budget.fits_another():
+                break
             time.sleep(DELAY_SECONDS)
     if current["hash"] != desired:
         raise ValueError("bootstrap account update unproved")

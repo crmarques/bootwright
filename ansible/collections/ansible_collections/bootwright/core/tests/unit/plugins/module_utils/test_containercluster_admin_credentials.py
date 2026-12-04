@@ -18,13 +18,24 @@ def account(monkeypatch):
                "data": {"kubeadmin": base64.b64encode(b"$2b$10$" + b"a" * 53).decode()}}
     namespace = {"metadata": {"uid": "system", "creationTimestamp": "2026-01-01T00:00:00Z"}}
     calls = []
-    faults = {"reads": [], "patches": []}
+    faults = {"reads": [], "patches": [], "cost": 0}
     naps = []
-    monkeypatch.setattr(credentials.time, "sleep", naps.append)
+    now = [1000.0]
+    limits = []
+    monkeypatch.setattr(credentials, "clock", lambda: now[0])
+
+    def sleep(seconds):
+        naps.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(credentials.time, "sleep", sleep)
 
     def run(client, kubeconfig, argv, deadline, body=None):
         assert client == "/pinned/oc" and kubeconfig == "/private/kubeconfig" and deadline > 0
         calls.append((argv, body))
+        allowed = min(30, deadline - credentials.time.time())
+        limits.append(now[0] + allowed)
+        now[0] += min(faults["cost"], max(0, allowed))
         if argv[:2] == ["get", "secret"]:
             if faults["reads"]:
                 return faults["reads"].pop(0)
@@ -47,7 +58,7 @@ def account(monkeypatch):
         return 0, "", ""
 
     monkeypatch.setattr(credentials.native, "run", run)
-    credentials.faults, credentials.naps = faults, naps
+    credentials.faults, credentials.naps, credentials.limits, credentials.started = faults, naps, limits, now[0]
     return current, namespace, calls
 
 
@@ -107,7 +118,8 @@ def test_a_read_that_is_never_answered_stops_after_six_attempts(account):
 
 @pytest.mark.parametrize("error", ["Error from server (Forbidden): secrets \"kubeadmin\" is forbidden",
                                    "Unable to connect to the server: x509: certificate signed by unknown authority",
-                                   "error: You must be logged in to the server (Unauthorized)"])
+                                   "error: You must be logged in to the server (Unauthorized)",
+                                   "Error from server (NotFound): secrets \"kubeadmin\" not found"])
 def test_a_refusal_of_this_builds_access_is_never_read_again(account, error):
     credentials.faults["reads"] += [(1, "", error)]
     with pytest.raises(ValueError, match="original account unavailable"):
@@ -147,3 +159,37 @@ def test_a_patch_that_never_lands_is_unproved_and_a_refusal_of_access_is_not_rep
         credentials.update("/pinned/oc", "/private/kubeconfig", update)
     assert len([argv for argv, body in calls if argv[0] == "patch"]) == patches
     assert base64.b64decode(current["data"]["kubeadmin"]) != update["hash"].encode()
+
+
+def test_a_read_the_api_never_answers_ends_inside_the_run_deadline(account):
+    credentials.faults["cost"] = 30
+    credentials.faults["reads"] += [UNAVAILABLE] * 6
+    with pytest.raises(ValueError, match="original account unavailable"):
+        credentials.read("/pinned/oc", "/private/kubeconfig")
+    assert credentials.naps == [10] and credentials.clock() - credentials.started <= 90 and max(credentials.limits) - credentials.started <= 90
+
+
+def test_an_update_whose_api_hangs_ends_inside_the_run_deadline(account):
+    current, unused, calls = account
+    update = candidate()
+    update["guard"] = credentials.read("/pinned/oc", "/private/kubeconfig")
+    credentials.started = credentials.clock()
+    credentials.faults["cost"] = 30
+    credentials.faults["patches"] += [{"applied": False, "error": "Unable to connect to the server: EOF"}] * 3
+    credentials.faults["reads"] += [UNAVAILABLE] * 12
+    with pytest.raises(ValueError, match="unavailable"):
+        credentials.update("/pinned/oc", "/private/kubeconfig", update)
+    assert credentials.clock() - credentials.started <= 90 and max(credentials.limits) - credentials.started <= 90
+
+
+def test_a_patch_loop_that_cannot_fit_another_attempt_is_unproved_inside_the_deadline(account):
+    current, unused, calls = account
+    update = candidate()
+    update["guard"] = credentials.read("/pinned/oc", "/private/kubeconfig")
+    credentials.started = credentials.clock()
+    credentials.faults["cost"] = 8
+    credentials.faults["patches"] += [{"applied": False, "error": "Error from server (ServiceUnavailable): etcdserver: leader changed"}] * 3
+    with pytest.raises(ValueError, match="bootstrap account update unproved"):
+        credentials.update("/pinned/oc", "/private/kubeconfig", update)
+    assert len([argv for argv, body in calls if argv[0] == "patch"]) == 2
+    assert credentials.clock() - credentials.started <= 90
