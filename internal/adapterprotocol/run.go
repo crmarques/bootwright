@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"strings"
 	"time"
 )
 
@@ -45,15 +44,16 @@ type Invocation struct {
 	Starting func() error
 }
 
-const RemoteTempPrefix = "/run/bootwright-remote-"
+const (
+	RootRemoteTemp  = "/run/bootwright-remote-root"
+	OwnerRemoteTemp = "~/.ansible/tmp"
+)
 
 func RemoteTempFor(account string) string {
-	if account == "" || strings.ContainsFunc(account, func(c rune) bool {
-		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.')
-	}) || account == "." || account == ".." {
-		account = "root"
+	if account == "" || account == "root" {
+		return RootRemoteTemp
 	}
-	return RemoteTempPrefix + account
+	return OwnerRemoteTemp
 }
 
 // Moment is when a record is judged. Open is false once the run has ended

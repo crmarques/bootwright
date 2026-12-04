@@ -226,3 +226,25 @@ func TestARunsRemoteTempIsOneFixedBaseOutsideItsJob(t *testing.T) {
 		t.Fatalf("the remote temp is %q beside the job %q, want one fixed base outside any job name", remote, job)
 	}
 }
+
+// Ansible creates the remote temp as the connecting account before it becomes
+// anyone, so an account that cannot write /run gets a base under its own home.
+func TestAnSSHPlacementOfAnotherAccountNamesARemoteTempUnderItsOwnHome(t *testing.T) {
+	for user, want := range map[string]string{"root": "/run/bootwright-remote-root", "deploy": "~/.ansible/tmp"} {
+		var launched *exec.Cmd
+		runner := Runner{
+			stager: newDirStager(t), jobParent: t.TempDir(), scratchParent: privateTempDir(t), drain: time.Millisecond,
+			command: func(string, ...string) *exec.Cmd {
+				launched = exec.Command("/bin/true")
+				return launched
+			},
+		}
+		request := lifecycle.RunRequest{Context: "lab", Launch: testLaunch, Placement: machineref.Placement{Connection: "ssh", Machine: "services", Address: "192.0.2.9", Port: 22, User: user}}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		_, _ = runner.execute(ctx, t.TempDir(), t.TempDir(), nil, stagedAutomation{path: t.TempDir()}, "apply.yml", request)
+		cancel()
+		if launched == nil || !slices.Contains(launched.Env, "ANSIBLE_REMOTE_TEMP="+want) {
+			t.Fatalf("%s's adapter environment %q, want ANSIBLE_REMOTE_TEMP=%s", user, launched.Env, want)
+		}
+	}
+}

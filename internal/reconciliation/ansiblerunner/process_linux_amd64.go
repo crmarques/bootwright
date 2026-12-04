@@ -21,6 +21,7 @@ import (
 	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -381,7 +382,7 @@ func (r Runner) execute(ctx context.Context, job, scratch string, lock *os.File,
 		Program: request.Launch.Program, Arguments: request.Launch.Arguments, Environment: request.Launch.Environment,
 		Automation: automation.path, AutomationLock: automation.lock, Playbook: playbook,
 		Inventory: filepath.Join(job, inventoryName), Variables: filepath.Join(job, requestName),
-		LocalTemp: filepath.Join(job, localTemp), RemoteTemp: adapterprotocol.RemoteTempFor(request.Placement.User), Scratch: scratch,
+		LocalTemp: filepath.Join(job, localTemp), RemoteTemp: adapterprotocol.RemoteTempFor(remoteAccount(request.Placement)), Scratch: scratch,
 		Forks: request.Parallelism, Lifecycle: true, Lock: lock, Output: request.Output, StopOnBreach: true,
 		Admission: adapterprotocol.Lifecycle, Command: r.command,
 	}, judge)
@@ -750,4 +751,11 @@ func verifiedAutomation(staged prerequisites.StagedAutomation, err error) (stage
 		return stagedAutomation{}, runnerAutomationMismatch.Fail("the staged automation does not match this executable's automation", "rerun the command")
 	}
 	return stagedAutomation{path: staged.Path, lock: lock, release: staged.Release}, nil
+}
+
+func remoteAccount(placement machineref.Placement) string {
+	if placement.Local() {
+		return ""
+	}
+	return placement.User
 }

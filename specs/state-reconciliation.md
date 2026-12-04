@@ -1866,9 +1866,13 @@ outside its frozen request and digest. A role proves its own root-only child
 before writing, and cleans only that child, including on a remote placement.
 The remote temp an adapter names is one fixed base for the account it connects
 as, outside every job directory and under no name a sweep counts, so a host a
-run connects to keeps no directory that takes a job's name; a job-named
-directory an earlier build left there holds only that temp and is neither
-counted nor removed.
+run connects to keeps no directory that takes a job's name. Ansible creates it
+as the connecting account before any privilege change, so root's base is
+`/run/bootwright-remote-root`, and any other account's is `~/.ansible/tmp`,
+Ansible's own default under that account's home, which only the account
+writes; a shared directory such as `/tmp` never holds it, because a fixed name
+there could be taken by another local user. A job-named directory an earlier
+build left holds only that temp and is neither counted nor removed.
 Durable machine work and published artifacts remain beneath the disjoint paths
 their capabilities freeze. Cancellation and cleanup never remove a sibling's
 scratch or retained effects.

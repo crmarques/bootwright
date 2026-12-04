@@ -278,17 +278,17 @@ func TestARecordAfterARefusalIsNotReadAndStopsNothing(t *testing.T) {
 	}
 }
 
-func TestTheRemoteTempIsOneFixedBasePerAccountThatNoJobNameMatches(t *testing.T) {
+func TestTheRemoteTempIsTheControllersRunBaseForRootAndTheAccountsOwnForAnyOther(t *testing.T) {
 	for account, want := range map[string]string{
-		"": "/run/bootwright-remote-root", "root": "/run/bootwright-remote-root", "deploy": "/run/bootwright-remote-deploy",
-		"a.b-c_d": "/run/bootwright-remote-a.b-c_d", "..": "/run/bootwright-remote-root", "a/b": "/run/bootwright-remote-root",
-		"a b": "/run/bootwright-remote-root",
+		"": "/run/bootwright-remote-root", "root": "/run/bootwright-remote-root", "deploy": "~/.ansible/tmp", "a b": "~/.ansible/tmp",
 	} {
 		if got := RemoteTempFor(account); got != want {
 			t.Errorf("RemoteTempFor(%q) = %q, want %q", account, got, want)
 		}
 	}
-	if strings.HasPrefix(RemoteTempFor("x"), "/run/bootwright-run-") {
-		t.Fatal("the remote temp takes the name of a run directory")
+	for _, shared := range []string{"/tmp", "/var/tmp"} {
+		if strings.HasPrefix(RemoteTempFor("deploy"), shared) {
+			t.Fatalf("the remote temp of an account sits in the shared %s", shared)
+		}
 	}
 }
