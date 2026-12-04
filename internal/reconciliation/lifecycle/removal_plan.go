@@ -190,7 +190,7 @@ type Undoing struct {
 
 func ReleasedMedia(machine string) reconciliation.LocatedEffect {
 	return reconciliation.RemovedEffect(reconciliation.EffectConfiguration, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineBMC,
-		"every virtual media in Machine/"+machine+"'s BMC, released before its erase boots and ejected with the trust it set after")
+		"the virtual optical media in Machine/"+machine+"'s BMC, released before its erase boots and ejected with the trust it set after")
 }
 
 func UndoneEffects(undoings []Undoing) []reconciliation.LocatedEffect {

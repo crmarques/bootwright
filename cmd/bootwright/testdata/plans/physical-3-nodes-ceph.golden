@@ -429,7 +429,7 @@ block physical-erase-metal-01
   group erase-2 machines metal-01
   cluster-owner ceph-lab
   covers root-erased
-  effect configuration machine/metal-01/bmc "every virtual media in Machine/metal-01's BMC, released before its erase boots and ejected with the trust it set after" removed
+  effect configuration machine/metal-01/bmc "the virtual optical media in Machine/metal-01's BMC, released before its erase boots and ejected with the trust it set after" removed
   effect host-setting machine/metal-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/metal-01/bmc "the artifact server's certificate authority imported into the BMC of metal-01" retained released-machine
   effect disk-overwrite machine/metal-01/disk/SYNTHETIC-CEPH-01 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000001" removed
@@ -447,7 +447,7 @@ block physical-erase-metal-02
   group erase-2 machines metal-02
   cluster-owner ceph-lab
   covers root-erased
-  effect configuration machine/metal-02/bmc "every virtual media in Machine/metal-02's BMC, released before its erase boots and ejected with the trust it set after" removed
+  effect configuration machine/metal-02/bmc "the virtual optical media in Machine/metal-02's BMC, released before its erase boots and ejected with the trust it set after" removed
   effect host-setting machine/metal-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/metal-02/bmc "the artifact server's certificate authority imported into the BMC of metal-02" retained released-machine
   effect disk-overwrite machine/metal-02/disk/SYNTHETIC-CEPH-02 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000002" removed
@@ -465,7 +465,7 @@ block physical-erase-metal-03
   group erase-2 machines metal-03
   cluster-owner ceph-lab
   covers root-erased
-  effect configuration machine/metal-03/bmc "every virtual media in Machine/metal-03's BMC, released before its erase boots and ejected with the trust it set after" removed
+  effect configuration machine/metal-03/bmc "the virtual optical media in Machine/metal-03's BMC, released before its erase boots and ejected with the trust it set after" removed
   effect host-setting machine/metal-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/metal-03/bmc "the artifact server's certificate authority imported into the BMC of metal-03" retained released-machine
   effect disk-overwrite machine/metal-03/disk/SYNTHETIC-CEPH-03 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000003" removed
