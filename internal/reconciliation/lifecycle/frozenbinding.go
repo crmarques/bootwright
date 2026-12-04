@@ -178,10 +178,9 @@ func presentedBy(decided operationPlan, binding string) reconciliation.Plan {
 	return held
 }
 
-// lostBindingMessage names the operation that froze the binding, the binding,
-// why it cannot be reopened and every object that operation owns, because
-// abandoning them is the other exit and nothing lists them once the context is
-// deleted.
+// lostBindingMessage names the operation that froze the binding, the binding, why it
+// cannot be reopened and every object that operation owns, because abandoning them is
+// the other exit and nothing lists them once the context is deleted.
 func lostBindingMessage(operation operationstore.Operation, state reconciliation.OperationState, binding, why string, objects []string) string {
 	owned := "that operation, which owns no object"
 	if len(objects) != 0 {
