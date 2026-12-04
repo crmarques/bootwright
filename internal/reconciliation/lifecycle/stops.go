@@ -343,7 +343,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	authorizeRelaxationUnattended = diagnostics.Stop{Code: "authorize.relaxation-unattended", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryAuthorize,
-		Meaning: "an unattended destroy names a relaxation only an operator's confirmation accepts (abandon=, powered-off= or erase=:retain), so nothing was registered", Remedy: "run the destroy in a terminal without --yes and confirm the plan",
+		Meaning: "an unattended destroy names a relaxation only an operator's confirmation accepts (abandon=, powered-off=, or erase=<machine>:retain waiving a Ceph disk no declared erase covers), so nothing was registered", Remedy: "run the destroy in a terminal without --yes and confirm the plan",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitAuthorize}}}
 	diffContextMoved = diagnostics.Stop{Code: "diff.context-moved", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
