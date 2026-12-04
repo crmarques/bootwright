@@ -126,7 +126,7 @@ func refuseUncontinuable(ctx context.Context, store decisionRecords, view View, 
 	}
 	remedy := reviewStatus(view.Identity().Name)
 	if operation.Verb == reconciliation.Destroy {
-		remedy += "; no removal continues or replaces it, so the only exit is to " + deletionExit(view)
+		remedy += "; no removal continues it, and only a fresh destroy naming a relaxation its plan does not hold replaces it; otherwise " + deletionExit(view)
 	}
 	return engineRecordsContradict.Fail(
 		"the incomplete "+string(operation.Verb)+" "+operation.ID+" holds records that contradict what it started, so it cannot be continued: "+strings.Join(entries, ", "),
