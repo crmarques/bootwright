@@ -857,7 +857,8 @@ func TestAFreshApplyWhoseClaimFailedRestoresTheEvidenceItsDirectoryMayHold(t *te
 }
 
 // A keyring whose listing fails refuses a transition that reopens a frozen
-// binding with that failure, releasing nothing. Collecting bindings is
+// binding with that failure, as the secret store's when it names none,
+// releasing nothing. Collecting bindings is
 // housekeeping, so a destroy that reopens none, over what an interrupted
 // registration left, still releases its reservations and evidence.
 func TestABindingListingThatFailsRefusesOnlyWhatReopensABinding(t *testing.T) {
@@ -868,9 +869,9 @@ func TestABindingListingThatFailsRefusesOnlyWhatReopensABinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.binder.bindingsErr = errors.New("the custody store cannot be listed")
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil ||
-		err.Error() != "the custody store cannot be listed" || len(h.binder.released) != 0 {
-		t.Fatalf("the destroy = %v, released %v", err, h.binder.released)
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); len(diagnostics.Of(err)) != 1 ||
+		diagnostics.Of(err)[0].Code != "secret.store" || len(h.binder.released) != 0 {
+		t.Fatalf("the destroy = %+v, released %v", diagnostics.Of(err), h.binder.released)
 	}
 	idle := newHarness(t, "alpha")
 	idle.binder.bindingsErr = errors.New("the custody store cannot be listed")

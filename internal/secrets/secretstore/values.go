@@ -147,6 +147,11 @@ type BoundMaterial struct {
 
 func Failure(code, message string) error { return diagnostics.NewFailure("secret."+code, message, "") }
 
+// Unlisted refuses a keyring whose listing failed without naming why.
+func Unlisted() error {
+	return diagnostics.NewFailure("secret.store", "the context's keyring cannot list its Secret bindings", "")
+}
+
 // Uninitialized refuses a read or write of a store no encryption init has
 // created, naming the init of the context whose store it is.
 func Uninitialized(contextName string) error {

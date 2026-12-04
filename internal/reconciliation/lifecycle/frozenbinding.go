@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
+	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
 func (t operationPlan) presenter(block string) string {
@@ -38,6 +39,7 @@ func (s Service) healthOf(ctx context.Context, name string, frozen []string) bin
 		if why, unreadable := unreadableMaterial(err); unreadable {
 			return bindingHealth{lost: frozen[0], why: why}
 		}
+		err = listingFailure(err)
 		return bindingHealth{unavailable: unavailableKeyring(name, err), remedy: keyringRemedy(name, err)}
 	}
 	for _, binding := range frozen {
@@ -50,12 +52,21 @@ func (s Service) healthOf(ctx context.Context, name string, frozen []string) bin
 
 // unavailableKeyring is the listing's own failure, remedied by the store's exit or the deletion.
 func unavailableKeyring(name string, cause error) error {
+	cause = listingFailure(cause)
 	reported := diagnostics.Of(cause)
-	if len(reported) == 0 {
-		return cause
-	}
-	return diagnostics.NewFailureWithRemediation(reported[0].Code, reported[0].Message, "",
+	refusal := diagnostics.NewFailureWithRemediation(reported[0].Code, reported[0].Message, "",
 		keyringRemedy(name, cause)+", or run "+lostBindingExit(name)+", which abandons what the operation owns where it is")
+	if failure, ok := refusal.(*diagnostics.Failure); ok {
+		failure.Diagnostics = append(failure.Diagnostics, reported[1:]...)
+	}
+	return refusal
+}
+
+func listingFailure(cause error) error {
+	if len(diagnostics.Of(cause)) == 0 {
+		return secretstore.Unlisted()
+	}
+	return cause
 }
 
 // keyringRemedy is the store's own way back to a listable keyring.

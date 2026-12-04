@@ -474,3 +474,23 @@ func TestAnApplyReopeningNoBindingIgnoresAnUnavailableKeyring(t *testing.T) {
 		t.Fatalf("the first apply = %+v (%+v)", result, diagnostics.Of(err))
 	}
 }
+
+// A keyring listing that fails with no diagnostic of its own refuses as the
+// secret store's failure, with the store's remedy and the abandon, and a
+// failure that reports several diagnostics keeps every one after the first.
+func TestAnUnavailableKeyringAlwaysRefusesWithACodeAndKeepsEveryDiagnostic(t *testing.T) {
+	t.Parallel()
+	plain := unavailableKeyring("lab", errors.New("listing failed"))
+	reported := diagnostics.Of(plain)
+	want := "run bootwright secret check --context lab to see which Secrets are usable, or run bootwright context delete --name lab --purge --allow-orphans, which abandons what the operation owns where it is"
+	if len(reported) != 1 || reported[0].Code != "secret.store" || reported[0].Remediation != want {
+		t.Fatalf("a plain listing failure refuses with %+v", reported)
+	}
+	several := &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{
+		{Severity: "error", Code: "secret.store.conflict", Message: "the store changed"},
+		{Severity: "error", Code: "secret.store", Message: "a second cause"},
+	}}
+	if reported := diagnostics.Of(unavailableKeyring("lab", several)); len(reported) != 2 || reported[1].Message != "a second cause" {
+		t.Fatalf("a listing failure with two diagnostics refuses with %+v", reported)
+	}
+}
