@@ -20,6 +20,9 @@
     {"rule": "[2001:DB8::1]:443", "portQualified": true, "matches": {"https://[2001:db8::1]": true}},
     {"rule": "[::ffff:192.0.2.9]:443", "portQualified": true, "matches": {"https://192.0.2.9": true, "https://192.0.2.10": false}},
     {"rule": "example.test:8080", "portQualified": true, "matches": {"https://example.test:8080": true, "https://example.test": false}},
-    {"rule": "example.test:443", "portQualified": true, "matches": {"https://example.test": true, "https://other.test": false}}
+    {"rule": "example.test:443", "portQualified": true, "matches": {"https://example.test": true, "https://other.test": false, "http://example.test": false}},
+    {"rule": "example.test:80", "portQualified": true, "matches": {"http://example.test": true, "https://example.test": false, "http://example.test:8080": false}},
+    {"rule": ".0.2.1", "portQualified": false, "matches": {"https://192.0.2.1": false, "https://host.0.2.1": true}},
+    {"rule": "0.2.1", "portQualified": false, "matches": {"https://192.0.2.1": false, "https://a.0.2.1": true}}
   ]
 }

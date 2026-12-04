@@ -259,7 +259,7 @@ def bypass_matches(rule, target):
         if match is None:
             raise Refused("proxy bypass")
         rule, port = match.groups()
-    on_port = port is None or str(target.port or 443) == port
+    on_port = port is None or str(target.port or (80 if target.scheme == "http" else 443)) == port
     named = address_of(rule)
     if named is not None:
         return on_port and address_of(host) == named
@@ -267,7 +267,7 @@ def bypass_matches(rule, target):
     rule = rule.removeprefix("*").removeprefix(".").lower()
     if not rule or rule.endswith(".") or re.fullmatch(r"[a-z0-9.:-]+", rule) is None:
         raise Refused("proxy bypass")
-    return on_port and ((not subdomains and host == rule) or host.endswith("." + rule))
+    return on_port and address_of(host) is None and ((not subdomains and host == rule) or host.endswith("." + rule))
 
 
 def proxy_for(egress, target):
