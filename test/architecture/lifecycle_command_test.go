@@ -12,42 +12,62 @@ import (
 	"testing"
 )
 
-// lifecycleFixedFields are the values a lifecycle invocation fixes before it
+// lifecycleFixedTypes are the values a lifecycle invocation fixes before it
 // decides: the command an engine serves and the facts a decision read once.
 // Nothing writes through them after: a phase that needs another command
-// builds a new engine.
-var lifecycleFixedFields = []string{"command", "facts"}
+// builds a new engine, and only readStanding builds the facts.
+var lifecycleFixedTypes = []string{"command", "facts"}
 
 // lifecycleFixedWrites names each statement of one file that writes through a
 // fixed value: an assignment, op-assignment or step whose target's selector
-// chain passes through a field named in lifecycleFixedFields.
+// chain passes through a field named command or facts, or starts at a
+// parameter or receiver of type command or facts.
 func lifecycleFixedWrites(fileSet *token.FileSet, syntax *ast.File) []string {
 	var writes []string
-	ast.Inspect(syntax, func(node ast.Node) bool {
-		var targets []ast.Expr
-		switch node := node.(type) {
-		case *ast.AssignStmt:
-			if node.Tok != token.DEFINE {
-				targets = node.Lhs
-			}
-		case *ast.IncDecStmt:
-			targets = []ast.Expr{node.X}
+	for _, declaration := range syntax.Decls {
+		function, ok := declaration.(*ast.FuncDecl)
+		if !ok || function.Body == nil {
+			continue
 		}
-		for _, target := range targets {
-			if field := lifecycleFixedThrough(target); field != "" {
-				writes = append(writes, fmt.Sprintf("%s writes the fixed %s", fileSet.Position(target.Pos()), field))
+		fixed := map[string]string{}
+		for _, list := range []*ast.FieldList{function.Recv, function.Type.Params} {
+			if list == nil {
+				continue
+			}
+			for _, field := range list.List {
+				if named, ok := field.Type.(*ast.Ident); ok && slices.Contains(lifecycleFixedTypes, named.Name) {
+					for _, name := range field.Names {
+						fixed[name.Name] = named.Name
+					}
+				}
 			}
 		}
-		return true
-	})
+		ast.Inspect(function.Body, func(node ast.Node) bool {
+			var targets []ast.Expr
+			switch node := node.(type) {
+			case *ast.AssignStmt:
+				if node.Tok != token.DEFINE {
+					targets = node.Lhs
+				}
+			case *ast.IncDecStmt:
+				targets = []ast.Expr{node.X}
+			}
+			for _, target := range targets {
+				if through := lifecycleFixedThrough(target, fixed); through != "" {
+					writes = append(writes, fmt.Sprintf("%s writes the fixed %s", fileSet.Position(target.Pos()), through))
+				}
+			}
+			return true
+		})
+	}
 	return writes
 }
 
-func lifecycleFixedThrough(target ast.Expr) string {
+func lifecycleFixedThrough(target ast.Expr, fixed map[string]string) string {
 	for target != nil {
 		switch node := target.(type) {
 		case *ast.SelectorExpr:
-			if slices.Contains(lifecycleFixedFields, node.Sel.Name) {
+			if slices.Contains(lifecycleFixedTypes, node.Sel.Name) {
 				return node.Sel.Name
 			}
 			target = node.X
@@ -57,6 +77,8 @@ func lifecycleFixedThrough(target ast.Expr) string {
 			target = node.X
 		case *ast.ParenExpr:
 			target = node.X
+		case *ast.Ident:
+			return fixed[node.Name]
 		default:
 			return ""
 		}
@@ -76,16 +98,18 @@ func TestLifecycleNeverWritesTheCommandOrTheFactsAfterFixingThem(t *testing.T) {
 func TestAPlantedWriteOfTheCommandOrTheFactsFails(t *testing.T) {
 	const planted = `package lifecycle
 
-func plant(s engine, d decider, decided operationPlan) {
+func plant(s engine, d decider, read facts, asked command) {
 	s.command.keepGoing = true
 	s.command = command{}
 	d.command.floor.clusters[0] = "c"
-	(*d.facts).recordsComplete = false
-	decided.facts.drift++
+	read.held.finalizing = false
+	read.states["a"] = "done"
+	asked.keepGoing = true
 	fixed := command{}
 	fixed.keepGoing = true
 	s.invocation = nil
-	decided.startCheck = nil
+	held := read.held
+	held.additive = true
 }
 `
 	fileSet := token.NewFileSet()
@@ -94,8 +118,8 @@ func plant(s engine, d decider, decided operationPlan) {
 		t.Fatal(err)
 	}
 	writes := lifecycleFixedWrites(fileSet, syntax)
-	if len(writes) != 5 || !strings.Contains(writes[0], "planted.go:4:2 writes the fixed command") || !strings.Contains(writes[4], "writes the fixed facts") {
-		t.Fatalf("the planted file holds 5 writes through a fixed value, the rule names %q", writes)
+	if len(writes) != 6 || !strings.Contains(writes[0], "planted.go:4:2 writes the fixed command") || !strings.Contains(writes[3], "planted.go:7:2 writes the fixed facts") || !strings.Contains(writes[5], "planted.go:9:2 writes the fixed command") {
+		t.Fatalf("the planted file holds 6 writes through a fixed value, the rule names %q", writes)
 	}
 }
 

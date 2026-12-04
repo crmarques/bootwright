@@ -924,7 +924,7 @@ func TestASettledVerbWithCompleteFinalizationOpensNoTransaction(t *testing.T) {
 	}
 }
 
-func TestADecisionOverAFinalizationDueRefusesWithoutEffect(t *testing.T) {
+func TestADecisionOverAFinalizationDueDispatchesTheFinalizationWithoutEffect(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := newPlannedHarness(t, chainedDefinitions())
@@ -940,31 +940,23 @@ func TestADecisionOverAFinalizationDueRefusesWithoutEffect(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		operation, err := store.ReadOperation(ctx, index.Current)
+		decision := h.service.serving(command{}).decider(nil)
+		read, err := decision.readStanding(ctx, view, store, reconciliation.Destroy, index.Current)
 		if err != nil {
 			return err
 		}
-		frozen, err := store.ReadPlan(ctx, operation.ID)
-		if err != nil {
-			return err
+		if read.operation.Verb != reconciliation.Destroy || read.operation.State != reconciliation.OperationFailed || read.held.pending {
+			t.Fatalf("the records read %s %s with a block pending %v", read.operation.Verb, read.operation.State, read.held.pending)
 		}
-		states, attempts, err := blockRecords(ctx, store, operation.ID, frozen)
-		if err != nil {
-			return err
-		}
-		if operation.Verb != reconciliation.Destroy || operation.State != reconciliation.OperationFailed || pendingRemains(frozen, states) {
-			t.Fatalf("the records read %s %s with a block pending %v", operation.Verb, operation.State, pendingRemains(frozen, states))
-		}
-		if got := classify(reconciliation.Destroy, standingOf(operation, frozen, states)); got != transitionFinalize {
+		if got := classify(reconciliation.Destroy, read.held); got != transitionFinalize {
 			t.Fatalf("the destroy classifies %q, want %q", got, transitionFinalize)
 		}
-		decided, err := h.service.serving(command{}).decider(nil).decideOver(ctx, view, store, reconciliation.Destroy, reconciliation.Selection{}, operation, frozen, states, attempts)
-		reported := diagnostics.Of(err)
-		if len(reported) == 0 || reported[0].Code != "engine.finalization-due" || !strings.Contains(reported[0].Message, "due its finalization") {
-			t.Fatalf("decideOver over a due finalization returned %v", err)
+		decided, err := decision.decideOver(ctx, view, store, reconciliation.Destroy, reconciliation.Selection{}, read)
+		if err != nil {
+			t.Fatalf("decideOver over a due finalization refused %v", err)
 		}
-		if decided.fresh || decided.noop || decided.finalize || decided.operation.ID != "" {
-			t.Fatalf("decideOver over a due finalization decided %+v", decided)
+		if !decided.finalize || decided.fresh || decided.noop || decided.operation.ID != read.operation.ID || decided.basis.operation != read.operation.ID {
+			t.Fatalf("decideOver over a due finalization decided %+v, want its finalization", decided)
 		}
 		return nil
 	})

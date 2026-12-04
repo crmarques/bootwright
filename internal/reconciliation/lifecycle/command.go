@@ -90,8 +90,9 @@ func relaxingOf(verb string, methods map[string]string, unregistered []string) e
 }
 
 func (c command) afterPreparation(operation string) command {
-	c.completedPreparation = operation
-	return c
+	next := c
+	next.completedPreparation = operation
+	return next
 }
 
 func (e engine) concurrency() int {

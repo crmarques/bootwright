@@ -34,12 +34,12 @@ func (t operationPlan) staged() bool {
 func (d decider) stagedDecision(ctx context.Context, view View, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (operationPlan, bool, error) {
 	name := view.Identity().Name
 	switch {
-	case !d.floor.staged() && !staged(operation):
+	case !d.command.floor.staged() && !staged(operation):
 		return operationPlan{}, false, nil
-	case staged(operation) && operation.State != reconciliation.OperationDone && d.floor.same(frozenFloor(operation)):
+	case staged(operation) && operation.State != reconciliation.OperationDone && d.command.floor.same(frozenFloor(operation)):
 		return operationPlan{}, false, nil
-	case staged(operation) && operation.State != reconciliation.OperationDone && d.floor.staged() && !d.floor.covers(frozenFloor(operation)):
-		return operationPlan{}, true, stageChanged(name, operation, frozen, states, d.floor)
+	case staged(operation) && operation.State != reconciliation.OperationDone && d.command.floor.staged() && !d.command.floor.covers(frozenFloor(operation)):
+		return operationPlan{}, true, stageChanged(name, operation, frozen, states, d.command.floor)
 	case operation.Verb == reconciliation.Destroy && !staged(operation):
 		if operation.State == reconciliation.OperationDone {
 			return operationPlan{}, false, nil
@@ -52,7 +52,7 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 	if err != nil {
 		return operationPlan{}, true, err
 	}
-	if !d.floor.staged() {
+	if !d.command.floor.staged() {
 		decided, err := d.planner.freshDestroy(ctx, name, operation.Executable, live.source, live.scope, false)
 		if err != nil {
 			return operationPlan{}, true, err
@@ -60,9 +60,9 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 		decided, err = d.widen(ctx, store, decided, operation, frozen, states)
 		return decided, true, err
 	}
-	ids, answered, err := d.planner.takeBackScope(ctx, name, d.floor, live)
+	ids, answered, err := d.planner.takeBackScope(ctx, name, d.command.floor, live)
 	if err != nil {
-		return operationPlan{}, true, d.planner.exitFrom(ctx, name, d.floor, live, err)
+		return operationPlan{}, true, d.planner.exitFrom(ctx, name, d.command.floor, live, err)
 	}
 	if len(ids) == 0 {
 		return settledDestroy(ctx, store, operationPlan{noop: true, keeps: true, verb: reconciliation.Destroy, operation: operation, plan: frozen, states: states}), true, nil
@@ -84,7 +84,7 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 		taken = append(taken, operation.Stage.TakenBack...)
 	}
 	slices.Sort(taken)
-	decided.stage = d.floor.record(slices.Compact(taken), answered.power)
+	decided.stage = d.command.floor.record(slices.Compact(taken), answered.power)
 	decided.release, decided.kept = nil, keptOf(live.scope.owned, ids)
 	decided.keptBlocks = slices.DeleteFunc(slices.Clone(live.scope.owned.Blocks), func(block reconciliation.Block) bool { return slices.Contains(ids, block.ID) })
 	decided, err = d.widen(ctx, store, decided, operation, frozen, states)
@@ -984,7 +984,7 @@ func (d decider) decideStaged(ctx context.Context, view View, store decisionReco
 	if !handled || err != nil {
 		return operationPlan{}, handled, err
 	}
-	decided.requested = d.floor
+	decided.requested = d.command.floor
 	return plannedFrom(decided, operation, states, attempts), true, nil
 }
 

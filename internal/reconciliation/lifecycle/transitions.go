@@ -21,12 +21,13 @@ const (
 )
 
 type standing struct {
-	held     bool
-	verb     reconciliation.Verb
-	state    reconciliation.OperationState
-	pending  bool
-	unknown  bool
-	additive bool
+	finalizing bool
+	held       bool
+	verb       reconciliation.Verb
+	state      reconciliation.OperationState
+	pending    bool
+	unknown    bool
+	additive   bool
 }
 
 func standingOf(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) standing {
@@ -62,7 +63,7 @@ func classify(requested reconciliation.Verb, held standing) transitionKind {
 		return transitionFresh
 	}
 	incomplete := held.state != reconciliation.OperationDone
-	if !held.pending && held.verb == requested && slices.Contains([]reconciliation.OperationState{
+	if !held.pending && held.finalizing || !held.pending && held.verb == requested && slices.Contains([]reconciliation.OperationState{
 		reconciliation.OperationRunning, reconciliation.OperationUnknown, reconciliation.OperationFailed,
 	}, held.state) {
 		return transitionFinalize

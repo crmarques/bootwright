@@ -73,10 +73,6 @@ var (
 		Meaning: "a removal would retire what a consumer that outlives it still uses",
 		Remedy:  survivingConsumerRemedy,
 		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
-	engineFinalizationDue = diagnostics.Stop{Code: "engine.finalization-due", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyOwed,
-		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
-		Meaning: "an operation is due its finalization, which no decision may skip", Remedy: "report this as a defect, and repeat the command, which finalizes that operation before it decides",
-		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitDefect}}}
 	engineRecordsContradict = diagnostics.Stop{Code: "engine.records-contradict", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
 		Meaning: "an incomplete operation holds records that contradict what it started", Remedy: "read the records with bootwright status --context <context>, then delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine",
@@ -485,7 +481,7 @@ var (
 
 var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineRecordsDenied, engineRecordsDevice, engineEscaped, engineStartUnrecorded, lendUndeclared,
 	applyUnresolved, destroyUnresolved, applyIncomplete, destroyIncomplete, startPowerRefused, destroyInUse, destroyAccessUnproved, destroyConsumerSurvives,
-	engineFinalizationDue, engineRecordsContradict, engineOtherVerbIncomplete, applyRecordsMissing, destroyRecordsMissing, applyInputChanged,
+	engineRecordsContradict, engineOtherVerbIncomplete, applyRecordsMissing, destroyRecordsMissing, applyInputChanged,
 	applyNotAnAddition, applyPrerequisiteLost, applyNothingDeclared, applyStageEmpty, applyControllerUnproved, applyTargetOwnershipMissing, applyTargetUnknown, applyStageExcludesRetry, applyUntilUnknown,
 	planInputUncompilable, planCapabilityMissing, planCapabilityDefect, planHostKeyUnbound, planEnvironmentInvalid,
 	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, destroyInverseMoved, destroyInverseUnstated, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,

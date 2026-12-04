@@ -690,8 +690,7 @@ func decisionAtFloor(t *testing.T, h *harness, floor stagedFloor) (string, opera
 	ctx := context.Background()
 	var decided operationPlan
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
-		decision := h.service.serving(command{}).decider(nil)
-		decision.floor = floor
+		decision := h.service.serving(command{floor: floor}).decider(nil)
 		var err error
 		decided, err = decision.decide(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
 		return err

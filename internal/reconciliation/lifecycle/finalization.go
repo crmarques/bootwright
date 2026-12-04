@@ -27,24 +27,10 @@ import (
 // it failed beside done blocks. A failed apply whose blocks are all done lags
 // as well, as a removal stopped after resolving the running block of a failed
 // retry start can leave it before the apply's record takes the state its blocks
-// give it. A completed
-// one is finalized under either verb, since only its own bookkeeping is left.
-// Records that hold a block that is not done prove no completion, so they are
-// never finalized. Anything else returns no mark and keeps its decision.
-func finalization(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (operationPlan, error) {
-	held := standingOf(operation, frozen, states)
-	switch {
-	case held.pending:
-		return operationPlan{}, nil
-	case classify(verb, held) == transitionFinalize:
-	case operation.State == reconciliation.OperationDone:
-		finished, err := finalized(ctx, view, store, operation)
-		if err != nil || finished {
-			return operationPlan{}, err
-		}
-	default:
-		return operationPlan{}, nil
-	}
+// give it. A completed one is finalized under either verb, since only its own
+// bookkeeping is left. Records holding a block that is not done are never finalized.
+func finalization(ctx context.Context, store decisionRecords, verb reconciliation.Verb, read facts) (operationPlan, error) {
+	operation, frozen, states, attempts := read.operation, read.frozen, read.states, read.attempts
 	decided := operationPlan{finalize: true, verb: verb, operation: operation, plan: frozen, states: states}
 	if operation.Verb == reconciliation.Destroy && !staged(operation) {
 		release, err := releaseSet(ctx, store, operation)
@@ -68,7 +54,7 @@ func (d decider) afterFinalization(ctx context.Context, view View, verb reconcil
 	}
 	operation := marked.operation
 	operation.State = next
-	decided, err := d.decideOver(ctx, view, d.store(view), verb, selection, operation, marked.plan, marked.states, marked.basis.attempts)
+	decided, err := d.decideOver(ctx, view, d.store(view), verb, selection, d.factsOver(view, operation, marked.plan, marked.states, marked.basis.attempts))
 	decided, err = d.withPhases(ctx, d.store(view), decided, err)
 	return d.withEntry(ctx, view, decided, err)
 }

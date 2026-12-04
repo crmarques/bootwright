@@ -1,0 +1,108 @@
+package lifecycle
+
+import (
+	"context"
+	"reflect"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+)
+
+type countingRecords struct {
+	OperationStore
+	reads map[string]int
+}
+
+func (c countingRecords) Index(ctx context.Context) (operationstore.Index, error) {
+	c.reads["index"]++
+	return c.OperationStore.Index(ctx)
+}
+
+func (c countingRecords) ReadOperation(ctx context.Context, id string) (operationstore.Operation, error) {
+	c.reads["operation "+id]++
+	return c.OperationStore.ReadOperation(ctx, id)
+}
+
+func (c countingRecords) ReadPlan(ctx context.Context, id string) (reconciliation.Plan, error) {
+	c.reads["plan "+id]++
+	return c.OperationStore.ReadPlan(ctx, id)
+}
+
+func (c countingRecords) Block(ctx context.Context, id, block string) (operationstore.BlockRecord, error) {
+	c.reads["block "+id+"/"+block]++
+	return c.OperationStore.Block(ctx, id, block)
+}
+
+func (c countingRecords) BlockStates(ctx context.Context, id string, plan reconciliation.Plan) (map[string]reconciliation.BlockState, error) {
+	c.reads["blocks "+id]++
+	return c.OperationStore.BlockStates(ctx, id, plan)
+}
+
+func countedDecision(t *testing.T, h *harness, verb reconciliation.Verb) (operationPlan, map[string]int) {
+	t.Helper()
+	ctx := context.Background()
+	reads := map[string]int{}
+	decision := h.service.serving(command{}).decider(nil)
+	factory := decision.operations
+	decision.operations = func(records, logs operationstore.Area) OperationStore {
+		return countingRecords{OperationStore: factory(records, logs), reads: reads}
+	}
+	var decided operationPlan
+	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) (err error) {
+		decided, err = decision.decide(ctx, view, verb, reconciliation.Selection{})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return decided, reads
+}
+
+func TestADecisionReadsTheCurrentRecordsOnce(t *testing.T) {
+	t.Parallel()
+	h := scheduled(t, 1, definition("provider"), dependent("worker-a", "provider"))
+	completeApply(t, h)
+	for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
+		_, reads := countedDecision(t, h, verb)
+		current := currentOperation(t, h)
+		for _, read := range []string{"index", "operation " + current, "plan " + current, "block " + current + "/provider", "block " + current + "/worker-a"} {
+			if reads[read] != 1 {
+				t.Errorf("the %s decision read %s %d times, want once: %v", verb, read, reads[read], reads)
+			}
+		}
+	}
+}
+
+func TestReadStandingIsPure(t *testing.T) {
+	t.Parallel()
+	h := scheduled(t, 1, definition("provider"), dependent("worker-a", "provider"))
+	completeApply(t, h)
+	ctx := context.Background()
+	asked := func() command {
+		return command{keepGoing: true, relaxing: relaxingOf(relaxingDestroy, map[string]string{"rhel-01": "retain"}, []string{"rhel-02"})}
+	}
+	decision := h.service.serving(asked()).decider(nil)
+	var first, second facts
+	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
+		store := decision.store(view)
+		index, err := store.Index(ctx)
+		if err != nil {
+			return err
+		}
+		if first, err = decision.readStanding(ctx, view, store, reconciliation.Destroy, index.Current); err != nil {
+			return err
+		}
+		second, err = decision.readStanding(ctx, view, store, reconciliation.Destroy, index.Current)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(first, second) || first.operation.ID == "" || len(first.states) != 2 {
+		t.Fatalf("two reads of the same records differ:\nfirst  %+v\nsecond %+v", first, second)
+	}
+	if !reflect.DeepEqual(decision.command, asked()) {
+		t.Fatalf("readStanding changed the command it decides under to %+v", decision.command)
+	}
+}

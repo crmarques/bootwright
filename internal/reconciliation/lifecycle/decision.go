@@ -23,15 +23,14 @@ type decider struct {
 	preparations []PreparationDefinition
 	planner      decisionPlanner
 	proofs       decisionProofs
-	relaxing     eraseRelaxing
 	changeRemedy func(View) string
-	floor        stagedFloor
+	command      command
 }
 
 func (s engine) decider(scope *reconciliation.PreparationScope) decider {
 	return decider{
 		preparation: scope, sources: newCompilations(s.compiler), operations: s.options.Operations,
-		capabilities: s.capabilities, preparations: s.options.Preparations, planner: s, proofs: s, relaxing: s.command.relaxing, changeRemedy: s.changeRemedy, floor: s.command.floor,
+		capabilities: s.capabilities, preparations: s.options.Preparations, planner: s, proofs: s, changeRemedy: s.changeRemedy, command: s.command,
 	}
 }
 
@@ -121,35 +120,71 @@ func (d decider) decideFrom(ctx context.Context, view View, verb reconciliation.
 		}
 		return d.freshApply(ctx, view, selection)
 	}
-	operation, err := store.ReadOperation(ctx, index.Current)
+	read, err := d.readStanding(ctx, view, store, verb, index.Current)
 	if err != nil {
 		return operationPlan{}, err
+	}
+	return d.decideOver(ctx, view, store, verb, selection, read)
+}
+
+// facts is what one decision reads of the current operation's records, once, under the shared lock.
+type facts struct {
+	operation  operationstore.Operation
+	frozen     reconciliation.Plan
+	states     map[string]reconciliation.BlockState
+	attempts   map[string]int
+	held       standing
+	drift      string
+	relaxation relaxationChange
+}
+
+// readStanding refuses a preparation the operation's frozen one does not admit
+// before it reads whether a completed operation's finalization is due.
+func (d decider) readStanding(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, current string) (facts, error) {
+	operation, err := store.ReadOperation(ctx, current)
+	if err != nil {
+		return facts{}, err
 	}
 	frozen, err := store.ReadPlan(ctx, operation.ID)
 	if err != nil {
-		return operationPlan{}, err
+		return facts{}, err
 	}
 	states, attempts, err := blockRecords(ctx, store, operation.ID, frozen)
 	if err != nil {
-		return operationPlan{}, err
+		return facts{}, err
 	}
 	if verb == reconciliation.Apply && d.preparation != nil && d.preparation.Command != string(reconciliation.Apply) &&
 		frozen.Preparation != nil && frozen.Preparation.Command == string(reconciliation.Apply) {
 		if err := d.admitPreparationCommand(frozen, operation); err != nil {
-			return operationPlan{}, err
+			return facts{}, err
 		}
 	}
-	if marked, err := finalization(ctx, view, store, verb, operation, frozen, states, attempts); err != nil || marked.finalize {
-		return marked, err
+	read := d.factsOver(view, operation, frozen, states, attempts)
+	if !read.held.pending && operation.State == reconciliation.OperationDone {
+		finished, err := finalized(ctx, view, store, operation)
+		if err != nil {
+			return facts{}, err
+		}
+		read.held.finalizing = !finished
 	}
-	return d.decideOver(ctx, view, store, verb, selection, operation, frozen, states, attempts)
+	return read, nil
 }
 
-// decideOver is the decision over a current operation whose finalization is
-// not due. A preview also takes it over the record a due finalization would
-// leave, so it decides as the verb does once that finalization is done.
-func (d decider) decideOver(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (operationPlan, error) {
-	decided, err := d.decideBy(ctx, view, store, verb, selection, operation, frozen, states, attempts)
+func (d decider) factsOver(view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) facts {
+	return facts{
+		operation: operation, frozen: frozen, states: states, attempts: attempts,
+		held: standingOf(operation, frozen, states), drift: inputDrift(view, operation), relaxation: d.command.relaxing.over(frozen),
+	}
+}
+
+// decideOver marks a due finalization, which the verb performs and then decides
+// again. A preview also takes it over the record that finalization would leave.
+func (d decider) decideOver(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, read facts) (operationPlan, error) {
+	operation, frozen, states := read.operation, read.frozen, read.states
+	if classify(verb, read.held) == transitionFinalize {
+		return finalization(ctx, store, verb, read)
+	}
+	decided, err := d.decideBy(ctx, view, store, verb, selection, read)
 	if err != nil {
 		return decided, err
 	}
@@ -167,12 +202,13 @@ func (d decider) decideOver(ctx context.Context, view View, store decisionRecord
 	return decided, err
 }
 
-func (d decider) decideBy(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (operationPlan, error) {
+func (d decider) decideBy(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, read facts) (operationPlan, error) {
+	operation, frozen, states, attempts := read.operation, read.frozen, read.states, read.attempts
 	if decided, handled, err := d.decideStaged(ctx, view, store, verb, selection, operation, frozen, states, attempts); handled {
 		return decided, err
 	}
 	name := view.Identity().Name
-	held := standingOf(operation, frozen, states)
+	held := read.held
 	var admitted *additiveAdmission
 	var refused error
 	if verb == reconciliation.Apply {
@@ -189,10 +225,6 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 			return operationPlan{}, err
 		}
 		return plannedFrom(decided, operation, states, attempts), nil
-	case transitionFinalize:
-		return operationPlan{}, engineFinalizationDue.Fail(
-			"the "+string(operation.Verb)+" "+operation.ID+" is due its finalization, which no decision over its record may skip",
-			"")
 	case transitionReplaceRemoval:
 		return d.supersede(ctx, view, store, operation, frozen, states, attempts)
 	case transitionRefuse:
@@ -204,7 +236,7 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 			deletionExit(view))
 	case transitionSettle:
 		if operation.Verb == reconciliation.Apply {
-			decided, err := d.settleApply(ctx, view, operation, frozen, states, refused)
+			decided, err := d.settleApply(ctx, view, read, refused)
 			return plannedFrom(decided, operation, states, attempts), err
 		}
 		return settledDestroy(ctx, store, operationPlan{noop: true, verb: verb, operation: operation, plan: frozen, states: states}), nil
@@ -227,7 +259,7 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 		return plannedFrom(decided, operation, states, attempts), nil
 	}
 	if verb == reconciliation.Destroy && operation.Verb == reconciliation.Destroy {
-		switch d.relaxing.over(frozen) {
+		switch read.relaxation {
 		case relaxationAdded:
 			return d.supersede(ctx, view, store, operation, frozen, states, attempts)
 		case relaxationDiffers:
@@ -308,8 +340,9 @@ func completedOwnership(frozen reconciliation.Plan) reconciliation.Plan {
 // while every block of the frozen plan is done, because the settled verb reports
 // that completion: a block whose record reads anything else, a lost one included,
 // contradicts it, and nothing then proves the input applied.
-func (d decider) settleApply(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, additiveRefusal error) (operationPlan, error) {
-	if inputDrift(view, operation) != "" {
+func (d decider) settleApply(ctx context.Context, view View, read facts, additiveRefusal error) (operationPlan, error) {
+	operation, frozen, states := read.operation, read.frozen, read.states
+	if read.drift != "" {
 		if additiveRefusal != nil {
 			return operationPlan{}, additiveRefusal
 		}

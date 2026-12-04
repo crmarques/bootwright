@@ -1208,7 +1208,9 @@ For an apply that names a predecessor, every fresh destroy these rows start also
 Before any row, an operation whose blocks are all `done` is
 [finalized](#lifecycle-unit) first while its record, evidence, reservations or
 Secret bindings do not yet say it completed; a running, unknown or failed one
-only by its own verb. A continuation refuses records that
+only by its own verb. That finalization is a transition of this rule: the
+decision marks it, and the verb performs it and then decides again from what
+it left. A continuation refuses records that
 contradict what its operation started before it restores, raises or marks
 anything ([continuation and removal](#continuation-and-removal)). Beside any
 row, a continuation or removal that reopens a Secret binding the context's
@@ -1728,8 +1730,16 @@ operation plan: the frozen block DAG with the bound selection, the decided
 mode, the durable basis the executor re-proves, the capability bindings and the
 [removal phases](#quiescence-before-removal). The executor acts only on that plan and the ports, after
 re-proving its basis, and never plans again. Each invocation recomputes the
-removal phases from the frozen plan, persisting none; a removal block freezes
-its `leavesWith` answer.
+removal phases from the frozen plan, persisting none, and computes the same
+phases with and without `--keep-going`; a removal block freezes its
+`leavesWith` answer.
+
+Each invocation carries one command: what its operator asked beyond the
+context and selection, which is `--keep-going`, `--parallelism`, a destroy's
+floor and its clusters, its relaxations and acknowledged unregistrations, and
+an explicit preparation. The command line fixes it once, before anything is
+decided. A decision reads the current operation's records once under the
+shared lock, and nothing changes that command or those facts on the way.
 
 A plan is a dependency DAG of stable blocks. Each block has an ID, description,
 stage, dependencies, the host resources it will not share, an optional

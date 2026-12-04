@@ -123,7 +123,8 @@ func (s engine) restoreSettledApply(ctx context.Context, name string, decided op
 		if err != nil {
 			return err
 		}
-		if _, err := s.decider(nil).settleApply(ctx, tx, operation, frozen, states, nil); err != nil {
+		decision := s.decider(nil)
+		if _, err := decision.settleApply(ctx, tx, decision.factsOver(tx, operation, frozen, states, nil), nil); err != nil {
 			return err
 		}
 		_, log, err := restore(ctx, store, operation)

@@ -533,7 +533,8 @@ func TestSettlingSeesEveryPlanOfTheLineage(t *testing.T) {
 	}
 	var decided operationPlan
 	err = h.workspace.ReadLifecycle(ctx, testContextName, func(view View) (settleErr error) {
-		decided, settleErr = h.service.serving(command{}).decider(nil).settleApply(ctx, view, f.head, f.headPlan, headStates, nil)
+		decision := h.service.serving(command{}).decider(nil)
+		decided, settleErr = decision.settleApply(ctx, view, decision.factsOver(view, f.head, f.headPlan, headStates, nil), nil)
 		return settleErr
 	})
 	requireStateRefusal(t, err, applyRecordsMissing, "producer-a (running)")

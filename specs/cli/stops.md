@@ -184,7 +184,6 @@ decision and its plan before any effect.
 
 | Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `engine.finalization-due` | operation | owed | defect | - | repeat | an operation is due its finalization, which no decision may skip | report this as a defect, and repeat the command, which finalizes that operation before it decides |
 | `engine.records-contradict` | operation | none | records | - | abandon-context | an incomplete operation holds records that contradict what it started | read the records with bootwright status --context <context>, then delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `engine.other-verb-incomplete` | operation | none | input | - | other-verb | an incomplete operation of the other verb must be continued before another operation | continue or replace the incomplete operation the message names |
 | `apply.records-missing` | operation | none | records | - | abandon-context | a completed apply records no completion for blocks it froze, so nothing proves its input applied | take back its frozen plan with destroy, or delete the context with bootwright context delete --name <context> --purge |
