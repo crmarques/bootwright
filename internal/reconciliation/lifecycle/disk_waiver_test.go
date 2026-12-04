@@ -129,7 +129,9 @@ func TestAStagedCephDiskWaiverListsEachDisk(t *testing.T) {
 		return staged
 	}
 	h := scheduled(t, 1, machines("provider"), machines("artifact"))
-	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: &waivingDisks{testCapability: h.capability}} })
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: &waivingDisks{testCapability: h.capability}}
+	})
 	if _, err := apply(h); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
