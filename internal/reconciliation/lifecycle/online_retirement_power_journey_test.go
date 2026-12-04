@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	hostuse "github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -182,4 +184,83 @@ func (c *liveRetirementCluster) Facts(block reconciliation.Block) (lifecycle.Fac
 
 func (*liveRetirementPreStop) Facts(reconciliation.Block) (lifecycle.Facts, error) {
 	return lifecycle.Facts{PreStopRemoval: true}, nil
+}
+
+type startingRetirementCluster struct{ *liveRetirementCluster }
+
+func (c startingRetirementCluster) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
+	c.calls = append(c.calls, "retire")
+	hosts, _ := c.hostMachines(e.Block)
+	for _, host := range hosts {
+		if err := e.PowerMachine(ctx, host, true); err != nil {
+			return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
+		}
+	}
+	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"retired":true}`)}, nil
+}
+
+func startingRetirementJourney(t *testing.T, drive func(bool) error) (*lifecycle.CapabilityJourney, startingRetirementCluster, *fleetMachines) {
+	t.Helper()
+	fleet := &fleetMachines{}
+	machine := &liveRetirementMachine{probedMachines: &probedMachines{fleetMachines: fleet}}
+	cluster := startingRetirementCluster{&liveRetirementCluster{fleetMachines: fleet}}
+	bindings := []lifecycle.BoundCapability{
+		{Binding: lifecycle.CapabilityBinding{Kind: string(api.Machine), Implementation: fleetMachineImplementation, Family: reconciliation.ManagedMachineFamily}, Capability: machine},
+		{Binding: lifecycle.CapabilityBinding{Kind: string(api.CephCluster), Implementation: "fixture-cluster"}, Capability: cluster},
+	}
+	var definitions []reconciliation.BlockDefinition
+	hosts, _ := cluster.hostMachines(reconciliation.Block{})
+	var upstream []string
+	for _, name := range hosts {
+		upstream = append(upstream, "machine-"+name)
+		definitions = append(definitions, reconciliation.BlockDefinition{ID: "machine-" + name, Description: "create the Machine", Stage: reconciliation.StageMachines,
+			Kind: string(api.Machine), Object: name, Implementation: fleetMachineImplementation, ContentDigest: strings.Repeat("c", 64), Request: json.RawMessage(`{"name":"` + name + `"}`)})
+	}
+	definitions = append(definitions, reconciliation.BlockDefinition{ID: "cluster-example", Description: "create the cluster", Stage: reconciliation.StageClusters, Kind: string(api.CephCluster), Object: "example",
+		Implementation: "fixture-cluster", ContentDigest: strings.Repeat("e", 64), Dependencies: upstream, Request: json.RawMessage(`{"name":"example"}`)})
+	journey := lifecycle.NewBoundJourney(t, bindings, lifecycle.CapabilityPlan{Definitions: definitions})
+	journey.WithMachineDriver(func(_ context.Context, _ lifecycle.Execution, proof lifecycle.BlockEvidence, start bool) error {
+		cluster.calls = append(cluster.calls, fmt.Sprintf("drive-on=%v:%s:removed=%d", start, proof.Object, len(fleet.removed)))
+		if err := drive(start); err != nil {
+			return err
+		}
+		setRunning(fleet, start)
+		return nil
+	})
+	apply, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+	if err != nil || apply.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("apply = %+v (%v)", apply, err)
+	}
+	setRunning(fleet, false)
+	cluster.calls = nil
+	return journey, cluster, fleet
+}
+
+func stoppedBeforeRemoval(calls []string) bool {
+	retired := slices.Index(calls, "retire")
+	if retired < 0 {
+		return false
+	}
+	stopped := false
+	for _, call := range calls[retired:] {
+		if strings.HasPrefix(call, "drive-on=false:") {
+			if !strings.HasSuffix(call, ":removed=0") {
+				return false
+			}
+			stopped = true
+		}
+	}
+	return stopped
+}
+
+func TestAFreshRetirementGateReadsPowerAfterItsRetirementStartedItsHosts(t *testing.T) {
+	t.Parallel()
+	journey, cluster, _ := startingRetirementJourney(t, func(bool) error { return nil })
+	result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("a fresh destroy whose retirement started its hosts = %s (%+v); actions %v: the retirement stop step settled from the entry proof and the Machine removal met a running host", result.Receipt.State, diagnostics.Of(err), cluster.calls)
+	}
+	if !stoppedBeforeRemoval(cluster.calls) {
+		t.Fatalf("the retirement gate did not stop the hosts its retirement started before their removal: %v", cluster.calls)
+	}
 }

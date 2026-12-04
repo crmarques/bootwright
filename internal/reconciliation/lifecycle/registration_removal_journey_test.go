@@ -281,7 +281,7 @@ func TestUnreadableProvedRegistrationRefusesBeforeAnyInverse(t *testing.T) {
 	_, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
 	if !slices.ContainsFunc(diagnostics.Of(err), func(reported diagnostics.Diagnostic) bool {
 		return reported.Code == "install.service-unavailable" && reported.Message == unreachableMessage && reported.Object != nil && reported.Object.Name == "rhel-01" &&
-			strings.HasSuffix(reported.Remediation, "then run bootwright destroy --context "+lifecycle.JourneyContext+" --unregistered rhel-01")
+			strings.Contains(reported.Remediation, "then run bootwright destroy --context "+lifecycle.JourneyContext+" --unregistered rhel-01; this removal started Machine/rhel-01 and left them running")
 	}) {
 		t.Fatalf("the destroy of a stopped registered Machine = %+v (%v)", diagnostics.Of(err), err)
 	}

@@ -68,7 +68,11 @@ func (s Service) machinePower(run invocation, execution Execution) func(context.
 				}))
 				return start.(func() error)()
 			}
-			return s.driveMachine(ctx, run.material, execution, proof, on)
+			err := s.driveMachine(ctx, run.material, execution, proof, on)
+			if err == nil && on && run.operation.Verb == reconciliation.Destroy && run.clusterStarts != nil {
+				run.clusterStarts.Store(startedHost+name, true)
+			}
+			return err
 		}
 		return engineRecordsDamaged.Fail("no proved managed Machine/"+name+" is available for this power transition", "")
 	}
