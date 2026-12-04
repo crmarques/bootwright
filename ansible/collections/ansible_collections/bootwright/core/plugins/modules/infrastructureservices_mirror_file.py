@@ -76,6 +76,10 @@ changed:
   description: Whether the file was published.
   returned: success
   type: bool
+refused:
+  description: The closed code of a file that was not published, C(file-digest-mismatch) or C(file-unreachable).
+  returned: when the file could not be acquired or published
+  type: str
 """
 
 import os
@@ -173,10 +177,9 @@ def main():
         changed = publish(params["source"], params["egress"], params["dest"], params["seconds"],
                           params["staging_root"], params["local_payload"], params["redirects"])
     except controller_files.AcquisitionRefused as error:
-        module.fail_json(msg="the source checksum or size differs from its pin" if error.reason in ("integrity", "size")
-                         else "the source could not be read through the declared route")
+        module.exit_json(changed=False, refused="file-digest-mismatch" if error.reason in ("integrity", "size") else "file-unreachable")
     except (OSError, ValueError):
-        module.fail_json(msg="the mirror file could not be proved or published")
+        module.exit_json(changed=False, refused="file-unreachable")
     module.exit_json(changed=changed)
 
 

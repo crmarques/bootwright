@@ -91,6 +91,18 @@ def test_privilege_completion_requires_an_observed_root_uid(uid, monkeypatch):
         assert result.get("failed") and not records
 
 
+@pytest.mark.parametrize("arguments", [
+    {"phase": "completed", "outcome": "changed", "uid": 0},
+    {"phase": "completed", "outcome": "unchanged", "uid": 0, "extra": 1},
+    {"phase": "loaded", "uid": 0},
+    {"phase": "group", "group": "Network", "status": "ok"},
+    {"phase": "refused", "reason": "x"},
+])
+def test_privilege_proof_hands_only_loaded_and_the_one_completion_it_names(arguments, monkeypatch):
+    _module, result, records = running("machine_privilege_protocol", arguments, monkeypatch)
+    assert result.get("failed") and not records
+
+
 @pytest.mark.parametrize("name", sorted(PROTOCOLS))
 def test_a_protocol_plugin_hands_the_runner_loaded_and_waits_for_its_acknowledgement(name, monkeypatch):
     arguments = {"phase": "loaded"}

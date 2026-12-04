@@ -97,17 +97,17 @@
         label: '{{ item.path }}'
       register: infrastructureservices_mirror_fill_downloaded
       no_log: true
-  rescue:
     - name: Name the refusal of a file that could not be published
       bootwright.core.infrastructureservices_mirror_files_protocol:
         phase: refused
-        reason: "{{ 'file-digest-mismatch' if infrastructureservices_mirror_fill_failure is search('checksum') else 'file-unreachable' }}"
+        reason: "{{ 'file-digest-mismatch' if 'file-digest-mismatch' in infrastructureservices_mirror_fill_refused else 'file-unreachable' }}"
+      when: infrastructureservices_mirror_fill_refused | length > 0
       no_log: true
 
     - name: Refuse the fill after naming why
       ansible.builtin.fail:
         msg: the artifact mirror fill published no file it could not verify
-
+      when: infrastructureservices_mirror_fill_refused | length > 0
   always:
     - name: Remove the invocation's private upload
       bootwright.core.lifecycle_scratch:

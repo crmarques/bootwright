@@ -3,7 +3,26 @@
 from __future__ import annotations
 
 from ansible.plugins.action import ActionBase
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_protocol
 from ansible_collections.bootwright.core.plugins.module_utils.controller_channel import emit
+
+
+def completion(arguments):
+    """The evidence of an observed root user id, or a refusal of anything else."""
+    uid = arguments.get("uid")
+    if set(arguments) != {"phase", "outcome", "uid"} or isinstance(uid, bool) or not isinstance(uid, int) or uid != 0:
+        raise ValueError("privilege proof")
+    if arguments["outcome"] != "unchanged":
+        raise ValueError("privilege proof")
+    return {"uid": uid}, None
+
+
+CAPABILITY = adapter_protocol.Capability(
+    "machine-privilege",
+    "The privilege proof could not report its result",
+    completion,
+    phases=adapter_protocol.PROVING_PHASES,
+)
 
 
 class ActionModule(ActionBase):
@@ -14,17 +33,7 @@ class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars=None):
         result = super().run(tmp, task_vars)
         result.update(changed=False, _ansible_no_log=True)
-        phase = self._task.args.get("phase")
-        try:
-            if set(self._task.args) == {"phase"} and phase == "loaded":
-                emit({"phase": phase}, acknowledge=True)
-            elif set(self._task.args) == {"phase", "outcome", "uid"} and phase == "completed":
-                uid, outcome = self._task.args["uid"], self._task.args["outcome"]
-                if isinstance(uid, bool) or not isinstance(uid, int) or uid != 0 or outcome != "unchanged":
-                    raise ValueError("privilege proof")
-                emit({"phase": phase, "outcome": outcome, "evidence": {"uid": uid}})
-            else:
-                raise ValueError("phase")
-        except (ValueError, OSError):
-            result.update(failed=True, msg="The privilege proof could not report its result")
-        return result
+        arguments = self._task.args
+        if arguments.get("phase") == "loaded" and set(arguments) != {"phase"}:
+            return dict(result, failed=True, msg=CAPABILITY.unpublished)
+        return dict(result, **adapter_protocol.publish(arguments, CAPABILITY, emit))

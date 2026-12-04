@@ -15,11 +15,10 @@ infrastructureservices_mirror_fill_directories: >-
   {{ [infrastructureservices_mirror_fill_served_root ~ '/mirror', infrastructureservices_mirror_fill_root]
      + bootwright_mirror_files_request.files | map(attribute='path') | map('dirname') | unique
      | map('regex_replace', '^', infrastructureservices_mirror_fill_root ~ '/') | list }}
-# What the failed download reported, to tell a file whose SHA-256 differs from
-# one the host could not read.
-infrastructureservices_mirror_fill_failure: >-
-  {{ (ansible_failed_result.results | default([]) | selectattr('msg', 'defined') | map(attribute='msg') | join(' '))
-     ~ ' ' ~ (ansible_failed_result.msg | default('')) }}
+# The closed refusal codes the downloads named, one for each file refused.
+infrastructureservices_mirror_fill_refused: >-
+  {{ infrastructureservices_mirror_fill_downloaded.results | default([]) | selectattr('refused', 'defined')
+     | map(attribute='refused') | list }}
 infrastructureservices_mirror_fill_count: '{{ bootwright_mirror_files_request.files | length }}'
 infrastructureservices_mirror_fill_paths: "{{ bootwright_mirror_files_request.files | map(attribute='path') | list }}"
 # Each file lies beneath the mirror root in segments that start with a letter

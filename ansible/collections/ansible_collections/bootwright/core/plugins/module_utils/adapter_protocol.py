@@ -1,7 +1,7 @@
 """The adapter result protocol every capability's action plugin publishes.
 
 One dispatch hands the runner a capability's records: `loaded`, which waits for
-the runner's acknowledgement, `group` progress (optionally the bytes a running
+the runner's acknowledgement, `continue` (the controller stage's only), `group` progress (optionally the bytes a running
 group has proved of the bytes it must prove), a `prepared` before-state that
 also waits for it, a named `refused` reason and the terminal `completed` record. Each capability supplies only what is its own:
 its name, its phases, the refusals it may name and the completion that builds
@@ -17,6 +17,11 @@ and imports nothing from ansible.plugins, so it keeps the managed-host floor.
 from __future__ import annotations
 
 PHASES = ("loaded", "group", "completed")
+# The privilege proof reports no progress: it is loaded, then completed.
+PROVING_PHASES = ("loaded", "completed")
+# The controller stage hands the runner a `continue` between its prepared
+# before-state and its effect, which only the controller runner admits.
+CONTROLLER_PHASES = ("loaded", "continue", "prepared", "completed")
 REFUSING_PHASES = ("loaded", "group", "refused", "completed")
 # A capability that publishes a before-state ahead of an effect.
 PREPARING_PHASES = ("loaded", "group", "prepared", "refused", "completed")
@@ -205,6 +210,9 @@ def handed(arguments, capability, emit):
     phase = arguments.get("phase")
     if phase == "loaded":
         emit({"phase": "loaded"}, acknowledge=True)
+        return {"changed": False}
+    if phase == "continue":
+        emit({"phase": "continue"}, acknowledge=True)
         return {"changed": False}
     if phase == "prepared":
         # The runner acknowledges only once it recorded the before-state, so

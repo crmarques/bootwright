@@ -143,17 +143,66 @@ def test_each_file_is_published_only_at_its_pinned_digest_over_verified_tls():
     assert "environment" not in task
 
 
-def test_the_rescue_names_only_the_refusals_the_protocol_admits():
+def test_the_refusal_named_is_the_closed_code_a_download_returned_and_one_the_protocol_admits():
     block = download()[0]
-    named = block["rescue"][0]["bootwright.core.infrastructureservices_mirror_files_protocol"]["reason"]
-    for failure, reason in (("The checksum for /x did not match", "file-digest-mismatch"), ("Request failed: <urlopen error timed out>", "file-unreachable")):
+    named = next(task for task in block["block"] if "bootwright.core.infrastructureservices_mirror_files_protocol" in task)
+    reason = named["bootwright.core.infrastructureservices_mirror_files_protocol"]["reason"]
+    for codes, expected in ((["file-unreachable", "file-digest-mismatch"], "file-digest-mismatch"), (["file-unreachable"], "file-unreachable"),
+                            (["file-unreachable", "file-unreachable"], "file-unreachable")):
         values = templar(REQUEST)
-        values.available_variables = dict(values.available_variables, ansible_failed_result={"results": [{"msg": failure}]})
-        assert values.template(named) == reason
-        assert reason in protocol.REFUSALS
-    assert block["rescue"][-1].get("ansible.builtin.fail"), "a refused file must still fail the run"
+        values.available_variables = dict(values.available_variables, infrastructureservices_mirror_fill_downloaded={
+            "results": [{"refused": code} for code in codes] + [{"changed": True}]})
+        assert values.template(reason) == expected
+        assert expected in protocol.REFUSALS
+    assert block["block"][-1].get("ansible.builtin.fail"), "a refused file must still fail the run"
+    assert "rescue" not in block, "only a download's own closed code may be named as a refusal"
     label = block["always"][-1]["ansible.builtin.command"]["argv"]
     assert label[:3] == ["/usr/bin/chcon", "--recursive", "--reference"], "a partial fill's published files must be labeled to be served"
+
+
+def walked(failing, refused=None):
+    """The fill's apply tasks run over fixed host answers, with one module failing, as (tasks that ran, what failed)."""
+    variables = role_tasks.role_defaults(ROLE)
+    catalog = {"bytes": 9, "path": "ocp/oc", "sha256": "f" * 64, "source": "", "catalogArtifact": "oc"}
+    variables.update(bootwright_mirror_files_request=dict(REQUEST, files=REQUEST["files"] + [catalog]), bootwright_mirror_files_digest=DIGEST,
+                     bootwright_run_scratch="/run/x", bootwright_mirror_files_public_files={"local_" + "f" * 64: "/run/lent/oc"})
+    ran = []
+
+    def execute(task, _templar):
+        module = next(key for key in task if key.startswith(("ansible.builtin.", "bootwright.core.")))
+        if module in ("ansible.builtin.assert", "ansible.builtin.fail", "ansible.builtin.set_fact", "ansible.builtin.include_tasks",
+                      "ansible.builtin.import_tasks"):
+            return None
+        ran.append(module + ":" + str(task[module].get("phase")) if module.endswith("_protocol") else module)
+        if module == failing:
+            return {"failed": True, "msg": "No space left on device"}
+        if module == "ansible.builtin.stat":
+            return {"stat": {"exists": True, "isdir": True, "islnk": False, "isreg": False, "uid": 0, "mode": "0755"}}
+        if module == "bootwright.core.infrastructureservices_mirror_file":
+            return {"changed": False, "refused": refused} if refused else {"changed": True}
+        return {"changed": False}
+
+    failure = None
+    try:
+        role_tasks.Interpreter(ROLE, variables, execute).run("apply.yml")
+    except role_tasks.TaskFailed as failed:
+        failure = failed.task.get("name")
+    return ran, failure
+
+
+def test_a_full_disk_while_staging_catalog_bytes_names_no_refusal_and_fails_the_run():
+    for failing in ("bootwright.core.lifecycle_scratch", "ansible.builtin.copy"):
+        ran, failure = walked(failing)
+        assert failing in ran and "bootwright.core.infrastructureservices_mirror_files_protocol:refused" not in ran, failing
+        assert failure is not None, failing
+
+
+def test_a_download_that_returned_a_closed_code_is_named_and_fails_the_run():
+    ran, failure = walked(None, refused="file-digest-mismatch")
+    assert "bootwright.core.infrastructureservices_mirror_files_protocol:refused" in ran
+    assert failure == "Refuse the fill after naming why"
+    ran, failure = walked(None)
+    assert "bootwright.core.infrastructureservices_mirror_files_protocol:refused" not in ran and failure is None
 
 
 def test_a_removal_deletes_the_environments_mirror_subtree_and_nothing_beside_it():

@@ -104,3 +104,26 @@ def test_catalog_https_disables_redirects(tmp_path, monkeypatch):
 
     monkeypatch.setattr(mirror_file.controller_files, "download", download)
     assert mirror_file.publish(source, {"noProxy": []}, str(tmp_path / "file"), 120, redirects=False)
+
+
+@pytest.mark.parametrize(("raised", "code"), [
+    (mirror_file.controller_files.AcquisitionRefused("the checksum differs", reason="integrity"), "file-digest-mismatch"),
+    (mirror_file.controller_files.AcquisitionRefused("the size differs", reason="size"), "file-digest-mismatch"),
+    (mirror_file.controller_files.AcquisitionRefused("the publisher is unreadable", reason="unreachable"), "file-unreachable"),
+    (OSError("No space left on device"), "file-unreachable"),
+    (ValueError("the mirror destination is not an absolute normal path"), "file-unreachable"),
+])
+def test_a_file_that_is_not_published_returns_a_closed_code_and_does_not_fail(monkeypatch, run_module, raised, code):
+    params = {
+        "source": {"id": "file", "url": "https://publisher.example.test/file", "sha256": "a" * 64, "bytes": 8},
+        "egress": {"httpProxy": "", "httpsProxy": "", "noProxy": []},
+        "dest": "/var/lib/mirror/file",
+        "seconds": 120,
+    }
+
+    def publish(*_args):
+        raise raised
+
+    monkeypatch.setattr(mirror_file, "publish", publish)
+    result = run_module(mirror_file, params)
+    assert result["refused"] == code and result["changed"] is False and not result.get("failed")

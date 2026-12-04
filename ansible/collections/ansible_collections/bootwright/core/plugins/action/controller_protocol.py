@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from ansible.plugins.action import ActionBase
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_protocol
 from ansible_collections.bootwright.core.plugins.module_utils.controller_channel import (
     emit,
 )
@@ -76,6 +77,64 @@ def frozen_request(request):
     return request
 
 
+REFUSED = "Controller dependency protocol or evidence was refused: %s"
+
+
+class Refusal(Exception):
+    """A refusal that already carries the message the run fails with."""
+
+
+def checked(args):
+    """The arguments the shared dispatch is handed: the frozen request proved,
+    the preparation it publishes and the evidence and outcome its completion
+    carries computed from it, or the token of the refusal."""
+    phase = args.get("phase")
+    if phase in ("loaded", "continue"):
+        if set(args) != {"phase"}:
+            raise ValueError("request")
+        return args
+    expected_args = {"phase", "request"}
+    if phase == "completed":
+        expected_args |= {"preparation", "tools", "tools_changed"}
+    if set(args) != expected_args:
+        raise ValueError("request")
+    request = frozen_request(args["request"])
+    if phase == "prepared":
+        return dict(args, proof=preparation(request))
+    if phase == "completed":
+        if args["preparation"] != preparation(request):
+            raise ValueError("preparation")
+        if not isinstance(args["tools_changed"], bool):
+            raise ValueError("tools completion")
+        if not isinstance(args["tools"], list) or len(args["tools"]) != len(request["tools"]):
+            raise ValueError("tools completion")
+        evidence = {
+            "request": request["identity"],
+            "tools": args["tools"],
+            "postcondition": True,
+        }
+        return dict(args, evidence=evidence, outcome="changed" if args["tools_changed"] else "unchanged")
+    raise ValueError("request")
+
+
+def reported(record, acknowledge=False):
+    """The runner's channel, with a refusal of the channel worded as any other."""
+    try:
+        emit(record, acknowledge=acknowledge)
+    except (KeyError, TypeError, ValueError, OSError) as refusal:
+        raise Refusal(REFUSED % refusal_reason(refusal)) from None
+
+
+CAPABILITY = adapter_protocol.Capability(
+    "controller",
+    "The controller dependency result could not be published",
+    lambda arguments: (arguments["evidence"], None),
+    phases=adapter_protocol.CONTROLLER_PHASES,
+    passthrough=(Refusal,),
+    preparation=lambda arguments: arguments["proof"],
+)
+
+
 class ActionModule(ActionBase):
     TRANSFERS_FILES = False
     _supports_check_mode = False
@@ -85,50 +144,10 @@ class ActionModule(ActionBase):
         result = super().run(tmp, task_vars)
         result.update(changed=False, _ansible_no_log=True)
         try:
-            args = self._task.args
-            phase = args.get("phase")
-            if phase in ("loaded", "continue"):
-                if set(args) != {"phase"}:
-                    raise ValueError("request")
-                emit({"phase": phase}, acknowledge=True)
-                return result
-            expected_args = {"phase", "request"}
-            if phase == "completed":
-                expected_args |= {"preparation", "tools", "tools_changed"}
-            if set(args) != expected_args:
-                raise ValueError("request")
-            request = frozen_request(args["request"])
-            if phase == "prepared":
-                proof = preparation(request)
-                emit({"phase": "prepared", "preparation": proof}, acknowledge=True)
-                return dict(result, preparation=proof)
-            if phase == "completed":
-                if args["preparation"] != preparation(request):
-                    raise ValueError("preparation")
-                if not isinstance(args["tools_changed"], bool):
-                    raise ValueError("tools completion")
-                if not isinstance(args["tools"], list) or len(args["tools"]) != len(
-                    request["tools"]
-                ):
-                    raise ValueError("tools completion")
-                evidence = {
-                    "request": request["identity"],
-                    "tools": args["tools"],
-                    "postcondition": True,
-                }
-                emit(
-                    {
-                        "phase": "completed",
-                        "outcome": "changed" if args["tools_changed"] else "unchanged",
-                        "evidence": evidence,
-                    }
-                )
-                return result
-            raise ValueError("request")
+            arguments = checked(self._task.args)
         except (KeyError, TypeError, ValueError, OSError) as refusal:
-            return dict(
-                result,
-                failed=True,
-                msg="Controller dependency protocol or evidence was refused: %s"
-                % refusal_reason(refusal),
-            )
+            return dict(result, failed=True, msg=REFUSED % refusal_reason(refusal))
+        published = adapter_protocol.publish(arguments, CAPABILITY, reported)
+        if "proof" in arguments and not published.get("failed"):
+            published["preparation"] = arguments["proof"]
+        return dict(result, **published)

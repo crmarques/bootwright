@@ -293,3 +293,19 @@ def test_warnings_that_would_overflow_the_line_are_left_out():
     result, records = published(COMPLETED, capability)
     assert result == {"changed": False}
     assert "warnings" not in records[0][0] and records[0][0]["evidence"]["padding"] == big["padding"]
+
+
+def test_continue_is_handed_and_waits_only_for_a_capability_that_names_it():
+    controller = adapter_protocol.Capability("widget", "unpublished", completion, phases=adapter_protocol.CONTROLLER_PHASES)
+    result, records = published({"phase": "continue"}, controller)
+    assert result == {"changed": False}
+    assert records == [({"phase": "continue"}, True)]
+    result, records = published({"phase": "continue"})
+    assert result == {"failed": True, "msg": "unsupported widget protocol phase"} and records == []
+
+
+def test_the_proving_phases_name_neither_group_progress_nor_a_refusal():
+    proving = adapter_protocol.Capability("widget", "unpublished", completion, phases=adapter_protocol.PROVING_PHASES)
+    for phase in ("group", "refused", "prepared", "continue"):
+        result, records = published({"phase": phase, "group": "x", "status": "ok", "reason": "widget-busy"}, proving)
+        assert result["failed"] is True and records == [], phase
