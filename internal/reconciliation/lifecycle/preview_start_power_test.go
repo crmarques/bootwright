@@ -51,3 +51,27 @@ func TestADryRunDefersTheStartPowerAMachineReadsWithACredential(t *testing.T) {
 		t.Fatalf("the apply read the credentialed Machine %d times, binder reads %v", len(remote.readings), h.binder.reads())
 	}
 }
+
+func TestADryRunDefersTheStartPowerOfAMachineContainedByACredentialedNode(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t)
+	bindings := claimResolver{}.Bindings()
+	node := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-h1"), state: Quiescent}
+	hosted := hostedPower{&fleetPower{testCapability: claimingCapability("machine-second-v1", "node-v"), live: map[string]bool{}}}
+	cluster := nodeCluster{testCapability: &testCapability{definitions: []reconciliation.BlockDefinition{definition("host-cluster")}}, nodes: []string{"node-h1"}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = containingResolver{claimResolver{bindings[0]: credentialedPower{node}, bindings[1]: hosted, bindings[2]: claimingCapability("os-install-v1")}, cluster}
+	})
+	plan, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: "lab", Readiness: true})
+	if err != nil {
+		t.Fatalf("the dry run refused: %+v", diagnostics.Of(err))
+	}
+	if len(node.readings) != 0 || len(hosted.readings) != 0 || len(h.binder.reads()) != 0 {
+		t.Fatalf("the dry run read power: node %d, contained %v, binder reads %v", len(node.readings), hosted.readings, h.binder.reads())
+	}
+	index := slices.IndexFunc(plan.Checks, func(check PlanCheck) bool { return check.ID == "initial-power" })
+	if index < 0 || plan.Checks[index].Status != CheckDeferred || plan.Checks[index].Summary != "The power of Machine/node-h1, Machine/node-v is proved when apply starts, since reading it binds a credential" {
+		t.Fatalf("the dry run's power row is %+v", plan.Checks)
+	}
+}

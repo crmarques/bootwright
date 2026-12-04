@@ -255,7 +255,11 @@ func TestEveryStartPowerReadingThatBindsNoSecretStaysOnTheController(t *testing.
 					continue
 				}
 				if contained, contains := capability.(lifecycle.PowerContainment); contains {
-					if host, err := contained.PowerContainer(block); err != nil || host.Object != "" {
+					host, err := contained.PowerContainer(block)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if host.Object != "" {
 						continue
 					}
 				}
