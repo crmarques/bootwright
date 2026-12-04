@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -41,9 +42,14 @@ func (c countingRecords) BlockStates(ctx context.Context, id string, plan reconc
 
 func countedDecision(t *testing.T, h *harness, verb reconciliation.Verb) (operationPlan, map[string]int) {
 	t.Helper()
+	return countedDecisionUnder(t, h, verb, command{})
+}
+
+func countedDecisionUnder(t *testing.T, h *harness, verb reconciliation.Verb, fixed command) (operationPlan, map[string]int) {
+	t.Helper()
 	ctx := context.Background()
 	reads := map[string]int{}
-	decision := h.service.serving(command{}).decider(nil)
+	decision := h.service.serving(fixed).decider(nil)
 	factory := decision.operations
 	decision.operations = func(records, logs operationstore.Area) OperationStore {
 		return countingRecords{OperationStore: factory(records, logs), reads: reads}
@@ -54,7 +60,7 @@ func countedDecision(t *testing.T, h *harness, verb reconciliation.Verb) (operat
 		return err
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("the %s decision: %+v", verb, diagnostics.Of(err))
 	}
 	return decided, reads
 }
@@ -72,6 +78,28 @@ func TestADecisionReadsTheCurrentRecordsOnce(t *testing.T) {
 			}
 		}
 	}
+	t.Run("a staged destroy over an unfinished apply", func(t *testing.T) {
+		t.Parallel()
+		h := twoClusters(t)
+		h.capability.outcomeFor = map[string]Result{"gitops-a": {Outcome: reconciliation.OutcomeFailed}}
+		if _, err := apply(h); err == nil {
+			t.Fatal("the apply completed over a failing step")
+		}
+		floor, err := floorOfCommand(string(reconciliation.StageClusters), []string{"a"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decided, reads := countedDecisionUnder(t, h, reconciliation.Destroy, command{floor: floor})
+		if decided.stage == nil {
+			t.Fatalf("the destroy decided %+v, want a staged removal", decided)
+		}
+		current := currentOperation(t, h)
+		for _, read := range []string{"index", "operation " + current, "plan " + current, "block " + current + "/alpha", "block " + current + "/cluster-a", "block " + current + "/cluster-b", "block " + current + "/gitops-a"} {
+			if reads[read] != 1 {
+				t.Errorf("the staged decision read %s %d times, want once: %v", read, reads[read], reads)
+			}
+		}
+	})
 }
 
 func TestReadStandingIsPure(t *testing.T) {

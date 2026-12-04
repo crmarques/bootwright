@@ -1743,11 +1743,12 @@ phases with and without `--keep-going`; a removal block freezes its
 `leavesWith` answer.
 
 Each invocation carries one command: what its operator asked beyond the
-context and selection, which is `--keep-going`, `--parallelism`, a destroy's
-floor and its clusters, its relaxations and acknowledged unregistrations, and
-an explicit preparation. The command line fixes it once, before anything is
-decided. A decision reads the current operation's records once under the
-shared lock, and nothing changes that command or those facts on the way.
+context and selection. The command line fixes `--keep-going`,
+`--parallelism`, a destroy's floor and its clusters, and its relaxations and
+acknowledged unregistrations once, before anything is decided; an explicit
+preparation fixes its scope in the command the same way when it starts. A
+decision reads the current operation's records once under the shared lock,
+and nothing changes that command or those facts on the way.
 
 A plan is a dependency DAG of stable blocks. Each block has an ID, description,
 stage, dependencies, the host resources it will not share, an optional

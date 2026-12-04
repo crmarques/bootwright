@@ -31,7 +31,7 @@ func (t operationPlan) staged() bool {
 	return t.stage != nil || !t.fresh && staged(t.operation)
 }
 
-func (d decider) stagedDecision(ctx context.Context, view View, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (operationPlan, bool, error) {
+func (d decider) stagedDecision(ctx context.Context, view View, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (operationPlan, bool, error) {
 	name := view.Identity().Name
 	switch {
 	case !d.command.askedFloor().staged() && !staged(operation):
@@ -48,7 +48,7 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 			"the unfinished destroy "+operation.ID+" takes back the whole context, which a staged destroy cannot narrow",
 			"finish it with "+continuationCommand(name, operation, frozen, states))
 	}
-	live, err := d.liveOf(ctx, store, name, operation, frozen, states)
+	live, err := d.liveOf(ctx, store, name, operation, frozen, states, attempts)
 	if err != nil {
 		return operationPlan{}, true, err
 	}
@@ -124,20 +124,12 @@ type liveState struct {
 	whole     reconciliation.Plan
 }
 
-func (d decider) liveOf(ctx context.Context, store decisionRecords, name string, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (liveState, error) {
+func (d decider) liveOf(ctx context.Context, store decisionRecords, name string, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (liveState, error) {
 	if operation.Verb == reconciliation.Apply {
 		owned := frozen
 		if operation.State != reconciliation.OperationDone {
 			owned = reconciliation.OwnedSubset(frozen, states)
 			if len(owned.Blocks) != 0 {
-				attempts := map[string]int{}
-				for _, block := range frozen.Blocks {
-					record, err := store.Block(ctx, operation.ID, block.ID)
-					if err != nil {
-						return liveState{}, err
-					}
-					attempts[block.ID] = record.Attempts
-				}
 				if err := refuseContradictions(ctx, store, name, operation, frozen, states, attempts); err != nil {
 					return liveState{}, err
 				}
@@ -980,7 +972,7 @@ func (d decider) decideStaged(ctx context.Context, view View, store decisionReco
 		}
 		return operationPlan{}, false, nil
 	}
-	decided, handled, err := d.stagedDecision(ctx, view, store, operation, frozen, states)
+	decided, handled, err := d.stagedDecision(ctx, view, store, operation, frozen, states, attempts)
 	if !handled || err != nil {
 		return operationPlan{}, handled, err
 	}
