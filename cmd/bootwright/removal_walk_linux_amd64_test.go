@@ -42,6 +42,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/providedhostname"
 	"github.com/crmarques/bootwright/internal/managedos/providedtime"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/ansiblerunner"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
@@ -679,8 +680,10 @@ func (walkInstaller) Clients(ctx context.Context, installation prerequisites.Cli
 
 // walkLocalPorts are the packages and functions whose values reach the
 // controller host itself: its package database, staging parent, retained
-// bundle areas, firewall, runtimes and owned objects.
+// bundle areas, firewall, runtimes, owned objects and the adapter runner's
+// processes.
 var walkLocalPorts = []string{
+	"/internal/reconciliation/ansiblerunner",
 	"/internal/controller/hostdnf", "/internal/controller/stagelocal", "/internal/controller/ansiblelocal",
 	"/internal/controller/bundlelocal", "/internal/controller/hostlinux", "/internal/controller/firewalllocal",
 	"/internal/controller/venvlocal", "/internal/controller/hostowned", "main.stagePackages", "main.hostPackages",
@@ -688,7 +691,10 @@ var walkLocalPorts = []string{
 
 // walkHostPorts names every value reachable from value, through fields,
 // elements, interfaces and pointers, whose type or function belongs to a
-// real local port.
+// real local port. What a closure captured is out of reach of reflection:
+// an option such as firewallApplyAdmission(controller.Firewall) shows only
+// as its main.…func literal, so the walk also holds the controller
+// dependencies those closures are built over.
 func walkHostPorts(value reflect.Value, path string, seen map[uintptr]bool) []string {
 	local := func(name string) bool {
 		return slices.ContainsFunc(walkLocalPorts, func(port string) bool { return strings.Contains(name, port) })
@@ -805,6 +811,9 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 		return inspect(ctx, name, catalog, plan, blocks)
 	}
 	if found := walkHostPorts(reflect.ValueOf(deps.Lifecycle.Capabilities), "capabilities", map[uintptr]bool{}); len(found) != 0 {
+		t.Fatalf("the walk composes a real host port: %v", found)
+	}
+	if found := walkHostPorts(reflect.ValueOf(deps.Controller), "controller", map[uintptr]bool{}); len(found) != 0 {
 		t.Fatalf("the walk composes a real host port: %v", found)
 	}
 	if found := walkHostPorts(reflect.ValueOf(options), "options", map[uintptr]bool{}); len(found) != 0 {
@@ -1238,5 +1247,11 @@ func TestTheWalkGuardFindsTheLocalControllerPorts(t *testing.T) {
 	}
 	if clean := walkHostPorts(reflect.ValueOf(buildCapabilitiesWith(systemClock{}, walkControllerPorts(), newWalkRunner(t), exampleMediaRecords{})), "capabilities", map[uintptr]bool{}); len(clean) != 0 {
 		t.Fatalf("the walk's own controller ports reach the host: %v", clean)
+	}
+	if found := walkHostPorts(reflect.ValueOf(exampleControllerPorts(t)), "controller", map[uintptr]bool{}); len(found) == 0 {
+		t.Fatal("the guard found no local port in the production controller dependencies")
+	}
+	if found := walkHostPorts(reflect.ValueOf(ansiblerunner.New(operationPlaybook(), nil)), "runner", map[uintptr]bool{}); len(found) == 0 {
+		t.Fatal("the guard found no local port in the real adapter runner")
 	}
 }
