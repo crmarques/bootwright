@@ -831,7 +831,10 @@ carries chronology only: ownership and removal read `source`, `predecessor`,
 links and reports linked operations before the ones that refer to them. Each
 block lists its attempts and resolution observations by number, including
 failures beneath an eventually successful operation. A resolution
-recorded during destroy names that fact. An attempt
+recorded during destroy names that fact, and one it settled without reading
+the target, the only removal resolution recording outcome `failed` with
+effect `unknown`, reads `(during destroy, not read)` with proof `declared`;
+the proof is derived from those members, never stored. An attempt
 record published ahead of its block cursor reads `start-uncommitted` only
 when it proves an interrupted start before the effect.
 
@@ -1135,7 +1138,7 @@ member, fails the test.
 | `.number` | required | the attempt number |
 | `.resolution` | required | zero for an attempt, the resolution number for an observation |
 | `.applyInvocation` | required | the invocation sequence that ran it, zero for a removal's |
-| `.removal` | optional: absent means not a removal's observation | set on a resolution a fresh removal records against an apply's block |
+| `.removal` | optional: absent means not a removal's observation | set on a resolution a fresh removal records against an apply's block; with outcome `failed` and effect `unknown` it is a declared resolution, which history marks (no stored proof member) |
 | `.phase` | required | `running` before the effect, `observed` once an outcome exists |
 | `.outcome` | required; empty while running | the [attempt outcome](#attempt-outcomes) |
 | `.effect` | required; empty while running | the recorded effect state |

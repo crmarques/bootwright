@@ -285,6 +285,7 @@ type historyAttempt struct {
 	Number          int    `json:"number"`
 	Resolution      int    `json:"resolution,omitempty"`
 	DuringRemoval   bool   `json:"duringRemoval,omitempty"`
+	Proof           string `json:"proof,omitempty"`
 	ApplyInvocation int    `json:"applyInvocation,omitempty"`
 	Phase           string `json:"phase"`
 	Outcome         string `json:"outcome,omitempty"`
@@ -306,9 +307,13 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 		for _, block := range operation.Blocks {
 			b := historyBlock{ID: block.ID, State: string(block.State), Attempts: []historyAttempt{}, declared: block.Basis != ""}
 			for _, attempt := range block.Attempts {
-				b.Attempts = append(b.Attempts, historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, ApplyInvocation: attempt.ApplyInvocation, DuringRemoval: attempt.DuringRemoval,
+				row := historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, ApplyInvocation: attempt.ApplyInvocation, DuringRemoval: attempt.DuringRemoval,
 					Phase: attempt.Phase, Outcome: string(attempt.Outcome), Effect: string(attempt.Effect),
-					Started: attempt.Started, Updated: attempt.Updated})
+					Started: attempt.Started, Updated: attempt.Updated}
+				if lifecycle.ResolutionProof(attempt) == lifecycle.ProofDeclared {
+					row.Proof = string(lifecycle.ProofDeclared)
+				}
+				b.Attempts = append(b.Attempts, row)
 			}
 			row.Blocks = append(row.Blocks, b)
 		}
@@ -345,7 +350,9 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 				if attempt.ApplyInvocation != 0 {
 					entry += fmt.Sprintf(" (apply #%d)", attempt.ApplyInvocation)
 				}
-				if attempt.DuringRemoval {
+				if attempt.DuringRemoval && attempt.Proof == string(lifecycle.ProofDeclared) {
+					entry += " (during destroy, not read)"
+				} else if attempt.DuringRemoval {
 					entry += " (during destroy)"
 				}
 				text.lines([]string{entry + " " + strings.Join([]string{attempt.Phase, attempt.Outcome, attempt.Effect, attempt.Updated}, " ")})

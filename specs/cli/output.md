@@ -1371,6 +1371,7 @@ The text result prints the cursor as the command to repeat.
 | `number` | number, the attempt's number | always |
 | `resolution` | number, the resolution observation's number | on a resolution row |
 | `duringRemoval` | boolean, `true` | when a destroy made the observation |
+| `proof` | string, `declared` | when a destroy settled the step without reading its target |
 | `applyInvocation` | number, the sequence of the invocation that ran it | when one is recorded |
 | `phase` | string: `running`, `observed` or `start-uncommitted` | always |
 | `outcome` | string: `changed`, `unchanged`, `failed`, `canceled`, `unknown` or `abandoned` | when `phase` is `observed` |
