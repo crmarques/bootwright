@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -45,7 +44,8 @@ func installedRecords(t *testing.T, plan reconciliation.Plan, prepared map[strin
 // removes its consumer; a Bootwright-created guest disk whose installer
 // registered from its subscription source, cut short before that proof,
 // freezes probe with its wait and keeps its consumer until the probe proves
-// it; a bare-metal Ceph node of env-ha-shape so cut short freezes skip and
+// it (no corpus input plans one yet; the lifecycle registration-shape
+// journeys freeze it over this capability); a bare-metal Ceph node of env-ha-shape so cut short freezes skip and
 // keeps its installer's Satellite consumer, its line naming the Satellite and
 // the Machine.
 func TestACutShortRegisteringInstallationFreezesItsRegistrationShape(t *testing.T) {
@@ -115,57 +115,4 @@ func TestACutShortRegisteringInstallationFreezesItsRegistrationShape(t *testing.
 	if !seen["guest"] || !seen["skip"] {
 		t.Errorf("the corpus froze only %v, want guest and env-ha-shape's bare-metal skip", seen)
 	}
-	if !seen["probe"] {
-		probeOfTheSourceFixture(t, resolver)
-	}
-}
-
-// probeOfTheSourceFixture freezes the probe of a corpus input's registering
-// guest, its frozen request given the installation package fixture's
-// Satellite as its subscription source and that Satellite's registration
-// session, where no corpus input plans one; its removal is planned whole.
-func probeOfTheSourceFixture(t *testing.T, resolver lifecycle.CapabilityResolver) {
-	t.Helper()
-	data, err := os.ReadFile("../../internal/managedos/installation/testdata/request-lab-rhel-subscription-source.golden")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var source installation.Request
-	if err := json.Unmarshal(data, &source); err != nil || source.Registration.Satellite.ContentView != "" {
-		t.Fatalf("the subscription-source fixture = %+v (%v)", source.Registration, err)
-	}
-	for _, planned := range plannedCorpus(t) {
-		definitions, object := []reconciliation.BlockDefinition{}, ""
-		for _, block := range planned.plan.Plan.Blocks {
-			definition := block.BlockDefinition
-			if request, err := installation.DecodeRequest(block.Request); err == nil && object == "" && block.Implementation == installation.Implementation &&
-				request.Registration != nil && request.Registration.Satellite == nil && (request.Update == nil) == (source.Update == nil) && !request.Target.Physical && request.CloudInit == nil {
-				request.Registration.InstallSource, request.Registration.Satellite = true, source.Registration.Satellite
-				request.Budgets.Sessions.Registration = source.Budgets.Sessions.Registration
-				if definition.Request, err = request.Canonical(); err != nil {
-					t.Fatal(err)
-				}
-				object = block.Object
-			}
-			definitions = append(definitions, definition)
-		}
-		if object == "" {
-			continue
-		}
-		applied, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
-		if err != nil {
-			t.Fatalf("%s: %v", planned.name, diagnostics.Of(err))
-		}
-		removal, err := lifecycle.RecordedRemovalPreview(context.Background(), resolver, applied, nil, nil, installedRecords(t, applied, nil))
-		if err != nil {
-			t.Fatalf("%s: the subscription-sourced guest's removal refuses: %v", planned.name, diagnostics.Of(err))
-		}
-		block, _ := removal.Plan.Block(installation.BlockID(object))
-		if recorded := block.Inverse.Recorded; recorded == nil || recorded.Answer != reconciliation.RecordedProbe || recorded.WaitSeconds != 600 ||
-			!strings.HasPrefix(block.Description, "start "+object+" from its installed disk") {
-			t.Fatalf("%s: the cut-short subscription-sourced guest froze %+v and %q", planned.name, block.Inverse.Recorded, block.Description)
-		}
-		return
-	}
-	t.Fatal("no corpus input plans a registering guest to probe")
 }

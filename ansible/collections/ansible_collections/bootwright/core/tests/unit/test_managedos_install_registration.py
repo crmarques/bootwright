@@ -542,11 +542,13 @@ def machine_task(task):
 def test_destroy_probe_boots_only_the_installed_disk():
     tasks = flattened("destroy.yml")
     probe = probe_tasks()
-    assert {machine_task(task) for task in probe if machine_task(task)} == {"state_read", "boot_disk"}
-    assert not [task for task in tasks if machine_task(task) in ("boot_media", "media_insert", "pre_boot")]
-    assert {task.get(INCLUDE) for task in probe if INCLUDE in task} == {"identity.yml"}
+    booting = flattened("probe_boot.yml")
+    assert [machine_task(task) for task in booting] == ["boot_disk"]
+    assert {machine_task(task) for task in probe if machine_task(task)} == {"state_read"}
+    assert not [task for task in tasks if machine_task(task) in ("boot_media", "media_insert", "pre_boot", "boot_disk")]
+    assert {task.get(INCLUDE) for task in probe if INCLUDE in task} == {"identity.yml", "probe_boot.yml"}
     order = [machine_task(task) or task.get(INCLUDE) or next(iter(task.get(FACT) or {}), None) for task in probe]
-    read, power, boot = order.index("identity.yml"), order.index("state_read"), order.index("boot_disk")
+    read, power, boot = order.index("identity.yml"), order.index("state_read"), order.index("probe_boot.yml")
     wait = len(order) - 1 - order[::-1].index("identity.yml")
     probed = order.index("managedos_install_anaconda_probed")
     assert read < power < boot < wait < probed

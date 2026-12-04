@@ -70,12 +70,7 @@
       when: not (managedos_install_anaconda_answered | bool)
 
     - name: Boot the installed disk of a machine that is off
-      ansible.builtin.include_role:
-        name: bootwright.core.substrate_machine
-        tasks_from: boot_disk
-      vars:
-        bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
-        bootwright_machine_port: "{{ managedos_install_anaconda_port_access | combine({'power_on': true}) }}"
+      ansible.builtin.include_tasks: probe_boot.yml
       when:
         - not (managedos_install_anaconda_answered | bool)
         - (substrate_machine_port_result.power | default('')) == 'Off'

@@ -1,0 +1,10 @@
+---
+# A removal's probe boots a Machine that is off from its installed disk only,
+# never from the installer media.
+- name: Boot the installed disk of the probed machine
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: boot_disk
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: "{{ managedos_install_anaconda_port_access | combine({'power_on': true}) }}"
