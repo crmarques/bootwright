@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -901,8 +900,8 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 			continue
 		}
 		binding.Consuming++
-		if block.Kind == string(api.Machine) && !slices.Contains(binding.Machines, block.Object) {
-			binding.Machines = append(binding.Machines, block.Object)
+		if link, own := s.ownHost(block); own && !slices.Contains(binding.Machines, link.Machine) {
+			binding.Machines = append(binding.Machines, link.Machine)
 		}
 		for _, impact := range block.Impacts {
 			if verb, _, _ := strings.Cut(impact, " "); slices.Contains(diskImpacts, verb) {
