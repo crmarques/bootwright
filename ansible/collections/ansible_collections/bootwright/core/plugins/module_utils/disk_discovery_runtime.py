@@ -9,6 +9,7 @@ them, so a new code cannot reach the operator without its own description.
 from __future__ import annotations
 
 import errno
+import re
 import socket
 import ssl
 import urllib.error
@@ -33,6 +34,22 @@ BMC_CAUSES = (
     "media-verification", "media-verification-config", "privilege", "trust-chain", "trust-inventory", "trust-metadata",
     "trust-conflict", "trust-unproved", "trust-request", "media-fetch",
 )
+
+
+# The management-controller failures whose own line is published beside the code:
+# the cause alone does not say what the BMC answered.
+BMC_LINE_CODES = ("bmc-request", "bmc-media-fetch")
+# A line is printable ASCII, one client line long, and carries no URL, user
+# information or run of hex digits as long as a private publication token.
+BMC_LINE = re.compile(r"[ -~]{1,200}")
+BMC_LINE_REFUSED = re.compile(r"://|@|[0-9A-Fa-f]{32}")
+
+
+def bmc_line(text):
+    """The BMC's own failure line when it is safe to print, else the empty string."""
+    if not isinstance(text, str) or BMC_LINE.fullmatch(text) is None or BMC_LINE_REFUSED.search(text) is not None:
+        return ""
+    return text
 
 
 def delivery_code(error):
@@ -130,6 +147,8 @@ def diagnostic(error, controller):
     if not isinstance(phase, str) or phase not in PHASES:
         phase = "custody"
     result = {"discovery_failure": code, "discovery_phase": phase}
+    if code in BMC_LINE_CODES and bmc_line(getattr(error, "line", "")):
+        result["discovery_controller"] = error.line
     if code == "filesystem" and not isinstance(error, ssl.SSLError) and errno.errorcode.get(error.errno):
         result["discovery_errno"] = errno.errorcode[error.errno]
     return result
@@ -265,7 +284,8 @@ def described(result):
         return "disk discovery stopped during %s: the adapter named a failure this collection has no description for" % during
     symbol = result.get("discovery_errno")
     named = " (%s)" % symbol if isinstance(symbol, str) and symbol in errno.errorcode.values() else ""
-    return "disk discovery stopped during %s: %s%s" % (during, FAILURES[failure], named)
+    line = bmc_line(result.get("discovery_controller", "")) if failure in BMC_LINE_CODES else ""
+    return "disk discovery stopped during %s: %s%s%s" % (during, FAILURES[failure], named, " (BMC: %s)" % line if line else "")
 
 
 def validate_arguments(arguments):

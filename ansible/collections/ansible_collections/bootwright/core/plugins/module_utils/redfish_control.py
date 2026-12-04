@@ -204,13 +204,15 @@ class ControllerError(Exception):
     information, the credential or a response body. A remedy, always one of
     this module's fixed texts and never the controller's, follows the line.
     The cause is static procedure metadata; consumers allowlist it instead of
-    parsing or publishing firmware text. `transient` says the controller did
+    parsing or publishing firmware text. `line` is the bounded line alone, with
+    no remedy, which a consumer may publish. `transient` says the controller did
     not answer, or answered busy, so a later read may succeed; such a failure is
     never remembered as the answer.
     """
 
     def __init__(self, line, remedy="", *, cause="request", transient=False):
-        super().__init__(_printable(line, LINE_LIMIT, " ") + ("; " + remedy if remedy else ""))
+        self.line = _printable(line, LINE_LIMIT, " ")
+        super().__init__(self.line + ("; " + remedy if remedy else ""))
         self.cause = cause
         self.transient = transient
 

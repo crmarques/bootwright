@@ -101,3 +101,46 @@ def test_an_unknown_code_or_phase_is_named_without_its_text():
         "disk discovery stopped during adapter execution: the adapter named a failure this collection has no description for")
     assert disk_discovery_refusal({"discovery_failure": "request"}) == (
         "disk discovery stopped during adapter execution: the frozen request shape was refused")
+
+
+ATTACH = "attaching /redfish/v1/Managers/1/VirtualMedia/CD/Actions/VirtualMedia.InsertMedia: HTTP 202, task Exception (iBMC.1.0.ConnectionFailed)"
+TOKEN_URL = "https://192.0.2.1:8443/private/os/m/discovery/" + "0123456789abcdef" * 4 + "/discovery.iso"
+
+
+def controller_error(line, remedy="", cause="request"):
+    return redfish_control.ControllerError(line, remedy, cause=cause)
+
+
+# The operator is told what the BMC itself said, not only that its request or
+# fetch failed: the one credential-free line the client builds, which names the
+# action, the resource path, the status and the message identifier.
+@pytest.mark.parametrize("cause, code", [("media-fetch", "bmc-media-fetch"), ("request", "bmc-request")])
+def test_a_bmc_request_or_fetch_failure_carries_the_bmc_line(cause, code):
+    error = controller_error(ATTACH, redfish_control.FETCH_CAUSES if cause == "media-fetch" else "", cause)
+    result = runtime.diagnostic(error, SimpleNamespace(phase="media-insertion"))
+    assert result == {"discovery_failure": code, "discovery_phase": "media-insertion", "discovery_controller": ATTACH}
+    assert disk_discovery_refusal(result) == (
+        "disk discovery stopped during %s: %s (BMC: %s)" % (runtime.PHASES["media-insertion"], runtime.FAILURES[code], ATTACH))
+
+
+def test_the_bmc_line_never_carries_a_url_a_token_or_unbounded_text():
+    for line in ("attaching: " + TOKEN_URL, "attaching " + "0123456789abcdef" * 4, "attaching " + "ab" * 16,
+                 "user@host", "attaching https://host:443"):
+        result = runtime.diagnostic(controller_error(line, cause="media-fetch"), SimpleNamespace(phase="media-insertion"))
+        assert "discovery_controller" not in result, line
+    for forged in (TOKEN_URL, ["list"], "x" * 201, "line\nbreak", "tab\there", "é"):
+        assert "BMC:" not in disk_discovery_refusal({"discovery_failure": "bmc-request", "discovery_phase": "media-insertion",
+                                                    "discovery_controller": forged})
+    longest = runtime.diagnostic(controller_error("x" * 400, cause="request"), SimpleNamespace(phase="media-insertion"))
+    assert len(longest["discovery_controller"]) <= redfish_control.LINE_LIMIT
+
+
+@pytest.mark.parametrize("cause", [cause for cause in runtime.BMC_CAUSES if cause != "media-fetch"])
+def test_the_other_controller_causes_keep_their_own_description(cause):
+    result = runtime.diagnostic(controller_error(ATTACH, cause=cause), SimpleNamespace(phase="media-insertion"))
+    assert "discovery_controller" not in result
+
+
+def test_a_failure_that_is_not_the_controllers_carries_no_bmc_line():
+    result = runtime.diagnostic(ValueError("foreign virtual media"), SimpleNamespace(phase="media-insertion"))
+    assert result == {"discovery_failure": "foreign-media", "discovery_phase": "media-insertion"}

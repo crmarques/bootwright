@@ -61,6 +61,13 @@ discovery_errno:
   description: The symbolic errno of an operating system failure, such as EACCES; never its text or path.
   returned: failure of an operating system call
   type: str
+discovery_controller:
+  description:
+    - The management controller's own failure line for a request or media fetch it did not complete, such as
+      the action, the resource path, the HTTP status and the message identifier.
+    - Printable ASCII of at most 200 characters, never a URL, user information, a token or the credential.
+  returned: failure of a management-controller request or media fetch
+  type: str
 """
 
 from ansible.module_utils.basic import AnsibleModule
