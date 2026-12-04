@@ -66,6 +66,19 @@ func DecodeRequest(data []byte, version string) (Request, error) {
 	return reconciliation.ThawVersion[Request](data, "managed service", version)
 }
 
+// VerifyDerived refuses a frozen request whose identity is not a safe context
+// and service, or whose content root or unit is not the one that identity
+// derives under the kind's slugs, so a decoded path or unit is always the
+// service's own.
+func VerifyDerived(frame Frame, rootSlug, unitSlug, noun string) error {
+	identity := frame.Identity
+	if !ValidContextName(identity.Context) || !SafeSegment(identity.Service) ||
+		frame.ContentRoot != ContentRoot(identity.Context, rootSlug, identity.Service) || frame.Unit != UnitName(identity.Context, unitSlug, identity.Service) {
+		return serviceRequestInvalid.Fail("the frozen "+noun+" request names a content root or unit that its identity does not derive", "")
+	}
+	return nil
+}
+
 func (r Request) SecretReferences() []string {
 	references := append(r.Placement.SecretReferences(), r.ImageSource.SecretReferences()...)
 	if r.TLS != nil {

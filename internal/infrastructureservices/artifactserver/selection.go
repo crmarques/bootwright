@@ -94,7 +94,7 @@ func requestFor(catalog api.Catalog, server api.Object, controllerMachine, conte
 		ImageSource: source,
 		Listeners:   listeners,
 		Placement:   placement,
-		Unit:        managedservice.UnitName(contextName, "artifacts", name),
+		Unit:        managedservice.UnitName(contextName, unitSlug, name),
 		Version:     RequestVersion,
 	}
 	if request.BindAddress == "" {

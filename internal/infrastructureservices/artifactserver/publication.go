@@ -89,6 +89,8 @@ func ContentRoot(contextName, server string) string {
 
 const serviceSlug = "artifact-server"
 
+const unitSlug = "artifacts"
+
 func HostedArea() []string { return []string{managedservice.ServicesArea, serviceSlug} }
 
 func ServedRoot(contextName, server string) string {

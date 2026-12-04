@@ -3307,6 +3307,12 @@ block lists no impact and states none of `retains`, `leavesWith`, `keptHosts`,
 registration (`TestARemovalStepThatStatesNoInverseRefusesBeforeRegistration`,
 `TestEveryExampleRemovalStepStatesItsInverse`).
 
+A request field derived from the request's identity is recomputed and compared
+on every decode: a managed service's or an artifact server's content root and
+unit must be what its identity and kind derive, and its identity must name the
+block read and, where one runs it, the executing context, or the decode refuses
+`service.request-invalid`.
+
 A step whose removal runs an effect on kept Machines that its block contract
 does not cover names that effect's contract: a teardown on hosts that stay
 running (`lifecycle.KeptHostsContract`), or the root disk reset of each Machine

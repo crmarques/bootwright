@@ -68,7 +68,11 @@ func (r Request) Canonical() ([]byte, error) {
 }
 
 func DecodeRequest(data []byte) (Request, error) {
-	return reconciliation.ThawVersion[Request](data, noun, RequestVersion)
+	request, err := reconciliation.ThawVersion[Request](data, noun, RequestVersion)
+	if err != nil {
+		return request, err
+	}
+	return request, managedservice.VerifyDerived(request.Frame(), serviceSlug, unitSlug, noun)
 }
 
 func (r Request) listener(name string) (Listener, bool) {

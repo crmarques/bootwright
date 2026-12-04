@@ -1,6 +1,7 @@
 package managedservice
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -55,12 +56,15 @@ type KindPort[R Frozen] struct {
 	Purpose        string
 	Subject        string
 	Reservation    string
-	ContentDigest  string
-	Steps          [][2]string
-	Requests       func(catalog api.Catalog, controllerMachine, contextName string) ([]R, error)
-	Bound          func(material map[string]secrets.Material, secret, contextName string) error
-	Certificate    Certificate
-	Materials      func(execution lifecycle.Execution, request R, operation string) (lifecycle.Execution, []lifecycle.MaterialFile, error)
+	// UnitSlug names the kind in its unit when that differs from its content
+	// root's slug, which is Reservation.
+	UnitSlug      string
+	ContentDigest string
+	Steps         [][2]string
+	Requests      func(catalog api.Catalog, controllerMachine, contextName string) ([]R, error)
+	Bound         func(material map[string]secrets.Material, secret, contextName string) error
+	Certificate   Certificate
+	Materials     func(execution lifecycle.Execution, request R, operation string) (lifecycle.Execution, []lifecycle.MaterialFile, error)
 }
 
 // Service realizes one managed service kind. It owns what completion,
@@ -93,8 +97,20 @@ func (s Service[R, E]) now() time.Time {
 	return s.clock.Now()
 }
 
-func (s Service[R, E]) decode(data []byte) (R, error) {
-	return reconciliation.ThawVersion[R](data, s.port.Noun, s.port.Version)
+// decode reads a frozen block's request and proves it is this block's own: its
+// content root and unit are what its identity derives, and its identity names
+// the block read and, where the run's context is known, that context. A block
+// that carries no identifier is only a request, read for what it freezes.
+func (s Service[R, E]) decode(block reconciliation.Block, contextName string) (R, error) {
+	request, err := reconciliation.ThawVersion[R](block.Request, s.port.Noun, s.port.Version)
+	if err != nil {
+		return request, err
+	}
+	identity := request.Frame().Identity
+	if block.ID != "" && identity.Block != block.ID || contextName != "" && identity.Context != contextName {
+		return request, serviceRequestInvalid.Fail("the frozen "+s.port.Noun+" request names a block or context other than the one it runs in", "")
+	}
+	return request, VerifyDerived(request.Frame(), s.port.Reservation, cmp.Or(s.port.UnitSlug, s.port.Reservation), s.port.Noun)
 }
 
 // Plan derives one block per managed service of this kind. It reads no host,
@@ -197,7 +213,7 @@ func (s Service[R, E]) groups(verb reconciliation.Verb, frame Frame) []reconcili
 // Removal reads a frozen block as the removal of the service it installed. It
 // takes back only what it created, so removing it consumes nothing.
 func (s Service[R, E]) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	request, err := s.decode(block.Request)
+	request, err := s.decode(block, "")
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
@@ -278,7 +294,7 @@ func (s Service[R, E]) reading(call prepared[R], digest string) lifecycle.Effect
 // request and evidence that does not decode are left to the engine's general
 // reason.
 func (s Service[R, E]) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) (lifecycle.Unresolved, bool) {
-	request, err := s.decode(block.Request)
+	request, err := s.decode(block, "")
 	if err != nil || len(evidence) == 0 {
 		return lifecycle.Unresolved{}, false
 	}
@@ -301,7 +317,7 @@ func (s Service[R, E]) prepare(ctx context.Context, execution lifecycle.Executio
 	if s.runner == nil {
 		return none, "", serviceUnconfigured.Fail("the "+s.port.Noun+" adapter is not configured", "")
 	}
-	request, err := s.decode(execution.Block.Request)
+	request, err := s.decode(execution.Block, execution.Context)
 	if err != nil {
 		return none, "", err
 	}
@@ -338,7 +354,7 @@ func (s Service[R, E]) ProveBinding(ctx context.Context, contextName string, blo
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	request, err := s.decode(block.Request)
+	request, err := s.decode(block, contextName)
 	if err != nil {
 		return err
 	}
@@ -387,7 +403,7 @@ func (s Service[R, E]) run(ctx context.Context, execution lifecycle.Execution, o
 }
 
 func (s Service[R, E]) SecretReferences(block reconciliation.Block) ([]string, error) {
-	request, err := s.decode(block.Request)
+	request, err := s.decode(block, "")
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +411,7 @@ func (s Service[R, E]) SecretReferences(block reconciliation.Block) ([]string, e
 }
 
 func (s Service[R, E]) SecretClasses(block reconciliation.Block) (secrets.Classes, error) {
-	request, err := s.decode(block.Request)
+	request, err := s.decode(block, "")
 	if err != nil {
 		return nil, err
 	}
@@ -414,7 +430,7 @@ func (Service[R, E]) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quie
 }
 
 func (s Service[R, E]) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
-	request, err := s.decode(block.Request)
+	request, err := s.decode(block, "")
 	if err != nil {
 		return nil, err
 	}
