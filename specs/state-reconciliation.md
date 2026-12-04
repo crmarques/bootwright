@@ -1934,7 +1934,7 @@ controller blocks in dependency order. A controller block waits only on blocks
 whose capability precedes the controller (`ControllerPrecursor`), such as an
 [artifact mirror](api/environment.md#artifact-mirror)'s, and, past the
 first, only on one waiting on an earlier controller block; any other
-dependency refuses with [`plan.controller-order`](cli/stops.md#engine-stops).
+dependency refuses with [`plan.controller-order`](cli/stops.md#plans-preparations-and-authorizations).
 Every other block depends on each controller block, except that controller
 block's ancestors and a block whose capability is `ControllerIndependent`
 (`TestAPrecursorOfALaterControllerBlockMustWaitForAnEarlierOne`).
