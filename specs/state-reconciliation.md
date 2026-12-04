@@ -2517,7 +2517,11 @@ engine; the [preflight](cli/output.md#preflight) shows these rows.
 The last four rows are the dry run's: apply runs nothing for them, since the
 steps they name prove the same prerequisites when they run, and a failed or
 unknown one refuses the dry run with `preflight.failed` or
-`preflight.unknown`.
+`preflight.unknown`. Each of the four is a family: the rows it returns carry
+the ids of the checks they report, never the entry's own, such as `clusters`
+and `add-ons` for `deferred-stages`, `controller.*` for
+`controller-prerequisites` and `artifact-mirror`, and `resolution.*` and
+`storage.guests` for `cluster-readiness`.
 
 One exception to the `capacity` row's reach: an additive or restoring apply
 that starts a kept libvirt Machine only to reach it for a later step, through
