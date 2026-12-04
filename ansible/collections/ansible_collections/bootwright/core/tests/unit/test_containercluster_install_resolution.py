@@ -143,7 +143,7 @@ def test_every_frozen_name_and_one_beneath_the_wildcard_is_resolved_over_every_f
 
 def test_a_name_that_fails_to_resolve_is_asked_again_before_the_refusal_decides():
     resolve = one(lambda task: "ansible.builtin.command" in task, "resolve")
-    assert (resolve["retries"], resolve["delay"]) == (6, 10)
+    assert (resolve["retries"], resolve["delay"]) == (3, 10)
     assert resolve["failed_when"] is False
     until = resolve["until"]
 

@@ -8,7 +8,7 @@
 # the bounded oc runner, whose --request-timeout ends each request oc makes.
 # After an installation wait the API server still rolls revisions and refuses
 # for tens of seconds, so a read that follows one (the wait's registered result
-# exists) is read again for up to five minutes while it goes unanswered; every
+# exists) is read again for up to three minutes while it goes unanswered; every
 # other import is a quick observation and reads once. An answer that rejected
 # this build's certificates is never read again.
 # The installer's own file, which it rewrites in place, is never read here.
@@ -20,7 +20,7 @@
     cluster: true
     client: '{{ containercluster_install_agent_client }}'
     identity: '{{ containercluster_install_agent_before.observation.identity | default("") }}'
-    retry_seconds: '{{ 300 if containercluster_install_agent_wait is defined else 0 }}'
+    retry_seconds: '{{ 180 if containercluster_install_agent_wait is defined else 0 }}'
   register: containercluster_install_agent_cluster_read
   changed_when: false
   when: not (containercluster_install_agent_observes_removal | bool)

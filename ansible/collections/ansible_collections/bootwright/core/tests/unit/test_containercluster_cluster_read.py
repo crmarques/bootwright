@@ -146,7 +146,7 @@ def test_the_role_reads_once_through_the_inspection_and_a_removal_reads_nothing(
         "request": "{{ bootwright_cluster_install_request }}", "cluster": True,
         "client": "{{ containercluster_install_agent_client }}",
         "identity": '{{ containercluster_install_agent_before.observation.identity | default("") }}',
-        "retry_seconds": "{{ 300 if containercluster_install_agent_wait is defined else 0 }}"}
+        "retry_seconds": "{{ 180 if containercluster_install_agent_wait is defined else 0 }}"}
     assert read["register"] == "containercluster_install_agent_cluster_read"
     assert read["when"] == "not (containercluster_install_agent_observes_removal | bool)"
     assert resolving == resolve()

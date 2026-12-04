@@ -32,8 +32,8 @@
 # the text getent prints, which is the canonical form effective state freezes
 # for every address outside the deprecated IPv4-compatible range ::/96, which
 # glibc prints with a dotted quad. A name the resolver did not answer is asked
-# again, six attempts ten seconds apart, because a resolver that restarts or a
-# zone still loading refuses for a moment. failed_when: false lets the refusal
+# again, up to four attempts (retries: 3) ten seconds apart, because a resolver
+# that restarts or a zone still loading refuses for a moment. failed_when: false lets the refusal
 # below decide even a name that never answered, and an answer with a wrong
 # address ends the poll at once.
 - name: Resolve every name this cluster answers at
@@ -47,7 +47,7 @@
     label: '{{ item.name }}'
   register: containercluster_install_agent_resolution
   until: containercluster_install_agent_resolution.rc | default(-1) == 0
-  retries: 6
+  retries: 3
   delay: 10
   changed_when: false
   failed_when: false
