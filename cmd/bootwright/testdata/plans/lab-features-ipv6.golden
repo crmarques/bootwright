@@ -151,6 +151,13 @@ block cluster-install-features
   group release-media machines features-01 features-02 features-03
   group verify-absence machines features-01 features-02 features-03
   retains the installed cluster features on its nodes' disks, which leaves with node Machines this removal deletes
+  effect data cluster/features "the installed cluster features on its nodes' disks" leaves-with machine-features-01
+  effect configuration machine/features-01/bmc "the agent installer media attached to features-01" removed
+  effect host-setting machine/features-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-features-01
+  effect configuration machine/features-02/bmc "the agent installer media attached to features-02" removed
+  effect host-setting machine/features-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-features-02
+  effect configuration machine/features-03/bmc "the agent installer media attached to features-03" removed
+  effect host-setting machine/features-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-features-03
 block cluster-media-features
   OpenShiftCluster/features cluster-media-agent-v1 stage clusters request f633e3d11280969c
   depends cluster-install-features
@@ -158,6 +165,7 @@ block cluster-media-features
   impact remove-path /var/lib/bootwright-hosted/lab-features-ipv6/clusters/features
   group remove-published machines controller
   group verify-absence machines controller
+  effect regenerable-content controller "the agent image and installer work area of features" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 5dc093a21e977e7d
   depends cluster-install-features
@@ -167,6 +175,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-features-01
   Machine/features-01 machine-libvirt-v1 stage machines request bd32ff91b3d863f0
   consumes data-loss
@@ -182,6 +191,8 @@ block machine-features-01
   group verify-absence machines features-01
   cluster-owner features
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of features-01" removed
+  effect data machine/features-01/root "the virtual machine features-01 and its disks" removed
 block machine-features-02
   Machine/features-02 machine-libvirt-v1 stage machines request b63abb0f64fbfe01
   consumes data-loss
@@ -197,6 +208,8 @@ block machine-features-02
   group verify-absence machines features-02
   cluster-owner features
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of features-02" removed
+  effect data machine/features-02/root "the virtual machine features-02 and its disks" removed
 block machine-features-03
   Machine/features-03 machine-libvirt-v1 stage machines request dd58475c4ed9b5b4
   consumes data-loss
@@ -212,6 +225,8 @@ block machine-features-03
   group verify-absence machines features-03
   cluster-owner features
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of features-03" removed
+  effect data machine/features-03/root "the virtual machine features-03 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request c434174303fa02ca
   depends cluster-install-features
@@ -221,6 +236,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request bd9774016d9755a0
   depends cluster-media-features
@@ -231,6 +247,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 875fce1b7f9374b0
   depends cluster-install-features cluster-media-features
@@ -240,6 +257,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 27f0720f86124202
   depends machine-features-01 machine-features-02 machine-features-03
@@ -250,11 +268,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/lab-features-ipv6 controller-prerequisites stage controller request 00a3c77ddc32c1da
   depends artifact-server-lab-artifacts cluster-install-features cluster-media-features dns-lab-dns machine-features-01 machine-features-02 machine-features-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of lab-features-ipv6 on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-features-ipv6" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

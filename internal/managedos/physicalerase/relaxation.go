@@ -55,6 +55,7 @@ func (c Capability) Relax(_ context.Context, block reconciliation.Block, method 
 func eraseRemoval(request EraseRequest, relaxation string) lifecycle.Removal {
 	machine := request.Install.Identity.Object
 	removal := lifecycle.Removal{Description: eraseDescription + machine, Impacts: removalImpacts(request, relaxation), Consumes: []string{reconciliation.AuthorizationDataLoss}}
+	removal.Effects = eraseEffects(request, relaxation)
 	switch relaxation {
 	case lifecycle.EraseRetain:
 		removal.Description = retainDescription + machine + " without erasing them; power and media state unproved"
@@ -164,4 +165,39 @@ func (c Capability) observeWaived(ctx context.Context, execution lifecycle.Execu
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
 	return observedRemoval(request, true, execution.Block.RequestDigest, result.Evidence), nil
+}
+
+func eraseEffects(request EraseRequest, relaxation string) []reconciliation.LocatedEffect {
+	machine := request.Install.Identity.Object
+	var effects []reconciliation.LocatedEffect
+	for _, target := range effectiveTargets(request, relaxation) {
+		object := "the logical overwrite of " + eraseTargetName(target)
+		if target.Method == EraseMetadataClear {
+			object = "the metadata clear of " + eraseTargetName(target)
+		}
+		effect := reconciliation.RemovedEffect(reconciliation.EffectDiskOverwrite, eraseLocation(request, target), object)
+		if relaxation == lifecycle.EraseRetain {
+			effect = reconciliation.LeftEffect(effect.Class, effect.Location, "the declared contents of "+eraseTargetName(target))
+		}
+		effects = append(effects, effect)
+	}
+	if request.Install.Target.Controller.VirtualMedia.EnableVerification {
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineBMC, "the BMC-wide virtual media certificate verification", reconciliation.RetainedSetOnly))
+	}
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
+}
+
+func eraseLocation(request EraseRequest, target EraseTarget) string {
+	machine := request.Install.Identity.Object
+	if hardware := request.Install.Target.Hardware; hardware != nil && eraseRootTarget(target, hardware.RootDevice, hardware, "") {
+		return reconciliation.RootOf(machine)
+	}
+	for _, id := range []string{target.SerialNumber, target.WWN} {
+		location := reconciliation.LocationMachine + "/" + machine + "/" + reconciliation.MachineDisk + "/" + id
+		if _, err := reconciliation.ParseLocation(location); id != "" && err == nil {
+			return location
+		}
+	}
+	return reconciliation.RootOf(machine)
 }

@@ -3699,10 +3699,14 @@ leaves it gone: a root gone for `machine/<m>/root`, `deleted`, `data-disks`
 or `root-erased` for `machine/<m>/disk/*`, `deleted` for every location of
 the Machine, and `cluster/<c>` once every Machine it has nodes on has its
 root gone. An effect on a gone location leaves with the covering step when
-its step retires with its hosts or claims nothing of it, and is removed when
-its step is the covering step or removes it; every `leaves-with` block is in
-the step's `leavesWith`. An effect on a location that stays is removed when
-its step removes it, else retained, the engine's reason first: under
+its step retires with its hosts or does not claim to remove it, and is removed when
+its step is the covering step or removes it; the `leaves-with` block of a
+step that retires with its hosts is in its `leavesWith`, and a step that
+does not retire leaves with the first covering step of the plan. An effect
+on a location that stays is removed when its step removes it, except on a
+host its step retires with under `erase=<m>:retain` or `abandon=<m>`, where
+the step's own removal does not reach it; else it is retained, the engine's
+reason first: under
 `abandon=<m>` `operator-abandonment`, under `erase=<m>:retain`
 `operator-waiver`, on a released Machine (`lifecycle.MachineRelease`)
 `released-machine`, on a provided Machine `operator-owned-host`; then the
@@ -3741,7 +3745,15 @@ check, the quiescence probe and the Machine power gates read what they read
 and may lend at those gates; only its attempt is lent nothing
 (`TestDeclaredReleasesStartNoRunnerLendNothingAndSettleByDeclaration`). A
 capability whose removal acts never declares no action
-(`TestARemovalThatActsNeverDeclaresNoAction`). A destroy plan an earlier
+(`TestARemovalThatActsNeverDeclaresNoAction`). Every other removal
+locates its effects from its frozen request
+(`TestEveryEffectHasADisposition`,
+`TestEveryEffectLocationNamesAReferenceOfItsRequest`): a step that acts claims
+removed what it removes, and a step whose effect leaves with its Machine
+claims nothing. Only the physical erase locates a disk: frozen coverage is one
+answer per Machine, so it cannot say which disk another step's effect sits on;
+the Ceph core locates its objects on the roots of the hosts it runs on, which
+its retirement need already reads. A destroy plan an earlier
 build froze without `effects` or `basis` refuses `destroy.inverse-moved`
 naming the registering build
 (`TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild`).

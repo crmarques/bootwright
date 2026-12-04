@@ -96,12 +96,17 @@ block cluster-install-kubevirt
   group release-media machines kubevirt-01 kubevirt-02 kubevirt-03
   group verify-absence machines kubevirt-01 kubevirt-02 kubevirt-03
   retains the installed cluster kubevirt on its nodes' disks, which leaves with node Machines this removal deletes
+  effect data cluster/kubevirt "the installed cluster kubevirt on its nodes' disks" leaves-with machine-kubevirt-01
+  effect configuration machine/kubevirt-01/bmc "the agent installer media attached to kubevirt-01" removed
+  effect configuration machine/kubevirt-02/bmc "the agent installer media attached to kubevirt-02" removed
+  effect configuration machine/kubevirt-03/bmc "the agent installer media attached to kubevirt-03" removed
 block cluster-media-kubevirt
   OpenShiftCluster/kubevirt cluster-media-agent-v1 stage clusters request 5a4fc7dbfa1b771d
   depends cluster-install-kubevirt
   impact remove-path /var/lib/bootwright-hosted/lab-kubevirt-external/clusters/kubevirt
   group remove-published machines controller
   group verify-absence machines controller
+  effect regenerable-content controller "the agent image and installer work area of kubevirt" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 27aa68f0525bfa3d
   depends cluster-install-kubevirt
@@ -111,6 +116,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-kubevirt-01
   Machine/kubevirt-01 machine-kubevirt-v1 stage machines request def59a475c6fde49
   consumes data-loss
@@ -122,6 +128,8 @@ block machine-kubevirt-01
   group verify-absence machines kubevirt-01
   cluster-owner kubevirt
   covers deleted
+  effect data machine/kubevirt-01/root "the virtual machine kubevirt-01 and its disks" removed
+  effect configuration provider/lab-kubevirt "the VirtualMachine and data volumes of kubevirt-01 in bootwright-guests" removed
 block machine-kubevirt-02
   Machine/kubevirt-02 machine-kubevirt-v1 stage machines request dd744310de6f7933
   consumes data-loss
@@ -133,6 +141,8 @@ block machine-kubevirt-02
   group verify-absence machines kubevirt-02
   cluster-owner kubevirt
   covers deleted
+  effect data machine/kubevirt-02/root "the virtual machine kubevirt-02 and its disks" removed
+  effect configuration provider/lab-kubevirt "the VirtualMachine and data volumes of kubevirt-02 in bootwright-guests" removed
 block machine-kubevirt-03
   Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 322b4aa4a58122e2
   consumes data-loss
@@ -144,6 +154,8 @@ block machine-kubevirt-03
   group verify-absence machines kubevirt-03
   cluster-owner kubevirt
   covers deleted
+  effect data machine/kubevirt-03/root "the virtual machine kubevirt-03 and its disks" removed
+  effect configuration provider/lab-kubevirt "the VirtualMachine and data volumes of kubevirt-03 in bootwright-guests" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 92b9404c612edfd1
   depends cluster-install-kubevirt
@@ -153,6 +165,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block substrate-host-lab-kubevirt
   InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 401a73fdfd9a5351
   depends machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03
@@ -163,6 +176,7 @@ block controller-prerequisites
   depends cluster-install-kubevirt cluster-media-kubevirt dns-lab-dns machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 ntp-lab-ntp substrate-host-lab-kubevirt
   group retain-clients machines controller
   retains the shared clients of lab-kubevirt-external on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-kubevirt-external" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

@@ -55,16 +55,26 @@ func TestAnEffectOnACoveredLocationLeavesWithItsCoveringStep(t *testing.T) {
 		coverage    string
 		releases    bool
 		relaxations map[string]string
+		claim       string
+		unbound     bool
 		want        reconciliation.Disposition
 	}{
-		"a deleting Machine step": {coverage: reconciliation.CoverageDeleted, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: "machine"}},
-		"a released Machine":      {releases: true, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}},
-		"an erase waived":         {coverage: reconciliation.CoverageRootErased, relaxations: map[string]string{"rhel-01": EraseRetain}, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorWaiver}},
+		"a step that does not retire":          {coverage: reconciliation.CoverageDeleted, unbound: true, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: "machine"}},
+		"a removed claim on a deleted Machine": {coverage: reconciliation.CoverageDeleted, unbound: true, claim: reconciliation.DispositionRemoved, want: reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}},
+		"a removed claim on a waived host":     {coverage: reconciliation.CoverageRootErased, relaxations: map[string]string{"rhel-01": EraseRetain}, claim: reconciliation.DispositionRemoved, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorWaiver}},
+		"a deleting Machine step":              {coverage: reconciliation.CoverageDeleted, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: "machine"}},
+		"a released Machine":                   {releases: true, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}},
+		"an erase waived":                      {coverage: reconciliation.CoverageRootErased, relaxations: map[string]string{"rhel-01": EraseRetain}, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorWaiver}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			testCapability := &testCapability{effects: map[string][]reconciliation.LocatedEffect{"storage": {rootEffect("rhel-01", "the storage unit")}}}
+			effect := rootEffect("rhel-01", "the storage unit")
+			effect.Disposition.Kind = test.claim
+			testCapability := &testCapability{effects: map[string][]reconciliation.LocatedEffect{"storage": {effect}}}
 			c := &retiringTestCapability{onlineTestCapability: &onlineTestCapability{testCapability: testCapability}, hosts: map[string][]string{"storage": {"rhel-01"}}}
 			covers, needs := test.coverage, reconciliation.NeedHostReleased
+			if test.unbound {
+				needs = ""
+			}
 			resolver := coverageResolver(c, &covers, &needs)
 			if test.releases {
 				resolver[CapabilityBinding{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}] = releasedMachine{coveringMachine{machineBinding{c}, &covers}}

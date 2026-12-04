@@ -247,6 +247,7 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 		"no disposition":          located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x"}}, ""),
 		"unknown reason":          located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionRetained, Reason: "forgotten"}}}, ""),
 		"leaves with another":     located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith, Block: "alpha"}}}, ""),
+		"leaves outside the plan": {Effects: []LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith, Block: "charlie"}}}},
 		"unordered":               located([]LocatedEffect{setting, leaves}, ""),
 		"repeated":                located([]LocatedEffect{setting, setting}, ""),
 		"unknown basis":           located(nil, "observed"),

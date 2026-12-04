@@ -441,6 +441,10 @@ func (c MachineCapability) Removal(_ context.Context, block reconciliation.Block
 		Impacts:     machineImpacts(reconciliation.Destroy, request),
 		Consumes:    []string{reconciliation.AuthorizationDataLoss},
 		Groups:      machineGroups(reconciliation.Destroy, request),
+		Effects: []reconciliation.LocatedEffect{
+			reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(request.Identity.Object), "the virtual machine "+request.Identity.Object+" and its disks"),
+			reconciliation.RemovedEffect(reconciliation.EffectConfiguration, reconciliation.LocationProvider+"/"+request.Provider, "the VirtualMachine and data volumes of "+request.Identity.Object+" in "+request.Namespace),
+		},
 	}, nil
 }
 

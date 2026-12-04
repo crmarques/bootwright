@@ -180,6 +180,9 @@ block cluster-install-sno
   group release-media machines sno-01
   group verify-absence machines sno-01
   retains the installed cluster sno on its nodes' disks, which leaves with node Machines this removal deletes
+  effect data cluster/sno "the installed cluster sno on its nodes' disks" leaves-with machine-sno-01
+  effect configuration machine/sno-01/bmc "the agent installer media attached to sno-01" removed
+  effect host-setting machine/sno-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-sno-01
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 20d6f026555d90e0
   impact close-listener 192.0.2.1:3128
@@ -188,6 +191,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block cluster-media-sno
   OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request bb585c32e9d9b3fc
   depends cluster-install-sno
@@ -195,6 +199,7 @@ block cluster-media-sno
   impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/clusters/sno
   group remove-published machines controller
   group verify-absence machines controller
+  effect regenerable-content controller "the agent image and installer work area of sno" removed
 block machine-sno-01
   Machine/sno-01 machine-libvirt-v1 stage machines request 83fb7214caced734
   consumes data-loss
@@ -210,11 +215,14 @@ block machine-sno-01
   group verify-absence machines sno-01
   cluster-owner sno
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of sno-01" removed
+  effect data machine/sno-01/root "the virtual machine sno-01 and its disks" removed
 block controller-mirrored-clients
   Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 6baba043885906f5
   depends cluster-install-sno cluster-media-sno machine-sno-01 proxy-lab-proxy
   group retain-clients machines controller
   retains the shared clients of lab-sno-installed-mirror-host on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-sno-installed-mirror-host" retained shared-host-software
 block mirror-files-lab-sno-installed-mirror-host
   ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request da1e878de9626100
   exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host
@@ -229,6 +237,7 @@ block artifact-server-mirror-artifacts
   group stop-service machines mirror
   group remove-configuration machines mirror
   group verify-absence machines mirror
+  effect data machine/mirror/root "the service unit, listeners and content root of mirror-artifacts" removed
 block os-install-mirror
   Machine/mirror os-install-anaconda-v1 stage machines request 17a88a574915d56f
   depends artifact-server-mirror-artifacts mirror-files-lab-sno-installed-mirror-host
@@ -236,6 +245,9 @@ block os-install-mirror
   group remove-published machines mirror
   group verify-absence machines mirror
   retains the installed operating system of mirror, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of mirror" removed
+  effect host-setting machine/mirror/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-mirror
+  effect data machine/mirror/root "the installed operating system of mirror" leaves-with machine-mirror
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request eaf2eb7825d2de14
   depends cluster-install-sno os-install-mirror
@@ -245,6 +257,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-mirror
   Machine/mirror machine-libvirt-v1 stage machines request 98d342c35216a385
   consumes data-loss
@@ -259,6 +272,8 @@ block machine-mirror
   group remove-disks machines mirror
   group verify-absence machines mirror
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of mirror" removed
+  effect data machine/mirror/root "the virtual machine mirror and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ac239cc038f8e94c
   depends cluster-install-sno os-install-mirror
@@ -268,11 +283,13 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block os-package-tree-rhel-9-8-mirror
   MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 4aa30c0a47d07a80
   exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8-mirror/tree
   depends os-install-mirror
   impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8-mirror/tree
+  effect regenerable-content controller "the published package tree of rhel-9-8-mirror" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 30b220518a0782cd
   depends cluster-media-sno os-install-mirror os-package-tree-rhel-9-8-mirror
@@ -283,6 +300,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request eda9877d3f780688
   depends machine-mirror machine-sno-01
@@ -293,11 +311,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 5f9f233ef4af0871
   depends artifact-server-lab-artifacts artifact-server-mirror-artifacts cluster-install-sno cluster-media-sno controller-mirrored-clients dns-lab-dns machine-mirror machine-sno-01 mirror-files-lab-sno-installed-mirror-host ntp-lab-ntp os-install-mirror os-package-tree-rhel-9-8-mirror proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of lab-sno-installed-mirror-host on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-sno-installed-mirror-host" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

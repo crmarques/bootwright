@@ -307,7 +307,17 @@ func (c HostCapability) Removal(ctx context.Context, block reconciliation.Block)
 		Description: hostDescription(reconciliation.Destroy, request),
 		Impacts:     hostImpacts(reconciliation.Destroy, request),
 		Groups:      hostGroups(reconciliation.Destroy, request),
+		Effects:     hostEffects(request),
 	}, nil
+}
+
+func hostEffects(request HostRequest) []reconciliation.LocatedEffect {
+	location := request.Placement.Location()
+	effects := []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectConfiguration, location, "the libvirt networks, bridges and media pool of "+request.Identity.Object)}
+	if request.Provisioned && len(request.Packages) != 0 {
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "the virtualization packages of "+request.Identity.Object, reconciliation.RetainedSharedSoftware))
+	}
+	return effects
 }
 
 func (HostCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
@@ -401,6 +411,10 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 		Impacts:     machineImpacts(reconciliation.Destroy, request),
 		Consumes:    []string{reconciliation.AuthorizationDataLoss},
 		Groups:      machineGroups(reconciliation.Destroy, request),
+		Effects: []reconciliation.LocatedEffect{
+			reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(request.Identity.Object), "the virtual machine "+request.Identity.Object+" and its disks"),
+			reconciliation.RemovedEffect(reconciliation.EffectConfiguration, request.Placement.Location(), "the libvirt domain, disk directory and virtual BMC of "+request.Identity.Object),
+		},
 	}, nil
 }
 

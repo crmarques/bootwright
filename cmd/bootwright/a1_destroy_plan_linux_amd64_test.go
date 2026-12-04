@@ -130,7 +130,7 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 				if !slices.Equal(refusalCodes(err), []string{"destroy.inverse-moved"}) {
 					t.Fatalf("the %s of the A1 removal answers %+v", verb, reported)
 				}
-				if message := reported[0].Message; !strings.Contains(message, "no effects and no basis") || !strings.Contains(message, "settles it by declaration") {
+				if message := reported[0].Message; !strings.Contains(message, "no effects and no basis") || !strings.Contains(message, "this executable computes the effects") {
 					t.Errorf("the %s names %q", verb, message)
 				}
 				if remedy := reported[0].Remediation; !strings.Contains(remedy, seeded.ID) || !strings.Contains(remedy, a1Build.Commit) {

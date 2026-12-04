@@ -159,7 +159,7 @@ func validEffects(definition BlockDefinition) error {
 				return planError("lifecycle block effect it removes names no block and no reason")
 			}
 		case DispositionLeavesWith:
-			if disposition.Reason != "" || !slices.Contains(inverse.LeavesWith, disposition.Block) {
+			if disposition.Reason != "" || disposition.Block == "" || disposition.Block == definition.ID || len(inverse.LeavesWith) != 0 && !slices.Contains(inverse.LeavesWith, disposition.Block) {
 				return planError("lifecycle block effect leaves with a block the step does not leave with")
 			}
 		case DispositionRetained:
@@ -180,4 +180,24 @@ func validEffects(definition BlockDefinition) error {
 		return nil
 	}
 	return planError("lifecycle block removal basis is outside the closed set")
+}
+
+func RootOf(machine string) string {
+	return LocationMachine + "/" + machine + "/" + MachineRoot
+}
+
+func ServiceOf(kind, name string) string {
+	return LocationService + "/" + kind + "/" + name
+}
+
+func RemovedEffect(class, location, object string) LocatedEffect {
+	return LocatedEffect{Class: class, Location: location, Object: object, Disposition: Disposition{Kind: DispositionRemoved}}
+}
+
+func LeftEffect(class, location, object string) LocatedEffect {
+	return LocatedEffect{Class: class, Location: location, Object: object}
+}
+
+func RetainedEffect(class, location, object, reason string) LocatedEffect {
+	return LocatedEffect{Class: class, Location: location, Object: object, Disposition: Disposition{Kind: DispositionRetained, Reason: reason}}
 }

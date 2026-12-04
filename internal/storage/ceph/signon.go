@@ -313,7 +313,8 @@ func signOnImpacts(r SignOnRequest) []string {
 
 func signOnRemoval(verb reconciliation.Verb, r SignOnRequest) lifecycle.Removal {
 	if verb == reconciliation.Destroy {
-		return lifecycle.Removal{Description: "remove Ceph sign-on " + r.Object + " of " + r.Cluster, Impacts: []string{"remove Ceph sign-on " + r.Object + " of " + r.Cluster}, Consumes: []string{reconciliation.AuthorizationDataLoss}}
+		return lifecycle.Removal{Description: "remove Ceph sign-on " + r.Object + " of " + r.Cluster, Impacts: []string{"remove Ceph sign-on " + r.Object + " of " + r.Cluster}, Consumes: []string{reconciliation.AuthorizationDataLoss},
+			Effects: removedOn(r.Machines, reconciliation.EffectConfiguration, "the Ceph sign-on "+r.Object+" of "+r.Cluster)}
 	}
 	impacts := signOnImpacts(r)
 	return lifecycle.Removal{Description: impacts[0], Impacts: impacts, Consumes: []string{}}

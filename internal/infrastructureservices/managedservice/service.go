@@ -222,6 +222,7 @@ func (s Service[R, E]) Removal(ctx context.Context, block reconciliation.Block) 
 		Description: s.describe(reconciliation.Destroy, frame),
 		Impacts:     impacts(reconciliation.Destroy, frame),
 		Groups:      s.groups(reconciliation.Destroy, frame),
+		Effects:     []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectData, frame.Placement.Location(), "the service unit, listeners and content root of "+block.Object)},
 	}, nil
 }
 

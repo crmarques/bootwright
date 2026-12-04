@@ -204,7 +204,15 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 		Impacts:     impacts(reconciliation.Destroy, request),
 		Retains:     []string{"the shared clients of " + block.Object + " on " + request.Machine + ", which outlive the context that selected them"},
 		Groups:      groups(reconciliation.Destroy, request.Machine),
+		Effects:     []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectConfiguration, clientsLocation(request.Machine), "the shared host packages and target clients of "+block.Object, reconciliation.RetainedSharedSoftware)},
 	}, nil
+}
+
+func clientsLocation(machine string) string {
+	if machine == "" || machine == reconciliation.LocationController {
+		return reconciliation.LocationController
+	}
+	return reconciliation.RootOf(machine)
 }
 
 func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }

@@ -141,12 +141,14 @@ func (l effectLocations) reason(location reconciliation.Location, nodes []string
 
 func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, claims map[string]removalClaim) (map[string][]reconciliation.LocatedEffect, map[string]string, error) {
 	locations := s.effectLocations(plan, phases)
+	installed, claimed := s.hostRoles(plan)
 	effects, bases := map[string][]reconciliation.LocatedEffect{}, map[string]string{}
 	for _, block := range plan.Blocks {
 		claim := claims[block.ID]
 		facts, _ := s.factsOf(block)
 		nodes := facts.Machines(NodeOf)
 		retires := len(phases.leavesWith[block.ID]) != 0
+		retiredOn := s.retiredHosts(block, retires, installed, claimed)
 		removes := false
 		for _, declared := range claim.effects {
 			if !declared.ValidClaim() {
@@ -155,20 +157,21 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 			}
 			location, _ := reconciliation.ParseLocation(declared.Location)
 			effect := declared
-			covering := locations.gone(location, nodes)
+			covering, reason := locations.gone(location, nodes), locations.reason(location, nodes)
 			switch {
 			case slices.Contains(covering, block.ID):
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}
-			case len(covering) != 0 && (retires || declared.Disposition.Kind == ""):
+			case len(covering) != 0 && (retires || declared.Disposition.Kind != reconciliation.DispositionRemoved):
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: leavingWith(covering, phases.leavesWith[block.ID])}
-			case declared.Disposition.Kind == reconciliation.DispositionRemoved:
-			case locations.reason(location, nodes) != "":
-				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: locations.reason(location, nodes)}
+			case declared.Disposition.Kind == reconciliation.DispositionRemoved && (!slices.Contains([]string{reconciliation.RetainedOperatorWaiver, reconciliation.RetainedAbandonment}, reason) || !locations.within(location, nodes, retiredOn)):
+				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}
+			case reason != "":
+				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reason}
 			case declared.Disposition.Kind != reconciliation.DispositionRetained:
 				return nil, nil, destroyInverseUnstated.Fail(
 					"the removal step "+block.ID+" declares the effect "+declared.Line()+" with no disposition: its location stays, the step does not remove it, and neither the engine nor its capability names a reason it is kept", "")
 			}
-			if effect.Disposition.Kind == reconciliation.DispositionLeavesWith && !slices.Contains(phases.leavesWith[block.ID], effect.Disposition.Block) {
+			if effect.Disposition.Kind == reconciliation.DispositionLeavesWith && retires && !slices.Contains(phases.leavesWith[block.ID], effect.Disposition.Block) {
 				return nil, nil, destroyInverseUnstated.Fail(
 					"the removal step "+block.ID+" declares the effect "+declared.Line()+", which leaves with the step "+effect.Disposition.Block+" while the step itself leaves with "+leavesWithList(phases.leavesWith[block.ID]), "")
 			}
@@ -186,6 +189,29 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 		bases[block.ID] = reconciliation.BasisDeclared
 	}
 	return effects, bases, nil
+}
+
+func (s Service) retiredHosts(block reconciliation.Block, retires bool, installed, claimed map[string]bool) map[string]bool {
+	retired := map[string]bool{}
+	if !retires {
+		return retired
+	}
+	survives := s.survivingHosts(block, installed, claimed)
+	for _, machine := range s.witnessHosts(block) {
+		retired[machine] = !survives[machine]
+	}
+	return retired
+}
+
+func (l effectLocations) within(location reconciliation.Location, nodes []string, machines map[string]bool) bool {
+	switch location.Scope {
+	case reconciliation.LocationMachine:
+		return machines[location.Machine]
+	case reconciliation.LocationCluster:
+		cluster := l.clusterNodes(location.Name, nodes)
+		return len(cluster) != 0 && !slices.ContainsFunc(cluster, func(machine string) bool { return !machines[machine] })
+	}
+	return false
 }
 
 func leavingWith(covering, leavesWith []string) string {

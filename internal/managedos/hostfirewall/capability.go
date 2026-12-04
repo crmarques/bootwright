@@ -172,6 +172,8 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedSharedSoftware},
 		}}
 		removal.TakesNoAction = true
+	} else {
+		removal.Effects = []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectHostSetting, reconciliation.RootOf(request.Identity.Object), "the firewall rules this context opened")}
 	}
 	return removal, nil
 }

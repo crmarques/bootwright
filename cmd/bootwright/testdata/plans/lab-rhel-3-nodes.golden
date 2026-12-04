@@ -179,18 +179,27 @@ block os-install-rhel-01
   group remove-published machines rhel-01
   group verify-absence machines rhel-01
   retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of rhel-01" removed
+  effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
+  effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
 block os-install-rhel-02
   Machine/rhel-02 os-install-anaconda-v1 stage machines request 4944c0c3a41df990
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/rhel-02/install.iso
   group remove-published machines rhel-02
   group verify-absence machines rhel-02
   retains the installed operating system of rhel-02, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of rhel-02" removed
+  effect host-setting machine/rhel-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-02
+  effect data machine/rhel-02/root "the installed operating system of rhel-02" leaves-with machine-rhel-02
 block os-install-rhel-03
   Machine/rhel-03 os-install-anaconda-v1 stage machines request 6e8be61ec8ea8cdb
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/rhel-03/install.iso
   group remove-published machines rhel-03
   group verify-absence machines rhel-03
   retains the installed operating system of rhel-03, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of rhel-03" removed
+  effect host-setting machine/rhel-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-03
+  effect data machine/rhel-03/root "the installed operating system of rhel-03" leaves-with machine-rhel-03
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request cebd6da468844ae0
   impact close-listener 192.0.2.1:3128
@@ -199,6 +208,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 179e85cd91ea5f8d
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
@@ -208,6 +218,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request 5d9956087822c98b
   consumes data-loss
@@ -222,6 +233,8 @@ block machine-rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-01" removed
+  effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request 02def623e9b5d0f9
   consumes data-loss
@@ -236,6 +249,8 @@ block machine-rhel-02
   group remove-disks machines rhel-02
   group verify-absence machines rhel-02
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-02" removed
+  effect data machine/rhel-02/root "the virtual machine rhel-02 and its disks" removed
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request 5cc2d646c2684f74
   consumes data-loss
@@ -250,6 +265,8 @@ block machine-rhel-03
   group remove-disks machines rhel-03
   group verify-absence machines rhel-03
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-03" removed
+  effect data machine/rhel-03/root "the virtual machine rhel-03 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 602ea39bcb294ddd
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
@@ -259,11 +276,13 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 3f96523c08b3942e
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  effect regenerable-content controller "the published package tree of rhel-9-8" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 272200468902b1ca
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-package-tree-rhel-9-8
@@ -274,6 +293,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 058d61282dc6d920
   depends machine-rhel-01 machine-rhel-02 machine-rhel-03
@@ -284,11 +304,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/lab-rhel-3-nodes controller-prerequisites stage controller request 342179d59b9d8e08
   depends artifact-server-lab-artifacts dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 ntp-lab-ntp os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of lab-rhel-3-nodes on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-rhel-3-nodes" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

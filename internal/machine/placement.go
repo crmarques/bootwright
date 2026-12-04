@@ -7,6 +7,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
@@ -35,6 +36,13 @@ type Placement struct {
 }
 
 func (p Placement) Local() bool { return p.Connection == ConnectionLocal }
+
+func (p Placement) Location() string {
+	if p.Local() || p.Machine == "" {
+		return reconciliation.LocationController
+	}
+	return reconciliation.RootOf(p.Machine)
+}
 
 func (p Placement) Check() error {
 	switch {

@@ -273,6 +273,27 @@ block cluster-install-anysize
   group release-media machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
   group verify-absence machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
   retains the installed cluster anysize on its nodes' disks, which leaves with node Machines this removal deletes
+  effect data cluster/anysize "the installed cluster anysize on its nodes' disks" leaves-with machine-anysize-01
+  effect configuration machine/anysize-01/bmc "the agent installer media attached to anysize-01" removed
+  effect host-setting machine/anysize-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-01
+  effect configuration machine/anysize-02/bmc "the agent installer media attached to anysize-02" removed
+  effect host-setting machine/anysize-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-02
+  effect configuration machine/anysize-03/bmc "the agent installer media attached to anysize-03" removed
+  effect host-setting machine/anysize-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-03
+  effect configuration machine/anysize-04/bmc "the agent installer media attached to anysize-04" removed
+  effect host-setting machine/anysize-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-04
+  effect configuration machine/anysize-05/bmc "the agent installer media attached to anysize-05" removed
+  effect host-setting machine/anysize-05/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-05
+  effect configuration machine/anysize-06/bmc "the agent installer media attached to anysize-06" removed
+  effect host-setting machine/anysize-06/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-06
+  effect configuration machine/anysize-07/bmc "the agent installer media attached to anysize-07" removed
+  effect host-setting machine/anysize-07/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-07
+  effect configuration machine/anysize-08/bmc "the agent installer media attached to anysize-08" removed
+  effect host-setting machine/anysize-08/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-08
+  effect configuration machine/anysize-09/bmc "the agent installer media attached to anysize-09" removed
+  effect host-setting machine/anysize-09/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-09
+  effect configuration machine/anysize-10/bmc "the agent installer media attached to anysize-10" removed
+  effect host-setting machine/anysize-10/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-10
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9e09fae9e47e2bdb
   impact close-listener 192.0.2.1:3128
@@ -281,6 +302,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block cluster-media-anysize
   OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request d20834c694cd0031
   depends cluster-install-anysize
@@ -288,6 +310,7 @@ block cluster-media-anysize
   impact remove-path /var/lib/bootwright-hosted/lab-anysize/clusters/anysize
   group remove-published machines controller
   group verify-absence machines controller
+  effect regenerable-content controller "the agent image and installer work area of anysize" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a4c8fa34fafee4c8
   depends cluster-install-anysize
@@ -297,6 +320,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-anysize-01
   Machine/anysize-01 machine-libvirt-v1 stage machines request 444b0950388b8712
   consumes data-loss
@@ -312,6 +336,8 @@ block machine-anysize-01
   group verify-absence machines anysize-01
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-01" removed
+  effect data machine/anysize-01/root "the virtual machine anysize-01 and its disks" removed
 block machine-anysize-02
   Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
   consumes data-loss
@@ -327,6 +353,8 @@ block machine-anysize-02
   group verify-absence machines anysize-02
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-02" removed
+  effect data machine/anysize-02/root "the virtual machine anysize-02 and its disks" removed
 block machine-anysize-03
   Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
   consumes data-loss
@@ -342,6 +370,8 @@ block machine-anysize-03
   group verify-absence machines anysize-03
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-03" removed
+  effect data machine/anysize-03/root "the virtual machine anysize-03 and its disks" removed
 block machine-anysize-04
   Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
   consumes data-loss
@@ -357,6 +387,8 @@ block machine-anysize-04
   group verify-absence machines anysize-04
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-04" removed
+  effect data machine/anysize-04/root "the virtual machine anysize-04 and its disks" removed
 block machine-anysize-05
   Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
   consumes data-loss
@@ -372,6 +404,8 @@ block machine-anysize-05
   group verify-absence machines anysize-05
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-05" removed
+  effect data machine/anysize-05/root "the virtual machine anysize-05 and its disks" removed
 block machine-anysize-06
   Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
   consumes data-loss
@@ -387,6 +421,8 @@ block machine-anysize-06
   group verify-absence machines anysize-06
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-06" removed
+  effect data machine/anysize-06/root "the virtual machine anysize-06 and its disks" removed
 block machine-anysize-07
   Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
   consumes data-loss
@@ -402,6 +438,8 @@ block machine-anysize-07
   group verify-absence machines anysize-07
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-07" removed
+  effect data machine/anysize-07/root "the virtual machine anysize-07 and its disks" removed
 block machine-anysize-08
   Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
   consumes data-loss
@@ -417,6 +455,8 @@ block machine-anysize-08
   group verify-absence machines anysize-08
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-08" removed
+  effect data machine/anysize-08/root "the virtual machine anysize-08 and its disks" removed
 block machine-anysize-09
   Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
   consumes data-loss
@@ -432,6 +472,8 @@ block machine-anysize-09
   group verify-absence machines anysize-09
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-09" removed
+  effect data machine/anysize-09/root "the virtual machine anysize-09 and its disks" removed
 block machine-anysize-10
   Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
   consumes data-loss
@@ -447,6 +489,8 @@ block machine-anysize-10
   group verify-absence machines anysize-10
   cluster-owner anysize
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of anysize-10" removed
+  effect data machine/anysize-10/root "the virtual machine anysize-10 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request f7c9820d8f0a2609
   depends cluster-install-anysize
@@ -456,6 +500,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 0f9624dfa3c2c077
   depends cluster-media-anysize
@@ -466,6 +511,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4f20a9db13e4e90b
   depends machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
@@ -478,11 +524,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/lab-anysize controller-prerequisites stage controller request ed54feda70ad8c0f
   depends artifact-server-lab-artifacts cluster-install-anysize cluster-media-anysize dns-lab-dns machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of lab-anysize on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-anysize" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

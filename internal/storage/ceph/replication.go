@@ -160,7 +160,15 @@ func replicationRemoval(verb reconciliation.Verb, r ReplicationRequest) lifecycl
 		consumes = append(consumes, reconciliation.AuthorizationDataLoss)
 	}
 	description := action + " RBD replication " + r.Object + " from " + r.Primary.Cluster + " to " + r.Secondary.Cluster
-	return lifecycle.Removal{Description: description, Impacts: []string{description}, Consumes: consumes}
+	removal := lifecycle.Removal{Description: description, Impacts: []string{description}, Consumes: consumes}
+	if verb == reconciliation.Destroy {
+		machines := boundMachines(replicationMachines(r), append(slices.Clone(r.Primary.Provided), r.Secondary.Provided...))
+		if len(machines) == 0 {
+			machines = replicationMachines(r)
+		}
+		removal.Effects = removedOn(machines, reconciliation.EffectData, "the RBD replication "+r.Object)
+	}
+	return removal
 }
 func (ReplicationCapability) Removal(ctx context.Context, b reconciliation.Block) (lifecycle.Removal, error) {
 	if err := ctx.Err(); err != nil {

@@ -678,6 +678,10 @@ block ceph-filesystem-primary-files
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph filesystem primary-files" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph filesystem primary-files" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph filesystem primary-files" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph filesystem primary-files" leaves-with machine-primary-04
 block ceph-filesystem-secondary-files
   CephFilesystem/secondary-files storage-ceph-core-v1 stage clusters request 100058487a1e7ee7
   consumes data-loss
@@ -686,6 +690,10 @@ block ceph-filesystem-secondary-files
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph filesystem secondary-files" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph filesystem secondary-files" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph filesystem secondary-files" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph filesystem secondary-files" leaves-with machine-secondary-04
 block ceph-gateway-primary-objects
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request c9adbfc03032ca3b
   exclusive ceph-rgw/primary
@@ -695,6 +703,10 @@ block ceph-gateway-primary-objects
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph object gateway primary-objects" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph object gateway primary-objects" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph object gateway primary-objects" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph object gateway primary-objects" leaves-with machine-primary-04
 block ceph-gateway-secondary-objects
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 4ccf3e28390aba7f
   exclusive ceph-rgw/secondary
@@ -704,6 +716,10 @@ block ceph-gateway-secondary-objects
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph object gateway secondary-objects" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph object gateway secondary-objects" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph object gateway secondary-objects" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph object gateway secondary-objects" leaves-with machine-secondary-04
 block ceph-replication-volumes-to-secondary
   CephReplication/volumes-to-secondary storage-ceph-replication-v1 stage clusters request e5446a9a063df4c6
   exclusive ceph-mgr/primary ceph-mgr/secondary ceph/primary ceph/secondary
@@ -713,6 +729,14 @@ block ceph-replication-volumes-to-secondary
   cluster-owner primary secondary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/primary-01/root "the RBD replication volumes-to-secondary" leaves-with machine-primary-01
+  effect data machine/primary-02/root "the RBD replication volumes-to-secondary" leaves-with machine-primary-02
+  effect data machine/primary-03/root "the RBD replication volumes-to-secondary" leaves-with machine-primary-03
+  effect data machine/primary-04/root "the RBD replication volumes-to-secondary" leaves-with machine-primary-04
+  effect data machine/secondary-01/root "the RBD replication volumes-to-secondary" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "the RBD replication volumes-to-secondary" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "the RBD replication volumes-to-secondary" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "the RBD replication volumes-to-secondary" leaves-with machine-secondary-04
 block ceph-service-primary-crash
   CephCluster/primary storage-ceph-core-v1 stage clusters request a60ca3e1469d6019
   consumes data-loss
@@ -720,6 +744,10 @@ block ceph-service-primary-crash
   throttle ceph/primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph service crash of primary" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph service crash of primary" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph service crash of primary" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph service crash of primary" leaves-with machine-primary-04
 block ceph-service-primary-rbd-mirror
   CephCluster/primary storage-ceph-core-v1 stage clusters request 729e0be8b0faf725
   exclusive ceph-mgr/primary ceph/primary
@@ -728,6 +756,10 @@ block ceph-service-primary-rbd-mirror
   throttle ceph/primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph service rbd-mirror of primary" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph service rbd-mirror of primary" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph service rbd-mirror of primary" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph service rbd-mirror of primary" leaves-with machine-primary-04
 block ceph-service-secondary-crash
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 7480cdcca212c844
   consumes data-loss
@@ -735,12 +767,19 @@ block ceph-service-secondary-crash
   throttle ceph/secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph service crash of secondary" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph service crash of secondary" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph service crash of secondary" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph service crash of secondary" leaves-with machine-secondary-04
 block os-install-client
   Machine/client os-install-anaconda-v1 stage machines request dabca111f39f8ca3
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/client/install.iso
   group remove-published machines client
   group verify-absence machines client
   retains the installed operating system of client, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of client" removed
+  effect host-setting machine/client/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-client
+  effect data machine/client/root "the installed operating system of client" leaves-with machine-client
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0625209f1ff52f34
   impact close-listener 192.0.2.1:3128
@@ -749,6 +788,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block ceph-gateway-primary-objects-pool-buckets-data
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 630238fb3fb381cb
   consumes data-loss
@@ -758,6 +798,10 @@ block ceph-gateway-primary-objects-pool-buckets-data
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph zone pool primary.rgw.buckets.data of object gateway primary-objects" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph zone pool primary.rgw.buckets.data of object gateway primary-objects" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph zone pool primary.rgw.buckets.data of object gateway primary-objects" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph zone pool primary.rgw.buckets.data of object gateway primary-objects" leaves-with machine-primary-04
 block ceph-gateway-primary-objects-pool-buckets-index
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request ce3419141f2f8092
   consumes data-loss
@@ -767,6 +811,10 @@ block ceph-gateway-primary-objects-pool-buckets-index
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph zone pool primary.rgw.buckets.index of object gateway primary-objects" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph zone pool primary.rgw.buckets.index of object gateway primary-objects" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph zone pool primary.rgw.buckets.index of object gateway primary-objects" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph zone pool primary.rgw.buckets.index of object gateway primary-objects" leaves-with machine-primary-04
 block ceph-gateway-primary-objects-pool-buckets-non-ec
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 7252119ce251b098
   consumes data-loss
@@ -776,6 +824,10 @@ block ceph-gateway-primary-objects-pool-buckets-non-ec
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph zone pool primary.rgw.buckets.non-ec of object gateway primary-objects" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph zone pool primary.rgw.buckets.non-ec of object gateway primary-objects" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph zone pool primary.rgw.buckets.non-ec of object gateway primary-objects" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph zone pool primary.rgw.buckets.non-ec of object gateway primary-objects" leaves-with machine-primary-04
 block ceph-gateway-primary-objects-pool-control
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 2173cdf0ee67bc6c
   consumes data-loss
@@ -785,6 +837,10 @@ block ceph-gateway-primary-objects-pool-control
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph zone pool primary.rgw.control of object gateway primary-objects" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph zone pool primary.rgw.control of object gateway primary-objects" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph zone pool primary.rgw.control of object gateway primary-objects" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph zone pool primary.rgw.control of object gateway primary-objects" leaves-with machine-primary-04
 block ceph-gateway-primary-objects-pool-dedup
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request edc08a94e67fa82b
   consumes data-loss
@@ -794,6 +850,10 @@ block ceph-gateway-primary-objects-pool-dedup
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph zone pool primary.rgw.dedup of object gateway primary-objects" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph zone pool primary.rgw.dedup of object gateway primary-objects" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph zone pool primary.rgw.dedup of object gateway primary-objects" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph zone pool primary.rgw.dedup of object gateway primary-objects" leaves-with machine-primary-04
 block ceph-gateway-primary-objects-pool-log
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 597137dbbb6028de
   consumes data-loss
@@ -803,6 +863,10 @@ block ceph-gateway-primary-objects-pool-log
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph zone pool primary.rgw.log of object gateway primary-objects" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph zone pool primary.rgw.log of object gateway primary-objects" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph zone pool primary.rgw.log of object gateway primary-objects" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph zone pool primary.rgw.log of object gateway primary-objects" leaves-with machine-primary-04
 block ceph-gateway-primary-objects-pool-meta
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request e14b4f8fb1fedf14
   consumes data-loss
@@ -812,6 +876,10 @@ block ceph-gateway-primary-objects-pool-meta
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph zone pool primary.rgw.meta of object gateway primary-objects" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph zone pool primary.rgw.meta of object gateway primary-objects" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph zone pool primary.rgw.meta of object gateway primary-objects" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph zone pool primary.rgw.meta of object gateway primary-objects" leaves-with machine-primary-04
 block ceph-gateway-primary-objects-pool-otp
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 215462172409a146
   consumes data-loss
@@ -821,6 +889,10 @@ block ceph-gateway-primary-objects-pool-otp
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph zone pool primary.rgw.otp of object gateway primary-objects" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph zone pool primary.rgw.otp of object gateway primary-objects" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph zone pool primary.rgw.otp of object gateway primary-objects" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph zone pool primary.rgw.otp of object gateway primary-objects" leaves-with machine-primary-04
 block ceph-gateway-secondary-objects-pool-buckets-data
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 6f34ec2f587858e2
   consumes data-loss
@@ -830,6 +902,10 @@ block ceph-gateway-secondary-objects-pool-buckets-data
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph zone pool secondary.rgw.buckets.data of object gateway secondary-objects" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph zone pool secondary.rgw.buckets.data of object gateway secondary-objects" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph zone pool secondary.rgw.buckets.data of object gateway secondary-objects" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph zone pool secondary.rgw.buckets.data of object gateway secondary-objects" leaves-with machine-secondary-04
 block ceph-gateway-secondary-objects-pool-buckets-index
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request bbcb7d7f96955878
   consumes data-loss
@@ -839,6 +915,10 @@ block ceph-gateway-secondary-objects-pool-buckets-index
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph zone pool secondary.rgw.buckets.index of object gateway secondary-objects" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph zone pool secondary.rgw.buckets.index of object gateway secondary-objects" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph zone pool secondary.rgw.buckets.index of object gateway secondary-objects" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph zone pool secondary.rgw.buckets.index of object gateway secondary-objects" leaves-with machine-secondary-04
 block ceph-gateway-secondary-objects-pool-buckets-non-ec
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request b180f58407bec623
   consumes data-loss
@@ -848,6 +928,10 @@ block ceph-gateway-secondary-objects-pool-buckets-non-ec
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph zone pool secondary.rgw.buckets.non-ec of object gateway secondary-objects" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph zone pool secondary.rgw.buckets.non-ec of object gateway secondary-objects" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph zone pool secondary.rgw.buckets.non-ec of object gateway secondary-objects" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph zone pool secondary.rgw.buckets.non-ec of object gateway secondary-objects" leaves-with machine-secondary-04
 block ceph-gateway-secondary-objects-pool-control
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 176e037007199b14
   consumes data-loss
@@ -857,6 +941,10 @@ block ceph-gateway-secondary-objects-pool-control
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph zone pool secondary.rgw.control of object gateway secondary-objects" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph zone pool secondary.rgw.control of object gateway secondary-objects" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph zone pool secondary.rgw.control of object gateway secondary-objects" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph zone pool secondary.rgw.control of object gateway secondary-objects" leaves-with machine-secondary-04
 block ceph-gateway-secondary-objects-pool-dedup
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request ad3c24d553bf1a7a
   consumes data-loss
@@ -866,6 +954,10 @@ block ceph-gateway-secondary-objects-pool-dedup
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph zone pool secondary.rgw.dedup of object gateway secondary-objects" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph zone pool secondary.rgw.dedup of object gateway secondary-objects" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph zone pool secondary.rgw.dedup of object gateway secondary-objects" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph zone pool secondary.rgw.dedup of object gateway secondary-objects" leaves-with machine-secondary-04
 block ceph-gateway-secondary-objects-pool-log
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 0da5e25da341fe44
   consumes data-loss
@@ -875,6 +967,10 @@ block ceph-gateway-secondary-objects-pool-log
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph zone pool secondary.rgw.log of object gateway secondary-objects" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph zone pool secondary.rgw.log of object gateway secondary-objects" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph zone pool secondary.rgw.log of object gateway secondary-objects" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph zone pool secondary.rgw.log of object gateway secondary-objects" leaves-with machine-secondary-04
 block ceph-gateway-secondary-objects-pool-meta
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 360f5e108e53e30e
   consumes data-loss
@@ -884,6 +980,10 @@ block ceph-gateway-secondary-objects-pool-meta
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph zone pool secondary.rgw.meta of object gateway secondary-objects" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph zone pool secondary.rgw.meta of object gateway secondary-objects" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph zone pool secondary.rgw.meta of object gateway secondary-objects" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph zone pool secondary.rgw.meta of object gateway secondary-objects" leaves-with machine-secondary-04
 block ceph-gateway-secondary-objects-pool-otp
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 04f1b7942f2a735e
   consumes data-loss
@@ -893,6 +993,10 @@ block ceph-gateway-secondary-objects-pool-otp
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph zone pool secondary.rgw.otp of object gateway secondary-objects" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph zone pool secondary.rgw.otp of object gateway secondary-objects" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph zone pool secondary.rgw.otp of object gateway secondary-objects" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph zone pool secondary.rgw.otp of object gateway secondary-objects" leaves-with machine-secondary-04
 block ceph-pool-primary-data
   CephPool/primary-data storage-ceph-core-v1 stage clusters request 486ec2e2a16f19b6
   consumes data-loss
@@ -902,6 +1006,10 @@ block ceph-pool-primary-data
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph pool primary-data" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph pool primary-data" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph pool primary-data" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph pool primary-data" leaves-with machine-primary-04
 block ceph-pool-primary-metadata
   CephPool/primary-metadata storage-ceph-core-v1 stage clusters request 9575c69781a3b3d9
   consumes data-loss
@@ -911,6 +1019,10 @@ block ceph-pool-primary-metadata
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph pool primary-metadata" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph pool primary-metadata" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph pool primary-metadata" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph pool primary-metadata" leaves-with machine-primary-04
 block ceph-pool-secondary-data
   CephPool/secondary-data storage-ceph-core-v1 stage clusters request e231b7198b6500eb
   consumes data-loss
@@ -920,6 +1032,10 @@ block ceph-pool-secondary-data
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph pool secondary-data" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph pool secondary-data" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph pool secondary-data" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph pool secondary-data" leaves-with machine-secondary-04
 block ceph-pool-secondary-metadata
   CephPool/secondary-metadata storage-ceph-core-v1 stage clusters request d802b2c52a6f491c
   consumes data-loss
@@ -929,6 +1045,10 @@ block ceph-pool-secondary-metadata
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph pool secondary-metadata" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph pool secondary-metadata" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph pool secondary-metadata" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph pool secondary-metadata" leaves-with machine-secondary-04
 block ceph-pool-secondary-volumes
   CephPool/secondary-volumes storage-ceph-core-v1 stage clusters request 565a0bb63e21963d
   consumes data-loss
@@ -938,6 +1058,10 @@ block ceph-pool-secondary-volumes
   cluster-owner secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph pool secondary-volumes" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph pool secondary-volumes" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph pool secondary-volumes" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph pool secondary-volumes" leaves-with machine-secondary-04
 block ceph-rbd-replicated-disk
   CephRBDImage/replicated-disk storage-ceph-core-v1 stage clusters request 341096ad48e09957
   consumes data-loss
@@ -947,6 +1071,10 @@ block ceph-rbd-replicated-disk
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph rbd replicated-disk" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph rbd replicated-disk" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph rbd replicated-disk" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph rbd replicated-disk" leaves-with machine-primary-04
 block ceph-service-secondary-rbd-mirror
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 6ea2e49a671e9f78
   exclusive ceph-mgr/secondary ceph/secondary
@@ -956,6 +1084,10 @@ block ceph-service-secondary-rbd-mirror
   throttle ceph/secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph service rbd-mirror of secondary" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph service rbd-mirror of secondary" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph service rbd-mirror of secondary" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph service rbd-mirror of secondary" leaves-with machine-secondary-04
 block machine-client
   Machine/client machine-libvirt-v1 stage machines request b5feafaf6df2155f
   consumes data-loss
@@ -970,6 +1102,8 @@ block machine-client
   group remove-disks machines client
   group verify-absence machines client
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of client" removed
+  effect data machine/client/root "the virtual machine client and its disks" removed
 block ceph-cluster-secondary
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 8a88d0d5aedca303
   exclusive ceph-mgr/secondary ceph/secondary
@@ -979,6 +1113,10 @@ block ceph-cluster-secondary
   throttle ceph/secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect data machine/secondary-01/root "Ceph cluster secondary" leaves-with machine-secondary-01
+  effect data machine/secondary-02/root "Ceph cluster secondary" leaves-with machine-secondary-02
+  effect data machine/secondary-03/root "Ceph cluster secondary" leaves-with machine-secondary-03
+  effect data machine/secondary-04/root "Ceph cluster secondary" leaves-with machine-secondary-04
 block ceph-pool-primary-volumes
   CephPool/primary-volumes storage-ceph-core-v1 stage clusters request 95212c702cb2bffe
   consumes data-loss
@@ -988,6 +1126,10 @@ block ceph-pool-primary-volumes
   cluster-owner primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph pool primary-volumes" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph pool primary-volumes" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph pool primary-volumes" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph pool primary-volumes" leaves-with machine-primary-04
 block ceph-cluster-primary
   CephCluster/primary storage-ceph-core-v1 stage clusters request 18b2b9597f1ace00
   exclusive ceph-mgr/primary ceph/primary
@@ -997,54 +1139,66 @@ block ceph-cluster-primary
   throttle ceph/primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect data machine/primary-01/root "Ceph cluster primary" leaves-with machine-primary-01
+  effect data machine/primary-02/root "Ceph cluster primary" leaves-with machine-primary-02
+  effect data machine/primary-03/root "Ceph cluster primary" leaves-with machine-primary-03
+  effect data machine/primary-04/root "Ceph cluster primary" leaves-with machine-primary-04
 block ceph-host-secondary-secondary-01
   CephCluster/secondary storage-ceph-host-v1 stage clusters request efab99aab2927131
   exclusive ceph-host/secondary-01
   depends ceph-cluster-secondary
   impact release-host secondary-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   retains the Ceph packages, image, host runtime and package records on secondary-01.lab.example.test, which leave only with its Machine's own removal or erase
+  effect configuration machine/secondary-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-01
 block ceph-host-secondary-secondary-02
   CephCluster/secondary storage-ceph-host-v1 stage clusters request 6d4df9c7952029c1
   exclusive ceph-host/secondary-02
   depends ceph-cluster-secondary
   impact release-host secondary-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   retains the Ceph packages, image, host runtime and package records on secondary-02.lab.example.test, which leave only with its Machine's own removal or erase
+  effect configuration machine/secondary-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-02
 block ceph-host-secondary-secondary-03
   CephCluster/secondary storage-ceph-host-v1 stage clusters request e8beeaa5115fcf7c
   exclusive ceph-host/secondary-03
   depends ceph-cluster-secondary
   impact release-host secondary-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   retains the Ceph packages, image, host runtime and package records on secondary-03.lab.example.test, which leave only with its Machine's own removal or erase
+  effect configuration machine/secondary-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-03
 block ceph-host-secondary-secondary-04
   CephCluster/secondary storage-ceph-host-v1 stage clusters request f9f903064767bfa8
   exclusive ceph-host/secondary-04
   depends ceph-cluster-secondary
   impact release-host secondary-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   retains the Ceph packages, image, host runtime and package records on secondary-04.lab.example.test, which leave only with its Machine's own removal or erase
+  effect configuration machine/secondary-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-04
 block ceph-host-primary-primary-01
   CephCluster/primary storage-ceph-host-v1 stage clusters request 4108a09c46e61728
   exclusive ceph-host/primary-01
   depends ceph-cluster-primary
   impact release-host primary-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   retains the Ceph packages, image, host runtime and package records on primary-01.lab.example.test, which leave only with its Machine's own removal or erase
+  effect configuration machine/primary-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-01
 block ceph-host-primary-primary-02
   CephCluster/primary storage-ceph-host-v1 stage clusters request 2f0c80fe149f343d
   exclusive ceph-host/primary-02
   depends ceph-cluster-primary
   impact release-host primary-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   retains the Ceph packages, image, host runtime and package records on primary-02.lab.example.test, which leave only with its Machine's own removal or erase
+  effect configuration machine/primary-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-02
 block ceph-host-primary-primary-03
   CephCluster/primary storage-ceph-host-v1 stage clusters request b98af17bf0be6c03
   exclusive ceph-host/primary-03
   depends ceph-cluster-primary
   impact release-host primary-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   retains the Ceph packages, image, host runtime and package records on primary-03.lab.example.test, which leave only with its Machine's own removal or erase
+  effect configuration machine/primary-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-03
 block ceph-host-primary-primary-04
   CephCluster/primary storage-ceph-host-v1 stage clusters request 8500d184390af592
   exclusive ceph-host/primary-04
   depends ceph-cluster-primary
   impact release-host primary-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
   retains the Ceph packages, image, host runtime and package records on primary-04.lab.example.test, which leave only with its Machine's own removal or erase
+  effect configuration machine/primary-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-04
 block ceph-image-secondary
   CephCluster/secondary storage-ceph-image-v1 stage clusters request 95dadf132435b7e5
   depends ceph-cluster-secondary ceph-filesystem-secondary-files ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-replication-volumes-to-secondary ceph-service-secondary-crash ceph-service-secondary-rbd-mirror
@@ -1058,6 +1212,9 @@ block os-install-secondary-01
   group verify-absence machines secondary-01
   cluster-owner secondary
   retains the installed operating system of secondary-01, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of secondary-01" removed
+  effect host-setting machine/secondary-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-01
+  effect data machine/secondary-01/root "the installed operating system of secondary-01" leaves-with machine-secondary-01
 block os-install-secondary-02
   Machine/secondary-02 os-install-anaconda-v1 stage machines request f1efa7d003696930
   depends ceph-cluster-secondary ceph-host-secondary-secondary-02
@@ -1066,6 +1223,9 @@ block os-install-secondary-02
   group verify-absence machines secondary-02
   cluster-owner secondary
   retains the installed operating system of secondary-02, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of secondary-02" removed
+  effect host-setting machine/secondary-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-02
+  effect data machine/secondary-02/root "the installed operating system of secondary-02" leaves-with machine-secondary-02
 block os-install-secondary-03
   Machine/secondary-03 os-install-anaconda-v1 stage machines request e04902a37731be83
   depends ceph-cluster-secondary ceph-host-secondary-secondary-03
@@ -1074,6 +1234,9 @@ block os-install-secondary-03
   group verify-absence machines secondary-03
   cluster-owner secondary
   retains the installed operating system of secondary-03, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of secondary-03" removed
+  effect host-setting machine/secondary-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-03
+  effect data machine/secondary-03/root "the installed operating system of secondary-03" leaves-with machine-secondary-03
 block os-install-secondary-04
   Machine/secondary-04 os-install-anaconda-v1 stage machines request c1a5fe14473db681
   depends ceph-cluster-secondary ceph-host-secondary-secondary-04
@@ -1082,6 +1245,9 @@ block os-install-secondary-04
   group verify-absence machines secondary-04
   cluster-owner secondary
   retains the installed operating system of secondary-04, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of secondary-04" removed
+  effect host-setting machine/secondary-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-04
+  effect data machine/secondary-04/root "the installed operating system of secondary-04" leaves-with machine-secondary-04
 block ceph-image-primary
   CephCluster/primary storage-ceph-image-v1 stage clusters request 010fe13d6bd9acb7
   depends ceph-cluster-primary ceph-filesystem-primary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror
@@ -1103,6 +1269,8 @@ block machine-secondary-01
   group verify-absence machines secondary-01
   cluster-owner secondary
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of secondary-01" removed
+  effect data machine/secondary-01/root "the virtual machine secondary-01 and its disks" removed
 block machine-secondary-02
   Machine/secondary-02 machine-libvirt-v1 stage machines request a4f2efb0409e12d2
   consumes data-loss
@@ -1119,6 +1287,8 @@ block machine-secondary-02
   group verify-absence machines secondary-02
   cluster-owner secondary
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of secondary-02" removed
+  effect data machine/secondary-02/root "the virtual machine secondary-02 and its disks" removed
 block machine-secondary-03
   Machine/secondary-03 machine-libvirt-v1 stage machines request 40c4081a2aad9538
   consumes data-loss
@@ -1135,6 +1305,8 @@ block machine-secondary-03
   group verify-absence machines secondary-03
   cluster-owner secondary
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of secondary-03" removed
+  effect data machine/secondary-03/root "the virtual machine secondary-03 and its disks" removed
 block machine-secondary-04
   Machine/secondary-04 machine-libvirt-v1 stage machines request 17477b62d8cb64a0
   consumes data-loss
@@ -1151,6 +1323,8 @@ block machine-secondary-04
   group verify-absence machines secondary-04
   cluster-owner secondary
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of secondary-04" removed
+  effect data machine/secondary-04/root "the virtual machine secondary-04 and its disks" removed
 block os-install-primary-01
   Machine/primary-01 os-install-anaconda-v1 stage machines request 806307b9c0950170
   depends ceph-cluster-primary ceph-host-primary-primary-01
@@ -1159,6 +1333,9 @@ block os-install-primary-01
   group verify-absence machines primary-01
   cluster-owner primary
   retains the installed operating system of primary-01, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of primary-01" removed
+  effect host-setting machine/primary-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-01
+  effect data machine/primary-01/root "the installed operating system of primary-01" leaves-with machine-primary-01
 block os-install-primary-02
   Machine/primary-02 os-install-anaconda-v1 stage machines request 664e1eea74047fdc
   depends ceph-cluster-primary ceph-host-primary-primary-02
@@ -1167,6 +1344,9 @@ block os-install-primary-02
   group verify-absence machines primary-02
   cluster-owner primary
   retains the installed operating system of primary-02, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of primary-02" removed
+  effect host-setting machine/primary-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-02
+  effect data machine/primary-02/root "the installed operating system of primary-02" leaves-with machine-primary-02
 block os-install-primary-03
   Machine/primary-03 os-install-anaconda-v1 stage machines request 0d72aba30284ccfb
   depends ceph-cluster-primary ceph-host-primary-primary-03
@@ -1175,6 +1355,9 @@ block os-install-primary-03
   group verify-absence machines primary-03
   cluster-owner primary
   retains the installed operating system of primary-03, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of primary-03" removed
+  effect host-setting machine/primary-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-03
+  effect data machine/primary-03/root "the installed operating system of primary-03" leaves-with machine-primary-03
 block os-install-primary-04
   Machine/primary-04 os-install-anaconda-v1 stage machines request 0999930d9dbe1551
   depends ceph-cluster-primary ceph-host-primary-primary-04
@@ -1183,6 +1366,9 @@ block os-install-primary-04
   group verify-absence machines primary-04
   cluster-owner primary
   retains the installed operating system of primary-04, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of primary-04" removed
+  effect host-setting machine/primary-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-04
+  effect data machine/primary-04/root "the installed operating system of primary-04" leaves-with machine-primary-04
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c46a413fa172864e
   depends os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04
@@ -1192,6 +1378,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-primary-01
   Machine/primary-01 machine-libvirt-v1 stage machines request a94bc86a765cfe0d
   consumes data-loss
@@ -1208,6 +1395,8 @@ block machine-primary-01
   group verify-absence machines primary-01
   cluster-owner primary
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of primary-01" removed
+  effect data machine/primary-01/root "the virtual machine primary-01 and its disks" removed
 block machine-primary-02
   Machine/primary-02 machine-libvirt-v1 stage machines request fcc974d5d0e3ffcc
   consumes data-loss
@@ -1224,6 +1413,8 @@ block machine-primary-02
   group verify-absence machines primary-02
   cluster-owner primary
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of primary-02" removed
+  effect data machine/primary-02/root "the virtual machine primary-02 and its disks" removed
 block machine-primary-03
   Machine/primary-03 machine-libvirt-v1 stage machines request 764767a50908e77e
   consumes data-loss
@@ -1240,6 +1431,8 @@ block machine-primary-03
   group verify-absence machines primary-03
   cluster-owner primary
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of primary-03" removed
+  effect data machine/primary-03/root "the virtual machine primary-03 and its disks" removed
 block machine-primary-04
   Machine/primary-04 machine-libvirt-v1 stage machines request f594b18b235c490b
   consumes data-loss
@@ -1256,6 +1449,8 @@ block machine-primary-04
   group verify-absence machines primary-04
   cluster-owner primary
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of primary-04" removed
+  effect data machine/primary-04/root "the virtual machine primary-04 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request d3790d2797609a60
   depends os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04
@@ -1265,11 +1460,13 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 6fe17433c52446a2
   exclusive path:/var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  effect regenerable-content controller "the published package tree of rhel-9-8" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 892c90c5eaf1aa21
   depends os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04 os-package-tree-rhel-9-8
@@ -1280,6 +1477,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 03ff7cb705b84472
   depends artifact-server-lab-artifacts dns-lab-dns machine-client machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 ntp-lab-ntp proxy-lab-proxy
@@ -1292,11 +1490,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/libvirt-2x4-nodes-ceph-multisite controller-prerequisites stage controller request 8dacc259c0580298
   depends artifact-server-lab-artifacts ceph-cluster-primary ceph-cluster-secondary ceph-filesystem-primary-files ceph-filesystem-secondary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-image-primary ceph-image-secondary ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror ceph-service-secondary-crash ceph-service-secondary-rbd-mirror dns-lab-dns machine-client machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 ntp-lab-ntp os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of libvirt-2x4-nodes-ceph-multisite on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of libvirt-2x4-nodes-ceph-multisite" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

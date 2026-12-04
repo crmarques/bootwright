@@ -62,6 +62,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ddfb72f969f38371
   impact close-listener 192.0.2.1:53
@@ -70,6 +71,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 6f2a11a50bbfcd31
   impact close-listener 192.0.2.1:123
@@ -78,6 +80,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fc72b142eb490333
   impact close-listener 192.0.2.1:3128
@@ -86,11 +89,13 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block controller-prerequisites
   Environment/lab-services controller-prerequisites stage controller request 793749e0d4cfca87
   depends artifact-server-lab-artifacts dns-lab-dns ntp-lab-ntp proxy-lab-proxy
   group retain-clients machines controller
   retains the shared clients of lab-services on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-services" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

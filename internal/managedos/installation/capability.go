@@ -349,7 +349,24 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 		Retains:     []string{"the installed operating system of " + request.Identity.Object + ", which leaves only with its Machine's own removal or erase"},
 		Groups:      groups(reconciliation.Destroy, request),
 		ReplaySafe:  true,
+		Effects:     effects(request),
 	}, nil
+}
+
+func effects(request Request) []reconciliation.LocatedEffect {
+	machine := request.Identity.Object
+	effects := []reconciliation.LocatedEffect{reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.RootOf(machine), "the installed operating system of "+machine)}
+	if request.CloudInit == nil {
+		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectRegenerable, request.Placement.Location(), "the published installer image of "+machine))
+	}
+	if request.Target.Controller.VirtualMedia.EnableVerification {
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineBMC, "the BMC-wide virtual media certificate verification", reconciliation.RetainedSetOnly))
+	}
+	if request.Registration != nil {
+		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectCredential, reconciliation.RootOf(machine), "the subscription registration of "+machine))
+	}
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return effects
 }
 
 // Unregistered is the removal of a registering installation whose consumer the operator removed with the subscription service's own tools.
@@ -366,6 +383,9 @@ func (c Capability) Unregistered(ctx context.Context, block reconciliation.Block
 	removal.Description = "remove the installer media of " + machine + "; its consumer was unregistered with the subscription service's own tools, so its guest is not read"
 	removal.Impacts = slices.DeleteFunc(removal.Impacts, func(impact string) bool {
 		return slices.Contains([]string{"power-on ", "power-off ", "unregister-subscription "}, strings.TrimSuffix(impact, machine))
+	})
+	removal.Effects = slices.DeleteFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
+		return effect.Class == reconciliation.EffectCredential
 	})
 	return removal, true, nil
 }

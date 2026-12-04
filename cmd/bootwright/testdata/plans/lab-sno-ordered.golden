@@ -128,6 +128,7 @@ block addon-metallb-sno
   ClusterAddonBinding/sno.metallb addon-instance-v1 stage add-ons request c6e773f66e7af658
   cluster-owner sno
   retains the objects of add-on metallb on sno, which leave with the cluster disks or stay on a cluster that keeps running
+  effect configuration cluster/sno "the objects of add-on metallb" leaves-with machine-sno-01
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c1b63bd7e5706c1f
   impact close-listener 192.0.2.1:3128
@@ -136,11 +137,13 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block addon-nmstate-sno
   ClusterAddonBinding/sno.nmstate addon-instance-v1 stage add-ons request 53edaa72f6e6c28b
   depends addon-metallb-sno
   cluster-owner sno
   retains the objects of add-on nmstate on sno, which leave with the cluster disks or stay on a cluster that keeps running
+  effect configuration cluster/sno "the objects of add-on nmstate" leaves-with machine-sno-01
 block cluster-install-sno
   OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 05a31eadc153d495
   depends addon-metallb-sno addon-nmstate-sno
@@ -148,6 +151,9 @@ block cluster-install-sno
   group release-media machines sno-01
   group verify-absence machines sno-01
   retains the installed cluster sno on its nodes' disks, which leaves with node Machines this removal deletes
+  effect data cluster/sno "the installed cluster sno on its nodes' disks" leaves-with machine-sno-01
+  effect configuration machine/sno-01/bmc "the agent installer media attached to sno-01" removed
+  effect host-setting machine/sno-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-sno-01
 block cluster-media-sno
   OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request e03df5fded776a99
   depends addon-metallb-sno addon-nmstate-sno cluster-install-sno
@@ -155,6 +161,7 @@ block cluster-media-sno
   impact remove-path /var/lib/bootwright-hosted/lab-sno-ordered/clusters/sno
   group remove-published machines controller
   group verify-absence machines controller
+  effect regenerable-content controller "the agent image and installer work area of sno" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request d36bcddd0e3ed60a
   depends cluster-install-sno
@@ -164,6 +171,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-sno-01
   Machine/sno-01 machine-libvirt-v1 stage machines request 06f59a9e35beaf5a
   consumes data-loss
@@ -179,6 +187,8 @@ block machine-sno-01
   group verify-absence machines sno-01
   cluster-owner sno
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of sno-01" removed
+  effect data machine/sno-01/root "the virtual machine sno-01 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 68f96d8330396037
   depends cluster-install-sno
@@ -188,6 +198,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 47c26b8cd0847c52
   depends cluster-media-sno
@@ -198,6 +209,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request e03878aa013a07df
   depends machine-sno-01
@@ -208,11 +220,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/lab-sno-ordered controller-prerequisites stage controller request 51739b6edc9f2c9b
   depends addon-metallb-sno addon-nmstate-sno artifact-server-lab-artifacts cluster-install-sno cluster-media-sno dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of lab-sno-ordered on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-sno-ordered" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

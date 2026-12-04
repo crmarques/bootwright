@@ -155,12 +155,18 @@ block os-install-rhel-01
   group remove-published machines rhel-01
   group verify-absence machines rhel-01
   retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of rhel-01" removed
+  effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
+  effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
 block os-install-rhel-fw
   Machine/rhel-fw os-install-anaconda-v1 stage machines request 115e56c2b01b39f9
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-fw/install.iso
   group remove-published machines rhel-fw
   group verify-absence machines rhel-fw
   retains the installed operating system of rhel-fw, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of rhel-fw" removed
+  effect host-setting machine/rhel-fw/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-fw
+  effect data machine/rhel-fw/root "the installed operating system of rhel-fw" leaves-with machine-rhel-fw
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fd463ae9f8a4ec01
   impact close-listener 192.0.2.1:3128
@@ -169,6 +175,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 7da3755919b83a1b
   depends os-install-rhel-01 os-install-rhel-fw
@@ -178,6 +185,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request 0b0523a5b3d7237d
   consumes data-loss
@@ -192,6 +200,8 @@ block machine-rhel-01
   group remove-disks machines rhel-01
   group verify-absence machines rhel-01
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-01" removed
+  effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
 block machine-rhel-fw
   Machine/rhel-fw machine-libvirt-v1 stage machines request e232562d0746afc4
   consumes data-loss
@@ -206,6 +216,8 @@ block machine-rhel-fw
   group remove-disks machines rhel-fw
   group verify-absence machines rhel-fw
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-fw" removed
+  effect data machine/rhel-fw/root "the virtual machine rhel-fw and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request cd6f46c92d7b5a1c
   depends os-install-rhel-01 os-install-rhel-fw
@@ -215,16 +227,19 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 84ddc8abe8d9b233
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-rhel-01
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  effect regenerable-content controller "the published package tree of rhel-9-8" removed
 block os-package-tree-rhel-9-8-firewall
   MachineInstallProfile/rhel-9-8-firewall os-package-tree-v1 stage machines request da21e9bec9b7634a
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
   depends os-install-rhel-fw
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
+  effect regenerable-content controller "the published package tree of rhel-9-8-firewall" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 4f179ea9d4b1e9ac
   depends os-install-rhel-01 os-install-rhel-fw os-package-tree-rhel-9-8 os-package-tree-rhel-9-8-firewall
@@ -235,6 +250,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6567185837416eac
   depends machine-rhel-01 machine-rhel-fw
@@ -245,11 +261,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
   depends artifact-server-lab-artifacts dns-lab-dns machine-rhel-01 machine-rhel-fw ntp-lab-ntp os-install-rhel-01 os-install-rhel-fw os-package-tree-rhel-9-8 os-package-tree-rhel-9-8-firewall proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of lab-rhel on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-rhel" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

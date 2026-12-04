@@ -204,10 +204,12 @@ block addon-metallb-networks
   ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 0507c860cbacb0c9
   cluster-owner networks
   retains the objects of add-on metallb on networks, which leave with the cluster disks or stay on a cluster that keeps running
+  effect configuration cluster/networks "the objects of add-on metallb" leaves-with machine-networks-01
 block cluster-network-networks
   OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 24d3b98f0945f55d
   cluster-owner networks
   retains the secondary-network objects of networks, which leave with the cluster disks or stay on a running cluster
+  effect configuration cluster/networks "the secondary-network objects of networks" leaves-with machine-networks-01
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request ecd3713e2e581fce
   impact close-listener 192.0.2.1:3128
@@ -216,11 +218,13 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block addon-nmstate-networks
   ClusterAddonBinding/networks.nmstate addon-instance-v1 stage add-ons request 278a8e4c117f4bbb
   depends cluster-network-networks
   cluster-owner networks
   retains the objects of add-on nmstate on networks, which leave with the cluster disks or stay on a cluster that keeps running
+  effect configuration cluster/networks "the objects of add-on nmstate" leaves-with machine-networks-01
 block cluster-install-networks
   OpenShiftCluster/networks cluster-install-agent-v1 stage clusters request 12b0f5cf3899c8e4
   depends addon-metallb-networks addon-nmstate-networks cluster-network-networks
@@ -232,6 +236,17 @@ block cluster-install-networks
   group release-media machines networks-01 networks-02 networks-03 networks-04 networks-05
   group verify-absence machines networks-01 networks-02 networks-03 networks-04 networks-05
   retains the installed cluster networks on its nodes' disks, which leaves with node Machines this removal deletes
+  effect data cluster/networks "the installed cluster networks on its nodes' disks" leaves-with machine-networks-01
+  effect configuration machine/networks-01/bmc "the agent installer media attached to networks-01" removed
+  effect host-setting machine/networks-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-networks-01
+  effect configuration machine/networks-02/bmc "the agent installer media attached to networks-02" removed
+  effect host-setting machine/networks-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-networks-02
+  effect configuration machine/networks-03/bmc "the agent installer media attached to networks-03" removed
+  effect host-setting machine/networks-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-networks-03
+  effect configuration machine/networks-04/bmc "the agent installer media attached to networks-04" removed
+  effect host-setting machine/networks-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-networks-04
+  effect configuration machine/networks-05/bmc "the agent installer media attached to networks-05" removed
+  effect host-setting machine/networks-05/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-networks-05
 block cluster-media-networks
   OpenShiftCluster/networks cluster-media-agent-v1 stage clusters request 91a36a8565bd6266
   depends addon-metallb-networks addon-nmstate-networks cluster-install-networks cluster-network-networks
@@ -239,6 +254,7 @@ block cluster-media-networks
   impact remove-path /var/lib/bootwright-hosted/lab-networks/clusters/networks
   group remove-published machines controller
   group verify-absence machines controller
+  effect regenerable-content controller "the agent image and installer work area of networks" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 8d503d1b384b5e17
   depends cluster-install-networks
@@ -248,6 +264,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-networks-01
   Machine/networks-01 machine-libvirt-v1 stage machines request 94e1edcae28d14f0
   consumes data-loss
@@ -263,6 +280,8 @@ block machine-networks-01
   group verify-absence machines networks-01
   cluster-owner networks
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-01" removed
+  effect data machine/networks-01/root "the virtual machine networks-01 and its disks" removed
 block machine-networks-02
   Machine/networks-02 machine-libvirt-v1 stage machines request c98d9d5d44004a34
   consumes data-loss
@@ -278,6 +297,8 @@ block machine-networks-02
   group verify-absence machines networks-02
   cluster-owner networks
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-02" removed
+  effect data machine/networks-02/root "the virtual machine networks-02 and its disks" removed
 block machine-networks-03
   Machine/networks-03 machine-libvirt-v1 stage machines request b5bbe5358ef4fc44
   consumes data-loss
@@ -293,6 +314,8 @@ block machine-networks-03
   group verify-absence machines networks-03
   cluster-owner networks
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-03" removed
+  effect data machine/networks-03/root "the virtual machine networks-03 and its disks" removed
 block machine-networks-04
   Machine/networks-04 machine-libvirt-v1 stage machines request ce3e8e4390af730f
   consumes data-loss
@@ -308,6 +331,8 @@ block machine-networks-04
   group verify-absence machines networks-04
   cluster-owner networks
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-04" removed
+  effect data machine/networks-04/root "the virtual machine networks-04 and its disks" removed
 block machine-networks-05
   Machine/networks-05 machine-libvirt-v1 stage machines request 2779f38ba912d453
   consumes data-loss
@@ -323,6 +348,8 @@ block machine-networks-05
   group verify-absence machines networks-05
   cluster-owner networks
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of networks-05" removed
+  effect data machine/networks-05/root "the virtual machine networks-05 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request c13cb2f392c20dd8
   depends cluster-install-networks
@@ -332,6 +359,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2fb64283c3a238e9
   depends cluster-media-networks
@@ -342,6 +370,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 2939417d5769d54b
   depends machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
@@ -356,11 +385,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/lab-networks controller-prerequisites stage controller request 57e5f16ba2d20ffb
   depends addon-metallb-networks addon-nmstate-networks artifact-server-lab-artifacts cluster-install-networks cluster-media-networks cluster-network-networks dns-lab-dns machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of lab-networks on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-networks" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

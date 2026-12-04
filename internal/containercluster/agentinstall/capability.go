@@ -163,6 +163,7 @@ func (c MediaCapability) Removal(ctx context.Context, block reconciliation.Block
 		Description: mediaDescription(reconciliation.Destroy, request),
 		Impacts:     mediaImpacts(reconciliation.Destroy, request),
 		Groups:      mediaGroups(reconciliation.Destroy, request),
+		Effects:     []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectRegenerable, request.Placement.Location(), "the agent image and installer work area of "+request.Identity.Cluster)},
 	}, nil
 }
 

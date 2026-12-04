@@ -152,6 +152,13 @@ block cluster-install-compact
   group release-media machines compact-01 compact-02 compact-03
   group verify-absence machines compact-01 compact-02 compact-03
   retains the installed cluster compact on its nodes' disks, which leaves with node Machines this removal deletes
+  effect data cluster/compact "the installed cluster compact on its nodes' disks" leaves-with machine-compact-01
+  effect configuration machine/compact-01/bmc "the agent installer media attached to compact-01" removed
+  effect host-setting machine/compact-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-01
+  effect configuration machine/compact-02/bmc "the agent installer media attached to compact-02" removed
+  effect host-setting machine/compact-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-02
+  effect configuration machine/compact-03/bmc "the agent installer media attached to compact-03" removed
+  effect host-setting machine/compact-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-03
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 72b342ea740e6047
   impact close-listener 192.0.2.1:3128
@@ -160,6 +167,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block cluster-media-compact
   OpenShiftCluster/compact cluster-media-agent-v1 stage clusters request 85fa31098d4d4653
   depends cluster-install-compact
@@ -167,6 +175,7 @@ block cluster-media-compact
   impact remove-path /var/lib/bootwright-hosted/lab-compact/clusters/compact
   group remove-published machines controller
   group verify-absence machines controller
+  effect regenerable-content controller "the agent image and installer work area of compact" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 96c0f850abf7369d
   depends cluster-install-compact
@@ -176,6 +185,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-compact-01
   Machine/compact-01 machine-libvirt-v1 stage machines request 5a05f6f0dcf9e1ad
   consumes data-loss
@@ -191,6 +201,8 @@ block machine-compact-01
   group verify-absence machines compact-01
   cluster-owner compact
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of compact-01" removed
+  effect data machine/compact-01/root "the virtual machine compact-01 and its disks" removed
 block machine-compact-02
   Machine/compact-02 machine-libvirt-v1 stage machines request c4ecb6f9dfb251ff
   consumes data-loss
@@ -206,6 +218,8 @@ block machine-compact-02
   group verify-absence machines compact-02
   cluster-owner compact
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of compact-02" removed
+  effect data machine/compact-02/root "the virtual machine compact-02 and its disks" removed
 block machine-compact-03
   Machine/compact-03 machine-libvirt-v1 stage machines request 6b4135b769b0ff7c
   consumes data-loss
@@ -221,6 +235,8 @@ block machine-compact-03
   group verify-absence machines compact-03
   cluster-owner compact
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of compact-03" removed
+  effect data machine/compact-03/root "the virtual machine compact-03 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 38951f2a549be394
   depends cluster-install-compact
@@ -230,6 +246,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 8c9073386b0ed6a9
   depends cluster-media-compact
@@ -240,6 +257,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 665be1aace711b39
   depends machine-compact-01 machine-compact-02 machine-compact-03
@@ -250,11 +268,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/lab-compact controller-prerequisites stage controller request a9b1ae9dcda59a95
   depends artifact-server-lab-artifacts cluster-install-compact cluster-media-compact dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of lab-compact on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-compact" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

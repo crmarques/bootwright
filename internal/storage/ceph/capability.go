@@ -349,7 +349,43 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 		return lifecycle.Removal{}, err
 	}
 	subject := subjectOf(r, block.Object)
-	return lifecycle.Removal{Description: "remove Ceph " + subject, Impacts: []string{"remove Ceph " + subject}, Consumes: []string{reconciliation.AuthorizationDataLoss}}, nil
+	return lifecycle.Removal{Description: "remove Ceph " + subject, Impacts: []string{"remove Ceph " + subject}, Consumes: []string{reconciliation.AuthorizationDataLoss}, Effects: coreEffects(r, subject)}, nil
+}
+
+func coreEffects(r Request, subject string) []reconciliation.LocatedEffect {
+	machines := installedMachines(r)
+	if len(machines) == 0 {
+		machines = requestMachines(r)
+	}
+	var effects []reconciliation.LocatedEffect
+	for _, machine := range machines {
+		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(machine), "Ceph "+subject))
+	}
+	if tiebreaker, removes := removesTiebreaker(r); removes {
+		effects = append(effects,
+			reconciliation.RemovedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), "the tiebreaker monitor of "+r.Cluster+" and its Ceph state"),
+			reconciliation.RetainedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), "Bootwright's own Ceph records of "+r.Cluster+" under /var/lib/bootwright/ceph", reconciliation.RetainedOperatorHost))
+	}
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
+}
+
+func removedOn(machines []string, class, object string) []reconciliation.LocatedEffect {
+	effects := []reconciliation.LocatedEffect{}
+	for _, machine := range machines {
+		if machine != "" {
+			effects = append(effects, reconciliation.RemovedEffect(class, reconciliation.RootOf(machine), object))
+		}
+	}
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
+}
+
+func hostLocation(host Host) string {
+	if host.Machine != "" {
+		return reconciliation.RootOf(host.Machine)
+	}
+	return reconciliation.LocationExternal + "/" + host.Name
 }
 
 func subjectOf(r Request, object string) string {

@@ -473,6 +473,11 @@ func order(definitions []BlockDefinition) ([]BlockDefinition, error) {
 				return nil, planError("lifecycle block leaves with a block the plan does not contain")
 			}
 		}
+		for _, effect := range definition.Inverse.Effects {
+			if _, found := known[effect.Disposition.Block]; effect.Disposition.Kind == DispositionLeavesWith && !found {
+				return nil, planError("lifecycle block effect leaves with a block the plan does not contain")
+			}
+		}
 	}
 	wave, err := waves(known)
 	if err != nil {

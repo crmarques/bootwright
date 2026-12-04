@@ -87,6 +87,9 @@ block os-install-metal-01
   group remove-published machines metal-01
   group verify-absence machines metal-01
   retains the installed operating system of metal-01, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of metal-01" removed
+  effect host-setting machine/metal-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect data machine/metal-01/root "the installed operating system of metal-01" retained released-machine
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 37bcd47361580257
   depends os-install-metal-01
@@ -96,6 +99,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-metal-01
   Machine/metal-01 machine-baremetal-v1 stage machines request 177d02a556b6e1e3
   depends os-install-metal-01
@@ -112,11 +116,13 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request a8c85d95fb1001f0
   exclusive path:/var/lib/bootwright-hosted/lab-baremetal/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-metal-01
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  effect regenerable-content controller "the published package tree of rhel-9-8" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 08191bd3faf83bb8
   depends os-install-metal-01 os-package-tree-rhel-9-8
@@ -127,11 +133,13 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block controller-prerequisites
   Environment/lab-baremetal controller-prerequisites stage controller request a7df891856e60f12
   depends artifact-server-lab-artifacts dns-lab-dns machine-metal-01 ntp-lab-ntp os-install-metal-01 os-package-tree-rhel-9-8
   group retain-clients machines controller
   retains the shared clients of lab-baremetal on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-baremetal" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

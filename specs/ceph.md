@@ -3236,9 +3236,9 @@ and `test_ceph_manager_stop.py` hold these rules; `ManagerStop` in
 ### A provided tiebreaker's removal
 
 A stretch cluster whose [tiebreaker](#stretch-topology) is a provided
-Machine retires with its installed hosts, as above: the provided Machine
-leaves only the surviving-host binding, and still counts for the retirement
-record and consumer hosts. The cluster's core blocks read it from the frozen
+Machine retires with its installed hosts, as above: it leaves only the
+surviving-host binding and still counts for the retirement record and
+consumer hosts. The cluster's core blocks read it from the frozen
 host's `provided` member; a
 [CephConsumer](ceph-resources.md#cephconsumer)'s request and each
 [CephReplication](ceph-resources.md#cephreplication) endpoint freeze it in
@@ -3246,9 +3246,9 @@ host's `provided` member; a
 cluster proof that names other provided Machines (D206). Its cluster block removes the tiebreaker's
 footprint itself, after every read-only refusal of the retirement and before
 it records the retirement, so a failure stops the destroy before any
-data-site Machine is deleted (D203). The removal reaches that host over the
-fleet connection the cluster already uses for it, with its pinned host key,
-and needs neither the bootstrap host nor MON quorum.
+data-site Machine is deleted (D203). It reaches that host over the cluster's
+fleet connection with its pinned host key, needing neither the bootstrap host
+nor MON quorum.
 
 - **Proof before effect.** Read-only: the owner marker under
   `/var/lib/bootwright/ceph/<fsid>` on the host equals this cluster's marker
@@ -3342,14 +3342,15 @@ and needs neither the bootstrap host nor MON quorum.
 - **Evidence.** The cluster block's retirement record carries version
   `ceph.RetirementVersion`, and its `tiebreaker` member names the host and
   Machine it cleaned; a record of another version refuses by name (D142).
-  Every other core block's record carries the version and no tiebreaker.
+  Other core blocks' records carry the version and no tiebreaker.
 
 Only the cluster block reaches the tiebreaker; other Ceph steps leave it as a
 [survivor](state-reconciliation.md#retirement-need-and-host-coverage). An export's principals and a replication's peer and bootstrap
-credential live in the cluster's monitor store, whose copy on the tiebreaker
-goes with the FSID's data under `rm-cluster`, and their custody is on the
-bootstrap host, which is never the tiebreaker; no rbd-mirror daemon runs
-there, since the tiebreaker [runs a MON alone](#stretch-topology).
+credential live in the monitor store, whose tiebreaker copy goes with the
+FSID's data under `rm-cluster`; their custody is on the bootstrap host, never
+the tiebreaker; no rbd-mirror daemon runs there, as the tiebreaker
+[runs a MON alone](#stretch-topology).
+Bootwright's own records stay, retained `operator-owned-host` in the plan.
 
 Not yet met: a tiebreaker the operator has decommissioned or reinstalled
 refuses this removal with no exit; tracked as

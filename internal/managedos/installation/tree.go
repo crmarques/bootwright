@@ -226,7 +226,8 @@ func (TreeCapability) Removal(ctx context.Context, block reconciliation.Block) (
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: treeDescription(reconciliation.Destroy), Impacts: treeImpacts(reconciliation.Destroy, request)}, nil
+	return lifecycle.Removal{Description: treeDescription(reconciliation.Destroy), Impacts: treeImpacts(reconciliation.Destroy, request),
+		Effects: []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectRegenerable, request.Placement.Location(), "the published package tree of "+request.Identity.Profile)}}, nil
 }
 
 func (TreeCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {

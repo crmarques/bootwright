@@ -4,14 +4,18 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"slices"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/mirrorfill"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/storage/ceph"
 )
 
 // removalArms are the relaxations a removal may be planned under, each the
@@ -195,6 +199,166 @@ func TestARemovalThatActsNeverDeclaresNoAction(t *testing.T) {
 	for _, implementation := range []string{"machine-baremetal-v1", "machine-hardware-v1", "storage-ceph-image-v1", "os-provided-time-v1", "os-provided-update-v1", "os-provided-registration-v1", "os-provided-hostname-v1", "os-host-firewall-v1"} {
 		if !declared[implementation] {
 			t.Errorf("no corpus block of %s declares no action", implementation)
+		}
+	}
+}
+
+// effectsOwedByWP67 are the mirror fills, whose removal effects WP6.7 declares
+// as taken back by their Registry; this exception goes when it lands.
+var effectsOwedByWP67 = []string{mirrorfill.FilesImplementation, mirrorfill.ImagesImplementation, mirrorfill.ReleaseImplementation}
+
+// TestEveryEffectHasADisposition walks every corpus removal under every arm:
+// each step has a located effect or states nothing, each effect exactly one
+// disposition of the closed set, each leaves-with block one the step leaves
+// with when it retires with its hosts, each retained reason one of the closed
+// table, and no effect on a deleted virtual Machine is retained. The
+// bare-metal arm keeps its agent-installed cluster, released with its nodes.
+func TestEveryEffectHasADisposition(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	releasedCluster := false
+	for _, planned := range plannedCorpus(t) {
+		for arm, relaxations := range removalArms(resolver, planned.plan.Plan) {
+			preview, err := lifecycle.RemovalPreview(context.Background(), resolver, planned.plan.Plan, relaxations)
+			if err != nil {
+				t.Errorf("%s: the %s removal refuses: %v", planned.name, arm, diagnostics.Of(err))
+				continue
+			}
+			deleted := map[string]bool{}
+			for _, block := range preview.Plan.Blocks {
+				if block.Inverse != nil && block.Inverse.Covers == reconciliation.CoverageDeleted {
+					deleted[block.Object] = true
+				}
+			}
+			for _, block := range preview.Plan.Blocks {
+				inverse := block.Inverse
+				if slices.Contains(effectsOwedByWP67, block.Implementation) {
+					continue
+				}
+				if inverse == nil || len(inverse.Effects) == 0 && inverse.Nothing == "" {
+					t.Errorf("%s: the %s removal step %s (%s) locates no effect and states nothing", planned.name, arm, block.ID, block.Implementation)
+					continue
+				}
+				for _, effect := range inverse.Effects {
+					disposition := effect.Disposition
+					location, _ := reconciliation.ParseLocation(effect.Location)
+					switch {
+					case disposition.Kind == reconciliation.DispositionRemoved && disposition.Block == "" && disposition.Reason == "":
+					case disposition.Kind == reconciliation.DispositionLeavesWith && disposition.Reason == "" && disposition.Block != "" &&
+						(len(inverse.LeavesWith) == 0 || slices.Contains(inverse.LeavesWith, disposition.Block)):
+					case disposition.Kind == reconciliation.DispositionRetained && disposition.Block == "" && reconciliation.KnownRetainedReason(disposition.Reason):
+						if location.Scope == reconciliation.LocationMachine && deleted[location.Machine] {
+							t.Errorf("%s: the %s removal step %s retains %s on a deleted virtual Machine", planned.name, arm, block.ID, effect.Line())
+						}
+					default:
+						t.Errorf("%s: the %s removal step %s gives %s no single disposition of the closed set", planned.name, arm, block.ID, effect.Line())
+					}
+					if location.Scope == reconciliation.LocationCluster && block.Implementation == agentinstall.InstallImplementation && arm == "plain" &&
+						disposition == (reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}) {
+						releasedCluster = true
+					}
+				}
+			}
+		}
+	}
+	if !releasedCluster {
+		t.Error("no bare-metal removal keeps its agent-installed cluster retained released-machine")
+	}
+}
+
+// TestEveryEffectLocationNamesAReferenceOfItsRequest holds each located effect
+// to its frozen request: every name a location carries, other than the
+// controller's, is the block's object or a string of its canonical request.
+func TestEveryEffectLocationNamesAReferenceOfItsRequest(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	for _, planned := range plannedCorpus(t) {
+		preview, err := lifecycle.RemovalPreview(context.Background(), resolver, planned.plan.Plan, nil)
+		if err != nil {
+			t.Errorf("%s: the removal refuses: %v", planned.name, diagnostics.Of(err))
+			continue
+		}
+		for _, block := range preview.Plan.Blocks {
+			if block.Inverse == nil {
+				continue
+			}
+			references := requestStrings(t, block.Request)
+			references[block.Object] = true
+			for _, effect := range block.Inverse.Effects {
+				location, err := reconciliation.ParseLocation(effect.Location)
+				if err != nil {
+					t.Errorf("%s: the step %s locates %s outside the grammar", planned.name, block.ID, effect.Line())
+					continue
+				}
+				for _, name := range []string{location.Machine, location.Disk, location.Service, location.Name} {
+					if name != "" && name != location.Service && !references[name] {
+						t.Errorf("%s: the step %s locates %s, whose %q its frozen request does not reference", planned.name, block.ID, effect.Line(), name)
+					}
+				}
+			}
+		}
+	}
+}
+
+func requestStrings(t *testing.T, request json.RawMessage) map[string]bool {
+	t.Helper()
+	var decoded any
+	if err := json.Unmarshal(request, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	var walk func(any)
+	walk = func(value any) {
+		switch value := value.(type) {
+		case string:
+			found[value] = true
+		case []any:
+			for _, item := range value {
+				walk(item)
+			}
+		case map[string]any:
+			for _, item := range value {
+				walk(item)
+			}
+		}
+	}
+	walk(decoded)
+	return found
+}
+
+// TestTheFixtureDestroyStillPlansCephCoreHostAndSignOn holds the acting Ceph
+// removals to their acting shape once every capability locates its effects:
+// env-ha-shape's plain removal plans, and its Ceph core, host and sign-on
+// steps, like physical-3-nodes-ceph's core, keep their impacts and freeze no
+// basis; the core still freezes its retirement need.
+func TestTheFixtureDestroyStillPlansCephCoreHostAndSignOn(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	seen := map[string]bool{}
+	for _, planned := range plannedCorpus(t) {
+		if planned.name != "env-ha-shape" && planned.name != "physical-3-nodes-ceph" {
+			continue
+		}
+		preview, err := lifecycle.RemovalPreview(context.Background(), resolver, planned.plan.Plan, nil)
+		if err != nil {
+			t.Fatalf("%s: the plain removal refuses: %v", planned.name, diagnostics.Of(err))
+		}
+		for _, block := range preview.Plan.Blocks {
+			if !slices.Contains([]string{ceph.Implementation, ceph.HostImplementation, ceph.SignOnImplementation}, block.Implementation) {
+				continue
+			}
+			seen[planned.name+" "+block.Implementation] = true
+			if block.Inverse != nil && block.Inverse.Basis != "" || len(block.Impacts) == 0 {
+				t.Errorf("%s: the acting Ceph step %s froze basis %q with impacts %v", planned.name, block.ID, block.Inverse.Basis, block.Impacts)
+			}
+			if block.Implementation == ceph.Implementation && (block.Inverse == nil || block.Inverse.Needs == "") {
+				t.Errorf("%s: the Ceph core step %s froze no retirement need", planned.name, block.ID)
+			}
+		}
+	}
+	for _, want := range []string{"env-ha-shape " + ceph.Implementation, "env-ha-shape " + ceph.HostImplementation, "env-ha-shape " + ceph.SignOnImplementation, "physical-3-nodes-ceph " + ceph.Implementation} {
+		if !seen[want] {
+			t.Errorf("the corpus plans no %s step", want)
 		}
 	}
 }

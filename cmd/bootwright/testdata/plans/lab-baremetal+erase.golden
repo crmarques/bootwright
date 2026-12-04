@@ -117,6 +117,9 @@ block os-install-metal-01
   group remove-published machines metal-01
   group verify-absence machines metal-01
   retains the installed operating system of metal-01, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of metal-01" removed
+  effect host-setting machine/metal-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect data machine/metal-01/root "the installed operating system of metal-01" retained released-machine
 block os-install-metal-erase
   Machine/metal-erase os-install-anaconda-v1 stage machines request 6b06b2eba7ce22f6
   exclusive bmc-media:bmc-erase.metal.example.test:443
@@ -124,6 +127,9 @@ block os-install-metal-erase
   group remove-published machines metal-erase
   group verify-absence machines metal-erase
   retains the installed operating system of metal-erase, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of metal-erase" removed
+  effect host-setting machine/metal-erase/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect data machine/metal-erase/root "the installed operating system of metal-erase" leaves-with physical-erase-metal-erase
 block machine-metal-01
   Machine/metal-01 machine-baremetal-v1 stage machines request 79215ea1f1eeb959
   depends os-install-metal-01
@@ -136,6 +142,7 @@ block os-package-tree-rhel-9-8
   exclusive path:/var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-metal-01 os-install-metal-erase
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  effect regenerable-content controller "the published package tree of rhel-9-8" removed
 block physical-erase-metal-erase
   Machine/metal-erase physical-erase-v1 stage machines request 5a5c0645a9bd18e9
   exclusive bmc-media:bmc-erase.metal.example.test:443
@@ -146,6 +153,8 @@ block physical-erase-metal-erase
   impact logical-overwrite /dev/disk/by-id/wwn-0x60000000000000e1
   group erase-1 machines metal-erase
   covers root-erased
+  effect host-setting machine/metal-erase/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect disk-overwrite machine/metal-erase/root "the logical overwrite of /dev/disk/by-id/wwn-0x60000000000000e1" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 797c27b669c8976e
   depends os-install-metal-01 os-install-metal-erase os-package-tree-rhel-9-8 physical-erase-metal-erase
@@ -156,6 +165,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4cb92000c70fac2d
   depends os-install-metal-01 os-install-metal-erase physical-erase-metal-erase
@@ -165,12 +175,13 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-metal-erase
   Machine/metal-erase machine-baremetal-v1 stage machines request 4b8ebfff32590e4a
   depends os-install-metal-erase physical-erase-metal-erase
   group release-claim machines metal-erase
   retains the physical machine metal-erase, left as it is
-  effect data machine/metal-erase/root "the server and everything installed on it" retained released-machine
+  effect data machine/metal-erase/root "the server and everything installed on it" leaves-with physical-erase-metal-erase
   basis declared
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 8f53d8ff75a2d7e8
@@ -181,11 +192,13 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block controller-prerequisites
   Environment/lab-baremetal controller-prerequisites stage controller request a7df891856e60f12
   depends artifact-server-lab-artifacts dns-lab-dns machine-metal-01 machine-metal-erase ntp-lab-ntp os-install-metal-01 os-install-metal-erase os-package-tree-rhel-9-8 physical-erase-metal-erase
   group retain-clients machines controller
   retains the shared clients of lab-baremetal on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of lab-baremetal" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

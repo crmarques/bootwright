@@ -179,18 +179,27 @@ block os-install-nv-bond
   group remove-published machines nv-bond
   group verify-absence machines nv-bond
   retains the installed operating system of nv-bond, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of nv-bond" removed
+  effect host-setting machine/nv-bond/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-nv-bond
+  effect data machine/nv-bond/root "the installed operating system of nv-bond" leaves-with machine-nv-bond
 block os-install-nv-vlan
   Machine/nv-vlan os-install-anaconda-v1 stage machines request 5c0cb1debcf6c2f7
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-vlan/install.iso
   group remove-published machines nv-vlan
   group verify-absence machines nv-vlan
   retains the installed operating system of nv-vlan, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of nv-vlan" removed
+  effect host-setting machine/nv-vlan/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-nv-vlan
+  effect data machine/nv-vlan/root "the installed operating system of nv-vlan" leaves-with machine-nv-vlan
 block os-install-nv-vlan-bond
   Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request beb006bf557ee0d3
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-vlan-bond/install.iso
   group remove-published machines nv-vlan-bond
   group verify-absence machines nv-vlan-bond
   retains the installed operating system of nv-vlan-bond, which leaves only with its Machine's own removal or erase
+  effect regenerable-content controller "the published installer image of nv-vlan-bond" removed
+  effect host-setting machine/nv-vlan-bond/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-nv-vlan-bond
+  effect data machine/nv-vlan-bond/root "the installed operating system of nv-vlan-bond" leaves-with machine-nv-vlan-bond
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 1c73d36fda6cbb8e
   impact close-listener 192.0.2.1:3128
@@ -199,6 +208,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-proxy" removed
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ccf6ec9738d0a9bb
   depends os-install-nv-bond os-install-nv-vlan os-install-nv-vlan-bond
@@ -208,6 +218,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-dns" removed
 block machine-nv-bond
   Machine/nv-bond machine-libvirt-v1 stage machines request 04315afc9ed21a1f
   consumes data-loss
@@ -222,6 +233,8 @@ block machine-nv-bond
   group remove-disks machines nv-bond
   group verify-absence machines nv-bond
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of nv-bond" removed
+  effect data machine/nv-bond/root "the virtual machine nv-bond and its disks" removed
 block machine-nv-vlan
   Machine/nv-vlan machine-libvirt-v1 stage machines request 40de7764186d3126
   consumes data-loss
@@ -236,6 +249,8 @@ block machine-nv-vlan
   group remove-disks machines nv-vlan
   group verify-absence machines nv-vlan
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of nv-vlan" removed
+  effect data machine/nv-vlan/root "the virtual machine nv-vlan and its disks" removed
 block machine-nv-vlan-bond
   Machine/nv-vlan-bond machine-libvirt-v1 stage machines request 05a92ad45ea83034
   consumes data-loss
@@ -250,6 +265,8 @@ block machine-nv-vlan-bond
   group remove-disks machines nv-vlan-bond
   group verify-absence machines nv-vlan-bond
   covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of nv-vlan-bond" removed
+  effect data machine/nv-vlan-bond/root "the virtual machine nv-vlan-bond and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 637a4bd51e2c562b
   depends os-install-nv-bond os-install-nv-vlan os-install-nv-vlan-bond
@@ -259,11 +276,13 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-ntp" removed
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 7b5e8ebbbcb3441c
   exclusive path:/var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-nv-bond os-install-nv-vlan os-install-nv-vlan-bond
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  effect regenerable-content controller "the published package tree of rhel-9-8" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request c5f3792420dc94ec
   depends os-install-nv-bond os-install-nv-vlan os-install-nv-vlan-bond os-package-tree-rhel-9-8
@@ -274,6 +293,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 115017e8b38571d6
   depends machine-nv-bond machine-nv-vlan machine-nv-vlan-bond
@@ -284,11 +304,13 @@ block substrate-host-lab-libvirt
   group remove-networks machines controller
   group remove-pool machines controller
   group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
 block controller-prerequisites
   Environment/libvirt-network-variants controller-prerequisites stage controller request d68bfe1585550e2c
   depends artifact-server-lab-artifacts dns-lab-dns machine-nv-bond machine-nv-vlan machine-nv-vlan-bond ntp-lab-ntp os-install-nv-bond os-install-nv-vlan os-install-nv-vlan-bond os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   retains the shared clients of libvirt-network-variants on controller, which outlive the context that selected them
+  effect configuration controller "the shared host packages and target clients of libvirt-network-variants" retained shared-host-software
 # removal phases
 pre-stop 0
 pre-stop-machines 0

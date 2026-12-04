@@ -243,7 +243,12 @@ func (c ConsumerCapability) Removal(ctx context.Context, block reconciliation.Bl
 		return lifecycle.Removal{}, err
 	}
 	r, err := DecodeConsumerRequest(block.Request)
-	return lifecycle.Removal{Description: "retire Ceph consumer " + r.Name + " with its owned hosts", Impacts: []string{"retire Ceph consumer " + r.Name + " with its owned hosts"}, Consumes: []string{reconciliation.AuthorizationDataLoss}}, err
+	machines := boundMachines(r.Machines, r.Provided)
+	if len(machines) == 0 {
+		machines = r.Machines
+	}
+	return lifecycle.Removal{Description: "retire Ceph consumer " + r.Name + " with its owned hosts", Impacts: []string{"retire Ceph consumer " + r.Name + " with its owned hosts"},
+		Effects: removedOn(machines, reconciliation.EffectCredential, "the Ceph consumer "+r.Name+" and its keys"), Consumes: []string{reconciliation.AuthorizationDataLoss}}, err
 }
 
 func (c ConsumerCapability) retirement(ctx context.Context, e lifecycle.Execution) (json.RawMessage, error) {

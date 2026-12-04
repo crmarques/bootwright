@@ -209,7 +209,21 @@ func (c InstallCapability) Removal(ctx context.Context, block reconciliation.Blo
 		Impacts:     installImpacts(reconciliation.Destroy, request),
 		Retains:     []string{"the installed cluster " + request.Identity.Cluster + " on its nodes' disks, which leaves with node Machines this removal deletes"},
 		Groups:      installGroups(reconciliation.Destroy, request),
+		Effects:     installEffects(request),
 	}, nil
+}
+
+func installEffects(request InstallRequest) []reconciliation.LocatedEffect {
+	effects := []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationCluster+"/"+request.Identity.Cluster, "the installed cluster "+request.Identity.Cluster+" on its nodes' disks", reconciliation.RetainedOutlivesContext)}
+	for _, node := range request.Nodes {
+		bmc := reconciliation.LocationMachine + "/" + node.Machine + "/" + reconciliation.MachineBMC
+		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectConfiguration, bmc, "the agent installer media attached to "+node.Machine))
+		if node.Controller.VirtualMedia.EnableVerification {
+			effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, bmc, "the BMC-wide virtual media certificate verification", reconciliation.RetainedSetOnly))
+		}
+	}
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
 }
 
 // KeptHostsRefusal admits it on kept nodes while its apply recorded no boot,

@@ -127,7 +127,8 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 		return lifecycle.Removal{}, err
 	}
 	return lifecycle.Removal{Description: "retire add-on " + request.Package + " with " + request.Cluster + "; its objects leave with the cluster disks or stay on a cluster that keeps running", Impacts: []string{},
-		Retains: []string{"the objects of add-on " + request.Package + " on " + request.Cluster + ", which leave with the cluster disks or stay on a cluster that keeps running"}}, nil
+		Retains: []string{"the objects of add-on " + request.Package + " on " + request.Cluster + ", which leave with the cluster disks or stay on a cluster that keeps running"},
+		Effects: []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectConfiguration, reconciliation.LocationCluster+"/"+request.Cluster, "the objects of add-on "+request.Package, reconciliation.RetainedOutlivesContext)}}, nil
 }
 
 func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }

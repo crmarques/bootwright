@@ -419,11 +419,21 @@ func (HostCapability) Removal(ctx context.Context, block reconciliation.Block) (
 		return lifecycle.Removal{}, err
 	}
 	description, impacts := hostDescription(reconciliation.Destroy, r.Cluster.Cluster, r.Host)
-	if host, _ := r.target(); host.RetainRoot {
+	host, _ := r.target()
+	location := hostLocation(host)
+	effects := []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "the Ceph packages, image, host runtime and package records", reconciliation.RetainedSharedSoftware)}
+	if host.RetainRoot {
 		description = "remove the owned Ceph FSID from " + host.Machine
 		impacts = append(impacts, "remove-owned-ceph-native-state "+host.Machine)
+		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectData, location, "the owned Ceph FSID state of "+r.Cluster.Cluster))
 	}
-	return lifecycle.Removal{Description: description, Impacts: impacts, Retains: []string{"the Ceph packages, image, host runtime and package records on " + r.Host + ", which leave only with its Machine's own removal or erase"}, Consumes: []string{}}, nil
+	retains := "the Ceph packages, image, host runtime and package records on " + r.Host + ", which leave only with its Machine's own removal or erase"
+	if host.Provided {
+		retains = "the Ceph packages, image, host runtime and package records on " + r.Host + ", which stay on the operator's provided host"
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "Bootwright's own Ceph host records of "+r.Cluster.Cluster+" under /var/lib/bootwright/ceph-host", reconciliation.RetainedOperatorHost))
+	}
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return lifecycle.Removal{Description: description, Impacts: impacts, Retains: []string{retains}, Consumes: []string{}, Effects: effects}, nil
 }
 
 func (c HostCapability) prepare(ctx context.Context, e lifecycle.Execution) (HostRequest, error) {

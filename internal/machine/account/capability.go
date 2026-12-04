@@ -173,7 +173,11 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 func removal(request Request) lifecycle.Removal {
 	return lifecycle.Removal{Description: "remove the owned login " + request.Placement.User + " and keep its home data",
 		Impacts: []string{"withdraw the managed SSH and sudo grants"}, Retains: []string{"the home data of " + request.Placement.User}, Consumes: []string{},
-		Groups: []reconciliation.Group{{ID: "withdraw", Description: "remove and verify the managed SSH login", Machines: []string{request.Placement.Machine}}}}
+		Groups: []reconciliation.Group{{ID: "withdraw", Description: "remove and verify the managed SSH login", Machines: []string{request.Placement.Machine}}},
+		Effects: []reconciliation.LocatedEffect{
+			reconciliation.RemovedEffect(reconciliation.EffectCredential, reconciliation.RootOf(request.Placement.Machine), "the managed SSH and sudo grants of "+request.Placement.User),
+			reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.RootOf(request.Placement.Machine), "the home data of "+request.Placement.User, reconciliation.RetainedOperatorHost),
+		}}
 }
 
 func (Capability) AbandonsMachine(block reconciliation.Block) bool {
@@ -189,7 +193,11 @@ func (Capability) Abandon(_ context.Context, block reconciliation.Block) (lifecy
 	place := request.Placement
 	return lifecycle.Removal{Description: "leave the owned login " + place.User + " on " + place.Machine + " in place, contacting nothing",
 		Impacts: []string{"abandon root-equivalent SSH access for " + place.User},
-		Retains: []string{"the owned login " + place.User + " on " + place.Machine + ", left in place unmanaged"}, Consumes: []string{}}, nil
+		Retains: []string{"the owned login " + place.User + " on " + place.Machine + ", left in place unmanaged"}, Consumes: []string{},
+		Effects: []reconciliation.LocatedEffect{
+			reconciliation.LeftEffect(reconciliation.EffectCredential, reconciliation.RootOf(place.Machine), "the managed SSH and sudo grants of "+place.User),
+			reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.RootOf(place.Machine), "the home data of "+place.User),
+		}}, nil
 }
 
 func (Capability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {

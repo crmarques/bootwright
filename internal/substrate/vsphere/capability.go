@@ -37,7 +37,14 @@ func actions(verb reconciliation.Verb, r Request) lifecycle.Removal {
 		impacts = append(impacts, "remove-recorded-vmdks "+r.Name, "retain-vm-home "+r.Name)
 	}
 	slices.Sort(impacts)
-	return lifecycle.Removal{Description: description, Retains: retains, Impacts: impacts, Groups: lifecycle.StepGroups(steps, []string{r.Identity.Object}), Consumes: consumes}
+	removal := lifecycle.Removal{Description: description, Retains: retains, Impacts: impacts, Groups: lifecycle.StepGroups(steps, []string{r.Identity.Object}), Consumes: consumes}
+	if verb == reconciliation.Destroy {
+		removal.Effects = []reconciliation.LocatedEffect{
+			reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(r.Identity.Object), "the vSphere VM "+r.Name+" and its recorded VMDKs"),
+			reconciliation.RetainedEffect(reconciliation.EffectConfiguration, reconciliation.LocationProvider+"/"+r.Provider, "the VM home of "+r.Name+" with its configuration, NVRAM and logs", reconciliation.RetainedOutlivesContext),
+		}
+	}
+	return removal
 }
 
 func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {
