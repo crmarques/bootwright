@@ -427,7 +427,7 @@ func writeLifecycleOperationAs(out io.Writer, result *lifecycle.OperationResult,
 	text.headline(status, title)
 	if result.Settled {
 		text.section("")
-		text.lines([]string{settledNote(result.Verb, result.Recovered)})
+		text.lines([]string{settledNote(result)})
 	}
 	if result.KeepGoing && result.Receipt.State != "done" && len(result.Blocks) != 0 {
 		writeRemainingCleanup(&text, result)
@@ -452,7 +452,15 @@ func writeLifecycleOperationAs(out io.Writer, result *lifecycle.OperationResult,
 // settledNote says why an operation performed nothing, and names what it
 // completed first when that was all it did. Without it a result listing only
 // completed blocks reads as though this invocation did that work.
-func settledNote(verb, recovered string) string {
+func settledNote(result *lifecycle.OperationResult) string {
+	verb, recovered := result.Verb, result.Recovered
+	if verb == destroyVerb && result.Scope != nil && recovered != lifecycle.RecoveredBeforeStart {
+		whole := "; repeat bootwright destroy --context " + result.Context.Name + " to remove the whole context."
+		if recovered == lifecycle.RecoveredFinalization {
+			return "Completed the staged destroy " + result.Receipt.Operation + whole
+		}
+		return "Nothing more to remove at this floor: the staged destroy " + result.Receipt.Operation + " already ended" + whole
+	}
 	switch recovered {
 	case lifecycle.RecoveredBeforeStart:
 		return "This invocation completed an interrupted finalization. Review the plan and repeat your original command to start the new operation."

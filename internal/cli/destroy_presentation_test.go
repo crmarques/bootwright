@@ -126,3 +126,24 @@ func TestADestroyPlanNamesTheStagedDestroyItWidens(t *testing.T) {
 		t.Fatalf("plan JSON = %s (%v)", encoded, err)
 	}
 }
+
+// A destroy that settles over a staged destroy that has ended says the
+// context still holds what that staged destroy kept, and how to remove the
+// whole context, rather than that nothing is left to remove.
+func TestASettledDestroyOverAnEndedStagedDestroyNamesTheWholeDestroy(t *testing.T) {
+	for recovered, want := range map[string]string{
+		lifecycle.RecoveredFinalization: "Completed the staged destroy op-1; repeat bootwright destroy --context lab to remove the whole context.",
+		"":                              "Nothing more to remove at this floor: the staged destroy op-1 already ended; repeat bootwright destroy --context lab to remove the whole context.",
+	} {
+		result := &lifecycle.OperationResult{Context: lifecycle.ContextIdentity{Name: "lab"}, Verb: "destroy", Settled: true, Recovered: recovered,
+			Scope: &lifecycle.StagedScope{Floor: "clusters"}, Receipt: lifecycle.Receipt{Operation: "op-1", Verb: "destroy", State: "done", Next: "apply"}}
+		var out bytes.Buffer
+		if err := writeLifecycleOperation(&out, result); err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(strings.Fields(out.String()), " ")
+		if !strings.Contains(text, want) || strings.Contains(text, "Nothing to remove") || !strings.Contains(text, "next: apply") {
+			t.Fatalf("settled text = %q, missing %q", out.String(), want)
+		}
+	}
+}

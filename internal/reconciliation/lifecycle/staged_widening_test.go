@@ -495,13 +495,18 @@ func TestADestroyWithoutAFloorFinalizesAStagedDestroyAtItsFrozenFloor(t *testing
 				t.Fatalf("the preview of the finalization reads %+v (%v)", preview, diagnostics.Of(err))
 			}
 			result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
-			if err != nil || !result.Settled || result.Recovered != RecoveredFinalization {
+			if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.Next != string(reconciliation.Apply) ||
+				result.Scope == nil || result.Scope.Floor != string(reconciliation.StageClusters) {
 				t.Fatalf("the finalizing destroy returned %+v (%v)", result, diagnostics.Of(err))
 			}
 			finalized, plan := currentRecord(t, h)
 			if finalized.ID != staged.ID || !trimmed(finalized) || finalized.Stage.Floor != reconciliation.StageClusters || !slices.Equal(planIDs(plan), []string{"charlie"}) ||
 				len(h.capability.destroys) != 0 || !bytes.Equal(h.workspace.evidence, trimmedEvidence(t)) || len(h.binder.released) != 0 {
 				t.Fatalf("the finalizing destroy recorded %+v over %v, removed %v and left %s", finalized, planIDs(plan), h.capability.destroys, h.workspace.evidence)
+			}
+			same := stagedDestroy(t, h, reconciliation.StageClusters)
+			if !same.Settled || same.Recovered != "" || same.Receipt.Next != string(reconciliation.Apply) || same.Scope == nil || len(h.capability.destroys) != 0 {
+				t.Fatalf("the same floor over the ended staged destroy returned %+v", same)
 			}
 			whole, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy})
 			if err != nil || whole.Finalizes || whole.Scope != nil || whole.Plan == "" || !slices.Equal(previewStepIDs(whole.Steps), []string{"bravo", "alpha"}) {

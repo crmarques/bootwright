@@ -59,7 +59,7 @@ func settled(identity ContextIdentity, decided operationPlan, recovered string) 
 	if operation == "" {
 		operation = "none"
 	}
-	return &OperationResult{
+	result := &OperationResult{
 		Context:   identity,
 		Verb:      string(decided.verb),
 		Steps:     steps(decided.plan, decided.states),
@@ -71,4 +71,8 @@ func settled(identity ContextIdentity, decided operationPlan, recovered string) 
 			State: string(reconciliation.OperationDone), Next: "none",
 		},
 	}
+	if decided.verb == reconciliation.Destroy && trimmed(decided.operation) {
+		result.Receipt.Next, result.Scope = receiptNext(decided.operation, decided.plan, decided.states), decided.scope()
+	}
+	return result
 }

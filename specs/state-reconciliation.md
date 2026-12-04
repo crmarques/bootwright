@@ -3502,7 +3502,8 @@ set, its own scope with what every staged destroy it `replaces` took back.
 - Every `destroy` command a remedy, receipt or status names over a staged
   destroy carries `--from-stage <floor>` and its `--clusters`, the floor of the
   destroy it repeats. A done staged destroy's receipt names
-  next `apply`, and `status` offers the restore beside the whole destroy,
+  next `apply`, as does a `destroy` that settles over one, carrying its
+  `scope` and naming the whole destroy instead of nothing to remove, and `status` offers the restore beside the whole destroy,
   which the preview then chooses, while the restore's own admission would
   admit the selected input; otherwise `status` and the preview name `destroy`
   and only the whole destroy. The plan and operation results carry `scope` (floor, clusters,
