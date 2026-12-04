@@ -625,8 +625,8 @@ func (d decider) freshApply(ctx context.Context, view View, selection reconcilia
 // because a removal that lost an outcome is resolved by repeating itself.
 // Replacement is the road out of a repair that changes what a block freezes,
 // since a continuation keeps its frozen blocks.
-func supersedable(operation operationstore.Operation) bool {
-	return replaces(operation.Verb, operation.State)
+func supersedable(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) bool {
+	return replaces(operation.Verb, observedState(operation, frozen, states))
 }
 
 // mayHaveStartedNothing reports whether an operation's own state admits that it

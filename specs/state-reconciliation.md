@@ -1698,7 +1698,8 @@ blocks, and a stored `done` beside a block that is not `done` refuses as
 [continuation and removal](#continuation-and-removal) says; it keeps the stored
 state of one whose blocks are all `done`, whose finalization is due; and it
 reads any other operation by this table over its block records, taking only
-the pause from the stored state. A crash after a step recorded its outcome
+the pause from the stored state. Status, diff, lineage, a Secret hold and
+every remedy that offers or withholds a take-back name that derived state. A crash after a step recorded its outcome
 therefore never leaves an operation reading otherwise than its blocks: a
 removal holding only `failed` steps reads `failed`, and is replaced. For the
 decision a `running` block that no live invocation holds is unproved as an

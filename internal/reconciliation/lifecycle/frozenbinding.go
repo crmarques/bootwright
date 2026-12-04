@@ -146,7 +146,7 @@ func (s engine) lostBinding(ctx context.Context, name string, decided operationP
 	}
 	objects := objectsOf(presentedBy(decided, binding))
 	return engineBindingLost.Fail(
-		lostBindingMessage(decided.basis.record, binding, why, objects),
+		lostBindingMessage(decided.basis.record, observedState(decided.basis.record, decided.plan, decided.basis.blocks), binding, why, objects),
 		"run "+lostBindingExit(name)+", which abandons the objects named here where they are: Bootwright supports no restore of a keyring")
 }
 
@@ -182,12 +182,12 @@ func presentedBy(decided operationPlan, binding string) reconciliation.Plan {
 // why it cannot be reopened and every object that operation owns, because
 // abandoning them is the other exit and nothing lists them once the context is
 // deleted.
-func lostBindingMessage(operation operationstore.Operation, binding, why string, objects []string) string {
+func lostBindingMessage(operation operationstore.Operation, state reconciliation.OperationState, binding, why string, objects []string) string {
 	owned := "that operation, which owns no object"
 	if len(objects) != 0 {
 		owned = "what that operation owns: " + strings.Join(objects, ", ")
 	}
-	return "the " + string(operation.Verb) + " " + operation.ID + " (" + string(operation.State) + ") froze the Secret binding " + binding +
+	return "the " + string(operation.Verb) + " " + operation.ID + " (" + string(state) + ") froze the Secret binding " + binding +
 		", " + why + "; no other material stands in for it, so nothing continues or removes " + owned
 }
 
@@ -212,6 +212,7 @@ func objectsOf(plan reconciliation.Plan) []string {
 // destroy whose blocks are all done names none, since it only finalizes.
 type frozenReopen struct {
 	operation operationstore.Operation
+	state     reconciliation.OperationState
 	reopens   []reopened
 	finalizes bool
 }
@@ -287,7 +288,7 @@ func frozenReopenOf(ctx context.Context, store OperationStore, capabilities Capa
 		covered.Blocks = slices.DeleteFunc(slices.Clone(covered.Blocks), func(block reconciliation.Block) bool { return unread[block.ID] })
 	}
 	return frozenReopen{
-		operation: operation, reopens: reopensOf(presents, covered),
+		operation: operation, state: observedState(operation, plan, states), reopens: reopensOf(presents, covered),
 		finalizes: operation.Verb == reconciliation.Apply && own == transitionFinalize,
 	}, nil
 }
@@ -306,7 +307,7 @@ func (s Service) nameBindingHealth(ctx context.Context, name string, result *Sta
 	case health.lost != "":
 		for _, reopen := range frozen.reopens {
 			if reopen.binding == health.lost {
-				result.Contradictions = append(result.Contradictions, lostBindingMessage(frozen.operation, reopen.binding, health.why, reopen.objects))
+				result.Contradictions = append(result.Contradictions, lostBindingMessage(frozen.operation, frozen.state, reopen.binding, health.why, reopen.objects))
 				break
 			}
 		}
@@ -329,5 +330,5 @@ func unavailableKeyringMessage(frozen frozenReopen, cause error) string {
 	}
 	operation := frozen.operation
 	return "the context's keyring cannot list its Secret bindings (" + failure + "), so no verb reopens the Secret binding " +
-		strings.Join(frozen.bindings(), ", ") + " the " + string(operation.Verb) + " " + operation.ID + " (" + string(operation.State) + ") froze"
+		strings.Join(frozen.bindings(), ", ") + " the " + string(operation.Verb) + " " + operation.ID + " (" + string(frozen.state) + ") froze"
 }

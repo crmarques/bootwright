@@ -10,6 +10,8 @@ import (
 type executionProof struct {
 	proved  bool
 	refusal error
+	// takesBack says a fresh removal replaces the operation, by the state its block records give.
+	takesBack bool
 }
 
 func (s Service) otherBuild(operation operationstore.Operation) bool {
@@ -18,6 +20,12 @@ func (s Service) otherBuild(operation operationstore.Operation) bool {
 }
 
 func (s Service) proveExecution(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) executionProof {
+	proof := s.provedExecution(ctx, view, operation, frozen, states)
+	proof.takesBack = supersedable(operation, frozen, states)
+	return proof
+}
+
+func (s Service) provedExecution(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) executionProof {
 	if err := s.proveContracts(frozen, operation.Contracts); err != nil {
 		return executionProof{refusal: engineOtherBuild.Fail(contractMessage(err), remediationFor(view, operation, s.canTakeBack(ctx, operation, frozen, states)))}
 	}
@@ -58,7 +66,7 @@ func (s Service) proveExecution(ctx context.Context, view View, operation operat
 }
 
 func (s Service) canTakeBack(ctx context.Context, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) bool {
-	if !supersedable(operation) {
+	if !supersedable(operation, frozen, states) {
 		return false
 	}
 	owned, startedNothing := reconciliation.RemainingSubset(frozen, states), false
@@ -75,8 +83,8 @@ func (s Service) canTakeBack(ctx context.Context, operation operationstore.Opera
 	return err == nil
 }
 
-func otherBuildRemediation(view View, operation operationstore.Operation) string {
-	return remediationFor(view, operation, supersedable(operation))
+func otherBuildRemediation(view View, operation operationstore.Operation, takesBack bool) string {
+	return remediationFor(view, operation, takesBack)
 }
 
 func remediationFor(view View, operation operationstore.Operation, takeBack bool) string {

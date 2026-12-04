@@ -274,7 +274,7 @@ func lineageEntries(ctx context.Context, store recordReader, operation operation
 	}
 	entries := make([]LineageEntry, 0, len(chain))
 	for _, member := range chain.applies() {
-		entries = append(entries, LineageEntry{Operation: member.operation.ID, Verb: string(member.operation.Verb), State: string(member.operation.State)})
+		entries = append(entries, LineageEntry{Operation: member.operation.ID, Verb: string(member.operation.Verb), State: string(observedState(member.operation, member.plan, member.states))})
 	}
 	return entries, nil
 }

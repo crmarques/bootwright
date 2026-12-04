@@ -92,7 +92,7 @@ func TestSupersedableIsTheReplacementClassification(t *testing.T) {
 		} {
 			want := verb == reconciliation.Apply && state != reconciliation.OperationDone ||
 				verb == reconciliation.Destroy && state == reconciliation.OperationFailed
-			if got := supersedable(operationstore.Operation{Verb: verb, State: state}); got != want {
+			if got := supersedable(operationstore.Operation{Verb: verb, State: state}, reconciliation.Plan{}, nil); got != want {
 				t.Errorf("a %s %s is supersedable = %t, want %t", state, verb, got, want)
 			}
 		}

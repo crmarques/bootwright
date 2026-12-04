@@ -65,7 +65,7 @@ func (s Service) stepHolds(chain lineage) []custody.Hold {
 		for _, binding := range member.operation.Bindings {
 			if _, named := at[binding]; !named {
 				at[binding] = len(holds)
-				holds = append(holds, custody.Hold{Binding: binding, Operation: holdingOperation(member.operation)})
+				holds = append(holds, custody.Hold{Binding: binding, Operation: holdingOperation(member.operation, observedState(member.operation, member.plan, member.states))})
 			}
 		}
 	}
@@ -95,8 +95,8 @@ func (s Service) stepHolds(chain lineage) []custody.Hold {
 	return holds
 }
 
-func holdingOperation(operation operationstore.Operation) string {
-	return "the " + string(operation.Verb) + " " + operation.ID + " (" + string(operation.State) + ")"
+func holdingOperation(operation operationstore.Operation, state reconciliation.OperationState) string {
+	return "the " + string(operation.Verb) + " " + operation.ID + " (" + string(state) + ")"
 }
 
 func EffectMaterial(capability Capability, block reconciliation.Block) ([]string, bool) {

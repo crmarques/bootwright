@@ -162,13 +162,13 @@ func (s engine) verifyContinuation(ctx context.Context, view View, operation ope
 	if err != nil {
 		return err
 	}
-	if err := verifyHostBinding(view.Controller(), view.Identity(), host, s.unboundExit(view, operation), false); err != nil {
+	if err := verifyHostBinding(view.Controller(), view.Identity(), host, s.unboundExit(view, operation, proof.takesBack), false); err != nil {
 		return err
 	}
 	if err := s.prerequisitesRefusal(ctx, view, operation); err != nil {
 		return err
 	}
-	return s.closureRefusal(ctx, view, operation, located)
+	return s.closureRefusal(ctx, view, operation, located, proof.takesBack)
 }
 
 // verifyRemovalHost proves a fresh removal runs on the host the controller
@@ -196,7 +196,7 @@ func (s Service) recordedRefusal(view View, operation operationstore.Operation, 
 		if proof.refusal != nil {
 			return proof.refusal
 		}
-		return engineOtherBuild.Fail("this executable has not proved the recorded execution contracts", otherBuildRemediation(view, operation))
+		return engineOtherBuild.Fail("this executable has not proved the recorded execution contracts", otherBuildRemediation(view, operation, proof.takesBack))
 	}
 	return nil
 }
@@ -204,7 +204,7 @@ func (s Service) recordedRefusal(view View, operation operationstore.Operation, 
 // closureRefusal refuses a continuation whose frozen closure, the runtime lock
 // and interpreter ABI, differs from this build's; nil located is read from the
 // setup receipt alone, so a decision never rebuilds a missing runtime.
-func (s Service) closureRefusal(ctx context.Context, view View, operation operationstore.Operation, located *approved) error {
+func (s Service) closureRefusal(ctx context.Context, view View, operation operationstore.Operation, located *approved, takesBack bool) error {
 	if located == nil {
 		current, err := s.receiptRuntime(ctx)
 		if err != nil {
@@ -217,7 +217,7 @@ func (s Service) closureRefusal(ctx context.Context, view View, operation operat
 		frozen := *operation.Closure
 		remediation := "run the install of " + registeredWith(operation.Executable) + ", which restores its runtime (Python " + frozen.Python + ", ansible-core " + frozen.Ansible +
 			") from the wheels it carries while this host's setup selects /usr/bin/python" + frozen.Python + ", then continue it with that build"
-		if supersedable(operation) {
+		if takesBack {
 			remediation += ", or take back what it owns with " + contextCommand(view.Identity().Name, string(reconciliation.Destroy))
 		} else {
 			remediation += "; once setup keeps another Python, which install never replaces while it qualifies, only " + lostBindingExit(view.Identity().Name) + " remains, which abandons what it owns"

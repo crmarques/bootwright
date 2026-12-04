@@ -356,7 +356,7 @@ func (r diffRead) result() *DiffResult {
 	if plan.State == diffSame || plan.State == diffDiffers {
 		plan.Changed, plan.Added, plan.Removed = r.delta.Count(reconciliation.Changed), r.delta.Count(reconciliation.Added), r.delta.Count(reconciliation.Removed)
 	}
-	operation := DiffOperation{ID: r.operation.ID, Verb: string(r.operation.Verb), State: string(r.operation.State), Apply: r.owning.ID, Revision: r.owning.Revision}
+	operation := DiffOperation{ID: r.operation.ID, Verb: string(r.operation.Verb), State: string(observedState(r.operation, r.plan, r.states)), Apply: r.owning.ID, Revision: r.owning.Revision}
 	if r.owning.ID != "" {
 		operation.Applied = cmp.Or(r.appliedReason, diffReadable)
 	}

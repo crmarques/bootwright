@@ -547,13 +547,13 @@ func (s engine) continuation(ctx context.Context, view View, operation operation
 	if !slices.ContainsFunc(view.Controller().State.Bindings, func(item prerequisites.ControllerBinding) bool {
 		return item.Context == view.Identity().Name
 	}) {
-		return refusalExit(view, engineControllerUnbound.Fail("this context is not bound to a controller host", s.unboundExit(view, operation)))
+		return refusalExit(view, engineControllerUnbound.Fail("this context is not bound to a controller host", s.unboundExit(view, operation, supersedable(operation, frozen, states))))
 	}
 	located, err := s.locateRuntime(ctx, false)
 	if err != nil {
 		return []string{setupStep}
 	}
-	if err := s.closureRefusal(ctx, view, operation, &located); err != nil {
+	if err := s.closureRefusal(ctx, view, operation, &located, supersedable(operation, frozen, states)); err != nil {
 		return refusalExit(view, err)
 	}
 	return []string{command}

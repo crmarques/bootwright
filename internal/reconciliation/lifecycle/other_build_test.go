@@ -244,7 +244,7 @@ func TestAContinuationWithNoSameBlocksProofRefusesUnderAnotherBuild(t *testing.T
 		t.Helper()
 		operation, _ := durableOperation(t, h)
 		return h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
-			return h.service.serving(command{}).verifyContinuation(ctx, view, operation, executionProof{}, nil)
+			return h.service.serving(command{}).verifyContinuation(ctx, view, operation, executionProof{takesBack: true}, nil)
 		})
 	}
 	for _, build := range otherBuilds() {
@@ -482,7 +482,9 @@ func TestTheTakeBackMirrorsTheSubsetDestroyWouldPlan(t *testing.T) {
 		{"a failed removal with a block left", reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockFailed, false, true},
 		{"a failed removal with nothing left", reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockDone, false, false},
 		{"a failed removal whose block left is unreadable", reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockFailed, true, false},
-		{"an unknown removal", reconciliation.Destroy, reconciliation.OperationUnknown, reconciliation.BlockFailed, false, false},
+		{"an unknown removal", reconciliation.Destroy, reconciliation.OperationUnknown, reconciliation.BlockUnknown, false, false},
+		{"a removal stored unknown whose block left reads failed", reconciliation.Destroy, reconciliation.OperationUnknown, reconciliation.BlockFailed, false, true},
+		{"a removal stored failed whose block left reads unknown", reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockUnknown, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
