@@ -3,9 +3,11 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -298,4 +300,35 @@ func headPlan(t *testing.T, h *harness) (operationstore.Operation, reconciliatio
 		t.Fatal(err)
 	}
 	return operation, plan
+}
+
+// What routing one block of an additive apply to the member that owns it
+// costs: each step of an additive, restoring or removing run re-walks and
+// re-validates the whole lineage (audit 009 S4-07). It measures and asserts
+// nothing, so it runs only when BOOTWRIGHT_MEASURE is set.
+func TestMeasureALineageWalkPerStep(t *testing.T) {
+	if os.Getenv("BOOTWRIGHT_MEASURE") == "" {
+		t.Skip("a measurement; set BOOTWRIGHT_MEASURE to run it")
+	}
+	ctx := context.Background()
+	f := newAdditiveFixture(t)
+	f.root(t)
+	f.publish("rev-2", addonBinding("cluster", "nmstate"))
+	if _, err := f.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatal(err)
+	}
+	head, plan := currentRecord(t, f.harness)
+	if head.Predecessor == "" || len(plan.Blocks) == 0 {
+		t.Fatalf("the apply %s added to nothing", head.ID)
+	}
+	store := f.service.store(f.workspace.view())
+	const rounds = 500
+	started := time.Now()
+	for round := range rounds {
+		if _, err := routedIn(ctx, store, head, plan.Blocks[round%len(plan.Blocks)].ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	elapsed := time.Since(started)
+	t.Logf("%d walks of a two-member lineage over %d blocks in %s: %s each", rounds, len(plan.Blocks), elapsed, elapsed/rounds)
 }

@@ -232,7 +232,7 @@ func (c *scheduler) next() (reconciliation.Block, int, bool) {
 	case kind == StepResolve:
 		for _, index := range admitted {
 			block := c.plan.Blocks[index]
-			if !c.running[block.ID] && c.deferredSource[block.ID] == nil && !c.abandoned[block.ID] && c.throttleAvailable(block) {
+			if !c.running[block.ID] && c.deferredSource[block.ID] == nil && !c.abandoned[block.ID] && c.free(block) {
 				return block, index, true
 			}
 		}

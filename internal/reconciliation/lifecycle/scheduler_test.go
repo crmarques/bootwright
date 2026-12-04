@@ -962,3 +962,31 @@ func TestInstallationsSharingABMCSerializeWhileMediaBuildsOverlap(t *testing.T) 
 		t.Fatal("an installation never started", h.capability.applies)
 	}
 }
+
+// A resolution is admitted under the same rule as any step: two unproved
+// blocks naming one resource are observed one at a time, and the second only
+// once the first has settled.
+func TestUnprovedBlocksNamingOneResourceAreObservedOneAtATime(t *testing.T) {
+	t.Parallel()
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{
+		exclusive("alpha", "path:/srv/tree"), exclusive("bravo", "path:/srv/tree"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]reconciliation.BlockState{"alpha": reconciliation.BlockUnknown, "bravo": reconciliation.BlockUnknown}
+	run := NewForTest(TestConfig{Options: Options{Concurrency: 4}}).schedulerOver(nil, nil, approved{}, nil, operationstore.Operation{}, plan, states, nil, reconciliation.Selection{})
+	observed, _, ok := run.next()
+	if !ok || observed.ID != "alpha" {
+		t.Fatalf("the first observation = %q (%t)", observed.ID, ok)
+	}
+	// In flight exactly as start leaves it, without a resolution behind it.
+	run.running[observed.ID], run.observed[observed.ID], run.held["path:/srv/tree"] = true, true, observed.ID
+	if beside, _, ok := run.next(); ok {
+		t.Fatalf("%s was observed beside %s, which holds the resource it needs", beside.ID, observed.ID)
+	}
+	run.settle(step{block: observed.ID, state: reconciliation.BlockDone})
+	if following, _, ok := run.next(); !ok || following.ID != "bravo" {
+		t.Fatalf("the second observation = %q (%t)", following.ID, ok)
+	}
+}

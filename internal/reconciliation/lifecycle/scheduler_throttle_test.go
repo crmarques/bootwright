@@ -96,7 +96,7 @@ func TestResolutionSkipsAFullThrottleWithoutBlockingOtherObservations(t *testing
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{
 		throttled("alpha", "ceph/first", "shared"),
 		throttled("bravo", "ceph/first", "shared"),
-		throttled("charlie", "ceph/second", "shared"),
+		throttled("charlie", "ceph/second", "other"),
 	})
 	if err != nil {
 		t.Fatal(err)

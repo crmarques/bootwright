@@ -1861,8 +1861,8 @@ admits the blocks its controller blocks wait for.
 A block is *ready* when it is `pending` and every dependency is `done`, and
 *startable* when it is ready and admitted. Execution fills the bound from
 startable blocks using [ready-work priority](#ready-work-priority),
-re-evaluating as each settles. A block is admitted only while no running block
-holds a resource it will not share and fewer than
+re-evaluating as each settles. A block is admitted, its resolution included,
+only while no running block holds a resource it will not share and fewer than
 `lifecycle.MaxThrottledBlocks` running blocks name its throttle.
 
 The executable defaults to sixteen running blocks (`lifecycle.MaxRunningBlocks`)
