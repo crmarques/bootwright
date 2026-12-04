@@ -3092,6 +3092,28 @@ it as virtual Machines it deletes, or as physical ones under the physical
 retirement, kept by a staged destroy of a cluster no client used, or
 surviving. A retirement is recorded evidence with no native call.
 
+The core, SMB, sign-on, consumer and replication steps share one removal
+dispatch (`cephRemoval` in `internal/storage/ceph/removal.go`); each supplies
+only its frozen identity, clusters and hosts and its own retirement evidence,
+whose bytes the shared dispatch leaves as they were
+(`TestEveryCephDependentShareOneRemovalDispatch`). Each says `retire Ceph
+<subject> with the hosts of <cluster>`, a replication naming both clusters
+joined by `and`, and consumes `data-loss`. Its
+[effect](state-reconciliation.md#removal-dispositions) is its object in
+`service/ceph/<cluster>`, which leaves with every step the step leaves with;
+what it places on a host is located on that host's root: the sign-on's
+material on each host, the cluster's provided tiebreaker monitor and records.
+The cluster step adds its own actions from the predicates its run reads: the
+[manager round](#manager-retirement) on each physical data host and the
+[tiebreaker teardown](#a-provided-tiebreakers-removal).
+
+| The destroy holds the step | Quiescence gate | Destroy and removal observation |
+| --- | --- | --- |
+| kept by a staged destroy | quiescent | the cluster's kept teardown; any other step records it goes with it, with no call |
+| retired with its hosts | quiescent | its retirement evidence; only the cluster step's own actions call |
+| retired with physical hosts | quiescent, erase pending; with no erase-backed policy it refuses `ceph.hosts-survive` and asks for the exact repeat | its evidence, erase pending; `ceph.retirement-refused` with no policy |
+| neither | refuses `ceph.hosts-survive` | reads its frozen identity, then refuses `ceph.hosts-survive` (`TestACoreBlockNeitherKeptNorRetiredRefusesAfterIdentity`) |
+
 | Step family | Hosts retired virtual | Hosts retired physical | Kept, never used | Hosts survive |
 | --- | --- | --- | --- | --- |
 | cluster | retirement recorded | retirement recorded, erase pending, after [manager retirement](#manager-retirement) | torn down on each host while `failed` or `pending` and not proved complete; else refuses `destroy.stage-keeps-host`, while `unknown` or `running` until `apply` resolves it | `ceph.hosts-survive` |
@@ -3099,7 +3121,7 @@ surviving. A retirement is recorded evidence with no native call.
 | image | image released | image released | image released | image released |
 | core dependents | retirement recorded | retirement recorded, erase pending | goes with the teardown; one handing out access refuses as the cluster does | `ceph.hosts-survive` |
 | SMB, sign-on | retirement recorded | retirement recorded, erase pending | goes with the teardown, or refuses as the cluster does | `ceph.hosts-survive` |
-| consumer | retirement recorded; `destroy.consumer-survives` while a consumer survives | erase pending, or `ceph.retirement-refused` | goes with the teardown, or refuses as the cluster does | `ceph.hosts-survive` |
+| consumer | retirement recorded; `destroy.consumer-survives` while a consumer survives | retirement recorded, erase pending | goes with the teardown, or refuses as the cluster does | `ceph.hosts-survive` |
 | replication | retirement recorded for both clusters | retirement recorded, erase pending | goes with both clusters' teardown, or refuses as the cluster does | `ceph.hosts-survive` |
 | physical retirement | not planned | erase receipts, retained-root cleanup or no install proved | kept below the floor | not reached |
 
@@ -3219,6 +3241,10 @@ the FSID's layout back onto one just cleaned
   shutdown to the next attempt. Unproved identity, power or SSH never
   completes retirement. The resumed removal's [automatic stop](state-reconciliation.md#quiescence-before-removal)
   waits for this retirement.
+- **Plan.** The cluster step's removal names, for each installed physical
+  host `<m>`, `power on <m>, stop the Ceph managers on <m> and power it off`,
+  from the same `retiresManagers` its run reads
+  (`TestACephCoreRemovalNamesItsManagerRoundAndTiebreakerTeardown`).
 - A cluster with no physical host, or with no retained root and no provided
   tiebreaker, makes no native call when it retires.
 
@@ -3344,6 +3370,13 @@ nor MON quorum.
   Machine it cleaned; a record of another version refuses by name (D142).
   Other core blocks' records carry the version and no tiebreaker.
 
+#### The tiebreaker in the removal plan
+
+The cluster step's removal names the teardown `remove the FSID footprint,
+cluster key line and sshd drop-in of <cluster> from provided <m> (sshd
+reload)`, the impact that takes back its removed effect, the tiebreaker
+monitor and its Ceph state on that host's root, from the same
+`removesTiebreaker` its run reads.
 Only the cluster block reaches the tiebreaker; other Ceph steps leave it as a
 [survivor](state-reconciliation.md#retirement-need-and-host-coverage). An export's principals and a replication's peer and bootstrap
 credential live in the monitor store, whose tiebreaker copy goes with the
@@ -3355,6 +3388,8 @@ Bootwright's own records stay, retained `operator-owned-host` in the plan.
 Not yet met: a tiebreaker the operator has decommissioned or reinstalled
 refuses this removal with no exit; tracked as
 [B938](milestones/m2.md#b938).
+
+## Concurrency of Ceph blocks
 
 ### Claims and throttle
 

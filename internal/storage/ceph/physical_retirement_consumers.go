@@ -34,7 +34,7 @@ func pendingPhysicalClusters(e lifecycle.Execution, clusters, machines []string)
 		}
 		if policy == nil {
 			if physical {
-				return nil, physicalRemovalRefusal()
+				return nil, policyRefused{physicalRemovalRefusal()}
 			}
 			continue
 		}

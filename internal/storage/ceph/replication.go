@@ -153,29 +153,32 @@ func (c ReplicationCapability) Plan(ctx context.Context, input lifecycle.PlanInp
 	return plan, nil
 }
 func replicationRemoval(verb reconciliation.Verb, r ReplicationRequest) lifecycle.Removal {
-	action := "realize"
-	consumes := []string{}
 	if verb == reconciliation.Destroy {
-		action = "remove"
-		consumes = append(consumes, reconciliation.AuthorizationDataLoss)
+		return retiringRemoval(replicationRetiring(r))
 	}
-	description := action + " RBD replication " + r.Object + " from " + r.Primary.Cluster + " to " + r.Secondary.Cluster
-	removal := lifecycle.Removal{Description: description, Impacts: []string{description}, Consumes: consumes}
-	if verb == reconciliation.Destroy {
-		machines := boundMachines(replicationMachines(r), append(slices.Clone(r.Primary.Provided), r.Secondary.Provided...))
-		if len(machines) == 0 {
-			machines = replicationMachines(r)
-		}
-		removal.Effects = leftOn(machines, reconciliation.EffectData, "the RBD replication "+r.Object)
-	}
-	return removal
+	description := "realize RBD replication " + r.Object + " from " + r.Primary.Cluster + " to " + r.Secondary.Cluster
+	return lifecycle.Removal{Description: description, Impacts: []string{description}, Consumes: []string{}}
 }
-func (ReplicationCapability) Removal(ctx context.Context, b reconciliation.Block) (lifecycle.Removal, error) {
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Removal{}, err
-	}
-	r, err := DecodeReplicationRequest(b.Request)
-	return replicationRemoval(reconciliation.Destroy, r), err
+
+func replicationRetiring(r ReplicationRequest) cephRetiring {
+	clusters := []string{r.Primary.Cluster, r.Secondary.Cluster}
+	return cephRetiring{subject: "RBD replication " + r.Object, clusters: clusters, machines: replicationMachines(r), class: reconciliation.EffectData, object: "the RBD replication " + r.Object,
+		pending:         pendingOf(clusters, replicationMachines(r)),
+		access:          "the rbd-mirror peer credential of " + r.Primary.Cluster + " to " + r.Secondary.Cluster,
+		keptDescription: "take back RBD replication " + r.Object + " from " + r.Primary.Cluster + " to " + r.Secondary.Cluster + " with both clusters' teardowns from their kept hosts",
+		keptImpacts:     []string{"take back replication " + r.Object + " with both clusters, each of which this staged destroy takes back", keptWithCluster}}
+}
+
+func (c ReplicationCapability) removal() cephRemoval {
+	retire, observe := recordedRetirement(c.retirement)
+	return cephRemoval{retiring: func(block reconciliation.Block) (cephRetiring, error) {
+		r, err := DecodeReplicationRequest(block.Request)
+		return replicationRetiring(r), err
+	}, identity: identityOf(c.identity), retire: retire, observe: observe}
+}
+
+func (c ReplicationCapability) Removal(ctx context.Context, b reconciliation.Block) (lifecycle.Removal, error) {
+	return c.removal().Removal(ctx, b)
 }
 func (ReplicationCapability) identity(ctx context.Context, e lifecycle.Execution) (ReplicationRequest, error) {
 	if err := ctx.Err(); err != nil {
@@ -331,47 +334,13 @@ func (c ReplicationCapability) retirement(ctx context.Context, e lifecycle.Execu
 	}{r.Object, e.ApplyOperation, pending, FSIDFor(e.ApplyOperation, r.Primary.Cluster), machines, FSIDFor(e.ApplyOperation, r.Secondary.Cluster)}, "Ceph replication retirement")
 }
 func (c ReplicationCapability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	if keptBlock(e.Block) {
-		return destroyKeptWith(ctx, e)
-	}
-	data, err := c.retirement(ctx, e)
-	if err != nil {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
-	}
-	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: data}, nil
+	return c.removal().Destroy(ctx, e)
 }
 func (c ReplicationCapability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	if keptBlock(e.Block) {
-		return observeKeptWith(ctx, e)
-	}
-	data, err := c.retirement(ctx, e)
-	if err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
-	}
-	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: data}, nil
+	return c.removal().ObserveRemoval(ctx, e)
 }
 func (c ReplicationCapability) Quiescent(ctx context.Context, p lifecycle.Probe) (lifecycle.Quiescence, error) {
-	if keptBlock(p.Block) && ctx.Err() == nil {
-		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: keptReason}, nil
-	}
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-	}
-	if p.RetiredWithHosts {
-		r, err := DecodeReplicationRequest(p.Block.Request)
-		if err != nil {
-			return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-		}
-		pending, err := pendingPhysicalClusters(p.Execution(), []string{r.Primary.Cluster, r.Secondary.Cluster}, replicationMachines(r))
-		if err != nil {
-			return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-		}
-		if len(pending) != 0 {
-			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: pendingPhysicalReason}, nil
-		}
-		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
-	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
+	return c.removal().Quiescent(ctx, p)
 }
 
 func (ReplicationCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {

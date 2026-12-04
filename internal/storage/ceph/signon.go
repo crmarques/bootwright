@@ -313,11 +313,27 @@ func signOnImpacts(r SignOnRequest) []string {
 
 func signOnRemoval(verb reconciliation.Verb, r SignOnRequest) lifecycle.Removal {
 	if verb == reconciliation.Destroy {
-		return lifecycle.Removal{Description: "remove Ceph sign-on " + r.Object + " of " + r.Cluster, Impacts: []string{"remove Ceph sign-on " + r.Object + " of " + r.Cluster}, Consumes: []string{reconciliation.AuthorizationDataLoss},
-			Effects: leftOn(r.Machines, reconciliation.EffectConfiguration, "the Ceph sign-on "+r.Object+" of "+r.Cluster)}
+		return retiringRemoval(signOnRetiring(r))
 	}
 	impacts := signOnImpacts(r)
 	return lifecycle.Removal{Description: impacts[0], Impacts: impacts, Consumes: []string{}}
+}
+
+func signOnRetiring(r SignOnRequest) cephRetiring {
+	object := "the Ceph sign-on " + r.Object + " of " + r.Cluster
+	return cephRetiring{subject: "sign-on " + r.Object, clusters: []string{r.Cluster}, machines: r.Machines, class: reconciliation.EffectConfiguration, object: object,
+		placed: leftOn(r.Machines, reconciliation.EffectConfiguration, object), pending: pendingOf([]string{r.Cluster}, r.Machines),
+		access:          "the identity-provider sign-on " + r.Object + " to the management gateway",
+		keptDescription: "take back Ceph sign-on " + r.Object + " of " + r.Cluster + " with its cluster's teardown from its kept hosts",
+		keptImpacts:     []string{"take back sign-on " + r.Object + " with the cluster", keptWithCluster}}
+}
+
+func (c SignOnCapability) removal() cephRemoval {
+	retire, observe := recordedRetirement(c.retirement)
+	return cephRemoval{retiring: func(block reconciliation.Block) (cephRetiring, error) {
+		r, err := DecodeSignOnRequest(block.Request)
+		return signOnRetiring(r), err
+	}, identity: identityOf(c.identity), retire: retire, observe: observe}
 }
 
 func signOnDependencies(r SignOnRequest, base Request, cluster api.Object) []string {
@@ -385,15 +401,8 @@ func (c SignOnCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (
 	return plan, nil
 }
 
-func (SignOnCapability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Removal{}, err
-	}
-	r, err := DecodeSignOnRequest(block.Request)
-	if err != nil {
-		return lifecycle.Removal{}, err
-	}
-	return signOnRemoval(reconciliation.Destroy, r), nil
+func (c SignOnCapability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
+	return c.removal().Removal(ctx, block)
 }
 
 func (SignOnCapability) identity(ctx context.Context, e lifecycle.Execution) (SignOnRequest, error) {
@@ -589,38 +598,11 @@ func (c SignOnCapability) Observe(ctx context.Context, e lifecycle.Execution) (l
 }
 
 func (c SignOnCapability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	if keptBlock(e.Block) {
-		return destroyKeptWith(ctx, e)
-	}
-	if e.RetiredWithHosts {
-		evidence, err := c.retirement(ctx, e)
-		if err != nil {
-			return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
-		}
-		return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: evidence}, nil
-	}
-	if _, err := c.identity(ctx, e); err != nil {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
-	}
-	return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, cephHostsSurvive.Fail(survivingReason, survivingRemedy)
+	return c.removal().Destroy(ctx, e)
 }
 
 func (c SignOnCapability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	if keptBlock(e.Block) {
-		return observeKeptWith(ctx, e)
-	}
-	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
-	if e.RetiredWithHosts {
-		evidence, err := c.retirement(ctx, e)
-		if err != nil {
-			return unknown, err
-		}
-		return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
-	}
-	if _, err := c.identity(ctx, e); err != nil {
-		return unknown, err
-	}
-	return unknown, cephHostsSurvive.Fail(survivingReason, survivingRemedy)
+	return c.removal().ObserveRemoval(ctx, e)
 }
 
 func (c SignOnCapability) retirement(ctx context.Context, e lifecycle.Execution) (json.RawMessage, error) {
@@ -658,30 +640,8 @@ func (SignOnCapability) Facts(block reconciliation.Block) (lifecycle.Facts, erro
 	return facts, nil
 }
 
-func (SignOnCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
-	if keptBlock(probe.Block) && ctx.Err() == nil {
-		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: keptReason}, nil
-	}
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-	}
-	if probe.RetiredWithHosts {
-		r, err := DecodeSignOnRequest(probe.Block.Request)
-		if err != nil {
-			return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-		}
-		if len(r.Machines) != 0 {
-			pending, err := pendingPhysicalClusters(probe.Execution(), []string{r.Cluster}, r.Machines)
-			if err != nil {
-				return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-			}
-			if len(pending) != 0 {
-				return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: pendingPhysicalReason}, nil
-			}
-			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
-		}
-	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
+func (c SignOnCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
+	return c.removal().Quiescent(ctx, probe)
 }
 
 func (SignOnCapability) Claimed(catalog api.Catalog) []string { return ofKind(catalog, api.CephSignOn) }

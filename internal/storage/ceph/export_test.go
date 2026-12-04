@@ -478,8 +478,8 @@ func TestAPhysicalConsumerRetiresOnlyWithTheErasePolicyAndItsLeavingHosts(t *tes
 		t.Fatal("a physical consumer retired without the erase-backed retirement policy")
 	}
 	probe.ApplyProved = unproved.ApplyProved
-	if quiet, err := consumerCapability.Quiescent(context.Background(), probe); err == nil || quiet.State == lifecycle.Quiescent {
-		t.Fatal("a physical consumer was quiescent without the erase-backed retirement policy", quiet)
+	if quiet, err := consumerCapability.Quiescent(context.Background(), probe); err != nil || quiet.State == lifecycle.Quiescent || !quiet.Refused || !quiet.Repeats || quiet.Refusal.Code != cephHostsSurvive.Code {
+		t.Fatal("a physical consumer without the erase-backed retirement policy did not refuse as the cluster does", quiet, err)
 	}
 	unbound := execution
 	unbound.ApplyProved = slices.DeleteFunc(slices.Clone(execution.ApplyProved), func(record lifecycle.BlockEvidence) bool {
@@ -490,8 +490,8 @@ func TestAPhysicalConsumerRetiresOnlyWithTheErasePolicyAndItsLeavingHosts(t *tes
 	}
 	unboundProbe := probe
 	unboundProbe.ApplyProved = unbound.ApplyProved
-	if quiet, err := consumerCapability.Quiescent(context.Background(), unboundProbe); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != cephRetirementRefused.Code || quiet.State == lifecycle.Quiescent {
-		t.Fatal("a physical consumer was quiescent with no pending erasure of its cluster", quiet, err)
+	if quiet, err := consumerCapability.Quiescent(context.Background(), unboundProbe); err != nil || quiet.State == lifecycle.Quiescent || !quiet.Refused || !quiet.Repeats || quiet.Refusal.Code != cephHostsSurvive.Code {
+		t.Fatal("a physical consumer with no pending erasure of its cluster did not refuse as the cluster does", quiet, err)
 	}
 	survives := execution
 	survives.RetiredWithHosts = false

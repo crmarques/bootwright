@@ -64,7 +64,7 @@ func TestObjectUserBlockRequiresItsGateway(t *testing.T) {
 		t.Fatalf("the object user block depends on %v and requires %v", block.Dependencies, block.Requires)
 	}
 	removal, err := New(api.CephObjectUser, nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: block})
-	if err != nil || removal.Description != "remove Ceph object user app-writer" {
+	if err != nil || removal.Description != "retire Ceph object user app-writer with the hosts of example" {
 		t.Fatalf("the object user removal is %+v (%v)", removal, err)
 	}
 }

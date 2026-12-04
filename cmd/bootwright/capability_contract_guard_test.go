@@ -189,11 +189,20 @@ func contractDependencyChain(plan reconciliation.Plan, block reconciliation.Bloc
 	return direct, distant, chain
 }
 
-// contractReplayBreaker plants a defect in a binding: its destroy answers only
-// its first call from the frozen request and refuses every replay.
+// contractReplayBreaker plants a defect in a binding: its apply and its
+// destroy answer only their first call from the frozen request and send
+// another on every replay.
 type contractReplayBreaker struct {
 	lifecycle.Capability
-	calls int
+	calls, applies int
+}
+
+func (b *contractReplayBreaker) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	b.applies++
+	if b.applies > 1 {
+		execution.Block.RequestDigest = strings.Repeat("0", 64)
+	}
+	return b.Capability.Apply(ctx, execution)
 }
 
 func (b *contractReplayBreaker) SecretReferences(block reconciliation.Block) ([]string, error) {
@@ -237,8 +246,9 @@ func TestTheReplayPropertyCatchesAPlantedErasureDefect(t *testing.T) {
 
 // TestTheReplayPropertyCatchesAPlantedCephDefect holds a Ceph core row's
 // replay property, whose request the binding completes from its
-// dependencies' evidence, to a capability whose destroy changes on a replay:
-// the property names the replay, and the unplanted capability passes it.
+// dependencies' evidence, to a capability whose apply changes on a replay
+// (its removal retires with its hosts and sends nothing): the property names
+// the replay, and the unplanted capability passes it.
 func TestTheReplayPropertyCatchesAPlantedCephDefect(t *testing.T) {
 	t.Parallel()
 	runner := &contractRunner{}
@@ -258,8 +268,8 @@ func TestTheReplayPropertyCatchesAPlantedCephDefect(t *testing.T) {
 	}
 	found := &contractFindings{failures: map[string][]string{}}
 	contractReplay(row, block, &contractReplayBreaker{Capability: capability}, execution, runner, found)
-	if _, caught := found.failures[ceph.Implementation+"/destroy-replay-identical"]; !caught {
-		t.Fatalf("the replay property missed a Ceph destroy that changes on a replay; it found %v", found.failures)
+	if _, caught := found.failures[ceph.Implementation+"/apply-replay-identical"]; !caught {
+		t.Fatalf("the replay property missed a Ceph apply that changes on a replay; it found %v", found.failures)
 	}
 }
 

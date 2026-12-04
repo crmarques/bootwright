@@ -386,28 +386,20 @@ block ceph-nvmeof-application
   CephNVMeoFSubsystem/application storage-ceph-core-v1 stage clusters request 376f88f9c9f79a00
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   consumes data-loss
-  impact remove Ceph NVMe-oF subsystem application
+  impact retire Ceph NVMe-oF subsystem application with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
   needs host-released
-  effect data machine/rhel-01/root "Ceph NVMe-oF subsystem application" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph NVMe-oF subsystem application" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph NVMe-oF subsystem application" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph NVMe-oF subsystem application" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph NVMe-oF subsystem application" leaves-with machine-rhel-05
+  effect data service/ceph/ceph-lab "Ceph NVMe-oF subsystem application" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request b4e1d13f7d2a9354
   consumes data-loss
-  impact remove Ceph service crash of ceph-lab
+  impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
   needs host-released
-  effect data machine/rhel-01/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-05
+  effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
 block os-install-initiator
   Machine/initiator os-install-anaconda-v1 stage machines request 4dcea1b56e77b45e
   impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/initiator/install.iso
@@ -431,30 +423,22 @@ block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request 6a28228771778ce8
   consumes data-loss
   depends ceph-nvmeof-application
-  impact remove Ceph rbd rbd-disk
+  impact retire Ceph rbd rbd-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
   needs host-released
-  effect data machine/rhel-01/root "Ceph rbd rbd-disk" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph rbd rbd-disk" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph rbd rbd-disk" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph rbd rbd-disk" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph rbd rbd-disk" leaves-with machine-rhel-05
+  effect data service/ceph/ceph-lab "Ceph rbd rbd-disk" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
 block ceph-service-ceph-lab-nvmeof-077c1307b375a958
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 2f2d88a1e282f88f
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   consumes data-loss
   depends ceph-nvmeof-application
-  impact remove Ceph service nvmeof.nvme-config.primary of ceph-lab
+  impact retire Ceph service nvmeof.nvme-config.primary of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
   needs host-released
-  effect data machine/rhel-01/root "Ceph service nvmeof.nvme-config.primary of ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph service nvmeof.nvme-config.primary of ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph service nvmeof.nvme-config.primary of ceph-lab" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph service nvmeof.nvme-config.primary of ceph-lab" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph service nvmeof.nvme-config.primary of ceph-lab" leaves-with machine-rhel-05
+  effect data service/ceph/ceph-lab "Ceph service nvmeof.nvme-config.primary of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
 block machine-initiator
   Machine/initiator machine-libvirt-v1 stage machines request ecf18f182ec40c51
   consumes data-loss
@@ -476,58 +460,42 @@ block ceph-pool-nvme-config
   CephPool/nvme-config storage-ceph-core-v1 stage clusters request d2753b362eee691c
   consumes data-loss
   depends ceph-service-ceph-lab-nvmeof-077c1307b375a958
-  impact remove Ceph pool nvme-config
+  impact retire Ceph pool nvme-config with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
   needs host-released
-  effect data machine/rhel-01/root "Ceph pool nvme-config" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph pool nvme-config" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph pool nvme-config" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph pool nvme-config" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph pool nvme-config" leaves-with machine-rhel-05
+  effect data service/ceph/ceph-lab "Ceph pool nvme-config" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request 50908f761d90b08b
   consumes data-loss
   depends ceph-rbd-rbd-disk
-  impact remove Ceph pool rbd-data
+  impact retire Ceph pool rbd-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
   needs host-released
-  effect data machine/rhel-01/root "Ceph pool rbd-data" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph pool rbd-data" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph pool rbd-data" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph pool rbd-data" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph pool rbd-data" leaves-with machine-rhel-05
+  effect data service/ceph/ceph-lab "Ceph pool rbd-data" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
 block ceph-settings-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d986aacc248e6816
   exclusive ceph-mgr/ceph-lab
   consumes data-loss
   depends ceph-service-ceph-lab-crash ceph-service-ceph-lab-nvmeof-077c1307b375a958
-  impact remove Ceph settings ceph-lab
+  impact retire Ceph settings ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
   needs host-released
-  effect data machine/rhel-01/root "Ceph settings ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph settings ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph settings ceph-lab" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph settings ceph-lab" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph settings ceph-lab" leaves-with machine-rhel-05
+  effect data service/ceph/ceph-lab "Ceph settings ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request ec6c5c45c00d55f1
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   consumes data-loss
   depends ceph-nvmeof-application ceph-pool-nvme-config ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-service-ceph-lab-nvmeof-077c1307b375a958 ceph-settings-ceph-lab
-  impact remove Ceph cluster ceph-lab
+  impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
   needs host-released
-  effect data machine/rhel-01/root "Ceph cluster ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph cluster ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph cluster ceph-lab" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph cluster ceph-lab" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph cluster ceph-lab" leaves-with machine-rhel-05
+  effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 97f8518ee387e7c3
   exclusive ceph-host/rhel-01

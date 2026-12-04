@@ -2,7 +2,6 @@ package ceph
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -167,8 +166,8 @@ func (c Capability) definition(verb reconciliation.Verb, object api.Object, requ
 	impacts := []string{"realize Ceph " + subjectOf(request, object.Name())}
 	consumes := []string{}
 	if verb == reconciliation.Destroy {
-		impacts = []string{"remove Ceph " + subjectOf(request, object.Name())}
-		consumes = []string{reconciliation.AuthorizationDataLoss}
+		removal := retiringRemoval(coreRetiringOf(request, object.Name()))
+		impacts, consumes = removal.Impacts, removal.Consumes
 	}
 	description := impacts[0]
 	if request.Service != nil && verb == reconciliation.Apply && unitTypes[request.Service.Type].impacts != nil {
@@ -341,37 +340,66 @@ func (c Capability) Unsupported(state *compilation.State) []lifecycle.Refusal {
 }
 
 func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Removal{}, err
-	}
-	r, err := DecodeRequest(block.Request)
-	if err != nil {
-		return lifecycle.Removal{}, err
-	}
-	subject := subjectOf(r, block.Object)
-	return lifecycle.Removal{Description: "remove Ceph " + subject, Impacts: []string{"remove Ceph " + subject}, Consumes: []string{reconciliation.AuthorizationDataLoss}, Effects: coreEffects(r, subject)}, nil
+	return c.removal().Removal(ctx, block)
 }
 
-func coreEffects(r Request, subject string) []reconciliation.LocatedEffect {
-	machines := installedMachines(r)
-	if len(machines) == 0 {
-		machines = requestMachines(r)
+func (c Capability) removal() cephRemoval {
+	return cephRemoval{retiring: coreRetiring, identity: identityOf(c.identity), retire: c.retire, observe: c.observeRetirement, keptDestroy: c.destroyKept, keptObserve: c.observeKept, surviving: waivedSurvivors}
+}
+
+func coreRetiring(block reconciliation.Block) (cephRetiring, error) {
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return cephRetiring{}, err
 	}
-	var effects []reconciliation.LocatedEffect
-	for _, machine := range machines {
-		effect := reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(machine), "Ceph "+subject)
-		if slices.ContainsFunc(r.Hosts, func(host Host) bool { return host.Machine == machine && host.Physical && host.RetainRoot }) {
-			effect = reconciliation.LeftEffect(effect.Class, effect.Location, effect.Object)
+	return coreRetiringOf(r, block.Object), nil
+}
+
+func coreRetiringOf(r Request, object string) cephRetiring {
+	subject := subjectOf(r, object)
+	retiring := cephRetiring{subject: subject, clusters: []string{r.Cluster}, machines: installedMachines(r), class: reconciliation.EffectData, object: "Ceph " + subject, access: handedOut(r),
+		keptDescription: "take back Ceph " + subject + " with its cluster's teardown from its kept hosts", keptImpacts: []string{"remove Ceph " + subject}}
+	retiring.pending = func(_ context.Context, e lifecycle.Execution) (bool, error) {
+		if !physicalHosts(r.Hosts) {
+			return false, nil
 		}
-		effects = append(effects, effect)
+		return true, authorizePhysicalRetirement(e, r)
+	}
+	if retiresManagers(r) {
+		for _, machine := range managerRetirementMachines(r) {
+			retiring.actions = append(retiring.actions, "power on "+machine+", stop the Ceph managers on "+machine+" and power it off")
+		}
 	}
 	if tiebreaker, removes := removesTiebreaker(r); removes {
-		effects = append(effects,
-			reconciliation.RemovedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), "the tiebreaker monitor of "+r.Cluster+" and its Ceph state"),
-			reconciliation.RetainedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), "Bootwright's own Ceph records of "+r.Cluster+" under /var/lib/bootwright/ceph", reconciliation.RetainedOperatorHost))
+		retiring.undoings = append(retiring.undoings, lifecycle.Undoing{
+			Effect: reconciliation.RemovedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), "the tiebreaker monitor of "+r.Cluster+" and its Ceph state"),
+			Impact: "remove the FSID footprint, cluster key line and sshd drop-in of " + r.Cluster + " from provided " + tiebreakerName(tiebreaker) + " (sshd reload)"})
+		retiring.placed = append(retiring.placed, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), "Bootwright's own Ceph records of "+r.Cluster+" under /var/lib/bootwright/ceph", reconciliation.RetainedOperatorHost))
 	}
-	slices.SortFunc(effects, reconciliation.CompareEffects)
-	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
+	if r.Action == "cluster" {
+		retiring.keptDescription = "take the Ceph cluster " + r.Cluster + " back from its kept hosts, which stay running"
+		retiring.keptImpacts, retiring.keptEffects = keptClusterTeardown(r)
+	}
+	return retiring
+}
+
+func tiebreakerName(host Host) string {
+	if host.Machine != "" {
+		return host.Machine
+	}
+	return host.Name
+}
+
+func waivedSurvivors(block reconciliation.Block) (lifecycle.Quiescence, bool) {
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return lifecycle.Quiescence{}, false
+	}
+	waived := waivedRootErases(r)
+	if len(waived) == 0 {
+		return lifecycle.Quiescence{}, false
+	}
+	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "this cluster's state stays on the roots of " + strings.Join(waived, ", ") + ", whose erase the API selects, unless this destroy erases them", Remedy: "repeat the destroy with those Machines and without --authorize " + strings.Join(waivers(waived), " or --authorize ") + ", so each root erase runs and the cluster retires with its hosts", Refused: true, Refusal: cephHostsSurvive}, true
 }
 
 func leftOn(machines []string, class, object string) []reconciliation.LocatedEffect {
@@ -546,21 +574,12 @@ func (c Capability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle
 	return c.mutate(ctx, e, "apply")
 }
 func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	if keptBlock(e.Block) {
-		return c.destroyKept(ctx, e)
-	}
-	if e.RetiredWithHosts {
-		return c.retire(ctx, e)
-	}
-	return c.mutate(ctx, e, "destroy")
+	return c.removal().Destroy(ctx, e)
 }
 func (c Capability) mutate(ctx context.Context, e lifecycle.Execution, operation string) (lifecycle.Result, error) {
 	r, err := c.prepare(ctx, e)
 	if err != nil {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
-	}
-	if operation == "destroy" && physicalHosts(r.Hosts) {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, physicalRemovalRefusal()
 	}
 	if operation == "apply" {
 		if err := proveDisks(e, r, c.proofs); err != nil {
@@ -595,13 +614,7 @@ func (c Capability) Observe(ctx context.Context, e lifecycle.Execution) (lifecyc
 	return c.observe(ctx, e, false)
 }
 func (c Capability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	if keptBlock(e.Block) {
-		return c.observeKept(ctx, e)
-	}
-	if e.RetiredWithHosts {
-		return c.observeRetirement(ctx, e)
-	}
-	return c.observe(ctx, e, true)
+	return c.removal().ObserveRemoval(ctx, e)
 }
 func (c Capability) observe(ctx context.Context, e lifecycle.Execution, removal bool) (lifecycle.Observation, error) {
 	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
@@ -642,34 +655,8 @@ func (c Capability) observe(ctx context.Context, e lifecycle.Execution, removal 
 	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence, Produced: result.Produced}, nil
 }
 
-func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-	}
-	if keptBlock(probe.Block) {
-		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: keptReason}, nil
-	}
-	if probe.RetiredWithHosts {
-		if r, err := DecodeRequest(probe.Block.Request); err == nil && len(installedMachines(r)) != 0 {
-			if physicalHosts(r.Hosts) {
-				if err := authorizePhysicalRetirement(probe.Execution(), r); err != nil {
-					var refused policyRefused
-					if !errors.As(err, &refused) {
-						return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-					}
-					return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: "physical retirement requires every host's original erase policy and a terminal verified erase receipt", Refused: true, Repeats: true, Refusal: cephHostsSurvive}, nil
-				}
-				return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: pendingPhysicalReason}, nil
-			}
-			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
-		}
-	}
-	if r, err := DecodeRequest(probe.Block.Request); err == nil {
-		if waived := waivedRootErases(r); len(waived) != 0 {
-			return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "this cluster's state stays on the roots of " + strings.Join(waived, ", ") + ", whose erase the API selects, unless this destroy erases them", Remedy: "repeat the destroy with those Machines and without --authorize " + strings.Join(waivers(waived), " or --authorize ") + ", so each root erase runs and the cluster retires with its hosts", Refused: true, Refusal: cephHostsSurvive}, nil
-		}
-	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
+func (c Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
+	return c.removal().Quiescent(ctx, probe)
 }
 
 func waivedRootErases(r Request) []string {

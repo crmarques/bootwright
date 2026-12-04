@@ -96,7 +96,7 @@ func TestGatewayBlockDependsOnDerivedPoolsAndCluster(t *testing.T) {
 		t.Fatalf("the gateway block with a declared index pool %+v", d)
 	}
 	removal, err := New(api.CephObjectGateway, nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: d})
-	if err != nil || removal.Description != "remove Ceph object gateway objects" {
+	if err != nil || removal.Description != "retire Ceph object gateway objects with the hosts of example" {
 		t.Fatalf("the gateway removal %+v (%v)", removal, err)
 	}
 }

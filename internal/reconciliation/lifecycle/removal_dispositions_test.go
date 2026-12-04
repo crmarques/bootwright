@@ -100,6 +100,34 @@ func TestAnEffectOnACoveredLocationLeavesWithItsCoveringStep(t *testing.T) {
 	}
 }
 
+// A service effect has no Machine location the coverage can read: it leaves
+// with every step its own step leaves with, so the service counts gone only
+// once every host the step retires with is (ceph.md "Removal and
+// concurrency").
+func TestAServiceEffectLeavesWithEveryStepItsStepLeavesWith(t *testing.T) {
+	t.Parallel()
+	applied, err := reconciliation.NewPlan(reconciliation.Apply, hostedDefinitions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, coverage := range map[string]string{"a deleting Machine step": reconciliation.CoverageDeleted, "a host that stays": reconciliation.CoverageDataDisks} {
+		t.Run(name, func(t *testing.T) {
+			effect := reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.ServiceOf("ceph", "storage"), "the storage pool")
+			c := &retiringTestCapability{onlineTestCapability: &onlineTestCapability{testCapability: &testCapability{effects: map[string][]reconciliation.LocatedEffect{"storage": {effect}}}}, hosts: map[string][]string{"storage": {"rhel-01"}}}
+			covers, needs := coverage, reconciliation.NeedHostReleased
+			preview, err := RemovalPreview(context.Background(), coverageResolver(c, &covers, &needs), applied, nil)
+			if err != nil {
+				t.Fatal(diagnostics.Of(err))
+			}
+			storage, _ := preview.Plan.Block("storage")
+			want := reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: storage.Inverse.LeavesWith}
+			if len(storage.Inverse.LeavesWith) == 0 || len(storage.Inverse.Effects) != 1 || !storage.Inverse.Effects[0].Disposition.Equal(want) {
+				t.Fatalf("the step froze %+v, want its service effect %+v", storage.Inverse, want)
+			}
+		})
+	}
+}
+
 // movedRemoval seeds a removal that stops after registering, under the
 // first build's answers, then moves the answers and the frozen plan as the
 // test says before each later decision.

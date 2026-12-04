@@ -3725,7 +3725,12 @@ freezes. A location is gone through a covering step whose frozen `covers`
 leaves it gone: a root gone for `machine/<m>/root`, `deleted`, `data-disks`
 or `root-erased` for `machine/<m>/disk/*`, `deleted` for every location of
 the Machine, and `cluster/<c>` once every Machine it has nodes on has its
-root gone. An effect on a gone location leaves with the covering step when
+root gone. A `service/<kind>/<name>` effect of a step that retires with its
+hosts leaves with every step of the step's `leavesWith`, so the service
+counts gone once every host the step retires with is
+(`TestAServiceEffectLeavesWithEveryStepItsStepLeavesWith`; the
+[Ceph steps](ceph.md#removal-and-concurrency)); else it takes the rules of a
+location that stays. An effect on a gone location leaves with the covering step when
 its step retires with its hosts or does not claim to remove it, and is removed when
 its step is the covering step or removes it. `leaves-with` names one
 covering step for a Machine's location and the covering step of every node

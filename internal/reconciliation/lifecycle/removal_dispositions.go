@@ -176,6 +176,8 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 			waives := slices.Contains([]string{reconciliation.RetainedOperatorWaiver, reconciliation.RetainedAbandonment}, reason)
 			switch {
 			case declared.Disposition.Kind == reconciliation.DispositionAbsent:
+			case location.Scope == reconciliation.LocationService && retires && declared.Disposition.Kind == "":
+				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: slices.Compact(slices.Sorted(slices.Values(phases.leavesWith[block.ID])))}
 			case slices.ContainsFunc(covering, func(steps []string) bool { return slices.Contains(steps, block.ID) }):
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}
 			case len(covering) != 0 && (retires || declared.Disposition.Kind != reconciliation.DispositionRemoved):

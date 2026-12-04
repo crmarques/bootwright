@@ -70,7 +70,7 @@ func TestObjectBucketBlockRequiresItsOwner(t *testing.T) {
 		t.Fatalf("the object bucket block depends on %v and requires %v", block.Dependencies, block.Requires)
 	}
 	removal, err := New(api.CephObjectBucket, nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: block})
-	if err != nil || removal.Description != "remove Ceph object bucket app-data" || !slices.Equal(removal.Consumes, []string{reconciliation.AuthorizationDataLoss}) {
+	if err != nil || removal.Description != "retire Ceph object bucket app-data with the hosts of example" || !slices.Equal(removal.Consumes, []string{reconciliation.AuthorizationDataLoss}) {
 		t.Fatalf("the object bucket removal is %+v (%v)", removal, err)
 	}
 }

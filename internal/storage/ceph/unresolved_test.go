@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -269,7 +270,7 @@ func TestCoreObserveHandsRefusedEvidenceToTheEngine(t *testing.T) {
 	}
 }
 
-func TestCoreObserveRemovalHandsRefusedEvidenceToTheEngine(t *testing.T) {
+func TestACoreRemovalNamesForeignEvidenceAndNeverObservesNatively(t *testing.T) {
 	r := coreRequest()
 	e := withMaterial(executionFor(t, r), r)
 	runtime := coreRuntime(r)
@@ -278,10 +279,10 @@ func TestCoreObserveRemovalHandsRefusedEvidenceToTheEngine(t *testing.T) {
 	evidence.Request, evidence.FSID = e.Block.RequestDigest, foreignFSID
 	data := evidenceBytes(t, evidence)
 	observation, err := New(api.CephCluster, &recordingRunner{result: lifecycle.RunResult{Evidence: data}}).ObserveRemoval(context.Background(), e)
-	if err != nil || observation.Effect != reconciliation.EffectUnknown || string(observation.Evidence) != string(data) {
-		t.Fatalf("a removal observation of foreign evidence read %+v (%v)", observation, err)
+	if d := diagnostics.Of(err); observation.Effect != reconciliation.EffectUnknown || len(observation.Evidence) != 0 || len(d) != 1 || d[0].Code != cephHostsSurvive.Code {
+		t.Fatalf("a removal observation of a cluster whose hosts survive read %+v (%v)", observation, err)
 	}
-	got, explained := New(api.CephCluster, nil).Unresolved(reconciliation.Destroy, e.Block, observation.Evidence, nil)
+	got, explained := New(api.CephCluster, nil).Unresolved(reconciliation.Destroy, e.Block, data, nil)
 	checkUnresolved(t, "foreign removal", got, explained, unresolvedCase{cause: lifecycle.UnknownForeign, subject: []string{"Ceph cluster " + foreignFSID}})
 }
 

@@ -263,35 +263,29 @@ block ceph-client-rbd-canary
 block ceph-client-rbd-canary
   CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 57fc9becb18f1a6a
   consumes data-loss
-  impact remove Ceph client rbd-canary
+  impact retire Ceph client rbd-canary with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph client rbd-canary" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph client rbd-canary" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph client rbd-canary" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 6aa42386812169ed
   consumes data-loss
-  impact remove Ceph policy ssd-hosts
+  impact retire Ceph policy ssd-hosts with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph policy ssd-hosts" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph policy ssd-hosts" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph policy ssd-hosts" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph policy ssd-hosts" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 6e7747d5a67c43bb
   consumes data-loss
-  impact remove Ceph service crash of ceph-lab
+  impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fbad6590f5c5f370
   impact close-listener 192.0.2.1:3128
@@ -307,26 +301,22 @@ block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request 3189927cead97f2d
   consumes data-loss
   depends ceph-client-rbd-canary
-  impact remove Ceph pool rbd-data
+  impact retire Ceph pool rbd-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph pool rbd-data" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph pool rbd-data" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph pool rbd-data" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph pool rbd-data" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 068922c983bc2151
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   consumes data-loss
   depends ceph-client-rbd-canary ceph-policy-ssd-hosts ceph-pool-rbd-data ceph-service-ceph-lab-crash
-  impact remove Ceph cluster ceph-lab
+  impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph cluster ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph cluster ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph cluster ceph-lab" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request a9ab8d0f35516238
   exclusive ceph-host/rhel-01

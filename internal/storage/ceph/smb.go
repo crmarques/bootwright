@@ -162,10 +162,24 @@ func smbSubject(r SMBRequest) string {
 
 func smbRemoval(verb reconciliation.Verb, r SMBRequest) lifecycle.Removal {
 	if verb == reconciliation.Destroy {
-		return lifecycle.Removal{Description: "remove Ceph " + smbSubject(r), Impacts: []string{"remove Ceph " + smbSubject(r)}, Consumes: []string{reconciliation.AuthorizationDataLoss},
-			Effects: leftOn(r.Machines, reconciliation.EffectData, "Ceph "+smbSubject(r))}
+		return retiringRemoval(smbRetiring(r))
 	}
 	return lifecycle.Removal{Description: "realize Ceph " + smbSubject(r), Impacts: []string{"realize Ceph " + smbSubject(r)}, Consumes: []string{}}
+}
+
+func smbRetiring(r SMBRequest) cephRetiring {
+	return cephRetiring{subject: smbSubject(r), clusters: []string{r.Cluster}, machines: r.Machines, class: reconciliation.EffectData, object: "Ceph " + smbSubject(r),
+		pending: pendingOf([]string{r.Cluster}, r.Machines), access: "SMB resource " + r.Object + ", whose shares and logins serve SMB clients",
+		keptDescription: "take back Ceph SMB resource " + r.Object + " of " + r.Cluster + " with its cluster's teardown from its kept hosts",
+		keptImpacts:     []string{"take back SMB resource " + r.Object + " with the cluster", keptWithCluster}}
+}
+
+func (c SMBCapability) removal() cephRemoval {
+	retire, observe := recordedRetirement(c.retirement)
+	return cephRemoval{retiring: func(block reconciliation.Block) (cephRetiring, error) {
+		r, err := DecodeSMBRequest(block.Request)
+		return smbRetiring(r), err
+	}, identity: identityOf(c.identity), retire: retire, observe: observe}
 }
 
 var smbNativeOptions = api.NativeOptions{Numbers: api.NumberInteger, RefuseAbsent: true}
@@ -378,15 +392,8 @@ func smbDefinition(c api.Catalog, object api.Object, input lifecycle.PlanInput) 
 		Implementation: SMBImplementation, ContentDigest: SMBContentDigest(), Request: canonical}, secrets, nil
 }
 
-func (SMBCapability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Removal{}, err
-	}
-	r, err := DecodeSMBRequest(block.Request)
-	if err != nil {
-		return lifecycle.Removal{}, err
-	}
-	return smbRemoval(reconciliation.Destroy, r), nil
+func (c SMBCapability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
+	return c.removal().Removal(ctx, block)
 }
 
 func (SMBCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
@@ -532,56 +539,15 @@ func (c SMBCapability) Observe(ctx context.Context, e lifecycle.Execution) (life
 }
 
 func (c SMBCapability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	if keptBlock(e.Block) {
-		return destroyKeptWith(ctx, e)
-	}
-	if e.RetiredWithHosts {
-		return c.retire(ctx, e)
-	}
-	if _, err := c.identity(ctx, e); err != nil {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
-	}
-	return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, cephHostsSurvive.Fail(survivingReason, survivingRemedy)
+	return c.removal().Destroy(ctx, e)
 }
 
 func (c SMBCapability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	if keptBlock(e.Block) {
-		return observeKeptWith(ctx, e)
-	}
-	if e.RetiredWithHosts {
-		return c.observeRetirement(ctx, e)
-	}
-	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
-	if _, err := c.identity(ctx, e); err != nil {
-		return unknown, err
-	}
-	return unknown, cephHostsSurvive.Fail(survivingReason, survivingRemedy)
+	return c.removal().ObserveRemoval(ctx, e)
 }
 
-func (SMBCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
-	if keptBlock(probe.Block) && ctx.Err() == nil {
-		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: keptReason}, nil
-	}
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-	}
-	if probe.RetiredWithHosts {
-		r, err := DecodeSMBRequest(probe.Block.Request)
-		if err != nil {
-			return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-		}
-		if len(r.Machines) != 0 {
-			pending, err := pendingPhysicalClusters(probe.Execution(), []string{r.Cluster}, r.Machines)
-			if err != nil {
-				return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-			}
-			if len(pending) != 0 {
-				return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: pendingPhysicalReason}, nil
-			}
-			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
-		}
-	}
-	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
+func (c SMBCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
+	return c.removal().Quiescent(ctx, probe)
 }
 
 func (SMBCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {

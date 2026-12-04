@@ -55,17 +55,18 @@ func TestQuiescenceDerivesFromRetirementWithEveryHostOnly(t *testing.T) {
 		state   string
 		reason  string
 		remedy  string
+		failed  bool
 	}{
-		"retired with its hosts":         {executionFor(t, coreRequest()).Block, true, lifecycle.Quiescent, retiredReason, ""},
-		"its hosts outlive this destroy": {executionFor(t, coreRequest()).Block, false, lifecycle.Unproved, survivingReason, survivingRemedy},
-		"retired naming no host":         {executionFor(t, noHosts).Block, true, lifecycle.Unproved, survivingReason, survivingRemedy},
+		"retired with its hosts":         {executionFor(t, coreRequest()).Block, true, lifecycle.Quiescent, retiredReason, "", false},
+		"its hosts outlive this destroy": {executionFor(t, coreRequest()).Block, false, lifecycle.Unproved, survivingReason, survivingRemedy, false},
+		"retired naming no host":         {executionFor(t, noHosts).Block, true, lifecycle.Unproved, survivingReason, survivingRemedy, false},
 		"retired with an undecodable request": {reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: json.RawMessage(`{}`)}},
-			true, lifecycle.Unproved, survivingReason, survivingRemedy},
+			true, lifecycle.Unproved, "", "", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			runner := &recordingRunner{}
 			q, err := New(api.CephCluster, runner).Quiescent(context.Background(), lifecycle.Probe{Block: tc.block, RetiredWithHosts: tc.retired})
-			if err != nil || q.State != tc.state || q.Reason != tc.reason || q.Remedy != tc.remedy || q.Stop != "" || runner.calls != 0 {
+			if (err != nil) != tc.failed || q.State != tc.state || q.Reason != tc.reason || q.Remedy != tc.remedy || q.Stop != "" || runner.calls != 0 {
 				t.Fatalf("quiescence = %+v (%v), runner calls %d", q, err, runner.calls)
 			}
 		})
@@ -83,15 +84,6 @@ func TestRetiredDestroyAndItsObservationRecordRetirementWithoutTheRunner(t *test
 		t.Run(string(kind), func(t *testing.T) {
 			runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: json.RawMessage(`{}`)}}
 			capability := New(kind, runner).WithProofs(dependencyProofs{})
-			unflagged := withMaterial(e, coreRequest())
-			unflagged.RetiredWithHosts = false
-			if _, err := capability.Destroy(context.Background(), unflagged); err == nil || runner.calls != 1 || runner.request.Operation != "destroy" {
-				t.Fatalf("the unflagged destroy did not reach the runner: calls %d (%v)", runner.calls, err)
-			}
-			if observed, err := capability.ObserveRemoval(context.Background(), unflagged); err != nil || observed.Effect != reconciliation.EffectUnknown || observed.Unknown == nil || observed.Unknown.Kind != lifecycle.UnknownUndecodable || runner.calls != 2 || runner.request.Operation != "observe" {
-				t.Fatalf("the unflagged removal observation did not reach the runner: calls %d (%+v, %v)", runner.calls, observed, err)
-			}
-			runner.calls = 0
 			e.ApplyProved = nil
 			result, err := capability.Destroy(context.Background(), e)
 			if err != nil || result.Outcome != reconciliation.OutcomeChanged || len(result.Produced) != 0 || runner.calls != 0 {
@@ -112,6 +104,37 @@ func TestRetiredDestroyAndItsObservationRecordRetirementWithoutTheRunner(t *test
 			observed, err := capability.ObserveRemoval(context.Background(), e)
 			if err != nil || observed.Effect != reconciliation.EffectCompleted || string(observed.Evidence) != string(result.Evidence) || len(observed.Produced) != 0 || runner.calls != 0 {
 				t.Fatalf("retired removal observation = %+v (%v), runner calls %d", observed, err, runner.calls)
+			}
+		})
+	}
+}
+
+// A core block that is neither kept nor retired with its hosts reads its frozen
+// identity, then refuses ceph.hosts-survive like the SMB, sign-on, consumer and
+// replication steps; it never reaches the native destroy or removal
+// observation (009 C6-03).
+func TestACoreBlockNeitherKeptNorRetiredRefusesAfterIdentity(t *testing.T) {
+	for kind, e := range retiredExecutions(t) {
+		t.Run(string(kind), func(t *testing.T) {
+			runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: json.RawMessage(`{}`)}}
+			capability := New(kind, runner).WithProofs(dependencyProofs{})
+			surviving := withMaterial(e, coreRequest())
+			surviving.RetiredWithHosts = false
+			result, err := capability.Destroy(context.Background(), surviving)
+			refusedStop(t, err, cephHostsSurvive, survivingReason, survivingRemedy)
+			observed, observeErr := capability.ObserveRemoval(context.Background(), surviving)
+			refusedStop(t, observeErr, cephHostsSurvive, survivingReason, survivingRemedy)
+			if result.Outcome != reconciliation.OutcomeFailed || observed.Effect != reconciliation.EffectUnknown || runner.calls != 0 {
+				t.Fatalf("a surviving removal = %+v / %+v, runner calls %d", result, observed, runner.calls)
+			}
+			foreign := surviving
+			foreign.Block.Object = "other"
+			result, err = capability.Destroy(context.Background(), foreign)
+			_, observeErr = capability.ObserveRemoval(context.Background(), foreign)
+			for _, err := range []error{err, observeErr} {
+				if d := diagnostics.Of(err); len(d) != 1 || d[0].Code != cephRequestInvalid.Code || runner.calls != 0 {
+					t.Fatalf("a surviving removal of another identity refused %+v, runner calls %d", d, runner.calls)
+				}
 			}
 		})
 	}

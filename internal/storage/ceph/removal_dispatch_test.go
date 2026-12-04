@@ -1,0 +1,157 @@
+package ceph
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+)
+
+type dispatchRow struct {
+	capability lifecycle.Capability
+	execution  lifecycle.Execution
+}
+
+type dispatchAnswer struct {
+	destroy, destroyStop, observed, observeStop, state, reason, refusal, probeStop string
+	refused                                                                        bool
+}
+
+func stopOf(err error) string {
+	if d := diagnostics.Of(err); len(d) != 0 {
+		return d[0].Code
+	}
+	if err != nil {
+		return "error"
+	}
+	return ""
+}
+
+func keptDispatch(e lifecycle.Execution) lifecycle.Execution {
+	e.Block.Inverse = &reconciliation.Inverse{KeptHosts: []string{"node-1"}}
+	e.Block.RequestDigest = strings.Repeat("d", 64)
+	e.Operation, e.RetiredWithHosts = "destroy-later", false
+	return e
+}
+
+func physicalProved(t *testing.T) ([]lifecycle.BlockEvidence, lifecycle.Execution, PhysicalRetirementCapability) {
+	t.Helper()
+	capability, execution, cluster, _ := physicalRetirementFixture(t)
+	prepared, err := capability.Apply(context.Background(), execution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution.ApplyProved = append(execution.ApplyProved, retirementRecord(execution.Block, reconciliation.Apply, prepared.Evidence))
+	canonical, _ := cluster.Canonical()
+	core := retirementBlock(t, ClusterBlockID(cluster.Cluster), string(api.CephCluster), cluster.Cluster, Implementation, canonical)
+	policy := execution.ApplyProved[len(execution.ApplyProved)-1]
+	execution.Block, execution.RetiredWithHosts, execution.Operation = core, true, "destroy-later"
+	return []lifecycle.BlockEvidence{policy}, execution, capability
+}
+
+// dispatchRows builds, per Ceph removal type, the execution each situation
+// runs: kept (a staged destroy keeps the hosts), retired (the hosts leave in
+// the same destroy), surviving (neither) and physical (the hosts leave
+// through their selected erasures).
+func dispatchRows(t *testing.T) map[string]map[string]dispatchRow {
+	t.Helper()
+	cluster := executionFor(t, coreRequest())
+	cluster.Operation, cluster.RetiredWithHosts = "destroy-later", true
+	_, smb := retiredSMB(t, requestMap("label", "mon", "count", 2))
+	_, signOn := signOnRun(t, "apply-original")
+	signOn.Operation, signOn.RetiredWithHosts = "destroy-later", true
+	consumer := lifecycle.Execution{Block: reconciliation.Block{BlockDefinition: managedExportPlan(t, false), RequestDigest: strings.Repeat("c", 64)}, ApplyOperation: "apply-original", Operation: "destroy-later", RetiredWithHosts: true}
+	_, replication := replicationExecution(t)
+	replication.Operation, replication.RetiredWithHosts = "destroy-later", true
+	policy, physicalCore, proofs := physicalProved(t)
+	rows := map[string]map[string]dispatchRow{}
+	for name, row := range map[string]dispatchRow{
+		"core":        {New(api.CephCluster, nil), cluster},
+		"smb":         {NewSMB(nil), smb},
+		"sign-on":     {NewSignOn(nil), signOn},
+		"consumer":    {NewConsumer(nil), consumer},
+		"replication": {NewReplication(nil), replication},
+	} {
+		surviving := row.execution
+		surviving.RetiredWithHosts = false
+		if name == "smb" {
+			surviving.ApplyProved = sambaProofs(t)
+		}
+		kept := keptDispatch(row.execution)
+		keptCapability := row.capability
+		if name == "core" {
+			kept, keptCapability = keptDispatch(clientExecution(t)), New(api.CephClient, nil)
+		}
+		physical := row.execution
+		physical.ApplyProved = append(slices.Clone(physical.ApplyProved), policy...)
+		physicalCapability := row.capability
+		if name == "core" {
+			physical, physicalCapability = physicalCore, New(api.CephCluster, nil).WithProofs(proofs.proofs)
+		}
+		rows[name] = map[string]dispatchRow{
+			"kept":      {keptCapability, kept},
+			"retired":   row,
+			"surviving": {row.capability, surviving},
+			"physical":  {physicalCapability, physical},
+		}
+	}
+	return rows
+}
+
+func dispatch(t *testing.T, row dispatchRow) (dispatchAnswer, string) {
+	t.Helper()
+	ctx := context.Background()
+	result, err := row.capability.Destroy(ctx, row.execution)
+	observed, observeErr := row.capability.ObserveRemoval(ctx, row.execution)
+	probe := lifecycle.Probe{Block: row.execution.Block, ApplyOperation: row.execution.ApplyOperation, ApplyProved: row.execution.ApplyProved, RetiredWithHosts: row.execution.RetiredWithHosts}
+	q, probeErr := row.capability.Quiescent(ctx, probe)
+	if err == nil && string(observed.Evidence) != string(result.Evidence) {
+		t.Errorf("the removal recorded %s and observes %s", result.Evidence, observed.Evidence)
+	}
+	return dispatchAnswer{destroy: string(result.Outcome), destroyStop: stopOf(err), observed: string(observed.Effect), observeStop: stopOf(observeErr),
+		state: q.State, reason: q.Reason, refusal: q.Refusal.Code, probeStop: stopOf(probeErr), refused: q.Refused}, string(result.Evidence)
+}
+
+// Every Ceph removal type (the core, SMB, sign-on, consumer and replication)
+// answers the same situation through one dispatch: each kept, retired,
+// surviving and physical step ends with one outcome and one stop whatever its
+// type, and the evidence each records is the bytes it recorded before the
+// dispatch was shared (testdata/removal-dispatch.golden, written at ecc8a6f18).
+func TestEveryCephDependentShareOneRemovalDispatch(t *testing.T) {
+	rows := dispatchRows(t)
+	situations := []string{"kept", "retired", "surviving", "physical"}
+	types := []string{"core", "smb", "sign-on", "consumer", "replication"}
+	var evidence strings.Builder
+	answers := map[string]map[string]dispatchAnswer{}
+	for _, situation := range situations {
+		answers[situation] = map[string]dispatchAnswer{}
+		for _, name := range types {
+			answer, recorded := dispatch(t, rows[name][situation])
+			answers[situation][name] = answer
+			if recorded == "" {
+				recorded = "none"
+			}
+			fmt.Fprintf(&evidence, "%s %s %s\n", name, situation, recorded)
+		}
+	}
+	matchesTextGolden(t, "removal-dispatch", []byte(evidence.String()))
+	want := map[string]dispatchAnswer{
+		"kept":      {destroy: string(reconciliation.OutcomeChanged), observed: string(reconciliation.EffectCompleted), state: lifecycle.Quiescent, reason: keptReason},
+		"retired":   {destroy: string(reconciliation.OutcomeChanged), observed: string(reconciliation.EffectCompleted), state: lifecycle.Quiescent, reason: retiredReason},
+		"surviving": {destroy: string(reconciliation.OutcomeFailed), destroyStop: cephHostsSurvive.Code, observed: string(reconciliation.EffectUnknown), observeStop: cephHostsSurvive.Code, state: lifecycle.Unproved, reason: survivingReason, refusal: cephHostsSurvive.Code, refused: true},
+		"physical":  {destroy: string(reconciliation.OutcomeChanged), observed: string(reconciliation.EffectCompleted), state: lifecycle.Quiescent, reason: pendingPhysicalReason},
+	}
+	for _, situation := range situations {
+		for _, name := range types {
+			if got := answers[situation][name]; got != want[situation] {
+				t.Errorf("%s %s answered %+v, want %+v", name, situation, got, want[situation])
+			}
+		}
+	}
+}

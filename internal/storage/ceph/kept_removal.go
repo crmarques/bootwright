@@ -74,12 +74,8 @@ func handedOut(r Request) string {
 	return ""
 }
 
-func (Capability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
-	r, err := DecodeRequest(block.Request)
-	if err != nil {
-		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
-	}
-	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal(handedOut(r), records))
+func (c Capability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, fate lifecycle.HostFate) lifecycle.KeptHostAnswer {
+	return c.removal().KeptHostsRefusal(block, records, fate)
 }
 
 func keptAccessRefusal(access string, records lifecycle.RemovalRecords) string {
@@ -96,34 +92,25 @@ func keptAccessRefusal(access string, records lifecycle.RemovalRecords) string {
 }
 
 func (c Capability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	removal, err := c.Removal(ctx, block)
-	if err != nil {
-		return removal, err
-	}
-	r, err := DecodeRequest(block.Request)
-	if err != nil {
-		return lifecycle.Removal{}, err
-	}
-	if r.Action != "cluster" {
-		removal.Description = "take back Ceph " + subjectOf(r, block.Object) + " with its cluster's teardown from its kept hosts"
-		return removal, nil
-	}
-	removal.Description = "take the Ceph cluster " + r.Cluster + " back from its kept hosts, which stay running"
-	removal.Impacts = []string{"stop and disable every manager of the cluster on each host before any host is cleaned"}
+	return c.removal().KeptHostsRemoval(ctx, block)
+}
+
+func keptClusterTeardown(r Request) ([]string, []reconciliation.LocatedEffect) {
+	impacts := []string{"stop and disable every manager of the cluster on each host before any host is cleaned"}
 	for _, host := range r.Hosts {
-		removal.Impacts = append(removal.Impacts, "remove the cluster's FSID from Machine/"+host.Machine+": its daemons, data, logs and units",
+		impacts = append(impacts, "remove the cluster's FSID from Machine/"+host.Machine+": its daemons, data, logs and units",
 			"remove the cluster-key line, the sshd drop-in, the registry credential and Bootwright's cluster records from Machine/"+host.Machine)
 		for _, path := range devicePaths(host) {
-			removal.Impacts = append(removal.Impacts, "zap the OSD volumes tagged with the cluster's FSID on "+path+" of Machine/"+host.Machine)
+			impacts = append(impacts, "zap the OSD volumes tagged with the cluster's FSID on "+path+" of Machine/"+host.Machine)
 		}
 	}
+	var effects []reconciliation.LocatedEffect
 	for _, host := range r.Hosts {
 		if host.Physical {
-			removal.Effects = append(removal.Effects, reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.RootOf(host.Machine), "the disks of "+host.Machine+", zapped of every volume, signature and label of "+r.Cluster+" but not erased", reconciliation.RetainedOutlivesContext))
+			effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.RootOf(host.Machine), "the disks of "+host.Machine+", zapped of every volume, signature and label of "+r.Cluster+" but not erased", reconciliation.RetainedOutlivesContext))
 		}
 	}
-	slices.SortFunc(removal.Effects, reconciliation.CompareEffects)
-	return removal, nil
+	return impacts, effects
 }
 
 func devicePaths(host Host) []string {

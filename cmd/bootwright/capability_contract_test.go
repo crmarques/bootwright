@@ -118,11 +118,6 @@ type contractRow struct {
 	// installation retains the installed system but withdraws the content its
 	// presence reports, so it does not keep presence.
 	removalKeepsPresence bool
-	// removalUnproved says, by its spec section, why no removal of a frozen
-	// block it names is ever proved by its own evidence: that block's destroy
-	// and removal observation hold its absence and partial evidence to
-	// proving nothing.
-	removalUnproved func(reconciliation.Block) string
 	// removalObservesNothing says why a binding's removal resolution runs no
 	// adapter: its removal changes nothing a run could observe, so the
 	// resolution is always the removal's completion, whatever the target
@@ -256,11 +251,9 @@ func contractRowVariants() []contractRow {
 	}
 	variants := []contractRow{host("physical-3-nodes-ceph")}
 	for _, row := range contractRows() {
-		if row.implementation == ceph.Implementation {
-			variants = append(variants, contractCephRetiredRow(row, row.example))
-			if slices.Contains(contractCephPhysicalKinds, api.Kind(row.kind)) {
-				variants = append(variants, contractCephRetiredRow(row, "physical-3-nodes-ceph"))
-			}
+		if row.implementation == ceph.Implementation && slices.Contains(contractCephPhysicalKinds, api.Kind(row.kind)) {
+			row.example, row.completes = "physical-3-nodes-ceph", append(slices.Clone(row.completes), ".hosts")
+			variants = append(variants, row)
 		}
 	}
 	return variants
@@ -269,18 +262,6 @@ func contractRowVariants() []contractRow {
 // contractCephPhysicalKinds are the Ceph core kinds physical-3-nodes-ceph
 // plans, whose retirement reads the physical retirement policy.
 var contractCephPhysicalKinds = []api.Kind{api.CephCluster, api.CephPlacementPolicy, api.CephPool, api.CephClient, api.CephRBDImage, api.CephFilesystem, api.CephSubvolume}
-
-// contractCephRetiredRow is a Ceph core row on an example whose whole destroy
-// retires its blocks with their hosts (specs/ceph.md, Removal and
-// concurrency): its destroy and removal observation answer from the frozen
-// block and the evidence they were handed.
-func contractCephRetiredRow(row contractRow, example string) contractRow {
-	row.example, row.setup, row.runnerFree = example, contractRetiredWithHosts, contractCephRetired
-	if example == "physical-3-nodes-ceph" {
-		row.completes = append(slices.Clone(row.completes), ".hosts")
-	}
-	return row
-}
 
 func contractRows() []contractRow {
 	return []contractRow{
@@ -461,7 +442,7 @@ func contractCephCoreRow(kind api.Kind, example string) contractRow {
 		absence:     map[string]any{"absent": nil, "postcondition": nil},
 		partial:     map[string]any{"postcondition": nil, "ready": false, "partial": true},
 		completes:   []string{".auxiliary", ".client.caps.mds", ".client.subvolumePath", ".fsid", ".image", ".nfsExport.subvolumePath", ".owner"},
-		completedBy: contractCephCoreCompleted, removalUnproved: contractCephClusterRemoval,
+		completedBy: contractCephCoreCompleted, setup: contractRetiredWithHosts, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
 		drift: map[string]any{"health": "HEALTH_ERR"}}
 }
 
@@ -1419,9 +1400,6 @@ func contractRemovalObservations(t *testing.T, row contractRow, block reconcilia
 			break
 		}
 		rule.want = contractReads(row, rule.property, rule.want)
-		if (rule.property == "observe-removal-proves-absence" || rule.property == "observe-removal-reads-partial") && contractRemovalUnproved(row, block) {
-			rule.want = reconciliation.EffectUnknown
-		}
 		runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: rule.evidence}, nil)
 		if _, observation, _ := contractCall(capability, "observe-removal", execution); observation.Effect != rule.want {
 			findings.record(row, rule.property,
@@ -1552,9 +1530,6 @@ func contractEvidenceControls(t *testing.T, row contractRow, block reconciliatio
 		{"apply", "changed", presence, reconciliation.OutcomeChanged},
 		{"apply", "unchanged", presence, applyWant},
 		{"destroy", destroyWant, absence, destroyWant},
-	}
-	if contractRemovalUnproved(row, block) {
-		controls[2].want = reconciliation.OutcomeUnknown
 	}
 	for _, control := range controls {
 		if !contractRuns(row, control.operation) {
@@ -2483,12 +2458,6 @@ func contractProvidedRegistrationPresence(_ *testing.T, _ lifecycle.Execution) m
 func contractProvidedUpdatePresence(_ *testing.T, _ lifecycle.Execution) map[string]any {
 	return map[string]any{"postcondition": true, "version": providedupdate.EvidenceVersion, "state": "complete",
 		"release": "9.8", "packages": 2, "rebooted": true}
-}
-
-// contractRemovalUnproved reports whether the row names the block as one no
-// removal of its own evidence ever proves.
-func contractRemovalUnproved(row contractRow, block reconciliation.Block) bool {
-	return row.removalUnproved != nil && row.removalUnproved(block) != ""
 }
 
 // contractReads is what an observation of this property's evidence is read as:

@@ -202,6 +202,12 @@ func TestGatewayRemovalObservationDeclaresNoMonitoringOutput(t *testing.T) {
 	} {
 		runner := &recordingRunner{}
 		err := observe(New(api.CephCluster, runner).WithProofs(dependencyProofs{}))
+		if name == "removal" {
+			if d := diagnostics.Of(err); runner.calls != 0 || len(d) != 1 || d[0].Code != cephHostsSurvive.Code {
+				t.Fatalf("the removal of a gateway whose hosts survive ran %d times: %+v", runner.calls, d)
+			}
+			continue
+		}
 		if runner.calls != 1 {
 			t.Fatalf("the %s ran %d times: %+v", name, runner.calls, diagnostics.Of(err))
 		}

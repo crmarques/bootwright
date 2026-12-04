@@ -301,24 +301,20 @@ block ceph-gateway-objects
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request e15560f2cd44b966
   exclusive ceph-rgw/ceph-lab
   consumes data-loss
-  impact remove Ceph object gateway objects
+  impact retire Ceph object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph object gateway objects" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph object gateway objects" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph object gateway objects" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request e1b9b60f6605903e
   consumes data-loss
-  impact remove Ceph service crash of ceph-lab
+  impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 3ec725183ac3bb69
   impact close-listener 192.0.2.1:3128
@@ -334,110 +330,92 @@ block ceph-gateway-objects-pool-buckets-data
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 294269f8b778ba90
   consumes data-loss
   depends ceph-gateway-objects
-  impact remove Ceph zone pool objects.rgw.buckets.data of object gateway objects
+  impact retire Ceph zone pool objects.rgw.buckets.data of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph zone pool objects.rgw.buckets.data of object gateway objects" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph zone pool objects.rgw.buckets.data of object gateway objects" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph zone pool objects.rgw.buckets.data of object gateway objects" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.buckets.data of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-gateway-objects-pool-buckets-index
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 81084f9fc54ed0fa
   consumes data-loss
   depends ceph-gateway-objects
-  impact remove Ceph zone pool objects.rgw.buckets.index of object gateway objects
+  impact retire Ceph zone pool objects.rgw.buckets.index of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph zone pool objects.rgw.buckets.index of object gateway objects" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph zone pool objects.rgw.buckets.index of object gateway objects" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph zone pool objects.rgw.buckets.index of object gateway objects" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.buckets.index of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-gateway-objects-pool-buckets-non-ec
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request b96cd5f42b5a2ba8
   consumes data-loss
   depends ceph-gateway-objects
-  impact remove Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects
+  impact retire Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-gateway-objects-pool-control
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 1d8194e539783544
   consumes data-loss
   depends ceph-gateway-objects
-  impact remove Ceph zone pool objects.rgw.control of object gateway objects
+  impact retire Ceph zone pool objects.rgw.control of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph zone pool objects.rgw.control of object gateway objects" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph zone pool objects.rgw.control of object gateway objects" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph zone pool objects.rgw.control of object gateway objects" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.control of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-gateway-objects-pool-dedup
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0fec9127bd98c991
   consumes data-loss
   depends ceph-gateway-objects
-  impact remove Ceph zone pool objects.rgw.dedup of object gateway objects
+  impact retire Ceph zone pool objects.rgw.dedup of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph zone pool objects.rgw.dedup of object gateway objects" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph zone pool objects.rgw.dedup of object gateway objects" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph zone pool objects.rgw.dedup of object gateway objects" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.dedup of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-gateway-objects-pool-log
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 6c8f3d7da1f37f66
   consumes data-loss
   depends ceph-gateway-objects
-  impact remove Ceph zone pool objects.rgw.log of object gateway objects
+  impact retire Ceph zone pool objects.rgw.log of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph zone pool objects.rgw.log of object gateway objects" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph zone pool objects.rgw.log of object gateway objects" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph zone pool objects.rgw.log of object gateway objects" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.log of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-gateway-objects-pool-meta
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request ac999fb20e0bbaf9
   consumes data-loss
   depends ceph-gateway-objects
-  impact remove Ceph zone pool objects.rgw.meta of object gateway objects
+  impact retire Ceph zone pool objects.rgw.meta of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph zone pool objects.rgw.meta of object gateway objects" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph zone pool objects.rgw.meta of object gateway objects" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph zone pool objects.rgw.meta of object gateway objects" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.meta of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-gateway-objects-pool-otp
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request b449ffdd1cbe3545
   consumes data-loss
   depends ceph-gateway-objects
-  impact remove Ceph zone pool objects.rgw.otp of object gateway objects
+  impact retire Ceph zone pool objects.rgw.otp of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph zone pool objects.rgw.otp of object gateway objects" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph zone pool objects.rgw.otp of object gateway objects" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph zone pool objects.rgw.otp of object gateway objects" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph zone pool objects.rgw.otp of object gateway objects" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request e6914bacab80b80c
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   consumes data-loss
   depends ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-service-ceph-lab-crash
-  impact remove Ceph cluster ceph-lab
+  impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph cluster ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph cluster ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph cluster ceph-lab" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request b0df74ebaecd461e
   exclusive ceph-host/rhel-01

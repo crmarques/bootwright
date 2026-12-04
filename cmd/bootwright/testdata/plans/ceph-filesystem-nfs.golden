@@ -280,35 +280,29 @@ block ceph-nfs-export-docs
 block ceph-nfs-export-docs
   CephNFSExport/docs storage-ceph-core-v1 stage clusters request 9bc8c166dd54045b
   consumes data-loss
-  impact remove Ceph NFS export docs
+  impact retire Ceph NFS export docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph NFS export docs" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph NFS export docs" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph NFS export docs" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph NFS export docs" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-nfs-export-files-root
   CephNFSExport/files-root storage-ceph-core-v1 stage clusters request c0ac66ce1622ba7d
   consumes data-loss
-  impact remove Ceph NFS export files-root
+  impact retire Ceph NFS export files-root with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph NFS export files-root" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph NFS export files-root" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph NFS export files-root" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph NFS export files-root" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 3cd5ef60d0b6d06b
   consumes data-loss
-  impact remove Ceph service crash of ceph-lab
+  impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request d6acbf90210cc28e
   impact close-listener 192.0.2.1:3128
@@ -324,85 +318,71 @@ block ceph-service-ceph-lab-nfs-shares
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d01693210f036e8b
   consumes data-loss
   depends ceph-nfs-export-docs ceph-nfs-export-files-root
-  impact remove Ceph service nfs.shares of ceph-lab
+  impact retire Ceph service nfs.shares of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph service nfs.shares of ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph service nfs.shares of ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph service nfs.shares of ceph-lab" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph service nfs.shares of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request 7d2a3a7bc4b7317d
   consumes data-loss
   depends ceph-nfs-export-docs
-  impact remove Ceph subvolume docs
+  impact retire Ceph subvolume docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph subvolume docs" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph subvolume docs" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph subvolume docs" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph subvolume docs" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request 23e35aafb6fced3f
   consumes data-loss
   depends ceph-nfs-export-files-root ceph-subvolume-docs
-  impact remove Ceph filesystem files
+  impact retire Ceph filesystem files with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph filesystem files" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph filesystem files" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph filesystem files" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph filesystem files" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-settings-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 358e8db3ebf9161d
   exclusive ceph-mgr/ceph-lab
   consumes data-loss
   depends ceph-service-ceph-lab-crash ceph-service-ceph-lab-nfs-shares
-  impact remove Ceph settings ceph-lab
+  impact retire Ceph settings ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph settings ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph settings ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph settings ceph-lab" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph settings ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 7454d99ef1bb8dd0
   consumes data-loss
   depends ceph-filesystem-files
-  impact remove Ceph pool cephfs-data
+  impact retire Ceph pool cephfs-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph pool cephfs-data" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph pool cephfs-data" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph pool cephfs-data" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph pool cephfs-data" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 6730a2111e669d46
   consumes data-loss
   depends ceph-filesystem-files
-  impact remove Ceph pool cephfs-metadata
+  impact retire Ceph pool cephfs-metadata with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph pool cephfs-metadata" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph pool cephfs-metadata" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph pool cephfs-metadata" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph pool cephfs-metadata" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 396f59e08bf697a9
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   consumes data-loss
   depends ceph-filesystem-files ceph-nfs-export-docs ceph-nfs-export-files-root ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-service-ceph-lab-crash ceph-service-ceph-lab-nfs-shares ceph-settings-ceph-lab ceph-subvolume-docs
-  impact remove Ceph cluster ceph-lab
+  impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
-  effect data machine/rhel-01/root "Ceph cluster ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph cluster ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph cluster ceph-lab" leaves-with machine-rhel-03
+  effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 8f6d57553881fcf1
   exclusive ceph-host/rhel-01

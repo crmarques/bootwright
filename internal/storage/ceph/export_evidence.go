@@ -239,16 +239,33 @@ func (ConsumerCapability) Facts(block reconciliation.Block) (lifecycle.Facts, er
 	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, boundMachines(r.Machines, r.Provided)), Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}, err
 }
 func (c ConsumerCapability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Removal{}, err
-	}
-	r, err := DecodeConsumerRequest(block.Request)
-	machines := boundMachines(r.Machines, r.Provided)
-	if len(machines) == 0 {
-		machines = r.Machines
-	}
-	return lifecycle.Removal{Description: "retire Ceph consumer " + r.Name + " with its owned hosts", Impacts: []string{"retire Ceph consumer " + r.Name + " with its owned hosts"},
-		Effects: leftOn(machines, reconciliation.EffectCredential, "the Ceph consumer "+r.Name+" and its keys"), Consumes: []string{reconciliation.AuthorizationDataLoss}}, err
+	return c.removal().Removal(ctx, block)
+}
+
+func consumerRetiring(r ConsumerRequest) cephRetiring {
+	return cephRetiring{subject: "consumer " + r.Name, clusters: []string{r.Cluster}, machines: r.Machines, class: reconciliation.EffectCredential, object: "the Ceph consumer " + r.Name + " and its keys",
+		access:          "the CephX keys of consumer " + r.Name,
+		keptDescription: "take back Ceph consumer " + r.Name + " of " + r.Cluster + " with its cluster's teardown from its kept hosts",
+		keptImpacts:     []string{"take back consumer " + r.Name + " with the cluster", keptWithCluster}}
+}
+
+func (c ConsumerCapability) removal() cephRemoval {
+	retire, observe := recordedRetirement(c.retirement)
+	return cephRemoval{retiring: func(block reconciliation.Block) (cephRetiring, error) {
+		r, err := DecodeConsumerRequest(block.Request)
+		retiring := consumerRetiring(r)
+		retiring.pending = func(ctx context.Context, e lifecycle.Execution) (bool, error) {
+			if _, err := c.identity(ctx, e); err != nil {
+				return false, err
+			}
+			pending, err := pendingPhysicalClusters(e, []string{r.Cluster}, r.Machines)
+			if err == nil && r.PhysicalHosts && len(pending) == 0 {
+				err = policyRefused{physicalRemovalRefusal()}
+			}
+			return len(pending) != 0, err
+		}
+		return retiring, err
+	}, identity: identityOf(c.identity), retire: retire, observe: observe}
 }
 
 func (c ConsumerCapability) retirement(ctx context.Context, e lifecycle.Execution) (json.RawMessage, error) {
@@ -269,53 +286,13 @@ func (c ConsumerCapability) retirement(ctx context.Context, e lifecycle.Executio
 	return json.Marshal(Retirement{Action: "export", Cluster: r.Cluster, FSID: FSIDFor(e.ApplyOperation, r.Cluster), RetiredWith: r.Machines, PendingErase: len(pending) != 0})
 }
 func (c ConsumerCapability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	if keptBlock(e.Block) {
-		return destroyKeptWith(ctx, e)
-	}
-	data, err := c.retirement(ctx, e)
-	if err != nil {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
-	}
-	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: data}, nil
+	return c.removal().Destroy(ctx, e)
 }
 func (c ConsumerCapability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	if keptBlock(e.Block) {
-		return observeKeptWith(ctx, e)
-	}
-	data, err := c.retirement(ctx, e)
-	if err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
-	}
-	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: data}, nil
+	return c.removal().ObserveRemoval(ctx, e)
 }
 func (c ConsumerCapability) Quiescent(ctx context.Context, p lifecycle.Probe) (lifecycle.Quiescence, error) {
-	if keptBlock(p.Block) && ctx.Err() == nil {
-		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: keptReason}, nil
-	}
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-	}
-	r, err := DecodeConsumerRequest(p.Block.Request)
-	if err != nil {
-		return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-	}
-	if !p.RetiredWithHosts {
-		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
-	}
-	if _, err := c.identity(ctx, p.Execution()); err != nil {
-		return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-	}
-	pending, err := pendingPhysicalClusters(p.Execution(), []string{r.Cluster}, r.Machines)
-	if err != nil {
-		return lifecycle.Quiescence{State: lifecycle.Unproved}, err
-	}
-	if r.PhysicalHosts && len(pending) == 0 {
-		return lifecycle.Quiescence{State: lifecycle.Unproved}, physicalRemovalRefusal()
-	}
-	if len(pending) != 0 {
-		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: pendingPhysicalReason}, nil
-	}
-	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
+	return c.removal().Quiescent(ctx, p)
 }
 
 func exportKey(value, kind string) bool {

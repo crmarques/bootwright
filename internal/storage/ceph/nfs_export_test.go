@@ -81,7 +81,7 @@ func TestNFSExportBlockDependsOnUnitAndBacking(t *testing.T) {
 			t.Fatalf("the export block depends on %v and requires %v", block.Dependencies, block.Requires)
 		}
 		removal, err := New(api.CephNFSExport, nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: block})
-		if err != nil || removal.Description != "remove Ceph NFS export docs" {
+		if err != nil || removal.Description != "retire Ceph NFS export docs with the hosts of example" {
 			t.Fatalf("the export removal is %+v (%v)", removal, err)
 		}
 	}

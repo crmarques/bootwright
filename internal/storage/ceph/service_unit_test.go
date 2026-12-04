@@ -81,7 +81,7 @@ func TestServiceUnitBlocksFollowClusterBlock(t *testing.T) {
 		t.Fatalf("the unit request is %+v (%v)", r, err)
 	}
 	removal, err := New(api.CephCluster, nil).Removal(context.Background(), unit)
-	if err != nil || removal.Description != "remove Ceph service nfs.files of example" {
+	if err != nil || removal.Description != "retire Ceph service nfs.files of example with the hosts of example" {
 		t.Fatalf("the unit removal is %+v (%v)", removal, err)
 	}
 }
@@ -397,7 +397,7 @@ func TestEveryClusterPlansOneDerivedCrashUnit(t *testing.T) {
 		t.Fatalf("the crash document is %s, want %s", r.Service.Documents[0], want)
 	}
 	removal, err := New(api.CephCluster, nil).Removal(context.Background(), unit)
-	if err != nil || removal.Description != "remove Ceph service crash of example" {
+	if err != nil || removal.Description != "retire Ceph service crash of example with the hosts of example" {
 		t.Fatalf("the crash removal is %+v (%v)", removal, err)
 	}
 	mirrored := cephIDs(cephPlan(t, settingsCatalog(t, []api.Value{rbdMirrorRequestService()})))

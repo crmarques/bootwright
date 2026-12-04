@@ -17,7 +17,6 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
@@ -249,16 +248,6 @@ func contractCephCoreCompleted(t *testing.T, execution lifecycle.Execution, cano
 		}
 	}
 	return problems
-}
-
-// contractCephClusterRemoval names the one Ceph core block no removal of its
-// own proves: the cluster's.
-func contractCephClusterRemoval(block reconciliation.Block) string {
-	request, err := ceph.DecodeRequest(block.Request)
-	if err != nil || request.Action != "cluster" {
-		return ""
-	}
-	return "specs/ceph.md, Removal and concurrency: a cluster is removed only retired with its hosts, and its surviving hosts refuse ceph.hosts-survive until B491, so no evidence of its own proves its removal"
 }
 
 // contractCephUUID is the zone and subvolume identifier a Ceph core proof names.

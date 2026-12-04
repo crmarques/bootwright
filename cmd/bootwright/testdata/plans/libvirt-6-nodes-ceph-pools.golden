@@ -419,58 +419,38 @@ block ceph-rbd-replicated-disk
 block ceph-rbd-ec22-disk
   CephRBDImage/ec22-disk storage-ceph-core-v1 stage clusters request 958bea723b833f62
   consumes data-loss
-  impact remove Ceph rbd ec22-disk
+  impact retire Ceph rbd ec22-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph rbd ec22-disk" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph rbd ec22-disk" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph rbd ec22-disk" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph rbd ec22-disk" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph rbd ec22-disk" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph rbd ec22-disk" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph rbd ec22-disk" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block ceph-rbd-ec42-disk
   CephRBDImage/ec42-disk storage-ceph-core-v1 stage clusters request 9ae50a58b0d1ec04
   consumes data-loss
-  impact remove Ceph rbd ec42-disk
+  impact retire Ceph rbd ec42-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph rbd ec42-disk" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph rbd ec42-disk" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph rbd ec42-disk" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph rbd ec42-disk" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph rbd ec42-disk" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph rbd ec42-disk" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph rbd ec42-disk" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block ceph-rbd-replicated-disk
   CephRBDImage/replicated-disk storage-ceph-core-v1 stage clusters request 415458399f4523b2
   consumes data-loss
-  impact remove Ceph rbd replicated-disk
+  impact retire Ceph rbd replicated-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph rbd replicated-disk" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph rbd replicated-disk" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph rbd replicated-disk" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph rbd replicated-disk" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph rbd replicated-disk" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph rbd replicated-disk" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph rbd replicated-disk" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request ff0c9460daf9b373
   consumes data-loss
-  impact remove Ceph service crash of ceph-lab
+  impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph service crash of ceph-lab" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 4d7d1a3ce752ee33
   impact close-listener 192.0.2.1:3128
@@ -486,92 +466,62 @@ block ceph-pool-ec22-data
   CephPool/ec22-data storage-ceph-core-v1 stage clusters request 9b6e24dbd8881bb0
   consumes data-loss
   depends ceph-rbd-ec22-disk
-  impact remove Ceph pool ec22-data
+  impact retire Ceph pool ec22-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph pool ec22-data" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph pool ec22-data" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph pool ec22-data" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph pool ec22-data" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph pool ec22-data" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph pool ec22-data" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph pool ec22-data" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block ceph-pool-ec42-data
   CephPool/ec42-data storage-ceph-core-v1 stage clusters request b0eaccaf5daf44a7
   consumes data-loss
   depends ceph-rbd-ec42-disk
-  impact remove Ceph pool ec42-data
+  impact retire Ceph pool ec42-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph pool ec42-data" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph pool ec42-data" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph pool ec42-data" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph pool ec42-data" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph pool ec42-data" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph pool ec42-data" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph pool ec42-data" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block ceph-pool-rbd-headers
   CephPool/rbd-headers storage-ceph-core-v1 stage clusters request d22d16a21b1d7c7f
   consumes data-loss
   depends ceph-rbd-ec22-disk ceph-rbd-ec42-disk
-  impact remove Ceph pool rbd-headers
+  impact retire Ceph pool rbd-headers with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph pool rbd-headers" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph pool rbd-headers" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph pool rbd-headers" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph pool rbd-headers" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph pool rbd-headers" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph pool rbd-headers" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph pool rbd-headers" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block ceph-pool-rbd-replicated
   CephPool/rbd-replicated storage-ceph-core-v1 stage clusters request a41a2f3b012fccc0
   consumes data-loss
   depends ceph-rbd-replicated-disk
-  impact remove Ceph pool rbd-replicated
+  impact retire Ceph pool rbd-replicated with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph pool rbd-replicated" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph pool rbd-replicated" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph pool rbd-replicated" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph pool rbd-replicated" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph pool rbd-replicated" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph pool rbd-replicated" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph pool rbd-replicated" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request bf5b9fdfb6c38d47
   consumes data-loss
   depends ceph-pool-rbd-replicated
-  impact remove Ceph policy ssd-hosts
+  impact retire Ceph policy ssd-hosts with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph policy ssd-hosts" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph policy ssd-hosts" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph policy ssd-hosts" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph policy ssd-hosts" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph policy ssd-hosts" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph policy ssd-hosts" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph policy ssd-hosts" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request c12bc3fc975b5241
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   consumes data-loss
   depends ceph-policy-ssd-hosts ceph-pool-ec22-data ceph-pool-ec42-data ceph-pool-rbd-headers ceph-pool-rbd-replicated ceph-rbd-ec22-disk ceph-rbd-ec42-disk ceph-rbd-replicated-disk ceph-service-ceph-lab-crash
-  impact remove Ceph cluster ceph-lab
+  impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
-  effect data machine/rhel-01/root "Ceph cluster ceph-lab" leaves-with machine-rhel-01
-  effect data machine/rhel-02/root "Ceph cluster ceph-lab" leaves-with machine-rhel-02
-  effect data machine/rhel-03/root "Ceph cluster ceph-lab" leaves-with machine-rhel-03
-  effect data machine/rhel-04/root "Ceph cluster ceph-lab" leaves-with machine-rhel-04
-  effect data machine/rhel-05/root "Ceph cluster ceph-lab" leaves-with machine-rhel-05
-  effect data machine/rhel-06/root "Ceph cluster ceph-lab" leaves-with machine-rhel-06
+  effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request a158b426f779145d
   exclusive ceph-host/rhel-01

@@ -209,8 +209,8 @@ func (c ConsumerCapability) Plan(ctx context.Context, input lifecycle.PlanInput)
 		impacts := append([]string{"create per-consumer Ceph principals for " + obj.Name()}, exportGrant(r.Filesystem, refs.Get("objectGatewayRef").Text())...)
 		consumes := []string{}
 		if input.Verb == reconciliation.Destroy {
-			impacts = []string{"retire Ceph consumer " + obj.Name() + " with its owned hosts"}
-			consumes = []string{reconciliation.AuthorizationDataLoss}
+			removal := retiringRemoval(consumerRetiring(r))
+			impacts, consumes = removal.Impacts, removal.Consumes
 		}
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: ConsumerBlockID(obj.Name()), Description: impacts[0], Stage: reconciliation.StageClusters, Kind: string(api.CephConsumer), Object: obj.Name(), Implementation: ConsumerImplementation, ContentDigest: ConsumerContentDigest(), Request: canonical, Requires: requires, Dependencies: dependencies, Exclusive: exclusiveFor("consumer", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster), Impacts: impacts, Consumes: consumes})
 		plan.Secrets = append(plan.Secrets, r.HostSecretRefs...)

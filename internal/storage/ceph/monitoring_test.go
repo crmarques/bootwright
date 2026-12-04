@@ -173,11 +173,11 @@ func TestMonitoringUnitFollowsClusterAndImageBlocks(t *testing.T) {
 		t.Fatalf("the cluster block carries %+v (%v)", core, err)
 	}
 	removal, err := New(api.CephCluster, nil).Removal(context.Background(), unit)
-	if err != nil || removal.Description != "remove Ceph service monitoring of example" || !slices.Equal(removal.Impacts, []string{"remove Ceph service monitoring of example"}) {
+	if err != nil || removal.Description != "retire Ceph service monitoring of example with the hosts of example" || !slices.Equal(removal.Impacts, []string{removal.Description}) {
 		t.Fatalf("the monitoring removal is %+v (%v)", removal, err)
 	}
 	destroy := destroyDefinition(t, settingsCatalog(t, services), unit.ID)
-	if !slices.Equal(destroy.Impacts, []string{"remove Ceph service monitoring of example"}) {
+	if !slices.Equal(destroy.Impacts, removal.Impacts) {
 		t.Fatalf("the destroy plan lists %v", destroy.Impacts)
 	}
 	cluster, _ := settingsCatalog(t, services).Find(api.CephCluster, "example")

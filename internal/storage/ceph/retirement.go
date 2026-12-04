@@ -236,22 +236,6 @@ func (c SMBCapability) retirement(ctx context.Context, e lifecycle.Execution) (j
 	return evidence, nil
 }
 
-func (c SMBCapability) retire(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	evidence, err := c.retirement(ctx, e)
-	if err != nil {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
-	}
-	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: evidence}, nil
-}
-
-func (c SMBCapability) observeRetirement(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	evidence, err := c.retirement(ctx, e)
-	if err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
-	}
-	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
-}
-
 func evaluateRetirement(data []byte, want Retirement, retired bool) (reconciliation.EffectState, error) {
 	if !retired {
 		return reconciliation.EffectUnknown, evidenceFailure()

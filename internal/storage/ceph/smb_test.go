@@ -599,7 +599,7 @@ func TestSMBOnlineRemovalRefusesWithB491(t *testing.T) {
 		t.Fatalf("online removal = %+v / %+v, calls %d", result, observed, runner.calls)
 	}
 	removal, err := capability.Removal(context.Background(), e.Block)
-	if err != nil || removal.Description != "remove Ceph SMB cluster files of smb-files" || !slices.Equal(removal.Impacts, []string{removal.Description}) || !slices.Equal(removal.Consumes, []string{reconciliation.AuthorizationDataLoss}) {
+	if err != nil || removal.Description != "retire Ceph SMB cluster files of smb-files with the hosts of example" || !slices.Equal(removal.Impacts, []string{removal.Description}) || !slices.Equal(removal.Consumes, []string{reconciliation.AuthorizationDataLoss}) {
 		t.Fatalf("removal = %+v (%v)", removal, err)
 	}
 }
@@ -652,9 +652,9 @@ func TestSMBPlanNamesItsSecretsAndSubjects(t *testing.T) {
 	catalog := smbGraph(t)
 	subjects := []string{"SMB cluster files of smb-files", "SMB share docs of smb-docs", "SMB users and groups users of smb-users"}
 	for verb, want := range map[reconciliation.Verb]struct {
-		action   string
-		consumes []string
-	}{reconciliation.Apply: {"realize", []string{}}, reconciliation.Destroy: {"remove", []string{reconciliation.AuthorizationDataLoss}}} {
+		action, after string
+		consumes      []string
+	}{reconciliation.Apply: {"realize", "", []string{}}, reconciliation.Destroy: {"retire", " with the hosts of example", []string{reconciliation.AuthorizationDataLoss}}} {
 		input := lifecycle.PlanInput{Verb: verb, Context: lifecycle.ContextIdentity{Name: "synthetic"}, State: compilation.NewState(catalog, catalog, nil), Controller: "controller"}
 		plan, err := NewSMB(nil).Plan(context.Background(), input)
 		if err != nil {
@@ -676,7 +676,7 @@ func TestSMBPlanNamesItsSecretsAndSubjects(t *testing.T) {
 		slices.Sort(descriptions)
 		wantDescriptions := []string{}
 		for _, subject := range subjects {
-			wantDescriptions = append(wantDescriptions, want.action+" Ceph "+subject)
+			wantDescriptions = append(wantDescriptions, want.action+" Ceph "+subject+want.after)
 		}
 		if !slices.Equal(descriptions, wantDescriptions) {
 			t.Fatalf("%s: descriptions %v, want %v", verb, descriptions, wantDescriptions)
