@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -78,7 +79,9 @@ func (f *setupFixture) count(event string) int {
 	return count
 }
 
-func (f *setupFixture) Confirm(context.Context, string, string) error {
+func (*setupFixture) Interactive() bool { return true }
+
+func (f *setupFixture) Confirm(context.Context, confirm.Question) error {
 	f.record("confirm")
 	return f.confirm
 }

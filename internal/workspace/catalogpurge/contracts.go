@@ -47,7 +47,3 @@ type Store interface {
 	PlanCatalogPurge(context.Context, Kind, bool, References) (Plan, error)
 	CommitCatalogPurge(context.Context, Plan, References) (int, error)
 }
-
-type Confirmer interface {
-	Confirm(context.Context, string, string) error
-}

@@ -12,6 +12,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/fanout"
@@ -31,7 +32,7 @@ type Service struct {
 	runtime     Runtime
 	runner      Runner
 	begin       lifecycle.BeginInvocation
-	confirmer   Confirmer
+	confirmer   confirm.Confirmer
 	reporter    Reporter
 	selection   CurrentSelection
 	access      HostAccess
@@ -40,10 +41,10 @@ type Service struct {
 // New binds a power service. begin is the power runner's invocation scope,
 // which lets several Machines of one context run at once.
 func New(state EffectiveState, realization Realization, identities Identities, runtime Runtime, runner Runner,
-	begin lifecycle.BeginInvocation, confirmer Confirmer, reporter Reporter, selection CurrentSelection) Service {
+	begin lifecycle.BeginInvocation, confirmer confirm.Confirmer, reporter Reporter, selection CurrentSelection) Service {
 	return Service{
 		state: state, realization: realization, identities: identities, runtime: runtime, runner: runner,
-		begin: begin, confirmer: confirmer, reporter: reporter, selection: selection,
+		begin: begin, confirmer: confirm.Required(confirmer), reporter: reporter, selection: selection,
 	}
 }
 

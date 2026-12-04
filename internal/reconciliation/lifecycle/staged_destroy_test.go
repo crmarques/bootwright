@@ -400,7 +400,7 @@ func TestEveryRemedyOverAStagedDestroyRepeatsItsFloor(t *testing.T) {
 		"a missing authorization":       {consumes: dataLoss, code: authorizeMissing.Code},
 		"a stale authorization":         {consumes: dataLoss, request: DestroyRequest{Authorizations: []string{"data-loss=0000000000"}}, code: authorizeStale.Code},
 		"an unneeded authorization":     {request: DestroyRequest{Authorizations: []string{"data-loss"}}, code: authorizeUnneeded.Code},
-		"a confirmation":                {consumes: dataLoss, request: DestroyRequest{Authorizations: []string{"data-loss"}}, code: engineConfirmationRequired.Code, prompt: true},
+		"no confirmer":                  {consumes: dataLoss, request: DestroyRequest{Authorizations: []string{"data-loss"}}, code: authorizeStale.Code, prompt: true},
 		"an inapplicable relaxation":    {request: DestroyRequest{Command: Command{Relaxations: map[string]string{"charlie": EraseRetain}}}, code: authorizeUnneeded.Code},
 		"an unneeded unregistration":    {request: DestroyRequest{Command: Command{Unregistered: []string{"charlie"}}}, code: authorizeUnneeded.Code},
 		"an invalid rebind":             {request: DestroyRequest{Authorizations: []string{"rebind=Not_A_Name"}}, code: authorizeRebindInvalid.Code},

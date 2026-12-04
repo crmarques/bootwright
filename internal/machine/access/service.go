@@ -6,6 +6,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -24,7 +25,7 @@ type Options struct {
 	Evidence     Evidence
 	Trust        HostKeyStore
 	Observer     Observer
-	Confirmer    Confirmer
+	Confirmer    confirm.Confirmer
 	Launcher     Launcher
 	Streams      Streams
 	// Terminal reports whether the operator can answer a host-key
@@ -56,6 +57,7 @@ func (s sessionCatalog) RenderEffective(ctx context.Context, _ compilation.Effec
 }
 
 func New(state EffectiveState, selection CurrentSelection, options Options) Service {
+	options.Confirmer = confirm.Required(options.Confirmer)
 	return Service{state: state, selection: selection, options: options}
 }
 

@@ -3,8 +3,10 @@ package catalogpurge
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
@@ -29,8 +31,10 @@ func (s *testStore) CommitCatalogPurge(_ context.Context, plan Plan, _ Reference
 
 type confirmFunc func(context.Context, string, string) error
 
-func (f confirmFunc) Confirm(ctx context.Context, name, scope string) error {
-	return f(ctx, name, scope)
+func (confirmFunc) Interactive() bool { return true }
+
+func (f confirmFunc) Confirm(ctx context.Context, asked confirm.Question) error {
+	return f(ctx, string(asked.Kind), strings.Join(asked.Objects, ", "))
 }
 
 func noReferences(context.Context, Kind, desiredstate.Sources) ([]string, error) { return nil, nil }
@@ -53,7 +57,7 @@ func TestCatalogPurgeAsksOnlyForAnActualMutation(t *testing.T) {
 	}
 	refusal := errors.New("not approved")
 	service.Confirmer = confirmFunc(func(_ context.Context, action, scope string) error {
-		if !presented || action != "purge catalog artifact" || scope != "1 entry" {
+		if !presented || action != "purge-artifact" || scope != "1 entry" {
 			t.Fatalf("unexpected confirmation: %v, %q, %q", presented, action, scope)
 		}
 		return refusal

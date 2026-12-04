@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -231,15 +232,17 @@ type rotationConfirmer struct {
 	asked   [][2]string
 }
 
-func (c *rotationConfirmer) Confirm(_ context.Context, action, name string) error {
-	c.asked = append(c.asked, [2]string{action, name})
+func (*rotationConfirmer) Interactive() bool { return true }
+
+func (c *rotationConfirmer) Confirm(_ context.Context, asked confirm.Question) error {
+	c.asked = append(c.asked, [2]string{string(asked.Kind), asked.Context})
 	return c.refusal
 }
 
 // A rotation that was not confirmed reports the confirmer's own refusal
 // unchanged, which names the context and the command that repeats it with
-// --yes, and rotates nothing. Without a confirmer rotation names that command
-// itself, under the same code.
+// --yes, and rotates nothing. Without a confirmer rotation refuses as a
+// composition defect and rotates nothing.
 func TestAnUnconfirmedRotationNamesItsContextAndTheCommandWithYes(t *testing.T) {
 	declined := diagnostics.Diagnostic{Severity: "error", Code: "secret.store.conflict", Message: "key rotation confirmation was declined; nothing changed",
 		Remediation: "review it, then repeat bootwright secret encryption rotate --context fixture with --yes"}
@@ -250,13 +253,12 @@ func TestAnUnconfirmedRotationNamesItsContextAndTheCommandWithYes(t *testing.T) 
 	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, []diagnostics.Diagnostic{declined}) {
 		t.Fatalf("a declined rotation = %+v, want the confirmer's own refusal", reported)
 	}
-	if !reflect.DeepEqual(confirmer.asked, [][2]string{{"rotate secret encryption", "fixture"}}) || access.session.rotations != 0 {
+	if !reflect.DeepEqual(confirmer.asked, [][2]string{{"rotate-encryption", "fixture"}}) || access.session.rotations != 0 {
 		t.Fatalf("asked %v and rotated %d times", confirmer.asked, access.session.rotations)
 	}
 	service.confirmer = nil
 	_, err = service.Rotate(context.Background(), EncryptionRotateRequest{ContextName: "fixture"})
-	want := []diagnostics.Diagnostic{{Severity: "error", Code: "secret.store.conflict", Message: "key rotation requires confirmation",
-		Remediation: "repeat bootwright secret encryption rotate --context fixture with --yes"}}
+	want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the rotate-encryption confirmation is not configured"}}
 	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) || access.session.rotations != 0 {
 		t.Fatalf("an unconfirmable rotation = %+v, want %+v", reported, want)
 	}

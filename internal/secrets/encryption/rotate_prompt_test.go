@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
@@ -40,7 +41,9 @@ type leaseObservingConfirmer struct {
 	confirmErr error
 }
 
-func (c *leaseObservingConfirmer) Confirm(context.Context, string, string) error {
+func (*leaseObservingConfirmer) Interactive() bool { return true }
+
+func (c *leaseObservingConfirmer) Confirm(context.Context, confirm.Question) error {
 	c.heldAtAsk = append(c.heldAtAsk, c.access.active)
 	if c.duringAsk != nil {
 		c.duringAsk()

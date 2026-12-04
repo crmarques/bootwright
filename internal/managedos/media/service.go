@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos"
 )
@@ -27,14 +28,14 @@ const MaxMediaOrigin = managedos.MaxMediaOrigin
 type Service struct {
 	store     Store
 	acquirer  Acquirer
-	confirmer Confirmer
+	confirmer confirm.Confirmer
 	clock     Clock
 	progress  Reporter
 	presenter Presenter
 }
 
-func New(store Store, acquirer Acquirer, confirmer Confirmer, clock Clock) Service {
-	return Service{store: store, acquirer: acquirer, confirmer: confirmer, clock: clock}
+func New(store Store, acquirer Acquirer, confirmer confirm.Confirmer, clock Clock) Service {
+	return Service{store: store, acquirer: acquirer, confirmer: confirm.Required(confirmer), clock: clock}
 }
 
 // Reporting returns the service reporting its progress through progress and
@@ -306,9 +307,6 @@ func (s Service) confirmReplacement(ctx context.Context, name, expected, origin 
 		if err != nil {
 			return err
 		}
-		if occupied && s.confirmer == nil {
-			return failure("replacing a stored image requires confirmation", "review the image and repeat with --yes")
-		}
 		seen, err = replacement(ctx, view, name, occupied, expected, origin)
 		return err
 	})
@@ -318,7 +316,7 @@ func (s Service) confirmReplacement(ctx context.Context, name, expected, origin 
 	if err := s.present(ctx, seen.change(ReplaceChange, name)); err != nil {
 		return seen, err
 	}
-	return seen, s.confirmer.Confirm(ctx, "media replace", name)
+	return seen, confirm.Required(s.confirmer).Confirm(ctx, confirm.Question{Kind: confirm.ReplaceMedia, Objects: []string{name}})
 }
 
 // revalidate re-proves admission under the lock that publishes. Only this
@@ -625,9 +623,6 @@ func (s Service) confirmDeletion(ctx context.Context, name string) (observed, er
 		if seen, err = deletable(ctx, view, name); err != nil {
 			return err
 		}
-		if s.confirmer == nil {
-			return failure("deleting a stored image requires confirmation", "review the image and repeat with --yes")
-		}
 		return nil
 	})
 	if err != nil {
@@ -636,7 +631,7 @@ func (s Service) confirmDeletion(ctx context.Context, name string) (observed, er
 	if err := s.present(ctx, seen.change(DeleteChange, name)); err != nil {
 		return seen, err
 	}
-	return seen, s.confirmer.Confirm(ctx, "media delete", name)
+	return seen, confirm.Required(s.confirmer).Confirm(ctx, confirm.Question{Kind: confirm.DeleteMedia, Objects: []string{name}})
 }
 
 // deletable proves the store holds an image or a retained stage by that name

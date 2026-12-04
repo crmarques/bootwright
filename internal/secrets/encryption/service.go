@@ -4,17 +4,18 @@ import (
 	"context"
 	"slices"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
 type Service struct {
 	access    StoreAccess
-	confirmer Confirmer
+	confirmer confirm.Confirmer
 }
 
-func New(access StoreAccess, confirmer Confirmer) *Service {
-	return &Service{access: access, confirmer: confirmer}
+func New(access StoreAccess, confirmer confirm.Confirmer) *Service {
+	return &Service{access: access, confirmer: confirm.Required(confirmer)}
 }
 func (s Service) Types() []string {
 	if s.access == nil {
@@ -175,13 +176,9 @@ func (s Service) confirmRotation(ctx context.Context, selected secretstore.Conte
 	if err != nil {
 		return "", err
 	}
-	if s.confirmer == nil {
-		return "", diagnostics.NewFailureWithRemediation("secret.store.conflict", "key rotation requires confirmation", "",
-			"repeat bootwright secret encryption rotate --context "+selected.Name+" with --yes")
-	}
 	// The confirmer's refusal names the context and the command that repeats
 	// the rotation with --yes, so it is returned unchanged.
-	if err := s.confirmer.Confirm(ctx, "rotate secret encryption", selected.Name); err != nil {
+	if err := confirm.Required(s.confirmer).Confirm(ctx, confirm.Question{Kind: confirm.RotateEncryption, Context: selected.Name}); err != nil {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}

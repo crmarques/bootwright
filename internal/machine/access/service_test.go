@@ -10,6 +10,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -168,8 +169,14 @@ type prompt struct {
 	before    []string
 }
 
-func (p *prompt) ConfirmHostKey(_ context.Context, contextName, name, address, keyType, fingerprint string) error {
-	p.asked = append(p.asked, name+" "+address+" "+keyType+" "+fingerprint)
+func (*prompt) Interactive() bool { return true }
+
+func (p *prompt) Confirm(_ context.Context, asked confirm.Question) error {
+	contextName, key := asked.Context, asked.HostKey
+	if asked.Kind != confirm.HostKey || key == nil || len(asked.Objects) != 1 {
+		return errors.New("the prompt asked another question: " + string(asked.Kind))
+	}
+	p.asked = append(p.asked, asked.Objects[0]+" "+key.Address+" "+key.Type+" "+key.Fingerprint)
 	if p.errStream != nil {
 		p.before = append(p.before, p.errStream.String())
 	}

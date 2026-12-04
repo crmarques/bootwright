@@ -124,10 +124,6 @@ type ContextMutationGuard interface {
 	Check(context.Context, []byte) (Disposition, error)
 }
 
-type Confirmer interface {
-	Confirm(context.Context, string, string) error
-}
-
 // Presenter shows what an input update or a deletion changes immediately
 // before its ordinary confirmation, so the operator confirms what they read.
 type Presenter interface {

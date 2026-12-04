@@ -126,7 +126,7 @@ func (k killedRun) repairing() (Service, *consumingHost) {
 	host := &consumingHost{killHost: k.snapshot.host}
 	service = service.reconfigured(func(c *TestConfig) {
 		c.Capabilities = testResolver{capability: host}
-		c.Options.Confirmer = nil
+		c.Options.Confirmer = unanswered
 	})
 	return service, host
 }
@@ -374,7 +374,7 @@ func TestARemovalWhoseBindingReleaseFailsReportsIncompleteFinalization(t *testin
 			if len(h.binder.released) != 0 || len(h.workspace.reservations) != 0 {
 				t.Fatalf("released %v, reservations %v", h.binder.released, h.workspace.reservations)
 			}
-			h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
+			h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = unanswered })
 			removals, presented := len(h.capability.destroys), len(h.presenter.presented)
 			failed, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName})
 			if failed != nil {
@@ -427,7 +427,7 @@ func TestAnInterruptedApplyFinalizationIsCompletedByTheRepeatedApply(t *testing.
 				t.Fatal(err)
 			}
 			h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, left)
-			h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
+			h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = unanswered })
 			applies, presented, mutations := len(h.capability.applies), len(h.presenter.presented), h.workspace.mutations
 			result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName})
 			if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.Operation != first.Receipt.Operation {
@@ -566,7 +566,7 @@ func TestAnUnknownOperationWhoseBlocksAreAllDoneIsFinalizedByItsOwnVerb(t *testi
 	t.Run("an apply over its unknown apply settles", func(t *testing.T) {
 		h := unknownApplyWithEveryBlockDone(t)
 		applied := currentOperation(t, h)
-		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
+		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = unanswered })
 		applies, observes, presented := len(h.capability.applies), len(h.capability.observes), len(h.presenter.presented)
 		result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName})
 		if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.State != "done" || result.Receipt.Operation != applied {
@@ -583,7 +583,7 @@ func TestAnUnknownOperationWhoseBlocksAreAllDoneIsFinalizedByItsOwnVerb(t *testi
 	t.Run("a destroy over an unknown apply whose blocks are all done presents a fresh removal", func(t *testing.T) {
 		h := unknownApplyWithEveryBlockDone(t)
 		applied := currentOperation(t, h)
-		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
+		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = unanswered })
 		records, evidence, mutations, presented := h.workspace.area.clone(), slices.Clone(h.workspace.evidence), h.workspace.mutations, len(h.presenter.presented)
 		_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName})
 		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "authorize.missing" {
@@ -610,7 +610,7 @@ func TestAnUnknownOperationWhoseBlocksAreAllDoneIsFinalizedByItsOwnVerb(t *testi
 	t.Run("a destroy over its unknown destroy completes, releases and publishes pristine", func(t *testing.T) {
 		h := unknownDestroyWithEveryBlockDone(t)
 		removal := currentOperation(t, h)
-		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
+		h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = unanswered })
 		destroys, observes, presented := len(h.capability.destroys), len(h.capability.observes), len(h.presenter.presented)
 		result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName})
 		if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.State != "done" || result.Receipt.Operation != removal {

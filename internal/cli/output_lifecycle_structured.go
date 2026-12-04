@@ -108,13 +108,14 @@ type planPresentation struct {
 	StopsAfterOnline   []string                `json:"stopsAfterOnline"`
 	AuthorizationSteps []int                   `json:"authorizationSteps,omitempty"`
 	Authorizations     []string                `json:"authorizations,omitempty"`
+	Plan               string                  `json:"plan,omitempty"`
 	Receipt            receiptPresentation     `json:"receipt"`
 }
 
 func (planPresentation) documentedResult() {}
 
 func displayPlan(result *lifecycle.PlanResult) planPresentation {
-	shown := planPresentation{KeepGoing: result.KeepGoing, Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Stages: displayLines(result.Stages), Until: escapeDisplayLine(result.Until), Waves: result.Waves, Widest: result.Widest, Bound: result.Bound, Startable: result.Startable, Deferred: result.Deferred, Continuation: result.Continuation, Finalizes: result.Finalizes, Settled: result.Settled, Stops: displayLines(result.Stops), StopsAfterOnline: displayLines(result.StopsAfterOnline), Authorizations: displayLines(result.Authorizations), Receipt: displayReceipt(result.Receipt)}
+	shown := planPresentation{KeepGoing: result.KeepGoing, Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Stages: displayLines(result.Stages), Until: escapeDisplayLine(result.Until), Waves: result.Waves, Widest: result.Widest, Bound: result.Bound, Startable: result.Startable, Deferred: result.Deferred, Continuation: result.Continuation, Finalizes: result.Finalizes, Settled: result.Settled, Stops: displayLines(result.Stops), StopsAfterOnline: displayLines(result.StopsAfterOnline), Authorizations: displayLines(result.Authorizations), Plan: escapeDisplayLine(result.Plan), Receipt: displayReceipt(result.Receipt)}
 	for _, check := range result.Checks {
 		shown.Checks = append(shown.Checks, planCheckPresentation{ID: escapeDisplayLine(check.ID), Status: escapeDisplayLine(check.Status), Summary: escapeDisplayLine(check.Summary), Remedy: escapeDisplayLine(check.Remedy)})
 	}

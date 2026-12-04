@@ -12,6 +12,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"golang.org/x/crypto/bcrypt"
@@ -168,6 +169,21 @@ func TestAdminCredentialUpdateReusesCandidateAfterLostReplyAndPublicationFailure
 				t.Fatal("a new invocation did not generate a fresh credential")
 			}
 		})
+	}
+}
+
+// An update built with no confirmer refuses its question rather than
+// skipping it, and prepares no credential.
+func TestAdminCredentialUpdateWithNoConfirmerRefusesAndPreparesNothing(t *testing.T) {
+	t.Parallel()
+	h, capability := adminHarness(t)
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
+	_, err := h.service.AdminCredentials().UpdateAdminCredentials(context.Background(), UpdateAdminCredentialsRequest{ContextName: testContextName, Name: "edge"})
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the admin-credentials confirmation is not configured" || capability.prepares != 0 {
+		t.Fatalf("an unconfirmable update = %+v and prepared %d", reported, capability.prepares)
 	}
 }
 

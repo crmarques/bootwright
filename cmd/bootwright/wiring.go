@@ -7,6 +7,7 @@ import (
 	addoncatalog "github.com/crmarques/bootwright/internal/addons/catalog"
 	addonpackages "github.com/crmarques/bootwright/internal/addons/packages"
 	"github.com/crmarques/bootwright/internal/cli"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/controller/hostlinux"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -37,8 +38,7 @@ import (
 // capability.
 type processDependencies struct {
 	Delegated          bool
-	Confirmer          contexts.Confirmer
-	SessionConfirmer   machineaccess.Confirmer
+	Confirmer          confirm.Confirmer
 	Streams            machineaccess.Streams
 	Terminal           func() (bool, error)
 	SecretInput        material.InputReader
@@ -85,8 +85,7 @@ type serviceDependencies struct {
 	Workspace          secretstore.Workspace
 	Selection          contexts.SelectionStore
 	Operator           material.Operator
-	Confirmer          contexts.Confirmer
-	SessionConfirmer   machineaccess.Confirmer
+	Confirmer          confirm.Confirmer
 	Streams            machineaccess.Streams
 	Terminal           func() (bool, error)
 	CopyAccount        func(context.Context) (machineaccess.CopyAccount, error)
@@ -131,7 +130,6 @@ func localServiceDependencies(process processDependencies) (serviceDependencies,
 		PolicyStore: repository, PolicyAccount: account.resolver, LookupSubject: privilege.Resolver{}.LookupSubject, Delegated: process.Delegated, HoldPolicy: repository.HoldSessionAdmission, PublishPolicy: repository.ReplaceSessionPolicy, RemovePolicy: repository.RemoveSessionPolicy,
 		Workspace:          repository,
 		Trust:              repository,
-		SessionConfirmer:   process.SessionConfirmer,
 		Streams:            process.Streams,
 		Terminal:           process.Terminal,
 		CopyAccount:        account.copyAccount,
@@ -201,7 +199,7 @@ func assembleServices(deps serviceDependencies) cli.Services {
 	}
 	machineDeps := machineDependencies{
 		State: services.DesiredState, Lifecycle: reconciler, Trust: deps.Trust,
-		Confirmer: deps.Confirmer, Session: deps.SessionConfirmer, Reporter: deps.Reporter,
+		Confirmer: deps.Confirmer, Reporter: deps.Reporter,
 		Selection: deps.Selection, Streams: deps.Streams, Terminal: deps.Terminal,
 		CopyAccount: deps.CopyAccount, Home: deps.Home, Owner: deps.Owner, Files: deps.Files, Stager: deps.Controller.Stager,
 		Custody: secrets.binder, Pins: referencedHostPins(custodian), PublicKey: secrets.publicKey,

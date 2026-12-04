@@ -4,9 +4,10 @@ import (
 	"context"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -892,17 +893,36 @@ func (t operationPlan) floor() stagedFloor {
 	return stagedFloor{}
 }
 
-func confirmedAction(decided operationPlan) string {
-	floor := decided.floor()
-	action := string(decided.verb)
-	if decided.verb == reconciliation.Destroy && floor.staged() {
-		action = "destroy " + strings.Join(floor.flags(), " ") + ", taking back " + strconv.Itoa(len(decided.plan.Blocks)) + " steps and keeping " + strconv.Itoa(len(decided.kept)) + ","
+// planBinding is the plan a confirmation names; Attended marks one an unattended run refuses.
+func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error) {
+	digest, err := decided.plan.Digest()
+	if err != nil {
+		return nil, err
 	}
-	if widened := decided.widened(); widened != "" {
-		action = strings.TrimSuffix(action, ",") + ", " + widened + ","
+	binding := &confirm.PlanBinding{Digest: digest, Steps: len(decided.plan.Blocks), Widening: decided.widened()}
+	if floor := decided.floor(); decided.verb == reconciliation.Destroy && floor.staged() {
+		binding.Floor, binding.Kept = floor.flags(), len(decided.kept)
 	}
-	return action
+	scoped := decided.authorizationPlan()
+	for _, block := range scoped.Blocks {
+		if len(block.Consumes) == 0 {
+			continue
+		}
+		binding.Consuming++
+		if block.Kind == string(api.Machine) && !slices.Contains(binding.Machines, block.Object) {
+			binding.Machines = append(binding.Machines, block.Object)
+		}
+		for _, impact := range block.Impacts {
+			if verb, _, _ := strings.Cut(impact, " "); slices.Contains(diskImpacts, verb) {
+				binding.Disks++
+			}
+		}
+	}
+	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || slices.Contains(slices.Collect(maps.Values(s.command.relaxing.methods)), Abandon)
+	return binding, nil
 }
+
+var diskImpacts = []string{"remove-disk", "remove-data-volume", "metadata-clear", "clear-disk", "logical-overwrite", "boot-offline-erase"}
 
 func (t operationPlan) scope() *StagedScope {
 	floor := t.floor()

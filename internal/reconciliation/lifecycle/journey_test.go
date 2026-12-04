@@ -22,6 +22,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/canonicaljson"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -1847,12 +1848,20 @@ func (g *testGuard) entered() int {
 }
 
 type testConfirmer struct {
-	asked   int
-	decline bool
+	asked     int
+	decline   bool
+	questions []confirm.Question
 }
 
-func (c *testConfirmer) Confirm(context.Context, string, string) error {
+func (*testConfirmer) Interactive() bool { return true }
+
+// unanswered is an operator who is present but whom no prompt reaches: a run
+// that skips its confirmation proceeds attended, and one that asks refuses.
+var unanswered = confirm.Func(func(context.Context, confirm.Question) error { return errors.New("no operator answers") })
+
+func (c *testConfirmer) Confirm(_ context.Context, asked confirm.Question) error {
 	c.asked++
+	c.questions = append(c.questions, asked)
 	if c.decline {
 		return errors.New("declined")
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
@@ -146,7 +147,7 @@ func (s Service) confirmRenewal(ctx context.Context, selected secretstore.Contex
 	if request.Name != "" {
 		command += " --name " + request.Name
 	}
-	if err := s.confirm(ctx, "renew secret", selected.Name, renewalSubject(replaced), "renewed", command+" --renew --yes"); err != nil {
+	if err := s.confirm(ctx, confirm.RenewSecret, selected.Name, renewalSubject(replaced)); err != nil {
 		return nil, err
 	}
 	return replaced, nil

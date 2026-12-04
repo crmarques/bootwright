@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
@@ -25,7 +26,9 @@ type snapshotConfirmer struct {
 	asked       int
 }
 
-func (c *snapshotConfirmer) Confirm(_ context.Context, action, name string) error {
+func (*snapshotConfirmer) Interactive() bool { return true }
+
+func (c *snapshotConfirmer) Confirm(context.Context, confirm.Question) error {
 	c.asked++
 	c.stdout, c.stderr, c.fingerprint = c.out.String(), c.errOut.String(), stateFingerprint(c.t, c.root)
 	return diagnostics.NewFailure("context.state", "context confirmation was declined; nothing changed", "")

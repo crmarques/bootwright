@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/privilege"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -196,8 +197,10 @@ func TestPolicyShowReadsTheInstalledDocumentWithoutExpandingTargets(t *testing.T
 
 type policyConfirmer func(context.Context, string, string) error
 
-func (confirm policyConfirmer) Confirm(ctx context.Context, action, name string) error {
-	return confirm(ctx, action, name)
+func (policyConfirmer) Interactive() bool { return true }
+
+func (asks policyConfirmer) Confirm(ctx context.Context, asked confirm.Question) error {
+	return asks(ctx, string(asked.Kind), asked.Context+strings.Join(asked.Objects, ", "))
 }
 
 func TestPolicyDeleteTakesEffectForPermissionsAfterConfirmation(t *testing.T) {
@@ -232,7 +235,7 @@ func TestPolicyDeleteTakesEffectForPermissionsAfterConfirmation(t *testing.T) {
 				})},
 				confirmer: policyConfirmer(func(_ context.Context, action, name string) error {
 					asked = true
-					if action != "delete session policy" || name != "lab" {
+					if action != "delete-policy" || name != "lab" {
 						t.Fatalf("confirmed %q for %q", action, name)
 					}
 					return test.decline

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
@@ -38,7 +39,7 @@ func TestAnUninstallPlanAndPromptNameWhatTheyRemove(t *testing.T) {
 	read := func(_ context.Context, p []byte) (int, error) { return answers.Read(p) }
 	var prompt bytes.Buffer
 	refusal := NewConfirmation(read, &prompt, func() (bool, error) { return true, nil }).Repeating([]string{"uninstall", "--keep-packages"}).
-		Confirm(context.Background(), "uninstall", "this host")
+		Confirm(context.Background(), confirm.Question{Kind: confirm.Uninstall, Objects: []string{"this host"}})
 	reported := diagnostics.Of(refusal)
 	if prompt.String() != "Confirm uninstall on this host? [y/N] " || len(reported) != 1 || reported[0].Code != "controller.uninstall" ||
 		!strings.Contains(reported[0].Remediation, "uninstall --keep-packages") || !strings.Contains(reported[0].Remediation, "--yes") {

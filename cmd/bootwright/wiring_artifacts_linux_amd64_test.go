@@ -104,7 +104,7 @@ func TestCatalogCLIImportsARelativeFileAndKeepsItsOwnCopy(t *testing.T) {
 	deps := testContextWiring(t, root)
 	deps.Repository, deps.Workspace, deps.Artifacts, deps.Files = repository, repository, repository, files
 	deps.Confirmer = policyConfirmer(func(_ context.Context, action, subject string) error {
-		if action != "delete catalog artifact" || !strings.HasPrefix(subject, "helm-archive (sha256:") {
+		if action != "delete-artifact" || !strings.HasPrefix(subject, "helm-archive (sha256:") {
 			t.Fatalf("unexpected deletion confirmation %q, %q", action, subject)
 		}
 		return nil

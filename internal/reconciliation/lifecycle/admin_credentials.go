@@ -13,6 +13,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
 	"github.com/crmarques/bootwright/internal/canonicaljson"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -85,7 +86,7 @@ type AdminCredentialService struct {
 	execution       adminExecution
 	begin           BeginInvocation
 	selection       CurrentSelection
-	confirmer       Confirmer
+	confirmer       confirm.Confirmer
 	passwordMatches func([]byte, []byte) bool
 	entropy         reconciliation.Entropy
 	configured      bool
@@ -94,7 +95,7 @@ type AdminCredentialService struct {
 func (s Service) AdminCredentials() AdminCredentialService {
 	return AdminCredentialService{
 		workspace: s.workspace, compiler: s.compiler, binder: s.binder, capabilities: s.capabilities, operations: s.options.Operations, execution: s,
-		begin: s.options.BeginInvocation, selection: s.options.Selection, confirmer: s.options.Confirmer, passwordMatches: s.options.PasswordMatches, entropy: s.options.Entropy, configured: s.configured(),
+		begin: s.options.BeginInvocation, selection: s.options.Selection, confirmer: confirm.Required(s.options.Confirmer), passwordMatches: s.options.PasswordMatches, entropy: s.options.Entropy, configured: s.configured(),
 	}
 }
 
@@ -156,8 +157,8 @@ func (s AdminCredentialService) UpdateAdminCredentials(ctx context.Context, requ
 	for _, login := range basis.logins {
 		names = append(names, login.login.Name)
 	}
-	if !request.SkipConfirmation && s.confirmer != nil {
-		if err := s.confirmer.Confirm(ctx, "update administrator credentials ("+strings.Join(names, ", ")+") in context "+name, request.Name); err != nil {
+	if !request.SkipConfirmation {
+		if err := s.confirmer.Confirm(ctx, confirm.Question{Kind: confirm.AdminCredentials, Context: name, Objects: []string{request.Name}, Detail: strings.Join(names, ", ")}); err != nil {
 			return nil, err
 		}
 	}

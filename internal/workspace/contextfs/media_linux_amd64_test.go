@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -1019,7 +1020,9 @@ type mediaPrompt struct {
 	during []error
 }
 
-func (p *mediaPrompt) Confirm(ctx context.Context, _, _ string) error {
+func (*mediaPrompt) Interactive() bool { return true }
+
+func (p *mediaPrompt) Confirm(ctx context.Context, _ confirm.Question) error {
 	p.during = append(p.during, p.store.MutateMedia(ctx, func(media.Transaction) error { return nil }))
 	_, err := p.store.View(ctx)
 	p.during = append(p.during, err)

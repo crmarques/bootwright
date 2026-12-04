@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -175,24 +176,8 @@ func (s Service) confirm(ctx context.Context, contextName string, request PowerR
 	for _, resolved := range targets {
 		names = append(names, resolved.frozen.Identity.Object)
 	}
-	if s.confirmer == nil {
-		return failure("machine.power", "this operation requires confirmation",
-			"repeat "+batchCommand(contextName, request.Verb, names, request.Force)+" with --yes")
-	}
-	action := string(request.Verb) + " machine"
-	if len(names) > 1 {
-		action += "s"
-	}
-	if request.Force {
-		action = "force " + action
-	}
-	object := strings.Join(names, ", ")
-	var err error
-	if confirmer, ok := s.confirmer.(ContextConfirmer); ok {
-		err = confirmer.ConfirmIn(ctx, action, object, contextName)
-	} else {
-		err = s.confirmer.Confirm(ctx, action, object)
-	}
+	kind := map[Verb]confirm.Kind{Stop: confirm.StopMachine, Restart: confirm.RestartMachine, EjectMedia: confirm.EjectMedia}[request.Verb]
+	err := confirm.Required(s.confirmer).Confirm(ctx, confirm.Question{Kind: kind, Context: contextName, Objects: names, Force: request.Force})
 	if err != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}

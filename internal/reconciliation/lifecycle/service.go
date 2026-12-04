@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -37,7 +38,7 @@ type Options struct {
 	Preparations      []PreparationDefinition
 	BeginInvocation   BeginInvocation
 	BeginPrompts      BeginInvocation
-	Confirmer         Confirmer
+	Confirmer         confirm.Confirmer
 	Presenter         PlanPresenter
 	Progress          ProgressReporter
 	Clock             Clock
@@ -73,6 +74,7 @@ type Service struct {
 }
 
 func New(workspace Workspace, compiler Compiler, binder SecretBinder, host HostIdentity, automation AutomationIdentity, guard ExecutionGuard, capabilities CapabilityResolver, options Options) Service {
+	options.Confirmer = confirm.Required(options.Confirmer)
 	return Service{workspace: workspace, compiler: compiler, binder: binder, host: host, automation: automation, guard: guard, capabilities: capabilities, options: options}
 }
 

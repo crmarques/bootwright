@@ -12,6 +12,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -23,12 +24,12 @@ type Service struct {
 	compiler   Compiler
 	repository Repository
 	guard      ContextMutationGuard
-	confirmer  Confirmer
+	confirmer  confirm.Confirmer
 	options    Options
 }
 
-func New(reader DirectoryReader, compiler Compiler, repository Repository, guard ContextMutationGuard, confirmer Confirmer, options ...Options) Service {
-	s := Service{reader: reader, compiler: compiler, repository: repository, guard: guard, confirmer: confirmer}
+func New(reader DirectoryReader, compiler Compiler, repository Repository, guard ContextMutationGuard, confirmer confirm.Confirmer, options ...Options) Service {
+	s := Service{reader: reader, compiler: compiler, repository: repository, guard: guard, confirmer: confirm.Required(confirmer)}
 	if len(options) != 0 {
 		s.options = options[0]
 	}
@@ -86,15 +87,12 @@ func (s Service) disposition(ctx context.Context, tx Transaction, name string) (
 // confirmPresented asks the ordinary confirmation only after the presenter has
 // shown what the command changes, immediately before the prompt, and never
 // asks without showing it. It reports whether the plan was shown.
-func (s Service) confirmPresented(ctx context.Context, skip bool, action, name string, present func(Presenter) error) (bool, error) {
+func (s Service) confirmPresented(ctx context.Context, skip bool, asked confirm.Question, present func(Presenter) error) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
 	if skip {
 		return false, nil
-	}
-	if s.confirmer == nil {
-		return false, StateError("confirmation requires an interactive terminal or --yes")
 	}
 	if s.options.Presenter == nil {
 		return false, StateError("context plan presentation is not configured")
@@ -105,7 +103,7 @@ func (s Service) confirmPresented(ctx context.Context, skip bool, action, name s
 	if err := ctx.Err(); err != nil {
 		return true, err
 	}
-	if err := s.confirmer.Confirm(ctx, action, name); err != nil {
+	if err := confirm.Required(s.confirmer).Confirm(ctx, asked); err != nil {
 		return true, err
 	}
 	return true, ctx.Err()
@@ -317,7 +315,7 @@ func (s Service) confirmUpdate(ctx context.Context, request UpdateRequest, admit
 	if decided.unchanged {
 		return &decided, nil
 	}
-	if _, err := s.confirmPresented(ctx, false, "update", decided.record.Name, func(presenter Presenter) error {
+	if _, err := s.confirmPresented(ctx, false, confirm.Question{Kind: confirm.UpdateContext, Context: decided.record.Name}, func(presenter Presenter) error {
 		return presenter.PresentUpdate(ctx, decided.plan)
 	}); err != nil {
 		return nil, err
@@ -381,7 +379,7 @@ func (s Service) updateUnder(ctx context.Context, tx Transaction, request Update
 	}
 	warnings := decided.warnings
 	if presented == nil {
-		if _, err := s.confirmPresented(ctx, request.SkipConfirmation, "update", record.Name, func(presenter Presenter) error {
+		if _, err := s.confirmPresented(ctx, request.SkipConfirmation, confirm.Question{Kind: confirm.UpdateContext, Context: record.Name}, func(presenter Presenter) error {
 			return presenter.PresentUpdate(ctx, decided.plan)
 		}); err != nil {
 			return nil, err
@@ -690,7 +688,7 @@ func (s Service) confirmDeletion(ctx context.Context, request DeleteRequest) (*d
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.confirmPresented(ctx, false, deleteAction(decided.plan), decided.record.Name, func(presenter Presenter) error {
+	if _, err := s.confirmPresented(ctx, false, confirm.Question{Kind: confirm.DeleteContext, Context: decided.record.Name, Detail: deleteAction(decided.plan)}, func(presenter Presenter) error {
 		return presenter.PresentDeletion(ctx, decided.plan)
 	}); err != nil {
 		return nil, err

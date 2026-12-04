@@ -25,7 +25,7 @@ func commentLineCeilings() map[string]int {
 		"internal/desiredstate": 0, "internal/desiredstate/compilation": 52,
 		"internal/desiredstate/customplaybooks": 5, "internal/desiredstate/encoding": 2,
 		"internal/desiredstate/inputfs": 34, "internal/desiredstate/yamlstream": 1,
-		"internal/diagnostics": 2, "internal/vulnerabilityexceptions": 0, "internal/environment": 6, "internal/environment/access": 0, "internal/environment/clusterpreflight": 0,
+		"internal/diagnostics": 2, "internal/confirm": 20, "internal/vulnerabilityexceptions": 0, "internal/environment": 6, "internal/environment/access": 0, "internal/environment/clusterpreflight": 0,
 		"internal/environment/inspection": 0, "internal/environment/preflight": 0,
 		"internal/infrastructureservices": 98, "internal/infrastructureservices/artifactserver": 108,
 		"internal/infrastructureservices/dnsserver": 4, "internal/infrastructureservices/managedservice": 192,

@@ -752,8 +752,8 @@ func TestAnIdenticalReimportOverACompletedApplyPublishesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, stderr = contextRun(t, services, 1, "context", "update", "--name", "alpha", "--input-dir", input)
-	if !strings.Contains(stderr, "confirmation requires an interactive terminal or --yes") || !sameFingerprints(before, stateFingerprint(t, root)) {
-		t.Fatalf("changed input over a completed apply published without confirmation: %s", stderr)
+	if !strings.Contains(stderr, "context plan presentation is not configured") || !sameFingerprints(before, stateFingerprint(t, root)) {
+		t.Fatalf("changed input over a completed apply published without confirmation: %q", stderr)
 	}
 	out, stderr = contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
 	want := "  warning  input.changed-since-apply\n    context alpha holds a completed apply, and apply refuses changed desired state until what that apply owns is taken back; importing the original files again does not undo this update, because they become a new revision apply refuses the same way\n    Next: take it back with bootwright destroy --context alpha, then run bootwright apply --context alpha\n"

@@ -3,6 +3,7 @@ package prerequisites
 import (
 	"context"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 )
 
@@ -60,10 +61,7 @@ func (s Service) Rebind(ctx context.Context, request RebindRequest) (*RebindResu
 		return nil, failure("controller.identity", "the controller record already names this host; nothing changed", "")
 	}
 	if !request.SkipConfirmation {
-		if s.options.Confirmer == nil {
-			return nil, failure("controller.identity", "rebind-host requires an interactive terminal, or --yes with --recorded-host-retired and the new identity named", "")
-		}
-		if err := s.options.Confirmer.Confirm(ctx, "rebind-host", identityText(recorded)+" to "+identityText(current)); err != nil {
+		if err := confirm.Required(s.options.Confirmer).Confirm(ctx, confirm.Question{Kind: confirm.RebindHost, Objects: []string{identityText(recorded) + " to " + identityText(current)}}); err != nil {
 			return nil, err
 		}
 	}

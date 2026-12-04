@@ -8,6 +8,7 @@ import (
 	"net/url"
 
 	"github.com/crmarques/bootwright/internal/cli"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/managedos/media"
 	"github.com/crmarques/bootwright/internal/managedos/medialocal"
@@ -19,7 +20,7 @@ import (
 type mediaDependencies struct {
 	Store     media.Store
 	Acquirer  media.Acquirer
-	Confirmer media.Confirmer
+	Confirmer confirm.Confirmer
 	Progress  media.Reporter
 	Presenter media.Presenter
 }
@@ -35,7 +36,7 @@ func wireMedia(deps mediaDependencies) cli.MediaService {
 // source refuses instead of reaching a wrapper around nothing. Media progress
 // streams through the invocation's progress reporter, so it is as silent as
 // that reporter in JSON mode.
-func localMediaDependencies(store media.Store, confirmer media.Confirmer, progress lifecycle.ProgressReporter, presenter media.Presenter, route controller.Route, files operatorFiles) mediaDependencies {
+func localMediaDependencies(store media.Store, confirmer confirm.Confirmer, progress lifecycle.ProgressReporter, presenter media.Presenter, route controller.Route, files operatorFiles) mediaDependencies {
 	var sources medialocal.Files
 	if files != nil {
 		sources = mediaFiles{files: files}

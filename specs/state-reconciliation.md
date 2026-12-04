@@ -5071,7 +5071,9 @@ the release.
 ## Confirmation and authorization
 
 Ordinary confirmation and any non-interactive suppression belong to the public
-CLI contract that exposes an operation; neither is defined here. Suppression
+CLI contract that exposes an operation; neither is defined here, except that a
+lifecycle confirmation is bound to the plan's own digest, never to a
+`data-loss` authorization digest. Suppression
 grants no permission. Irreversible authorization acknowledges already-planned
 loss but does not select a target or relax validation, identity, ownership,
 power, probe, or digest checks. This speaks of the `data-loss` token; `erase=`

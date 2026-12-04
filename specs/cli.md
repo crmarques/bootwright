@@ -273,7 +273,14 @@ it takes back and its quiescence gate, the reopened Secret binding, a power
 command's controller identity) follows the prompt and still refuses before
 registration or any effect. Every prompt names the object it acts on and, for
 an object of a context, the context it acts in; `install`, `uninstall` and `media` act on the
-host and name none. Only `y` or `yes`, case-insensitive with surrounding
+host and name none. Each prompt is one typed question of a closed kind,
+asked on the terminal its answer is read from
+([streams](cli/output.md#streams-and-exit-status)). An `apply` or `destroy`
+question names the `Plan digest` its plan prints last (the `plan` member's
+first 12 hex characters), its steps, a staged destroy's floor and kept steps,
+the `data-loss` steps with the Machines and disks they affect, and any
+widening. A service with no confirmer refuses every question
+(`runtime.internal`). Only `y` or `yes`, case-insensitive with surrounding
 whitespace ignored, accepts. Read one answer of at most 64 bytes including LF
 without read-ahead. Decline, non-interactive input, cancellation or an I/O
 failure refuses, and the command performs none of the effects it asked about.
@@ -281,7 +288,10 @@ A declined, non-interactive or unanswerable confirmation refuses under the
 confirming command's own code (`controller.install`, `controller.uninstall`, `media.store`,
 `machine.power`, `command.unconfirmed`, `trust.identity`, `context.state` or
 `secret.store.conflict`), with the reason in its message and the command
-repeated with `--yes` in `next:`; a cancellation refuses under the same code and
+repeated with `--yes` in `next:`, except over a plan an unattended run refuses (a
+widening with no `data-loss` digest to bind, or `--authorize
+abandon=<machine>`), whose remedy repeats the command in a terminal to be
+asked again and never names `--yes`; a cancellation refuses under the same code and
 names no command (`TestACanceledConfirmationKeepsItsCodeAndNamesNoYesRemedy`). The
 repeated command is the invocation's own: its command path and every flag it
 set, so a stage, Machine or source selection, an authorization, every

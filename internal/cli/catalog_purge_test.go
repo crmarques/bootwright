@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/workspace/catalogpurge"
 )
 
@@ -51,8 +52,11 @@ func TestStructuredPurgeRequiresDryRunOrYes(t *testing.T) {
 }
 
 func TestCatalogPurgeConfirmationNamesTheCatalogAndPropagatesRefusals(t *testing.T) {
-	for _, kind := range []catalogpurge.Kind{catalogpurge.Artifact, catalogpurge.Media} {
-		ask := confirmationOf("purge catalog "+string(kind), "2 entries")
+	for kind, question := range map[catalogpurge.Kind]confirm.Kind{catalogpurge.Artifact: confirm.PurgeArtifact, catalogpurge.Media: confirm.PurgeMedia} {
+		ask, err := questionOf(confirm.Question{Kind: question, Objects: []string{"2 entries"}})
+		if err != nil {
+			t.Fatal(err)
+		}
 		if !strings.Contains(ask.prompt, "2 entries from the "+string(kind)+" catalog") || ask.review != "the purge plan" {
 			t.Fatalf("unexpected prompt: %+v", ask)
 		}

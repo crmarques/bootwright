@@ -2,12 +2,12 @@ package custody
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -285,12 +285,6 @@ func TestGenerateReportsChangedAndUnchangedNames(t *testing.T) {
 	}
 }
 
-// ConfirmIn is how custody asks, so the fixture's confirmer answers it as it
-// answers Confirm.
-func (c *serviceConfirmer) ConfirmIn(ctx context.Context, action, object, _ string) error {
-	return c.Confirm(ctx, action, object)
-}
-
 // refusingConfirmer refuses every confirmation with its own diagnostic and
 // remembers what it was asked.
 type refusingConfirmer struct {
@@ -298,12 +292,11 @@ type refusingConfirmer struct {
 	asked   [][3]string
 }
 
-func (c *refusingConfirmer) Confirm(context.Context, string, string) error {
-	return errors.New("unexpected Confirm")
-}
+func (*refusingConfirmer) Interactive() bool { return true }
 
-func (c *refusingConfirmer) ConfirmIn(_ context.Context, action, object, contextName string) error {
-	c.asked = append(c.asked, [3]string{action, object, contextName})
+func (c *refusingConfirmer) Confirm(_ context.Context, asked confirm.Question) error {
+	action := map[confirm.Kind]string{confirm.ReplaceSecret: "replace secret", confirm.RenewSecret: "renew secret", confirm.DeleteSecret: "delete secret"}[asked.Kind]
+	c.asked = append(c.asked, [3]string{action, strings.Join(asked.Objects, ", "), asked.Context})
 	return c.refusal
 }
 
@@ -344,7 +337,6 @@ func TestAnUnconfirmedChangeNamesTheSecretAndTheCommandWithYes(t *testing.T) {
 		})
 	}
 	t.Run("no confirmer", func(t *testing.T) {
-		const review = "review it with bootwright secret check --context fixture, then run "
 		service, access, _, _ := serviceFixture(t, declarationYAML("token", ""))
 		if _, err := service.Set(ctx, SetRequest{Name: "token", Input: secrets.Input{ValueFile: "value"}}); err != nil {
 			t.Fatal(err)
@@ -360,16 +352,14 @@ func TestAnUnconfirmedChangeNamesTheSecretAndTheCommandWithYes(t *testing.T) {
 					_, err := service.Set(ctx, SetRequest{Name: "token", Input: secrets.Input{ValueFile: "other"}})
 					return err
 				},
-				want: diagnostics.Diagnostic{Severity: "error", Code: "secret.store.conflict", Message: "Secret token was not replaced: the change was declined or could not be confirmed at a terminal",
-					Object: secretIdentity("token"), Remediation: review + "bootwright secret set --context fixture --name token --value-file <path> --yes"},
+				want: diagnostics.Diagnostic{Severity: "error", Code: "runtime.internal", Message: "the replace-secret confirmation is not configured"},
 			},
 			{
 				run: func() error {
 					_, err := service.Delete(ctx, DeleteRequest{Name: "token"})
 					return err
 				},
-				want: diagnostics.Diagnostic{Severity: "error", Code: "secret.store.conflict", Message: "Secret token was not deleted: the change was declined or could not be confirmed at a terminal",
-					Object: secretIdentity("token"), Remediation: review + "bootwright secret delete --context fixture --name token --yes"},
+				want: diagnostics.Diagnostic{Severity: "error", Code: "runtime.internal", Message: "the delete-secret confirmation is not configured"},
 			},
 		} {
 			if found := diagnostics.Of(probe.run()); !reflect.DeepEqual(found, []diagnostics.Diagnostic{probe.want}) {

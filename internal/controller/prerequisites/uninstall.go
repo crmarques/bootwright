@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
@@ -131,14 +132,11 @@ func (s Service) Uninstall(ctx context.Context, request UninstallRequest) (*Unin
 		return nil, err
 	}
 	if !request.SkipConfirmation {
-		if s.options.Confirmer == nil {
-			return nil, failure(uninstallCode, "uninstall requires confirmation", "review the plan and repeat with --yes")
-		}
-		action := "uninstall"
+		kind := confirm.Uninstall
 		if planned.discard && planned.view.Unreadable != nil {
-			action = "discard unreadable store"
+			kind = confirm.DiscardStore
 		}
-		if err := s.options.Confirmer.Confirm(ctx, action, "this host"); err != nil {
+		if err := confirm.Required(s.options.Confirmer).Confirm(ctx, confirm.Question{Kind: kind, Objects: []string{"this host"}}); err != nil {
 			return nil, err
 		}
 	}

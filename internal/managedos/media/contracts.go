@@ -167,10 +167,6 @@ type Source struct {
 	URL  string
 }
 
-type Confirmer interface {
-	Confirm(context.Context, string, string) error
-}
-
 // ProgressEvent is one row of a media command's progress. Check marks a proof
 // about an image already stored, and every other event is a step of the
 // change the command makes. Step identifies the step and Label names it;

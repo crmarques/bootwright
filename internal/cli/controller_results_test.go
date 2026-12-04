@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
@@ -122,7 +123,7 @@ func TestControllerPlanFailureStopsOutputWithoutFallback(t *testing.T) {
 func TestControllerConfirmationUsesSetupScope(t *testing.T) {
 	var out bytes.Buffer
 	confirmation := NewConfirmation(func(context.Context, []byte) (int, error) { return 0, errors.New("unexpected input") }, &out, func() (bool, error) { return false, nil })
-	err := confirmation.Confirm(context.Background(), "install", "this host")
+	err := confirmation.Confirm(context.Background(), confirm.Question{Kind: confirm.Install, Objects: []string{"this host"}})
 	diagnostics := diagnostics.Of(err)
 	if len(diagnostics) != 1 || diagnostics[0].Code != "controller.install" || !strings.Contains(diagnostics[0].Remediation, "--yes") || out.Len() != 0 {
 		t.Fatal(diagnostics, out.String())
@@ -162,7 +163,7 @@ func TestControllerSetupConfirmationJourneys(t *testing.T) {
 				buffer[0], remaining = remaining[0], remaining[1:]
 				return 1, nil
 			}, &out, func() (bool, error) { return true, nil })
-			err := confirmation.Confirm(context.Background(), "install", "this host")
+			err := confirmation.Confirm(context.Background(), confirm.Question{Kind: confirm.Install, Objects: []string{"this host"}})
 			// The plan is presented before the prompt, so the prompt names the
 			// controller scope rather than a context transition.
 			if !strings.Contains(out.String(), "Confirm install on this host? [y/N] ") {
@@ -190,7 +191,7 @@ func TestControllerSetupConfirmationStopsOnCancellation(t *testing.T) {
 	cancel()
 	var out bytes.Buffer
 	confirmation := NewConfirmation(func(context.Context, []byte) (int, error) { return 0, errors.New("unexpected input") }, &out, func() (bool, error) { return true, nil })
-	diagnostics := diagnostics.Of(confirmation.Confirm(ctx, "install", "this host"))
+	diagnostics := diagnostics.Of(confirmation.Confirm(ctx, confirm.Question{Kind: confirm.Install, Objects: []string{"this host"}}))
 	if len(diagnostics) != 1 || diagnostics[0].Code != "controller.install" || out.Len() != 0 {
 		t.Fatal(diagnostics, out.String())
 	}

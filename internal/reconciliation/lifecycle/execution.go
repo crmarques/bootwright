@@ -4,6 +4,7 @@ import (
 	"context"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -119,7 +120,7 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 	if err := s.present(ctx, name, decided); err != nil {
 		return nil, err
 	}
-	if prompts, reports := s.options.Confirmer.(InteractiveConfirmer); reports && !prompts.Interactive() {
+	if !confirm.Required(s.options.Confirmer).Interactive() {
 		unattended = true
 	}
 	if err := s.authorized(name, decided, tokens, unattended); err != nil {
@@ -129,14 +130,11 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 		return nil, err
 	}
 	if !skipConfirmation {
-		if s.options.Confirmer == nil {
-			remedy := "review the plan and repeat with --yes"
-			if len(requiredTokens(decided.authorizationPlan())) != 0 {
-				remedy = "review the plan, then repeat " + contextCommand(name, string(verb), invocationFlags(decided.floor(), decided.selection, authorizing(decided.authorizationPlan()))...) + " with --yes"
-			}
-			return nil, engineConfirmationRequired.Fail("this operation requires confirmation", remedy)
+		binding, err := s.planBinding(decided)
+		if err != nil {
+			return nil, err
 		}
-		if err := s.options.Confirmer.Confirm(ctx, confirmedAction(decided), name); err != nil {
+		if err := confirm.Required(s.options.Confirmer).Confirm(ctx, confirm.Question{Kind: confirm.Kind(verb), Context: name, Plan: binding}); err != nil {
 			return nil, err
 		}
 	}

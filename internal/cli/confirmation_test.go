@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
@@ -19,6 +20,38 @@ func assertConfirmationRefusal(t *testing.T, err error) {
 	if len(diagnostics) != 1 || diagnostics[0].Code != "context.state" {
 		t.Fatalf("confirmation refusal was not typed: %v", err)
 	}
+}
+
+// asked builds the question a consumer asks from the words its prompt names:
+// the action, what it acts on and, for an object of a context, that context.
+func asked(action, object, contextName string) confirm.Question {
+	objects := strings.Split(object, ", ")
+	power := map[string]confirm.Kind{"stop": confirm.StopMachine, "restart": confirm.RestartMachine, "eject-media": confirm.EjectMedia}
+	if verb, ok := strings.CutSuffix(strings.TrimSuffix(action, "s"), " machine"); ok {
+		force := strings.HasPrefix(verb, "force ")
+		return confirm.Question{Kind: power[strings.TrimPrefix(verb, "force ")], Context: contextName, Objects: objects, Force: force}
+	}
+	switch action {
+	case "install", "rebind-host", "uninstall":
+		return confirm.Question{Kind: confirm.Kind(action), Objects: objects}
+	case "discard unreadable store":
+		return confirm.Question{Kind: confirm.DiscardStore, Objects: objects}
+	case "media replace":
+		return confirm.Question{Kind: confirm.ReplaceMedia, Objects: objects}
+	case "media delete":
+		return confirm.Question{Kind: confirm.DeleteMedia, Objects: objects}
+	case "apply", "destroy", "trust":
+		return confirm.Question{Kind: confirm.Kind(action), Context: object}
+	case "rotate secret encryption":
+		return confirm.Question{Kind: confirm.RotateEncryption, Context: object}
+	case "delete session policy":
+		return confirm.Question{Kind: confirm.DeletePolicy, Context: object}
+	case "update":
+		return confirm.Question{Kind: confirm.UpdateContext, Context: object}
+	case "replace secret", "renew secret", "delete secret":
+		return confirm.Question{Kind: confirm.Kind(strings.ReplaceAll(action, " ", "-")), Context: contextName, Objects: objects}
+	}
+	return confirm.Question{Kind: confirm.DeleteContext, Context: object, Detail: action}
 }
 
 func TestConfirmationConstructorIsInertAndAnswerReadIsBounded(t *testing.T) {
@@ -40,7 +73,7 @@ func TestConfirmationConstructorIsInertAndAnswerReadIsBounded(t *testing.T) {
 			if reads != 0 || checks != 0 || out.Len() != 0 {
 				t.Fatal("constructor performed effects")
 			}
-			if err := confirmation.Confirm(ctx, "update", "example"); err != nil {
+			if err := confirmation.Confirm(ctx, asked("update", "example", "")); err != nil {
 				t.Fatal(err)
 			}
 			if checks != 1 || bytesRead != len(answer) || bytesRead > 64 || !strings.Contains(out.String(), "update") || !strings.Contains(out.String(), "example") || input.Len() != len("unread\n") {
@@ -56,7 +89,7 @@ func TestConfirmationRejectsUnsafeDeclinedAndOversizedAnswers(t *testing.T) {
 			input := strings.NewReader(answer)
 			bytesRead := 0
 			confirmation := NewConfirmation(func(_ context.Context, p []byte) (int, error) { n, err := input.Read(p); bytesRead += n; return n, err }, io.Discard, func() (bool, error) { return true, nil })
-			assertConfirmationRefusal(t, confirmation.Confirm(context.Background(), "delete", "example"))
+			assertConfirmationRefusal(t, confirmation.Confirm(context.Background(), asked("delete", "example", "")))
 			if bytesRead > 64 {
 				t.Fatal("answer bound exceeded", bytesRead)
 			}
@@ -75,14 +108,14 @@ func TestConfirmationRefusesWithoutReadingWhenNotInteractiveOrPromptFails(t *tes
 	} {
 		reads := 0
 		confirmation := NewConfirmation(func(context.Context, []byte) (int, error) { reads++; return 0, errors.New("unexpected read") }, tc.out, func() (bool, error) { return tc.terminal, tc.terminalErr })
-		err := confirmation.Confirm(context.Background(), "delete", "example")
+		err := confirmation.Confirm(context.Background(), asked("delete", "example", ""))
 		assertConfirmationRefusal(t, err)
 		if reads != 0 || strings.Contains(err.Error(), "private terminal failure") {
 			t.Fatal("unsafe confirmation effect or disclosure", reads, err)
 		}
 	}
 	for _, confirmation := range []*Confirmation{nil, NewConfirmation(nil, nil, nil)} {
-		assertConfirmationRefusal(t, confirmation.Confirm(context.Background(), "delete", "example"))
+		assertConfirmationRefusal(t, confirmation.Confirm(context.Background(), asked("delete", "example", "")))
 	}
 }
 
@@ -93,7 +126,7 @@ func TestConfirmationRefusesReadFailuresAndIncompleteReads(t *testing.T) {
 		func(context.Context, []byte) (int, error) { return -1, nil },
 		func(context.Context, []byte) (int, error) { return 2, nil },
 	} {
-		err := NewConfirmation(read, io.Discard, func() (bool, error) { return true, nil }).Confirm(context.Background(), "update", "example")
+		err := NewConfirmation(read, io.Discard, func() (bool, error) { return true, nil }).Confirm(context.Background(), asked("update", "example", ""))
 		assertConfirmationRefusal(t, err)
 		if strings.Contains(err.Error(), "private input failure") {
 			t.Fatal("read failure disclosed input", err)
@@ -132,7 +165,7 @@ func TestConfirmationCancellationAtEveryCallbackBoundary(t *testing.T) {
 			if phase == "before" {
 				cancel()
 			}
-			assertConfirmationRefusal(t, confirmation.Confirm(ctx, "update", "example"))
+			assertConfirmationRefusal(t, confirmation.Confirm(ctx, asked("update", "example", "")))
 			if phase == "before" && (checks != 0 || reads != 0 || output.Len() != 0) {
 				t.Fatal("canceled confirmation performed effects")
 			}
@@ -155,7 +188,7 @@ func TestConfirmationPromptEscapesUntrustedIdentityOnce(t *testing.T) {
 	input := strings.NewReader("n\n")
 	var output bytes.Buffer
 	confirmation := NewConfirmation(func(_ context.Context, p []byte) (int, error) { return input.Read(p) }, &output, func() (bool, error) { return true, nil })
-	assertConfirmationRefusal(t, confirmation.Confirm(context.Background(), raw, raw))
+	assertConfirmationRefusal(t, confirmation.Confirm(context.Background(), asked(raw, raw, "")))
 	want := "Confirm " + escapeDisplayLine(raw) + " for context " + escapeDisplayLine(raw) + "? [y/N] "
 	if output.String() != want {
 		t.Fatalf("unsafe prompt: %q", output.String())
@@ -168,7 +201,9 @@ func TestTheHostKeyPromptNamesTheContext(t *testing.T) {
 	var out bytes.Buffer
 	confirmation := NewConfirmation(func(_ context.Context, p []byte) (int, error) { p[0] = '\n'; return 1, nil },
 		&out, func() (bool, error) { return true, nil })
-	err := confirmation.ConfirmHostKey(context.Background(), "lab", "rhel-01", "198.51.100.11", "ssh-ed25519", "SHA256:aaa")
+	key := confirm.Question{Kind: confirm.HostKey, Context: "lab", Objects: []string{"rhel-01"},
+		HostKey: &confirm.ServerKey{Address: "198.51.100.11", Type: "ssh-ed25519", Fingerprint: "SHA256:aaa"}}
+	err := confirmation.Confirm(context.Background(), key)
 	if out.String() != "Trust ssh-ed25519 SHA256:aaa for Machine rhel-01 at 198.51.100.11 in context lab? [y/N] " {
 		t.Fatalf("prompt = %q", out.String())
 	}
@@ -177,7 +212,7 @@ func TestTheHostKeyPromptNamesTheContext(t *testing.T) {
 	}
 	unattended := NewConfirmation(func(context.Context, []byte) (int, error) { return 0, errors.New("unexpected read") },
 		io.Discard, func() (bool, error) { return false, nil })
-	err = unattended.ConfirmHostKey(context.Background(), "lab", "rhel-01", "198.51.100.11", "ssh-ed25519", "SHA256:aaa")
+	err = unattended.Confirm(context.Background(), key)
 	if reported := diagnostics.Of(err); len(reported) != 1 ||
 		reported[0].Remediation != "record it with bootwright machine trust --context lab --name rhel-01" {
 		t.Fatalf("refusal = %+v", reported)
@@ -209,9 +244,6 @@ func TestEachConfirmationNamesItsObjectAndContextAndKeepsItsConsumersCode(t *tes
 		{action: "apply", object: "lab", prompt: "Confirm apply for context lab? [y/N] ", args: []string{"apply", "--context", "lab"},
 			code: "command.unconfirmed", label: "apply", remedy: "review the plan, then repeat bootwright apply --context lab with --yes"},
 		{action: "destroy", object: "lab", prompt: "Confirm destroy for context lab? [y/N] ", args: []string{"destroy"},
-			code: "command.unconfirmed", label: "destroy", remedy: "review the plan, then repeat bootwright destroy --context lab with --yes"},
-		{action: "destroy, which widens the unfinished staged destroy op-1 from the clusters stage to the whole context,", object: "lab",
-			prompt: "Confirm destroy, which widens the unfinished staged destroy op-1 from the clusters stage to the whole context, for context lab? [y/N] ", args: []string{"destroy"},
 			code: "command.unconfirmed", label: "destroy", remedy: "review the plan, then repeat bootwright destroy --context lab with --yes"},
 		{action: "trust", object: "lab", prompt: "Confirm trust for context lab? [y/N] ", args: []string{"machine", "trust", "--context", "lab"},
 			code: "trust.identity", label: "trust", remedy: "review the plan, then repeat bootwright machine trust --context lab with --yes"},
@@ -281,12 +313,7 @@ func TestEachConfirmationNamesItsObjectAndContextAndKeepsItsConsumersCode(t *tes
 				var out bytes.Buffer
 				confirmation := NewConfirmation(func(_ context.Context, p []byte) (int, error) { return answer.read(input, p) },
 					&out, func() (bool, error) { return answer.terminal, nil }).Repeating(tc.args)
-				var err error
-				if tc.context == "" {
-					err = confirmation.Confirm(context.Background(), tc.action, tc.object)
-				} else {
-					err = confirmation.ConfirmIn(context.Background(), tc.action, tc.object, tc.context)
-				}
+				err := confirmation.Confirm(context.Background(), asked(tc.action, tc.object, tc.context))
 				if out.String() != answer.prompt {
 					t.Fatalf("prompt = %q, want %q", out.String(), answer.prompt)
 				}
@@ -356,12 +383,7 @@ func TestARefusedConfirmationRepeatsTheExactInvocation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			confirmation := NewConfirmation(func(context.Context, []byte) (int, error) { return 0, errors.New("unexpected read") },
 				io.Discard, func() (bool, error) { return false, nil }).Repeating(tc.args)
-			var err error
-			if tc.context == "" {
-				err = confirmation.Confirm(context.Background(), tc.action, tc.object)
-			} else {
-				err = confirmation.ConfirmIn(context.Background(), tc.action, tc.object, tc.context)
-			}
+			err := confirmation.Confirm(context.Background(), asked(tc.action, tc.object, tc.context))
 			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Remediation != tc.remedy {
 				t.Fatalf("refusal = %+v, want the remedy %q", reported, tc.remedy)
 			}
@@ -375,7 +397,7 @@ func TestACanceledConfirmationKeepsItsCodeAndNamesNoYesRemedy(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	err := NewConfirmation(func(context.Context, []byte) (int, error) { return 0, errors.New("unexpected read") }, io.Discard,
-		func() (bool, error) { return true, nil }).ConfirmIn(ctx, "stop machine", "rhel-01", "lab")
+		func() (bool, error) { return true, nil }).Confirm(ctx, asked("stop machine", "rhel-01", "lab"))
 	want := []diagnostics.Diagnostic{{Severity: "error", Code: "machine.power", Message: "power confirmation was canceled", Remediation: "repeat the command to be asked again"}}
 	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) {
 		t.Fatalf("cancellation = %+v", reported)
@@ -408,7 +430,7 @@ func TestARefusedRebindNeverRepeatsTheIdentityItNames(t *testing.T) {
 				return answer.Read(p)
 			}
 			refusal := NewConfirmation(read, io.Discard, func() (bool, error) { return tc.terminal, nil }).Repeating(args).
-				Confirm(context.Background(), "rebind-host", "machine-id "+strings.Repeat("1", 32))
+				Confirm(context.Background(), asked("rebind-host", "machine-id "+strings.Repeat("1", 32), ""))
 			record := &dispatchRecord{err: refusal}
 			var out, errOut bytes.Buffer
 			code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), args)

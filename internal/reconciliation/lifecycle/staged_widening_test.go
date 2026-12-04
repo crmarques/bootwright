@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -122,8 +123,10 @@ func TestALaterFloorOverAnUnfinishedStagedDestroyRefuses(t *testing.T) {
 
 type recordingConfirmer struct{ actions []string }
 
-func (c *recordingConfirmer) Confirm(_ context.Context, action, _ string) error {
-	c.actions = append(c.actions, action)
+func (*recordingConfirmer) Interactive() bool { return true }
+
+func (c *recordingConfirmer) Confirm(_ context.Context, asked confirm.Question) error {
+	c.actions = append(c.actions, string(asked.Kind)+" "+strings.Join(asked.Plan.Floor, " ")+"|"+asked.Plan.Widening)
 	return nil
 }
 
@@ -174,7 +177,7 @@ func TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan(t *testing.T) {
 	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Authorizations: preview.Authorizations}); err != nil {
 		t.Fatalf("the widening under its own digest returned %+v", diagnostics.Of(err))
 	}
-	want := "destroy, which widens the unfinished staged destroy " + staged.ID + " from the clusters stage to the whole context,"
+	want := "destroy |which widens the unfinished staged destroy " + staged.ID + " from the clusters stage to the whole context"
 	if !slices.Equal(confirmer.actions, []string{want}) {
 		t.Fatalf("the widening confirmed %q, want %q", confirmer.actions, want)
 	}
@@ -187,9 +190,13 @@ func TestALowerFloorConfirmationNamesTheWidening(t *testing.T) {
 		verb: reconciliation.Destroy, plan: reconciliation.Plan{Blocks: make([]reconciliation.Block, 2)}, kept: []string{"alpha"},
 		stage: &operationstore.Stage{Floor: reconciliation.StageSubstrates}, widens: &widening{operation: "op-1", from: stagedFloor{stage: reconciliation.StageMachines}},
 	}
-	want := "destroy --stage substrates, taking back 2 steps and keeping 1, which widens the unfinished staged destroy op-1 from the machines stage to the substrates stage,"
-	if got := confirmedAction(decided); got != want {
-		t.Fatalf("the lower floor confirms %q, want %q", got, want)
+	binding, err := Service{}.serving(command{}).planBinding(decided)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "which widens the unfinished staged destroy op-1 from the machines stage to the substrates stage"
+	if binding.Widening != want || !slices.Equal(binding.Floor, []string{"--stage", "substrates"}) || binding.Steps != 2 || binding.Kept != 1 {
+		t.Fatalf("the lower floor confirms %+v, want the widening %q", binding, want)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/trust"
@@ -246,8 +247,8 @@ type interrupting struct {
 	after  int
 }
 
-func (p interrupting) ConfirmHostKey(ctx context.Context, contextName, name, address, keyType, fingerprint string) error {
-	err := p.prompt.ConfirmHostKey(ctx, contextName, name, address, keyType, fingerprint)
+func (p interrupting) Confirm(ctx context.Context, asked confirm.Question) error {
+	err := p.prompt.Confirm(ctx, asked)
 	if len(p.asked) == p.after {
 		p.cancel()
 	}

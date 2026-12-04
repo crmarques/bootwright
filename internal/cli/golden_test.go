@@ -18,6 +18,7 @@ import (
 	addoncatalog "github.com/crmarques/bootwright/internal/addons/catalog"
 	addonpackages "github.com/crmarques/bootwright/internal/addons/packages"
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	containeraccess "github.com/crmarques/bootwright/internal/containercluster/access"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -1122,7 +1123,7 @@ func cliGoldens() []cliGolden {
 			golden: "cli-media-replace-plan", args: "catalog media add --name rhel-9.8-x86_64-dvd.iso --from-file rhel-9.8-x86_64-dvd.iso", code: 1,
 			record: func(r *dispatchRecord) {
 				r.mediaChange = &media.Change{Action: media.ReplaceChange, Name: storedImage.Name, Stored: true, Readable: true, Entry: storedImage, NewOrigin: "file:///srv/images/rhel-9.8-x86_64-dvd.iso"}
-				r.err = declinedConfirmation("catalog media add --name rhel-9.8-x86_64-dvd.iso --from-file rhel-9.8-x86_64-dvd.iso", "media replace", storedImage.Name)
+				r.err = declinedConfirmation("catalog media add --name rhel-9.8-x86_64-dvd.iso --from-file rhel-9.8-x86_64-dvd.iso", confirm.Question{Kind: confirm.ReplaceMedia, Objects: []string{storedImage.Name}})
 			},
 			stderr: "  error  media.store\n" +
 				"    media confirmation was declined; nothing changed\n" +
@@ -1133,7 +1134,7 @@ func cliGoldens() []cliGolden {
 			golden: "cli-media-delete-plan", args: "catalog media delete --name rhel-9.8-x86_64-dvd.iso", code: 1,
 			record: func(r *dispatchRecord) {
 				r.mediaChange = &media.Change{Action: media.DeleteChange, Name: storedImage.Name, Stored: true, Readable: true, Entry: storedImage, Retained: true}
-				r.err = declinedConfirmation("catalog media delete --name rhel-9.8-x86_64-dvd.iso", "media delete", storedImage.Name)
+				r.err = declinedConfirmation("catalog media delete --name rhel-9.8-x86_64-dvd.iso", confirm.Question{Kind: confirm.DeleteMedia, Objects: []string{storedImage.Name}})
 			},
 			stderr: "  error  media.store\n" +
 				"    media confirmation was declined; nothing changed\n" +
@@ -1237,11 +1238,11 @@ var storedImage = managedos.MediaEntry{
 
 // declinedConfirmation is the refusal the production confirmer gives when the
 // operator answers no to the prompt of the invocation args.
-func declinedConfirmation(args, action, name string) error {
+func declinedConfirmation(args string, asked confirm.Question) error {
 	answer := strings.NewReader("n\n")
 	read := func(_ context.Context, buffer []byte) (int, error) { return answer.Read(buffer) }
 	terminal := func() (bool, error) { return true, nil }
-	return NewConfirmation(read, io.Discard, terminal).Repeating(strings.Fields(args)).Confirm(context.Background(), action, name)
+	return NewConfirmation(read, io.Discard, terminal).Repeating(strings.Fields(args)).Confirm(context.Background(), asked)
 }
 
 const kubeconfigFixture = "apiVersion: v1\nclusters:\n- cluster:\n    server: https://api.sno.lab.example:6443\n  name: sno\nkind: Config\n"

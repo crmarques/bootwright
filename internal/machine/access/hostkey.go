@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/trust"
@@ -132,7 +133,7 @@ func (s Service) firstUse(ctx context.Context, contextName string, selected targ
 		return trust.HostKey{}, failure("trust.identity",
 			"no trusted SSH host key is held for "+selected.object.Identity(), remedy)
 	}
-	if s.options.Observer == nil || s.options.Confirmer == nil || s.options.Trust == nil {
+	if s.options.Observer == nil || s.options.Trust == nil {
 		return trust.HostKey{}, failure("trust.identity",
 			"no trusted SSH host key is held for "+selected.object.Identity(), remedy)
 	}
@@ -159,8 +160,9 @@ func (s Service) firstUse(ctx context.Context, contextName string, selected targ
 		s.warn("trust.identity: confirming also removes the host key this context trusted for " + stale.Machine +
 			", " + why + ", at " + endpoint)
 	}
-	if err := s.options.Confirmer.ConfirmHostKey(ctx, contextName, selected.name, endpoint,
-		observed.Type, observed.Fingerprint()); err != nil {
+	// Confirming is the only thing that turns an observation into a record.
+	if err := confirm.Required(s.options.Confirmer).Confirm(ctx, confirm.Question{Kind: confirm.HostKey, Context: contextName, Objects: []string{selected.name},
+		HostKey: &confirm.ServerKey{Address: endpoint, Type: observed.Type, Fingerprint: observed.Fingerprint()}}); err != nil {
 		return trust.HostKey{}, err
 	}
 	data, err := candidate.Encode()

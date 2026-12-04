@@ -12,6 +12,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -149,7 +150,7 @@ func (h *heard) ReportProgress(_ context.Context, event lifecycle.ProgressEvent)
 	h.events = append(h.events, event)
 }
 
-func batchService(extra int, runner Runner, begin lifecycle.BeginInvocation, confirmer Confirmer, reporter Reporter) (Service, *lender, *pins) {
+func batchService(extra int, runner Runner, begin lifecycle.BeginInvocation, confirmer confirm.Confirmer, reporter Reporter) (Service, *lender, *pins) {
 	runtime, proved := &lender{}, &pins{}
 	return New(fleetState{extra: extra}, evidenceSource{}, proved, runtime, runner, begin, confirmer, reporter, nil), runtime, proved
 }
@@ -289,8 +290,7 @@ func TestABatchAsksOneConfirmationNamingEveryMachine(t *testing.T) {
 	runner := &fleet{}
 	service, runtime, _ := batchService(0, runner, nil, nil, nil)
 	_, err := service.Restart(context.Background(), PowerRequest{ContextName: "lab", Names: []string{"zero", "metal"}, Force: true})
-	want := []diagnostics.Diagnostic{{Severity: "error", Code: "machine.power", Message: "this operation requires confirmation",
-		Remediation: "repeat bootwright machine restart --context lab --name metal,zero --force with --yes"}}
+	want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the restart-machine confirmation is not configured"}}
 	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) || runtime.entered != 0 {
 		t.Fatalf("an unconfirmable batch = %+v and lent %d runtimes, want %+v", reported, runtime.entered, want)
 	}

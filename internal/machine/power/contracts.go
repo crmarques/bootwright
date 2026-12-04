@@ -79,17 +79,6 @@ type HostLend struct {
 	NotRevoked func(message string)
 }
 
-// Confirmer is the confirmation capability the composition supplies. Power
-// asks through its ContextConfirmer when it has one, so a prompt names the
-// Machine and the context it acts in.
-type Confirmer interface {
-	Confirm(context.Context, string, string) error
-}
-
-type ContextConfirmer interface {
-	ConfirmIn(ctx context.Context, action, object, contextName string) error
-}
-
 // Reporter names where this run retains what its adapter prints, before that
 // adapter runs, because a run that refuses reports a diagnostic rather than a
 // result and its retained output is what an operator is told to read. It then

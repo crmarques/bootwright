@@ -252,7 +252,10 @@ func interactiveProcess(classification cli.InvocationClass, args []string, stdou
 	}
 	errorOptions.Columns = terminalColumns(stderr)
 	output, errors := cli.WithPresentation(stdout, options), cli.WithPresentation(stderr, errorOptions)
-	confirmationTerminal, confirmationOutput := stdinTerminal, errors
+	prompts := promptStream(os.Stdin, stderr)
+	questionOptions := errorOptions
+	questionOptions.Columns = terminalColumns(prompts)
+	confirmationTerminal, confirmationOutput := stdinTerminal, io.Writer(cli.WithPresentation(prompts, questionOptions))
 	progressOutput, progressErrors := output, errors
 	if classification.JSON {
 		confirmationTerminal = func() (bool, error) { return false, nil }
@@ -265,10 +268,8 @@ func interactiveProcess(classification cli.InvocationClass, args []string, stdou
 	// An operation records the build the version command reports, which names
 	// the commit of a build stamped with no version.
 	build := buildInformation()
-	prompts := promptStream(os.Stdin, stderr)
 	process := processDependencies{
 		Confirmer:          confirmer,
-		SessionConfirmer:   confirmer,
 		Streams:            machineaccess.Streams{In: os.Stdin, Out: stdout, Err: stderr},
 		Terminal:           stdinTerminal,
 		SecretInput:        secretInputFunc(readStdin),

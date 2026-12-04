@@ -13,10 +13,6 @@ type Compiler interface {
 	Compile(context.Context, desiredstate.Sources) (*compilation.State, *compilation.Report, error)
 }
 
-type Confirmer interface {
-	Confirm(context.Context, string, string) error
-}
-
 type HostInspector interface {
 	Platform(context.Context) (Platform, error)
 	Identity(context.Context) (evidence.InstalledHostIdentity, error)

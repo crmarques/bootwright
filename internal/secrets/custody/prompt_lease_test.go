@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -40,7 +41,9 @@ type promptLeaseConfirmer struct {
 	duringAsk func()
 }
 
-func (c *promptLeaseConfirmer) Confirm(context.Context, string, string) error {
+func (*promptLeaseConfirmer) Interactive() bool { return true }
+
+func (c *promptLeaseConfirmer) Confirm(context.Context, confirm.Question) error {
 	c.heldAtAsk = append(c.heldAtAsk, c.access.active)
 	if c.duringAsk != nil {
 		c.duringAsk()

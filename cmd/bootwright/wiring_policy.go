@@ -5,6 +5,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/cli"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/environment/access"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -26,7 +27,7 @@ type policyCommands struct {
 	hold      func(context.Context) (func(), error)
 	publish   func(context.Context, contexts.Record, []byte) error
 	remove    func(context.Context, contexts.Record, []byte) (bool, error)
-	confirmer contexts.Confirmer
+	confirmer confirm.Confirmer
 }
 
 func (p policyCommands) selectedRecord(ctx context.Context, name string) (contexts.Record, error) {
@@ -91,7 +92,7 @@ func (p policyCommands) Delete(ctx context.Context, name string, confirmed bool)
 		return record.Name, false, nil
 	}
 	if !confirmed {
-		if err := p.confirmer.Confirm(ctx, "delete session policy", record.Name); err != nil {
+		if err := confirm.Required(p.confirmer).Confirm(ctx, confirm.Question{Kind: confirm.DeletePolicy, Context: record.Name}); err != nil {
 			return "", false, err
 		}
 	}

@@ -227,7 +227,8 @@ at four spaces with any hint in grey. Every password is read before the first
 check runs, so nothing waits on the operator once checks start. The
 [power entry](../state-reconciliation.md#power-before-a-new-apply-or-destroy)
 readings and each start check that names itself report one row under
-`Checks`, so the wait for a host is visible. A hidden-input prompt follows
+`Checks`, so the wait for a host is visible. Every interactive prompt, a
+hidden input or a confirmation, follows
 its terminal: when standard error is not a terminal, the prompt is written to
 the terminal its input is read from, so a redirected error stream never hides
 it. If another flow prompts while showing progress, the presenter yields the
@@ -312,7 +313,7 @@ and their output goldens:
 
 | Command | Result fields |
 | --- | --- |
-| `apply`, `destroy`, `machine enroll` | optional `keepGoing`, optional `remaining`, optional `retiringWithHosts`, `context`, `verb`, `steps`, optional `blocks`, optional `settled`, optional `recovered`, optional `next`, optional `scope`, `receipt`, optional `checks`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations` |
+| `apply`, `destroy`, `machine enroll` | optional `keepGoing`, optional `remaining`, optional `retiringWithHosts`, `context`, `verb`, `steps`, optional `blocks`, optional `settled`, optional `recovered`, optional `next`, optional `scope`, `receipt`, optional `checks`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan` |
 | `catalog add-ons info` | `package` |
 | `catalog add-ons list` | `addOns` |
 | `catalog artifact add`, `catalog artifact delete` | `name`, `outcome`, `size`, `sha256` |
@@ -338,7 +339,7 @@ and their output goldens:
 | `logs` | optional `context`, optional `operation`, optional `verb`, optional `state`, optional `events`, optional `source`, optional `path`, optional `bytes`, optional `truncated`, optional `output` |
 | `machine check` | `context`, `machine`, `checks` |
 | `machine cp` | `context`, `source`, `machines` |
-| `machine discover` | optional `keepGoing`, optional `checks`, optional `context`, optional `verb`, optional `steps`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `settled`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `scope`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `receipt`, optional `operation`, optional `inventories`, optional `next` |
+| `machine discover` | optional `keepGoing`, optional `checks`, optional `context`, optional `verb`, optional `steps`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `settled`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `scope`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan`, optional `receipt`, optional `operation`, optional `inventories`, optional `next` |
 | `machine disk-check` | `status`, `expectedBytes`, `wwnMatches`, optional `serialMatches`, `exactMatches`, `disks` |
 | `machine info`, `machine list` | `context`, `machines`, `powerRead` |
 | `machine inventory` | `inventories` |
@@ -443,7 +444,9 @@ lineage starts for its steps, each omitted otherwise; `stops` and `stopsAfterOnl
 Machines of `Stop before running` and `Bootwright starts and stops again`; `anotherBuild` carries
 `registeredBy` and the `steps` places this build runs; `authorizations`, present
 when the plan consumes one, lists each required token bound to the digest of
-its steps, as `data-loss=<digest>`; `settled` says the result
+its steps, as `data-loss=<digest>`; `plan` is the digest of the plan shown,
+whose first 12 hex characters close the human plan as `Plan digest` and are
+the digest its [confirmation](../cli.md#ordinary-confirmation) names; `settled` says the result
 performed no work and `recovered` names what it first completed; and `next` is
 the command of the `Next` field.
 

@@ -118,6 +118,30 @@ func TestSessionPolicyUsesCurrentRosterAndRequiresCompleteGrants(t *testing.T) {
 	}
 }
 
+func TestASessionRefusalNamesTheNearestGrant(t *testing.T) {
+	catalog := policyCatalog("worker", "worker-b")
+	s := testPolicy()
+	support := Principal{UID: 3000, Groups: []uint32{1001}}
+	for _, tc := range []struct {
+		principal Principal
+		target    machine.SessionTarget
+		argv      []string
+		want      string
+	}{
+		{Principal{UID: 3002}, machine.SessionTarget{Machine: "gateway", RemoteUser: "core"}, nil, "context lab: no grant you hold names Machine gateway"},
+		{support, machine.SessionTarget{Machine: "worker", RemoteUser: "root"}, []string{"/usr/bin/uptime"}, "context lab: no grant you hold names the remote account root on Machine worker; your grants there name core"},
+		{support, machine.SessionTarget{Machine: "worker", RemoteUser: "core"}, nil, "context lab: no grant you hold opens an interactive shell on Machine worker as core"},
+		{support, machine.SessionTarget{Machine: "worker", RemoteUser: "core"}, []string{"uptime"}, "context lab: no grant you hold runs this command on Machine worker as core; grant diagnostics runs it only as /usr/bin/uptime"},
+		{support, machine.SessionTarget{Machine: "worker", RemoteUser: "core"}, []string{"/bin/uptime"}, "context lab: no grant you hold runs this command on Machine worker as core; grant diagnostics runs it only as /usr/bin/uptime"},
+		{support, machine.SessionTarget{Machine: "worker", RemoteUser: "core"}, []string{"/usr/bin/uptime", "--help"}, "context lab: no grant you hold runs this command on Machine worker as core"},
+	} {
+		failures := diagnostics.Of(s.Authorize(t.Context(), tc.principal, "lab", catalog, []machine.SessionTarget{tc.target}, tc.argv))
+		if len(failures) != 1 || failures[0].Code != "access.denied" || failures[0].Message != tc.want {
+			t.Fatalf("refusal of %+v %q = %+v, want %q", tc.target, tc.argv, failures, tc.want)
+		}
+	}
+}
+
 func TestExpandListsEveryGrantWithAllSubjectsAndExpandedMachines(t *testing.T) {
 	s := testPolicy()
 	grants, err := s.Expand(t.Context(), "lab", policyCatalog("worker", "worker-b"), []byte(policyFixture))

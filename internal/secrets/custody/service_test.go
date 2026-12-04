@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/desiredstate/yamlstream"
@@ -186,7 +187,9 @@ type serviceConfirmer struct {
 	decline error
 }
 
-func (c *serviceConfirmer) Confirm(context.Context, string, string) error {
+func (*serviceConfirmer) Interactive() bool { return true }
+
+func (c *serviceConfirmer) Confirm(context.Context, confirm.Question) error {
 	c.calls++
 	return c.decline
 }

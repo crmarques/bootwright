@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
@@ -332,7 +333,9 @@ func (r *orderRecorder) PresentLifecyclePlan(context.Context, PlanResult) error 
 	return nil
 }
 
-func (r *orderRecorder) Confirm(context.Context, string, string) error {
+func (*orderRecorder) Interactive() bool { return true }
+
+func (r *orderRecorder) Confirm(context.Context, confirm.Question) error {
 	r.prompts++
 	r.note("confirm")
 	return nil

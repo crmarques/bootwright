@@ -784,16 +784,6 @@ type adminExecution interface {
 // the log area beside it, once per invocation.
 type OperationStoreFactory func(records, logs operationstore.Area) OperationStore
 
-// InteractiveConfirmer reports whether its input can answer a prompt; one that
-// cannot makes the invocation unattended.
-type InteractiveConfirmer interface {
-	Interactive() bool
-}
-
-type Confirmer interface {
-	Confirm(context.Context, string, string) error
-}
-
 type PlanPresenter interface {
 	PresentLifecyclePlan(context.Context, PlanResult) error
 }

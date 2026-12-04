@@ -15,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/addons"
 	"github.com/crmarques/bootwright/internal/addons/instance"
 	"github.com/crmarques/bootwright/internal/addons/packages"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/containercluster/networking"
 	"github.com/crmarques/bootwright/internal/controller/clients"
@@ -71,7 +72,7 @@ type lifecycleDependencies struct {
 	Selection  contexts.SelectionStore
 	Presenter  lifecycle.PlanPresenter
 	Progress   lifecycle.ProgressReporter
-	Confirmer  lifecycle.Confirmer
+	Confirmer  confirm.Confirmer
 	Executable lifecycle.Executable
 	// Capabilities substitutes the implementation set an operation may run.
 	// Production leaves it empty and uses this build's own capabilities.

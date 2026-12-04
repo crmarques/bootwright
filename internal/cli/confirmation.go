@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
-	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 // Confirmation uses lazy, invocation-owned capabilities. The read callback must
@@ -22,7 +23,7 @@ type Confirmation struct {
 	invocation []string
 }
 
-var _ contexts.Confirmer = (*Confirmation)(nil)
+var _ confirm.Confirmer = (*Confirmation)(nil)
 
 // NewConfirmation performs no input, output or terminal detection.
 func NewConfirmation(read func(context.Context, []byte) (int, error), out io.Writer, isTerminal func() (bool, error)) *Confirmation {
@@ -41,44 +42,17 @@ func (c *Confirmation) Repeating(args []string) *Confirmation {
 	return &repeating
 }
 
-// ConfirmHostKey asks the operator to accept one server identity that nothing
-// has proved yet. It shows the fingerprint they compare out of band and the
-// context that would trust it, and a declined or unanswerable prompt records
-// nothing at all.
-func (c *Confirmation) ConfirmHostKey(ctx context.Context, contextName, name, address, keyType, fingerprint string) error {
-	refuse := func(reason string) error {
-		return diagnostics.NewFailureWithRemediation("trust.identity",
-			"host key confirmation "+reason, "",
-			"record it with bootwright machine trust --context "+contextName+" --name "+name)
-	}
-	if c == nil || c.read == nil || c.out == nil || c.isTerminal == nil {
-		return refuse("is not configured")
-	}
-	if ctx.Err() != nil {
-		return refuse("was canceled")
-	}
-	interactive, err := c.isTerminal()
-	if err != nil || !interactive {
-		return refuse("requires interactive input")
-	}
-	prompt := fmt.Sprintf("Trust %s %s for Machine %s at %s in context %s? [y/N] ",
-		escapeDisplayLine(keyType), escapeDisplayLine(fingerprint),
-		escapeDisplayLine(name), escapeDisplayLine(address), escapeDisplayLine(contextName))
-	if err := c.ask(ctx, prompt); err != nil {
-		return refuse(strings.TrimPrefix(err.Error(), "confirmation "))
-	}
-	return nil
-}
-
-// confirmation is how one consumer asks before an effect and how it refuses
-// when the answer is not yes: the code that consumer refuses under, the exact
-// prompt, the words its message opens with, what the operator reviews before
-// repeating the command with --yes, and the context a context-backed command
-// acts in, which the repeated command names.
+// confirmation is how one question is asked and how it is refused when the
+// answer is not yes: the code it refuses under, the exact prompt, the words
+// its message opens with, what the operator reviews before repeating the
+// command, and the context a context-backed command acts in, which the
+// repeated command names.
 type confirmation struct {
 	code, prompt, label, review, scope string
 	object                             *diagnostics.ObjectIdentity
 	stop                               diagnostics.Stop
+	attended                           bool
+	hostKey                            string
 }
 
 func (c *Confirmation) Interactive() bool {
@@ -89,97 +63,167 @@ func (c *Confirmation) Interactive() bool {
 	return err == nil && interactive
 }
 
-// Confirm asks before an effect on this host or on a context as a whole. The
-// exact action each production consumer sends selects its entry, and every
-// other action is the context store's own.
-func (c *Confirmation) Confirm(ctx context.Context, action, name string) error {
-	return c.confirm(ctx, confirmationOf(action, name))
-}
-
-// ConfirmIn asks before an effect on one object of a context, so its prompt
-// names the object and the context it acts in.
-func (c *Confirmation) ConfirmIn(ctx context.Context, action, object, contextName string) error {
-	return c.confirm(ctx, confirmationIn(action, object, contextName))
-}
-
-func confirmationOf(action, name string) confirmation {
-	shown := escapeDisplayLine(name)
-	if strings.HasPrefix(action, "destroy --stage ") || strings.HasPrefix(action, "destroy, ") {
-		return confirmation{stop: commandUnconfirmed, label: "destroy", review: "the plan", scope: name,
-			prompt: "Confirm " + escapeDisplayLine(action) + " for context " + shown + "? [y/N] "}
+// Confirm asks one typed question. Its kind alone selects the prompt and the
+// refusal, so no consumer passes prompt text and no kind falls to a generic
+// question.
+func (c *Confirmation) Confirm(ctx context.Context, asked confirm.Question) error {
+	question, err := questionOf(asked)
+	if err != nil {
+		return err
 	}
-	switch action {
-	case "install":
+	return c.confirm(ctx, question)
+}
+
+// ShownDigest is the prefix of a plan digest that a plan's last line and the
+// question that confirms it both show.
+func ShownDigest(digest string) string {
+	if len(digest) > shownDigestLength {
+		return digest[:shownDigestLength]
+	}
+	return digest
+}
+
+const shownDigestLength = 12
+
+func questionOf(asked confirm.Question) (confirmation, error) {
+	objects := escapeDisplayLine(strings.Join(asked.Objects, ", "))
+	scope := escapeDisplayLine(asked.Context)
+	in := objects + " in context " + scope
+	switch asked.Kind {
+	case confirm.Apply, confirm.Destroy:
+		return lifecycleQuestion(asked), nil
+	case confirm.Install:
 		return confirmation{code: "controller.install", label: "install", review: "the plan",
-			prompt: "Confirm install on " + shown + "? [y/N] "}
-	case "rebind-host":
+			prompt: "Confirm install on " + objects + "? [y/N] "}, nil
+	case confirm.RebindHost:
 		return confirmation{code: "controller.identity", label: "rebind", review: "both identities, affirm --recorded-host-retired and name this host's --machine-id, --product-uuid and --root-uuid",
-			prompt: "Confirm the recorded host no longer runs this store, and rebind the controller record from " + shown + "? [y/N] "}
-	case "uninstall":
+			prompt: "Confirm the recorded host no longer runs this store, and rebind the controller record from " + objects + "? [y/N] "}, nil
+	case confirm.Uninstall:
 		return confirmation{code: "controller.uninstall", label: "uninstall", review: "the plan",
-			prompt: "Confirm uninstall on " + shown + "? [y/N] "}
-	case "discard unreadable store":
+			prompt: "Confirm uninstall on " + objects + "? [y/N] "}, nil
+	case confirm.DiscardStore:
 		return confirmation{code: "controller.uninstall", label: "uninstall", review: "the plan",
-			prompt: "Confirm the discard on " + shown + ", abandoning every context the unreadable store holds, whose objects and custodied access nothing names afterwards? [y/N] "}
-	case "purge catalog artifact":
+			prompt: "Confirm the discard on " + objects + ", abandoning every context the unreadable store holds, whose objects and custodied access nothing names afterwards? [y/N] "}, nil
+	case confirm.PurgeArtifact:
 		return confirmation{code: "artifact.catalog", label: "artifact purge", review: "the purge plan",
-			prompt: "Confirm purge of " + shown + " from the artifact catalog? [y/N] "}
-	case "purge catalog media":
+			prompt: "Confirm purge of " + objects + " from the artifact catalog? [y/N] "}, nil
+	case confirm.PurgeMedia:
 		return confirmation{code: "media.store", label: "media purge", review: "the purge plan",
-			prompt: "Confirm purge of " + shown + " from the media catalog? [y/N] "}
-	case "media replace", "media delete":
-		verb := strings.TrimPrefix(action, "media ")
+			prompt: "Confirm purge of " + objects + " from the media catalog? [y/N] "}, nil
+	case confirm.DeleteArtifact:
+		return confirmation{code: "artifact.catalog", label: "artifact deletion", review: "it",
+			prompt: "Confirm deletion of " + objects + " from the artifact catalog? [y/N] "}, nil
+	case confirm.ReplaceMedia, confirm.DeleteMedia:
+		verb := map[confirm.Kind]string{confirm.ReplaceMedia: "replace", confirm.DeleteMedia: "delete"}[asked.Kind]
 		return confirmation{code: "media.store", label: "media", review: "it",
-			prompt: "Confirm " + verb + " of stored media " + shown + "? [y/N] "}
-	case "apply", "destroy":
-		return confirmation{stop: commandUnconfirmed, label: action, review: "the plan", scope: name,
-			prompt: "Confirm " + action + " for context " + shown + "? [y/N] "}
-	case "trust":
-		return confirmation{code: "trust.identity", label: "trust", review: "the plan", scope: name,
-			prompt: "Confirm trust for context " + shown + "? [y/N] "}
-	case "delete session policy":
-		return confirmation{code: "access.policy", label: "policy deletion", review: "it with bootwright policy show", scope: name,
-			prompt: "Confirm deletion of the session access policy of context " + shown + "? [y/N] "}
-	case "rotate secret encryption":
-		return confirmation{code: "secret.store.conflict", label: "key rotation", review: "it", scope: name,
-			prompt: "Confirm rotation of the secret encryption key of context " + shown + "? [y/N] "}
-	}
-	return confirmation{code: "context.state", label: "context", review: "it",
-		prompt: "Confirm " + escapeDisplayLine(action) + " for context " + shown + "? [y/N] "}
-}
-
-func confirmationIn(action, object, contextName string) confirmation {
-	shown := escapeDisplayLine(object) + " in context " + escapeDisplayLine(contextName)
-	switch action {
-	case "replace secret", "renew secret", "delete secret":
-		noun := map[string]string{"replace secret": "replacement", "renew secret": "renewal", "delete secret": "deletion"}[action]
+			prompt: "Confirm " + verb + " of stored media " + objects + "? [y/N] "}, nil
+	case confirm.Trust:
+		return confirmation{code: "trust.identity", label: "trust", review: "the plan", scope: asked.Context,
+			prompt: "Confirm trust for context " + scope + "? [y/N] "}, nil
+	case confirm.HostKey:
+		if asked.HostKey == nil {
+			break
+		}
+		key := asked.HostKey
+		return confirmation{code: "trust.identity", label: "host key",
+			hostKey: "record it with bootwright machine trust --context " + asked.Context + " --name " + strings.Join(asked.Objects, ","),
+			prompt: fmt.Sprintf("Trust %s %s for Machine %s at %s in context %s? [y/N] ",
+				escapeDisplayLine(key.Type), escapeDisplayLine(key.Fingerprint), objects, escapeDisplayLine(key.Address), scope)}, nil
+	case confirm.DeletePolicy:
+		return confirmation{code: "access.policy", label: "policy deletion", review: "it with bootwright policy show", scope: asked.Context,
+			prompt: "Confirm deletion of the session access policy of context " + scope + "? [y/N] "}, nil
+	case confirm.RotateEncryption:
+		return confirmation{code: "secret.store.conflict", label: "key rotation", review: "it", scope: asked.Context,
+			prompt: "Confirm rotation of the secret encryption key of context " + scope + "? [y/N] "}, nil
+	case confirm.ReplaceSecret, confirm.RenewSecret, confirm.DeleteSecret:
+		noun := map[confirm.Kind]string{confirm.ReplaceSecret: "replacement", confirm.RenewSecret: "renewal", confirm.DeleteSecret: "deletion"}[asked.Kind]
 		var identity *diagnostics.ObjectIdentity
-		if api.ValidLexical(api.LexicalName, object) {
-			identity = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Secret), Name: object}
+		if len(asked.Objects) == 1 && api.ValidLexical(api.LexicalName, asked.Objects[0]) {
+			identity = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Secret), Name: asked.Objects[0]}
 		}
 		return confirmation{code: "secret.store.conflict", label: "secret " + noun, object: identity,
-			review: "it with bootwright secret check --context " + contextName, scope: contextName,
-			prompt: "Confirm " + noun + " of secret " + shown + "? [y/N] "}
-	case "stop machine", "restart machine", "force stop machine", "force restart machine":
-		verb := strings.TrimSuffix(action, " machine")
-		return confirmation{code: "machine.power", label: "power", review: "it", scope: contextName,
-			prompt: "Confirm " + verb + " of machine " + shown + "? [y/N] "}
-	case "stop machines", "restart machines", "force stop machines", "force restart machines":
-		verb := strings.TrimSuffix(action, " machines")
-		return confirmation{code: "machine.power", label: "power", review: "it", scope: contextName,
-			prompt: "Confirm " + verb + " of machines " + shown + "? [y/N] "}
-	case "eject-media machine", "eject-media machines":
-		noun := strings.TrimPrefix(action, "eject-media ")
-		return confirmation{code: "machine.power", label: "media eject", review: "it", scope: contextName,
-			prompt: "Confirm the media eject of " + noun + " " + shown + "? [y/N] "}
+			review: "it with bootwright secret check --context " + asked.Context, scope: asked.Context,
+			prompt: "Confirm " + noun + " of secret " + in + "? [y/N] "}, nil
+	case confirm.StopMachine, confirm.RestartMachine, confirm.EjectMedia:
+		noun := "machine"
+		if len(asked.Objects) > 1 {
+			noun = "machines"
+		}
+		if asked.Kind == confirm.EjectMedia {
+			return confirmation{code: "machine.power", label: "media eject", review: "it", scope: asked.Context,
+				prompt: "Confirm the media eject of " + noun + " " + in + "? [y/N] "}, nil
+		}
+		verb := map[confirm.Kind]string{confirm.StopMachine: "stop", confirm.RestartMachine: "restart"}[asked.Kind]
+		if asked.Force {
+			verb = "force " + verb
+		}
+		return confirmation{code: "machine.power", label: "power", review: "it", scope: asked.Context,
+			prompt: "Confirm " + verb + " of " + noun + " " + in + "? [y/N] "}, nil
+	case confirm.UpdateContext:
+		return confirmation{code: "context.state", label: "context", review: "it",
+			prompt: "Confirm update for context " + scope + "? [y/N] "}, nil
+	case confirm.DeleteContext:
+		return confirmation{code: "context.state", label: "context", review: "it",
+			prompt: "Confirm " + escapeDisplayLine(asked.Detail) + " for context " + scope + "? [y/N] "}, nil
+	case confirm.AdminCredentials:
+		return confirmation{code: "context.state", label: "credential update", review: "it", scope: asked.Context,
+			prompt: "Confirm the update of administrator credentials " + escapeDisplayLine(asked.Detail) + " of cluster " + in + "? [y/N] "}, nil
+	case confirm.ResumeSignOn:
+		return confirmation{code: "context.state", label: "sign-on", review: "it", scope: asked.Context,
+			prompt: "Confirm resuming the single sign-on of cluster " + in + " through its identity provider? [y/N] "}, nil
+	case confirm.SuspendSignOn:
+		return confirmation{code: "context.state", label: "sign-on", review: "it", scope: asked.Context,
+			prompt: "Confirm suspending the single sign-on of cluster " + in + ", returning its management gateway to local sign-in? [y/N] "}, nil
 	}
-	return confirmation{code: "context.state", label: "context", review: "it", scope: contextName,
-		prompt: "Confirm " + escapeDisplayLine(action) + " of " + shown + "? [y/N] "}
+	return confirmation{}, diagnostics.NewFailure("runtime.internal", "the "+escapeDisplayLine(string(asked.Kind))+" confirmation has no question", "")
+}
+
+// lifecycleQuestion names the plan the operator approves: the digest its plan
+// printed last and what it does, so the answer is bound to that plan whatever
+// order the plan and the prompt reach the terminal in.
+func lifecycleQuestion(asked confirm.Question) confirmation {
+	verb, scope := string(asked.Kind), escapeDisplayLine(asked.Context)
+	asking := confirmation{stop: commandUnconfirmed, label: verb, review: "the plan", scope: asked.Context}
+	plan := asked.Plan
+	if plan == nil {
+		asking.prompt = "Confirm " + verb + " for context " + scope + "? [y/N] "
+		return asking
+	}
+	asking.attended = plan.Attended
+	action := verb
+	if len(plan.Floor) != 0 {
+		action += " " + escapeDisplayLine(strings.Join(plan.Floor, " "))
+	}
+	parts := []string{"plan " + escapeDisplayLine(ShownDigest(plan.Digest))}
+	switch {
+	case len(plan.Floor) != 0:
+		parts = append(parts, "taking back "+strconv.Itoa(plan.Steps)+" steps and keeping "+strconv.Itoa(plan.Kept))
+	case plan.Steps == 1:
+		parts = append(parts, "1 step")
+	default:
+		parts = append(parts, strconv.Itoa(plan.Steps)+" steps")
+	}
+	if plan.Consuming != 0 {
+		loss := strconv.Itoa(plan.Consuming) + " losing data"
+		if len(plan.Machines) != 0 {
+			loss += " on Machines " + escapeDisplayLine(strings.Join(plan.Machines, ", "))
+		}
+		if plan.Disks != 0 {
+			loss += " (" + strconv.Itoa(plan.Disks) + " disks)"
+		}
+		parts = append(parts, loss)
+	}
+	if plan.Widening != "" {
+		parts = append(parts, escapeDisplayLine(plan.Widening))
+	}
+	asking.prompt = "Confirm " + action + " for context " + scope + ": " + strings.Join(parts, ", ") + "? [y/N] "
+	return asking
 }
 
 // remedy repeats the invocation with --yes, in the context it acts in. A
 // confirmer that was not given the invocation names the same command, never a
-// shorter one.
+// shorter one. A plan an unattended run refuses is never repeated with --yes:
+// the operator is asked again in a terminal.
 func (c *Confirmation) remedy(asked confirmation) string {
 	command := "the same command"
 	if c != nil {
@@ -187,16 +231,23 @@ func (c *Confirmation) remedy(asked confirmation) string {
 			command = repeated
 		}
 	}
+	if asked.attended {
+		return "review " + asked.review + ", then repeat " + command + " in a terminal to be asked again"
+	}
 	return "review " + asked.review + ", then repeat " + command + " with --yes"
 }
 
 // confirm asks one confirmation. Every refusal but a cancellation names the
-// command that repeats it with --yes, so the remedy rather than the message
-// carries the flag.
+// command that repeats it, so the remedy rather than the message carries the
+// flag. A host key is never accepted with --yes: its refusal names the command
+// that records it.
 func (c *Confirmation) confirm(ctx context.Context, asked confirmation) error {
 	refuse := func(reason string) error {
 		message, remedy := asked.label+" confirmation "+reason, "repeat the command to be asked again"
-		if reason != canceled {
+		switch {
+		case asked.hostKey != "":
+			remedy = asked.hostKey
+		case reason != canceled:
 			remedy = c.remedy(asked)
 		}
 		if asked.stop.Code != "" {

@@ -248,15 +248,25 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 	if len(result.StopsAfterOnline) != 0 {
 		closing = append(closing, field{Label: "Bootwright starts and stops again", Value: strings.Join(result.StopsAfterOnline, ", ")})
 	}
-	// A finalization runs no block, so the apply that completes it consumes,
-	// and requires, no authorization.
-	if required := requiredAuthorizations(result.Steps, result.Authorizations, result.AuthorizationSteps); required != "" && !result.Finalizes {
-		closing = append(closing, field{Label: "Requires", Value: required})
-	}
+	closing = append(closing, planClosing(result)...)
 	if len(closing) != 0 {
 		text.section("")
 		text.fields(closing...)
 	}
+}
+
+// planClosing is what requires authorization and the digest that closes the
+// plan, which the confirmation that follows names. A finalization runs no
+// block, so the apply that completes it consumes, and requires, none.
+func planClosing(result lifecycle.PlanResult) []field {
+	var closing []field
+	if required := requiredAuthorizations(result.Steps, result.Authorizations, result.AuthorizationSteps); required != "" && !result.Finalizes {
+		closing = append(closing, field{Label: "Requires", Value: required})
+	}
+	if result.Plan != "" {
+		closing = append(closing, field{Label: "Plan digest", Value: ShownDigest(result.Plan)})
+	}
+	return closing
 }
 
 // anotherBuildSummary says which build registered a continuation and which steps this build runs.

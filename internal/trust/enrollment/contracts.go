@@ -45,10 +45,6 @@ type KeyObserver interface {
 	ObserveKey(ctx context.Context, machine, address string, port int, key trust.HostKey) (trust.HostKey, error)
 }
 
-type Confirmer interface {
-	Confirm(ctx context.Context, action, name string) error
-}
-
 // PlanPresenter shows the exact evaluated plan before the confirmation that
 // authorizes it, so no operator confirms a fingerprint they were not shown.
 type PlanPresenter interface {

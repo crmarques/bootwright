@@ -13,6 +13,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/trust"
@@ -125,7 +126,9 @@ type prompt struct {
 	events  *events
 }
 
-func (p *prompt) Confirm(context.Context, string, string) error {
+func (*prompt) Interactive() bool { return true }
+
+func (p *prompt) Confirm(context.Context, confirm.Question) error {
 	p.asked++
 	p.events.log = append(p.events.log, "confirm")
 	return p.decline

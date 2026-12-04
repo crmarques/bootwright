@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
@@ -41,8 +42,10 @@ type askedRebind struct {
 	refuse       error
 }
 
-func (a *askedRebind) Confirm(_ context.Context, action, name string) error {
-	a.action, a.name = action, name
+func (*askedRebind) Interactive() bool { return true }
+
+func (a *askedRebind) Confirm(_ context.Context, asked confirm.Question) error {
+	a.action, a.name = string(asked.Kind), strings.Join(asked.Objects, ", ")
 	return a.refuse
 }
 

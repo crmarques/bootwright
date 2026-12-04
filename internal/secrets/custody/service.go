@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -16,12 +17,12 @@ type Service struct {
 	access    StoreAccess
 	compiler  Compiler
 	material  Materializer
-	confirmer Confirmer
+	confirmer confirm.Confirmer
 	holds     HoldReader
 }
 
-func New(access StoreAccess, compiler Compiler, material Materializer, confirmer Confirmer) *Service {
-	return &Service{access: access, compiler: compiler, material: material, confirmer: confirmer}
+func New(access StoreAccess, compiler Compiler, material Materializer, confirmer confirm.Confirmer) *Service {
+	return &Service{access: access, compiler: compiler, material: material, confirmer: confirm.Required(confirmer)}
 }
 
 func (s Service) Set(ctx context.Context, request SetRequest) (*MutationResult, error) {
@@ -96,7 +97,7 @@ func (s Service) setConfirmed(ctx context.Context, selected secretstore.Context,
 		return err
 	}
 	if existed {
-		if err := s.confirm(ctx, "replace secret", selected.Name, d.Name, "replaced", secrets.Remedy(selected.Name, d, false)+" --yes"); err != nil {
+		if err := s.confirm(ctx, confirm.ReplaceSecret, selected.Name, d.Name); err != nil {
 			return err
 		}
 	}
@@ -583,7 +584,7 @@ func (s Service) deleteConfirmed(ctx context.Context, selected secretstore.Conte
 		result.Unchanged = 1
 		return nil
 	}
-	if err := s.confirm(ctx, "delete secret", selected.Name, name, "deleted", secrets.Command(selected.Name, "delete")+" --name "+name+" --yes"); err != nil {
+	if err := s.confirm(ctx, confirm.DeleteSecret, selected.Name, name); err != nil {
 		return err
 	}
 	return s.access.Mutate(ctx, selected, func(session secretstore.StoreSession, _ secretstore.Selection) error {
@@ -614,24 +615,12 @@ func deleteCurrent(ctx context.Context, session secretstore.StoreSession, name s
 
 // confirm returns the confirmer's own refusal unchanged, which names the
 // Secret, the context and the command that repeats the change with --yes.
-func (s Service) confirm(ctx context.Context, action, contextName, name, outcome, command string) error {
-	if s.confirmer != nil {
-		var err error
-		if confirmer, ok := s.confirmer.(ContextConfirmer); ok {
-			err = confirmer.ConfirmIn(ctx, action, name, contextName)
-		} else {
-			err = s.confirmer.Confirm(ctx, action, name)
-		}
-		if err == nil {
-			return nil
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return err
+func (s Service) confirm(ctx context.Context, kind confirm.Kind, contextName, name string) error {
+	err := confirm.Required(s.confirmer).Confirm(ctx, confirm.Question{Kind: kind, Context: contextName, Objects: []string{name}})
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err()
 	}
-	return secrets.Refusal("store.conflict", "Secret "+name+" was not "+outcome+": the change was declined or could not be confirmed at a terminal", contextName, name,
-		"review it with "+secrets.Command(contextName, "check")+", then run "+command)
+	return err
 }
 
 func requireActive(selected secretstore.Context) error {

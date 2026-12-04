@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactcatalog"
-	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 type artifactStore interface {
@@ -20,7 +20,7 @@ type artifactStore interface {
 type artifactCommands struct {
 	store     artifactStore
 	files     operatorFiles
-	confirmer contexts.Confirmer
+	confirmer confirm.Confirmer
 }
 
 func (c artifactCommands) Add(ctx context.Context, entry artifactcatalog.Entry, source string) (artifactcatalog.Entry, bool, error) {
@@ -72,10 +72,7 @@ func (c artifactCommands) Delete(ctx context.Context, name string, yes bool) (ar
 	}
 	entry := rows[0].Entry
 	if !yes {
-		if c.confirmer == nil {
-			return entry, artifactcatalog.Failure("artifact deletion requires confirmation", "repeat with --yes to confirm deletion")
-		}
-		if err := c.confirmer.Confirm(ctx, "delete catalog artifact", name+" (sha256:"+entry.SHA256+")"); err != nil {
+		if err := confirm.Required(c.confirmer).Confirm(ctx, confirm.Question{Kind: confirm.DeleteArtifact, Objects: []string{name + " (sha256:" + entry.SHA256 + ")"}}); err != nil {
 			return entry, err
 		}
 	}

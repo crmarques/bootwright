@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
@@ -132,9 +133,11 @@ func (p uninstallPresenter) PresentUninstallPlan(_ context.Context, plan Uninsta
 
 func (p uninstallPresenter) RemovalOutput() RunOutput { return memoryRun{} }
 
-func (f *uninstallFixture) Confirm(_ context.Context, action, _ string) error {
+func (*uninstallFixture) Interactive() bool { return true }
+
+func (f *uninstallFixture) Confirm(_ context.Context, asked confirm.Question) error {
 	f.record("confirm")
-	f.asked = action
+	f.asked = string(asked.Kind)
 	return f.decline
 }
 
@@ -594,7 +597,7 @@ func TestADiscardOfAnUnreadableStoreNamesWhatItAbandons(t *testing.T) {
 			t.Fatalf("plan %q lacks %q", text, want)
 		}
 	}
-	if f.asked != "discard unreadable store" {
+	if f.asked != "discard-store" {
 		t.Fatalf("confirmation = %q", f.asked)
 	}
 	readable := everyRootView()

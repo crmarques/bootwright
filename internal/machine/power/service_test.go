@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
@@ -152,14 +153,20 @@ type answer struct {
 	refuse error
 }
 
-// Confirm is never how power asks, so a call to it is recorded as one.
-func (a *answer) Confirm(_ context.Context, action, name string) error {
-	a.asked = append(a.asked, "unexpected Confirm "+action+" "+name)
-	return a.refuse
-}
+func (*answer) Interactive() bool { return true }
 
-func (a *answer) ConfirmIn(_ context.Context, action, object, contextName string) error {
-	a.asked = append(a.asked, action+" "+object+" in "+contextName)
+// Confirm records each question as the action, the Machines and the context
+// it names.
+func (a *answer) Confirm(_ context.Context, asked confirm.Question) error {
+	action := map[confirm.Kind]string{confirm.StopMachine: "stop", confirm.RestartMachine: "restart", confirm.EjectMedia: "eject-media"}[asked.Kind]
+	if asked.Force {
+		action = "force " + action
+	}
+	action += " machine"
+	if len(asked.Objects) > 1 {
+		action += "s"
+	}
+	a.asked = append(a.asked, action+" "+strings.Join(asked.Objects, ", ")+" in "+asked.Context)
 	return a.refuse
 }
 
@@ -196,7 +203,7 @@ func (p *pins) ControllerHost(context.Context) (HostIdentity, error) {
 	return testHost, nil
 }
 
-func service(runtime Runtime, runner Runner, confirmer Confirmer) Service {
+func service(runtime Runtime, runner Runner, confirmer confirm.Confirmer) Service {
 	return New(stateSource{}, evidenceSource{}, &pins{}, runtime, runner, nil, confirmer, nil, nil)
 }
 
@@ -548,13 +555,13 @@ func TestAPowerPromptNamesTheMachineAndItsContextAndKeepsItsRefusal(t *testing.T
 	for _, test := range []struct {
 		request PowerRequest
 		invoke  func(Service, context.Context, PowerRequest) (*Results, error)
-		remedy  string
+		kind    string
 	}{
-		{PowerRequest{ContextName: "lab", Names: []string{"guest"}}, Service.Stop, "repeat bootwright machine stop --context lab --name guest with --yes"},
-		{PowerRequest{ContextName: "lab", Names: []string{"guest"}, Force: true}, Service.Restart, "repeat bootwright machine restart --context lab --name guest --force with --yes"},
+		{PowerRequest{ContextName: "lab", Names: []string{"guest"}}, Service.Stop, "stop-machine"},
+		{PowerRequest{ContextName: "lab", Names: []string{"guest"}, Force: true}, Service.Restart, "restart-machine"},
 	} {
 		_, err := test.invoke(service(&boundary{}, runner, nil), context.Background(), test.request)
-		want := []diagnostics.Diagnostic{{Severity: "error", Code: "machine.power", Message: "this operation requires confirmation", Remediation: test.remedy}}
+		want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the " + test.kind + " confirmation is not configured"}}
 		if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) {
 			t.Fatalf("an unconfirmable request = %+v, want %+v", reported, want)
 		}

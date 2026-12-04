@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos"
 )
@@ -423,7 +424,10 @@ type fakeConfirmer struct {
 	log *[]string
 }
 
-func (c *fakeConfirmer) Confirm(_ context.Context, action, _ string) error {
+func (*fakeConfirmer) Interactive() bool { return true }
+
+func (c *fakeConfirmer) Confirm(_ context.Context, asked confirm.Question) error {
+	action := map[confirm.Kind]string{confirm.ReplaceMedia: "media replace", confirm.DeleteMedia: "media delete"}[asked.Kind]
 	c.calls++
 	c.action = action
 	if c.log != nil {

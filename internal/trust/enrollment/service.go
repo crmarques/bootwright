@@ -11,6 +11,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/trust"
@@ -24,7 +25,7 @@ type Options struct {
 	Observer  Observer
 	Pins      ReadPin
 	PublicKey func(context.Context, string) ([]byte, error)
-	Confirmer Confirmer
+	Confirmer confirm.Confirmer
 	Presenter PlanPresenter
 	Clock     func() time.Time
 }
@@ -37,6 +38,7 @@ type Service struct {
 }
 
 func New(state EffectiveState, store HostKeyStore, selection CurrentSelection, options Options) Service {
+	options.Confirmer = confirm.Required(options.Confirmer)
 	return Service{state: state, trust: store, selection: selection, options: options}
 }
 
@@ -322,9 +324,6 @@ func (s Service) confirm(ctx context.Context, selected string, request EnrollReq
 	if request.SkipConfirmation {
 		return nil
 	}
-	if s.options.Confirmer == nil {
-		return failure("trust.identity", "this operation requires confirmation", "repeat the command with --yes")
-	}
 	if s.options.Presenter == nil {
 		return failure("trust.identity", "host-key trust plan presentation is not configured", "")
 	}
@@ -332,7 +331,7 @@ func (s Service) confirm(ctx context.Context, selected string, request EnrollReq
 		return err
 	}
 	report.Presented = true
-	return s.options.Confirmer.Confirm(ctx, "trust", selected)
+	return confirm.Required(s.options.Confirmer).Confirm(ctx, confirm.Question{Kind: confirm.Trust, Context: selected})
 }
 
 func (s Service) now() string {

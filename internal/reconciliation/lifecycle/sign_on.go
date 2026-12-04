@@ -7,6 +7,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -61,13 +62,13 @@ type SignOnService struct {
 	execution    adminExecution
 	begin        BeginInvocation
 	selection    CurrentSelection
-	confirmer    Confirmer
+	confirmer    confirm.Confirmer
 	configured   bool
 }
 
 func (s Service) SignOn() SignOnService {
 	return SignOnService{workspace: s.workspace, compiler: s.compiler, binder: s.binder, capabilities: s.capabilities, operations: s.options.Operations, execution: s,
-		begin: s.options.BeginInvocation, selection: s.options.Selection, confirmer: s.options.Confirmer, configured: s.configured()}
+		begin: s.options.BeginInvocation, selection: s.options.Selection, confirmer: confirm.Required(s.options.Confirmer), configured: s.configured()}
 }
 
 type signOnBasis struct {
@@ -128,12 +129,12 @@ func (s SignOnService) run(ctx context.Context, request SignOnRequest, suspend b
 			return nil, err
 		}
 	}
-	if !request.SkipConfirmation && s.confirmer != nil {
-		prompt := "resume the single sign-on of cluster " + request.Name + " in context " + name + " through its identity provider"
+	if !request.SkipConfirmation {
+		kind := confirm.ResumeSignOn
 		if suspend {
-			prompt = "suspend the single sign-on of cluster " + request.Name + " in context " + name + ", returning its management gateway to local sign-in"
+			kind = confirm.SuspendSignOn
 		}
-		if err := s.confirmer.Confirm(ctx, prompt, request.Name); err != nil {
+		if err := s.confirmer.Confirm(ctx, confirm.Question{Kind: kind, Context: name, Objects: []string{request.Name}}); err != nil {
 			return nil, err
 		}
 	}

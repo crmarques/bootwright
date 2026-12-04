@@ -60,23 +60,27 @@ func noBareAuthorization(t *testing.T, text string) {
 	}
 }
 
-// An operation with no confirmer to ask tells the operator to repeat with
-// --yes, which refuses a bare data-loss: the repeat it names binds the token to
-// the digest the plan printed, with the selection and acknowledgements it
-// carries, and that command run as named completes (Q117).
-func TestAMissingConfirmerNamesTheBoundRepeat(t *testing.T) {
+// A service built with no confirmer is never asked and never skips the
+// question: no operator can answer, so the run is unattended and a bare
+// data-loss refuses naming the bound form, and a bound one reaches the
+// confirmation, which refuses as a composition defect before registering.
+// The bound repeat under --yes completes (Q117).
+func TestAMissingConfirmerRefusesEveryQuestion(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{destructive("artifacts")})
 	shown := shownBinding(t, h, "lab")
 	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", Authorizations: []string{"data-loss"}})
-	reported := diagnostics.Of(err)
-	want := "review the plan, then repeat bootwright apply --context lab --authorize " + shown + " with --yes"
-	if len(reported) != 1 || !refusedAsStop(reported[0].Code, engineConfirmationRequired) || reported[0].Remediation != want {
-		t.Fatalf("the unconfirmed apply reported %+v (%v), want the remedy %q", reported, err, want)
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != authorizeStale.Code {
+		t.Fatalf("the unconfirmable bare apply reported %+v (%v)", reported, err)
 	}
-	result, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", Authorizations: authorizeTokens(reported[0].Remediation), SkipConfirmation: true, Unattended: true})
+	_, err = h.service.Apply(ctx, ApplyRequest{ContextName: "lab", Authorizations: []string{shown}})
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "runtime.internal" || reported[0].Message != "the apply confirmation is not configured" ||
+		h.workspace.mutations != 0 || len(h.capability.applies) != 0 {
+		t.Fatalf("the unconfirmable bound apply reported %+v (%v)", reported, err)
+	}
+	result, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", Authorizations: []string{shown}, SkipConfirmation: true, Unattended: true})
 	if err != nil || result.Receipt.State != "done" {
 		t.Fatalf("the repeat the remedy names = %+v (%v), want it to complete", result, err)
 	}

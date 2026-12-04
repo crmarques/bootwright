@@ -37,6 +37,7 @@ func packageRoles() map[string]packageRole {
 		"internal/reconciliation/capability":       domainRole,
 		"internal/infrastructureservices":          domainRole,
 		"internal/diagnostics":                     technicalRole,
+		"internal/confirm":                         technicalRole,
 		"internal/adapterprotocol":                 technicalRole,
 		"internal/nativeexec":                      technicalRole,
 		"internal/nativefs":                        technicalRole,

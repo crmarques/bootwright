@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -27,7 +28,9 @@ type hookConfirmer struct {
 	during  func()
 }
 
-func (c *hookConfirmer) Confirm(context.Context, string, string) error {
+func (*hookConfirmer) Interactive() bool { return true }
+
+func (c *hookConfirmer) Confirm(context.Context, confirm.Question) error {
 	c.calls++
 	if c.during != nil {
 		c.during()

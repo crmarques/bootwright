@@ -137,7 +137,12 @@ The authorized target and the grant come from
 one effective context graph. Each target in a batch needs one complete matching
 grant for the verified caller, Machine, remote account and operation. With
 no grant, Bootwright refuses before lending credentials or opening any
-session. Any authorization refusal exits 255 with empty stdout. Policy
+session, and the refusal names the first part no grant the caller holds
+matches: the Machine; else the remote account, with the accounts the
+caller's grants name there; else the command, with a granted command that
+differs only by its executable's path written exactly as granted. It reads
+only the caller's own grants, which `policy permissions` already lists, and
+never rewrites the request (`TestASessionRefusalNamesTheNearestGrant`). Any authorization refusal exits 255 with empty stdout. Policy
 changes affect new admissions. Running sessions end under the normal SSH
 session contract.
 

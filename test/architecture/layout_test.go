@@ -111,6 +111,7 @@ func TestCLIImportsOnlyServicePackagesAndSharedValues(t *testing.T) {
 	allowed := map[string]bool{
 		"github.com/crmarques/bootwright/api/v1alpha1":          true,
 		"github.com/crmarques/bootwright/internal/availability": true,
+		"github.com/crmarques/bootwright/internal/confirm":      true,
 		"github.com/crmarques/bootwright/internal/diagnostics":  true,
 		"github.com/crmarques/bootwright/internal/machine":      true,
 		"github.com/crmarques/bootwright/internal/secrets":      true,

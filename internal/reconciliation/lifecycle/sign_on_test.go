@@ -263,6 +263,19 @@ func TestSignOnConfirmsOnceAndADeclineChangesNothing(t *testing.T) {
 	}
 }
 
+// A sign-on built with no confirmer refuses its question rather than
+// skipping it, and changes nothing.
+func TestSignOnWithNoConfirmerRefusesAndChangesNothing(t *testing.T) {
+	t.Parallel()
+	h, capability := appliedSignOn(t)
+	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = nil })
+	_, err := h.service.SignOn().Suspend(context.Background(), SignOnRequest{ContextName: testContextName, Name: "edge"})
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the suspend-sign-on confirmation is not configured" ||
+		capability.prepares != 0 || suspensionStateOn(h) != "none" {
+		t.Fatalf("an unconfirmable suspend = %+v, prepared %d and left %s", reported, capability.prepares, suspensionStateOn(h))
+	}
+}
+
 func TestSignOnRefusesADamagedSuspensionRecord(t *testing.T) {
 	t.Parallel()
 	h, capability := appliedSignOn(t)

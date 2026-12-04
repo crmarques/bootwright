@@ -10,13 +10,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
 type secretConfirmationFunc func(context.Context, string, string) error
 
-func (f secretConfirmationFunc) Confirm(ctx context.Context, action, name string) error {
-	return f(ctx, action, name)
+func (secretConfirmationFunc) Interactive() bool { return true }
+
+func (f secretConfirmationFunc) Confirm(ctx context.Context, asked confirm.Question) error {
+	return f(ctx, string(asked.Kind), strings.Join(asked.Objects, ", "))
 }
 
 func TestSecretConfirmationsHoldNoLeaseAndWriteNothingOnRefusal(t *testing.T) {

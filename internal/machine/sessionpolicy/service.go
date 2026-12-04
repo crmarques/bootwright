@@ -3,7 +3,9 @@ package sessionpolicy
 import (
 	"context"
 	"fmt"
+	"path"
 	"slices"
+	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -135,10 +137,42 @@ func (s Service) Authorize(ctx context.Context, principal Principal, contextName
 			return grant.RemoteUser == target.RemoteUser && slices.Contains(grant.Machines, target.Machine) &&
 				(len(argv) == 0 && grant.Shell || slices.ContainsFunc(grant.Commands, func(command []string) bool { return slices.Equal(command, argv) }))
 		}) {
-			return denied(contextName, "no grant matches Machine "+target.Machine+" and its remote account for this operation")
+			return denied(contextName, nearestGrant(grants, target, argv))
 		}
 	}
 	return ctx.Err()
+}
+
+func nearestGrant(grants []Grant, target machine.SessionTarget, argv []string) string {
+	onMachine := slices.DeleteFunc(slices.Clone(grants), func(grant Grant) bool { return !slices.Contains(grant.Machines, target.Machine) })
+	if len(onMachine) == 0 {
+		return "no grant you hold names Machine " + target.Machine
+	}
+	var accounts []string
+	for _, grant := range onMachine {
+		accounts = append(accounts, grant.RemoteUser)
+	}
+	accounts = slices.Compact(slices.Sorted(slices.Values(accounts)))
+	held := slices.DeleteFunc(onMachine, func(grant Grant) bool { return grant.RemoteUser != target.RemoteUser })
+	if len(held) == 0 {
+		return "no grant you hold names the remote account " + target.RemoteUser + " on Machine " + target.Machine + "; your grants there name " + strings.Join(accounts, ", ")
+	}
+	on := " on Machine " + target.Machine + " as " + target.RemoteUser
+	if len(argv) == 0 {
+		return "no grant you hold opens an interactive shell" + on
+	}
+	for _, grant := range held {
+		for _, command := range grant.Commands {
+			if len(command) == len(argv) && path.Base(command[0]) == path.Base(argv[0]) && slices.Equal(command[1:], argv[1:]) {
+				words := make([]string, 0, len(command))
+				for _, word := range command {
+					words = append(words, machine.ShellWord(word))
+				}
+				return "no grant you hold runs this command" + on + "; grant " + grant.Name + " runs it only as " + strings.Join(words, " ")
+			}
+		}
+	}
+	return "no grant you hold runs this command" + on
 }
 
 func (s Service) subject(ctx context.Context, resolved map[api.PolicySubject]uint32, subject api.PolicySubject) (uint32, error) {

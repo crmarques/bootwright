@@ -5,13 +5,14 @@ import (
 	"fmt"
 
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
 type Service struct {
 	Store      Store
 	References References
-	Confirmer  Confirmer
+	Confirmer  confirm.Confirmer
 	Present    func(context.Context, Plan) error
 }
 
@@ -35,7 +36,7 @@ func (s Service) Purge(ctx context.Context, request Request) (Result, error) {
 		return result, nil
 	}
 	if !request.Yes {
-		if s.Present == nil || s.Confirmer == nil {
+		if s.Present == nil {
 			return Result{}, Failure(request.Kind, "catalog purge requires confirmation", "inspect the purge with --dry-run, then repeat with --yes")
 		}
 		if err := s.Present(ctx, plan); err != nil {
@@ -45,7 +46,7 @@ func (s Service) Purge(ctx context.Context, request Request) (Result, error) {
 		if count == 1 {
 			scope = "1 entry"
 		}
-		if err := s.Confirmer.Confirm(ctx, "purge catalog "+string(request.Kind), scope); err != nil {
+		if err := confirm.Required(s.Confirmer).Confirm(ctx, confirm.Question{Kind: map[Kind]confirm.Kind{Artifact: confirm.PurgeArtifact, Media: confirm.PurgeMedia}[request.Kind], Objects: []string{scope}}); err != nil {
 			return Result{}, err
 		}
 	}

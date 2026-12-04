@@ -6,6 +6,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/cli"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/containercluster/openshift"
 	"github.com/crmarques/bootwright/internal/controller/hostlinux"
@@ -43,8 +44,7 @@ type machineDependencies struct {
 	State       inventory.EffectiveState
 	Lifecycle   lifecycle.Service
 	Trust       trustStore
-	Confirmer   power.Confirmer
-	Session     machineaccess.Confirmer
+	Confirmer   confirm.Confirmer
 	Reporter    power.Reporter
 	Selection   contexts.SelectionStore
 	Streams     machineaccess.Streams
@@ -79,7 +79,7 @@ func wireMachine(deps machineDependencies) cli.Services {
 		InvokingUser: invokingSSHUser(deps.CopyAccount),
 		Copier:       sshlocal.Copier{SSH: client, Account: deps.CopyAccount},
 		Lender:       deps.Lifecycle, Ownership: evidence, Evidence: machineHostKeys{reconciler: deps.Lifecycle},
-		Trust: deps.Trust, Observer: client, Confirmer: deps.Session, Launcher: client,
+		Trust: deps.Trust, Observer: client, Confirmer: deps.Confirmer, Launcher: client,
 		Streams: deps.Streams, Terminal: deps.Terminal, Authorize: deps.Authorize, Prepared: sessionPrepared,
 	})
 	var direct cli.MachineAccessService = sessions

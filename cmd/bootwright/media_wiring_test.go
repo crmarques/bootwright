@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/cli"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos"
@@ -78,7 +79,9 @@ func (s *mediaShelf) Delete(context.Context, string) error {
 // acceptingMediaPrompt accepts every confirmation and counts them.
 type acceptingMediaPrompt struct{ prompts int }
 
-func (p *acceptingMediaPrompt) Confirm(context.Context, string, string) error {
+func (*acceptingMediaPrompt) Interactive() bool { return true }
+
+func (p *acceptingMediaPrompt) Confirm(context.Context, confirm.Question) error {
 	p.prompts++
 	return nil
 }

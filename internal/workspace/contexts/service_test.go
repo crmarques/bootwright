@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/desiredstate/customplaybooks"
@@ -411,7 +412,13 @@ func (g guard) Check(ctx context.Context, data []byte) (contexts.Disposition, er
 
 type confirmer struct{ r *repository }
 
-func (c confirmer) Confirm(ctx context.Context, action, name string) error {
+func (confirmer) Interactive() bool { return true }
+
+func (c confirmer) Confirm(ctx context.Context, asked confirm.Question) error {
+	action, name := "update", asked.Context
+	if asked.Kind == confirm.DeleteContext {
+		action = asked.Detail
+	}
 	lost := action == lostAction && name == c.r.lost
 	if c.r.locked || !slices.Contains(c.r.calls, "inspection") || !lost && c.r.unreadable == nil && !slices.Contains(c.r.calls, "guard") {
 		c.r.t.Fatal("confirmation held a lock or preceded the inspected mutation safeguards", c.r.calls)
@@ -469,7 +476,7 @@ func service(t *testing.T, r *repository, input desiredstate.Sources) contexts.S
 
 // serviceWith is service with the confirmer and presenter it binds, either of
 // which may be absent.
-func serviceWith(t *testing.T, r *repository, input desiredstate.Sources, confirmation contexts.Confirmer, presentation contexts.Presenter) contexts.Service {
+func serviceWith(t *testing.T, r *repository, input desiredstate.Sources, confirmation confirm.Confirmer, presentation contexts.Presenter) contexts.Service {
 	t.Helper()
 	realCompiler := compilation.NewCompiler(yamlstream.Parser{}, nil,
 		compilation.Rules{Normalize: environment.Normalize, Validate: testEnvironmentValidate},
@@ -958,7 +965,7 @@ func TestMissingSafeguardsCannotBeReplacedByConfirmationFlags(t *testing.T) {
 				reader := directoryReader(func(context.Context, string) (desiredstate.Sources, error) { return input, nil })
 				compiler := compilation.NewCompiler(yamlstream.Parser{}, nil)
 				var mutationGuard contexts.ContextMutationGuard = guard{r}
-				var confirmation contexts.Confirmer = confirmer{r}
+				var confirmation confirm.Confirmer = confirmer{r}
 				configured := options(r)
 				switch missing {
 				case "guard":
@@ -981,7 +988,11 @@ func TestMissingSafeguardsCannotBeReplacedByConfirmationFlags(t *testing.T) {
 				if succeeded || err == nil || slices.Contains(r.calls, "confirm") || slices.Contains(r.calls, "publish") || slices.Contains(r.calls, "delete") || slices.Contains(r.calls, "commit") {
 					t.Fatal("missing capability reached publication", err, r.calls)
 				}
-				requireCode(t, err, "context.state")
+				code := "context.state"
+				if missing == "confirmer" {
+					code = "runtime.internal"
+				}
+				requireCode(t, err, code)
 				if reported := diagnostics.Of(err); missing == "presenter" && (len(reported) != 1 || reported[0].Message != "context plan presentation is not configured") {
 					t.Fatalf("a confirmation without its plan refused with %#v", reported)
 				}

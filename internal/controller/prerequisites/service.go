@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/availability"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
@@ -17,7 +18,7 @@ type Options struct {
 	// It applies to context-free work alone; a selected context always uses its
 	// own controller Machine's proxy choice.
 	AmbientRoute controller.Route
-	Confirmer    Confirmer
+	Confirmer    confirm.Confirmer
 	Presenter    PlanPresenter
 	Progress     ProgressReporter
 	Tools        TargetToolCatalog
@@ -43,6 +44,7 @@ type Service struct {
 }
 
 func New(storage Storage, compiler Compiler, host HostInspector, ports Ports, options Options) Service {
+	options.Confirmer = confirm.Required(options.Confirmer)
 	return Service{storage: storage, compiler: compiler, host: host, ports: ports, options: options}
 }
 
@@ -241,10 +243,7 @@ func (s Service) setup(ctx context.Context, request SetupRequest) (*Report, erro
 	current.report.PlanPresented = true
 	current.report.PresentedWarnings = len(current.report.Warnings)
 	if !request.SkipConfirmation {
-		if s.options.Confirmer == nil {
-			return &current.report, failure("controller.install", "install requires confirmation", "review the plan and repeat with --yes")
-		}
-		if err := s.options.Confirmer.Confirm(ctx, "install", "this host"); err != nil {
+		if err := confirm.Required(s.options.Confirmer).Confirm(ctx, confirm.Question{Kind: confirm.Install, Objects: []string{"this host"}}); err != nil {
 			return &current.report, err
 		}
 	}
