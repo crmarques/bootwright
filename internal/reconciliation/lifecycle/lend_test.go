@@ -14,8 +14,10 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
@@ -52,13 +54,32 @@ type resettingDouble struct {
 	reset []string
 }
 
+// resetStore is the one apply a root reset's Machine block belongs to.
+type resetStore struct {
+	OperationStore
+	block reconciliation.Block
+}
+
+func (r resetStore) ReadOperation(context.Context, string) (operationstore.Operation, error) {
+	return operationstore.Operation{ID: "apply-1", Verb: reconciliation.Apply}, nil
+}
+
+func (r resetStore) ReadPlan(context.Context, string) (reconciliation.Plan, error) {
+	return reconciliation.Plan{Verb: reconciliation.Apply, Blocks: []reconciliation.Block{r.block}}, nil
+}
+
+func (r resetStore) Block(context.Context, string, string) (operationstore.BlockRecord, error) {
+	return operationstore.BlockRecord{}, nil
+}
+
 func (resettingDouble) RootResetContract() (string, string) { return "reset", "digest" }
 func (r resettingDouble) RootResetSecrets(reconciliation.Block) ([]string, error) {
 	return r.reset, nil
 }
 func (resettingDouble) RootResetRefusal(reconciliation.Block) string { return "" }
-func (resettingDouble) ResetRootDisk(context.Context, RootReset) (reconciliation.Outcome, reconciliation.EffectState, error) {
-	return "", "", nil
+func (r resettingDouble) ResetRootDisk(_ context.Context, reset RootReset) (reconciliation.Outcome, reconciliation.EffectState, error) {
+	*r.retained = append(*r.retained, reset.Material)
+	return reconciliation.OutcomeChanged, reconciliation.EffectCompleted, nil
 }
 func (resettingDouble) ObserveRootDisk(context.Context, RootReset) (reconciliation.EffectState, error) {
 	return "", nil
@@ -175,6 +196,26 @@ func TestTheLentMapIsClearedWhenTheCallReturns(t *testing.T) {
 	}
 	if value, _ := material.opened["bind-1"]["alpha-key"].Part(secrets.CertificatePart); string(value) != "CERT" {
 		t.Fatal("clearing the lent map cleared the binding's own material")
+	}
+	node := lendBlock("node")
+	resetter := resettingDouble{lendingDouble: lendingDouble{references: map[string][]string{"node": {"bmc"}}, retained: &retained}, reset: []string{"bmc"}}
+	material = lendingMaterial(resetter, map[string]secrets.Material{"bmc": servingPair()})
+	target := resetTarget{machine: "node", member: lineageMember{operation: operationstore.Operation{ID: "apply-1"}}, original: node, port: resetter}
+	run := invocation{material: material, store: resetStore{block: node}}
+	if _, err := h.service.rootDisks(context.Background(), run, Execution{}, []resetTarget{target}, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(retained) != 2 || len(retained[1]) != 0 {
+		t.Fatalf("the root reset kept %v after it returned", retained[1:])
+	}
+	var qualified map[string]secrets.Material
+	claim := hostKeyedClaim{machine: "services", knownHostsRef: "pin"}
+	_, _ = hostKeyedReservations(capabilityBinding{hostKeyed: []hostKeyedClaim{claim}, reservations: []infrastructureservices.HostReservation{{}}}, func(hostKeyedClaim) map[string]secrets.Material {
+		qualified = map[string]secrets.Material{"pin": servingPair()}
+		return qualified
+	}, nil)
+	if len(qualified) != 0 {
+		t.Fatalf("the host-key qualifier kept %v after it returned", qualified)
 	}
 }
 

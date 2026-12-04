@@ -107,7 +107,9 @@ func publishedSSHClaims(catalog api.Catalog, controller string, placed []SSHRese
 func hostKeyedReservations(binding capabilityBinding, material func(hostKeyedClaim) map[string]secrets.Material, controllerKeys []infrastructureservices.Qualifier) ([]infrastructureservices.HostReservation, error) {
 	reservations := slices.Clone(binding.reservations)
 	for _, claim := range binding.hostKeyed {
-		qualifier, err := pinnedHostQualifier(claim, material(claim))
+		held := material(claim)
+		qualifier, err := pinnedHostQualifier(claim, held)
+		clear(held)
 		if err != nil {
 			reservation := reservations[claim.reservation]
 			return nil, planHostKeyUnreadable.Fail(

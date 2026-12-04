@@ -92,6 +92,7 @@ func (s Service) rootDisks(ctx context.Context, run invocation, execution Execut
 			reading.effect, reading.stopped = reconciliation.EffectUnknown, target.machine
 			return reading, err
 		}
+		defer clear(request.Execution.Material)
 		effect, outcome := reconciliation.EffectUnknown, reconciliation.OutcomeUnchanged
 		if reset {
 			if execution.Log != nil {
@@ -180,10 +181,12 @@ func (s Service) rootReset(ctx context.Context, run invocation, execution Execut
 	owner := target.member.operation.ID
 	deps, err := s.applyDependencies(ctx, run.store, owner, original.ID)
 	if err != nil {
+		clear(lent)
 		return RootReset{}, err
 	}
 	previous, err := previousBlockEvidence(ctx, run.store, owner, original.ID)
 	if err != nil {
+		clear(lent)
 		return RootReset{}, err
 	}
 	machine := Execution{ApplyOperation: owner, Context: execution.Context, Block: original, ApplyProved: deps, PreviousEvidence: previous, Launch: execution.Launch, Material: lent,
