@@ -72,7 +72,10 @@ func TestAWaiverOnARootErasedCephHostCleansTheKeptRoot(t *testing.T) {
 		t.Fatalf("an unwaived root-erased host released as %+v (%v), %d native calls, power %v", result, err, runner.calls, power)
 	}
 	e.Relaxations = map[string][]string{host.Machine: {lifecycle.EraseRetain}}
-	if q, err := capability.Quiescent(context.Background(), lifecycle.Probe{Block: e.Block, Relaxations: e.Relaxations}); err != nil || q.State != lifecycle.Quiescent || !strings.Contains(q.Reason, "FSID-scoped native cleanup of the kept root") {
+	if q, err := capability.Quiescent(context.Background(), lifecycle.Probe{Block: e.Block, Relaxations: e.Relaxations}); err != nil || !q.Refused || q.Refusal.Code != cephHostsSurvive.Code {
+		t.Fatalf("a waived host whose cluster does not retire with it is quiescent: %+v (%v)", q, err)
+	}
+	if q, err := capability.Quiescent(context.Background(), lifecycle.Probe{Block: e.Block, Relaxations: e.Relaxations, RetiredWithHosts: true}); err != nil || q.State != lifecycle.Quiescent || !strings.Contains(q.Reason, "FSID-scoped native cleanup of the kept root") {
 		t.Fatalf("the waived host's cleanup is not authorized: %+v (%v)", q, err)
 	}
 	observed, err := capability.ObserveRemoval(context.Background(), e)

@@ -72,6 +72,10 @@ func TestAWaivedCephDiskPassesThePhysicalRetirementOnlyUnderItsWaiver(t *testing
 		t.Fatalf("an unwaived uncovered disk = %+v, want %s naming %s", reported, cephRetirementRefused.Code, token)
 	}
 	e.Relaxations = map[string][]string{waived.Machine: {lifecycle.EraseRetain}}
+	if _, err := capability.Destroy(context.Background(), e); firstCode(err) != cephRetirementRefused.Code {
+		t.Fatalf("a plan-wide waiver this step never froze passed the uncovered disk: %+v", diagnostics.Of(err))
+	}
+	freezeRelaxed(&e, waived.Machine, lifecycle.EraseRetain)
 	result, err := capability.Destroy(context.Background(), e)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
@@ -137,4 +141,38 @@ func TestTheCephDiskWaiverNeedsAReachableHost(t *testing.T) {
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != diagnostics.Of(managersUnreachable())[0].Code {
 		t.Fatalf("the refusal %+v is not the host's transport refusal", reported)
 	}
+}
+
+// A waiver names one host: another host's waiver, frozen on the step and held
+// plan-wide, never covers this host's uncovered disk, in the cluster's
+// quiescence or the retirement's own removal.
+func TestOneHostsWaiverNeverCoversAnotherHostsDisks(t *testing.T) {
+	capability, e, cluster, waived := uncoveredRetirement(t)
+	prepared, err := capability.Apply(context.Background(), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := cluster.Hosts[1].Machine
+	if other == waived.Machine {
+		t.Fatal("the fixture has one host")
+	}
+	relaxations := map[string][]string{other: {lifecycle.EraseRetain}}
+	canonical, _ := cluster.Canonical()
+	probe := lifecycle.Probe{Block: retirementBlock(t, ClusterBlockID(cluster.Cluster), string(api.CephCluster), cluster.Cluster, Implementation, canonical),
+		RetiredWithHosts: true, ApplyOperation: e.ApplyOperation, ApplyProved: append(slices.Clone(e.ApplyProved), retirementRecord(e.Block, reconciliation.Apply, prepared.Evidence)), Relaxations: relaxations}
+	if q, err := New(api.CephCluster, nil).Quiescent(context.Background(), probe); err != nil || !q.Refused || q.Refusal.Code != cephRetirementRefused.Code || !strings.Contains(q.Reason, waived.Machine) {
+		t.Fatalf("the cluster's quiescence under another host's waiver = %+v (%v)", q, err)
+	}
+	e.Relaxations = relaxations
+	freezeRelaxed(&e, other, lifecycle.EraseRetain)
+	if _, err := capability.Destroy(context.Background(), e); firstCode(err) != cephRetirementRefused.Code || !strings.Contains(diagnostics.Of(err)[0].Message, waived.Machine) {
+		t.Fatalf("the retirement under another host's waiver = %+v", diagnostics.Of(err))
+	}
+}
+
+func firstCode(err error) string {
+	if reported := diagnostics.Of(err); len(reported) != 0 {
+		return reported[0].Code
+	}
+	return ""
 }

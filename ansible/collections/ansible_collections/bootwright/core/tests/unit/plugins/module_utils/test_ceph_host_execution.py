@@ -833,6 +833,7 @@ def test_a_waived_root_erase_cleans_the_kept_root_only_when_go_selects_it(waived
 @pytest.mark.parametrize("change", [
     lambda host: host.update(retainRoot=True),
     lambda host: host.pop("physical"),
+    lambda host: host.update(provided=True),
 ])
 def test_only_a_physical_host_whose_root_the_request_erases_takes_the_waiver(waived_host_request, change):
     change(next(host for host in waived_host_request["cluster"]["hosts"] if host["name"] == waived_host_request["host"]))

@@ -798,13 +798,14 @@ func (HostCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lif
 			return lifecycle.Quiescence{State: lifecycle.Unproved}, err
 		}
 		target, _ := r.target()
+		waived := waivedRoot(target, probe.Relaxations)
+		if (target.RetainRoot || waived) && !probe.RetiredWithHosts {
+			return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
+		}
 		if target.RetainRoot {
-			if !probe.RetiredWithHosts {
-				return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil
-			}
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the complete physical host retirement authorizes FSID-scoped native cleanup and explicit disk erasure"}, nil
 		}
-		if waivedRoot(target, probe.Relaxations) {
+		if waived {
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the destroy waives this host's root erase, so its cluster's retirement authorizes FSID-scoped native cleanup of the kept root"}, nil
 		}
 	}

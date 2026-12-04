@@ -118,7 +118,7 @@ func (c PhysicalRetirementCapability) completed(ctx context.Context, e lifecycle
 				continue
 			}
 		}
-		if err := (PhysicalRetirementRequest{Hosts: r.Hosts[index : index+1]}).authorizedWaiving(e.Relaxations); err != nil {
+		if err := (PhysicalRetirementRequest{Hosts: r.Hosts[index : index+1]}).authorizedWaiving(ownRelaxations(e.Block)); err != nil {
 			return nil, err
 		}
 		cleanup, hostUnstarted := "", false
