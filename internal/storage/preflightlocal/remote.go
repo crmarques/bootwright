@@ -211,7 +211,7 @@ func remoteDomainListing(ctx context.Context, run remoteRun) ([]byte, error) {
 func remoteAbsent(ctx context.Context, run remoteRun, path string) bool {
 	for child := path; child != "/" && ctx.Err() == nil; child = filepath.Dir(child) {
 		parent := filepath.Dir(child)
-		out, status, err := run(remoteFactBound, "/usr/bin/find", parent, "-mindepth", "1", "-maxdepth", "1", "-name", filepath.Base(child), "-print")
+		out, status, err := run(remoteFactBound, "/usr/bin/find", "-H", parent, "-mindepth", "1", "-maxdepth", "1", "-name", filepath.Base(child), "-print")
 		if err != nil {
 			return false
 		}

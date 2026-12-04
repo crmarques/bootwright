@@ -409,7 +409,7 @@ func rootFind(root string) string {
 }
 
 func childFind(parent, child string) string {
-	return "/usr/bin/find " + parent + " -mindepth 1 -maxdepth 1 -name " + child + " -print"
+	return "/usr/bin/find -H " + parent + " -mindepth 1 -maxdepth 1 -name " + child + " -print"
 }
 
 // A fresh SSH host without libvirt has no /run/libvirt/qemu: the combined
@@ -436,6 +436,10 @@ func TestRemoteObservationReadsAnAbsentDomainRootOnlyFromAParentListing(t *testi
 			remote.answers[childFind("/run/libvirt", "qemu")] = []byte("/run/libvirt/qemu\n")
 		}, false},
 		{"no listing at all", func(*fakeRemote) {}, false},
+		{"symlinked ancestor", func(remote *fakeRemote) {
+			remote.answers["/usr/bin/find /run -mindepth 1 -maxdepth 1 -name libvirt -print"] = []byte{}
+			remote.answers[childFind("/run", "libvirt")] = []byte("/run/libvirt\n")
+		}, false},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			remote := completeRemote()

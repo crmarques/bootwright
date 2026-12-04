@@ -1313,8 +1313,9 @@ authored or observed value forms shell text
   `/run/libvirt/qemu`, which it lists in one bounded `find` and then reads in
   one bounded read. When that listing fails, it lists each root alone, each
   within half the listing bound; a root that does not list counts as holding
-  no domain only when a successful listing of an existing ancestor, `find
-  PARENT -mindepth 1 -maxdepth 1 -name CHILD -print` within the fact bound,
+  no domain only when a successful listing of an existing ancestor, `find -H
+  PARENT -mindepth 1 -maxdepth 1 -name CHILD -print` within the fact bound
+  (`-H` follows a symlinked ancestor, which would otherwise list nothing),
   walking up while the parent itself does not list, names no such child. A
   failed command never proves absence, since it also means a read the login
   is denied, so a root an ancestor shows present but that does not list stays
