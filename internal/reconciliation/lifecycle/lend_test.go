@@ -89,6 +89,7 @@ func (resettingDouble) ObserveRootDisk(context.Context, RootReset) (reconciliati
 type lendResolver struct{ capability Capability }
 
 func (lendResolver) Bindings() []CapabilityBinding { return nil }
+func (lendResolver) Agree() error                  { return nil }
 func (r lendResolver) Resolve(string, string) (Capability, bool) {
 	return r.capability, r.capability != nil
 }
