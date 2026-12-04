@@ -213,8 +213,8 @@ func TestAnUndecodableBindingRefusesRatherThanNamingNoMachine(t *testing.T) {
 	completeApply(t, cluster.h)
 	cluster.install.nodesErr = undecodable
 	before := untouchedOf(cluster.h)
-	if _, err := clusterDestroy(cluster.h, reconciliation.StageClusters); !errors.Is(err, undecodable) {
-		t.Fatalf("destroy --stage clusters over an undecodable node binding returned %v", err)
+	if _, err := clusterDestroy(cluster.h, reconciliation.StageClusters); !refusedUnreadable(err, "install", undecodable) {
+		t.Fatalf("destroy --stage clusters over an undecodable node binding returned %+v", diagnostics.Of(err))
 	}
 	before.require(t, cluster.h)
 	cluster.install.nodesErr = nil
@@ -223,7 +223,13 @@ func TestAnUndecodableBindingRefusesRatherThanNamingNoMachine(t *testing.T) {
 	}
 	cluster.install.nodesErr = undecodable
 	cluster.resetPower()
-	if _, err := cluster.h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); !errors.Is(err, undecodable) || len(cluster.powered()) != 0 {
+	if _, err := cluster.h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); !refusedUnreadable(err, "install", undecodable) || len(cluster.powered()) != 0 {
 		t.Fatalf("the restore over an undecodable node binding returned %v after reading the power of %v", err, cluster.powered())
 	}
+}
+
+func refusedUnreadable(err error, block string, cause error) bool {
+	reported := diagnostics.Of(err)
+	return len(reported) == 1 && refusedAsStop(reported[0].Code, engineOtherBuild) &&
+		strings.Contains(reported[0].Message, block) && strings.Contains(reported[0].Message, cause.Error())
 }

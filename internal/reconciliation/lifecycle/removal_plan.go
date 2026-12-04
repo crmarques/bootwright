@@ -164,7 +164,7 @@ func invertOwned(owned reconciliation.Plan) (reconciliation.Plan, error) {
 // holds and the executable that wrote it, so the remedy is a command rather
 // than the obstacle that stopped it.
 func unreadable(block reconciliation.Block, executable operationstore.Executable, err error) error {
-	detail := ""
+	detail := ": " + err.Error()
 	if reported := diagnostics.Of(err); len(reported) != 0 {
 		detail = ": " + reported[0].Message
 	}

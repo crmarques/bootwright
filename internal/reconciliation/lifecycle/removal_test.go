@@ -179,6 +179,25 @@ func TestARemovalRefusesOnceABlockWhoseFactsCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestAStagedRemovalRefusesOnceABlockWhoseFactsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	completeApply(t, h)
+	registered := h.workspace.area.clone()
+	h.capability.factsErr = failure("lifecycle.state", "the frozen request names no host", "")
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || !refusedAsStop(reported[0].Code, engineOtherBuild) || reported[0].Remediation == "" {
+		t.Fatalf("staged destroy of a block whose facts cannot be read = %+v (%v)", reported, err)
+	}
+	if !strings.Contains(reported[0].Message, "charlie") || !strings.Contains(reported[0].Message, "names no host") {
+		t.Fatalf("the refusal did not name the block and what could not be read: %q", reported[0].Message)
+	}
+	if len(h.capability.destroys) != 0 || !sameFiles(h.workspace.area, registered) {
+		t.Fatalf("a refused staged removal destroyed %v or wrote the area", h.capability.destroys)
+	}
+}
+
 // A frozen request older than the version its capability reads refuses before
 // anything is registered, naming the block and the executable that wrote it.
 func TestARemovalRefusesAFrozenRequestNoCapabilityCanRead(t *testing.T) {

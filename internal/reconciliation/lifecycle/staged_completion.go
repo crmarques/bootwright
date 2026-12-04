@@ -113,7 +113,11 @@ func (s Service) factsOf(block reconciliation.Block) (Facts, error) {
 	if !ok || capability == nil {
 		return Facts{}, nil
 	}
-	return capability.Facts(block)
+	facts, err := capability.Facts(block)
+	if err != nil {
+		return facts, unreadable(block, operationstore.Executable{}, err)
+	}
+	return facts, nil
 }
 
 func goneObjects(owned reconciliation.Plan, taken []string) []reconciliation.ObjectRef {
