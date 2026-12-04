@@ -70,6 +70,15 @@ untracked review notes of that branch.
   only when its name contains that string; any other name leaves the
   VolumeSnapshotClasses and the VolumeGroupSnapshotClass naming a missing
   Secret, so every snapshot fails.
+- Observed on the prd environment-ha run of 2026-12-03 (Fusion Data Foundation
+  4.22.8): ocs-operator gives the `ceph-rbd` class a
+  `csi.storage.k8s.io/controller-publish-secret-name` of
+  `rook-csi-rbd-provisioner` unless the entry's data names one. With suffixed
+  Secrets, volumes provision but every attach fails with `failed to get
+  controller publish secret ... secrets "rook-csi-rbd-provisioner" not found`.
+  KubeVirt DataVolumes then sit in `ImportScheduled` while their `prime-*`
+  claims are Bound. The entry now names all four secret parameters
+  ([B2225](../../specs/milestones/m1.md#b2225)).
 - The mon entry is the quorum leader's address, on the msgr2 port by default
   (`--v2-port-enable` defaults to true downstream); `maxMonId` is `"0"` and
   `mapping` is `"{}"` (R3:C31, confirmed).

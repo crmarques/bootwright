@@ -290,7 +290,9 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
                    entry("Secret", "rook-ceph-operator-creds", {"userID": keys["health"]["entity"], "userKey": keys["health"]["key"]}),
                    entry("CephCluster", "monitoring-endpoint", {"MonitoringEndpoint": facts["monitoringEndpoint"], "MonitoringPort": facts["monitoringPort"]})]
         # ocs-operator's snapshot class lookup (controllers/storagecluster/volumesnapshotterclasses.go getClusterIDAndSecretName) matches
-        # a details Secret by containing rook-csi-<type>-provisioner, so the names follow Rook's restricted-auth form.
+        # a details Secret by containing rook-csi-<type>-provisioner, so the names follow Rook's restricted-auth form. Every secret
+        # parameter a class carries names one of them: ocs-operator otherwise fills controller-publish with the unsuffixed
+        # rook-csi-<type>-provisioner, which does not exist, and every attach fails.
         names = {}
         for suffix, kind, role in (("rbd-node", "rbd", "node"), ("rbd-prov", "rbd", "provisioner"),
                                    ("fs-node", "cephfs", "node"), ("fs-prov", "cephfs", "provisioner")):
@@ -299,7 +301,8 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
                                  {"userID": keys[suffix]["entity"].removeprefix("client."), "userKey": keys[suffix]["key"]}))
         for name, kind, data in (("ceph-rbd", "rbd", {"pool": self.export["pool"]}),
                                  ("cephfs", "cephfs", {"pool": self.export["defaultDataPool"], "fsName": self.export["filesystem"]})):
-            for field, role in (("provisioner", "provisioner"), ("controller-expand", "provisioner"), ("node-stage", "node")):
+            for field, role in (("provisioner", "provisioner"), ("controller-expand", "provisioner"), ("controller-publish", "provisioner"),
+                                ("node-stage", "node")):
                 data["csi.storage.k8s.io/" + field + "-secret-name"] = names[kind, role]
             entries.append(entry("StorageClass", name, data))
         gateway = self.export.get("gateway")

@@ -314,8 +314,8 @@ func validateExportEntryKeys(byName map[string]exportEntry) error {
 	}
 	keySets := map[string][]string{
 		"external-cluster-user-command": {"args"}, "rook-ceph-mon-endpoints": {"data", "mapping", "maxMonId"}, "rook-ceph-mon": {"admin-secret", "fsid", "mon-secret"}, "monitoring-endpoint": {"MonitoringEndpoint", "MonitoringPort"},
-		"ceph-rbd": {"pool", "csi.storage.k8s.io/provisioner-secret-name", "csi.storage.k8s.io/controller-expand-secret-name", "csi.storage.k8s.io/node-stage-secret-name"},
-		"cephfs":   {"fsName", "pool", "csi.storage.k8s.io/provisioner-secret-name", "csi.storage.k8s.io/controller-expand-secret-name", "csi.storage.k8s.io/node-stage-secret-name"},
+		"ceph-rbd": {"pool", "csi.storage.k8s.io/provisioner-secret-name", "csi.storage.k8s.io/controller-expand-secret-name", "csi.storage.k8s.io/controller-publish-secret-name", "csi.storage.k8s.io/node-stage-secret-name"},
+		"cephfs":   {"fsName", "pool", "csi.storage.k8s.io/provisioner-secret-name", "csi.storage.k8s.io/controller-expand-secret-name", "csi.storage.k8s.io/controller-publish-secret-name", "csi.storage.k8s.io/node-stage-secret-name"},
 		"ceph-rgw": {"endpoint", "poolPrefix"}, "rgw-admin-ops-user": {"accessKey", "secretKey"}, "ceph-rgw-tls-cert": {"cert"},
 	}
 	for name, entry := range byName {

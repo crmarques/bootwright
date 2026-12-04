@@ -276,7 +276,7 @@ func syntheticDetails(r ConsumerRequest, owner string) []exportEntry {
 				entry.Data["pool"] = r.DefaultDataPool
 				entry.Data["fsName"] = r.Filesystem
 			}
-			for field, role := range map[string]string{"provisioner": "provisioner", "controller-expand": "provisioner", "node-stage": "node"} {
+			for field, role := range map[string]string{"provisioner": "provisioner", "controller-expand": "provisioner", "controller-publish": "provisioner", "node-stage": "node"} {
 				entry.Data["csi.storage.k8s.io/"+field+"-secret-name"] = "rook-csi-" + kind + "-" + role + "-" + prefix
 			}
 		case "ceph-rgw":

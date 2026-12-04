@@ -104,6 +104,7 @@ def test_csi_secret_names_carry_the_names_ocs_operator_looks_up(monkeypatch):
         assert parameters == {
             "csi.storage.k8s.io/provisioner-secret-name": names[kind + "-provisioner"],
             "csi.storage.k8s.io/controller-expand-secret-name": names[kind + "-provisioner"],
+            "csi.storage.k8s.io/controller-publish-secret-name": names[kind + "-provisioner"],
             "csi.storage.k8s.io/node-stage-secret-name": names[kind + "-node"]}
     users = {entry["name"]: entry["data"]["userID"] for entry in details if entry["name"] in names.values()}
     assert users == {names[key]: native.identifier + "-" + suffix
