@@ -267,6 +267,26 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 				t.Fatalf("a staged destroy over the discovery records %s reads %q", read.records.State, refusal)
 			}
 		}
+		applied, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{block.BlockDefinition})
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := func(context.Context, string) (lifecycle.RemovalRecords, error) {
+			return lifecycle.RemovalRecords{State: reconciliation.BlockDone, Previous: completed}, nil
+		}
+		preview, err := lifecycle.RecordedRemovalPreview(ctx, discoveryResolver{owner}, applied, nil, nil, done)
+		if err != nil || len(preview.Plan.Blocks) != 1 {
+			t.Fatalf("the removal plan of a completed discovery = %+v (%v)", preview.Plan, diagnostics.Of(err))
+		}
+		planned := preview.Plan.Blocks[0]
+		media := discoveryMedia(block.Object)
+		if inverse := planned.Inverse; inverse == nil || inverse.Recorded == nil || inverse.Recorded.Answer != reconciliation.RecordedNoAction ||
+			!slices.Equal(inverse.Recorded.Absent, []string{media.Key()}) || inverse.Nothing == "" || len(planned.Impacts) != 0 ||
+			!slices.ContainsFunc(inverse.Effects, func(effect reconciliation.LocatedEffect) bool {
+				return effect.Key() == media.Key() && effect.Disposition.Kind == reconciliation.DispositionAbsent
+			}) {
+			t.Fatalf("the removal plan froze %+v with impacts %v, want nothing to take back and the media absent", planned.Inverse, planned.Impacts)
+		}
 		removal, err := owner.ShapedRemoval(ctx, block, reconciliation.Recorded{Answer: reconciliation.RecordedNoAction})
 		if err != nil || removal.Nothing == "" || len(removal.Impacts) != 0 || len(removal.Groups) != 0 {
 			t.Fatalf("the frozen removal = %+v (%v)", removal, err)
@@ -577,6 +597,20 @@ func TestDiscoveryMissingPrerequisitesNamesTheExactPreview(t *testing.T) {
 		t.Fatalf("missing prerequisites = %+v, want %s", report, want)
 	}
 }
+
+// discoveryResolver binds only the discovery, so a removal plan of its block
+// is built by the engine's own planner.
+type discoveryResolver struct{ owner Capability }
+
+func (discoveryResolver) Bindings() []lifecycle.CapabilityBinding {
+	return []lifecycle.CapabilityBinding{{Kind: installation.Kind, Implementation: DiscoveryImplementation, Family: installation.DiscoveryFamily}}
+}
+
+func (r discoveryResolver) Resolve(kind, implementation string) (lifecycle.Capability, bool) {
+	return r.owner, kind == installation.Kind && implementation == DiscoveryImplementation
+}
+
+func (discoveryResolver) Agree() error { return nil }
 
 func recordsNoAction(owner Capability, block reconciliation.Block, records lifecycle.RemovalRecords) bool {
 	shape, err := owner.RecordedShape(block, records)
