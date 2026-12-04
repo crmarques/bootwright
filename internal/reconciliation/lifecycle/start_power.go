@@ -288,6 +288,9 @@ func (s Service) powerTargets(decided operationPlan) ([]reconciliation.Block, er
 	}
 	var blocks []reconciliation.Block
 	for _, block := range plan.Blocks {
+		if err := s.misLinked(block); err != nil {
+			return nil, err
+		}
 		if s.realizes(block) {
 			blocks = append(blocks, block)
 		}

@@ -85,6 +85,9 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		if err != nil {
 			return reconciliation.Plan{}, unreadable(block, executable, err)
 		}
+		if err := s.misLinked(block); err != nil {
+			return reconciliation.Plan{}, err
+		}
 		block.Relaxation = ""
 		hosts, relaxation := inputs.keptHosts[block.ID], ""
 		if len(hosts) != 0 {

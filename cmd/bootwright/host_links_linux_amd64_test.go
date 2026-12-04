@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/machine/hardware"
+	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -75,6 +76,9 @@ func TestEveryCorpusBlockLinksItsMachineByItsRole(t *testing.T) {
 			t.Errorf("no corpus block holds the role %s", role)
 		}
 	}
+	if unplanned := unplannedLinkers(resolver, blocks); len(unplanned) != 0 {
+		t.Errorf("bindings that link a Machine with no corpus block: %v", unplanned)
+	}
 	for name, test := range map[string]struct {
 		implementation string
 		edit           func(lifecycle.Facts) lifecycle.Facts
@@ -100,4 +104,26 @@ func TestEveryCorpusBlockLinksItsMachineByItsRole(t *testing.T) {
 			t.Errorf("%s is not reported", name)
 		}
 	}
+}
+
+// unlinkedInCorpus are the linking bindings no corpus example plans:
+// discovery runs only through machine discover, whose own test pins its facts.
+var unlinkedInCorpus = []string{diskdiscovery.DiscoveryImplementation}
+
+// unplannedLinkers names each binding whose role links a Machine and that
+// no corpus block exercises, so a new arm cannot escape the link check.
+func unplannedLinkers(resolver lifecycle.CapabilityResolver, blocks []reconciliation.Block) []string {
+	var unplanned []string
+	for _, binding := range resolver.Bindings() {
+		bound, _ := resolver.Resolve(binding.Kind, binding.Implementation)
+		if _, links := ownRelations[bound.Contract().Role]; !links || slices.Contains(unlinkedInCorpus, binding.Implementation) {
+			continue
+		}
+		if !slices.ContainsFunc(blocks, func(block reconciliation.Block) bool {
+			return block.Kind == binding.Kind && block.Implementation == binding.Implementation
+		}) {
+			unplanned = append(unplanned, binding.Kind+"/"+binding.Implementation)
+		}
+	}
+	return unplanned
 }
