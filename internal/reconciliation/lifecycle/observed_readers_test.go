@@ -3,9 +3,11 @@ package lifecycle
 import (
 	"context"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -74,5 +76,30 @@ func TestARefusalOverARemovalOffersTheTakeBackItsBlockRecordsAdmit(t *testing.T)
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// A failed removal holding an unknown step beside a lost step record is
+// continued by the rule, which the lost record refuses; no removal replaces
+// it, so the refusal and status name the one-context abandon.
+func TestAnUncontinuableRemovalNamesTheContextsDeletion(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	failedChainedRemoval(t, h)
+	removal := currentOperation(t, h)
+	if _, states := durableOperation(t, h); states["bravo"] != reconciliation.BlockFailed || states["charlie"] != reconciliation.BlockDone {
+		t.Fatalf("the removal left %v, want bravo failed beside charlie done", states)
+	}
+	rewriteState(t, h, path.Join(removal, "blocks", "bravo", "state.json"), string(reconciliation.BlockUnknown))
+	lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
+	const exit = abandonContext
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) == 0 || reported[0].Code != engineRecordsContradict.Code || !strings.Contains(reported[0].Remediation, exit) {
+		t.Fatalf("destroy = %+v, want engine.records-contradict naming %s", reported, exit)
+	}
+	status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
+	if err != nil || !slices.Contains(status.NextSteps, exit) {
+		t.Fatalf("status = %+v (%v), want its next step %s", status, err, exit)
 	}
 }

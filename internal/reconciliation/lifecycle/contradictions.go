@@ -119,14 +119,18 @@ func lostRecord(block string) string {
 // rather than skip the observation an effect that may have begun requires. A
 // failed apply whose every block is done never reaches it, because its own
 // verb finalizes it first.
-func refuseUncontinuable(ctx context.Context, store decisionRecords, contextName string, operation operationstore.Operation, frozen reconciliation.Plan) error {
+func refuseUncontinuable(ctx context.Context, store decisionRecords, view View, operation operationstore.Operation, frozen reconciliation.Plan) error {
 	entries, err := uncontinuable(ctx, store, operation, frozen)
 	if err != nil || len(entries) == 0 {
 		return err
 	}
+	remedy := reviewStatus(view.Identity().Name)
+	if operation.Verb == reconciliation.Destroy {
+		remedy += "; no removal continues or replaces it, so the only exit is to " + deletionExit(view)
+	}
 	return engineRecordsContradict.Fail(
 		"the incomplete "+string(operation.Verb)+" "+operation.ID+" holds records that contradict what it started, so it cannot be continued: "+strings.Join(entries, ", "),
-		reviewStatus(contextName))
+		remedy)
 }
 
 func uncontinuable(ctx context.Context, store decisionRecords, operation operationstore.Operation, frozen reconciliation.Plan) ([]string, error) {

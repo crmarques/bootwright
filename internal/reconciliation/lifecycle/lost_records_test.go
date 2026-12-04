@@ -17,6 +17,11 @@ import (
 
 const reviewWithStatus = "review its durable state with bootwright status --context lab"
 
+// abandonContext is the one exit of a removal no removal continues or replaces.
+const abandonContext = "bootwright context delete --name lab --purge --allow-orphans"
+
+const uncontinuableRemoval = reviewWithStatus + "; no removal continues or replaces it, so the only exit is to delete the context with " + abandonContext + ", which abandons what it may still own"
+
 // The exits of the record states neither verb acts on: deleting the context,
 // acknowledging orphans unless its evidence is pristine, and over evidence the
 // guard cannot read abandoning what that acknowledgement cannot list.
@@ -391,8 +396,12 @@ func TestAContinuationOverContradictedRecordsRefusesBeforeItMarksItsOperation(t 
 			}
 			requireStatusNames(t, h, named...)
 			message := "the incomplete " + string(test.verb) + " " + current + " holds records that contradict what it started, so it cannot be continued: " + test.entry
-			requireRefused(t, h, test.verb, engineRecordsContradict, message, reviewWithStatus)
-			requirePreviewRefused(t, h, engineRecordsContradict, message, reviewWithStatus)
+			remedy := reviewWithStatus
+			if test.verb == reconciliation.Destroy {
+				remedy = uncontinuableRemoval
+			}
+			requireRefused(t, h, test.verb, engineRecordsContradict, message, remedy)
+			requirePreviewRefused(t, h, engineRecordsContradict, message, remedy)
 		})
 	}
 }
@@ -494,7 +503,7 @@ func TestAFailedDestroysLostRecordIsNoContradiction(t *testing.T) {
 		steps          []string
 	}{
 		{reconciliation.OperationFailed, []string{}, []string{"bootwright destroy --context lab"}},
-		{reconciliation.OperationRunning, []string{lostRecord("charlie")}, []string{}},
+		{reconciliation.OperationRunning, []string{lostRecord("charlie")}, []string{abandonContext}},
 	} {
 		t.Run(string(test.state), func(t *testing.T) {
 			h := newPlannedHarness(t, chainedDefinitions())
@@ -508,7 +517,7 @@ func TestAFailedDestroysLostRecordIsNoContradiction(t *testing.T) {
 			if err != nil || !slices.Equal(status.Contradictions, test.contradictions) || !slices.Equal(status.NextSteps, test.steps) {
 				t.Fatalf("status = %+v (%v), want contradictions %q and steps %q", status, err, test.contradictions, test.steps)
 			}
-			requireDecidesIfOffered(t, h, reconciliation.Destroy, len(test.steps) != 0, leftOut{destroy: engineRecordsContradict})
+			requireDecidesIfOffered(t, h, reconciliation.Destroy, offers(test.steps, reconciliation.Destroy), leftOut{destroy: engineRecordsContradict})
 		})
 	}
 }

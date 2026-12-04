@@ -266,7 +266,7 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 			return operationPlan{}, refuseChangedRelaxations(name, operation, frozen, states)
 		}
 	}
-	if err := refuseUncontinuable(ctx, store, name, operation, frozen); err != nil {
+	if err := refuseUncontinuable(ctx, store, view, operation, frozen); err != nil {
 		return operationPlan{}, err
 	}
 	if verb == reconciliation.Apply {

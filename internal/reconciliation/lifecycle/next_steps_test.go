@@ -102,7 +102,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 				leaveExecutorDead(t, h, "bravo")
 				lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
 			},
-			steps: []string{}, next: "resolve",
+			steps: []string{abandonContext}, next: "resolve",
 		},
 		{
 			name: "a failed destroy",
@@ -140,7 +140,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 				rewriteState(t, h, path.Join(removal, "blocks", "bravo", "state.json"), string(reconciliation.BlockUnknown))
 				lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
 			},
-			steps: []string{}, next: "resolve",
+			steps: []string{abandonContext}, next: "resolve",
 		},
 	} {
 		t.Run(row.name, func(t *testing.T) {

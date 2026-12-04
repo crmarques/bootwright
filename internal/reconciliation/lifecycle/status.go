@@ -430,6 +430,9 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 			return s.ledgerSteps(ctx, view), nil
 		}
 		steps = append(steps, s.continuation(ctx, view, operation, frozen, states, next)...)
+	} else if operation.Verb == reconciliation.Destroy {
+		command, _ := deletionCommand(view)
+		steps = append(steps, command)
 	}
 	if operation.Verb == reconciliation.Apply && len(contradicted) == 0 && s.canTakeBack(ctx, operation, frozen, states) {
 		// The removal proves the host's setup before it resolves or registers
