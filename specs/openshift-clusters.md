@@ -1221,7 +1221,7 @@ kept nodes also read the work area, as the [no-effect check](#installation)
 does, and an insert or boot mark, or a node running, refuses
 `openshift.kept-node-handed` before the media's removal, which waits on the
 installation's, discards that work area; it names the whole destroy, or
-`--stage machines` on virtual nodes
+`--from-stage machines` on virtual nodes
 (`TestAKeptNodeRemovalStopsWhereTheWorkAreaProvesANodeWasHandedTheImage`).
 The cluster's add-ons and secondary
 networks retire offline with it, and every custody entry of the installation
@@ -1235,7 +1235,7 @@ work area's marks are then expected and read nowhere. Otherwise a recorded
 boot refuses `destroy.stage-keeps-host` naming why: a kept physical node
 refuses, since no step of a context blanks a physical node's disks
 (`TestAStagedDestroyBlanksTheRootDisksOfVirtualNodesAnInstallationBooted`). A
-node the scope releases, as `--stage machines --clusters <c>` releases the
+node the scope releases, as `--from-stage machines --clusters <c>` releases the
 nodes only that cluster owns, needs no blank: the installation is taken back
 as the whole destroy takes it back, and the node leaves with its installed
 disks (D293, `TestOneClustersTakeBackReleasesTheNodesOnlyItOwns`). The

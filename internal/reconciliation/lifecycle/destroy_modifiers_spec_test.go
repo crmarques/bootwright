@@ -351,7 +351,7 @@ func TestTheDestroyModifiersMatrixMatchesTheCode(t *testing.T) {
 // TestAModifierBesideAStageDecidesAsTheStage holds the combinations the matrix
 // rows leave out, over every durable state the state machine covers and at
 // the floor the current operation froze, an earlier and a later one: --clusters
-// without --stage and abandon= with it refuse engine.input-invalid before the
+// without --from-stage and abandon= with it refuse engine.input-invalid before the
 // state is read; --keep-going decides as the stage alone; erase= and
 // --unregistered refuse what the stage alone refuses, refuse
 // authorize.unneeded where it removes nothing, and otherwise admit a token

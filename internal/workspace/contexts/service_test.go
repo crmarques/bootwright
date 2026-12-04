@@ -1597,7 +1597,7 @@ func TestChangedInputOverACompletedApplyWarnsBeforeThePrompt(t *testing.T) {
 		Remediation: "run bootwright apply --context example",
 	}
 	const trimmed = `{"version":1,"operation":"none","ownership":"retained"}`
-	keptChange := contexts.KeptInputChange{Removal: "op-2", Steps: []string{"bravo", "host"}, Remedy: "take it back with bootwright destroy --dry-run --context example --stage substrates, then apply again"}
+	keptChange := contexts.KeptInputChange{Removal: "op-2", Steps: []string{"bravo", "host"}, Remedy: "take it back with bootwright destroy --dry-run --context example --from-stage substrates, then apply again"}
 	kept := diagnostics.Diagnostic{
 		Severity: "warning", Code: "input.changes-kept", Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb, Certainty: diagnostics.CertaintyNone,
 		Message:     "context example rests trimmed by the staged destroy op-2, and this input would change the steps it kept: bravo, host; the restoring apply refuses it until they are taken back",
