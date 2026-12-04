@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
@@ -433,6 +434,10 @@ func (p plannedCapability) RetiresOffline() bool { return retiresOffline(p.Capab
 
 func (j *CapabilityJourney) WithMachineDriver(drive func(context.Context, Execution, BlockEvidence, bool) error) {
 	j.Service = j.Service.reconfigured(func(c *TestConfig) { c.Options.DriveMachine = drive })
+}
+
+func (j *CapabilityJourney) WithPause(pause func(context.Context, time.Duration) error) {
+	j.Service = j.Service.reconfigured(func(c *TestConfig) { c.Options.Pause = pause })
 }
 
 func (p plannedCapability) CarryRemovalPreparation() bool {

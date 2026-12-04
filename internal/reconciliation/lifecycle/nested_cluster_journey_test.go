@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
@@ -135,7 +136,8 @@ func (h *kubevirtHost) lend(run lifecycle.RunRequest) (lifecycle.RunResult, erro
 	if err := json.Unmarshal(run.Canonical, &request); err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	if h.unreachable {
+	if h.unreachable || h.silentLends > 0 {
+		h.silentLends = max(h.silentLends-1, 0)
 		return lifecycle.RunResult{}, errors.New("the host cluster did not answer the token request")
 	}
 	if !lentHolds(run, adminAccess) || request.Cluster != nestedHost || request.ServiceAccount != "bootwright-kubevirt" || request.ExpirationSeconds < 600 {
@@ -706,6 +708,60 @@ func TestANestedHostStartThatFailedIsNotNamedAsLeftRunning(t *testing.T) {
 	}
 	if text := reported[0].Remediation; !strings.Contains(text, "started Machine/host-01 and left them running") || strings.Contains(text, "--name host-02") {
 		t.Fatalf("the failure names a host Machine it never started: %s", text)
+	}
+}
+
+// B2228: a host cluster the removal itself started answers only once it has
+// booted, so the hosted VirtualMachine is read again while the host leaves
+// its reading unanswered, and the removal completes once it answers.
+func TestANestedRemovalWaitsForTheHostItStartedToAnswer(t *testing.T) {
+	t.Parallel()
+	journey, host, domains := nestedClusterJourney(t, false)
+	appliedNestedWithRunning(t, journey, host, domains, "")
+	var pauses []time.Duration
+	journey.WithPause(func(_ context.Context, wait time.Duration) error {
+		pauses = append(pauses, wait)
+		return nil
+	})
+	host.silentLends = 3
+	holdNestedSecrets(journey)
+	if _, err := journey.Service.Destroy(context.Background(), nestedDestroy); err != nil {
+		t.Fatalf("destroy over a starting host: %v (calls %v)", diagnostics.Of(err), host.calls)
+	}
+	if host.silentLends != 0 || len(pauses) != 3 || slices.ContainsFunc(pauses, func(wait time.Duration) bool { return wait != 30*time.Second }) {
+		t.Fatalf("the removal did not read the hosted Machine again after each unanswered reading: %d silent lends left, pauses %v", host.silentLends, pauses)
+	}
+	if left := domains.left(); len(left) != 0 || len(host.machines) != 0 || len(host.bound) != 0 {
+		t.Fatalf("the removal left domains %v, VirtualMachines %v, lent Secrets %v", left, host.machines, host.bound)
+	}
+}
+
+// B2228: a started host that never answers within the bound refuses
+// destroy.in-use naming why the reading failed, and asks for the host's
+// answer and the repeat, never a stop that needs the same host.
+func TestANestedRemovalWhoseStartedHostNeverAnswersNamesWhy(t *testing.T) {
+	t.Parallel()
+	journey, host, domains := nestedClusterJourney(t, false)
+	appliedNestedWithRunning(t, journey, host, domains, "")
+	pauses := 0
+	journey.WithPause(func(context.Context, time.Duration) error {
+		pauses++
+		return nil
+	})
+	host.silentLends = 1000
+	holdNestedSecrets(journey)
+	_, err := journey.Service.Destroy(context.Background(), nestedDestroy)
+	reported := diagnostics.Of(err)
+	if len(reported) == 0 || reported[0].Code != "destroy.in-use" ||
+		!strings.Contains(reported[0].Message, "could not be read through its host cluster "+nestedHost+": the host cluster did not answer the token request") {
+		t.Fatalf("an unanswering host was not refused with its reason: %+v (calls %v)", reported, host.calls)
+	}
+	if pauses != 90 {
+		t.Fatalf("the removal read the hosted Machine %d more times, not for the whole bound", pauses)
+	}
+	if text := reported[0].Remediation; !strings.Contains(text, "wait until its host cluster answers, then repeat bootwright destroy --context lab") ||
+		strings.Contains(text, "--name "+kubevirtNodes[0]) {
+		t.Fatalf("the refusal does not ask for the host's answer, or names a stop that needs the same host: %s", text)
 	}
 }
 

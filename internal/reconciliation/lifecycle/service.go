@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/availability"
@@ -34,6 +35,8 @@ type ExecutionContract struct {
 type Options struct {
 	ProveUpdateScalar func(context.Context, desiredstate.SourceFile, desiredstate.SourceFile, desiredstate.ScalarReplacement) bool
 	DriveMachine      func(context.Context, Execution, BlockEvidence, bool) error
+	// Pause waits between readings; nil waits on a timer.
+	Pause             func(context.Context, time.Duration) error
 	PasswordMatches   func([]byte, []byte) bool
 	Contracts         func(reconciliation.Block) (ExecutionContract, bool)
 	Preparations      []PreparationDefinition

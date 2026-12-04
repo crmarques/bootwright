@@ -9,6 +9,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -535,30 +536,39 @@ type proof struct {
 }
 
 func (c MachineCapability) run(ctx context.Context, execution lifecycle.Execution, operation string, request MachineRequest) (lifecycle.RunResult, error) {
-	canonical, err := request.Canonical()
+	invocation, err := machineInvocation(execution, operation, request)
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
+	return c.invoke(ctx, execution, request, invocation)
+}
+
+// machineInvocation builds the run from the request and the durable record alone; it reaches no host.
+func machineInvocation(execution lifecycle.Execution, operation string, request MachineRequest) (lifecycle.Invocation, error) {
+	canonical, err := request.Canonical()
+	if err != nil {
+		return lifecycle.Invocation{}, err
+	}
 	if execution.ApplyOperation == "" || operation != "observe" && execution.ApplyRegistered == "" {
-		return lifecycle.RunResult{}, kubevirtOwnershipUnavailable.Fail("the KubeVirt machine's ownership identity is unavailable", "")
+		return lifecycle.Invocation{}, kubevirtOwnershipUnavailable.Fail("the KubeVirt machine's ownership identity is unavailable", "")
 	}
 	pinned, err := provedHost(execution.ApplyProved, request.Provider)
 	if err != nil {
-		return lifecycle.RunResult{}, err
+		return lifecycle.Invocation{}, err
 	}
 	if request.TemplateSnapshot != nil {
 		index := slices.IndexFunc(pinned.snapshots, func(evidence SnapshotEvidence) bool {
 			return evidence.proves(*request.TemplateSnapshot, pinned.KubeSystemUID)
 		})
 		if index < 0 {
-			return lifecycle.RunResult{}, kubevirtProofUnrecorded.Fail("the provider proof does not record the Machine's template snapshot", "")
+			return lifecycle.Invocation{}, kubevirtProofUnrecorded.Fail("the provider proof does not record the Machine's template snapshot", "")
 		}
 		pinned.TemplateSnapshot = &pinned.snapshots[index]
 	}
 	pinned.Receipts = []Receipt{}
 	if previous, err := decodeMachineEvidence(execution.PreviousEvidence, execution.Block.RequestDigest); err == nil {
 		if previous.KubeSystemUID != "" && previous.KubeSystemUID != pinned.KubeSystemUID {
-			return lifecycle.RunResult{}, kubevirtHostChanged.Fail("the host cluster of "+request.Provider+" is not the one this VirtualMachine was realized on",
+			return lifecycle.Invocation{}, kubevirtHostChanged.Fail("the host cluster of "+request.Provider+" is not the one this VirtualMachine was realized on",
 				hostRemedy(request))
 		}
 		pinned.Receipts = previous.Receipts
@@ -568,23 +578,29 @@ func (c MachineCapability) run(ctx context.Context, execution lifecycle.Executio
 	}
 	encoded, err := json.Marshal(pinned)
 	if err != nil {
-		return lifecycle.RunResult{}, kubevirtEvidenceUnencodable.Fail("the KubeVirt machine's pinned host cannot be encoded", "")
+		return lifecycle.Invocation{}, kubevirtEvidenceUnencodable.Fail("the KubeVirt machine's pinned host cannot be encoded", "")
 	}
 	deadline := machineDeadline
 	if request.TemplateSnapshot != nil && operation != "destroy" {
 		deadline += 2 * hostDeadline
 	}
-	materials, release, err := lentAccess(ctx, c.lender, &execution, request.HostCluster, request.KubeconfigRef, request.Namespace, request.Placement, deadline)
+	return lifecycle.Invocation{
+		Implementation: MachineImplementation, Operation: operation, Variable: machineVariable,
+		Canonical: canonical, Placement: request.Placement, Deadline: deadline,
+		Values: map[string]string{"operation": execution.ApplyOperation, "block": execution.Block.ID,
+			"registered": execution.ApplyRegistered, "pinned": string(encoded)},
+	}, nil
+}
+
+// invoke lends the host's access and runs; only here is the host reached.
+func (c MachineCapability) invoke(ctx context.Context, execution lifecycle.Execution, request MachineRequest, invocation lifecycle.Invocation) (lifecycle.RunResult, error) {
+	materials, release, err := lentAccess(ctx, c.lender, &execution, request.HostCluster, request.KubeconfigRef, request.Namespace, request.Placement, invocation.Deadline)
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
 	defer release()
-	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
-		Implementation: MachineImplementation, Operation: operation, Variable: machineVariable,
-		Canonical: canonical, Placement: request.Placement, Materials: materials, Deadline: deadline,
-		Values: map[string]string{"operation": execution.ApplyOperation, "block": execution.Block.ID,
-			"registered": execution.ApplyRegistered, "pinned": string(encoded)},
-	}))
+	invocation.Materials = materials
+	return c.runner.Run(ctx, lifecycle.RunFor(execution, invocation))
 }
 
 func hostRemedy(request MachineRequest) string {
@@ -626,21 +642,26 @@ func (c MachineCapability) Quiescent(ctx context.Context, probe lifecycle.Probe)
 		return lifecycle.Quiescence{}, err
 	}
 	stop := "bootwright machine stop --context " + execution.Context + " --name " + request.Identity.Object
-	result, err := c.run(ctx, execution, "observe", request)
+	invocation, err := machineInvocation(execution, "observe", request)
+	if err != nil {
+		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "its VirtualMachineInstance could not be read: " + failureMessage(err), Stop: stop}, nil
+	}
+	host := "its host cluster"
+	if request.HostCluster != "" {
+		host += " " + request.HostCluster
+	}
+	result, err := c.invoke(ctx, execution, request, invocation)
 	if err != nil {
 		if ctx.Err() != nil {
 			return lifecycle.Quiescence{}, ctx.Err()
 		}
-		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "its VirtualMachineInstance could not be read", Stop: stop}, nil
+		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "its VirtualMachineInstance could not be read through " + host + ": " + failureMessage(err),
+			Stop: stop, Unanswered: hostMayAnswer(err)}, nil
 	}
 	evidence, err := decodeMachineEvidence(result.Evidence, execution.Block.RequestDigest)
 	switch {
 	case err != nil || !evidence.Answered:
-		reason := "the host cluster did not answer for its VirtualMachineInstance"
-		if request.HostCluster != "" {
-			reason = "its host cluster " + request.HostCluster + " did not answer for its VirtualMachineInstance; start the host's Machines so it answers, then repeat the destroy"
-		}
-		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: reason, Stop: stop}, nil
+		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: host + " did not answer for its VirtualMachineInstance", Stop: stop, Unanswered: true}, nil
 	case instanceRunning(evidence.Instance):
 		return lifecycle.Quiescence{State: lifecycle.Live, Reason: "its VirtualMachineInstance is " + evidence.Instance, Stop: stop}, nil
 	case evidence.Instance != "":
@@ -778,4 +799,17 @@ func (HostCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
 
 func (MachineCapability) EntryPower(reconciliation.Block) lifecycle.EntryPower {
 	return lifecycle.EntryOff
+}
+
+// hostMayAnswer is whether a later reading may succeed: a defect, damaged records or input it would fail again.
+func hostMayAnswer(err error) bool {
+	reported := diagnostics.Of(err)
+	return len(reported) == 0 || !slices.Contains([]diagnostics.Cause{diagnostics.CauseDefect, diagnostics.CauseRecords, diagnostics.CauseInput}, reported[0].Cause)
+}
+
+func failureMessage(err error) string {
+	if reported := diagnostics.Of(err); len(reported) != 0 {
+		return reported[0].Message
+	}
+	return err.Error()
 }

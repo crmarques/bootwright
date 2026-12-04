@@ -4250,11 +4250,18 @@ running one whose original apply proved its identity is stopped, once per
 invocation, through the registered power path on access minted the same way,
 which drives a hosted Machine only to stop it
 (`TestARegisteredHostedStopRunsOnlyOnAccessItsAttemptLends`), and read again.
+A host cluster this invocation started answers only once it has booted, so a
+reading its host leaves unanswered, its access not lent or its run not
+completed, is taken again every 30 seconds for at most 45 minutes
+(`TestANestedRemovalWaitsForTheHostItStartedToAnswer`).
 One still running or unread, such as one whose apply never proved it, refuses
 `destroy.in-use` before any of those inverses, naming the start of the host
 Machines, the stop of the VirtualMachine and the repeat
 (`TestANestedVirtualMachineRunningOnAnUndeclaredNodeIsStoppedBeforeAnyRemoval`,
-`TestANestedVirtualMachineThatKeepsRunningRefusesBeforeAnyRemoval`).
+`TestANestedVirtualMachineThatKeepsRunningRefusesBeforeAnyRemoval`). One its
+host left unanswered names why the reading failed and, in place of the stop,
+which needs the same host, waiting for the host to answer and the repeat
+(`TestANestedRemovalWhoseStartedHostNeverAnswersNamesWhy`).
 After the online effects, the stop group stops the host Machines and proves
 them off before their own inverses, so a whole destroy with the host Machines
 off at entry completes with no manual power step

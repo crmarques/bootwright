@@ -107,6 +107,8 @@ type kubevirtHost struct {
 	// then lent a token the lend minted for it.
 	nested      bool
 	unreachable bool
+	// silentLends is how many lends from now on the host leaves unanswered, as one still starting does.
+	silentLends int
 	minted      int
 	tokens      []string
 	lendRefused []string

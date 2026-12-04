@@ -556,6 +556,8 @@ type Quiescence struct {
 	Refused bool
 	Repeats bool
 	Refusal diagnostics.Stop
+	// Unanswered marks an unproved reading whose host did not complete it, so a later reading may prove it.
+	Unanswered bool
 }
 
 // Settled reports the one state that admits removal.

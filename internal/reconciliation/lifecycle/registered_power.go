@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -223,6 +224,11 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 	if err != nil || state.Settled() {
 		return err
 	}
+	if state.Unanswered && run.started(hosts) {
+		if state, err = s.awaitHost(ctx, read, state); err != nil || state.Settled() {
+			return err
+		}
+	}
 	if state.State == Live && s.options.DriveMachine != nil {
 		proof, err := blockEvidence(ctx, run.store, owner, original, reconciliation.Apply)
 		if err != nil {
@@ -249,6 +255,9 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 		stop = contextCommand(name, "machine stop", "--name", block.Object)
 	}
 	remedy := "stop it with " + stop + ", then repeat " + run.destroyRepeat()
+	if state.Unanswered {
+		remedy = "wait until its host cluster answers, then repeat " + run.destroyRepeat()
+	}
 	if len(starts) != 0 && len(run.leftRunning()) == 0 {
 		remedy = "start its host cluster's node Machines with " + strings.Join(starts, ", then ") + ", " + remedy
 	}
@@ -256,6 +265,56 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 		remedy += "; " + unprovedPowerExit(name)
 	}
 	return destroyInUse.Fail("Machine/"+block.Object+" was not proved stopped on its host cluster before its removal ("+state.Reason+")", remedy)
+}
+
+const (
+	startedHostAnswerBound = 45 * time.Minute
+	startedHostAnswerPoll  = 30 * time.Second
+)
+
+// awaitHost reads a hosted Machine again while the host cluster this removal
+// started has not answered for it, until the bound passes on the clock or in
+// pauses, whichever comes first.
+func (s Service) awaitHost(ctx context.Context, read func() (Quiescence, error), state Quiescence) (Quiescence, error) {
+	deadline := s.options.Clock.Now().Add(startedHostAnswerBound)
+	for range int(startedHostAnswerBound / startedHostAnswerPoll) {
+		if !state.Unanswered || !s.options.Clock.Now().Before(deadline) {
+			return state, nil
+		}
+		if err := s.pause(ctx, startedHostAnswerPoll); err != nil {
+			return state, err
+		}
+		next, err := read()
+		if err != nil || next.Settled() {
+			return next, err
+		}
+		state = next
+	}
+	return state, nil
+}
+
+func (s Service) pause(ctx context.Context, wait time.Duration) error {
+	if s.options.Pause != nil {
+		return s.options.Pause(ctx, wait)
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (run invocation) started(hosts []string) bool {
+	if run.clusterStarts == nil {
+		return false
+	}
+	return slices.ContainsFunc(hosts, func(host string) bool {
+		_, found := run.clusterStarts.Load(startedHost + host)
+		return found
+	})
 }
 
 func (run invocation) leftRunning() []string {
