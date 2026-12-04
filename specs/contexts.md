@@ -807,54 +807,73 @@ the [media store](managed-os.md#media-store).
 
 ## Operation-area admission
 
-A claim or registration refuses `operations.retention-full` at the retained-operation
-bound once the context could not retain the operation directories the new
-operation needs, or once the operation area could not hold what it needs. A
-fresh apply needs room for its own directory and for that of the removal that
-takes it back, and a removal for its own, so a fresh apply refuses one
-directory short of the bound the table states, while the removal of the last
-apply admitted still registers and completes at that bound
-(`TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheDirectoryBound`). A first
+The area always keeps the room of the removal of everything the context owns
+or plans to own and of one removal that replaces it. That set is what the
+ownership fold of the index's apply lineage holds, every block each plan of
+it froze included, whether or not it ran, and `RoomOf` in
+`internal/reconciliation/operationstore` sizes its room. A claim or registration refuses
+`operations.retention-full` at the retained-operation bound once the context
+could not retain the operation directories the new operation needs, or once
+the operation area could not hold what it needs. A fresh apply needs room
+for its own directory, for that of the removal that takes back what the
+context would own and for that of one removal that replaces it, and a
+removal for its own, so a fresh apply refuses two directories short of the
+bound the table states, while the removal of the last apply admitted and one
+removal that replaces it still register and complete at that bound
+(`TestAdmissionKeepsADirectoryForTheRemoval`,
+`TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheDirectoryBound`). A first
 pass is what an
 [operation directory](state-reconciliation.md#operation-records) holds once
 each block of its frozen plan ran one attempt: four entries of its own, its
 directory, `blocks/`, `plan.json` and `operation.json`, and three for each
 block, its record directory, block record and attempt record. Its logs lie
-under the [log root](#log-root), which no admission counts. A fresh apply needs its own first pass and the first pass of
-the removal that takes it back, which carries at most the blocks the apply
-froze, and must still keep 1024 entries free. A removal needs its own first
+under the [log root](#log-root), which no admission counts. A fresh apply
+needs its own first pass, the first passes of the removal of its whole
+lineage and of one removal that replaces it, and must still keep 1024 entries free. A removal needs its own first
 pass and one entry more. A write needs only the entries it creates and the
-bytes it adds free, so an attempt at a bound completes. Operations
+bytes it adds free, so an attempt at a bound completes, and no settle or
+receipt write is refused, since its attempt was admitted with it. Operations
 that ran their blocks therefore reach the bound while fewer directories are
 retained, and the next fresh apply refuses at its claim,
 before it raises evidence or binds anything, never at one of its block writes,
-while the removal of the last apply admitted still registers and completes
+while the removal of the last apply admitted and its replacement still
+register and complete
 (`TestTheOperationAreaAdmitsEveryRetainedOperation`,
-`TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheLine`). The free entries
+`TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheLine`,
+`TestAnApplyOfMaxBlocksIsAdmittedOnlyWithItsRemovalRoom`,
+`TestApplyRetriesLeaveTheRoomOfARemovalAndOneThatReplacesIt`). A staged
+destroy and a widening of it are such removals: a chain of staged destroys
+and a failed widening fit beside an apply admitted at the entry line
+(`TestAChainOfStagedDestroysAndAFailedWideningFitTheRemovalRoom`). The free entries
 hold the index and the later attempts and resolutions of the current apply and
-of its removal, the only operations that write again. The removal's first
-pass at 32 KiB a block, its one entry more, its registration's bytes, a
-resolution per apply block unknown, running or in flight are its reserve,
-which only that removal writes
+of its removals, the only operations that write again. The first passes of the
+removal and of its replacement at 32 KiB a block, one entry more for each,
+their registrations' bytes, and a resolution per apply block unknown, running or in flight are the room,
+which only those removals write
 (`TestARemovalResolvesWhatTheApplyLeftUnknownWithinTheReserve`). Before an
 attempt, retry or resolution of the apply writes, it counts three
 entries, what an attempt creates at most, and the bytes of its record,
 started and done, for itself and for every other one
 the same invocation runs beside it. One whose writes would cut into the
-reserve refuses `operations.area-reserved` before its effect, naming
+room refuses `operations.area-reserved` before its effect, naming
 `bootwright destroy --context <name>`, which is then that apply's only way on,
 and its result names no continuation beside it; the removal then
 registers and completes (`TestApplyRetriesNeverTakeTheRemovalReserve`). An
 attempt, retry or resolution of the removal, or the removal's observation of
 the apply it takes back, counts the same three entries and bytes for itself and
 for every one in flight, and one entry more, and keeps its
-registration and first pass until registered; one that would pass the
+registration and first pass until registered; that room is read from the
+apply the index names, so a resolution under an earlier apply of the lineage
+keeps the room of the whole lineage's removal
+(`TestAResolutionUnderAPredecessorKeepsTheLineageRemovalRoom`). One that would pass the
 bound refuses before its effect and leaves its block as it was, naming the
 deletion the guard admits (`TestAdmitAttemptKeepsTheRemovalReserve`).
 
 The area's bytes are admitted the same way, as its byte bound counts them. A
-fresh apply needs 16 MiB of them free, which hold its records and those of
-the removal that takes it back, and a removal needs the bytes its
+fresh apply needs the frozen plan and the first pass of its removal and of
+one removal that replaces it free, and beside them a fresh apply needs 16 MiB of them free, which hold
+both removals' operation records and the index and the later records of the
+apply and its removals, and a removal needs the bytes its
 registration writes: its plan, its operation record and the index. An
 attempt's log and retained adapter output lie under the
 [log root](#log-root), so however much an adapter prints, only records use
@@ -862,7 +881,7 @@ those bytes, and the removal of the last apply admitted registers and
 completes within the bound
 (`TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheByteBound`,
 `TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval`). Those bytes
-belong to the removal's reserve above, so the apply's later records never use
+belong to the room above, so the apply's later records never use
 them. A record write that would take the area past its entries or its 64 MiB
 refuses `context.state`, naming the lifecycle operation or SSH trust storage
 it would overfill. The operation area, which only its transaction writes, and
@@ -879,16 +898,17 @@ would still free and from the
 evidence. A fresh apply refused beside evidence the guard does not read as
 pristine names `bootwright destroy --context <name>` and then the apply again:
 that destroy removes or releases what the evidence protects, which a deletion
-would have to abandon. One refused beside pristine evidence and a claim that
-holds nothing names the same destroy, which
-[reclaims](state-reconciliation.md#context-mutation-evidence) that claim; the
-repeated apply fits in what the destroy freed or refuses again. A fresh apply
-refused beside pristine evidence and no such claim names
+would have to abandon. A fresh apply under pristine or resting evidence
+[reclaims](state-reconciliation.md#context-mutation-evidence) every claim
+that holds nothing before it claims, under the same lock
+(`TestAFreshApplyReclaimsBeforeItClaims`), so one refused beside pristine
+evidence names
 `bootwright context delete --name <name> --purge` and then
 `bootwright context init --name <name>` from the context's original
 configuration and input. A removal refuses at its registration only over an
-area something else filled, or that the resolutions above took, since an
-apply's own attempts keep its removal's entries
+area something else filled, or once the reserved replacement has failed too,
+since an apply's own attempts keep the room of its removal and of one
+replacement
 (`TestARemovalTheAreaCannotHoldRefusesAtItsRegistration`); it has no destroy
 left to name, so it names the deletion the guard admits, with
 `--allow-orphans`, which abandons what the context may still own. Over

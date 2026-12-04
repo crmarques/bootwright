@@ -227,15 +227,17 @@ func TestAnAdditiveApplyKeepsTheReserveOfItsWholeLineagesRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, kept, err := store.removalReserve(ctx, operation, added)
-	if err != nil || entries != AdmissionEntries(removal) {
-		t.Fatalf("the additive apply keeps %d entries (%v), want its lineage removal's %d", entries, err, AdmissionEntries(removal))
+	pass, err := store.firstRemoval(ctx, operation, added)
+	if err != nil || pass.entries != AdmissionEntries(removal) {
+		t.Fatalf("the additive apply keeps %d entries (%v), want its lineage removal's %d", pass.entries, err, AdmissionEntries(removal))
 	}
+	kept := pass.bytes
 	rootOnly, err := root.Inverse()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, alone, err := store.removalReserve(ctx, applied, root); err != nil || alone >= kept || len(removal.Blocks) <= len(rootOnly.Blocks) {
+	_, registration, err := store.removalOf(ctx, applied, root)
+	if alone := removalPass(len(rootOnly.Blocks), registration).bytes; err != nil || alone >= kept || len(removal.Blocks) <= len(rootOnly.Blocks) {
 		t.Fatalf("the lineage keeps %d bytes beside the root's %d (%v)", kept, alone, err)
 	}
 }
@@ -245,7 +247,7 @@ func TestTheReserveOfAnAdditiveApplyRefusesALineageItCannotRead(t *testing.T) {
 	store, _ := newStore(t)
 	added := additivePlan(t)
 	operation := additiveOperation(t, added, "op-"+strings.Repeat("77", 16))
-	if _, _, err := store.removalReserve(ctx, operation, added); err == nil {
+	if _, err := store.firstRemoval(ctx, operation, added); err == nil {
 		t.Fatal("a reserve was computed over a predecessor that has no record")
 	}
 }
@@ -276,7 +278,7 @@ func TestAnAdditiveApplyIsAdmittedAgainstItsLineagesRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	extra := FirstPassEntries(removal) - FirstPassEntries(added)
+	extra := RemovalOperations * (FirstPassEntries(removal) - FirstPassEntries(added))
 	if extra <= 0 {
 		t.Fatalf("the lineage removal holds %d first-pass entries beside the addition's %d", FirstPassEntries(removal), FirstPassEntries(added))
 	}

@@ -177,7 +177,7 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 	if err != nil {
 		return err
 	}
-	if err := s.admit(ctx, operation.ID, plan, operation.Predecessor, operation.Restores, len(encodedPlan)+len(encoded)+len(index)); err != nil {
+	if err := s.admit(ctx, operation, plan, len(encodedPlan)+len(encoded)+len(index)); err != nil {
 		return err
 	}
 	if err := s.ensureOperation(ctx, operation.ID); err != nil {
@@ -226,7 +226,7 @@ func (s *Store) ClaimAdding(ctx context.Context, id string, plan reconciliation.
 	if slices.Contains(claimed, id) {
 		return defectError("the lifecycle operation identity already has a directory")
 	}
-	if err := s.admit(ctx, id, plan, predecessor, restores, 0); err != nil {
+	if err := s.admit(ctx, Operation{ID: id, Predecessor: predecessor, Restores: restores}, plan, 0); err != nil {
 		return err
 	}
 	return s.ensureOperation(ctx, id)
@@ -264,45 +264,44 @@ func admitOperations(retained int, plan reconciliation.Plan) error {
 	if plan.Verb == reconciliation.Destroy {
 		return refuseAtTheBound(holds + ", and this removal needs room for its own")
 	}
-	return refuseAtTheBound(fmt.Sprintf("%s, and this apply needs room for %d: its own and that of the removal that takes it back", holds, needed))
+	return refuseAtTheBound(fmt.Sprintf("%s, and this apply needs room for %d: its own, that of the removal that takes back what the context would own, and that of one removal that replaces it", holds, needed))
 }
 
-// admit budgets the operation before registration, including removal for
-// an apply. The claim for id is excluded from the existing area usage.
-func (s *Store) admit(ctx context.Context, id string, plan reconciliation.Plan, predecessor, restores string, registration int) error {
-	return s.admitWith(ctx, id, plan, predecessor, restores, registration, 0, 0)
+// admit budgets the operation, an apply with its removal room, excluding its claim.
+func (s *Store) admit(ctx context.Context, operation Operation, plan reconciliation.Plan, registration int) error {
+	return s.admitWith(ctx, operation, plan, registration, 0, 0)
 }
 
-func (s *Store) admitWith(ctx context.Context, id string, plan reconciliation.Plan, predecessor, restores string, registration, extraEntries, extraBytes int) error {
-	held, size, err := s.held(ctx, "", id)
+func (s *Store) admitWith(ctx context.Context, operation Operation, plan reconciliation.Plan, registration, extraEntries, extraBytes int) error {
+	held, size, err := s.held(ctx, "", operation.ID)
 	if err != nil {
 		return err
 	}
-	entries := AdmissionEntries(plan) + extraEntries
-	if predecessor != "" {
-		removal, err := s.lineageRemoval(ctx, id, predecessor, restores, plan)
-		if err != nil {
-			return err
+	if plan.Verb == reconciliation.Destroy {
+		entries, needed := AdmissionEntries(plan)+extraEntries, AdmissionBytes(plan, registration)+int64(extraBytes)
+		if held+entries > MaxEntries {
+			return refuseAtTheBound(fmt.Sprintf("%s: its operation area holds %d of its %d entries, and this removal needs %d more for its first attempts and the writes that complete them",
+				retainedMaximum, held, MaxEntries, entries))
 		}
-		entries += FirstPassEntries(removal) - FirstPassEntries(plan)
-	}
-	if held+entries > MaxEntries {
-		holds := fmt.Sprintf("%s: its operation area holds %d of its %d entries", retainedMaximum, held, MaxEntries)
-		if plan.Verb == reconciliation.Destroy {
-			return refuseAtTheBound(fmt.Sprintf("%s, and this removal needs %d more for its first attempts and the writes that complete them", holds, entries))
+		if size+needed > MaxBytes {
+			return refuseAtTheBound(fmt.Sprintf("%s: its operation area holds %d of its %d bytes, and this removal needs %d more for the records its registration writes", retainedMaximum, size, MaxBytes, needed))
 		}
-		return refuseAtTheBound(fmt.Sprintf("%s, and this apply needs %d more: %d for its first attempts and those of the removal that takes it back, and the %d it keeps for later attempts",
-			holds, entries, entries-ReservedEntries, ReservedEntries))
-	}
-	needed := AdmissionBytes(plan, registration) + int64(extraBytes)
-	if size+needed <= MaxBytes {
 		return nil
 	}
-	holds := fmt.Sprintf("%s: its operation area holds %d of its %d bytes", retainedMaximum, size, MaxBytes)
-	if plan.Verb == reconciliation.Destroy {
-		return refuseAtTheBound(fmt.Sprintf("%s, and this removal needs %d more for the records its registration writes", holds, needed))
+	room, err := s.roomOver(ctx, operation, plan)
+	if err != nil {
+		return err
 	}
-	return refuseAtTheBound(fmt.Sprintf("%s, and this apply needs the %d it keeps for its records and those of the removal that takes it back", holds, needed))
+	own := FirstPassEntries(plan)
+	if entries := own + room.Entries + extraEntries; held+entries > MaxEntries {
+		return refuseAtTheBound(fmt.Sprintf("%s: its operation area holds %d of its %d entries, and this apply needs %d more: %d for its first attempts, %d for those of the removal that takes back what the context would own and of one removal that replaces it, and the %d it keeps for later attempts",
+			retainedMaximum, held, MaxEntries, entries, own+extraEntries, room.Entries-ReservedEntries, ReservedEntries))
+	}
+	if needed := room.Bytes + int64(extraBytes); size+needed > MaxBytes {
+		return refuseAtTheBound(fmt.Sprintf("%s: its operation area holds %d of its %d bytes, and this apply needs %d more: %d for the plans and first attempts of the removal that takes back what the context would own and of one removal that replaces it, and the %d it keeps for later records",
+			retainedMaximum, size, MaxBytes, needed, room.Bytes-ReservedBytes, needed-room.Bytes+ReservedBytes))
+	}
+	return nil
 }
 
 const AttemptEntries = 3
@@ -319,7 +318,9 @@ func IntoTheReserve(err error) bool {
 }
 
 // AdmitAttempt refuses, before it writes, an attempt or resolution of block
-// that would take the area into a removal's reserve, counting every one in flight.
+// that would take the area into the removal room, counting every one in
+// flight. An apply's attempt keeps both removals' first passes; a removal's
+// write before it registers keeps its own.
 func (s *Store) AdmitAttempt(ctx context.Context, operation Operation, plan reconciliation.Plan, block string, removal bool) (func(), error) {
 	s.attempts.Lock()
 	defer s.attempts.Unlock()
@@ -335,11 +336,14 @@ func (s *Store) AdmitAttempt(ctx context.Context, operation Operation, plan reco
 	keptEntries, keptBytes := 0, int64(0)
 	apply := operation.Verb == reconciliation.Apply && !removal
 	if operation.Verb == reconciliation.Apply {
-		if keptEntries, keptBytes, err = s.removalReserve(ctx, operation, plan); err != nil {
+		pass, err := s.firstRemoval(ctx, operation, plan)
+		if err != nil {
 			return nil, err
 		}
+		keptEntries, keptBytes = pass.entries, pass.bytes
 	}
 	if apply {
+		keptEntries, keptBytes = RemovalOperations*keptEntries, RemovalOperations*keptBytes
 		entries = running * AttemptEntries
 		resolutions, err := s.resolutions(ctx, operation.ID, plan, block)
 		if err != nil {
@@ -410,9 +414,61 @@ type reservation struct {
 	bytes   int64
 }
 
-func (s *Store) removalReserve(ctx context.Context, operation Operation, plan reconciliation.Plan) (int, int64, error) {
-	if kept, read := s.reserves[operation.ID]; read {
-		return kept.entries, kept.bytes, nil
+// firstRemoval is read from the apply the index names, whatever operation writes.
+func (s *Store) firstRemoval(ctx context.Context, operation Operation, plan reconciliation.Plan) (reservation, error) {
+	current, err := s.current(ctx)
+	if err != nil {
+		return reservation{}, err
+	}
+	key := operation.ID
+	if current != "" && current != operation.ID {
+		key = current + " " + operation.ID
+	}
+	if kept, read := s.reserves[key]; read {
+		return kept, nil
+	}
+	head, headPlan := operation, plan
+	if key != operation.ID {
+		record, _, err := s.readOperation(ctx, current)
+		if err != nil {
+			return reservation{}, err
+		}
+		if record.Verb == reconciliation.Apply {
+			if headPlan, err = s.ReadPlan(ctx, current); err != nil {
+				return reservation{}, err
+			}
+			head = record
+		}
+	}
+	blocks, registration, err := s.removalOf(ctx, head, headPlan)
+	if err != nil {
+		return reservation{}, err
+	}
+	record, err := encode(head, MaxOperationBytes)
+	if err != nil {
+		return reservation{}, err
+	}
+	kept := removalPass(blocks, registration+len(record)+MaxIndexBytes)
+	if s.reserves == nil {
+		s.reserves = map[string]reservation{}
+	}
+	s.reserves[key] = kept
+	return kept, nil
+}
+
+func (s *Store) roomOver(ctx context.Context, operation Operation, plan reconciliation.Plan) (Room, error) {
+	blocks, encoded, err := s.removalOf(ctx, operation, plan)
+	if err != nil {
+		return Room{}, err
+	}
+	return RoomOf(blocks, encoded), nil
+}
+
+// removalOf sizes the removal the lineage's ownership fold decides, every
+// frozen block included; removing nothing registers no plan.
+func (s *Store) removalOf(ctx context.Context, operation Operation, plan reconciliation.Plan) (int, int, error) {
+	if len(plan.Blocks) == 0 && operation.Predecessor == "" {
+		return 0, 0, nil
 	}
 	removal, err := s.lineageRemoval(ctx, operation.ID, operation.Predecessor, operation.Restores, plan)
 	if err != nil {
@@ -422,19 +478,22 @@ func (s *Store) removalReserve(ctx context.Context, operation Operation, plan re
 	if err != nil {
 		return 0, 0, boundError("lifecycle plan exceeds its encoded plan limit")
 	}
-	record, err := encode(operation, MaxOperationBytes)
-	if err != nil {
-		return 0, 0, err
+	return len(removal.Blocks), len(encodedPlan), nil
+}
+
+func (s *Store) current(ctx context.Context) (string, error) {
+	if data, read := s.expectation(indexPath); read {
+		if data == nil {
+			return "", nil
+		}
+		var index Index
+		if err := json.Unmarshal(data, &index); err != nil {
+			return "", recordError("the lifecycle operation index is unreadable")
+		}
+		return index.Current, nil
 	}
-	kept := reservation{
-		entries: AdmissionEntries(removal),
-		bytes:   int64(len(encodedPlan)+len(record)+MaxIndexBytes) + int64(len(removal.Blocks))*FirstPassBlockBytes,
-	}
-	if s.reserves == nil {
-		s.reserves = map[string]reservation{}
-	}
-	s.reserves[operation.ID] = kept
-	return kept.entries, kept.bytes, nil
+	index, err := s.Index(ctx)
+	return index.Current, err
 }
 
 func (s *Store) lineageRemoval(ctx context.Context, own, predecessor, restores string, plan reconciliation.Plan) (reconciliation.Plan, error) {

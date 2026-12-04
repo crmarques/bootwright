@@ -37,7 +37,7 @@ func capacity(ctx context.Context, view View, store OperationStore) *Capacity {
 }
 
 func newCapacity(used operationstore.Capacity, input InputCapacity, pristine bool) *Capacity {
-	fresh := reconciliation.Plan{Verb: reconciliation.Apply}
+	room := operationstore.RoomOf(0, 0)
 	result := &Capacity{Rows: []CapacityRow{
 		{"applyInvocations", "Apply invocations", "count", int64(used.InvocationReceipts), operationstore.MaxApplyInvocations},
 		{"invocationReceipts", "Invocation receipts", "count", int64(used.InvocationReceipts), operationstore.MaxInvocationReceipts},
@@ -45,8 +45,8 @@ func newCapacity(used operationstore.Capacity, input InputCapacity, pristine boo
 		{"selections", "Desired selections", "count", int64(input.Selections), int64(input.SelectionLimit)},
 		{"revisions", "Input revisions", "count", int64(input.Revisions), int64(input.RevisionLimit)},
 		{"operations", "Retained operations", "count", int64(used.Operations), operationstore.MaxOperations},
-		{"operationEntries", "Operation area entries", "count", int64(used.Entries), int64(operationstore.MaxEntries - operationstore.AdmissionEntries(fresh))},
-		{"operationBytes", "Operation area bytes", "bytes", used.Bytes, operationstore.MaxBytes - operationstore.AdmissionBytes(fresh, 0)},
+		{"operationEntries", "Operation area entries", "count", int64(used.Entries), int64(operationstore.MaxEntries - room.Entries)},
+		{"operationBytes", "Operation area bytes", "bytes", used.Bytes, operationstore.MaxBytes - room.Bytes},
 	}, Warnings: []string{}}
 	for _, row := range result.Rows {
 		if row.Resource == "revisions" && pristine {

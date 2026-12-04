@@ -197,7 +197,7 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 		if err := admitOperations(len(claimed), plan); err != nil {
 			return 0, err
 		}
-		if err := s.admitWith(ctx, operation.ID, plan, operation.Predecessor, operation.Restores, 0, entries, added); err != nil {
+		if err := s.admitWith(ctx, operation, plan, 0, entries, added); err != nil {
 			return 0, err
 		}
 	} else {
@@ -205,10 +205,11 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 		if err != nil {
 			return 0, err
 		}
-		keptEntries, keptBytes, err := s.removalReserve(ctx, operation, plan)
+		pass, err := s.firstRemoval(ctx, operation, plan)
 		if err != nil {
 			return 0, err
 		}
+		keptEntries, keptBytes := RemovalOperations*pass.entries, RemovalOperations*pass.bytes
 		resolutions, err := s.resolutions(ctx, operation.ID, plan, "")
 		if err != nil {
 			return 0, err

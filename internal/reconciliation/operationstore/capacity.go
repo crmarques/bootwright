@@ -6,6 +6,27 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
+// RemovalOperations counts the removal of what the context owns or plans
+// and one removal that replaces it.
+const RemovalOperations = 2
+
+// Room is what the area keeps free for those removals; only they write into it.
+type Room struct {
+	Operations int
+	Entries    int
+	Bytes      int64
+}
+
+// RoomOf: two first passes and plans of plan bytes, and the reserves.
+func RoomOf(blocks, plan int) Room {
+	pass := removalPass(blocks, plan)
+	return Room{Operations: RemovalOperations, Entries: RemovalOperations*(pass.entries-1) + ReservedEntries, Bytes: RemovalOperations*pass.bytes + ReservedBytes}
+}
+
+func removalPass(blocks, registration int) reservation {
+	return reservation{entries: 4 + 3*blocks + 1, bytes: int64(registration) + int64(blocks)*FirstPassBlockBytes}
+}
+
 type Capacity struct {
 	InvocationReceipts int
 	InvocationBytes    int
@@ -39,7 +60,7 @@ func (s *Store) RoomFor(ctx context.Context, verb reconciliation.Verb) (bool, er
 	}
 	err = admitOperations(len(claimed), plan)
 	if err == nil {
-		err = s.admit(ctx, "", plan, "", "", 0)
+		err = s.admit(ctx, Operation{}, plan, 0)
 	}
 	if AtTheBound(err) {
 		return false, nil

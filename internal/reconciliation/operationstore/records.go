@@ -35,10 +35,8 @@ const (
 // what a new operation needs within it.
 const MaxEntries = 8192
 
-// ReservedEntries is what admission leaves free beyond the first passes an
-// apply is admitted with, for the index and for the later attempts and
-// resolutions of that apply and of the removal that takes it back, since only
-// the current operation writes again.
+// ReservedEntries is what admission leaves free beyond the first passes the
+// removal room holds, for the index and later attempts and resolutions.
 const ReservedEntries = 1024
 
 // FirstPassEntries is what an operation of plan holds once each of its blocks
@@ -50,26 +48,22 @@ func FirstPassEntries(plan reconciliation.Plan) int {
 }
 
 // AdmissionEntries is what the area must hold free to admit an operation of
-// plan: an apply needs its own first pass, its removal's (at most the blocks
-// it froze) and ReservedEntries; a removal needs its first pass and one entry
-// more, since AdmitAttempt keeps the apply's later attempts out of what that
-// removal needs, so it registers.
+// plan: an apply its own first pass and its removal room; a removal its
+// first pass and one entry more.
 func AdmissionEntries(plan reconciliation.Plan) int {
 	if plan.Verb == reconciliation.Destroy {
 		return FirstPassEntries(plan) + 1
 	}
-	return 2*FirstPassEntries(plan) + ReservedEntries
+	return FirstPassEntries(plan) + RoomOf(len(plan.Blocks), 0).Entries
 }
 
-// AdmissionOperations is how many operation directories the context must
-// still have room for, beside those it retains, to admit an operation of
-// plan: an apply its own and that of the removal that takes it back, and a
-// removal its own, so the removal of the last apply admitted still registers.
+// AdmissionOperations is how many operation directories admission keeps
+// free: an apply its own and RemovalOperations, a removal its own.
 func AdmissionOperations(plan reconciliation.Plan) int {
 	if plan.Verb == reconciliation.Destroy {
 		return 1
 	}
-	return 2
+	return 1 + RemovalOperations
 }
 
 // MaxBytes bounds the bytes one context's operation area holds in its records.
@@ -77,25 +71,22 @@ func AdmissionOperations(plan reconciliation.Plan) int {
 // admission keeps what a new operation needs within them.
 const MaxBytes = 64 << 20
 
-// ReservedBytes is what an apply is admitted with free for its records and
-// those of the removal that takes it back. Logs and retained adapter output
-// lie in the log area, so however verbose a run is, only records ever use
-// what that removal needs.
+// ReservedBytes is what the removal room holds beyond the plans and first
+// passes of its two removals: their operation records, the index and later
+// records. Logs and adapter output lie in the log area.
 const ReservedBytes = 16 << 20
 
 // FirstPassBlockBytes is ReservedBytes shared by two first passes of MaxBlocks.
 const FirstPassBlockBytes = ReservedBytes / (2 * reconciliation.MaxBlocks)
 
-// AdmissionBytes is what the area must hold free, beside the bytes it holds,
-// to admit an operation of plan whose registration writes registration bytes
-// of records. An apply needs ReservedBytes. A removal needs what its
-// registration writes, its plan, its operation record and the index, and its
-// attempts share what the apply it takes back left of that reserve.
+// AdmissionBytes is what the area must hold free to admit an operation of
+// plan: an apply the room of a removal whose plan encodes in registration
+// bytes, a removal the registration bytes it writes.
 func AdmissionBytes(plan reconciliation.Plan, registration int) int64 {
 	if plan.Verb == reconciliation.Destroy {
 		return int64(registration)
 	}
-	return ReservedBytes
+	return RoomOf(len(plan.Blocks), registration).Bytes
 }
 
 type Index struct {

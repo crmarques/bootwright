@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -25,8 +26,9 @@ import (
 // An operation that ran its blocks holds what FirstPassEntries counts for its
 // plan, and admission counts the area as its entry bound does. Copies of a
 // one-block operation that ran its block fill the area to where it still
-// admits one more such apply beside its removal's first pass and
-// ReservedEntries, but not one of three blocks. The one-block apply claims,
+// admits one more such apply beside the first passes of its removal and of
+// one removal that replaces it and ReservedEntries, but not one of three
+// blocks. The one-block apply claims,
 // registers and runs its block, whose later attempt still writes, and the next
 // claim refuses at the retained-operation bound (lifecycle.state) before it
 // creates anything, rather than at the area's storage (context.state). The
@@ -241,7 +243,7 @@ func TestTheOperationAreaAdmitsEveryRetainedOperation(t *testing.T) {
 
 // Admission counts the operation area's bytes as its byte bound does, and an
 // attempt's retained output lies in the log area, outside them. With padding
-// one byte past ReservedBytes a claim refuses at the retained-operation bound
+// one byte past the bytes of the apply's removal room a claim refuses at the retained-operation bound
 // (lifecycle.state) and creates nothing. At the line, an apply claims,
 // registers and runs four attempts of its block whose adapter each time
 // prints all an attempt keeps, and keeps all of it in the log area; its
@@ -343,6 +345,15 @@ func TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval(t *testing.T) {
 		}
 		return operations.CompleteAttempt(ctx, id, "alpha", number, reconciliation.OutcomeFailed, reconciliation.EffectUnknown, state, nil)
 	}
+	inverse, err := plan.Inverse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	encodedRemoval, err := canonicaljson.Encode(inverse, canonicaljson.Line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := operationstore.MaxBytes - operationstore.AdmissionBytes(plan, len(encodedRemoval))
 	err = store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
 		if err := tx.Operations().EnsureDirectory(ctx, "padding"); err != nil {
 			return err
@@ -351,7 +362,7 @@ func TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(file.Truncate(operationstore.MaxBytes-operationstore.ReservedBytes+1), file.Close()); err != nil {
+		if err := errors.Join(file.Truncate(line+1), file.Close()); err != nil {
 			return err
 		}
 		operations := operationstore.New(tx.Operations(), tx.Logs(), clock)
@@ -359,13 +370,13 @@ func TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval(t *testing.T) {
 			return err
 		}
 		refused := diagnostics.Of(operations.Claim(ctx, applied, plan))
-		if len(refused) != 1 || refused[0].Code != "operations.retention-full" || !strings.Contains(refused[0].Message, "retained the maximum number of lifecycle operations: its operation area holds 50331649 of its 67108864 bytes") {
+		if len(refused) != 1 || refused[0].Code != "operations.retention-full" || !strings.Contains(refused[0].Message, fmt.Sprintf("retained the maximum number of lifecycle operations: its operation area holds %d of its 67108864 bytes", line+1)) {
 			t.Fatalf("a claim one byte past the line reported %+v, want its lifecycle.state refusal", refused)
 		}
 		if _, err := os.Stat(filepath.Join(area, applied)); !os.IsNotExist(err) {
 			t.Fatalf("the refused claim left its directory (%v)", err)
 		}
-		if err := os.Truncate(padding, operationstore.MaxBytes-operationstore.ReservedBytes); err != nil {
+		if err := os.Truncate(padding, line); err != nil {
 			return err
 		}
 		if err := operations.Claim(ctx, applied, plan); err != nil {

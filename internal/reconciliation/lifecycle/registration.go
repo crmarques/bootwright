@@ -109,9 +109,10 @@ func (s Service) settle(ctx context.Context, tx Transaction, verb reconciliation
 	return tx.PublishEvidence(ctx, data)
 }
 
-// protect re-proves and claims a fresh apply before raising its evidence. An
-// interrupted claim may already exclude older applies; its listing determines
-// who must restore the evidence if registration fails.
+// protect re-proves, reclaims idle claims, and claims a fresh apply before
+// raising its evidence. An interrupted claim may already exclude older
+// applies; its listing determines who must restore the evidence if
+// registration fails.
 func (s engine) protect(ctx context.Context, name string, decided operationPlan, record *registering, check func(View) error) (operationPlan, error) {
 	protected := decided
 	err := s.mutateAdmitted(ctx, name, check, func(tx Transaction) error {
@@ -119,6 +120,7 @@ func (s engine) protect(ctx context.Context, name string, decided operationPlan,
 		if _, err := s.verifyFreshApply(ctx, tx, store, decided); err != nil {
 			return err
 		}
+		reclaim(ctx, tx, store)
 		if err := record.survey(ctx, store); err != nil {
 			return err
 		}
@@ -216,13 +218,11 @@ func remedied(reported diagnostics.Diagnostic, remediation string) error {
 // exist, from what a destroy would still free and from the guard's own reading
 // of the evidence. A fresh apply refused beside evidence the guard does not
 // read as pristine names the destroy that removes or releases what that
-// evidence protects, which a deletion would have to abandon, and one refused
-// beside a claim that holds nothing names the destroy that reclaims it; the
-// apply repeated after either fits or refuses again. A removal refused there
+// evidence protects, which a deletion would have to abandon; the apply
+// repeated after it fits or refuses again. A removal refused there
 // is that destroy, so it names, as a fresh apply with nothing left to free
 // does, the deletion the guard admits and the init that creates the context
-// again. A listing of the claims that fails names the destroy, which deletes
-// nothing. Over evidence the guard cannot read, either verb names that
+// again. Over evidence the guard cannot read, either verb names that
 // deletion and init: the guard admits only the orphan acknowledgement there,
 // which cannot list what it abandons.
 func retainedExit(ctx context.Context, view View, store OperationStore, verb reconciliation.Verb) string {
@@ -231,9 +231,6 @@ func retainedExit(ctx context.Context, view View, store OperationStore, verb rec
 	if readable && verb == reconciliation.Apply && removalRoom(ctx, store) {
 		if evidence != reconciliation.PristineEvidence() {
 			return "remove what the context owns with bootwright destroy --context " + name + ", then repeat the apply"
-		}
-		if idle, err := store.Idle(ctx); err != nil || len(idle) != 0 {
-			return "reclaim the operation directories interrupted applies left with bootwright destroy --context " + name + ", then repeat the apply"
 		}
 	}
 	return recreation(view)

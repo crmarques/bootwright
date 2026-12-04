@@ -87,7 +87,9 @@ func TestStatusShowsCapacityAndWarnsAtEightyPercent(t *testing.T) {
 // bounds the admission of a fresh apply checks, and names the exit the refusal
 // names instead; a context with room keeps the offer it had (B267). Where a
 // removal does not fit either, the deletion is the only exit, and the refusal
-// names it too.
+// names it too. Beside a claim an interrupted apply left, status still offers
+// the destroy that reclaims it, while the apply itself reclaims it before it
+// claims and completes.
 func TestStatusOffersNoApplyTheRetainedOperationBoundRefuses(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -115,7 +117,7 @@ func TestStatusOffersNoApplyTheRetainedOperationBoundRefuses(t *testing.T) {
 				}
 				return h
 			},
-			bound: "directories", room: applyOffer, full: []string{destroy}, exit: reclaimClaimExit,
+			bound: "directories", room: applyOffer, full: []string{destroy},
 		},
 		{
 			name: "a trimmed context",
@@ -179,6 +181,10 @@ func TestStatusOffersNoApplyTheRetainedOperationBoundRefuses(t *testing.T) {
 			status, err = h.service.Status(ctx, StatusRequest{ContextName: testContextName})
 			if err != nil || !slices.Equal(status.NextSteps, row.full) {
 				t.Fatalf("status at the bound = %q (%v), want %q", status.NextSteps, err, row.full)
+			}
+			if row.exit == "" {
+				requireApplied(t, h)
+				return
 			}
 			refusedAtTheBound(t, h, reconciliation.Apply, row.exit)
 		})

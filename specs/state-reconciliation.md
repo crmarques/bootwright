@@ -3010,7 +3010,9 @@ instance or sign-on retires before the blocks of its cluster; the sign-on
 block retires offline with its cluster's hosts in that one destroy. The
 removal names the head as its source and resolves each unproved block into
 the records of the apply that owns it before it registers. A failed removal is
-replaced by a fresh one over what it has not removed, as for one apply. No
+replaced by a fresh one over what it has not removed, as for one apply, and
+every apply of the lineage was admitted with the room of this removal and of
+one such replacement ([operation-area admission](contexts.md#operation-area-admission)). No
 whole removal is sourced at an apply other than the head. A staged destroy
 at the `add-ons` floor takes back add-on instance steps while their cluster
 keeps running, and each such step's inverse names the objects it leaves on

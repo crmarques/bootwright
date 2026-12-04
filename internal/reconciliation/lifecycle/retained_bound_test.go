@@ -19,7 +19,6 @@ import (
 // admits followed by a fresh init.
 const (
 	destroyOwnedExit = "remove what the context owns with bootwright destroy --context lab, then repeat the apply"
-	reclaimClaimExit = "reclaim the operation directories interrupted applies left with bootwright destroy --context lab, then repeat the apply"
 	createdAgain     = ", then create it again with bootwright context init --name lab from its original configuration and input"
 	// createdElsewhere is what every exit that names an acknowledged deletion
 	// adds in place of the init of the same name (B803, D155): the deletion
@@ -63,14 +62,6 @@ func boundStates() map[string]struct {
 			h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
 			h.workspace.reservations = reservationOf("alpha")
 			retainedDirectories(h, operationstore.MaxOperations-1)
-			return h
-		}},
-		"an apply beside a claim an interrupted apply left": {reconciliation.Apply, func(t *testing.T) *harness {
-			h := newHarness(t, "alpha")
-			retainedDirectories(h, operationstore.MaxOperations-2)
-			if err := operationstore.New(h.workspace.area, h.workspace.logArea, killClock).Claim(context.Background(), interruptedClaim, reconciliation.Plan{}); err != nil {
-				t.Fatal(err)
-			}
 			return h
 		}},
 		"a removal the operation area cannot hold": {reconciliation.Destroy, func(t *testing.T) *harness {
@@ -120,9 +111,8 @@ func refusedAtTheBound(t *testing.T, h *harness, verb reconciliation.Verb, remed
 
 // The refusal at the retained-operation bound names the exits that exist,
 // which no command adds to by pruning: beside evidence the guard does not read
-// as pristine, the destroy that removes what that evidence protects; beside a
-// claim that holds nothing, the destroy that reclaims it; and otherwise, a
-// removal's included, the deletion the guard admits followed by a fresh init.
+// as pristine, the destroy that removes what that evidence protects; and
+// otherwise, a removal's included, the deletion the guard admits followed by a fresh init.
 func TestTheRetainedOperationRefusalsMatchTheirGolden(t *testing.T) {
 	t.Parallel()
 	reports := map[string]verbReport{}
@@ -196,9 +186,7 @@ func requireApplied(t *testing.T, h *harness) {
 // when followed exactly. Beside the running evidence an interrupted
 // registration left, the destroy releases it and publishes pristine evidence;
 // the repeated apply still refuses at the bound, now naming the plain
-// deletion the guard admits, and the context created again applies. Beside a
-// claim an interrupted apply left, the destroy reclaims it and the repeated
-// apply completes in the room it freed. A removal the area cannot hold names
+// deletion the guard admits, and the context created again applies. A removal the area cannot hold names
 // the deletion that abandons what the context owns, which the guard admits
 // only with that acknowledgement, and the context created again applies.
 func TestEachRetainedOperationExitLeadsOutOfTheBound(t *testing.T) {
@@ -218,18 +206,6 @@ func TestEachRetainedOperationExitLeadsOutOfTheBound(t *testing.T) {
 		recreate(t, h)
 		requireApplied(t, h)
 	})
-	t.Run("the destroy that reclaims an interrupted claim", func(t *testing.T) {
-		h := cases["an apply beside a claim an interrupted apply left"].arrange(t)
-		refusedAtTheBound(t, h, reconciliation.Apply, reclaimClaimExit)
-		result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
-		if err != nil || !result.Settled {
-			t.Fatalf("the destroy the refusal named = %+v (%v)", result, err)
-		}
-		if _, directories := operations(t, h.workspace); slices.Contains(directories, interruptedClaim) || len(directories) != operationstore.MaxOperations-2 {
-			t.Fatalf("the destroy left %d directories, the claim among them: %t", len(directories), slices.Contains(directories, interruptedClaim))
-		}
-		requireApplied(t, h)
-	})
 	t.Run("the deletion that abandons what a removal could not take back", func(t *testing.T) {
 		h := cases["a removal the operation area cannot hold"].arrange(t)
 		remedy := orphanedDeletion + createdElsewhere
@@ -238,4 +214,21 @@ func TestEachRetainedOperationExitLeadsOutOfTheBound(t *testing.T) {
 		recreate(t, h)
 		requireApplied(t, h)
 	})
+}
+
+// A fresh apply under pristine evidence reclaims the claim an interrupted
+// apply left before it claims, under the same lock, so that claim never
+// counts toward the bound: with the room for the apply only once the claim
+// is gone, the apply completes and the claim is no longer listed.
+func TestAFreshApplyReclaimsBeforeItClaims(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "alpha")
+	retainedDirectories(h, operationstore.MaxOperations-operationstore.AdmissionOperations(reconciliation.Plan{Verb: reconciliation.Apply}))
+	if err := operationstore.New(h.workspace.area, h.workspace.logArea, killClock).Claim(context.Background(), interruptedClaim, reconciliation.Plan{Verb: reconciliation.Destroy}); err != nil {
+		t.Fatal(err)
+	}
+	requireApplied(t, h)
+	if _, directories := operations(t, h.workspace); slices.Contains(directories, interruptedClaim) {
+		t.Fatalf("the apply left the interrupted claim among %d directories", len(directories))
+	}
 }

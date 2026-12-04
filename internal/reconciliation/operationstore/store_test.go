@@ -1407,7 +1407,8 @@ func TestRegisterRefusesBeyondTheRetentionBound(t *testing.T) {
 // and the registration of the same identity fills that directory without
 // counting it against the retention bound a second time. A claim refuses an
 // identity that already has a directory, and refuses at the bound, which an
-// apply reaches with room for one directory left, since its removal needs it.
+// apply reaches with room for two directories left, since its removal and one
+// removal that replaces it need them.
 func TestAClaimedOperationRegistersIntoItsDirectory(t *testing.T) {
 	ctx := context.Background()
 	store, area := newStore(t)
@@ -1433,7 +1434,7 @@ func TestAClaimedOperationRegistersIntoItsDirectory(t *testing.T) {
 	if err := store.Claim(ctx, operation.ID, plan); !refusedAs(err, "operations.defect") {
 		t.Fatalf("a claim took an identity that already has a directory: %v", err)
 	}
-	for index := range MaxOperations - 2 {
+	for index := range MaxOperations - AdmissionOperations(plan) {
 		area.directories["slot-"+FormatIndex(index)] = true
 	}
 	other := "op-" + strings.Repeat("cd", 16)
@@ -1495,7 +1496,7 @@ func TestAReclaimRemovesOnlyClaimsThatHoldNothing(t *testing.T) {
 	area.files[interrupted+"/plan.json"] = []byte("{}\n")
 	area.files[logged+"/operation.json"] = []byte("{}\n")
 	area.directories[blocked+"/blocks/alpha"] = true
-	for index := range MaxOperations - 6 {
+	for index := range MaxOperations - 7 {
 		area.directories["slot-"+FormatIndex(index)] = true
 	}
 	next := "op-" + strings.Repeat("0f", 16)
@@ -1531,7 +1532,8 @@ func TestAReclaimRemovesOnlyClaimsThatHoldNothing(t *testing.T) {
 
 // Admission holds what a new operation needs within the area's entry bound,
 // counting every entry the area holds and the plan the operation will
-// register. An apply needs its first pass, its removal's and ReservedEntries.
+// register. An apply needs its first pass, those of its removal and of one
+// removal that replaces it, and ReservedEntries.
 // With the area holding exactly what admits one more one-block apply, a claim
 // for two blocks refuses and creates nothing, the one-block claim is
 // admitted, and its registration does not count the claimed directory it
@@ -1552,10 +1554,10 @@ func TestAdmissionKeepsTheFirstPassWithinTheAreaEntries(t *testing.T) {
 	if FirstPassEntries(plan) != 7 || FirstPassEntries(testPlan(t, "alpha", "bravo")) != 10 {
 		t.Fatalf("first passes of one and two blocks count %d and %d entries, want 7 and 10", FirstPassEntries(plan), FirstPassEntries(testPlan(t, "alpha", "bravo")))
 	}
-	if AdmissionEntries(plan) != 2*7+ReservedEntries || AdmissionEntries(removalPlan) != 7+1 {
-		t.Fatalf("a one-block apply and its removal are admitted with %d and %d entries free, want %d and 8", AdmissionEntries(plan), AdmissionEntries(removalPlan), 2*7+ReservedEntries)
+	if AdmissionEntries(plan) != 3*7+ReservedEntries || AdmissionEntries(removalPlan) != 7+1 {
+		t.Fatalf("a one-block apply and its removal are admitted with %d and %d entries free, want %d and 8", AdmissionEntries(plan), AdmissionEntries(removalPlan), 3*7+ReservedEntries)
 	}
-	for index := range MaxEntries - ReservedEntries - 2*FirstPassEntries(plan) - 1 {
+	for index := range MaxEntries - AdmissionEntries(plan) - 1 {
 		area.files["retained/record-"+FormatIndex(index)] = []byte("{}\n")
 	}
 	if _, err := store.Index(ctx); err != nil {
@@ -1582,13 +1584,13 @@ func TestAdmissionKeepsTheFirstPassWithinTheAreaEntries(t *testing.T) {
 	other.ID = "op-" + strings.Repeat("cd", 16)
 	err = registerFixture(store, ctx, other, plan)
 	refusedAtTheBound(err, other.ID)
-	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, "holds 7159 of its 8192 entries") ||
-		!strings.Contains(message, "this apply needs 1038 more: 14 for its first attempts and those of the removal that takes it back, and the 1024") {
+	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, "holds 7152 of its 8192 entries") ||
+		!strings.Contains(message, "this apply needs 1045 more: 7 for its first attempts, 14 for those of the removal that takes back what the context would own and of one removal that replaces it, and the 1024") {
 		t.Fatalf("the refusal reads %q, want what the area holds and what the apply needs", message)
 	}
 	removal := testOperation(t, removalPlan)
 	removal.ID, removal.Source = other.ID, operation.ID
-	held := 7159
+	held := 7152
 	for index := range MaxEntries - AdmissionEntries(removalPlan) - held {
 		area.files["filled/record-"+FormatIndex(index)] = []byte("{}\n")
 	}
@@ -1605,10 +1607,12 @@ func TestAdmissionKeepsTheFirstPassWithinTheAreaEntries(t *testing.T) {
 }
 
 // An apply is admitted only while the context can still retain its own
-// operation directory and the one of the removal that takes it back. One
-// directory short of the bound, a claim refuses, naming what the context
-// retains and what the apply needs, and creates nothing, while a removal still
-// registers there; at the bound the removal refuses too.
+// operation directory, the one of the removal that takes it back and the one
+// of a removal that replaces that removal. With one directory fewer free, a
+// claim refuses, naming what the context retains and what the apply needs,
+// and creates nothing. The apply admitted at the last count that fits
+// registers, its removal registers, and a removal that replaces it registers
+// at 1023 retained operations; only a further removal refuses at the bound.
 func TestAdmissionKeepsADirectoryForTheRemoval(t *testing.T) {
 	ctx := context.Background()
 	store, area := newStore(t)
@@ -1617,31 +1621,44 @@ func TestAdmissionKeepsADirectoryForTheRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if AdmissionOperations(plan) != 2 || AdmissionOperations(removalPlan) != 1 {
-		t.Fatalf("an apply and its removal need room for %d and %d directories, want 2 and 1", AdmissionOperations(plan), AdmissionOperations(removalPlan))
+	if AdmissionOperations(plan) != 3 || AdmissionOperations(removalPlan) != 1 {
+		t.Fatalf("an apply and its removal need room for %d and %d directories, want 3 and 1", AdmissionOperations(plan), AdmissionOperations(removalPlan))
 	}
-	for index := range MaxOperations - 1 {
+	for index := range MaxOperations - 2 {
 		area.directories["slot-"+FormatIndex(index)] = true
 	}
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	apply := "op-" + strings.Repeat("cd", 16)
-	err = store.Claim(ctx, apply, plan)
+	refusedApply := "op-" + strings.Repeat("cd", 16)
+	err = store.Claim(ctx, refusedApply, plan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
-		!strings.Contains(refused[0].Message, "retained the maximum number of lifecycle operations: it retains 1023 of its 1024, and this apply needs room for 2: its own and that of the removal that takes it back") {
-		t.Fatalf("an apply one directory short of the bound reported %+v (%v)", refused, err)
+		!strings.Contains(refused[0].Message, "retained the maximum number of lifecycle operations: it retains 1022 of its 1024, and this apply needs room for 3: its own, that of the removal that takes back what the context would own, and that of one removal that replaces it") {
+		t.Fatalf("an apply two directories short of the bound reported %+v (%v)", refused, err)
 	}
-	if areadouble.IsDirectory(area.files, area.directories, apply) {
+	if areadouble.IsDirectory(area.files, area.directories, refusedApply) {
 		t.Fatal("the refused claim created its directory")
 	}
-	removal := testOperation(t, removalPlan)
-	removal.Source = apply
-	if err := registerFixture(store, ctx, removal, removalPlan); err != nil {
-		t.Fatalf("a removal one directory short of the bound did not register: %v", err)
+	delete(area.directories, "slot-0")
+	applied := testOperation(t, plan)
+	if err := store.Claim(ctx, applied.ID, plan); err != nil {
+		t.Fatalf("an apply at the last count that fits refused: %v", err)
 	}
-	other := testOperation(t, removalPlan)
-	other.ID, other.Source = "op-"+strings.Repeat("ef", 16), apply
+	if err := registerFixture(store, ctx, applied, plan); err != nil {
+		t.Fatalf("the admitted apply did not register: %v", err)
+	}
+	removal := testOperation(t, removalPlan)
+	removal.ID, removal.Source = "op-"+strings.Repeat("01", 16), applied.ID
+	if err := registerFixture(store, ctx, removal, removalPlan); err != nil {
+		t.Fatalf("the removal of the last admitted apply did not register: %v", err)
+	}
+	replacing := removal
+	replacing.ID, replacing.Replaces = "op-"+strings.Repeat("02", 16), removal.ID
+	if err := registerFixture(store, ctx, replacing, removalPlan); err != nil {
+		t.Fatalf("a removal replacing it at 1023 retained operations did not register: %v", err)
+	}
+	other := replacing
+	other.ID, other.Replaces = "op-"+strings.Repeat("ef", 16), replacing.ID
 	err = registerFixture(store, ctx, other, removalPlan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
 		!strings.Contains(refused[0].Message, "it retains 1024 of its 1024, and this removal needs room for its own") {
@@ -1650,28 +1667,44 @@ func TestAdmissionKeepsADirectoryForTheRemoval(t *testing.T) {
 }
 
 // Admission holds the area's bytes as it holds its entries. An apply needs
-// ReservedBytes free, so a claim refuses one byte past that line, naming what
-// the area holds and what the apply keeps, and creates nothing, and is
-// admitted at it. A removal needs only the bytes its registration writes: it
+// the bytes of its removal room free: the frozen plan and first pass of its
+// removal and of one removal that replaces it, and ReservedBytes. A claim
+// refuses one byte past that line, naming what the area holds and what the
+// apply keeps, and creates nothing, and is admitted at it, as is the
+// registration of the full operation record it claimed for. A removal needs only the bytes its registration writes: it
 // refuses, naming them, once one byte fewer is free, and registers with them.
 func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	ctx := context.Background()
 	store, area := newStore(t)
 	plan := testPlan(t, "alpha")
 	operation := testOperation(t, plan)
-	area.files["filled/output"] = make([]byte, MaxBytes-ReservedBytes+1)
+	inverse, err := plan.Inverse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	encodedRemoval, err := encode(inverse, MaxPlanBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := RoomOf(len(plan.Blocks), len(encodedRemoval))
+	if want := 2*(int64(len(encodedRemoval))+FirstPassBlockBytes) + ReservedBytes; room.Bytes != want || AdmissionBytes(plan, len(encodedRemoval)) != want {
+		t.Fatalf("a one-block apply keeps %d bytes, want %d", room.Bytes, want)
+	}
+	line := MaxBytes - room.Bytes
+	area.files["filled/output"] = make([]byte, line+1)
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	err := store.Claim(ctx, operation.ID, plan)
+	err = store.Claim(ctx, operation.ID, plan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
-		!strings.Contains(refused[0].Message, "retained the maximum number of lifecycle operations: its operation area holds 50331649 of its 67108864 bytes, and this apply needs the 16777216 it keeps for its records and those of the removal that takes it back") {
+		!strings.Contains(refused[0].Message, fmt.Sprintf("retained the maximum number of lifecycle operations: its operation area holds %d of its 67108864 bytes, and this apply needs %d more: %d for the plans and first attempts of the removal that takes back what the context would own and of one removal that replaces it, and the 16777216 it keeps for later records",
+			line+1, room.Bytes, room.Bytes-ReservedBytes)) {
 		t.Fatalf("an apply one byte past the line reported %+v (%v)", refused, err)
 	}
 	if areadouble.IsDirectory(area.files, area.directories, operation.ID) {
 		t.Fatal("the refused claim created its directory")
 	}
-	area.files["filled/output"] = area.files["filled/output"][:MaxBytes-ReservedBytes]
+	area.files["filled/output"] = area.files["filled/output"][:line]
 	if err := store.Claim(ctx, operation.ID, plan); err != nil {
 		t.Fatalf("the claim at the line refused: %v", err)
 	}
@@ -1693,8 +1726,8 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 		}
 		registration += len(encoded) + 1
 	}
-	if AdmissionBytes(removalPlan, registration) != int64(registration) || AdmissionBytes(plan, registration) != ReservedBytes {
-		t.Fatalf("a removal and an apply need %d and %d bytes, want %d and %d", AdmissionBytes(removalPlan, registration), AdmissionBytes(plan, registration), registration, ReservedBytes)
+	if AdmissionBytes(removalPlan, registration) != int64(registration) {
+		t.Fatalf("a removal needs %d bytes, want %d", AdmissionBytes(removalPlan, registration), registration)
 	}
 	held := int64(0)
 	for _, data := range area.files {
@@ -1998,7 +2031,7 @@ func TestAnApplyKeepsTheResolutionsARemovalMakesBeforeItRegisters(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept := AdmissionEntries(removal) + 2*AttemptEntries
+	kept := RemovalOperations*AdmissionEntries(removal) + 2*AttemptEntries
 	for index := range MaxEntries - held - 1 - kept - AttemptEntries {
 		area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
 	}
@@ -2019,10 +2052,11 @@ func TestAnApplyKeepsTheResolutionsARemovalMakesBeforeItRegisters(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, reserved, err := store.removalReserve(ctx, operation, plan)
+	pass, err := store.firstRemoval(ctx, operation, plan)
 	if err != nil {
 		t.Fatal(err)
 	}
+	reserved := pass.bytes
 	encodedRemoval, err := encode(removal, MaxPlanBytes)
 	if err != nil {
 		t.Fatal(err)
@@ -2034,6 +2068,7 @@ func TestAnApplyKeepsTheResolutionsARemovalMakesBeforeItRegisters(t *testing.T) 
 	if registration := int64(len(encodedRemoval) + len(record) + MaxIndexBytes); reserved != registration+int64(len(removal.Blocks))*FirstPassBlockBytes {
 		t.Fatalf("the removal keeps %d bytes, want its registration's %d and its first pass's %d per block", reserved, registration, FirstPassBlockBytes)
 	}
+	reserved *= RemovalOperations
 	padding := MaxBytes - size - reserved - 3*AttemptBytes
 	area.files["filled/output"] = make([]byte, padding)
 	admitted, err = store.AdmitAttempt(ctx, operation, plan, "beta", false)
@@ -2114,7 +2149,7 @@ func TestAdmitAttemptKeepsTheRemovalReserve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for index := range MaxEntries - held - AdmissionEntries(removal) - AttemptEntries - 2*AttemptEntries - 1 {
+	for index := range MaxEntries - held - RemovalOperations*AdmissionEntries(removal) - AttemptEntries - 2*AttemptEntries - 1 {
 		area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
 	}
 	first, err := store.AdmitAttempt(ctx, operation, plan, "alpha", false)
@@ -2127,7 +2162,7 @@ func TestAdmitAttemptKeepsTheRemovalReserve(t *testing.T) {
 	}
 	_, err = store.AdmitAttempt(ctx, operation, plan, "alpha", false)
 	if refused := diagnostics.Of(err); !IntoTheReserve(err) || len(refused) != 1 || refused[0].Code != "operations.area-reserved" ||
-		!strings.Contains(refused[0].Message, "this attempt needs 9 more beside the 11 that removal keeps") {
+		!strings.Contains(refused[0].Message, "this attempt needs 9 more beside the 19 that removal keeps") {
 		t.Fatalf("a third attempt running beside two reported %+v (%v)", refused, err)
 	}
 	first()
@@ -2138,7 +2173,7 @@ func TestAdmitAttemptKeepsTheRemovalReserve(t *testing.T) {
 	}
 	second()
 	third()
-	for index := range 2*AttemptEntries - 1 {
+	for index := range 2*AttemptEntries - 1 + AdmissionEntries(removal) {
 		area.files[fmt.Sprintf("filled/fresh-%d", index)] = []byte("{}\n")
 	}
 	resolving, err := store.AdmitAttempt(ctx, operation, plan, "alpha", true)
