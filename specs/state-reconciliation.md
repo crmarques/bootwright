@@ -2193,11 +2193,11 @@ claims the server behind a provided Machine and never powers it (the hardware
 claim); prepares-host changes the operating system, disks or firewall of the
 one Machine its block names (enrollment, discovery, installation, erase, the
 provided-host settings, the firewall); runs-on-host places a service or its
-content on Machines it does not prepare (the managed services, mirrors, Ceph
-hosts and physical retirement); cluster acts on a cluster or its objects
+content on Machines it does not prepare (the managed services, mirrors, the
+package tree, Ceph hosts and physical retirement); cluster acts on a cluster or its objects
 through that cluster's API (installation, media, networking, add-ons, Ceph
 objects, exports, SMB, sign-on, replication); service lives on no Machine of
-its own: the controller prerequisites, the package tree and the Ceph image
+its own: the controller prerequisites and the Ceph image
 resolution (records other steps serve or read), and the KubeVirt provider host, which
 reads an existing hosting cluster; input-carrier realizes nothing and carries
 the kinds that bear no effect of their own (the libvirt provider host carries

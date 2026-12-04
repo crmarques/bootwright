@@ -7,5 +7,5 @@ func (Capability) Contract() capability.Contract {
 }
 
 func (TreeCapability) Contract() capability.Contract {
-	return capability.Contract{Role: capability.Service, EntryPower: capability.EntryRunning}
+	return capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning}
 }

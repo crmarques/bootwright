@@ -153,11 +153,11 @@ var bindingRoles = map[string]capability.Role{
 	"storage-ceph-host-v1": capability.RunsOnHost, "storage-ceph-physical-retirement-v1": capability.RunsOnHost, "proxy-squid-v1": capability.RunsOnHost,
 	"dns-server-dnsmasq-v1": capability.RunsOnHost, "ntp-server-chrony-v1": capability.RunsOnHost, "registry-distribution-v1": capability.RunsOnHost,
 	"artifact-server-nginx-v1": capability.RunsOnHost, "mirror-files-v1": capability.RunsOnHost, "mirror-images-v1": capability.RunsOnHost,
-	"mirror-release-v1":  capability.RunsOnHost,
+	"mirror-release-v1": capability.RunsOnHost, "os-package-tree-v1": capability.RunsOnHost,
 	"cluster-network-v1": capability.Cluster, "addon-instance-v1": capability.Cluster, "cluster-media-agent-v1": capability.Cluster,
 	"cluster-install-agent-v1": capability.Cluster, "storage-ceph-core-v1": capability.Cluster, "ceph-export-v1": capability.Cluster,
 	"storage-ceph-smb-v1": capability.Cluster, "storage-ceph-signon-v1": capability.Cluster, "storage-ceph-replication-v1": capability.Cluster,
-	"controller-prerequisites": capability.Service, "substrate-host-kubevirt-v1": capability.Service, "os-package-tree-v1": capability.Service,
+	"controller-prerequisites": capability.Service, "substrate-host-kubevirt-v1": capability.Service,
 	"storage-ceph-image-v1":     capability.Service,
 	"substrate-host-libvirt-v1": capability.InputCarrier,
 }
