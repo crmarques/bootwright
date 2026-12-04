@@ -278,6 +278,7 @@ type historyBlock struct {
 	ID       string           `json:"id"`
 	State    string           `json:"state"`
 	Attempts []historyAttempt `json:"attempts"`
+	declared bool
 }
 
 type historyAttempt struct {
@@ -303,7 +304,7 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 		row := historyOperation{ID: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
 			Revision: operation.Revision, PreviousPublished: operation.PreviousPublished, Created: operation.Created, Updated: operation.Updated, Blocks: []historyBlock{}}
 		for _, block := range operation.Blocks {
-			b := historyBlock{ID: block.ID, State: string(block.State), Attempts: []historyAttempt{}}
+			b := historyBlock{ID: block.ID, State: string(block.State), Attempts: []historyAttempt{}, declared: block.Basis != ""}
 			for _, attempt := range block.Attempts {
 				b.Attempts = append(b.Attempts, historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, ApplyInvocation: attempt.ApplyInvocation, DuringRemoval: attempt.DuringRemoval,
 					Phase: attempt.Phase, Outcome: string(attempt.Outcome), Effect: string(attempt.Effect),
@@ -333,6 +334,9 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 			field{Label: "Registered", Value: operation.Created}, field{Label: "Updated", Value: operation.Updated})
 		for _, block := range operation.Blocks {
 			text.lines([]string{block.ID + " " + block.State})
+			if block.declared {
+				text.lines([]string{"  " + lifecycle.DeclaredSettlement})
+			}
 			for _, attempt := range block.Attempts {
 				entry := fmt.Sprintf("  attempt %d", attempt.Number)
 				if attempt.Resolution != 0 {

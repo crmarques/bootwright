@@ -1102,6 +1102,113 @@ paused-continuation
   replace <op>/operation.json#2
   publish evidence#1
   replace apply-invocations.json#2
+declared-removal
+  reprove reservations#1
+  publish evidence#1
+  ensure <op>#1
+  ensure <op>/blocks#1
+  write <op>/plan.json#1
+  write <op>/operation.json#1
+  replace index.json#1
+  ensure <op>#2
+  append <op>/operation.jsonl#1
+  reprove reservations#2
+  ensure <op>/blocks/b#1
+  replace <op>/blocks/b/state.json#1
+  write <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/state.json#2
+  ensure <op>/blocks/b#2
+  append <op>/blocks/b/attempt-000001.jsonl#1
+  append <op>/blocks/b/attempt-000001.jsonl#2
+  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/state.json#3
+  reprove reservations#3
+  ensure <op>/blocks/c#1
+  replace <op>/blocks/c/state.json#1
+  write <op>/blocks/c/attempt-000001.json#1
+  replace <op>/blocks/c/state.json#2
+  ensure <op>/blocks/c#2
+  append <op>/blocks/c/attempt-000001.jsonl#1
+  append <op>/blocks/c/attempt-000001.jsonl#2
+  append <op>/blocks/c/attempt-000001.jsonl#3
+  append <op>/blocks/c/attempt-000001.jsonl#4
+  replace <op>/blocks/c/attempt-000001.json#1
+  replace <op>/blocks/c/state.json#3
+  reprove reservations#4
+  ensure <op>/blocks/a#1
+  replace <op>/blocks/a/state.json#1
+  write <op>/blocks/a/attempt-000001.json#1
+  replace <op>/blocks/a/state.json#2
+  ensure <op>/blocks/a#2
+  append <op>/blocks/a/attempt-000001.jsonl#1
+  append <op>/blocks/a/attempt-000001.jsonl#2
+  append <op>/blocks/a/attempt-000001.jsonl#3
+  append <op>/blocks/a/attempt-000001.jsonl#4
+  replace <op>/blocks/a/attempt-000001.json#1
+  replace <op>/blocks/a/state.json#3
+  replace <op>/operation.json#1
+  withdraw produced material#1
+  release reservations#1
+  release secret binding#1
+  publish evidence#2
+declared-over-interrupted-apply
+  append <op>/operation.jsonl#1
+  write <op>/blocks/b/attempt-000001-resolution-000001.json#1
+  append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#1
+  append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#2
+  append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#3
+  replace <op>/blocks/b/attempt-000001-resolution-000001.json#1
+  replace <op>/blocks/b/state.json#1
+  replace <op>/operation.json#1
+  publish evidence#1
+  reprove reservations#1
+  publish evidence#2
+  ensure <op>#1
+  ensure <op>/blocks#1
+  write <op>/plan.json#1
+  write <op>/operation.json#1
+  replace index.json#1
+  ensure <op>#2
+  append <op>/operation.jsonl#2
+  reprove reservations#2
+  ensure <op>/blocks/b#1
+  replace <op>/blocks/b/state.json#2
+  write <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/state.json#3
+  ensure <op>/blocks/b#2
+  append <op>/blocks/b/attempt-000001.jsonl#1
+  append <op>/blocks/b/attempt-000001.jsonl#2
+  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/state.json#4
+  reprove reservations#3
+  ensure <op>/blocks/c#1
+  replace <op>/blocks/c/state.json#1
+  write <op>/blocks/c/attempt-000001.json#1
+  replace <op>/blocks/c/state.json#2
+  ensure <op>/blocks/c#2
+  append <op>/blocks/c/attempt-000001.jsonl#1
+  append <op>/blocks/c/attempt-000001.jsonl#2
+  append <op>/blocks/c/attempt-000001.jsonl#3
+  append <op>/blocks/c/attempt-000001.jsonl#4
+  replace <op>/blocks/c/attempt-000001.json#1
+  replace <op>/blocks/c/state.json#3
+  reprove reservations#4
+  ensure <op>/blocks/a#1
+  replace <op>/blocks/a/state.json#1
+  write <op>/blocks/a/attempt-000001.json#1
+  replace <op>/blocks/a/state.json#2
+  ensure <op>/blocks/a#2
+  append <op>/blocks/a/attempt-000001.jsonl#1
+  append <op>/blocks/a/attempt-000001.jsonl#2
+  append <op>/blocks/a/attempt-000001.jsonl#3
+  append <op>/blocks/a/attempt-000001.jsonl#4
+  replace <op>/blocks/a/attempt-000001.json#1
+  replace <op>/blocks/a/state.json#3
+  replace <op>/operation.json#2
+  withdraw produced material#1
+  release reservations#1
+  release secret binding#1
+  publish evidence#3
 additive
   replace apply-invocations.json#1
   ensure <op>#1

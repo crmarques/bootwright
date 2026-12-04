@@ -1234,6 +1234,9 @@ func (c *testCapability) Removal(_ context.Context, block reconciliation.Block) 
 	}
 	if c.noAction[block.ID] {
 		removal.Impacts, removal.TakesNoAction = nil, true
+		if len(removal.Effects) == 0 {
+			removal.Retains = []string{block.Object + ", which this removal leaves to its operator"}
+		}
 	}
 	return removal, nil
 }

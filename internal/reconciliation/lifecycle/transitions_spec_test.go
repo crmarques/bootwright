@@ -967,9 +967,17 @@ func checkResolutionOutcomes(t *testing.T, lines []string) {
 }
 
 func checkRemovalChecks(t *testing.T, lines []string) {
-	covered := map[string]bool{}
+	covered, declared := map[string]bool{}, false
 	for _, row := range specTableHeaded(t, lines, "### Resolution outcomes", "Removal's check proves, after an apply observation that did not prove completion", "Apply effect state", "Block") {
 		observed, _, _ := strings.Cut(strings.TrimPrefix(row[0], "`"), "`")
+		if observed == reconciliation.BasisDeclared {
+			recorded, block, outcome := reconciliation.UnreadResolution()
+			if row[1] != specList(string(recorded)) || row[2] != specList(string(block)) || outcome != reconciliation.OutcomeFailed {
+				t.Errorf("row %q: the code records %q, %q and outcome %q", row, recorded, block, outcome)
+			}
+			declared = true
+			continue
+		}
 		effect := removalEffect(reconciliation.EffectState(observed))
 		recorded, block, err := reconciliation.ResolutionTransition(effect)
 		if err != nil || row[1] != specList(string(recorded)) || row[2] != specList(string(block)) {
@@ -978,6 +986,9 @@ func checkRemovalChecks(t *testing.T, lines []string) {
 		cover(t, covered, observed)
 	}
 	requireVocabulary(t, covered, "EffectState")
+	if !declared {
+		t.Error("the table has no row for a removal step settled by declaration")
+	}
 }
 
 func checkBlockTransitions(t *testing.T, lines []string) {

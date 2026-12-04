@@ -1421,12 +1421,24 @@ resolves by the apply's check alone.
 | `partial`: part of it remains, as this context's own | `partial` | `failed` |
 | `unknown` | `unknown` | `unknown` |
 | `inconclusive`, or any other result | `unknown` | `unknown` |
+| `declared`: its removal step is settled by declaration and has no check | `unknown` | `failed` |
 
 Not yet met: a removal that keeps its target by design, as the add-on
 instance's and the controller stage's do, answers its check `completed`
 without reading the target, so a fresh `destroy` records the apply block it
 resolves `no-effect` beside a target that may remain; tracked as
 [B1799](milestones/m1.md#b1799).
+
+A removal step settled by declaration
+([removal dispositions](#removal-dispositions)) has no check to read. A
+`destroy`'s own unknown attempt of it resolves `completed` and `done` with no
+read, since it performs nothing. Where a fresh `destroy` resolves an apply's
+block that such a step takes back, the apply observation still runs first
+(D123); one that does not prove completion records the `declared` row above
+with the outcome `failed`, read back as a `failed` block, and the removal goes
+on. The row is a retry boundary: an apply observes the block before retrying
+it (`TestAnInterruptedDeclaredRemovalResolvesWithoutARead`,
+`TestAFreshDestroyOverAnInterruptedApplyOfADeclaredStepRecordsUnknownFailed`).
 
 A resolution records an outcome beside that effect. A completed effect records
 the outcome its capability proves the effect had, `changed` or `unchanged`, as
@@ -3704,7 +3716,13 @@ and the effect (`TestAnEffectWithNoDispositionRefusesBeforeRegistration`,
 A capability whose removal takes no action of its own says so
 (`Removal.TakesNoAction`); the step then freezes `basis` `declared`, which
 needs no impacts, no relaxation and no removed effect, or the freeze refuses
-`destroy.inverse-unstated` as a defect of the capability. The plan freezes
+`destroy.inverse-unstated` as a defect of the capability. The engine settles
+such a step itself: its attempt starts no runtime, lends nothing, opens no
+adapter output and calls no capability, and records `unchanged`, `completed`
+and `done` with no evidence; preview, confirmation and `status --history`
+name it `settled by declaration: runs no adapter, lends nothing`
+(`TestADeclaredRemovalRunsNoAdapterAndLendsNothing`;
+[resolution](#resolution-outcomes)). The plan freezes
 `effects` and `basis` in the inverse, and every later decision that
 continues the removal, its preview included, and a replacement that resolves
 its unproved blocks, re-derives both through the same removal path under the

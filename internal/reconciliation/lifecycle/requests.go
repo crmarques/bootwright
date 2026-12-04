@@ -149,6 +149,7 @@ type PlanStep struct {
 	Retains    []string
 	LeavesWith []string
 	Nothing    string
+	Basis      string
 	Survivors  []Survivor
 }
 

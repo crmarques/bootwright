@@ -121,6 +121,17 @@ func ResolutionTransition(observed EffectState) (EffectState, BlockState, error)
 	return "", "", stateError("lifecycle resolution evidence is not recognized")
 }
 
+func UnreadResolution() (EffectState, BlockState, Outcome) {
+	return EffectUnknown, BlockFailed, OutcomeFailed
+}
+
+func RecordedResolution(effect EffectState, outcome Outcome) (EffectState, BlockState, error) {
+	if unread, state, failed := UnreadResolution(); effect == unread && outcome == failed {
+		return unread, state, nil
+	}
+	return ResolutionTransition(effect)
+}
+
 // ResolutionOutcome is the outcome a resolution records beside the effect it
 // resolved. A completed effect records the outcome its capability proves it
 // had, and changed when it proves neither, because the attempt it completed

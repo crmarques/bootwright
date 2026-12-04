@@ -175,7 +175,7 @@ func readDeferredSource(ctx context.Context, store OperationStore, removal opera
 		if err != nil {
 			return lineageMember{}, err
 		}
-		_, state, transitionErr := reconciliation.ResolutionTransition(proof.Effect)
+		_, state, transitionErr := reconciliation.RecordedResolution(proof.Effect, proof.Outcome)
 		if !found || proof.Phase != "observed" || transitionErr != nil || state != record.State ||
 			proof.Effect == reconciliation.EffectInconclusive || proof.Failure != nil {
 			return lineageMember{}, damaged(id)

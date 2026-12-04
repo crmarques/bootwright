@@ -35,6 +35,9 @@ func TestANothingRecordedAttemptOrResolutionReportsRecordedFalse(t *testing.T) {
 	if state, recorded, err := engine.attempt(context.Background(), invocation{effects: map[string]bool{}}, block, nil, 1, 1, nil); state != "" || recorded || err == nil {
 		t.Fatalf("an attempt outside the reviewed effects returned %q recorded=%t (%v)", state, recorded, err)
 	}
+	if state, recorded, err := engine.declaredAttempt(context.Background(), invocation{}, block, "", 1, 1); state != "" || recorded || err == nil {
+		t.Fatalf("a declared attempt naming no basis returned %q recorded=%t (%v)", state, recorded, err)
+	}
 	if state, recorded, err := engine.resolveUnknown(context.Background(), invocation{}, block, 1, 1, removalReading{}, "", false); state != "" || recorded || err == nil {
 		t.Fatalf("a resolution without its capability returned %q recorded=%t (%v)", state, recorded, err)
 	}

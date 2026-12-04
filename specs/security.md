@@ -233,7 +233,10 @@ returns; a declaration the capability cannot state refuses with
 that lend, and only the lend functions read a step's reopened bindings
 (`TestOnlyTheLendFunctionsReadTheReopenedBindings`); every corpus block
 answers alike with its declared lend and with the whole binding
-(`TestEveryBlockReadsOnlyWhatItsCapabilityDeclares`).
+(`TestEveryBlockReadsOnlyWhatItsCapabilityDeclares`). A removal step
+[settled by declaration](state-reconciliation.md#removal-dispositions) runs no
+adapter, so its attempt is lent nothing
+(`TestADeclaredRemovalRunsNoAdapterAndLendsNothing`).
 
 ## Filesystem and artifact safety
 

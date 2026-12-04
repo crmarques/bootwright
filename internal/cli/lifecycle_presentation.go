@@ -241,6 +241,9 @@ func (d *display) lifecycleSteps(result lifecycle.PlanResult) {
 			if planned.Nothing != "" {
 				r.paragraph("nothing to take back: "+planned.Nothing, "      ", "muted")
 			}
+			if planned.Basis != "" {
+				r.paragraph(lifecycle.DeclaredSettlement, "      ", "muted")
+			}
 			for _, survivor := range planned.Survivors {
 				r.paragraph("on surviving "+lifecycle.SurvivorLine(survivor), "      ", "muted")
 			}

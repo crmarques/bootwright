@@ -58,6 +58,18 @@ const killErased = "c"
 
 // killEraser is the kill host whose removal of c erases that Machine's disks,
 // which an operator may relax to retaining them.
+// killDeclarer is the kill host whose removal of each declared block takes no
+// action of its own, so the engine settles it without the host.
+type killDeclarer struct{ *killHost }
+
+func (d killDeclarer) Removal(ctx context.Context, block reconciliation.Block) (Removal, error) {
+	if !d.declared[block.ID] {
+		return d.killHost.Removal(ctx, block)
+	}
+	return Removal{Description: "leave the host state of " + block.Object + " to its operator", TakesNoAction: true,
+		Retains: []string{"the host state of " + block.Object + ", which its operator owns"}}, nil
+}
+
 type killEraser struct{ *killHost }
 
 func (killEraser) RelaxesMachine(block reconciliation.Block) bool {
@@ -159,7 +171,29 @@ func killEngineJourneys() []killJourney {
 		}
 		binder.versions[killCredential] = "ver-2"
 	}
+	declaring := func(rig *killRig) {
+		rig.host.declared = map[string]bool{"b": true}
+		rig.wrap = func(host *killHost) Capability { return killDeclarer{host} }
+		rig.harness.reconfigure(func(c *TestConfig) { c.Capabilities = rig.resolver(rig.host) })
+	}
+	declaredApplied := func(ctx context.Context, t *testing.T, rig *killRig) {
+		t.Helper()
+		declaring(rig)
+		if err := killInvoke(ctx, rig.harness.service, reconciliation.Apply); err != nil {
+			t.Fatalf("the apply a declared removal starts from failed: %+v", diagnostics.Of(err))
+		}
+	}
+	declaredLost := func(ctx context.Context, t *testing.T, rig *killRig) {
+		t.Helper()
+		declaring(rig)
+		rig.host.lost["b"] = 1
+		if err := killInvoke(ctx, rig.harness.service, reconciliation.Apply); err == nil || rig.host.lost["b"] != 0 || !rig.host.partial["b"] {
+			t.Fatal("the apply a declared resolution starts from did not lose b part way")
+		}
+	}
 	return []killJourney{
+		{name: "declared-removal", bound: killBoundDestroy, start: declaredApplied, run: reconciliation.Destroy, retry: reconciliation.Destroy},
+		{name: "declared-over-interrupted-apply", bound: killBoundPartial, start: declaredLost, run: reconciliation.Destroy, retry: reconciliation.Destroy, reaches: killRemovalResolution()},
 		{name: "additive", bound: killBoundFreshApply, start: added, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "erase-relaxation", bound: killBoundDestroy, start: erasing, run: reconciliation.Destroy, retry: reconciliation.Destroy,
 			relaxations: map[string]string{killErased: EraseRetain}, authorizations: []string{reconciliation.AuthorizationDataLoss}},

@@ -41,6 +41,9 @@ func (s engine) attempt(ctx context.Context, run invocation, block reconciliatio
 	if run.operation.Verb == reconciliation.Destroy && block.Relaxation == Abandon {
 		return s.abandonAttempt(ctx, run, block, position, total)
 	}
+	if settled := declaredBasis(block); run.operation.Verb == reconciliation.Destroy && settled != "" {
+		return s.declaredAttempt(ctx, run, block, settled, position, total)
+	}
 	return s.runAttempt(ctx, run, block, retired, position, total, warn)
 }
 
@@ -331,7 +334,7 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 		})
 		return observation, stageReading(runErr, target, as, tx.Identity().Name)
 	}
-	observation, byRemoval, runErr := resolutionReading(ctx, boundary, log, operation.Verb, block, observed, verb, removal, retiresOffline(capability), read)
+	observation, byRemoval, unread, runErr := unknownReading(ctx, boundary, log, operation.Verb, block, observed, verb, removal, retiresOffline(capability), read)
 	effect := s.replayEffect(ctx, store, operation, block, capability, attemptNumber, observedEffect(observation, runErr, byRemoval))
 	resolvedEffect, state, err := reconciliation.ResolutionTransition(effect)
 	if err != nil {
@@ -350,7 +353,7 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 		resolvedEffect, state = reconciliation.EffectUnknown, reconciliation.BlockUnknown
 	}
 	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "resolution", Block: block.ID, Detail: string(resolvedEffect)})
-	outcome := reconciliation.ResolutionOutcome(resolvedEffect, observation.Outcome)
+	resolvedEffect, state, outcome := unreadOr(unread, resolvedEffect, state, reconciliation.ResolutionOutcome(resolvedEffect, observation.Outcome))
 	if err := store.CompleteResolution(recording, operation.ID, block.ID, attemptNumber, number, outcome, resolvedEffect, state, observation.Evidence, recorded); err != nil {
 		return reconciliation.BlockUnknown, true, err
 	}

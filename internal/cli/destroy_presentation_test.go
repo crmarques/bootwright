@@ -47,12 +47,13 @@ func TestADestroyPlanStatesEachStepsInverse(t *testing.T) {
 			Survivors: []lifecycle.Survivor{{Machine: "arbiter"}, {Machine: "witness", RemovedBy: "ceph-cluster-lab"}}},
 		{ID: "os-hostname-rhel-01", Description: "retain the hostname of rhel-01", Stage: "machines", State: "pending", Retains: []string{"the hostname of rhel-01"}},
 		{ID: "substrate-host-kv", Description: "release the proof of the host cluster", Stage: "machines", State: "pending", Nothing: "its apply only proved the host cluster"},
+		{ID: "machine-bm-01", Description: "release bm-01", Stage: "machines", State: "pending", Retains: []string{"bm-01, which its operator owns"}, Basis: "declared"},
 	}
 	var out bytes.Buffer
 	if err := writeLifecyclePlan(&out, result); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"      remove Ceph cluster lab\n      leaves with machine-rhel-01, machine-rhel-02\n      on surviving arbiter (left)\n      on surviving witness (removed by ceph-cluster-lab)\n", "      keeps the hostname of rhel-01\n", "      nothing to take back: its apply only proved the host cluster\n"} {
+	for _, want := range []string{"      remove Ceph cluster lab\n      leaves with machine-rhel-01, machine-rhel-02\n      on surviving arbiter (left)\n      on surviving witness (removed by ceph-cluster-lab)\n", "      keeps the hostname of rhel-01\n", "      nothing to take back: its apply only proved the host cluster\n", "      keeps bm-01, which its operator owns\n      settled by declaration: runs no adapter, lends nothing\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("plan text = %q, missing %q", out.String(), want)
 		}
@@ -145,5 +146,22 @@ func TestASettledDestroyOverAnEndedStagedDestroyNamesTheWholeDestroy(t *testing.
 		if !strings.Contains(text, want) || strings.Contains(text, "Nothing to remove") || !strings.Contains(text, "next: apply") {
 			t.Fatalf("settled text = %q, missing %q", out.String(), want)
 		}
+	}
+}
+
+func TestTheHistoryNamesAStepSettledByDeclaration(t *testing.T) {
+	history := &lifecycle.History{Operations: []lifecycle.HistoryOperation{{ID: "op-1", Verb: "destroy", State: "done",
+		Blocks: []lifecycle.HistoryBlock{{ID: "machine-bm-01", State: "done", Basis: "declared"}, {ID: "install", State: "done"}}}}}
+	var out bytes.Buffer
+	if err := writeHistory(&out, "example", history, false); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if strings.Count(text, "settled by declaration: runs no adapter, lends nothing") != 1 || !strings.Contains(text, "machine-bm-01 done\n      settled by declaration") {
+		t.Fatalf("history text = %q", text)
+	}
+	out.Reset()
+	if err := writeHistory(&out, "example", history, true); err != nil || strings.Contains(out.String(), "declared") || strings.Contains(out.String(), "basis") {
+		t.Fatalf("history JSON = %s (%v)", out.String(), err)
 	}
 }

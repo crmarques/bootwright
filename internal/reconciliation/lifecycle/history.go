@@ -34,6 +34,7 @@ type HistoryOperation struct {
 type HistoryBlock struct {
 	ID       string
 	State    reconciliation.BlockState
+	Basis    string
 	Attempts []operationstore.HistoryAttempt
 }
 
@@ -190,7 +191,11 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 				return damagedHistory("an attempt or resolution names an unrelated apply invocation")
 			}
 		}
-		entry.Blocks = append(entry.Blocks, HistoryBlock{ID: block.ID, State: history.State, Attempts: history.Attempts})
+		basis := ""
+		if block.Inverse != nil {
+			basis = block.Inverse.Basis
+		}
+		entry.Blocks = append(entry.Blocks, HistoryBlock{ID: block.ID, State: history.State, Basis: basis, Attempts: history.Attempts})
 	}
 	r.result.Operations = append(r.result.Operations, entry)
 	return nil

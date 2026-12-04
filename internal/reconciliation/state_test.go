@@ -58,6 +58,16 @@ func TestResolutionTransitionFollowsTheEvidenceTable(t *testing.T) {
 // A resolution records the outcome its capability proved for a completed
 // effect, never one it invents: a proof that changed nothing reads back
 // unchanged, and only a completion whose outcome nothing proved reads changed.
+func TestARecordedResolutionReadsTheUnreadRowAsFailed(t *testing.T) {
+	effect, state, outcome := UnreadResolution()
+	if got, block, err := RecordedResolution(effect, outcome); err != nil || got != effect || block != state || state != BlockFailed {
+		t.Fatalf("the unread row reads back as %q, %q, %v", got, block, err)
+	}
+	if _, block, err := RecordedResolution(EffectUnknown, OutcomeUnknown); err != nil || block != BlockUnknown {
+		t.Fatalf("an unproved resolution reads back as %q, %v", block, err)
+	}
+}
+
 func TestResolutionOutcomeRecordsWhatTheCapabilityProved(t *testing.T) {
 	for name, tc := range map[string]struct {
 		resolved EffectState

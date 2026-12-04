@@ -1165,7 +1165,7 @@ func (s *Store) RollForward(ctx context.Context, id, block string) (reconciliati
 	case resolved && resolution.Phase != "observed":
 		return record.State, false, nil
 	case resolved:
-		_, state, err = reconciliation.ResolutionTransition(resolution.Effect)
+		_, state, err = reconciliation.RecordedResolution(resolution.Effect, resolution.Outcome)
 	case record.State != reconciliation.BlockRunning:
 		return record.State, false, nil
 	default:

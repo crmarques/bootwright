@@ -362,7 +362,7 @@ func steps(plan reconciliation.Plan, states reconciliation.BlockStates) []PlanSt
 		}
 		if block.Inverse != nil {
 			step.Retains, step.LeavesWith, step.Nothing = slices.Clone(block.Inverse.Retains), slices.Clone(block.Inverse.LeavesWith), block.Inverse.Nothing
-			step.Survivors = slices.Clone(block.Inverse.Survivors)
+			step.Survivors, step.Basis = slices.Clone(block.Inverse.Survivors), block.Inverse.Basis
 		}
 		out = append(out, step)
 	}

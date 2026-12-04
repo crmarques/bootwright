@@ -416,7 +416,11 @@ The human plan lists them under
 the step's impacts as `keeps <retained>`, `leaves with <step>, <step>`,
 `nothing to take back: <reason>` and `on surviving <machine> (left)` or
 `on surviving <machine> (removed by <step>)`
-(`TestADestroyPlanStatesEachStepsInverse`).
+(`TestADestroyPlanStatesEachStepsInverse`), and a step
+[settled by declaration](../state-reconciliation.md#removal-dispositions)
+as `settled by declaration: runs no adapter, lends nothing`, which the human
+`status --history` also prints under that step
+(`TestTheHistoryNamesAStepSettledByDeclaration`).
 `blocks` lists
 what an `apply` or `destroy` reached for those blocks: `id`, `description`,
 `stage`, `state`, `outcome`, `attempts`, for an unproved block `unresolved`, and

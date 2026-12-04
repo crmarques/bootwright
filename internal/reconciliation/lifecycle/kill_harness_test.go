@@ -191,6 +191,9 @@ type killHost struct {
 	// abandonable names the blocks whose removal an operator may abandon,
 	// leaving what the host holds of them in place.
 	abandonable map[string]bool
+	// declared names the blocks whose removal declares no action of its own,
+	// so the engine settles it and leaves the host's state in place.
+	declared map[string]bool
 }
 
 func newKillHost(definitions []reconciliation.BlockDefinition) *killHost {
@@ -206,7 +209,7 @@ func (h *killHost) clone() *killHost {
 	return &killHost{
 		definitions: h.definitions, realized: maps.Clone(h.realized), effects: maps.Clone(h.effects), failures: maps.Clone(h.failures),
 		lost: maps.Clone(h.lost), partial: maps.Clone(h.partial), foreign: maps.Clone(h.foreign), silent: maps.Clone(h.silent), online: maps.Clone(h.online),
-		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable,
+		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable, declared: h.declared,
 	}
 }
 
@@ -416,7 +419,7 @@ func (h *killHost) realizedBlocks() []string {
 func (h *killHost) heldBlocks() []string {
 	return slices.DeleteFunc(h.realizedBlocks(), func(held string) bool {
 		block, _, _ := strings.Cut(held, " ")
-		return h.abandonable[block]
+		return h.abandonable[block] || h.declared[block]
 	})
 }
 
