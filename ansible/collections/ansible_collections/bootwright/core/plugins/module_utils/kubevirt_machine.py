@@ -463,6 +463,18 @@ def root_source(request, context):
     return {"snapshot": {"namespace": check["namespace"], "name": check["volumeSnapshot"]}}
 
 
+BINARY_UNITS = ("Ki", "Mi", "Gi", "Ti", "Pi", "Ei")
+
+
+def binary_quantity(amount, unit):
+    """A positive amount of a binary unit in the canonical form the API server stores a quantity in, the largest unit that
+    divides it: 32768 Mi reads back as 32Gi, so a body written as 32768Mi would differ from itself on the next read."""
+    index = BINARY_UNITS.index(unit)
+    while amount > 0 and amount % 1024 == 0 and index + 1 < len(BINARY_UNITS):
+        amount, index = amount // 1024, index + 1
+    return "%d%s" % (amount, BINARY_UNITS[index])
+
+
 def vm_body(request, context):
     """The one VirtualMachine this block creates, with its root DataVolume template."""
     vm, namespace = request["name"], request["namespace"]
@@ -478,7 +490,7 @@ def vm_body(request, context):
     }
     if request.get("tpm") is not None:
         devices["tpm"] = {"persistent": bool(request["tpm"]["persistent"])}
-    memory = "%dMi" % request["memoryMiB"]
+    memory = binary_quantity(request["memoryMiB"], "Mi")
     template = {"labels": held}
     placement = {}
     if request.get("spread"):
@@ -497,7 +509,7 @@ def vm_body(request, context):
                 "metadata": {"name": request["rootVolume"], "labels": held,
                              "annotations": {OWNER: owner("DataVolume", request["rootVolume"]), BIND: "true"}},
                 "spec": {"source": root_source(request, context),
-                         "storage": {"resources": {"requests": {"storage": "%dGi" % request["diskGiB"]}},
+                         "storage": {"resources": {"requests": {"storage": binary_quantity(request["diskGiB"], "Gi")}},
                                      "storageClassName": storage_class(request, context)}},
             }],
             "template": {

@@ -691,6 +691,26 @@ def test_a_cluster_node_prefers_host_nodes_its_role_peers_are_not_on():
     assert arm.SPREAD not in plain.objects[VM_PATH]["spec"]["template"]["metadata"]["labels"]
 
 
+@pytest.mark.parametrize("amount, unit, canonical", [
+    (32768, "Mi", "32Gi"), (65536, "Mi", "64Gi"), (1536, "Mi", "1536Mi"), (1048576, "Mi", "1Ti"),
+    (120, "Gi", "120Gi"), (1024, "Gi", "1Ti"), (2048, "Gi", "2Ti"), (1000, "Gi", "1000Gi"),
+])
+def test_a_quantity_is_written_in_the_form_the_api_server_reads_back(amount, unit, canonical):
+    assert arm.binary_quantity(amount, unit) == canonical
+
+
+def test_a_virtual_machine_the_api_server_stored_in_canonical_quantities_is_no_frozen_difference():
+    api = FakeAPI()
+    frozen = request(memoryMiB=32768, diskGiB=1024)
+    arm.apply(host(api), frozen, context())
+    live = api.objects[VM_PATH]
+    domain = live["spec"]["template"]["spec"]["domain"]
+    domain["memory"]["guest"] = domain["resources"]["requests"]["memory"] = "32Gi"
+    live["spec"]["dataVolumeTemplates"][0]["spec"]["storage"]["resources"]["requests"]["storage"] = "1Ti"
+    assert arm.frozen_difference(frozen, context(), live) == ""
+    assert arm.frozen_difference(request(memoryMiB=16384, diskGiB=1024), context(), live) != ""
+
+
 def test_a_spread_changed_since_creation_is_a_frozen_difference():
     api = FakeAPI()
     changed, evidence = arm.apply(host(api), request(spread="0a1b2c3d4e5f6a7b"), context())

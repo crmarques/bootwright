@@ -87,7 +87,7 @@ def test_the_virtual_machine_body_renders_every_field_of_a_two_interface_request
     macs = [iface["macAddress"] for iface in MACHINE["interfaces"]]
     assert len(macs) == 2 and spec["runStrategy"] == "Manual" and template["evictionStrategy"] == "LiveMigrate"
     assert template["domain"]["cpu"] == {"cores": 8, "sockets": 1, "threads": 1} and MACHINE["cpu"] == 8
-    assert template["domain"]["memory"] == {"guest": "16384Mi"} and template["domain"]["resources"] == {"requests": {"memory": "16384Mi"}}
+    assert template["domain"]["memory"] == {"guest": "16Gi"} and template["domain"]["resources"] == {"requests": {"memory": "16Gi"}}
     assert MACHINE["memoryMiB"] == 16384
     assert template["domain"]["firmware"] == {"bootloader": {"efi": {"secureBoot": False}}}
     assert template["domain"]["devices"]["interfaces"] == [{"name": "nic0", "bridge": {}, "macAddress": macs[0]},

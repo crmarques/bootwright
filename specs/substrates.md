@@ -1881,7 +1881,9 @@ NetworkAttachmentDefinition of type `bridge` that object, in the namespace
 admission gave it. A reread VirtualMachine whose frozen fields (CPU, memory,
 firmware, TPM, interfaces and their MACs, spread, root size and class) differ from the
 request refuses in both apply and observation, because the arm never rewrites
-them. Both paths prove the owned root DataVolume is `Succeeded` before
+them. The arm writes memory and root size in the canonical quantity form the API
+server stores, the largest binary unit that divides them (`32Gi`, not
+`32768Mi`), so the reread compares like with like. Both paths prove the owned root DataVolume is `Succeeded` before
 reporting completion; a Pending or otherwise unfinished root never completes. A vTPM's state claim is
 placed on the host's VM state class.
 

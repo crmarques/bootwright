@@ -120,7 +120,7 @@ def completed(observation, request, context, mark):
     return (observation["answered"] and observation["owned"] and observation["rootReset"] == mark and not arm.running(observation["instance"])
             and root["present"] and root["blank"] and root["phase"] == "Succeeded" and root["name"] == request["rootVolume"]
             and root["uid"] != recorded(context, "DataVolume", request["rootVolume"]) and bool(root["volume"])
-            and root["storage"] == "%dGi" % request["diskGiB"] and root["storageClass"] == arm.storage_class(request, context))
+            and root["storage"] == arm.binary_quantity(request["diskGiB"], "Gi") and root["storageClass"] == arm.storage_class(request, context))
 
 
 def admitted(host, request, context):
