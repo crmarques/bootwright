@@ -111,6 +111,12 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 			if inverse.Nothing != "" {
 				fmt.Fprintf(&out, "  nothing %s\n", inverse.Nothing)
 			}
+			for _, effect := range inverse.Effects {
+				fmt.Fprintf(&out, "  effect %s\n", effect.Line())
+			}
+			if inverse.Basis != "" {
+				fmt.Fprintf(&out, "  basis %s\n", inverse.Basis)
+			}
 		}
 	}
 	out.WriteString("# removal phases\n")

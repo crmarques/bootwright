@@ -142,6 +142,9 @@ block os-registration-witness
   Machine/witness os-provided-registration-v1 stage machines request ef98e36a588dbd94
   retains the Satellite registration of witness
   survives witness (removed by os-registration-witness)
+  effect configuration machine/witness/root "the receipt /etc/bootwright/provided-registration.json" retained operator-owned-host
+  effect credential machine/witness/root "the Satellite registration, its CA /etc/rhsm/ca/bootwright-satellite.pem and its repository files" retained operator-owned-host
+  basis declared
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 20ae877b91ec37e4
   impact close-listener 192.0.2.1:3128
@@ -188,6 +191,8 @@ block os-hostname-witness
   depends os-registration-witness
   retains the hostname of witness
   survives witness (removed by os-hostname-witness)
+  effect host-setting machine/witness/root "the static hostname" retained operator-owned-host
+  basis declared
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 0cc889fc1a02488a
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-provided-registration/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
@@ -209,6 +214,8 @@ block machine-hardware-witness
   group release-claim machines witness
   retains the server behind witness, left as it is
   survives witness (removed by machine-hardware-witness)
+  effect data machine/witness/root "the server and everything installed on it" retained operator-owned-host
+  basis declared
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 50705d69704a65ea
   depends machine-rhel-01

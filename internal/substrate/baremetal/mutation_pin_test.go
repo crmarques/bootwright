@@ -52,15 +52,10 @@ func TestEveryClaimMutationAndResolutionReadsEachObservation(t *testing.T) {
 				outcome reconciliation.Outcome
 				refusal error
 			}{
-				"apply":   {test.apply, ValidatePresence(test.evidence, request, digest)},
-				"destroy": {test.destroy, ValidateAbsence(test.evidence, digest)},
+				"apply": {test.apply, ValidatePresence(test.evidence, request, digest)},
 			} {
 				runner := &scriptedRunner{result: lifecycle.RunResult{Outcome: reconciliation.OutcomeChanged, Evidence: test.evidence}}
-				mutate := NewMachine(runner).Apply
-				if verb == "destroy" {
-					mutate = NewMachine(runner).Destroy
-				}
-				result, err := mutate(context.Background(), call)
+				result, err := NewMachine(runner).Apply(context.Background(), call)
 				wantEvidence := json.RawMessage(nil)
 				if want.outcome != unknown {
 					wantEvidence = test.evidence
@@ -99,7 +94,7 @@ func TestEveryClaimMutationAndResolutionReadsEachObservation(t *testing.T) {
 		"cancelled":        {cancelled, &scriptedRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: proved}}, reconciliation.OutcomeFailed, described(context.Canceled)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, mutate := range []func(context.Context, lifecycle.Execution) (lifecycle.Result, error){NewMachine(test.runner).Apply, NewMachine(test.runner).Destroy} {
+			for _, mutate := range []func(context.Context, lifecycle.Execution) (lifecycle.Result, error){NewMachine(test.runner).Apply} {
 				result, err := mutate(test.ctx, call)
 				if result.Outcome != test.outcome || result.Evidence != nil || described(err) != test.refusal {
 					t.Fatalf("mutation = %+v (%s), want %s (%s)", result, described(err), test.outcome, test.refusal)

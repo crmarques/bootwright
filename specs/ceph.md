@@ -372,6 +372,11 @@ The saved image-resolution output also retains that
 bounded redacted projection, including a fixed transport category or validation
 site when the registry returned no native error; raw exception values and
 credential-bearing responses remain private.
+The image block's removal takes nothing back: its apply only resolved an image
+reference this context's records hold, so it states that as its `nothing`,
+lists no impact and declares no action of its own, and the engine settles it
+by declaration without an adapter run or the registry loan
+([Removal dispositions](state-reconciliation.md#removal-dispositions)).
 The guest re-proves the pulled image's platform and repository digest. The
 operator supplies neither a Podman login nor a locally cached image.
 Credential delivery and the original acquisition binding remain Secrets-owned.

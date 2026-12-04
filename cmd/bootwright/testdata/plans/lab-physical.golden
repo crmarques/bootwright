@@ -168,30 +168,40 @@ block machine-physical-01
   group release-claim machines physical-01
   cluster-owner physical
   retains the physical machine physical-01, left as it is
+  effect data machine/physical-01/root "the server and everything installed on it" retained released-machine
+  basis declared
 block machine-physical-02
   Machine/physical-02 machine-baremetal-v1 stage machines request 2df062da97c6a11e
   depends cluster-install-physical
   group release-claim machines physical-02
   cluster-owner physical
   retains the physical machine physical-02, left as it is
+  effect data machine/physical-02/root "the server and everything installed on it" retained released-machine
+  basis declared
 block machine-physical-03
   Machine/physical-03 machine-baremetal-v1 stage machines request a2b25dd6d5bf9619
   depends cluster-install-physical
   group release-claim machines physical-03
   cluster-owner physical
   retains the physical machine physical-03, left as it is
+  effect data machine/physical-03/root "the server and everything installed on it" retained released-machine
+  basis declared
 block machine-physical-04
   Machine/physical-04 machine-baremetal-v1 stage machines request 2e45847b8247ce4b
   depends cluster-install-physical
   group release-claim machines physical-04
   cluster-owner physical
   retains the physical machine physical-04, left as it is
+  effect data machine/physical-04/root "the server and everything installed on it" retained released-machine
+  basis declared
 block machine-physical-05
   Machine/physical-05 machine-baremetal-v1 stage machines request 6c5b3d4bab2ed615
   depends cluster-install-physical
   group release-claim machines physical-05
   cluster-owner physical
   retains the physical machine physical-05, left as it is
+  effect data machine/physical-05/root "the server and everything installed on it" retained released-machine
+  basis declared
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 53ceb189163b69fb
   depends cluster-install-physical

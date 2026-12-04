@@ -13,6 +13,10 @@ const DeclaredSettlement = "settled by declaration: runs no adapter, lends nothi
 
 const settledByDeclaration removalBasis = reconciliation.BasisDeclared
 
+func DeclaredRemovalDefect(block reconciliation.Block) error {
+	return engineRequestDefect.Fail("a declared removal runs no adapter: the engine settles block "+block.ID+" and never calls its capability", "")
+}
+
 func declaredBasis(block reconciliation.Block) removalBasis {
 	if block.Inverse != nil && block.Inverse.Basis == reconciliation.BasisDeclared {
 		return settledByDeclaration

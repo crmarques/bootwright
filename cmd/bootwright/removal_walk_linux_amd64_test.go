@@ -547,7 +547,15 @@ func (e *walkEngine) provideSecrets(err error) bool {
 		if reported.Code != "secret.input" || !found {
 			continue
 		}
-		args := append([]string{"secret", "set"}, strings.Fields(remedy)...)
+		args := []string{"secret", "set"}
+		optional := false
+		for _, field := range strings.Fields(remedy) {
+			optional = optional || strings.HasPrefix(field, "[")
+			if !optional {
+				args = append(args, field)
+			}
+			optional = optional && !strings.HasSuffix(field, "]")
+		}
 		served, pair := contractServingCertificate(e.t, []string{"walk.example.test"}), contractKeyPair(e.t, "walk")
 		switch {
 		case slices.Contains(args, "--public-key-file") || slices.Contains(args, "--private-key-file") && !slices.Contains(args, "--certificate-file"):

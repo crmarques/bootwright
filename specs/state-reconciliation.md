@@ -3732,6 +3732,20 @@ difference refuses `destroy.inverse-moved` before any effect
 holds every member of the frozen inverse to such a proof
 (`TestProveInverseRefusesEveryFrozenMemberMoved`).
 
+The removals that declare no action are the bare-metal Machine release, the
+hardware release, the Ceph image, the provided time, update, registration
+and hostname steps and the firewall preparation; their `Destroy` and
+`ObserveRemoval`, which the engine never calls, refuse
+`engine.request-defect`. The gates around such a step still run: its start
+check, the quiescence probe and the Machine power gates read what they read
+and may lend at those gates; only its attempt is lent nothing
+(`TestDeclaredReleasesStartNoRunnerLendNothingAndSettleByDeclaration`). A
+capability whose removal acts never declares no action
+(`TestARemovalThatActsNeverDeclaresNoAction`). A destroy plan an earlier
+build froze without `effects` or `basis` refuses `destroy.inverse-moved`
+naming the registering build
+(`TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild`).
+
 ## Keep-going removal
 
 With `destroy --keep-going`, a durably recorded failed attempt permits

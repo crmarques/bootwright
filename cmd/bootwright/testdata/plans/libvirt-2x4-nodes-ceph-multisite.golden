@@ -1048,7 +1048,8 @@ block ceph-host-primary-primary-04
 block ceph-image-secondary
   CephCluster/secondary storage-ceph-image-v1 stage clusters request 95dadf132435b7e5
   depends ceph-cluster-secondary ceph-filesystem-secondary-files ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-replication-volumes-to-secondary ceph-service-secondary-crash ceph-service-secondary-rbd-mirror
-  impact release-image cp.icr.io/cp/ibm-ceph/ceph-9-rhel10:v9.9.2-26947
+  nothing its apply only resolved an image reference this context's records hold
+  basis declared
 block os-install-secondary-01
   Machine/secondary-01 os-install-anaconda-v1 stage machines request 2fb31a7c9e7ef5ba
   depends ceph-cluster-secondary ceph-host-secondary-secondary-01
@@ -1084,7 +1085,8 @@ block os-install-secondary-04
 block ceph-image-primary
   CephCluster/primary storage-ceph-image-v1 stage clusters request 010fe13d6bd9acb7
   depends ceph-cluster-primary ceph-filesystem-primary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror
-  impact release-image cp.icr.io/cp/ibm-ceph/ceph-9-rhel10:v9.9.2-26947
+  nothing its apply only resolved an image reference this context's records hold
+  basis declared
 block machine-secondary-01
   Machine/secondary-01 machine-libvirt-v1 stage machines request c0f88b789aacc773
   consumes data-loss

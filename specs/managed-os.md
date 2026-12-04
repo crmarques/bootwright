@@ -2541,8 +2541,12 @@ block's removal therefore retains its effect on the host instead of guessing a
 before-state: the hostname, the registration with its CA and repository files,
 the time synchronization with any chrony package it installed, the updates
 with their release lock or package policy and receipts, and the firewalld a
-[firewall preparation](#host-firewall-requirements) installed and started. A
-provided Ceph tiebreaker also keeps its record directories through a whole
+[firewall preparation](#host-firewall-requirements) installed and started.
+Each of these removals declares its effects at `machine/<m>/root`, retained
+for `operator-owned-host`, and declares no action of its own: the engine
+settles the step by declaration, runs no adapter and lends it no SSH
+material ([Removal dispositions](state-reconciliation.md#removal-dispositions)).
+A provided Ceph tiebreaker also keeps its record directories through a whole
 destroy ([its removal](ceph.md#a-provided-tiebreakers-removal)), which a kept
 host's teardown removes, and its frozen retains sentence names a Machine
 removal or erase a provided Machine never has. What stays is the host owner's

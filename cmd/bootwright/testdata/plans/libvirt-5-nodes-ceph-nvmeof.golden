@@ -513,7 +513,8 @@ block ceph-host-ceph-lab-rhel-05
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request c2373fc7e5bd8e1e
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-host-ceph-lab-rhel-04 ceph-host-ceph-lab-rhel-05 ceph-nvmeof-application ceph-pool-nvme-config ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-service-ceph-lab-nvmeof-077c1307b375a958 ceph-settings-ceph-lab
-  impact release-image cp.icr.io/cp/ibm-ceph/ceph-9-rhel10:v9.9.2-26947
+  nothing its apply only resolved an image reference this context's records hold
+  basis declared
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 322ee25717ae0552
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01

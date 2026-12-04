@@ -900,14 +900,18 @@ func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 	if len(host.machines) != 0 || len(host.lendRefused) != 0 || len(host.bound) != 0 {
 		t.Fatalf("the removal left %v, a lent Secret %v, or was refused access %v", host.machines, host.bound, host.lendRefused)
 	}
+	frozen := journey.FrozenPlan(t)
 	for _, machine := range nestedHostMachines {
-		if !slices.Contains(domains.calls, machine+" destroy") {
-			t.Fatalf("the claim of %s was not released: %v", machine, domains.calls)
+		if slices.Contains(domains.calls, machine+" destroy") || slices.Contains(host.calls, baremetal.Implementation+" destroy") {
+			t.Fatalf("the declared release of %s ran its adapter: %v %v", machine, domains.calls, host.calls)
+		}
+		block, _ := frozen.Block(baremetal.BlockID(machine))
+		attempts := journey.Records(t, block.ID)
+		if block.Inverse == nil || block.Inverse.Basis != reconciliation.BasisDeclared || len(attempts) != 1 || attempts[0].Effect != reconciliation.EffectCompleted {
+			t.Fatalf("the claim of %s was not settled by declaration: %+v %+v", machine, block.Inverse, attempts)
 		}
 	}
-	if positionOf(t, host.calls, baremetal.Implementation+" destroy") < positionOf(t, host.calls, kubevirt.MachineImplementation+" destroy") {
-		t.Fatalf("a host Machine left before the child: %v", host.calls)
-	}
+	positionOf(t, host.calls, kubevirt.MachineImplementation+" destroy")
 }
 
 func (c nestedHostBlocks) Facts(block reconciliation.Block) (lifecycle.Facts, error) {

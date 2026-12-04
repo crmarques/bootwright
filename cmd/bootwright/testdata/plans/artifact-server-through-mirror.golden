@@ -182,6 +182,9 @@ block os-time-mirror
   exclusive provided-os/mirror
   retains the time synchronization of mirror
   survives mirror (removed by os-time-mirror)
+  effect configuration machine/mirror/root "the receipt /etc/bootwright/provided-time.json" retained operator-owned-host
+  effect host-setting machine/mirror/root "the chrony package and /etc/chrony.conf" retained operator-owned-host
+  basis declared
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 700a17ceaaf4be6b
   impact close-listener 192.0.2.1:3128
@@ -228,6 +231,8 @@ block os-hostname-mirror
   depends os-time-mirror
   retains the hostname of mirror
   survives mirror (removed by os-hostname-mirror)
+  effect host-setting machine/mirror/root "the static hostname" retained operator-owned-host
+  basis declared
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 6dac198771b00ed4
   exclusive path:/var/lib/bootwright-hosted/artifact-server-through-mirror/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
@@ -274,6 +279,8 @@ block machine-hardware-mirror
   group release-claim machines mirror
   retains the server behind mirror, left as it is
   survives mirror (removed by machine-hardware-mirror)
+  effect data machine/mirror/root "the server and everything installed on it" retained operator-owned-host
+  basis declared
 block controller-prerequisites
   Environment/lab-rhel-mirror-host controller-prerequisites stage controller request fda74f3e7f334843
   depends artifact-server-lab-artifacts artifact-server-mirrored-artifacts dns-lab-dns machine-hardware-mirror machine-rhel-01 mirror-images-lab-rhel-mirror-host ntp-lab-ntp os-hostname-mirror os-install-rhel-01 os-package-tree-rhel-9-8 os-time-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt

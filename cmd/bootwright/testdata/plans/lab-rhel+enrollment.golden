@@ -137,6 +137,8 @@ block os-hostname-enrolled
   exclusive provided-os/enrolled
   retains the hostname of enrolled
   survives enrolled (removed by os-hostname-enrolled)
+  effect host-setting machine/enrolled/root "the static hostname" retained operator-owned-host
+  basis declared
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 523e9bb7c5f19f0d
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-enrollment/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
@@ -211,6 +213,8 @@ block machine-hardware-enrolled
   group release-claim machines enrolled
   retains the server behind enrolled, left as it is
   survives enrolled (removed by machine-hardware-enrolled)
+  effect data machine/enrolled/root "the server and everything installed on it" retained operator-owned-host
+  basis declared
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request cb54bc56e8fb5f6b
   depends machine-rhel-01

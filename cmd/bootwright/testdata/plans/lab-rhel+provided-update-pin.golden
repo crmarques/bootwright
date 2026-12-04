@@ -144,6 +144,8 @@ block os-hostname-witness
   exclusive provided-os/witness
   retains the hostname of witness
   survives witness (removed by os-hostname-witness)
+  effect host-setting machine/witness/root "the static hostname" retained operator-owned-host
+  basis declared
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 813c4e59f11cc99a
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-provided-update-pin/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
@@ -155,6 +157,9 @@ block os-update-witness
   exclusive provided-os/witness
   retains the installed updates on witness the persistent RHEL release lock on witness
   survives witness (removed by os-update-witness)
+  effect data machine/witness/root "the installed updates, the DNF plugin and its receipts" retained operator-owned-host
+  effect host-setting machine/witness/root "the persistent RHEL release lock in /etc/dnf/vars" retained operator-owned-host
+  basis declared
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 12045c064ff3feac
   impact close-listener 192.0.2.1:3128
@@ -178,6 +183,8 @@ block machine-hardware-witness
   group release-claim machines witness
   retains the server behind witness, left as it is
   survives witness (removed by machine-hardware-witness)
+  effect data machine/witness/root "the server and everything installed on it" retained operator-owned-host
+  basis declared
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request 6f953b1017f1a74b
   consumes data-loss

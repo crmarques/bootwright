@@ -129,6 +129,8 @@ block machine-metal-01
   depends os-install-metal-01
   group release-claim machines metal-01
   retains the physical machine metal-01, left as it is
+  effect data machine/metal-01/root "the server and everything installed on it" retained released-machine
+  basis declared
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request e3330d413d856ad6
   exclusive path:/var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
@@ -168,6 +170,8 @@ block machine-metal-erase
   depends os-install-metal-erase physical-erase-metal-erase
   group release-claim machines metal-erase
   retains the physical machine metal-erase, left as it is
+  effect data machine/metal-erase/root "the server and everything installed on it" retained released-machine
+  basis declared
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 8f53d8ff75a2d7e8
   depends os-install-metal-01 os-install-metal-erase physical-erase-metal-erase

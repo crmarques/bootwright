@@ -120,6 +120,11 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 		Impacts:     impacts(reconciliation.Destroy, request),
 		Retains:     []string{"the physical machine " + request.Identity.Object + ", left as it is"},
 		Groups:      groups(reconciliation.Destroy, request),
+		Effects: []reconciliation.LocatedEffect{{
+			Class: reconciliation.EffectData, Location: "machine/" + request.Identity.Object + "/root", Object: "the server and everything installed on it",
+			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine},
+		}},
+		TakesNoAction: true,
 	}, nil
 }
 
@@ -131,8 +136,8 @@ func (c MachineCapability) Apply(ctx context.Context, execution lifecycle.Execut
 	return lifecycle.MutateBlock(ctx, c.mutation("apply"), execution, "apply")
 }
 
-func (c MachineCapability) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	return lifecycle.MutateBlock(ctx, c.mutation("destroy"), execution, "destroy")
+func (MachineCapability) Destroy(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, lifecycle.DeclaredRemovalDefect(execution.Block)
 }
 
 func (MachineCapability) ReleasesMachine(block reconciliation.Block) bool {
@@ -178,19 +183,10 @@ func (c MachineCapability) Observe(ctx context.Context, execution lifecycle.Exec
 	return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Evidence: result.Evidence}, nil
 }
 
-// ObserveRemoval runs nothing. The removal releases only the claim and never
-// contacts the machine, so nothing the machine reports could prove it either
-// way: resolving it is always its completion, with the evidence it publishes.
-func (c MachineCapability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
-	if _, err := c.prepare(ctx, execution); err != nil {
-		return unknown, err
-	}
-	evidence, err := json.Marshal(Evidence{Absent: true, Addresses: []string{}, Postcondition: true, Request: execution.Block.RequestDigest})
-	if err != nil {
-		return unknown, baremetalRequestInvalid.Fail("the machine removal evidence cannot be encoded", "")
-	}
-	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
+// ObserveRemoval is never called: the release declares no action of its own
+// and the engine settles it.
+func (MachineCapability) ObserveRemoval(_ context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
+	return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
 }
 
 // Quiescent is derived rather than probed. The removal takes back a claim,

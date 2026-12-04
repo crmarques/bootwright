@@ -132,6 +132,8 @@ block os-hostname-witness
   exclusive provided-os/witness
   retains the hostname of witness
   survives witness (removed by os-hostname-witness)
+  effect host-setting machine/witness/root "the static hostname" retained operator-owned-host
+  basis declared
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 4246ef0615fb9dd8
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-provided-hostname/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
@@ -161,6 +163,8 @@ block machine-hardware-witness
   group release-claim machines witness
   retains the server behind witness, left as it is
   survives witness (removed by machine-hardware-witness)
+  effect data machine/witness/root "the server and everything installed on it" retained operator-owned-host
+  basis declared
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request 3385202a942b8b90
   consumes data-loss

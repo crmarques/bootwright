@@ -34,7 +34,7 @@ func contractMutationOperations(row contractRow) []string {
 // the operations its row names as answered from the frozen block never do.
 func contractRuns(row contractRow, operation string) bool {
 	_, free := row.runnerFree[operation]
-	return !free
+	return !free && (row.declared == "" || operation != "destroy" && operation != "observe-removal")
 }
 
 // contractObservationOperations are the read-only operations a binding's

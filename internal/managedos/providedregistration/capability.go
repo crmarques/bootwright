@@ -207,7 +207,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: []string{retained(request.Identity.Object)}}, nil
+	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: []string{retained(request.Identity.Object)}, Effects: effects(request.Identity.Object), TakesNoAction: true}, nil
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
@@ -231,20 +231,12 @@ func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Q
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "removal retains the Machine, its registration and its configuration"}, nil
 }
 
-func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	observation, err := c.ObserveRemoval(ctx, execution)
-	return lifecycle.Result{Outcome: observation.Outcome, Evidence: observation.Evidence}, err
+func (Capability) Destroy(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, lifecycle.DeclaredRemovalDefect(execution.Block)
 }
 
-func (Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Outcome: reconciliation.OutcomeCanceled}, err
-	}
-	if _, err := decodeBlock(execution.Block); err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Outcome: reconciliation.OutcomeFailed}, err
-	}
-	evidence, err := json.Marshal(Evidence{Version: EvidenceVersion, State: "retained", Postcondition: true, Request: execution.Block.RequestDigest})
-	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence}, err
+func (Capability) ObserveRemoval(_ context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
+	return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
 }
 
 func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
@@ -264,4 +256,12 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
+}
+
+func effects(machine string) []reconciliation.LocatedEffect {
+	root := "machine/" + machine + "/root"
+	return []reconciliation.LocatedEffect{
+		{Class: reconciliation.EffectConfiguration, Location: root, Object: "the receipt /etc/bootwright/provided-registration.json", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}},
+		{Class: reconciliation.EffectCredential, Location: root, Object: "the Satellite registration, its CA /etc/rhsm/ca/bootwright-satellite.pem and its repository files", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}},
+	}
 }

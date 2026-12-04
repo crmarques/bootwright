@@ -132,3 +132,69 @@ func TestTheMetadataClearArmRelaxesOnlyMachinesItChanges(t *testing.T) {
 		t.Fatalf("relaxing every Machine answers %v", refusalCodes(err))
 	}
 }
+
+// actingRemovals are the removals that do work of their own even while they
+// retire with their hosts: the Ceph core's manager round and tiebreaker
+// teardown, the sign-on's retirement record, the Ceph host's retained-root
+// cleanup and the installation's unregistration.
+var actingRemovals = []string{"storage-ceph-core-v1", "storage-ceph-signon-v1", "storage-ceph-host-v1", "os-install-anaconda-v1"}
+
+// TestARemovalThatActsNeverDeclaresNoAction holds every corpus block's
+// removal: one in actingRemovals never declares no action, and one that does
+// has no impact, removes no effect it declares, offers no relaxation or
+// abandonment, and its Destroy, retired with its hosts or not, starts no
+// runner.
+func TestARemovalThatActsNeverDeclaresNoAction(t *testing.T) {
+	t.Parallel()
+	var calls []string
+	resolver := buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), recordedRuns{calls: &calls}, exampleMediaRecords{})
+	declared, acting := map[string]bool{}, map[string]bool{}
+	for _, planned := range plannedCorpus(t) {
+		for _, block := range planned.plan.Plan.Blocks {
+			capability, ok := resolver.Resolve(block.Kind, block.Implementation)
+			if !ok {
+				continue
+			}
+			removal, err := capability.Removal(context.Background(), block)
+			if err != nil {
+				t.Fatalf("%s: %s: %v", planned.name, block.ID, err)
+			}
+			if slices.Contains(actingRemovals, block.Implementation) {
+				acting[block.Implementation] = true
+				if removal.TakesNoAction {
+					t.Errorf("%s: the acting removal %s (%s) declares no action", planned.name, block.ID, block.Implementation)
+				}
+				continue
+			}
+			if !removal.TakesNoAction {
+				continue
+			}
+			declared[block.Implementation] = true
+			_, relaxes := capability.(lifecycle.RemovalRelaxer)
+			_, abandons := capability.(lifecycle.RemovalAbandoner)
+			if len(removal.Impacts) != 0 || relaxes || abandons || slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
+				return effect.Disposition.Kind == reconciliation.DispositionRemoved
+			}) {
+				t.Errorf("%s: the declared removal %s (%s) acts: %+v", planned.name, block.ID, block.Implementation, removal)
+			}
+			for _, retired := range []bool{false, true} {
+				calls = nil
+				frozen := block
+				frozen.Inverse = &reconciliation.Inverse{Basis: reconciliation.BasisDeclared}
+				if _, err := capability.Destroy(context.Background(), lifecycle.Execution{Context: "alpha", Operation: "op-1", Attempt: 1, Block: frozen, RetiredWithHosts: retired}); err == nil || len(calls) != 0 {
+					t.Errorf("%s: the declared removal %s (%s) ran %v and answered %v", planned.name, block.ID, block.Implementation, calls, err)
+				}
+			}
+		}
+	}
+	for _, implementation := range actingRemovals {
+		if !acting[implementation] {
+			t.Errorf("no corpus input plans %s, so its row holds nothing", implementation)
+		}
+	}
+	for _, implementation := range []string{"machine-baremetal-v1", "machine-hardware-v1", "storage-ceph-image-v1", "os-provided-time-v1", "os-provided-update-v1", "os-provided-registration-v1", "os-provided-hostname-v1", "os-host-firewall-v1"} {
+		if !declared[implementation] {
+			t.Errorf("no corpus block of %s declares no action", implementation)
+		}
+	}
+}

@@ -363,8 +363,8 @@ func TestACephClusterRetiresWithEveryHostItRunsOnWithoutContactingThem(t *testin
 	if len(hostRuns) != 0 {
 		t.Fatalf("the retirement made host-contacting Ceph runs %v, want none", hostRuns)
 	}
-	if !slices.Equal(imageRuns, []string{"destroy"}) {
-		t.Fatalf("the controller-local image release ran %v, want its one destroy", imageRuns)
+	if len(imageRuns) != 0 {
+		t.Fatalf("the controller-local image release, settled by declaration, ran %v", imageRuns)
 	}
 	if removed := slices.Sorted(slices.Values(machines.removed)); !slices.Equal(removed, fleetHosts) {
 		t.Fatalf("the destroy removed Machines %v, want every host", removed)

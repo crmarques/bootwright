@@ -234,28 +234,27 @@ func TestImageResolutionRunsOnTheControllerWithOnlyTheRegistryLoan(t *testing.T)
 	if strings.Contains(string(result.Evidence), "entitlement-key") {
 		t.Fatal("evidence carries the credential")
 	}
-	for _, operation := range []string{"observe", "destroy"} {
-		runner.result = lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{"absent":true,"postcondition":true,"request":"` + block.RequestDigest + `"}`)}
-		var effect reconciliation.EffectState
-		if operation == "observe" {
-			observation, err := imageCapability(runner).Observe(context.Background(), e)
-			if err != nil {
-				t.Fatal(err)
-			}
-			effect = observation.Effect
-		} else if result, err := imageCapability(runner).Destroy(context.Background(), e); err != nil || result.Outcome != reconciliation.OutcomeUnchanged {
-			t.Fatalf("destroy %+v %v", result, err)
-		}
-		if runner.request.Operation != operation || len(runner.request.Materials) != 0 {
-			t.Fatalf("%s lent material %+v", operation, runner.request.Materials)
-		}
-		if operation == "observe" && effect != reconciliation.EffectNoEffect {
-			t.Fatalf("a lost resolution observed %q, want no effect so it repeats", effect)
-		}
+	runner.result = lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{"absent":true,"postcondition":true,"request":"` + block.RequestDigest + `"}`)}
+	observation, err := imageCapability(runner).Observe(context.Background(), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runner.request.Operation != "observe" || len(runner.request.Materials) != 0 {
+		t.Fatalf("observe lent material %+v", runner.request.Materials)
+	}
+	if observation.Effect != reconciliation.EffectNoEffect {
+		t.Fatalf("a lost resolution observed %q, want no effect so it repeats", observation.Effect)
 	}
 	calls := runner.calls
-	if observation, err := imageCapability(runner).ObserveRemoval(context.Background(), e); err != nil || observation.Effect != reconciliation.EffectCompleted || runner.calls != calls {
-		t.Fatalf("removal resolution ran or refused: %+v %v", observation, err)
+	removal, err := imageCapability(runner).Removal(context.Background(), block)
+	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || removal.Nothing == "" {
+		t.Fatalf("the image removal declares %+v (%v)", removal, err)
+	}
+	if result, err := imageCapability(runner).Destroy(context.Background(), e); result.Outcome != reconciliation.OutcomeFailed || codeOf(err) != "engine.request-defect" {
+		t.Fatalf("destroy of a declared removal %+v %v", result, err)
+	}
+	if observation, err := imageCapability(runner).ObserveRemoval(context.Background(), e); codeOf(err) != "engine.request-defect" || observation.Effect != reconciliation.EffectUnknown || runner.calls != calls {
+		t.Fatalf("removal resolution of a declared removal ran or answered: %+v %v", observation, err)
 	}
 }
 
@@ -435,4 +434,11 @@ func TestAnImageObservationOfUndecodableEvidenceNamesItsCause(t *testing.T) {
 	if !explains || !strings.HasPrefix(unresolved.Reason, "its evidence of the selected Ceph image resolution could not be read") {
 		t.Fatalf("an undecodable image record explains itself as %+v (%t)", unresolved, explains)
 	}
+}
+
+func codeOf(err error) string {
+	if found := diagnostics.Of(err); len(found) == 1 {
+		return found[0].Code
+	}
+	return ""
 }

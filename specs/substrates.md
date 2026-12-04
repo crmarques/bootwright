@@ -1482,9 +1482,10 @@ its BMC address or of a declared MAC
 (`TestAnSSHReachedServerAndItsBMCDriverConflictInEitherOrder`). A guest
 reached over SSH claims the addresses of its virtual NICs too, so it meets a
 context that drives the same guest through an emulated BMC as a physical
-Machine. Its removal step runs on the controller without SSH material, reads
-and changes nothing, and retains the server; the claim leaves when the destroy
-completes (`TestTheRemovalReleasesTheClaimAndProvesItsAbsence`).
+Machine. Its removal step declares no action of its own: the engine settles
+it by declaration, runs no adapter and lends it nothing, and the server is
+retained (`operator-owned-host`); the claim leaves when the destroy completes
+(`TestTheReleaseDeclaresNoActionAndRunsNothing`).
 
 **Reservations.** `bmc:<host>:<port>/<system>` and, once proved,
 `bmc-system:<UUID>` when its proof records one, and each `bmc-mac:<mac>`. A physical block owns no path, unit, socket or hypervisor
@@ -1526,8 +1527,12 @@ its firmware settings, those a [firmware block](#physical-firmware) set
 included, its disks and whatever operating system is installed on it are
 retained exactly as they are, so the block's removal description says it
 retains the machine and lists no impact. It consumes no authorization, because
-it destroys nothing. The removal's resolution observes nothing and is always
-its completion, because the removal changes nothing on the machine. Physical
+it destroys nothing. The removal declares no action of its own: it freezes
+the effect `machine/<m>/root` retained for `released-machine` and basis
+`declared`, and the engine settles it by declaration, running no adapter and
+lending it no BMC material
+([Removal dispositions](state-reconciliation.md#removal-dispositions)).
+Physical
 erasure belongs to the separately selected
 [Managed OS erase policy](state-reconciliation.md#opt-in-physical-logical-overwrite),
 which orders its verified receipt and cleanup before this claim is released.

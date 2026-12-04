@@ -128,6 +128,11 @@ type contractRow struct {
 	// resolution is always the removal's completion, whatever the target
 	// would report.
 	removalObservesNothing string
+	// declared says, by its spec section, why a binding's removal declares no
+	// action of its own: the engine settles it, so the suite never holds its
+	// Destroy or ObserveRemoval to a run, only to refusing as a defect with
+	// no request (declared-removal-runs-nothing).
+	declared string
 	// readiness names the presence field carrying what the listeners answered,
 	// a provider host's driver daemons or the power state a machine's emulated
 	// BMC reports, for a binding whose removal's resolution reads only what the
@@ -321,8 +326,8 @@ func contractRows() []contractRow {
 			absenceRefusal: "export-absent",
 			drift:          map[string]any{"leader": "foreign"}},
 		{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, example: "libvirt-3-nodes-ceph", presence: contractImagePresence, indivisible: true,
-			removalObservesNothing: "specs/ceph.md, Frozen release and trust: a resolution retains nothing, so its removal takes back nothing a run could observe",
-			drift:                  map[string]any{"platform": "linux/arm64"}},
+			declared: "specs/ceph.md, Frozen release and trust: a resolution retains nothing, so its removal takes back nothing a run could observe",
+			drift:    map[string]any{"platform": "linux/arm64"}},
 		{kind: clients.Kind, implementation: clients.Implementation, example: "lab-rhel", presence: contractClientsPresence},
 		{kind: libvirt.MachineKind, implementation: libvirt.MachineImplementation, example: "lab-rhel", probes: true,
 			absence: map[string]any{"answered": true, "listener": false}, presence: contractMachinePresence,
@@ -330,9 +335,9 @@ func contractRows() []contractRow {
 		contractVSphereRow(),
 		{kind: baremetal.Kind, implementation: baremetal.Implementation, example: "lab-baremetal", presence: contractBareMetalPresence,
 			retains: true, indivisible: true,
-			noEffectUnreported:     "specs/substrates.md proves no effect only from a claim never published, which the controller's reservations hold, not the adapter's evidence",
-			removalObservesNothing: "specs/substrates.md, Physical machine realization, releases only the claim and never contacts the machine",
-			drift:                  map[string]any{"power": ""}},
+			noEffectUnreported: "specs/substrates.md proves no effect only from a claim never published, which the controller's reservations hold, not the adapter's evidence",
+			declared:           "specs/substrates.md, Physical machine realization, releases only the claim and never contacts the machine",
+			drift:              map[string]any{"power": ""}},
 		{kind: kubevirt.HostKind, implementation: kubevirt.HostImplementation, example: "lab-kubevirt-external", presence: contractKubeVirtHostPresence,
 			retains: true, indivisible: true,
 			noEffectUnreported:     "specs/substrates.md, KubeVirt machine realization: the provider proof changes nothing, so its evidence never reports an effect it had",
@@ -349,28 +354,28 @@ func contractRows() []contractRow {
 			noEffect: map[string]any{"power": "Off"}, drift: map[string]any{"reachable": false}},
 		{kind: installation.Kind, implementation: providedupdate.Implementation, example: "lab-rhel+provided-update",
 			retains: true, retirementOnly: true, presence: contractProvidedUpdatePresence,
-			absence:                map[string]any{"version": providedupdate.EvidenceVersion, "state": "retained"},
-			noEffect:               map[string]any{"version": providedupdate.EvidenceVersion, "state": "absent", "release": "9.8"},
-			removalObservesNothing: "specs/managed-os.md, Provided OS updates: removal retains the Machine and its packages without contacting it",
-			drift:                  map[string]any{"release": "9.9"}},
+			absence:  map[string]any{"version": providedupdate.EvidenceVersion, "state": "retained"},
+			noEffect: map[string]any{"version": providedupdate.EvidenceVersion, "state": "absent", "release": "9.8"},
+			declared: "specs/managed-os.md, Provided OS updates: removal retains the Machine and its packages without contacting it",
+			drift:    map[string]any{"release": "9.9"}},
 		{kind: installation.Kind, implementation: providedhostname.Implementation, example: "lab-rhel+provided-hostname",
 			retains: true, retirementOnly: true, indivisible: true, presence: contractProvidedHostnamePresence,
-			absence:                map[string]any{"version": providedhostname.EvidenceVersion, "state": "retained"},
-			noEffect:               map[string]any{"version": providedhostname.EvidenceVersion, "state": "absent", "hostname": "witness.example.test"},
-			removalObservesNothing: "specs/managed-os.md, Provided hostname: removal retains the Machine and its hostname without contacting it",
-			drift:                  map[string]any{"hostname": "other.example.test"}},
+			absence:  map[string]any{"version": providedhostname.EvidenceVersion, "state": "retained"},
+			noEffect: map[string]any{"version": providedhostname.EvidenceVersion, "state": "absent", "hostname": "witness.example.test"},
+			declared: "specs/managed-os.md, Provided hostname: removal retains the Machine and its hostname without contacting it",
+			drift:    map[string]any{"hostname": "other.example.test"}},
 		{kind: installation.Kind, implementation: providedregistration.Implementation, example: "lab-rhel+provided-registration",
 			retains: true, retirementOnly: true, presence: contractProvidedRegistrationPresence,
-			absence:                map[string]any{"version": providedregistration.EvidenceVersion, "state": "retained"},
-			noEffect:               map[string]any{"version": providedregistration.EvidenceVersion, "state": "absent", "consumer": ""},
-			removalObservesNothing: "specs/managed-os.md, Provided registration: removal retains the Machine, its registration and its configuration without contacting it",
-			drift:                  map[string]any{"state": "registered"}},
+			absence:  map[string]any{"version": providedregistration.EvidenceVersion, "state": "retained"},
+			noEffect: map[string]any{"version": providedregistration.EvidenceVersion, "state": "absent", "consumer": ""},
+			declared: "specs/managed-os.md, Provided registration: removal retains the Machine, its registration and its configuration without contacting it",
+			drift:    map[string]any{"state": "registered"}},
 		{kind: installation.Kind, implementation: providedtime.Implementation, example: "lab-rhel+provided-time",
 			retains: true, retirementOnly: true, presence: contractProvidedTimePresence,
-			absence:                map[string]any{"version": providedtime.EvidenceVersion, "state": "retained", "servers": []string{"192.0.2.1"}},
-			noEffect:               map[string]any{"version": providedtime.EvidenceVersion, "state": "absent", "servers": []string{"192.0.2.1"}},
-			removalObservesNothing: "specs/managed-os.md, Provided time synchronization: removal retains the Machine's time configuration without contacting it",
-			drift:                  map[string]any{"servers": []string{"192.0.2.2"}}},
+			absence:  map[string]any{"version": providedtime.EvidenceVersion, "state": "retained", "servers": []string{"192.0.2.1"}},
+			noEffect: map[string]any{"version": providedtime.EvidenceVersion, "state": "absent", "servers": []string{"192.0.2.1"}},
+			declared: "specs/managed-os.md, Provided time synchronization: removal retains the Machine's time configuration without contacting it",
+			drift:    map[string]any{"servers": []string{"192.0.2.2"}}},
 		{kind: installation.Kind, implementation: hostfirewall.FirewallImplementation, example: "lab-rhel+firewall", presence: contractFirewallPresence,
 			reads: map[string]reconciliation.EffectState{"observe-removal-proves-absence": reconciliation.EffectPartial}, readsWhy: "specs/managed-os.md, Firewall requests and removal: an installed Machine's firewall removal ends by powering the Machine off, so its observation reads the absence of the services as partial until that attempt settles",
 			partial: map[string]any{"services": []any{map[string]any{"name": contractFirewallService, "state": "owned", "digest": strings.Repeat("a", 64), "covered": false, "memberships": []any{}}}},
@@ -415,9 +420,9 @@ func contractRows() []contractRow {
 		{kind: account.Kind, implementation: account.Implementation, example: "lab-rhel+enrollment"},
 		{kind: hardware.Kind, implementation: hardware.Implementation, example: "lab-rhel-mirror-host", presence: contractHardwarePresence,
 			retains: true, indivisible: true, absence: map[string]any{"addresses": []any{}, "version": hardware.EvidenceVersion},
-			noEffectUnreported:     "specs/substrates.md, Physical machine realization: the hardware read changes nothing, so its evidence never reports an effect it had",
-			removalObservesNothing: "specs/substrates.md, Physical machine realization: the release of a server reached over SSH reads nothing",
-			drift:                  map[string]any{"postcondition": false}},
+			noEffectUnreported: "specs/substrates.md, Physical machine realization: the hardware read changes nothing, so its evidence never reports an effect it had",
+			declared:           "specs/substrates.md, Physical machine realization: the release of a server reached over SSH reads nothing",
+			drift:              map[string]any{"postcondition": false}},
 		{kind: mirrorfill.ImagesKind, implementation: mirrorfill.ImagesImplementation, example: "lab-rhel-mirror-host", presence: contractMirrorImagesPresence,
 			noEffect: map[string]any{"images": []any{}, "version": mirrorfill.ImagesEvidenceVersion}, absence: map[string]any{"images": []any{}, "version": mirrorfill.ImagesEvidenceVersion},
 			removalObservesNothing: "specs/infrastructure-services.md, Mirror host: the image fill's removal takes back nothing, because its Registry's removal deletes what was pushed",
@@ -538,7 +543,7 @@ var contractProperties = []string{
 	"observe-unknown-explained", "runner-free-accepts-its-evidence", "runner-free-repeats-its-answer", "runner-free-refuses-without-evidence", "runner-free-refuses-unretired", "runner-free-never-reaches-the-runner", "observation-read-only", "probe-read-only", "diff-observation",
 	"apply-outcome-of-cancellation", "destroy-outcome-of-cancellation", "cancellation-reaches-runner",
 	"observe-cancellation-unproved", "apply-replay-identical", "destroy-replay-identical",
-	"apply-proof-slot-unproved", "destroy-proof-slot-unproved",
+	"apply-proof-slot-unproved", "destroy-proof-slot-unproved", "declared-removal-runs-nothing",
 }
 
 // contractRunner is a scripted runner: it records every request and answers
@@ -795,8 +800,34 @@ func contractHoldRows(t *testing.T, resolver capabilityResolver, runner *contrac
 		if !contractPlanningOnly(row) {
 			contractEffects(t, row, example, capability, runner, findings)
 		}
+		contractDeclared(row, example, capability, runner, findings)
 	}
 	return findings
+}
+
+// contractDeclared holds a binding's removal to its declaration: a row that
+// says it declares no action has every frozen block's removal declare so, and
+// its Destroy and ObserveRemoval refuse engine.request-defect with no request;
+// a row that does not say so has no block whose removal declares it.
+func contractDeclared(row contractRow, example contractExample, capability lifecycle.Capability, runner *contractRunner, findings *contractFindings) {
+	for _, block := range example.frozen(row.binding()) {
+		removal, err := capability.Removal(context.Background(), block)
+		if err != nil || removal.TakesNoAction != (row.declared != "") {
+			findings.record(row, "declared-removal-runs-nothing", fmt.Sprintf("%s declares no action %t (%v), and its row says %q", block.ID, removal.TakesNoAction, err, row.declared))
+			continue
+		}
+		if row.declared == "" {
+			continue
+		}
+		execution := lifecycle.Execution{Context: "alpha", Operation: "op-1", Attempt: 1, Block: block}
+		for _, operation := range []string{"destroy", "observe-removal"} {
+			runner.script(lifecycle.RunResult{Outcome: "changed", Evidence: json.RawMessage(`{}`)}, nil)
+			_, _, err := contractCall(capability, operation, execution)
+			if sent := runner.sent(); len(sent) != 0 || !slices.Equal(refusalCodes(err), []string{"engine.request-defect"}) {
+				findings.record(row, "declared-removal-runs-nothing", fmt.Sprintf("%s %s sent %d requests and answered %v", block.ID, operation, len(sent), refusalCodes(err)))
+			}
+		}
+	}
 }
 
 // contractComplaints holds the findings to the known deviations exactly: a
@@ -2561,6 +2592,9 @@ var contractPropertyOperations = map[string][]string{
 // a property that scripts the runner needs an operation that reaches it, and
 // the ones tied to a feature of the row need that feature.
 func contractApplies(row contractRow, property string) bool {
+	if property == "declared-removal-runs-nothing" {
+		return row.declared != ""
+	}
 	if property == "quiescence-unproved" || property == "probe-read-only" {
 		return row.probes && !contractPlanningOnly(row)
 	}

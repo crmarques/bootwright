@@ -204,6 +204,8 @@ block os-hostname-mirror
   exclusive provided-os/mirror
   retains the hostname of mirror
   survives mirror (removed by os-hostname-mirror)
+  effect host-setting machine/mirror/root "the static hostname" retained operator-owned-host
+  basis declared
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 80e9c6c5f96d1d20
   impact close-listener 192.0.2.1:3128
@@ -308,6 +310,8 @@ block machine-hardware-mirror
   group release-claim machines mirror
   retains the server behind mirror, left as it is
   survives mirror (removed by machine-hardware-mirror)
+  effect data machine/mirror/root "the server and everything installed on it" retained operator-owned-host
+  basis declared
 block controller-prerequisites
   Environment/lab-sno-mirror-host controller-prerequisites stage controller request 9d8e4fabe0936dc4
   depends artifact-server-lab-artifacts artifact-server-mirror-artifacts cluster-install-sno cluster-media-sno controller-mirrored-clients dns-lab-dns dns-mirror-dns machine-hardware-mirror machine-sno-01 mirror-files-lab-sno-mirror-host ntp-lab-ntp ntp-mirror-ntp os-hostname-mirror proxy-lab-proxy proxy-mirror-proxy substrate-host-lab-libvirt

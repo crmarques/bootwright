@@ -43,6 +43,17 @@
         ],
         "leavesWith": [
           "server-lab"
+        ],
+        "effects": [
+          {
+            "class": "data",
+            "location": "machine/node-01/root",
+            "object": "the installed operating system",
+            "disposition": {
+              "kind": "leaves-with",
+              "block": "server-lab"
+            }
+          }
         ]
       },
       "kind": "Machine",
@@ -74,7 +85,8 @@
         }
       ],
       "inverse": {
-        "nothing": "the removal of node-01 takes back the unit lab"
+        "nothing": "the removal of node-01 takes back the unit lab",
+        "basis": "declared"
       },
       "kind": "ArtifactServer",
       "object": "lab",

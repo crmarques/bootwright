@@ -167,6 +167,11 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	removal := lifecycle.Removal{Description: firewallDescription(reconciliation.Destroy, request), Impacts: firewallImpacts(reconciliation.Destroy, request)}
 	if request.Preparation {
 		removal.Retains = []string{"the shared host firewall daemon of " + request.Identity.Object}
+		removal.Effects = []reconciliation.LocatedEffect{{
+			Class: reconciliation.EffectHostSetting, Location: "machine/" + request.Identity.Object + "/root", Object: "the firewalld package and its running daemon",
+			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedSharedSoftware},
+		}}
+		removal.TakesNoAction = true
 	}
 	return removal, nil
 }
@@ -221,11 +226,8 @@ func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) 
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeCanceled}, err
 	}
-	if evidence, retained, err := retainedFirewall(execution); retained || err != nil {
-		if err != nil {
-			return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
-		}
-		return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence}, nil
+	if preparation(execution) {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, lifecycle.DeclaredRemovalDefect(execution.Block)
 	}
 	if execution.RetiredWithHosts {
 		evidence, err := retiredFirewall(execution)
@@ -252,11 +254,8 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	if evidence, retained, err := retainedFirewall(execution); retained || err != nil {
-		if err != nil {
-			return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
-		}
-		return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
+	if preparation(execution) {
+		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
 	}
 	if execution.RetiredWithHosts {
 		evidence, err := retiredFirewall(execution)
@@ -274,13 +273,9 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 	return c.observeInstalledRemoval(ctx, execution)
 }
 
-func retainedFirewall(execution lifecycle.Execution) (json.RawMessage, bool, error) {
+func preparation(execution lifecycle.Execution) bool {
 	request, err := DecodeFirewallRequest(execution.Block.Request)
-	if err != nil || !request.Preparation {
-		return nil, false, err
-	}
-	evidence, err := json.Marshal(FirewallEvidence{Absent: true, Postcondition: true, Request: execution.Block.RequestDigest, Services: []FirewallServiceEvidence{}, Version: FirewallEvidenceVersion})
-	return evidence, true, err
+	return err == nil && request.Preparation
 }
 
 func retiredFirewall(execution lifecycle.Execution) (json.RawMessage, error) {

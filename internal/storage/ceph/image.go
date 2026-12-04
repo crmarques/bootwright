@@ -205,7 +205,7 @@ var _ lifecycle.NothingLive = ImageCapability{}
 
 func imageDescription(verb reconciliation.Verb, cluster, image string) (string, []string) {
 	if verb == reconciliation.Destroy {
-		return "release the resolved Ceph image of " + cluster, []string{"release-image " + image}
+		return "release the resolved Ceph image of " + cluster, []string{}
 	}
 	return "resolve the selected Ceph image of " + cluster, []string{"resolve-image " + image}
 }
@@ -258,7 +258,8 @@ func (ImageCapability) Removal(ctx context.Context, block reconciliation.Block) 
 		return lifecycle.Removal{}, err
 	}
 	description, impacts := imageDescription(reconciliation.Destroy, r.Cluster, r.Image)
-	return lifecycle.Removal{Description: description, Impacts: impacts, Consumes: []string{}}, nil
+	return lifecycle.Removal{Description: description, Impacts: impacts, Consumes: []string{},
+		Nothing: "its apply only resolved an image reference this context's records hold", TakesNoAction: true}, nil
 }
 
 func (ImageCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
@@ -346,8 +347,8 @@ func (c ImageCapability) run(ctx context.Context, e lifecycle.Execution, operati
 func (c ImageCapability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	return c.mutate(ctx, e, "apply")
 }
-func (c ImageCapability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	return c.mutate(ctx, e, "destroy")
+func (ImageCapability) Destroy(_ context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
+	return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, lifecycle.DeclaredRemovalDefect(e.Block)
 }
 func (c ImageCapability) mutate(ctx context.Context, e lifecycle.Execution, operation string) (lifecycle.Result, error) {
 	result, r, err := c.run(ctx, e, operation)
@@ -382,19 +383,8 @@ func (c ImageCapability) Observe(ctx context.Context, e lifecycle.Execution) (li
 	return lifecycle.Observation{Effect: imageEffect(evidence, r, false), Evidence: result.Evidence}, nil
 }
 
-func (ImageCapability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
-	if err := ctx.Err(); err != nil {
-		return unknown, err
-	}
-	if _, err := DecodeImageRequest(e.Block.Request); err != nil {
-		return unknown, err
-	}
-	evidence, err := json.Marshal(ImageEvidence{Absent: true, Postcondition: true, Request: e.Block.RequestDigest})
-	if err != nil {
-		return unknown, cephRequestInvalid.Fail("the Ceph image removal evidence cannot be encoded", "")
-	}
-	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
+func (ImageCapability) ObserveRemoval(_ context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
+	return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(e.Block)
 }
 
 func (ImageCapability) RecordProves(block reconciliation.Block, data json.RawMessage) bool {

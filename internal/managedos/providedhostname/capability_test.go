@@ -78,13 +78,20 @@ func TestHostnameRemovalRetainsTheHostWithoutRunningAnAdapter(t *testing.T) {
 		t.Fatal("removal reached the hostname adapter")
 		return lifecycle.RunResult{}, nil
 	}))
-	result, err := capability.Destroy(t.Context(), execution)
-	if err != nil || result.Outcome != reconciliation.OutcomeUnchanged {
-		t.Fatalf("removal = %+v, %v", result, err)
+	removal, err := capability.Removal(t.Context(), execution.Block)
+	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || len(removal.Effects) == 0 {
+		t.Fatalf("the removal declares %+v, %v", removal, err)
 	}
-	var evidence Evidence
-	if err := json.Unmarshal(result.Evidence, &evidence); err != nil || evidence.State != "retained" || !evidence.Postcondition || evidence.Hostname != "witness.example.test" {
-		t.Fatalf("removal evidence = %+v, %v", evidence, err)
+	for _, effect := range removal.Effects {
+		if effect.Location != "machine/witness/root" || effect.Disposition.Reason != reconciliation.RetainedOperatorHost {
+			t.Fatalf("the removal declares the effect %+v", effect)
+		}
+	}
+	if result, err := capability.Destroy(t.Context(), execution); result.Outcome != reconciliation.OutcomeFailed || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
+		t.Fatalf("destroy of a declared removal = %+v, %v", result, err)
+	}
+	if observation, err := capability.ObserveRemoval(t.Context(), execution); observation.Effect != reconciliation.EffectUnknown || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
+		t.Fatalf("removal observation of a declared removal = %+v, %v", observation, err)
 	}
 }
 

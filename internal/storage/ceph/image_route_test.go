@@ -48,7 +48,7 @@ func TestImageRouteComesOnlyFromItsFrozenApplyDependencies(t *testing.T) {
 	if _, err := refused.Observe(context.Background(), execution); err != nil || runner.request.MaterialValues != nil {
 		t.Fatal("observation consumed an acquisition route:", err)
 	}
-	if _, err := refused.Destroy(context.Background(), execution); err != nil || runner.request.MaterialValues != nil {
-		t.Fatal("removal consumed an acquisition route:", err)
+	if _, err := refused.Destroy(context.Background(), execution); err == nil || runner.request.MaterialValues != nil {
+		t.Fatal("a declared removal ran or consumed an acquisition route:", err)
 	}
 }

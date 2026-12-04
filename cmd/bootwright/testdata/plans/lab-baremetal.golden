@@ -101,6 +101,8 @@ block machine-metal-01
   depends os-install-metal-01
   group release-claim machines metal-01
   retains the physical machine metal-01, left as it is
+  effect data machine/metal-01/root "the server and everything installed on it" retained released-machine
+  basis declared
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request bb934c0141de90f0
   depends os-install-metal-01

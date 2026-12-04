@@ -219,7 +219,7 @@ func TestAnSSHReachedServerAndItsBMCDriverConflictInEitherOrder(t *testing.T) {
 // The apply reads the host and completes unchanged only on a complete read of
 // this request, observation reads it again changing nothing, and the removal
 // releases the claim without reading the host.
-func TestTheHardwareReadChangesNothingAndItsReleaseReadsNothing(t *testing.T) {
+func TestTheHardwareReadChangesNothing(t *testing.T) {
 	block := servicesBlock(t)
 	runner := &scripted{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: evidenceOf(t, block.RequestDigest, "52:54:00:9a:1b:01")}}
 	execution := lifecycle.Execution{Block: block, Context: "lab", Attempt: 1}
@@ -234,10 +234,6 @@ func TestTheHardwareReadChangesNothingAndItsReleaseReadsNothing(t *testing.T) {
 	runner.result = lifecycle.RunResult{Outcome: "unchanged", Evidence: evidenceOf(t, "another", "52:54:00:9a:1b:01")}
 	if observed, err := New(runner).Observe(context.Background(), execution); err != nil || observed.Effect != reconciliation.EffectUnknown {
 		t.Fatalf("another request's read observed %+v (%v)", observed, err)
-	}
-	removal, err := New(nil).ObserveRemoval(context.Background(), execution)
-	if err != nil || removal.Effect != reconciliation.EffectCompleted {
-		t.Fatalf("removal = %+v (%v)", removal, err)
 	}
 }
 
@@ -491,10 +487,11 @@ func TestAnAdapterFailureOrUnreadableEvidenceProvesNoRead(t *testing.T) {
 }
 
 // A removal releases the claim and retains the server: its plan names the
-// release with no impact, its destroy completes only on evidence that this
-// request's claim is absent, its observation proves that absence without
-// reading the host, it is always quiescent, and it runs before the controller.
-func TestTheRemovalReleasesTheClaimAndProvesItsAbsence(t *testing.T) {
+// release with no impact and declares no action of its own, so the engine
+// settles it; its Destroy and ObserveRemoval, never called, refuse as a
+// defect and run nothing; it is always quiescent and runs before the
+// controller.
+func TestTheReleaseDeclaresNoActionAndRunsNothing(t *testing.T) {
 	block := servicesBlock(t)
 	capability := New(nil)
 	removal, err := capability.Removal(context.Background(), block)
@@ -510,58 +507,18 @@ func TestTheRemovalReleasesTheClaimAndProvesItsAbsence(t *testing.T) {
 	if _, err := capability.Removal(cancelled, block); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a cancelled removal = %v", err)
 	}
-	if _, err := capability.ObserveRemoval(cancelled, lifecycle.Execution{Block: block}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("a cancelled removal observation = %v", err)
+	if !removal.TakesNoAction || len(removal.Effects) != 1 || removal.Effects[0].Location != "machine/services/root" || removal.Effects[0].Disposition.Reason != reconciliation.RetainedOperatorHost {
+		t.Fatalf("the release declares %+v", removal)
 	}
-	if observed, err := capability.ObserveRemoval(context.Background(), lifecycle.Execution{Block: reconciliation.Block{}}); err == nil || observed.Effect != reconciliation.EffectUnknown {
-		t.Fatalf("a removal observation with no request = %+v (%v)", observed, err)
+	runner := &scripted{}
+	if result, err := New(runner).Destroy(context.Background(), lifecycle.Execution{Block: block}); codeOf(t, err) != "engine.request-defect" || result.Outcome != reconciliation.OutcomeFailed {
+		t.Fatalf("destroy of a declared release = %+v (%v)", result, err)
 	}
-	observed, err := capability.ObserveRemoval(context.Background(), lifecycle.Execution{Block: block})
-	if err != nil || observed.Effect != reconciliation.EffectCompleted {
-		t.Fatalf("observed removal = %+v (%v)", observed, err)
+	if observed, err := New(runner).ObserveRemoval(context.Background(), lifecycle.Execution{Block: block}); codeOf(t, err) != "engine.request-defect" || observed.Effect != reconciliation.EffectUnknown {
+		t.Fatalf("removal observation of a declared release = %+v (%v)", observed, err)
 	}
-	proved, err := decodeEvidence(observed.Evidence)
-	if err != nil || !proved.Absent || !proved.Postcondition || proved.Request != block.RequestDigest || len(proved.Addresses) != 0 {
-		t.Fatalf("removal evidence = %+v (%v)", proved, err)
-	}
-	request, err := DecodeRequest(block.Request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	execution := lifecycle.Execution{Block: block, Context: "lab", Attempt: 1, Material: map[string]secrets.Material{
-		request.Placement.KnownHostsRef: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("malformed")}),
-		request.Placement.PrivateKeyRef: secrets.NewMaterial(map[secrets.Part][]byte{secrets.PrivateKeyPart: []byte("test key")}),
-	}}
-	runner := &scripted{result: lifecycle.RunResult{Outcome: "changed", Evidence: observed.Evidence}}
-	result, err := New(runner).Destroy(context.Background(), execution)
-	if err != nil || result.Outcome != reconciliation.OutcomeChanged || runner.seen.Operation != "destroy" {
-		t.Fatalf("destroy = %+v (%v), ran %+v", result, err, runner.seen)
-	}
-	if runner.seen.Placement != (machine.Placement{Connection: machine.ConnectionLocal, Machine: block.Object}) ||
-		len(runner.seen.Materials) != 0 || len(runner.seen.Material) != 0 {
-		t.Fatalf("destroy used placement %+v and materials %+v", runner.seen.Placement, runner.seen.Materials)
-	}
-	if runner.seen.Digest != block.RequestDigest || !slices.Equal(runner.seen.Canonical, block.Request) {
-		t.Fatal("destroy changed the frozen request or its digest")
-	}
-	for name, evidence := range map[string][]byte{
-		"a read of the host": evidenceOf(t, block.RequestDigest, "52:54:00:9a:1b:01"),
-		"another request":    evidenceOf(t, "another"),
-		"malformed":          []byte(`{}`),
-	} {
-		runner.result = lifecycle.RunResult{Outcome: "changed", Evidence: evidence}
-		result, err := New(runner).Destroy(context.Background(), execution)
-		if code := codeOf(t, err); code != hardwareUnproved.Code || result.Outcome != reconciliation.OutcomeUnknown {
-			t.Errorf("destroy on %s = %+v, %s", name, result, code)
-		}
-	}
-	runner.result = lifecycle.RunResult{Outcome: "maybe", Evidence: observed.Evidence}
-	if result, err := New(runner).Destroy(context.Background(), execution); codeOf(t, err) != hardwareUnproved.Code || result.Outcome != reconciliation.OutcomeUnknown {
-		t.Errorf("destroy with no usable outcome = %+v (%v)", result, err)
-	}
-	runner.err = hardwareUnproved.Fail("the adapter ended", "")
-	if result, err := New(runner).Destroy(context.Background(), execution); err == nil || result.Outcome != reconciliation.OutcomeUnknown {
-		t.Fatalf("a failed adapter destroy = %+v (%v)", result, err)
+	if runner.seen.Operation != "" {
+		t.Fatalf("the declared release ran %+v", runner.seen)
 	}
 	if state, err := capability.Quiescent(context.Background(), lifecycle.Probe{}); err != nil || state.State != lifecycle.Quiescent || !strings.Contains(state.Reason, "retains the server") {
 		t.Fatalf("quiescence = %+v (%v)", state, err)

@@ -605,10 +605,14 @@ func TestExplicitProvidedFirewallPlansWithoutAnInstallationAndRequiresDaemonRead
 		t.Fatal("provided firewall requested an installation proof")
 	}
 	before := len(runner.requests)
-	if removed, err := New(runner).Destroy(context.Background(), execution); err != nil || removed.Outcome != reconciliation.OutcomeUnchanged {
+	removal, err := New(runner).Removal(context.Background(), block)
+	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || len(removal.Effects) != 1 || removal.Effects[0].Disposition.Reason != reconciliation.RetainedSharedSoftware {
+		t.Fatalf("the preparation's removal declares %+v, %v", removal, err)
+	}
+	if removed, err := New(runner).Destroy(context.Background(), execution); removed.Outcome != reconciliation.OutcomeFailed || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
 		t.Fatal(removed, err)
 	}
-	if observed, err := New(runner).ObserveRemoval(context.Background(), execution); err != nil || observed.Effect != reconciliation.EffectCompleted {
+	if observed, err := New(runner).ObserveRemoval(context.Background(), execution); observed.Effect != reconciliation.EffectUnknown || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
 		t.Fatal(observed, err)
 	}
 	if len(runner.requests) != before {

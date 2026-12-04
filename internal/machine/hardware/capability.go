@@ -98,7 +98,12 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	}
 	return lifecycle.Removal{Description: description(reconciliation.Destroy, request), Impacts: impacts(reconciliation.Destroy, request),
 		Retains: []string{"the server behind " + request.Identity.Object + ", left as it is"},
-		Groups:  groups(reconciliation.Destroy, request), Consumes: []string{}}, nil
+		Groups:  groups(reconciliation.Destroy, request), Consumes: []string{},
+		Effects: []reconciliation.LocatedEffect{{
+			Class: reconciliation.EffectData, Location: "machine/" + request.Identity.Object + "/root", Object: "the server and everything installed on it",
+			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost},
+		}},
+		TakesNoAction: true}, nil
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
@@ -131,17 +136,8 @@ func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (l
 	return lifecycle.Result{Outcome: outcome, Evidence: result.Evidence}, nil
 }
 
-func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	result, _, err := c.run(ctx, execution, "destroy")
-	if err != nil {
-		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
-	}
-	outcome, usable := result.Outcome, result.Outcome.Settled()
-	evidence, err := decodeEvidence(result.Evidence)
-	if err != nil || !usable || !evidence.Absent || !evidence.Postcondition || evidence.Request != execution.Block.RequestDigest {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, hardwareUnproved.Fail("the machine hardware adapter did not prove the release of its claim", "")
-	}
-	return lifecycle.Result{Outcome: outcome, Evidence: result.Evidence}, nil
+func (Capability) Destroy(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, lifecycle.DeclaredRemovalDefect(execution.Block)
 }
 
 func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
@@ -157,19 +153,8 @@ func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) 
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Outcome: reconciliation.OutcomeUnchanged, Evidence: result.Evidence}, nil
 }
 
-func (Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
-	if err := ctx.Err(); err != nil {
-		return unknown, err
-	}
-	if _, err := DecodeRequest(execution.Block.Request); err != nil {
-		return unknown, err
-	}
-	evidence, err := json.Marshal(Evidence{Absent: true, Addresses: []string{}, Postcondition: true, Request: execution.Block.RequestDigest, Version: EvidenceVersion})
-	if err != nil {
-		return unknown, hardwareRemovalEvidenceUnencoded.Fail("the machine hardware removal evidence cannot be encoded", "")
-	}
-	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
+func (Capability) ObserveRemoval(_ context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
+	return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
 }
 
 func (Capability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {

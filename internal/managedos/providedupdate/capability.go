@@ -260,7 +260,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if request.Pin != nil && request.Policy != PolicyToLatest {
 		retains = append(retains, "the persistent RHEL release lock on "+request.Identity.Object)
 	}
-	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: retains}, nil
+	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: retains, Effects: effects(request), TakesNoAction: true}, nil
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
@@ -282,21 +282,12 @@ func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Q
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "removal retains the Machine and its installed packages"}, nil
 }
 
-func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	observation, err := c.ObserveRemoval(ctx, execution)
-	return lifecycle.Result{Outcome: observation.Outcome, Evidence: observation.Evidence}, err
+func (Capability) Destroy(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, lifecycle.DeclaredRemovalDefect(execution.Block)
 }
 
-func (Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	if err := ctx.Err(); err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Outcome: reconciliation.OutcomeCanceled}, err
-	}
-	request, err := decodeBlock(execution.Block)
-	if err != nil {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Outcome: reconciliation.OutcomeFailed}, err
-	}
-	evidence, err := json.Marshal(Evidence{Version: EvidenceVersion, State: "retained", Postcondition: true, Request: execution.Block.RequestDigest, Release: request.Release})
-	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence}, err
+func (Capability) ObserveRemoval(_ context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
+	return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
 }
 
 func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
@@ -316,4 +307,14 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
+}
+
+func effects(request Request) []reconciliation.LocatedEffect {
+	root := "machine/" + request.Identity.Object + "/root"
+	effects := []reconciliation.LocatedEffect{{Class: reconciliation.EffectData, Location: root, Object: "the installed updates, the DNF plugin and its receipts", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}}}
+	if request.Pin != nil && request.Policy != PolicyToLatest {
+		effects = append(effects, reconciliation.LocatedEffect{Class: reconciliation.EffectHostSetting, Location: root, Object: "the persistent RHEL release lock in /etc/dnf/vars", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}})
+	}
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return effects
 }
