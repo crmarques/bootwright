@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,12 +22,15 @@ import (
 )
 
 // ledgeredAct is what one adapter run does after it marks its start: wait
-// until each peer of its operation has started, then end with its outcome and
-// evidence, fail, or hold until its run is cancelled.
+// until each peer of its operation has started and each block it follows has
+// ended it, linger, then end with its outcome and evidence, fail, or hold
+// until its run is cancelled.
 type ledgeredAct struct {
 	Outcome  reconciliation.Outcome
 	Evidence string
 	Peers    []string
+	Follows  []string
+	Linger   time.Duration
 	Fail     bool
 	Hold     bool
 }
@@ -45,15 +49,18 @@ type ledgerMark struct {
 	Kind, Block, Operation string
 }
 
-const ledgeredScript = `ledger=$1 block=$2 operation=$3 mode=$4 result=$5; shift 5
+const ledgeredScript = `ledger=$1 block=$2 operation=$3 mode=$4 result=$5 linger=$6; shift 6
 printf '{"phase":"loaded"}\n' >&3; read -r reply <&4
 if [ "$mode" = proof ]; then printf '%s\n' "$result" >&3; exit 0; fi
 printf 'start %s %s\n' "$block" "$operation" >> "$ledger"
 witness="$TMPDIR/ledgered-witness"; : > "$witness"
+awaited=start
 for peer in "$@"; do
+	if [ "$peer" = -- ]; then awaited=end; continue; fi
 	tries=0
-	until grep -qxF "start $peer $operation" "$ledger" || [ "$tries" -ge 400 ]; do tries=$((tries + 1)); sleep 0.025; done
+	until grep -qxF "$awaited $peer $operation" "$ledger" || [ "$tries" -ge 400 ]; do tries=$((tries + 1)); sleep 0.025; done
 done
+sleep "$linger"
 case "$mode" in
 hold) read -r reply <&4; exit 1 ;;
 fail) printf 'fail %s %s\n' "$block" "$operation" >> "$ledger"; exit 1 ;;
@@ -74,7 +81,7 @@ func newLedgeredAdapters(t *testing.T, act func(block, operation string) ledgere
 func (a *ledgeredAdapters) command(block, operation string, arguments []string) *exec.Cmd {
 	if len(arguments) != 0 && strings.HasSuffix(arguments[len(arguments)-1], "/machine/privilege_observe.yml") {
 		return exec.Command("/bin/sh", "-c", ledgeredScript, "ledgered", a.ledger, block, operation, "proof",
-			`{"evidence":{"uid":0},"outcome":"unchanged","phase":"completed"}`)
+			`{"evidence":{"uid":0},"outcome":"unchanged","phase":"completed"}`, "0")
 	}
 	act := a.act(block, operation)
 	mode := "complete"
@@ -89,7 +96,9 @@ func (a *ledgeredAdapters) command(block, operation string, arguments []string) 
 		evidence = "{}"
 	}
 	result := `{"evidence":` + evidence + `,"outcome":"` + string(act.Outcome) + `","phase":"completed"}`
-	return exec.Command("/bin/sh", append([]string{"-c", ledgeredScript, "ledgered", a.ledger, block, operation, mode, result}, act.Peers...)...)
+	linger := strconv.FormatFloat(act.Linger.Seconds(), 'f', 3, 64)
+	script := append([]string{"-c", ledgeredScript, "ledgered", a.ledger, block, operation, mode, result, linger}, act.Peers...)
+	return exec.Command("/bin/sh", append(append(script, "--"), act.Follows...)...)
 }
 
 func (a *ledgeredAdapters) marks(t *testing.T) []ledgerMark {
