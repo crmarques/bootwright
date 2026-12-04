@@ -20,8 +20,7 @@ boundaries.
 
 ## Compiler boundary
 
-`validate` and `render effective` discover desired-state YAML and the permitted
-add-on provenance marker, then decode, normalize, validate and render selected
+`validate` and `render effective` discover desired-state YAML, then decode, normalize, validate and render selected
 state. They never follow typed payload paths to stat, open, hash, extract or
 execute Secret, media, manifest, playbook or other payload bytes. They perform
 no filesystem writes, random generation, subprocesses, network or live-target

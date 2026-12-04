@@ -33,10 +33,8 @@ type discovery struct {
 	identities  map[string]syscall.Stat_t
 	directories map[string]syscall.Stat_t
 	files       map[string]discoveredFile
-	markers     map[string]discoveredFile
 	entries     int
 	filePaths   int
-	markerPaths int
 	secrets     []string
 }
 
@@ -81,7 +79,7 @@ func (r Reader) ReadFile(ctx context.Context, path string, maximum int) ([]byte,
 	if stat.Mode&syscall.S_IFMT != syscall.S_IFREG {
 		return nil, failure("input.read", "input source must be a regular file without symbolic links", path)
 	}
-	if err := scan.candidate(absolute, stat, false); err != nil {
+	if err := scan.candidate(absolute, stat); err != nil {
 		return nil, err
 	}
 	files, err := scan.readFiles(scan.files, maximum, maximum, "input file bytes", "input file bytes")
@@ -143,15 +141,11 @@ func (r Reader) read(ctx context.Context, paths []string, directoryOnly bool) (d
 	if err != nil {
 		return desiredstate.Sources{}, err
 	}
-	markers, err := scan.readFiles(scan.markers, desiredstate.MaxMarkerBytes, desiredstate.MaxAllMarkerBytes, "native add-on marker bytes", "aggregate native add-on marker bytes")
-	if err != nil {
-		return desiredstate.Sources{}, err
-	}
 	if err := scan.verifyDirectories(); err != nil {
 		return desiredstate.Sources{}, err
 	}
 	slices.Sort(scan.secrets)
-	return desiredstate.Sources{Roots: roots, Files: files, Markers: markers, SkippedSecrets: slices.Compact(scan.secrets)}, nil
+	return desiredstate.Sources{Roots: roots, Files: files, Markers: []desiredstate.SourceFile{}, SkippedSecrets: slices.Compact(scan.secrets)}, nil
 }
 
 // begin starts the one session every open of an acquisition goes through;
@@ -193,7 +187,7 @@ func discoverThrough(ctx context.Context, session FileSession) (*discovery, erro
 	return &discovery{
 		ctx: ctx, session: session, listing: readDirectoryEntries, root: root, rootReads: syscall.Geteuid() == 0,
 		identities: make(map[string]syscall.Stat_t), directories: make(map[string]syscall.Stat_t),
-		files: make(map[string]discoveredFile), markers: make(map[string]discoveredFile),
+		files: make(map[string]discoveredFile),
 	}, nil
 }
 
@@ -220,16 +214,7 @@ func (s *discovery) source(path string, directoryOnly bool) error {
 		if !yamlPath(path) {
 			return failure("input.read", "input file must end in lowercase .yaml or .yml", path)
 		}
-		if err := s.candidate(path, stat, false); err != nil {
-			return err
-		}
-		if filepath.Base(path) == "add-on.yaml" {
-			markerPath := filepath.Join(filepath.Dir(path), ".bootwright-addon")
-			if markerPosition(markerPath) {
-				return s.optionalMarker(markerPath)
-			}
-		}
-		return nil
+		return s.candidate(path, stat)
 	case syscall.S_IFLNK:
 		return diagnostics.NewFailureWithRemediation("input.symlink", "input source is a symbolic link", path, realPathRemedy)
 	default:
@@ -263,7 +248,6 @@ func (s *discovery) directory(path string, depth int) error {
 		if depth+1 > desiredstate.MaxPathDepth {
 			return limit("descendant path depth", desiredstate.MaxPathDepth, child)
 		}
-		marker := markerPosition(child)
 		var handle *os.File
 		var stat syscall.Stat_t
 		isDir := entry.kind == syscall.DT_DIR
@@ -274,11 +258,11 @@ func (s *discovery) directory(path string, depth int) error {
 			}
 			isDir = stat.Mode&syscall.S_IFMT == syscall.S_IFDIR
 		}
-		if isDir && desiredstate.SkippedDirectory(entry.name) && !marker || !isDir && !yamlPath(child) && !marker {
+		if isDir && desiredstate.SkippedDirectory(entry.name) || !isDir && !yamlPath(child) {
 			if handle != nil {
 				handle.Close()
 			}
-			if isDir && entry.name == desiredstate.SecretsDirectory && !marker {
+			if isDir && entry.name == desiredstate.SecretsDirectory {
 				budget := desiredstate.MaxEntries
 				if s.holdsYAML(file, entry.name, depth+1, &budget) {
 					s.secrets = append(s.secrets, child)
@@ -297,11 +281,7 @@ func (s *discovery) directory(path string, depth int) error {
 			}
 		}
 		handle.Close()
-		if marker {
-			if err := s.candidate(child, stat, true); err != nil {
-				return err
-			}
-		} else if stat.Mode&syscall.S_IFMT == syscall.S_IFDIR {
+		if stat.Mode&syscall.S_IFMT == syscall.S_IFDIR {
 			if desiredstate.SkippedDirectory(entry.name) {
 				continue
 			}
@@ -312,7 +292,7 @@ func (s *discovery) directory(path string, depth int) error {
 				return err
 			}
 		} else if yamlPath(child) {
-			if err := s.candidate(child, stat, false); err != nil {
+			if err := s.candidate(child, stat); err != nil {
 				return err
 			}
 		}
@@ -354,27 +334,16 @@ func (s *discovery) holdsYAML(parent *os.File, name string, depth int, budget *i
 	return false
 }
 
-func (s *discovery) candidate(path string, stat syscall.Stat_t, marker bool) error {
-	collection := s.files
-	if marker {
-		collection = s.markers
-	}
-	if prior, exists := collection[path]; exists {
+func (s *discovery) candidate(path string, stat syscall.Stat_t) error {
+	if prior, exists := s.files[path]; exists {
 		if !nativefs.SameStable(prior.before, stat) {
 			return failure("input.read", "input changed during discovery", path)
 		}
 		return nil
 	}
-	if marker {
-		s.markerPaths++
-		if s.markerPaths > desiredstate.MaxMarkers {
-			return limit("native add-on marker candidate paths", desiredstate.MaxMarkers, path)
-		}
-	} else {
-		s.filePaths++
-		if s.filePaths > desiredstate.MaxFiles {
-			return limit("YAML-suffix candidate paths", desiredstate.MaxFiles, path)
-		}
+	s.filePaths++
+	if s.filePaths > desiredstate.MaxFiles {
+		return limit("YAML-suffix candidate paths", desiredstate.MaxFiles, path)
 	}
 	if stat.Mode&syscall.S_IFMT == syscall.S_IFLNK {
 		return diagnostics.NewFailureWithRemediation("input.symlink", "input candidate is a symbolic link", path, "replace the symbolic link with a copy of the file it names")
@@ -385,21 +354,8 @@ func (s *discovery) candidate(path string, stat syscall.Stat_t, marker bool) err
 	if stat.Nlink != 1 {
 		return diagnostics.NewFailureWithRemediation("input.symlink", "input candidate has more than one hard link", path, "replace the hard link with a copy of the file")
 	}
-	collection[path] = discoveredFile{path: path, before: stat}
+	s.files[path] = discoveredFile{path: path, before: stat}
 	return nil
-}
-
-func (s *discovery) optionalMarker(path string) error {
-	file, stat, err := s.openPath(path, pathHandle)
-	if err != nil {
-		var problem *diagnostics.Failure
-		if errors.As(err, &problem) && len(problem.Diagnostics) == 1 && problem.Diagnostics[0].Code == "input.not-found" {
-			return nil
-		}
-		return err
-	}
-	defer file.Close()
-	return s.candidate(path, stat, true)
 }
 
 func (s *discovery) readFiles(candidates map[string]discoveredFile, maximum, aggregate int, singleName, aggregateName string) ([]desiredstate.SourceFile, error) {
@@ -712,11 +668,6 @@ func readDenied(root bool, path string) error {
 
 func yamlPath(path string) bool {
 	return strings.HasSuffix(path, ".yaml") || strings.HasSuffix(path, ".yml")
-}
-
-func markerPosition(path string) bool {
-	parts := strings.Split(filepath.ToSlash(path), "/")
-	return len(parts) >= 4 && parts[len(parts)-4] == "add-ons" && parts[len(parts)-3] == "_store" && parts[len(parts)-1] == ".bootwright-addon"
 }
 
 func failure(code, message, path string) error {

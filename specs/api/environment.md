@@ -171,11 +171,6 @@ spec:
     - ocp-01
 ```
 
-The input reader reads, bounds and records the
-`add-ons/_store/<name>/.bootwright-addon` markers under
-[the API input rules](input.md#discovery); with every discovered file
-selected they grant nothing.
-
 `spec.containerClusters` and `spec.storageClusters` select effective cluster
 roots after decoding and reference-independent normalization. Each
 authored list must be non-empty, contain unique names, and resolve to its

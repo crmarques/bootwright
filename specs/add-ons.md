@@ -19,8 +19,7 @@ select [drivers](deferred/add-ons-design.md), inventory, retry policy or
 lifecycle order, and cannot select executable code except as that shape. A step
 that names a playbook, roles or collections is admitted as inert data and
 makes its package lifecycle-ineligible regardless of origin. The
-[compiler boundary](api.md#compiler-boundary) applies to declarations and
-provenance markers.
+[compiler boundary](api.md#compiler-boundary) applies to declarations.
 
 An authored OLM add-on's catalog image and ClusterServiceVersion are code the
 author chooses, and the operator they install runs with the privileges that
@@ -38,10 +37,7 @@ path only a `statusPhase` check of a `CustomResourceDefinition` may read.
 Nothing is discovered ambiently. Working directories, `PATH`, environment
 variables, user configuration, Ansible paths, network registries and global
 plugin locations contribute no package, and desired state and package fields
-cannot select a hidden catalog. A `.bootwright-addon` marker the input reader
-records under [Environment selection](api/environment.md#cluster-selection)
-grants nothing; it proves no signature, package version, manifest,
-compatibility or execution authority.
+cannot select a hidden catalog.
 
 Add-ons consume the published capabilities of Container cluster, Storage,
 Machine and Secrets; they cannot bypass those invariants or invoke another

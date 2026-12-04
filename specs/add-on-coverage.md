@@ -437,8 +437,7 @@ operator provides, its packages and its operator gate.
 Designs M4 leaves out are parked items, each with its reason and the evidence
 that would revive it: online removal of one instance
 ([B769](milestones/backlog.md#b769)), add-on preflight
-([B770](milestones/backlog.md#b770)), the `add-ons/_store` selection
-exception's removal ([B771](milestones/backlog.md#b771)), OLM v1
+([B770](milestones/backlog.md#b770)), OLM v1
 ([B772](milestones/backlog.md#b772)), the global pull-secret merge
 ([B773](milestones/backlog.md#b773)), a least-privilege cluster identity
 ([B774](milestones/backlog.md#b774)), NMState's disconnected probe host

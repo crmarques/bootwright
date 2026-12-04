@@ -146,10 +146,10 @@ func TestDiscoveredYAMLSymlinkIsRejected(t *testing.T) {
 	assertFailure(t, result, err, "input.symlink")
 }
 
-func TestReadOnlyExactAddonMarkerPositions(t *testing.T) {
+func TestReaderIgnoresAddonMarkers(t *testing.T) {
 	root := t.TempDir()
 	descriptor := writeFixture(t, root, "add-ons/_store/example/add-on.yaml", "descriptor")
-	marker := writeFixture(t, root, "add-ons/_store/example/.bootwright-addon", "example\n")
+	writeFixture(t, root, "add-ons/_store/example/.bootwright-addon", "example\n")
 	writeFixture(t, root, "add-ons/example/.bootwright-addon", strings.Repeat("x", 1000))
 	writeFixture(t, root, "unrelated/_store/example/.bootwright-addon", strings.Repeat("x", 1000))
 	writeFixture(t, root, ".bootwright-addon", strings.Repeat("x", 1000))
@@ -158,34 +158,25 @@ func TestReadOnlyExactAddonMarkerPositions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := sourcePaths(result.Markers); !reflect.DeepEqual(got, []string{marker}) {
-			t.Fatalf("markers = %v", got)
+		if len(result.Markers) != 0 {
+			t.Fatalf("markers = %v", sourcePaths(result.Markers))
 		}
-		if string(result.Markers[0].Bytes()) != "example\n" {
-			t.Fatal("marker bytes changed")
+		if got := sourcePaths(result.Files); !reflect.DeepEqual(got, []string{descriptor}) {
+			t.Fatalf("files = %v", got)
 		}
-	}
-	if err := os.Remove(marker); err != nil {
-		t.Fatal(err)
-	}
-	result, err := (Reader{}).Read(context.Background(), []string{descriptor})
-	if err != nil || len(result.Markers) != 0 {
-		t.Fatalf("missing marker result = %v, %v", result.Markers, err)
 	}
 }
 
-func TestUnsafeMarkersFailAdmission(t *testing.T) {
+func TestUnsafeMarkerShapesAreNeverOpened(t *testing.T) {
 	for _, kind := range []string{"symlink", "hardlink", "directory", "fifo", "oversized"} {
 		t.Run(kind, func(t *testing.T) {
 			root := t.TempDir()
 			descriptor := writeFixture(t, root, "add-ons/_store/example/add-on.yaml", "descriptor")
 			marker := filepath.Join(filepath.Dir(descriptor), ".bootwright-addon")
-			code := "input.read"
 			switch kind {
 			case "symlink", "hardlink":
 				target := writeFixture(t, root, "private", "payload sentinel")
 				mustLink(t, target, marker, kind == "symlink")
-				code = "input.symlink"
 			case "directory":
 				if err := os.Mkdir(marker, 0700); err != nil {
 					t.Fatal(err)
@@ -196,10 +187,11 @@ func TestUnsafeMarkersFailAdmission(t *testing.T) {
 				}
 			case "oversized":
 				writeFixture(t, root, "add-ons/_store/example/.bootwright-addon", strings.Repeat("x", desiredstate.MaxMarkerBytes+1))
-				code = "input.limit"
 			}
 			result, err := (Reader{}).Read(context.Background(), []string{root})
-			assertFailure(t, result, err, code)
+			if err != nil || len(result.Markers) != 0 || !reflect.DeepEqual(sourcePaths(result.Files), []string{descriptor}) {
+				t.Fatalf("marker shape %s = %v, %v", kind, result, err)
+			}
 		})
 	}
 }
@@ -217,14 +209,6 @@ func TestReadByteLimitsAreInclusive(t *testing.T) {
 	}
 	result, err = (Reader{}).Read(context.Background(), []string{path})
 	assertLimit(t, result, err, "YAML file bytes", desiredstate.MaxFileBytes)
-	marker := writeFixture(t, root, "add-ons/_store/example/.bootwright-addon", strings.Repeat("x", desiredstate.MaxMarkerBytes))
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	result, err = (Reader{}).Read(context.Background(), []string{root})
-	if err != nil || len(result.Markers) != 1 || result.Markers[0].Size() != desiredstate.MaxMarkerBytes || result.Markers[0].Path() != marker {
-		t.Fatalf("inclusive marker limit failed: %v", err)
-	}
 }
 
 func TestReadAggregateBytesAndDeduplicatedFiles(t *testing.T) {
@@ -244,31 +228,17 @@ func TestReadAggregateBytesAndDeduplicatedFiles(t *testing.T) {
 }
 
 func TestReadCandidateLimits(t *testing.T) {
-	for _, markers := range []bool{false, true} {
-		t.Run(fmt.Sprintf("markers=%v", markers), func(t *testing.T) {
-			root := t.TempDir()
-			count := desiredstate.MaxFiles
-			name := "YAML-suffix candidate paths"
-			path := func(index int) string { return fmt.Sprintf("%04d.yaml", index) }
-			content := ""
-			if markers {
-				count = desiredstate.MaxMarkers
-				name = "native add-on marker candidate paths"
-				path = func(index int) string { return fmt.Sprintf("add-ons/_store/example-%04d/.bootwright-addon", index) }
-				content = strings.Repeat("x", desiredstate.MaxMarkerBytes)
-			}
-			for index := range count {
-				writeFixture(t, root, path(index), content)
-			}
-			result, err := (Reader{}).Read(context.Background(), []string{root})
-			if err != nil || len(result.Files)+len(result.Markers) != count {
-				t.Fatalf("inclusive candidate limit failed: %v", err)
-			}
-			writeFixture(t, root, path(count), content)
-			result, err = (Reader{}).Read(context.Background(), []string{root})
-			assertLimit(t, result, err, name, count)
-		})
+	root := t.TempDir()
+	for index := range desiredstate.MaxFiles {
+		writeFixture(t, root, fmt.Sprintf("%04d.yaml", index), "")
 	}
+	result, err := (Reader{}).Read(context.Background(), []string{root})
+	if err != nil || len(result.Files) != desiredstate.MaxFiles {
+		t.Fatalf("inclusive candidate limit failed: %v", err)
+	}
+	writeFixture(t, root, fmt.Sprintf("%04d.yaml", desiredstate.MaxFiles), "")
+	result, err = (Reader{}).Read(context.Background(), []string{root})
+	assertLimit(t, result, err, "YAML-suffix candidate paths", desiredstate.MaxFiles)
 }
 
 func TestReadCountsEveryEnumeratedEntry(t *testing.T) {

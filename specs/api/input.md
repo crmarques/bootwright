@@ -32,7 +32,7 @@ whose basename is exactly `vendor`, `node_modules`, `playbooks`, `roles`,
 `collections`, `manifests`, or `secrets`. The last five names are fixed payload
 roots and are never desired-state inputs.
 Directory symlinks are not followed, and a discovered YAML symlink refuses with
-`input.symlink`. Every discovered YAML candidate and add-on marker is a regular file with
+`input.symlink`. Every discovered YAML candidate is a regular file with
 exactly one link; a hard-linked one refuses with `input.symlink`, as a symbolic
 link does. Paths are cleaned to absolute paths and ordered lexically. A missing
 source refuses with `input.not-found`; a symlinked source refuses with
@@ -104,9 +104,6 @@ slots for the `input.limit` sentinel.
 | Descendant path depth | 32 segments below the input root |
 | Filesystem entries enumerated | 65,536 across all visited directories |
 | YAML-suffix candidate paths | 4,096 |
-| Native add-on marker candidate paths | 4,096 |
-| One native add-on marker | 64 bytes |
-| All native add-on markers | 262,144 bytes (256 KiB) |
 | One YAML file | 2,097,152 bytes (2 MiB) |
 | All discovered YAML files | 33,554,432 bytes (32 MiB) |
 | YAML stream documents | 256 per file and 8,192 in aggregate |
@@ -126,11 +123,8 @@ from verified opened handles, checking per-file size before proportional
 buffer/parse allocation. Each admitted file counts once across Environment
 scanning and selected-state decoding, even if later excluded.
 
-Count marker candidates at the Environment schema's exact sibling
-position/basename before type, link, stability, size or grammar checks. Process
-candidates lexically; check per-marker bytes before grammar and aggregate bytes,
-in table order. Read at most the remaining applicable budget plus one byte;
-never allocate from an untrusted declared size.
+Process candidates lexically. Read at most the remaining applicable budget plus
+one byte; never allocate from an untrusted declared size.
 
 Count every composed stream document, including empty ones, before schema
 decoding. Its document node has depth zero; every child edge adds one. Count
