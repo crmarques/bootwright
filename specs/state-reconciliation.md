@@ -1706,6 +1706,11 @@ decision a `running` block that no live invocation holds is unproved as an
 `unknown` one is, so its operation is resolved first: a removal holding a
 `failed` and a `running` step is continued, resolving that step, exactly as
 one holding a `failed` and an `unknown` step is, and is not replaced.
+Status reads the same records while an invocation runs, and cannot tell a
+`running` step that invocation holds from one nothing holds: during a live
+invocation it shows the state and next action those records give, so a
+step that failed beside siblings still in flight reads `failed` with the
+next action `resolve` until that invocation records its outcome.
 
 | Operation state | Holds when |
 | --- | --- |
