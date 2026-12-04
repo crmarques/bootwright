@@ -28,7 +28,9 @@ Each operation's worst case, from the bounds in redfish_control:
   retry of a PATCH answered 412. established makes none.
 - boot: at most 60 s, and 570 s with timeouts (the system read, two PATCHes,
   12 read-backs and the two PATCHes the read-back poll may send again after a
-  PATCH lost in transport, WRITE_ATTEMPTS 3 sends in all).
+  PATCH lost in transport, WRITE_ATTEMPTS 3 sends in all). A PATCH answered
+  409, 429 or 503 is sent again after BOOT_BUSY_DELAYS 5 and 10 s, with a
+  system read for its tag each time, WRITE_ATTEMPTS sends in all.
 - power-on, power-off and shutdown: at most attempts x 2 s, and attempts x 32 s
   with timeouts, plus three requests (the system read, an ActionInfo and the
   reset) and the two resets the poll may send again after one that never

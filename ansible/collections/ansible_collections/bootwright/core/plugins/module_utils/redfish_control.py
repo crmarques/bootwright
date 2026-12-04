@@ -64,6 +64,12 @@ INSERT_FETCH_DELAYS = (15, 30, 60, 120)
 # because it sets the same values again. A reset that may have arrived is never
 # sent twice; its poll decides.
 WRITE_ATTEMPTS = 3
+# A boot selection answered 409, 429 or 503, which a controller busy right after
+# a media attach does, is sent again after each of these pauses, so at most
+# WRITE_ATTEMPTS sends in all; the reset and power requests are never sent again
+# on such an answer, since sending them twice is not the same as sending them once.
+BOOT_BUSY_DELAYS = (5, 10)
+BOOT_BUSY_STATUSES = (409, 429, 503)
 # A read nothing answered because the connection was lost, or that the controller
 # answered as busy or failing, is made again after each of these pauses, so at
 # most twice more. A 429's own numeric Retry-After sets the pause instead, cut
@@ -1086,12 +1092,8 @@ class Client:
         budget and a stop end the read-back poll as they end `_await`'s.
         """
         doing = "selecting the boot device"
-        tag = self._tag()
         payload = {"Boot": {"BootSourceOverrideEnabled": "Once", "BootSourceOverrideTarget": target}}
-        status, body, _headers = self.fetch(
-            method="PATCH", payload=payload, headers={"If-Match": tag} if tag else {}, doing=doing)
-        if status == 412:
-            status, body, _headers = self.fetch(method="PATCH", payload=payload, headers={"If-Match": "*"}, doing=doing)
+        status, body = self._patch_boot(payload, doing)
         if status != 0 and not 200 <= status < 300:
             raise _failure(doing, self.endpoint, status, body)
 
@@ -1104,6 +1106,24 @@ class Client:
                              budget, stop, self.resender(send, True) if status == 0 else None)
         if status is not None:
             raise _failure(doing, self.endpoint, status, None, "the system does not report %s for the next boot" % target)
+
+    def _patch_boot(self, payload, doing):
+        """The boot selection's PATCH and its answer, sent again while the controller is busy.
+
+        A 409, 429 or 503 is sent again after each of BOOT_BUSY_DELAYS with the tag
+        a fresh read gives, since the PATCH sets the same values again; a 412 is
+        retried once with `*`. The target proof before each write is repeated by
+        `fetch`, as for every write.
+        """
+        for delay in (*BOOT_BUSY_DELAYS, None):
+            tag = self._tag()
+            status, body, _headers = self.fetch(
+                method="PATCH", payload=payload, headers={"If-Match": tag} if tag else {}, doing=doing)
+            if status == 412:
+                status, body, _headers = self.fetch(method="PATCH", payload=payload, headers={"If-Match": "*"}, doing=doing)
+            if delay is None or status not in BOOT_BUSY_STATUSES:
+                return status, body
+            self.sleep(delay)
 
     def _tag(self):
         system = self.system()

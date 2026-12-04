@@ -229,6 +229,61 @@ def test_a_resend_takes_only_what_the_poll_budget_leaves(monkeypatch):
     assert [row[3] for row in controller.requests if row[0] == "PATCH"] == [redfish_control.REQUEST_TIMEOUT, 12]
 
 
+# A boot selection answered 409, 429 or 503, which a controller busy right after
+# a media attach does, sets the same values again when it is sent again, so it
+# is sent after a pause with the tag a fresh read gives, at most WRITE_ATTEMPTS
+# sends in all. A reset answered the same way is never sent again.
+@pytest.mark.parametrize("status", [409, 429, 503])
+def test_a_boot_selection_answered_busy_is_patched_again_with_a_fresh_tag(monkeypatch, status):
+    controller = Controller(system(), refused(status), system(tag='W/"2"'), Reply(), system(target="Cd", tag='W/"3"'))
+    driven = client(monkeypatch, controller)
+    driven.boot_once("Cd")
+    assert controller.writes() == [("PATCH", ENDPOINT, 'W/"1"'), ("PATCH", ENDPOINT, 'W/"2"')]
+    assert driven.pauses == [5] and controller.answers == []
+
+
+def test_a_boot_selection_that_stays_busy_is_sent_the_bound_with_growing_pauses(monkeypatch):
+    controller = Controller(system(), refused(503), system(tag='W/"2"'), refused(409), system(tag='W/"3"'), Reply(),
+                            system(target="Cd"))
+    driven = client(monkeypatch, controller)
+    driven.boot_once("Cd")
+    assert [row[2] for row in controller.writes()] == ['W/"1"', 'W/"2"', 'W/"3"'] and driven.pauses == [5, 10]
+    assert redfish_control.BOOT_BUSY_DELAYS == (5, 10) and len(redfish_control.BOOT_BUSY_DELAYS) + 1 == redfish_control.WRITE_ATTEMPTS
+
+
+def test_a_boot_selection_busy_at_every_send_fails_with_the_controllers_answer(monkeypatch):
+    controller = Controller(system(), refused(503), system(tag='W/"2"'), refused(429), system(tag='W/"3"'), refused(503))
+    driven = client(monkeypatch, controller)
+    with pytest.raises(redfish_control.ControllerError, match="HTTP 503"):
+        driven.boot_once("Cd")
+    assert len(controller.writes()) == redfish_control.WRITE_ATTEMPTS and controller.answers == []
+    assert driven.pauses == [5, 10]
+
+
+def test_a_precondition_failure_after_a_busy_answer_still_retries_with_the_wildcard(monkeypatch):
+    controller = Controller(system(), refused(409), system(tag='W/"2"'), refused(412), Reply(), system(target="Cd"))
+    driven = client(monkeypatch, controller)
+    driven.boot_once("Cd")
+    assert [row[2] for row in controller.writes()] == ['W/"1"', 'W/"2"', "*"] and driven.pauses == [5]
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 500, 501, 502])
+def test_a_boot_selection_the_controller_refused_otherwise_is_never_sent_again(monkeypatch, status):
+    controller = Controller(system(), refused(status))
+    driven = client(monkeypatch, controller)
+    with pytest.raises(redfish_control.ControllerError, match="HTTP %d" % status):
+        driven.boot_once("Cd")
+    assert len(controller.writes()) == 1 and driven.pauses == []
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_a_reset_answered_busy_is_never_sent_again(monkeypatch, status):
+    controller = Controller(system(), refused(status))
+    with pytest.raises(redfish_control.ControllerError, match="HTTP %d" % status):
+        client(monkeypatch, controller).power("On", "On", attempts=3)
+    assert controller.writes() == [POST]
+
+
 def firmware(monkeypatch, controller):
     step = redfish_firmware.Convergence(client(monkeypatch, controller), "enforce", {})
     return step
