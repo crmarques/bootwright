@@ -86,3 +86,26 @@ func TestADecisionLeavesTheCommandItServesAsItWas(t *testing.T) {
 		})
 	}
 }
+
+func TestAnApplyRefusesTheCommandFieldsOnlyADestroyTakes(t *testing.T) {
+	t.Parallel()
+	for name, asked := range map[string]Command{
+		"floor":        {Floor: string(reconciliation.StageMachines)},
+		"clusters":     {FloorClusters: []string{"a"}},
+		"keep-going":   {KeepGoing: true},
+		"relaxation":   {Relaxations: map[string]string{"rhel-01": "retain"}},
+		"unregistered": {Unregistered: []string{"rhel-02"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := scheduled(t, 1, definition("provider"))
+			before := untouchedOf(h)
+			_, applied := h.service.Apply(t.Context(), ApplyRequest{ContextName: testContextName, Command: asked, SkipConfirmation: true})
+			_, previewed := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Apply, Command: asked})
+			if firstCode(applied) != engineInputInvalid.Code || firstCode(previewed) != engineInputInvalid.Code {
+				t.Fatalf("an apply asked %+v returned %v, its preview %v; want %s", asked, applied, previewed, engineInputInvalid.Code)
+			}
+			before.require(t, h)
+		})
+	}
+}

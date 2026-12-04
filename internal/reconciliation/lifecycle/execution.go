@@ -7,7 +7,7 @@ import (
 )
 
 func (s Service) Apply(ctx context.Context, request ApplyRequest) (*OperationResult, error) {
-	fixed, err := parallelismOf(request.Command.Parallelism)
+	fixed, err := planCommandOf(reconciliation.Apply, request.Command)
 	if err != nil {
 		return nil, err
 	}
