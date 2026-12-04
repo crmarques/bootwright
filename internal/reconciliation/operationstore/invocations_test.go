@@ -342,3 +342,66 @@ func invocationCode(err error) string {
 	}
 	return ""
 }
+
+// A continuing apply invocation keeps the first passes of both removals, the
+// one that takes the apply back and the one that replaces it: its receipt is
+// refused one entry or one byte into the second removal's first pass, and
+// admitted with that pass free.
+func TestAContinuingInvocationKeepsTheRoomOfBothRemovals(t *testing.T) {
+	ctx := context.Background()
+	admitted := func(t *testing.T) (*Store, *memoryArea, Operation, reconciliation.Plan, ApplyInvocation, reservation) {
+		store, area := newStore(t)
+		plan := testPlan(t, "alpha", "beta")
+		operation := testOperation(t, plan)
+		request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}
+		first, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.FinishApplyInvocation(ctx, first, InvocationFailed); err != nil {
+			t.Fatal(err)
+		}
+		pass, err := store.firstRemoval(ctx, operation, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store, area, operation, plan, request, pass
+	}
+	t.Run("entries", func(t *testing.T) {
+		store, area, operation, plan, request, pass := admitted(t)
+		area.files["filled/record-0"] = []byte("{}\n")
+		held, _, err := store.area.Usage(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fillers := MaxEntries - RemovalOperations*pass.entries + 1 - held
+		for index := 1; index <= fillers; index++ {
+			area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
+		}
+		data := slices.Clone(area.files[ApplyInvocationRecordPath])
+		if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); !AtTheBound(err) ||
+			!bytes.Equal(data, area.files[ApplyInvocationRecordPath]) {
+			t.Fatalf("a receipt one entry into the replacing removal's first pass = %v", err)
+		}
+		delete(area.files, fmt.Sprintf("filled/record-%d", fillers))
+		if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); err != nil {
+			t.Fatalf("a receipt with both removals' first passes free = %+v", diagnostics.Of(err))
+		}
+	})
+	t.Run("bytes", func(t *testing.T) {
+		store, area, operation, plan, request, pass := admitted(t)
+		_, size, err := store.area.Usage(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		area.files["retained.bin"] = make([]byte, MaxBytes-RemovalOperations*pass.bytes+1-size)
+		data := slices.Clone(area.files[ApplyInvocationRecordPath])
+		if _, err := store.AdmitApplyInvocation(ctx, request, operation, plan, false); !AtTheBound(err) ||
+			!bytes.Equal(data, area.files[ApplyInvocationRecordPath]) {
+			t.Fatalf("a receipt one byte into the replacing removal's first pass = %v", err)
+		}
+	})
+}

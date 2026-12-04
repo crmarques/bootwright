@@ -264,7 +264,7 @@ func admitOperations(retained int, plan reconciliation.Plan) error {
 	if plan.Verb == reconciliation.Destroy {
 		return refuseAtTheBound(holds + ", and this removal needs room for its own")
 	}
-	return refuseAtTheBound(fmt.Sprintf("%s, and this apply needs room for %d: its own, that of the removal that takes back what the context would own, and that of one removal that replaces it", holds, needed))
+	return refuseAtTheBound(fmt.Sprintf("%s, and this apply needs room for %d: its own, those of the removals that take back what the context would own, a staged destroy at each floor and the one that widens them, and that of one removal that replaces it", holds, needed))
 }
 
 // admit budgets the operation, an apply with its removal room, excluding its claim.
@@ -414,7 +414,7 @@ type reservation struct {
 	bytes   int64
 }
 
-// firstRemoval is read from the apply the index names, whatever operation writes.
+// firstRemoval is read from the apply the index names or its removal takes back.
 func (s *Store) firstRemoval(ctx context.Context, operation Operation, plan reconciliation.Plan) (reservation, error) {
 	current, err := s.current(ctx)
 	if err != nil {
@@ -433,7 +433,13 @@ func (s *Store) firstRemoval(ctx context.Context, operation Operation, plan reco
 		if err != nil {
 			return reservation{}, err
 		}
-		if record.Verb == reconciliation.Apply {
+		if record.Verb == reconciliation.Destroy && record.Source != "" && record.Source != operation.ID {
+			current = record.Source
+			if record, _, err = s.readOperation(ctx, current); err != nil {
+				return reservation{}, err
+			}
+		}
+		if record.Verb == reconciliation.Apply && record.ID != operation.ID {
 			if headPlan, err = s.ReadPlan(ctx, current); err != nil {
 				return reservation{}, err
 			}

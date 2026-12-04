@@ -162,7 +162,16 @@ func TestTheOperationAreaAdmitsEveryRetainedOperation(t *testing.T) {
 	if held := len(directories) + len(files); held != cost || cost != 7 {
 		t.Fatalf("a one-block operation that ran its block holds %d entries, and FirstPassEntries counts %d, want 7: %v %v", held, cost, directories, slices.Sorted(maps.Keys(files)))
 	}
-	retained := (operationstore.MaxEntries - operationstore.AdmissionEntries(plan) - 1) / cost
+	atTheLine := (operationstore.MaxEntries - operationstore.AdmissionEntries(plan) - 1) / cost
+	retained := operationstore.MaxOperations - operationstore.AdmissionOperations(plan) - 1
+	if err := os.Mkdir(filepath.Join(area, "prefill"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for index := range (atTheLine-retained)*cost - 1 {
+		if err := os.WriteFile(filepath.Join(area, "prefill", fmt.Sprintf("record-%d", index)), []byte("{}\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for index := 1; index < retained; index++ {
 		copied := filepath.Join(area, identity(index))
 		for _, directory := range directories {

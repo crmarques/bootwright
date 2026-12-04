@@ -1496,7 +1496,7 @@ func TestAReclaimRemovesOnlyClaimsThatHoldNothing(t *testing.T) {
 	area.files[interrupted+"/plan.json"] = []byte("{}\n")
 	area.files[logged+"/operation.json"] = []byte("{}\n")
 	area.directories[blocked+"/blocks/alpha"] = true
-	for index := range MaxOperations - 7 {
+	for index := range MaxOperations - 4 - AdmissionOperations(plan) {
 		area.directories["slot-"+FormatIndex(index)] = true
 	}
 	next := "op-" + strings.Repeat("0f", 16)
@@ -1607,12 +1607,13 @@ func TestAdmissionKeepsTheFirstPassWithinTheAreaEntries(t *testing.T) {
 }
 
 // An apply is admitted only while the context can still retain its own
-// operation directory, the one of the removal that takes it back and the one
-// of a removal that replaces that removal. With one directory fewer free, a
-// claim refuses, naming what the context retains and what the apply needs,
-// and creates nothing. The apply admitted at the last count that fits
-// registers, its removal registers, and a removal that replaces it registers
-// at 1023 retained operations; only a further removal refuses at the bound.
+// operation directory and the directories of the removals that take it back:
+// a staged destroy at each floor, the removal that widens them and one that
+// replaces that removal. With one directory fewer free, a claim refuses,
+// naming what the context retains and what the apply needs, and creates
+// nothing. The apply admitted at the last count that fits registers, and
+// that many removals register after it; only a further removal refuses at
+// the bound.
 func TestAdmissionKeepsADirectoryForTheRemoval(t *testing.T) {
 	ctx := context.Background()
 	store, area := newStore(t)
@@ -1621,10 +1622,10 @@ func TestAdmissionKeepsADirectoryForTheRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if AdmissionOperations(plan) != 3 || AdmissionOperations(removalPlan) != 1 {
-		t.Fatalf("an apply and its removal need room for %d and %d directories, want 3 and 1", AdmissionOperations(plan), AdmissionOperations(removalPlan))
+	if AdmissionOperations(plan) != 7 || AdmissionOperations(removalPlan) != 1 || RemovalDirectories() != 1+len(reconciliation.Floors())+1 {
+		t.Fatalf("an apply and its removal need room for %d and %d directories, want 7 and 1", AdmissionOperations(plan), AdmissionOperations(removalPlan))
 	}
-	for index := range MaxOperations - 2 {
+	for index := range MaxOperations - RemovalDirectories() {
 		area.directories["slot-"+FormatIndex(index)] = true
 	}
 	if _, err := store.Index(ctx); err != nil {
@@ -1633,8 +1634,8 @@ func TestAdmissionKeepsADirectoryForTheRemoval(t *testing.T) {
 	refusedApply := "op-" + strings.Repeat("cd", 16)
 	err = store.Claim(ctx, refusedApply, plan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
-		!strings.Contains(refused[0].Message, "retained the maximum number of lifecycle operations: it retains 1022 of its 1024, and this apply needs room for 3: its own, that of the removal that takes back what the context would own, and that of one removal that replaces it") {
-		t.Fatalf("an apply two directories short of the bound reported %+v (%v)", refused, err)
+		!strings.Contains(refused[0].Message, "retained the maximum number of lifecycle operations: it retains 1018 of its 1024, and this apply needs room for 7: its own, those of the removals that take back what the context would own, a staged destroy at each floor and the one that widens them, and that of one removal that replaces it") {
+		t.Fatalf("an apply six directories short of the bound reported %+v (%v)", refused, err)
 	}
 	if areadouble.IsDirectory(area.files, area.directories, refusedApply) {
 		t.Fatal("the refused claim created its directory")
@@ -1647,18 +1648,17 @@ func TestAdmissionKeepsADirectoryForTheRemoval(t *testing.T) {
 	if err := registerFixture(store, ctx, applied, plan); err != nil {
 		t.Fatalf("the admitted apply did not register: %v", err)
 	}
-	removal := testOperation(t, removalPlan)
-	removal.ID, removal.Source = "op-"+strings.Repeat("01", 16), applied.ID
-	if err := registerFixture(store, ctx, removal, removalPlan); err != nil {
-		t.Fatalf("the removal of the last admitted apply did not register: %v", err)
+	previous := ""
+	for index := range RemovalDirectories() {
+		removal := testOperation(t, removalPlan)
+		removal.ID, removal.Source, removal.Replaces = fmt.Sprintf("op-%032x", index+1), applied.ID, previous
+		if err := registerFixture(store, ctx, removal, removalPlan); err != nil {
+			t.Fatalf("removal %d of the last admitted apply did not register: %v", index+1, err)
+		}
+		previous = removal.ID
 	}
-	replacing := removal
-	replacing.ID, replacing.Replaces = "op-"+strings.Repeat("02", 16), removal.ID
-	if err := registerFixture(store, ctx, replacing, removalPlan); err != nil {
-		t.Fatalf("a removal replacing it at 1023 retained operations did not register: %v", err)
-	}
-	other := replacing
-	other.ID, other.Replaces = "op-"+strings.Repeat("ef", 16), replacing.ID
+	other := testOperation(t, removalPlan)
+	other.ID, other.Source, other.Replaces = "op-"+strings.Repeat("ef", 16), applied.ID, previous
 	err = registerFixture(store, ctx, other, removalPlan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
 		!strings.Contains(refused[0].Message, "it retains 1024 of its 1024, and this removal needs room for its own") {

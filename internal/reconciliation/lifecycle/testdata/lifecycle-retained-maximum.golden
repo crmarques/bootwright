@@ -6,12 +6,12 @@
   },
   "an apply beside pristine evidence": {
     "code": "operations.retention-full",
-    "message": "the context has retained the maximum number of lifecycle operations: it retains 1023 of its 1024, and this apply needs room for 3: its own, that of the removal that takes back what the context would own, and that of one removal that replaces it",
+    "message": "the context has retained the maximum number of lifecycle operations: it retains 1023 of its 1024, and this apply needs room for 7: its own, those of the removals that take back what the context would own, a staged destroy at each floor and the one that widens them, and that of one removal that replaces it",
     "remediation": "delete the context with bootwright context delete --name lab --purge, then create it again with bootwright context init --name lab from its original configuration and input"
   },
   "an apply beside the running evidence an interrupted registration left": {
     "code": "operations.retention-full",
-    "message": "the context has retained the maximum number of lifecycle operations: it retains 1023 of its 1024, and this apply needs room for 3: its own, that of the removal that takes back what the context would own, and that of one removal that replaces it",
+    "message": "the context has retained the maximum number of lifecycle operations: it retains 1023 of its 1024, and this apply needs room for 7: its own, those of the removals that take back what the context would own, a staged destroy at each floor and the one that widens them, and that of one removal that replaces it",
     "remediation": "remove what the context owns with bootwright destroy --context lab, then repeat the apply"
   },
   "an apply whose operation area holds more than 48 MiB": {

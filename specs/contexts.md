@@ -815,13 +815,18 @@ it froze included, whether or not it ran, and `RoomOf` in
 `operations.retention-full` at the retained-operation bound once the context
 could not retain the operation directories the new operation needs, or once
 the operation area could not hold what it needs. A fresh apply needs room
-for its own directory, for that of the removal that takes back what the
-context would own and for that of one removal that replaces it, and a
-removal for its own, so a fresh apply refuses two directories short of the
-bound the table states, while the removal of the last apply admitted and one
-removal that replaces it still register and complete at that bound
+for its own directory and for those of the removals that take back what the
+context would own: a staged destroy at each
+[floor](state-reconciliation.md#staged-destroy), the removal that widens
+them, and one removal that replaces it (`RemovalDirectories`). A removal
+needs room for its own. So a fresh apply refuses six directories short of
+the bound the table states, while that chain of removals of the last apply
+admitted still registers and completes at that bound
 (`TestAdmissionKeepsADirectoryForTheRemoval`,
-`TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheDirectoryBound`). A first
+`TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheDirectoryBound`,
+`TestAChainOfStagedDestroysAndAFailedWideningRegisterAtTheDirectoryBound`).
+The entry and byte room below holds two removals only, since a staged
+destroy and its widening take back disjoint parts of one removal. A first
 pass is what an
 [operation directory](state-reconciliation.md#operation-records) holds once
 each block of its frozen plan ran one attempt: four entries of its own, its
@@ -843,8 +848,8 @@ register and complete
 `TestAnApplyOfMaxBlocksIsAdmittedOnlyWithItsRemovalRoom`,
 `TestApplyRetriesLeaveTheRoomOfARemovalAndOneThatReplacesIt`). A staged
 destroy and a widening of it are such removals: a chain of staged destroys
-and a failed widening fit beside an apply admitted at the entry line
-(`TestAChainOfStagedDestroysAndAFailedWideningFitTheRemovalRoom`). The free entries
+and a failed widening fit beside an apply admitted at the entry line and at
+the directory line. The free entries
 hold the index and the later attempts and resolutions of the current apply and
 of its removals, the only operations that write again. The first passes of the
 removal and of its replacement at 32 KiB a block, one entry more for each,
@@ -868,6 +873,9 @@ keeps the room of the whole lineage's removal
 (`TestAResolutionUnderAPredecessorKeepsTheLineageRemovalRoom`). One that would pass the
 bound refuses before its effect and leaves its block as it was, naming the
 deletion the guard admits (`TestAdmitAttemptKeepsTheRemovalReserve`).
+A known limit: a removal's attempts keep no room for the removal that would
+replace it, so a removal that retries often enough near the bound can use
+that room, and its replacement then refuses at its registration.
 
 The area's bytes are admitted the same way, as its byte bound counts them. A
 fresh apply needs the frozen plan and the first pass of its removal and of
@@ -905,10 +913,11 @@ that holds nothing before it claims, under the same lock
 evidence names
 `bootwright context delete --name <name> --purge` and then
 `bootwright context init --name <name>` from the context's original
-configuration and input. A removal refuses at its registration only over an
-area something else filled, or once the reserved replacement has failed too,
-since an apply's own attempts keep the room of its removal and of one
-replacement
+configuration and input. An apply's own attempts keep the room of its
+removals, so a removal refuses at its registration only over an area
+something else filled, once removals beyond that room have used it (a
+second replacement, or a staged destroy after the widening), or once a
+removal's own retries have used its replacement's room
 (`TestARemovalTheAreaCannotHoldRefusesAtItsRegistration`); it has no destroy
 left to name, so it names the deletion the guard admits, with
 `--allow-orphans`, which abandons what the context may still own. Over

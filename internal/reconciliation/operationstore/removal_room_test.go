@@ -231,7 +231,7 @@ func TestAnApplyOfMaxBlocksIsAdmittedOnlyWithItsRemovalRoom(t *testing.T) {
 // then a whole destroy that widens the last and fails, and the removal that
 // replaces it, all register and run their first passes beside an apply that
 // was admitted at the entry line.
-func TestAChainOfStagedDestroysAndAFailedWideningFitTheRemovalRoom(t *testing.T) {
+func TestAChainOfStagedDestroysAndAFailedWideningRegisterAtTheDirectoryBound(t *testing.T) {
 	ctx := context.Background()
 	store, area := newStore(t)
 	stages := append([]reconciliation.Stage{reconciliation.StageInfrastructureServices}, reconciliation.Floors()...)
@@ -252,8 +252,15 @@ func TestAChainOfStagedDestroysAndAFailedWideningFitTheRemovalRoom(t *testing.T)
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for index := range MaxEntries - AdmissionEntries(plan) - 1 {
+	slots := MaxOperations - AdmissionOperations(plan) - 1
+	for index := range MaxEntries - AdmissionEntries(plan) - 1 - slots {
 		area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
+	}
+	for index := range slots {
+		area.directories["slot-"+FormatIndex(index)] = true
+	}
+	if err := store.Claim(ctx, operation.ID, plan); err != nil {
+		t.Fatalf("the apply at the directory line did not claim: %+v", diagnostics.Of(err))
 	}
 	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatalf("the apply at the line did not register: %+v", diagnostics.Of(err))
@@ -295,5 +302,80 @@ func TestAChainOfStagedDestroysAndAFailedWideningFitTheRemovalRoom(t *testing.T)
 		}
 		runPass(t, store, area, removal, widened, state)
 		previous = removal.ID
+	}
+	beyond := testOperation(t, widened)
+	beyond.ID, beyond.Source, beyond.Replaces = fmt.Sprintf("op-%032x", len(floors)+3), operation.ID, previous
+	if err := registerFixture(store, ctx, beyond, widened); !AtTheBound(err) {
+		t.Fatalf("a second replacement beyond the directory room registered: %v", err)
+	}
+}
+
+// While the index names a removal of a lineage, a resolution under an earlier
+// apply of it keeps the room of the whole lineage's removal, read from the
+// apply that removal takes back: it is refused before its effect, or the
+// replacing removal of the whole lineage still registers after it.
+func TestAResolutionUnderAPredecessorKeepsTheRoomWhileTheIndexNamesARemoval(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	root := goldenPlan(t)
+	applied := testOperation(t, root)
+	if _, err := store.Index(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerFixture(store, ctx, applied, root); err != nil {
+		t.Fatal(err)
+	}
+	block := root.Blocks[0].ID
+	number, err := store.StartAttempt(ctx, applied.ID, block, testBuild)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CompleteAttempt(ctx, applied.ID, block, number, reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, reconciliation.BlockUnknown, nil); err != nil {
+		t.Fatal(err)
+	}
+	added := additivePlan(t)
+	operation := additiveOperation(t, added, applied.ID)
+	if err := registerFixture(store, ctx, operation, added); err != nil {
+		t.Fatal(err)
+	}
+	whole, err := reconciliation.Lineage(root, added)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removalPlan, err := whole.Inverse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootRemoval, err := root.Inverse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := testOperation(t, removalPlan)
+	first.ID, first.Source = "op-"+strings.Repeat("01", 16), operation.ID
+	if err := registerFixture(store, ctx, first, removalPlan); err != nil {
+		t.Fatal(err)
+	}
+	held, _, err := store.held(ctx, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := range MaxEntries - held - AdmissionEntries(rootRemoval) - (AttemptEntries + 1) - 1 {
+		area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
+	}
+	release, err := store.AdmitAttempt(ctx, applied, root, block, true)
+	if err != nil {
+		if !IntoTheReserve(err) {
+			t.Fatalf("the resolution refused with %v", err)
+		}
+		return
+	}
+	release()
+	for index := range AttemptEntries + 1 {
+		area.files[fmt.Sprintf("filled/resolution-%d", index)] = []byte("{}\n")
+	}
+	replacing := testOperation(t, removalPlan)
+	replacing.ID, replacing.Source, replacing.Replaces = "op-"+strings.Repeat("02", 16), operation.ID, first.ID
+	if err := registerFixture(store, ctx, replacing, removalPlan); err != nil {
+		t.Fatalf("the resolution was admitted, after which the replacing removal of the whole lineage cannot register: %+v", diagnostics.Of(err))
 	}
 }

@@ -1467,21 +1467,22 @@ func TestARemovalTheAreaCannotHoldRefusesAtItsRegistration(t *testing.T) {
 
 // A fresh apply is admitted only while the context can retain its own
 // operation directory, the one of the removal that takes it back and the one
-// of a removal that replaces that one. Two directories short of the
-// retained-operation bound it refuses at its claim, before it raises
-// evidence, binds a Secret or runs a block, and adds no directory. Three
-// short, it registers and completes, and its removal then registers and
-// completes with one directory left for a replacement.
+// of every removal operationstore.RemovalDirectories counts. One directory
+// fewer free, it refuses at its claim, before it raises evidence, binds a
+// Secret or runs a block, and adds no directory. At the count that fits, it
+// registers and completes, and its removal then registers and completes with
+// the directories of the other removals left free.
 func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheDirectoryBound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, "alpha")
-	for index := range operationstore.MaxOperations - 2 {
+	short := operationstore.RemovalDirectories()
+	for index := range operationstore.MaxOperations - short {
 		h.workspace.area.directories[fmt.Sprintf("retained-%d", index)] = true
 	}
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-	refusedAs(t, err, storeStop(t, "operations.retention-full"), "retained the maximum number of lifecycle operations: it retains 1022 of its 1024, and this apply needs room for 3")
-	if current, directories := operations(t, h.workspace); current != "" || len(directories) != operationstore.MaxOperations-2 {
+	refusedAs(t, err, storeStop(t, "operations.retention-full"), "retained the maximum number of lifecycle operations: it retains 1018 of its 1024, and this apply needs room for 7")
+	if current, directories := operations(t, h.workspace); current != "" || len(directories) != operationstore.MaxOperations-short {
 		t.Fatalf("the refused apply left operation %q and %d directories", current, len(directories))
 	}
 	if !bytes.Equal(h.workspace.evidence, killPristine(t)) || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
@@ -1489,7 +1490,7 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheDirectoryBound(t *testing
 	}
 	delete(h.workspace.area.directories, "retained-0")
 	if result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || result.Receipt.State != "done" {
-		t.Fatalf("the apply three directories short of the bound = %+v (%v)", result, err)
+		t.Fatalf("the apply at the last count that fits = %+v (%v)", result, err)
 	}
 	result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 	if err != nil || result.Receipt.State != "done" {
@@ -1498,8 +1499,8 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheDirectoryBound(t *testing
 	if record, _ := durableOperation(t, h); record.Verb != reconciliation.Destroy || record.State != reconciliation.OperationDone || !slices.Equal(h.capability.destroys, []string{"alpha"}) {
 		t.Fatalf("the removal at the bound is %s %s after removing %v", record.Verb, record.State, h.capability.destroys)
 	}
-	if _, directories := operations(t, h.workspace); len(directories) != operationstore.MaxOperations-1 {
-		t.Fatalf("the context retains %d operation directories, want %d", len(directories), operationstore.MaxOperations-1)
+	if _, directories := operations(t, h.workspace); len(directories) != operationstore.MaxOperations-short+1 {
+		t.Fatalf("the context retains %d operation directories, want %d", len(directories), operationstore.MaxOperations-short+1)
 	}
 }
 

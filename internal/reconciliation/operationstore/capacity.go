@@ -10,6 +10,10 @@ import (
 // and one removal that replaces it.
 const RemovalOperations = 2
 
+// RemovalDirectories counts the directories of those removals: a staged
+// destroy at each floor, the removal that widens them, and one that replaces it.
+func RemovalDirectories() int { return 1 + len(reconciliation.Floors()) + 1 }
+
 // Room is what the area keeps free for those removals; only they write into it.
 type Room struct {
 	Operations int
@@ -20,7 +24,7 @@ type Room struct {
 // RoomOf: two first passes and plans of plan bytes, and the reserves.
 func RoomOf(blocks, plan int) Room {
 	pass := removalPass(blocks, plan)
-	return Room{Operations: RemovalOperations, Entries: RemovalOperations*(pass.entries-1) + ReservedEntries, Bytes: RemovalOperations*pass.bytes + ReservedBytes}
+	return Room{Operations: RemovalDirectories(), Entries: RemovalOperations*(pass.entries-1) + ReservedEntries, Bytes: RemovalOperations*pass.bytes + ReservedBytes}
 }
 
 func removalPass(blocks, registration int) reservation {

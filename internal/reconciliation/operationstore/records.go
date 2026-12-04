@@ -58,12 +58,12 @@ func AdmissionEntries(plan reconciliation.Plan) int {
 }
 
 // AdmissionOperations is how many operation directories admission keeps
-// free: an apply its own and RemovalOperations, a removal its own.
+// free: an apply its own and RemovalDirectories, a removal its own.
 func AdmissionOperations(plan reconciliation.Plan) int {
 	if plan.Verb == reconciliation.Destroy {
 		return 1
 	}
-	return 1 + RemovalOperations
+	return 1 + RemovalDirectories()
 }
 
 // MaxBytes bounds the bytes one context's operation area holds in its records.
