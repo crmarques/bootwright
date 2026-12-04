@@ -303,9 +303,15 @@ block ceph-object-user-app-writer
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request d563615b20542fee
+  impact stop Machine/rhel-01 and prove it powered off
+  impact stop Machine/rhel-02 and prove it powered off
+  impact stop Machine/rhel-03 and prove it powered off
 block ceph-object-user-app-writer
   CephObjectUser/app-writer storage-ceph-core-v1 stage clusters request 97e8b708f1051207
   consumes data-loss
+  depends gate-managed
   impact retire Ceph object user app-writer with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -313,17 +319,21 @@ block ceph-object-user-app-writer
   needs host-released
   effect data service/ceph/ceph-lab "Ceph object user app-writer" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  inverted 0
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request e2bdd3e48b01c5bd
   consumes data-loss
+  depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 8ac615059524bbaf
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-object-user-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-object-user/services/proxy/lab-proxy
@@ -333,6 +343,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block ceph-gateway-objects
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request de0b16015c10f82d
   exclusive ceph-rgw/ceph-lab
@@ -636,6 +647,7 @@ effects 0
 machines 0
 retired 12 ceph-object-user-app-writer ceph-service-ceph-lab-crash ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-cluster-ceph-lab
 stops-first 3 rhel-01 rhel-02 rhel-03
+gate gate-managed after - machines rhel-01,rhel-02,rhel-03
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

@@ -337,6 +337,7 @@ func (s Service) proveEffects(ctx context.Context, plan reconciliation.Plan, pha
 	if operation.ID != "" {
 		remedy = "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
 	}
+	plan = removalGraph(plan)
 	inputs, claims := frozenInputs(plan), map[string]removalClaim{}
 	for _, frozen := range plan.Blocks {
 		block := frozen

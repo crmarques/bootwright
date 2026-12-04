@@ -118,13 +118,19 @@ block addon-widgets-sno
   group install-addon machines controller
   cluster-owner sno
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 5232235f64eeb39c
+  impact stop Machine/sno-01 and prove it powered off
 block addon-widgets-sno
   ClusterAddonBinding/sno.widgets addon-instance-v1 stage add-ons request 3b020af61956c7fc
+  depends gate-managed
   cluster-owner sno
   effect configuration cluster/sno "the objects of add-on widgets" leaves-with machine-sno-01
   check reads nothing
+  inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request a515146f3a50dddf
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-sno-authored-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/lab-sno-authored/services/proxy/lab-proxy
@@ -134,6 +140,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block cluster-install-sno
   OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 5eaec3d0bdd52e55
   depends addon-widgets-sno
@@ -233,6 +240,7 @@ effects 0
 machines 0
 retired 0
 stops-first 1 sno-01
+gate gate-managed after - machines sno-01
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

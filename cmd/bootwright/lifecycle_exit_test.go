@@ -96,6 +96,10 @@ func fixtureContracts(t *testing.T, plan reconciliation.Plan) map[string]string 
 	t.Helper()
 	contracts := map[string]string{}
 	for _, block := range plan.Blocks {
+		if reconciliation.IsStopGate(block.BlockDefinition) {
+			contracts[block.Implementation] = reconciliation.StopGateContentDigest
+			continue
+		}
 		contract, ok := currentExecutionContract(block)
 		if !ok {
 			t.Fatalf("fixture names an unknown implementation %s", block.Implementation)

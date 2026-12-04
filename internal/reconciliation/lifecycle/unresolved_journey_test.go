@@ -180,11 +180,17 @@ func destroyLost(journey *lifecycle.CapabilityJourney) (*lifecycle.OperationResu
 func unresolvedOf(t *testing.T, journey *lifecycle.CapabilityJourney) (string, string, *lifecycle.Unresolved) {
 	t.Helper()
 	status, err := journey.Service.Status(context.Background(), lifecycle.StatusRequest{ContextName: lifecycle.JourneyContext})
-	if err != nil || status.Lifecycle == nil || len(status.Lifecycle.Blocks) != 1 {
+	if err != nil || status.Lifecycle == nil {
 		t.Fatalf("status = %+v (%v)", status, err)
 	}
 	summary := status.Lifecycle
-	return summary.Verb + " " + summary.State, summary.Blocks[0].State, summary.Blocks[0].Unresolved
+	blocks := slices.DeleteFunc(slices.Clone(summary.Blocks), func(block lifecycle.BlockResult) bool {
+		return strings.HasPrefix(block.ID, reconciliation.StopGatePrefix)
+	})
+	if len(blocks) != 1 {
+		t.Fatalf("status = %+v", status)
+	}
+	return summary.Verb + " " + summary.State, blocks[0].State, blocks[0].Unresolved
 }
 
 // requireRefusal holds a refused removal to what D38 decided: one diagnostic

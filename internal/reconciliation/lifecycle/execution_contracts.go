@@ -12,6 +12,10 @@ import (
 func (s Service) executionContracts(plan reconciliation.Plan) (map[string]string, error) {
 	contracts := map[string]string{}
 	for _, block := range plan.Blocks {
+		if reconciliation.IsStopGate(block.BlockDefinition) {
+			contracts[block.Implementation] = reconciliation.StopGateContentDigest
+			continue
+		}
 		if s.options.Contracts == nil {
 			return nil, contractFailure("execution contract for block %s is unavailable", block.ID)
 		}

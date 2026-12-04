@@ -117,7 +117,7 @@ func provedRemovals(ctx context.Context, store recordReader, held lineage, opera
 	var proofs []RemovalEvidence
 	owned := held.owners()
 	for _, dependency := range plan.Blocks {
-		if !wanted[dependency.ID] || carried[dependency.ID] {
+		if !wanted[dependency.ID] || carried[dependency.ID] || reconciliation.IsStopGate(dependency.BlockDefinition) {
 			continue
 		}
 		removed, err := blockEvidence(ctx, store, operation, dependency, reconciliation.Destroy)

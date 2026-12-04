@@ -72,6 +72,9 @@ func TestEveryMachineBlockDeclaresOffOnItself(t *testing.T) {
 	realized, covered := 0, 0
 	for _, input := range corpusRemovals(t, resolver) {
 		for _, block := range input.removal.Plan.Blocks {
+			if reconciliation.IsStopGate(block.BlockDefinition) {
+				continue
+			}
 			bound, _ := resolver.Resolve(block.Kind, block.Implementation)
 			off := needsOf(block, reconciliation.PowerOff)
 			if bound.Contract().Role == capability.RealizesMachine {
@@ -118,6 +121,9 @@ func TestEveryPoweringRemovalDeclaresItsOnNeed(t *testing.T) {
 	}
 	for _, input := range corpusRemovals(t, resolver) {
 		for _, block := range input.removal.Plan.Blocks {
+			if reconciliation.IsStopGate(block.BlockDefinition) {
+				continue
+			}
 			bound, _ := resolver.Resolve(block.Kind, block.Implementation)
 			facts, _ := bound.Facts(block)
 			if own, owns := ownLink(facts); owns && facts.PreStopRemoval {

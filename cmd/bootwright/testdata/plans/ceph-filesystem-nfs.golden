@@ -277,9 +277,15 @@ block ceph-nfs-export-docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request d563615b20542fee
+  impact stop Machine/rhel-01 and prove it powered off
+  impact stop Machine/rhel-02 and prove it powered off
+  impact stop Machine/rhel-03 and prove it powered off
 block ceph-nfs-export-docs
   CephNFSExport/docs storage-ceph-core-v1 stage clusters request 9bc8c166dd54045b
   consumes data-loss
+  depends gate-managed
   impact retire Ceph NFS export docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -287,9 +293,11 @@ block ceph-nfs-export-docs
   needs host-released
   effect data service/ceph/ceph-lab "Ceph NFS export docs" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  inverted 0
 block ceph-nfs-export-files-root
   CephNFSExport/files-root storage-ceph-core-v1 stage clusters request c0ac66ce1622ba7d
   consumes data-loss
+  depends gate-managed
   impact retire Ceph NFS export files-root with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -297,17 +305,21 @@ block ceph-nfs-export-files-root
   needs host-released
   effect data service/ceph/ceph-lab "Ceph NFS export files-root" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  inverted 0
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 3cd5ef60d0b6d06b
   consumes data-loss
+  depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request d6acbf90210cc28e
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-ceph-filesystem-nfs-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/ceph-filesystem-nfs/services/proxy/lab-proxy
@@ -317,6 +329,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block ceph-service-ceph-lab-nfs-shares
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d01693210f036e8b
   consumes data-loss
@@ -585,6 +598,7 @@ effects 0
 machines 0
 retired 10 ceph-nfs-export-docs ceph-nfs-export-files-root ceph-service-ceph-lab-crash ceph-service-ceph-lab-nfs-shares ceph-subvolume-docs ceph-filesystem-files ceph-settings-ceph-lab ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-cluster-ceph-lab
 stops-first 3 rhel-01 rhel-02 rhel-03
+gate gate-managed after - machines rhel-01,rhel-02,rhel-03
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

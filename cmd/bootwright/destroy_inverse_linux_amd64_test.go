@@ -248,7 +248,7 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 			}
 			for _, block := range preview.Plan.Blocks {
 				inverse := block.Inverse
-				if slices.Contains(effectsUnlocated, block.Implementation) {
+				if slices.Contains(effectsUnlocated, block.Implementation) || reconciliation.IsStopGate(block.BlockDefinition) {
 					continue
 				}
 				if inverse == nil || len(inverse.Effects) == 0 {

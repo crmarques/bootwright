@@ -111,8 +111,12 @@ block cluster-install-sno
   group wait-install machines sno-01
   group release-media machines sno-01
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 5232235f64eeb39c
+  impact stop Machine/sno-01 and prove it powered off
 block cluster-install-sno
   OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request ff14540366d86828
+  depends gate-managed
   impact eject-media sno-01
   group release-media machines sno-01
   group verify-absence machines sno-01
@@ -120,8 +124,10 @@ block cluster-install-sno
   effect configuration machine/sno-01/bmc "the agent installer media attached to sno-01" removed
   effect host-setting machine/sno-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-sno-01
   influence sno-01
+  inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 96080aad45525e5b
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-sno-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/lab-sno/services/proxy/lab-proxy
@@ -131,6 +137,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block cluster-media-sno
   OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request e5afe6ea7c388e59
   depends cluster-install-sno
@@ -220,6 +227,7 @@ effects 0
 machines 0
 retired 0
 stops-first 1 sno-01
+gate gate-managed after - machines sno-01
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

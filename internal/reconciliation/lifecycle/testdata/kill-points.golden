@@ -775,6 +775,15 @@ k
   append <op>/blocks/storage/attempt-000001.jsonl#4
   replace <op>/blocks/storage/attempt-000001.json#1
   replace <op>/blocks/storage/state.json#3
+  ensure <op>/blocks/gate-online#1
+  replace <op>/blocks/gate-online/state.json#1
+  write <op>/blocks/gate-online/attempt-000001.json#1
+  replace <op>/blocks/gate-online/state.json#2
+  ensure <op>/blocks/gate-online#2
+  append <op>/blocks/gate-online/attempt-000001.jsonl#1
+  append <op>/blocks/gate-online/attempt-000001.jsonl#2
+  replace <op>/blocks/gate-online/attempt-000001.json#1
+  replace <op>/blocks/gate-online/state.json#3
   reprove reservations#3
   ensure <op>/blocks/machine#1
   replace <op>/blocks/machine/state.json#1
@@ -787,6 +796,86 @@ k
   append <op>/blocks/machine/attempt-000001.jsonl#4
   replace <op>/blocks/machine/attempt-000001.json#1
   replace <op>/blocks/machine/state.json#3
+  replace <op>/operation.json#1
+  release reservations#1
+  release secret binding#1
+  publish evidence#2
+stop-gates
+  reprove reservations#1
+  publish evidence#1
+  ensure <op>#1
+  ensure <op>/blocks#1
+  write <op>/plan.json#1
+  write <op>/operation.json#1
+  replace index.json#1
+  ensure <op>#2
+  append <op>/operation.jsonl#1
+  reprove reservations#2
+  ensure <op>/blocks/installation#1
+  replace <op>/blocks/installation/state.json#1
+  write <op>/blocks/installation/attempt-000001.json#1
+  replace <op>/blocks/installation/state.json#2
+  ensure <op>/blocks/installation#2
+  append <op>/blocks/installation/attempt-000001.jsonl#1
+  append <op>/blocks/installation/attempt-000001.jsonl#2
+  append <op>/blocks/installation/attempt-000001.jsonl#3
+  append <op>/blocks/installation/attempt-000001.jsonl#4
+  replace <op>/blocks/installation/attempt-000001.json#1
+  replace <op>/blocks/installation/state.json#3
+  ensure <op>/blocks/gate-pre-stop#1
+  replace <op>/blocks/gate-pre-stop/state.json#1
+  write <op>/blocks/gate-pre-stop/attempt-000001.json#1
+  replace <op>/blocks/gate-pre-stop/state.json#2
+  ensure <op>/blocks/gate-pre-stop#2
+  append <op>/blocks/gate-pre-stop/attempt-000001.jsonl#1
+  append <op>/blocks/gate-pre-stop/attempt-000001.jsonl#2
+  replace <op>/blocks/gate-pre-stop/attempt-000001.json#1
+  replace <op>/blocks/gate-pre-stop/state.json#3
+  reprove reservations#3
+  ensure <op>/blocks/storage#1
+  replace <op>/blocks/storage/state.json#1
+  write <op>/blocks/storage/attempt-000001.json#1
+  replace <op>/blocks/storage/state.json#2
+  ensure <op>/blocks/storage#2
+  append <op>/blocks/storage/attempt-000001.jsonl#1
+  append <op>/blocks/storage/attempt-000001.jsonl#2
+  append <op>/blocks/storage/attempt-000001.jsonl#3
+  append <op>/blocks/storage/attempt-000001.jsonl#4
+  replace <op>/blocks/storage/attempt-000001.json#1
+  replace <op>/blocks/storage/state.json#3
+  ensure <op>/blocks/gate-online#1
+  replace <op>/blocks/gate-online/state.json#1
+  write <op>/blocks/gate-online/attempt-000001.json#1
+  replace <op>/blocks/gate-online/state.json#2
+  ensure <op>/blocks/gate-online#2
+  append <op>/blocks/gate-online/attempt-000001.jsonl#1
+  append <op>/blocks/gate-online/attempt-000001.jsonl#2
+  replace <op>/blocks/gate-online/attempt-000001.json#1
+  replace <op>/blocks/gate-online/state.json#3
+  reprove reservations#4
+  ensure <op>/blocks/machine-a#1
+  replace <op>/blocks/machine-a/state.json#1
+  write <op>/blocks/machine-a/attempt-000001.json#1
+  replace <op>/blocks/machine-a/state.json#2
+  ensure <op>/blocks/machine-a#2
+  append <op>/blocks/machine-a/attempt-000001.jsonl#1
+  append <op>/blocks/machine-a/attempt-000001.jsonl#2
+  append <op>/blocks/machine-a/attempt-000001.jsonl#3
+  append <op>/blocks/machine-a/attempt-000001.jsonl#4
+  replace <op>/blocks/machine-a/attempt-000001.json#1
+  replace <op>/blocks/machine-a/state.json#3
+  reprove reservations#5
+  ensure <op>/blocks/machine-b#1
+  replace <op>/blocks/machine-b/state.json#1
+  write <op>/blocks/machine-b/attempt-000001.json#1
+  replace <op>/blocks/machine-b/state.json#2
+  ensure <op>/blocks/machine-b#2
+  append <op>/blocks/machine-b/attempt-000001.jsonl#1
+  append <op>/blocks/machine-b/attempt-000001.jsonl#2
+  append <op>/blocks/machine-b/attempt-000001.jsonl#3
+  append <op>/blocks/machine-b/attempt-000001.jsonl#4
+  replace <op>/blocks/machine-b/attempt-000001.json#1
+  replace <op>/blocks/machine-b/state.json#3
   replace <op>/operation.json#1
   release reservations#1
   release secret binding#1

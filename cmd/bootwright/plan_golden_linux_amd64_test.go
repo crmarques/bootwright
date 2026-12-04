@@ -63,7 +63,9 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 	var out strings.Builder
 	contents := map[string]string{}
 	for _, block := range append(slices.Clone(applied.Blocks), removal.Plan.Blocks...) {
-		contents[block.Implementation] = block.ContentDigest
+		if !reconciliation.IsStopGate(block.BlockDefinition) {
+			contents[block.Implementation] = block.ContentDigest
+		}
 	}
 	out.WriteString("# content digests\n")
 	for _, implementation := range slices.Sorted(func(yield func(string) bool) {
@@ -149,6 +151,15 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 		{"machines", removal.Machines}, {"retired", removal.Retired}, {"stops-first", removal.StopsFirst},
 	} {
 		fmt.Fprintf(&out, "%s %s\n", phase.label, strings.Join(append([]string{fmt.Sprint(len(phase.blocks))}, phase.blocks...), " "))
+	}
+	for _, block := range removal.Plan.Blocks {
+		if request, err := reconciliation.StopGateMembers(block.BlockDefinition); err == nil {
+			after := strings.Join(block.Dependencies, ",")
+			if after == "" {
+				after = "-"
+			}
+			fmt.Fprintf(&out, "gate %s after %s machines %s\n", block.ID, after, strings.Join(request.Machines, ","))
+		}
 	}
 	refusal := "none"
 	if removal.SurvivorRefusal != nil {

@@ -255,9 +255,15 @@ block ceph-subvolume-docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 38effc3d2fb6b51e
+  impact stop Machine/metal-01 and prove it powered off
+  impact stop Machine/metal-02 and prove it powered off
+  impact stop Machine/metal-03 and prove it powered off
 block ceph-client-rbd-canary
   CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 77cf1c5cb8967dc2
   consumes data-loss
+  depends gate-managed
   impact retire Ceph client rbd-canary with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -265,9 +271,11 @@ block ceph-client-rbd-canary
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  inverted 0
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 7af6eb91045cbbbb
   consumes data-loss
+  depends gate-managed
   impact retire Ceph policy ssd-hosts with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -275,9 +283,11 @@ block ceph-policy-ssd-hosts
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph policy ssd-hosts" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  inverted 0
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request b4a5bf55a8d2bfc4
   consumes data-loss
+  depends gate-managed
   impact retire Ceph rbd rbd-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -285,18 +295,22 @@ block ceph-rbd-rbd-disk
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph rbd rbd-disk" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  inverted 0
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 93486d7d5413b086
   consumes data-loss
+  depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  inverted 0
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request 4bfbe080cd8a1cf8
   consumes data-loss
+  depends gate-managed
   impact retire Ceph subvolume docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -304,6 +318,7 @@ block ceph-subvolume-docs
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph subvolume docs" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  inverted 0
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request a774ec604014c4c3
   consumes data-loss
@@ -573,6 +588,7 @@ effects 0
 machines 0
 retired 10 ceph-client-rbd-canary ceph-policy-ssd-hosts ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs ceph-filesystem-files ceph-pool-rbd-data ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-cluster-ceph-lab
 stops-first 0
+gate gate-managed after - machines metal-01,metal-02,metal-03
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

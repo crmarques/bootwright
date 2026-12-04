@@ -74,7 +74,7 @@ func TestOneClustersTakeBackReleasesTheNodesOnlyItOwns(t *testing.T) {
 		!slices.Equal(removal.Stage.TakenBack, taken) || len(removal.Stage.KeptPower) != 0 {
 		t.Fatalf("the take-back recorded %+v", removal.Stage)
 	}
-	if got := slices.Sorted(slices.Values(planIDs(plan))); !slices.Equal(got, taken) {
+	if got := slices.Sorted(slices.Values(planIDs(plan))); !slices.Equal(got, []string{"addon", "gate-managed", "install", "media", "node-1", "node-2"}) {
 		t.Fatalf("the take-back planned %v", got)
 	}
 	if powered := slices.Sorted(slices.Values(cluster.powered())); !slices.Equal(powered, []string{"node-1", "node-2"}) {

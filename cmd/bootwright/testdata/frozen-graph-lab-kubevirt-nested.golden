@@ -113,17 +113,25 @@ removal:
   dns-lab-dns
     waits for cluster-install-child
     waits for cluster-install-host
-  machine-host-01
+  gate-online
     waits for cluster-install-host
-  machine-host-02
-    waits for cluster-install-host
-  machine-host-03
-    waits for cluster-install-host
+    waits for machine-child-01
+    waits for machine-child-02
+    waits for machine-child-03
   ntp-lab-ntp
     waits for cluster-install-child
     waits for cluster-install-host
   artifact-server-lab-artifacts
     waits for cluster-media-host
+  machine-host-01
+    waits for cluster-install-host
+    waits for gate-online
+  machine-host-02
+    waits for cluster-install-host
+    waits for gate-online
+  machine-host-03
+    waits for cluster-install-host
+    waits for gate-online
   substrate-host-lab-libvirt
     waits for machine-host-01
     waits for machine-host-02

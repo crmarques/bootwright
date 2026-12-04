@@ -727,9 +727,18 @@ block addon-fdf-ocp-west
   group install-addon machines controller
   cluster-owner ocp-west
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 797f14b2e9b07ff3
+  impact stop Machine/ocp-east-01 and prove it powered off
+  impact stop Machine/ocp-east-02 and prove it powered off
+  impact stop Machine/ocp-east-03 and prove it powered off
+  impact stop Machine/ocp-west-01 and prove it powered off
+  impact stop Machine/ocp-west-02 and prove it powered off
+  impact stop Machine/ocp-west-03 and prove it powered off
 block os-install-ceph-dc1-01
   Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request b71ac30247c032f8
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
+  depends gate-managed
   impact power-off ceph-dc1-01
   impact power-on ceph-dc1-01
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/ceph-dc1-01
@@ -753,6 +762,7 @@ block os-install-ceph-dc1-01
 block os-install-ceph-dc1-02
   Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 08a03f785d24b499
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
+  depends gate-managed
   impact power-off ceph-dc1-02
   impact power-on ceph-dc1-02
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/ceph-dc1-02
@@ -776,6 +786,7 @@ block os-install-ceph-dc1-02
 block os-install-ceph-dc1-03
   Machine/ceph-dc1-03 os-install-anaconda-v1 stage machines request b1d66cc58e4348f9
   exclusive bmc-media:bmc-ceph-dc1-03.example.test:443
+  depends gate-managed
   impact power-off ceph-dc1-03
   impact power-on ceph-dc1-03
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/ceph-dc1-03
@@ -799,6 +810,7 @@ block os-install-ceph-dc1-03
 block os-install-ceph-dc2-01
   Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request d21b0a19a3938be3
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
+  depends gate-managed
   impact power-off ceph-dc2-01
   impact power-on ceph-dc2-01
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/ceph-dc2-01
@@ -822,6 +834,7 @@ block os-install-ceph-dc2-01
 block os-install-ceph-dc2-02
   Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 505aa9ed84b41907
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
+  depends gate-managed
   impact power-off ceph-dc2-02
   impact power-on ceph-dc2-02
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/ceph-dc2-02
@@ -845,6 +858,7 @@ block os-install-ceph-dc2-02
 block os-install-ceph-dc2-03
   Machine/ceph-dc2-03 os-install-anaconda-v1 stage machines request 27254ef926c718c8
   exclusive bmc-media:bmc-ceph-dc2-03.example.test:443
+  depends gate-managed
   impact power-off ceph-dc2-03
   impact power-on ceph-dc2-03
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/ceph-dc2-03
@@ -1286,10 +1300,19 @@ block ceph-cluster-ceph-shape
   effect data service/ceph/ceph-shape "Ceph cluster ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   power-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+block gate-retirement-1
+  StopGate/retirement-1 engine-stop-gate stage machines request f292ad2c06420ee3
+  depends ceph-cluster-ceph-shape
+  impact stop Machine/ceph-dc1-01 and prove it powered off
+  impact stop Machine/ceph-dc1-02 and prove it powered off
+  impact stop Machine/ceph-dc1-03 and prove it powered off
+  impact stop Machine/ceph-dc2-01 and prove it powered off
+  impact stop Machine/ceph-dc2-02 and prove it powered off
+  impact stop Machine/ceph-dc2-03 and prove it powered off
 block ceph-host-ceph-shape-ceph-dc1-01
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request db92dc6396d03f70
   exclusive ceph-host/ceph-dc1-01
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west gate-retirement-1
   impact release-host ceph-dc1-01.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc1-01
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
@@ -1297,10 +1320,11 @@ block ceph-host-ceph-shape-ceph-dc1-01
   effect configuration machine/ceph-dc1-01/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc1-01/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  inverted 3 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
 block ceph-host-ceph-shape-ceph-dc1-02
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request e0b3e0efc304d5a6
   exclusive ceph-host/ceph-dc1-02
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west gate-retirement-1
   impact release-host ceph-dc1-02.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc1-02
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
@@ -1308,10 +1332,11 @@ block ceph-host-ceph-shape-ceph-dc1-02
   effect configuration machine/ceph-dc1-02/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc1-02/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  inverted 3 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
 block ceph-host-ceph-shape-ceph-dc1-03
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 7c36ee58ced276bc
   exclusive ceph-host/ceph-dc1-03
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west gate-retirement-1
   impact release-host ceph-dc1-03.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc1-03
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
@@ -1319,10 +1344,11 @@ block ceph-host-ceph-shape-ceph-dc1-03
   effect configuration machine/ceph-dc1-03/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc1-03/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  inverted 3 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
 block ceph-host-ceph-shape-ceph-dc2-01
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request eb440ab1143c1328
   exclusive ceph-host/ceph-dc2-01
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west gate-retirement-1
   impact release-host ceph-dc2-01.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc2-01
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
@@ -1330,10 +1356,11 @@ block ceph-host-ceph-shape-ceph-dc2-01
   effect configuration machine/ceph-dc2-01/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc2-01/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  inverted 3 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
 block ceph-host-ceph-shape-ceph-dc2-02
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request c0cf80454a86bfbc
   exclusive ceph-host/ceph-dc2-02
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west gate-retirement-1
   impact release-host ceph-dc2-02.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc2-02
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
@@ -1341,10 +1368,11 @@ block ceph-host-ceph-shape-ceph-dc2-02
   effect configuration machine/ceph-dc2-02/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc2-02/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  inverted 3 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
 block ceph-host-ceph-shape-ceph-dc2-03
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 89b8e4edf1d8caa5
   exclusive ceph-host/ceph-dc2-03
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west gate-retirement-1
   impact release-host ceph-dc2-03.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc2-03
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
@@ -1352,10 +1380,11 @@ block ceph-host-ceph-shape-ceph-dc2-03
   effect configuration machine/ceph-dc2-03/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc2-03/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
+  inverted 3 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
 block ceph-host-ceph-shape-ceph-dc3-arbiter
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 630d349b41acdabe
   exclusive ceph-host/ceph-dc3-arbiter
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west gate-retirement-1
   impact release-host ceph-dc3-arbiter.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   survives ceph-dc3-arbiter (removed by ceph-host-ceph-shape-ceph-dc3-arbiter)
   effect configuration machine/ceph-dc3-arbiter/root "Bootwright's own Ceph host records of ceph-shape under /var/lib/bootwright/ceph-host" retained operator-owned-host
@@ -1363,6 +1392,7 @@ block ceph-host-ceph-shape-ceph-dc3-arbiter
   power-on ceph-dc3-arbiter
   influence ceph-dc3-arbiter
   check reads nothing
+  inverted 3 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west
 block ceph-image-ceph-shape
   CephCluster/ceph-shape storage-ceph-image-v1 stage clusters request 09a328ae92a85491
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-filesystem-cephfs ceph-gateway-rgw-default ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-pool-rbd ceph-pool-rgw-default ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape
@@ -1733,6 +1763,8 @@ effects 8 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc1-0
 machines 0
 retired 29 ceph-gateway-rgw-default ceph-pool-rbd ceph-signon-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-pool-rgw-default ceph-filesystem-cephfs ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03
 stops-first 0
+gate gate-managed after - machines ocp-east-01,ocp-east-02,ocp-east-03,ocp-west-01,ocp-west-02,ocp-west-03
+gate gate-retirement-1 after ceph-cluster-ceph-shape machines ceph-dc1-01,ceph-dc1-02,ceph-dc1-03,ceph-dc2-01,ceph-dc2-02,ceph-dc2-03
 survivor-refusal none
 # facts
 block machine-hardware-ceph-dc3-arbiter

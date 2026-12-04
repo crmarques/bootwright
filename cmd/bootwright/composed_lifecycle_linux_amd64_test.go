@@ -332,7 +332,8 @@ func lastPosition(marks []ledgerMark, kind, block, operation string) int {
 // frozenEdges are the dependencies the example's reviewed plan golden freezes
 // for each block of one section, "apply" or "removal": the ordering the
 // ledger is held to, read apart from the plan this build makes, so an edge
-// the build drops still binds.
+// the build drops still binds. A stop step runs no adapter, so its edges are
+// left out.
 func frozenEdges(t *testing.T, section string) map[string][]string {
 	t.Helper()
 	golden, err := os.ReadFile(filepath.Join("testdata", "plans", composedExample+".golden"))
@@ -345,11 +346,13 @@ func frozenEdges(t *testing.T, section string) map[string][]string {
 		case strings.HasPrefix(line, "# "):
 			inside = line == "# "+section
 		case !inside:
+		case strings.HasPrefix(line, "block "+reconciliation.StopGatePrefix):
+			block = ""
 		case strings.HasPrefix(line, "block "):
 			block = strings.TrimPrefix(line, "block ")
 			edges[block] = []string{}
-		case strings.HasPrefix(line, "  depends "):
-			edges[block] = strings.Fields(strings.TrimPrefix(line, "  depends "))
+		case block != "" && strings.HasPrefix(line, "  depends "):
+			edges[block] = slices.DeleteFunc(strings.Fields(strings.TrimPrefix(line, "  depends ")), func(id string) bool { return strings.HasPrefix(id, reconciliation.StopGatePrefix) })
 		}
 	}
 	if len(edges) != 13 {
@@ -418,7 +421,9 @@ func requireNoTimeout(t *testing.T, marks []ledgerMark) {
 
 func requireDone(t *testing.T, result *lifecycle.OperationResult, plan reconciliation.Plan) {
 	t.Helper()
-	if result == nil || len(result.Blocks) != len(plan.Blocks) {
+	if result == nil || len(slices.DeleteFunc(slices.Clone(result.Blocks), func(block lifecycle.BlockResult) bool {
+		return strings.HasPrefix(block.ID, reconciliation.StopGatePrefix)
+	})) != len(plan.Blocks) {
 		t.Fatalf("the operation reports %+v", result)
 	}
 	for _, block := range result.Blocks {

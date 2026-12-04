@@ -27,6 +27,7 @@ type removalPhases struct {
 	influence        map[string][]string
 	gone             map[string]string
 	order            map[string]frozenStep
+	gates            []reconciliation.BlockDefinition
 }
 
 func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
@@ -57,7 +58,7 @@ func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
 			boundary.covers, boundary.needs = s.coverageFacts(plan)
 			boundary.survives = s.survivorFacts(plan, boundary.leavesWith)
 			boundary.power, boundary.influence, boundary.gone = s.removalColumn(plan, retired, consumerHosts)
-			boundary.order = removalOrder(plan, boundary)
+			boundary.order, boundary.gates = s.removalOrder(plan, boundary)
 			return boundary
 		}
 	}

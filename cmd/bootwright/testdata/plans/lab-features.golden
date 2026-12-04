@@ -144,8 +144,14 @@ block cluster-install-features
   group wait-install machines features-01 features-02 features-03
   group release-media machines features-01 features-02 features-03
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 0ddda0cd3f18ef33
+  impact stop Machine/features-01 and prove it powered off
+  impact stop Machine/features-02 and prove it powered off
+  impact stop Machine/features-03 and prove it powered off
 block cluster-install-features
   OpenShiftCluster/features cluster-install-agent-v1 stage clusters request 4f22aa1b73a45558
+  depends gate-managed
   impact eject-media features-01
   impact eject-media features-02
   impact eject-media features-03
@@ -159,6 +165,7 @@ block cluster-install-features
   effect configuration machine/features-03/bmc "the agent installer media attached to features-03" removed
   effect host-setting machine/features-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-features-03
   influence features-01 features-02 features-03
+  inverted 0
 block cluster-media-features
   OpenShiftCluster/features cluster-media-agent-v1 stage clusters request 6408ce2daaf058ff
   depends cluster-install-features
@@ -298,6 +305,7 @@ effects 0
 machines 0
 retired 0
 stops-first 3 features-01 features-02 features-03
+gate gate-managed after - machines features-01,features-02,features-03
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

@@ -1117,10 +1117,10 @@ token and names the block description and its outcome; its
 preview and a refusal have no progress, result rows or log reference.
 
 A removal with online cleanup also names `Bootwright starts and stops again`:
-Machines that, like every other, must read off at entry, and that the
-registered removal starts for its online cleanup and stops, with a further stop
-proof, before it deletes their disks. The field is absent when no such
-boundary exists.
+Machines that must read off at entry, that the registered removal starts for
+its online cleanup and stops again at a
+[stop step](../state-reconciliation.md#stop-steps) of the plan before it
+deletes their disks. It is absent without such a boundary.
 
 ## Status results
 

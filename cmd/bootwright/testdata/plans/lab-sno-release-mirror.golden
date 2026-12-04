@@ -171,8 +171,12 @@ block cluster-install-sno
   group wait-install machines sno-01
   group release-media machines sno-01
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 5232235f64eeb39c
+  impact stop Machine/sno-01 and prove it powered off
 block cluster-install-sno
   OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request fe6f26d320bd7127
+  depends gate-managed
   impact eject-media sno-01
   group release-media machines sno-01
   group verify-absence machines sno-01
@@ -180,12 +184,15 @@ block cluster-install-sno
   effect configuration machine/sno-01/bmc "the agent installer media attached to sno-01" removed
   effect host-setting machine/sno-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-sno-01
   influence sno-01
+  inverted 0
 block os-hostname-mirror
   Machine/mirror os-provided-hostname-v1 stage machines request 4087282fd0e0ffec
   exclusive provided-os/mirror
+  depends gate-managed
   survives mirror (removed by os-hostname-mirror)
   effect host-setting machine/mirror/root "the static hostname" retained operator-owned-host
   basis declared
+  inverted 0
 block cluster-media-sno
   OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request 76c6dc53371894cb
   depends cluster-install-sno
@@ -347,6 +354,7 @@ effects 0
 machines 0
 retired 0
 stops-first 1 sno-01
+gate gate-managed after - machines sno-01
 survivor-refusal none
 # facts
 block machine-hardware-mirror

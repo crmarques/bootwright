@@ -80,9 +80,13 @@ block os-install-metal-01
   group converge-network machines metal-01
   group verify-completion machines metal-01
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 2949b28a43c596d9
+  impact stop Machine/metal-01 and prove it powered off
 block os-install-metal-01
   Machine/metal-01 os-install-anaconda-v1 stage machines request b92127e6b9723004
   exclusive bmc-media:bmc-01.metal.example.test:443
+  depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal/services/artifact-server/lab-artifacts/public/private/os/metal-01
   group remove-published machines metal-01
   group verify-absence machines metal-01
@@ -91,6 +95,7 @@ block os-install-metal-01
   effect host-setting machine/metal-01/bmc "the artifact server's certificate authority imported into the BMC of metal-01" retained released-machine
   effect credential machine/metal-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
   effect data machine/metal-01/root "the installed operating system of metal-01" retained released-machine
+  inverted 0
   replay-safe
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 37bcd47361580257
@@ -155,6 +160,7 @@ effects 0
 machines 0
 retired 0
 stops-first 0
+gate gate-managed after - machines metal-01
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

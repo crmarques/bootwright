@@ -157,14 +157,22 @@ block addon-gitops-compact
   group install-addon machines controller
   cluster-owner compact
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 46654cad69f687bd
+  impact stop Machine/compact-01 and prove it powered off
+  impact stop Machine/compact-02 and prove it powered off
+  impact stop Machine/compact-03 and prove it powered off
 block addon-gitops-compact
   ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 140fd262bb2b8ae7
+  depends gate-managed
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on gitops" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   effect credential cluster/compact "the Secret openshift-gitops/bootwright-bootstrap-repository add-on gitops placed" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   check reads nothing
+  inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 6f2ee780bf470dc8
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-compact-hub-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/lab-compact-hub/services/proxy/lab-proxy
@@ -174,6 +182,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block addon-acm-compact
   ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request 946002ff0f3c2294
   depends addon-gitops-compact
@@ -323,6 +332,7 @@ effects 0
 machines 0
 retired 0
 stops-first 3 compact-01 compact-02 compact-03
+gate gate-managed after - machines compact-01,compact-02,compact-03
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

@@ -2,9 +2,12 @@ package lifecycle
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -41,9 +44,9 @@ func TestARemovalFreezesItsPhasesAndTheOrderTheRunFollows(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]frozenStep{
-		"storage":      {dependencies: []string{"installation"}, inverted: invertedOf()},
+		"storage":      {dependencies: []string{"gate-pre-stop"}, inverted: invertedOf()},
 		"installation": {phase: reconciliation.PhasePreStop, dependencies: []string{}, inverted: invertedOf("storage")},
-		"machine":      {phase: reconciliation.PhaseDeferredStop, dependencies: []string{"installation", "storage"}, inverted: invertedOf("installation")},
+		"machine":      {phase: reconciliation.PhaseDeferredStop, dependencies: []string{"storage"}, inverted: invertedOf("installation")},
 		"host":         {dependencies: []string{"machine"}},
 	}
 	got := frozenSteps(preview.Plan)
@@ -148,5 +151,118 @@ func TestARemovalOverARemovalRestoresTheInvertedEdges(t *testing.T) {
 	want, _ := fromApply.Plan.Digest()
 	if got, _ := fromRemoval.Plan.Digest(); got != want {
 		t.Fatalf("the removal over a removal froze %+v, want %+v", frozenSteps(fromRemoval.Plan), frozenSteps(fromApply.Plan))
+	}
+}
+
+func frozenReady(plan reconciliation.Plan, done map[string]bool) []string {
+	var settled func(string) bool
+	settled = func(id string) bool {
+		block, _ := plan.Block(id)
+		if !reconciliation.IsStopGate(block.BlockDefinition) {
+			return done[id]
+		}
+		return !slices.ContainsFunc(block.Dependencies, func(dependency string) bool { return !settled(dependency) })
+	}
+	var ready []string
+	for _, block := range plan.Blocks {
+		if !reconciliation.IsStopGate(block.BlockDefinition) && !done[block.ID] && !slices.ContainsFunc(block.Dependencies, func(id string) bool { return !settled(id) }) {
+			ready = append(ready, block.ID)
+		}
+	}
+	slices.Sort(ready)
+	return ready
+}
+
+func TestTheSchedulerFollowsOnlyTheFrozenRemovalGraph(t *testing.T) {
+	t.Parallel()
+	h, capability := onlineHarness(t, true)
+	capability.preStop = map[string]bool{"installation": true}
+	h.capability.outcomeFor = map[string]Result{"storage": changedWithKubeconfig()}
+	completeApply(t, h)
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 8 })
+	applied, _ := durableOperation(t, h)
+	preview, err := RemovalPreview(context.Background(), testResolver{capability: capability}, frozenPlan(t, h, applied.ID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stopGates(preview.Plan)) == 0 {
+		t.Fatalf("the removal froze no stop step: %v", planIDs(preview.Plan))
+	}
+	var mutex sync.Mutex
+	held := map[string]chan struct{}{}
+	h.capability.destroyHold = func(id string) {
+		release := make(chan struct{})
+		mutex.Lock()
+		held[id] = release
+		mutex.Unlock()
+		<-release
+	}
+	running := func() []string {
+		mutex.Lock()
+		defer mutex.Unlock()
+		return slices.Sorted(maps.Keys(held))
+	}
+	finished := make(chan error, 1)
+	go func() { _, err := destroy(h); finished <- err }()
+	done := map[string]bool{}
+	for {
+		want := frozenReady(preview.Plan, done)
+		if len(want) == 0 {
+			break
+		}
+		deadline := time.Now().Add(20 * time.Second)
+		for len(running()) < len(want) && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+		if got := running(); !slices.Equal(got, want) {
+			mutex.Lock()
+			for _, release := range held {
+				close(release)
+			}
+			held = map[string]chan struct{}{}
+			mutex.Unlock()
+			t.Fatalf("with %v done the removal runs %v, and its frozen plan makes ready %v", slices.Sorted(maps.Keys(done)), got, want)
+		}
+		next := want[0]
+		mutex.Lock()
+		close(held[next])
+		delete(held, next)
+		mutex.Unlock()
+		done[next] = true
+	}
+	if err := <-finished; err != nil {
+		t.Fatalf("the removal = %v", diagnostics.Of(err))
+	}
+}
+
+func TestAStopStepThisBuildComputesDifferentlyRefusesBeforeAnyEffect(t *testing.T) {
+	t.Parallel()
+	h, capability := preStopHarness(t, false)
+	completeApply(t, h)
+	applied, _ := durableOperation(t, h)
+	preview, err := RemovalPreview(context.Background(), testResolver{capability: capability}, frozenPlan(t, h, applied.ID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen := stopGates(preview.Plan)
+	if len(frozen) != 1 || frozen[0].ID != "gate-pre-stop" || !slices.Equal(frozen[0].Dependencies, []string{"installation"}) {
+		t.Fatalf("the removal froze the stop steps %+v", frozen)
+	}
+	computed := frozen[0].BlockDefinition
+	if err := proveGates(preview.Plan, []reconciliation.BlockDefinition{computed}, "remedy"); err != nil {
+		t.Fatalf("an unmoved stop step = %v", diagnostics.Of(err))
+	}
+	moved := map[string][]reconciliation.BlockDefinition{"no stop step": nil}
+	later := computed
+	later.Dependencies = []string{"installation", "storage"}
+	moved["a stop step after more steps"] = []reconciliation.BlockDefinition{later}
+	wider := computed
+	wider.Request = []byte(`{"blocks":["host","machine"],"machines":["host","machine"]}`)
+	moved["a stop step over more Machines"] = []reconciliation.BlockDefinition{wider}
+	for name, gates := range moved {
+		if err := proveGates(preview.Plan, gates, "remedy"); firstCode(err) != "destroy.inverse-moved" || !strings.Contains(diagnostics.Of(err)[0].Message, "stop step") {
+			t.Errorf("%s = %v", name, diagnostics.Of(err))
+		}
 	}
 }

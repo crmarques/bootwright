@@ -944,7 +944,7 @@ func (r *walkRunner) machineBlocks(names []string) []reconciliation.Block {
 // walkGates holds one destroy to what RemovalPreview says of the removal and
 // to what the Service's own preview names: the preview stops exactly the
 // Machines the input pins first, the entry proof settles each of them ok
-// before any removal runs, the quiescence gate settles ok and the Machine's
+// before any removal runs, the quiescence gate settles ok, the online stop step is done and the Machine's
 // own power is read after every online removal and before the removal of a
 // Machine its phases defer, every pre-stop removal runs before a Machine it
 // precedes, and the destroy ends done with every step of the removal plan
@@ -992,8 +992,10 @@ func walkGates(runner *walkRunner, input string, planned *lifecycle.PlanResult, 
 			failures = append(failures, id+" was removed before the last online removal")
 		}
 		between := log[max(online, 0):at]
-		if !slices.ContainsFunc(between, func(entry walkEntry) bool { return walkChecked(entry, "quiescence", "") }) {
-			failures = append(failures, id+" was removed with no quiescence gate settled ok between the online removals and its removal")
+		if !slices.ContainsFunc(between, func(entry walkEntry) bool {
+			return entry.progress != nil && entry.progress.Block == "gate-online" && entry.progress.Status == string(reconciliation.BlockDone)
+		}) {
+			failures = append(failures, id+" was removed with no online stop step done between the online removals and its removal")
 		}
 		if !slices.ContainsFunc(between, func(entry walkEntry) bool { return walkRan(entry, lifecycle.ObserveOperation, id) }) {
 			failures = append(failures, id+" was removed with no power read of its own between the online removals and its removal")
@@ -1189,9 +1191,8 @@ func TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof(t *testing.T) {
 
 // A destroy whose deferred Machine reads an unknown power answer at the
 // online boundary takes the online removals back, then stops there: the
-// boundary's quiescence gate settles ok, because it hands managed Machines
-// to their stop proof, and that proof refuses, so it removes no deferred
-// Machine. The destroy after it, once the answer is known, resumes the
+// online stop step starts and reads the deferred Machines' power, and that
+// proof refuses, so it removes no deferred Machine. The destroy after it, once the answer is known, resumes the
 // finished online removals as done, running none of them again, and takes
 // the Machines back.
 //
@@ -1226,9 +1227,11 @@ func TestRemovalStopsAtTheBoundaryOnAnUnknownHost(t *testing.T) {
 			online = index
 		}
 	}
-	gate := slices.IndexFunc(log[online:], func(entry walkEntry) bool { return walkChecked(entry, "quiescence", "") })
+	gate := slices.IndexFunc(log[online:], func(entry walkEntry) bool {
+		return entry.progress != nil && entry.progress.Block == "gate-online" && entry.progress.Status == "running"
+	})
 	if gate < 0 || !slices.ContainsFunc(log[online+gate:], func(entry walkEntry) bool { return walkRan(entry, lifecycle.ObserveOperation, preview.Machines...) }) {
-		t.Error("the boundary did not settle its quiescence gate ok and then read a deferred Machine's power")
+		t.Error("the boundary did not start its online stop step and then read a deferred Machine's power")
 	}
 	if found := diagnostics.Of(err); !slices.ContainsFunc(found, func(reported diagnostics.Diagnostic) bool {
 		return strings.HasPrefix(reported.Message, "cannot prove a safe stop for Machine/host-")

@@ -129,6 +129,9 @@ func (o *Ownership) remove(index int) {
 		o.hold(holding)
 	}
 	for _, block := range member.Plan.Blocks {
+		if IsStopGate(block.BlockDefinition) {
+			continue
+		}
 		holding := Holding{Incarnation: -1, Life: LifeAbsent}
 		if at, held := o.at[block.ID]; held {
 			holding = o.holdings[at]

@@ -15,103 +15,14 @@ import (
 
 type removalMachineGroup struct {
 	machines []reconciliation.Block
+	probes   []reconciliation.Block
 	before   map[string]bool
-	after    []string
 	once     sync.Once
 	err      error
 }
 
-func (s Service) deferMachineStops(plan reconciliation.Plan, skip map[string]bool) *removalMachineGroup {
-	var machines []reconciliation.Block
-	for _, block := range plan.Blocks {
-		if !skip[block.ID] && s.realizes(block) {
-			machines = append(machines, block)
-			skip[block.ID] = true
-		}
-	}
-	if len(machines) == 0 {
-		return nil
-	}
-	return &removalMachineGroup{machines: machines}
-}
-
-func (c *scheduler) deferMachineGroup(skip map[string]bool) {
-	if c.observeOnly {
-		return
-	}
-	if group := c.service.deferMachineStops(c.plan, skip); group != nil {
-		c.stopGroups = append(slices.Clone(c.stopGroups), group)
-	}
-}
-
-func (s Service) retirementStopGroups(decided operationPlan, skip map[string]bool) ([]*removalMachineGroup, error) {
-	waitFor := map[string][]string{}
-	for _, block := range decided.plan.Blocks {
-		if !decided.phases.retired[block.ID] || decided.basis.blocks[block.ID] == reconciliation.BlockDone {
-			continue
-		}
-		facts, err := s.factsOf(block)
-		if err != nil {
-			return nil, err
-		}
-		for _, host := range facts.OnlineRetirement {
-			waitFor[host] = append(waitFor[host], block.ID)
-		}
-	}
-	var groups []*removalMachineGroup
-	byPrerequisites := map[string]*removalMachineGroup{}
-	for _, block := range decided.plan.Blocks {
-		after := waitFor[block.Object]
-		if skip[block.ID] || len(after) == 0 || !s.realizes(block) {
-			continue
-		}
-		key := strings.Join(after, "\x00")
-		group := byPrerequisites[key]
-		if group == nil {
-			group = &removalMachineGroup{before: dependentsOfAll(decided.plan, after), after: after}
-			byPrerequisites[key] = group
-			groups = append(groups, group)
-		}
-		if !group.before[block.ID] {
-			return nil, engineRecordsDamaged.Fail("Machine/"+block.Object+" does not follow its online retirement", "")
-		}
-		group.machines = append(group.machines, block)
-		skip[block.ID] = true
-	}
-	return groups, nil
-}
-
-func (g *removalMachineGroup) ready(ctx context.Context, run invocation, block string) (bool, error) {
-	if g.before != nil && !g.before[block] {
-		return false, nil
-	}
-	for _, id := range g.after {
-		record, err := run.store.Block(ctx, run.operation.ID, id)
-		if err != nil || record.State != reconciliation.BlockDone {
-			return false, err
-		}
-	}
-	return true, nil
-}
-
-func dependentsOfAll(plan reconciliation.Plan, prerequisites []string) map[string]bool {
-	counts := map[string]int{}
-	for _, prerequisite := range prerequisites {
-		reached := map[string]bool{prerequisite: true}
-		for _, block := range plan.Blocks {
-			if slices.ContainsFunc(block.Dependencies, func(id string) bool { return reached[id] }) {
-				reached[block.ID] = true
-				counts[block.ID]++
-			}
-		}
-	}
-	result := map[string]bool{}
-	for id, count := range counts {
-		if count == len(prerequisites) {
-			result[id] = true
-		}
-	}
-	return result
+func (g *removalMachineGroup) ready(block string) bool {
+	return g.before == nil || g.before[block]
 }
 
 func (s Service) recordedMachinePower(ctx context.Context, run invocation, execution Execution, block reconciliation.Block) (BlockEvidence, Quiescence, error) {
@@ -200,80 +111,96 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 	return nil
 }
 
-func (s engine) removalStart(ctx context.Context, tx Transaction, store OperationStore, located approved, decided operationPlan, material stepMaterial) ([]*removalMachineGroup, map[string]error, map[string]error, error) {
+func (s engine) removalStart(ctx context.Context, tx Transaction, store OperationStore, located approved, decided operationPlan, material stepMaterial) (gateEntry, map[string]error, map[string]error, error) {
 	if decided.verb != reconciliation.Destroy {
-		return nil, nil, nil, nil
+		return gateEntry{}, nil, nil, nil
 	}
 	if err := survivorRefusal(decided.plan.Blocks, decided.phases.survivors); err != nil {
-		return nil, nil, nil, err
+		return gateEntry{}, nil, nil, err
 	}
 	if err := s.proveKeptPower(ctx, store, tx.Identity().Name, located, decided, material); err != nil {
-		return nil, nil, nil, err
+		return gateEntry{}, nil, nil, err
 	}
 	skip := maps.Clone(decided.phases.machines)
-	maps.Copy(skip, decided.phases.preStopMachines)
-	abandoned := abandonedBlocks(decided.plan)
 	if skip == nil {
 		skip = map[string]bool{}
 	}
-	maps.Copy(skip, abandoned)
+	maps.Copy(skip, decided.phases.preStopMachines)
+	maps.Copy(skip, abandonedBlocks(decided.plan))
 	for _, block := range decided.plan.Blocks {
 		_, contained, err := s.containers(nil, block)
 		if err != nil {
-			return nil, nil, nil, err
+			return gateEntry{}, nil, nil, err
 		}
-		if contained {
+		if contained || reconciliation.IsStopGate(block.BlockDefinition) {
 			skip[block.ID] = true
 		}
 	}
-	var groups []*removalMachineGroup
-
 	var deferred map[string]error
 	if decided.fresh || len(decided.basis.record.DeferredSourceProofs) != 0 {
 		var err error
 		deferred, err = s.proveRemovable(ctx, tx, store, located, decided, material)
 		if err != nil {
-			return nil, nil, nil, err
+			return gateEntry{}, nil, nil, err
 		}
 	}
 	access, err := s.checkDestroyStart(ctx, store, tx.Identity().Name, decided, material, deferred)
 	if err != nil {
-		return nil, nil, nil, err
+		return gateEntry{}, nil, nil, err
 	}
-	if decided.basis.record.Verb == reconciliation.Destroy {
-		stopExclusions := maps.Clone(skip)
-		maps.Copy(stopExclusions, heldRemovalBlocks(decided.plan, deferred))
-		maps.Copy(stopExclusions, heldRemovalBlocks(decided.plan, access))
-		retirementStops, err := s.retirementStopGroups(decided, stopExclusions)
+	entry := gateEntry{held: heldRemovalBlocks(decided.plan, deferred), provedOff: map[string]bool{}}
+	maps.Copy(entry.held, heldRemovalBlocks(decided.plan, access))
+	dependencies := map[string][]string{}
+	for _, block := range decided.plan.Blocks {
+		dependencies[block.ID] = block.Dependencies
+	}
+	for _, gate := range stopGates(decided.plan) {
+		request, err := reconciliation.StopGateMembers(gate.BlockDefinition)
 		if err != nil {
-			return nil, nil, nil, err
+			return gateEntry{}, nil, nil, engineRecordsDamaged.Fail("the stop step "+gate.ID+" does not name its Machine blocks", "")
 		}
-		if group := s.deferMachineStops(decided.plan, stopExclusions); group != nil {
-			groups = append(groups, group)
-		}
-		groups = append(groups, retirementStops...)
-		for _, group := range groups {
-			for _, block := range group.machines {
-				skip[block.ID] = true
+		group := &removalMachineGroup{before: dependentsOfAll(dependencies, []string{gate.ID})}
+		for _, id := range request.Blocks {
+			block, _ := decided.plan.Block(id)
+			if entry.held[id] {
+				continue
 			}
+			if decided.basis.record.Verb == reconciliation.Destroy && s.realizes(block) {
+				skip[id] = true
+			}
+			if s.realizes(block) {
+				group.machines = append(group.machines, block)
+			} else {
+				group.probes = append(group.probes, block)
+			}
+		}
+		if !decided.fresh && decided.basis.blocks[gate.ID] == reconciliation.BlockDone {
+			entry.reproofs = append(entry.reproofs, group)
 		}
 	}
 	if !decided.fresh {
-		return groups, deferred, access, nil
+		return entry, deferred, access, nil
 	}
 	chain, err := sourceLineage(ctx, store, decided.source)
 	if err != nil {
-		return nil, nil, nil, err
+		return gateEntry{}, nil, nil, err
 	}
-	err = s.proveQuiescent(ctx, store, tx.Identity().Name, decided.floor(), decided.stage, located, decided.plan, decided.phases, material, chain, skip)
-	return groups, deferred, access, err
+	if err := s.proveQuiescent(ctx, store, tx.Identity().Name, decided.floor(), decided.stage, located, decided.plan, decided.phases, material, chain, skip); err != nil {
+		return gateEntry{}, nil, nil, err
+	}
+	for _, block := range decided.plan.Blocks {
+		if !skip[block.ID] {
+			entry.provedOff[block.ID] = true
+		}
+	}
+	return entry, deferred, access, nil
 }
 
 func heldRemovalBlocks(plan reconciliation.Plan, deferred map[string]error) map[string]bool {
-	if len(deferred) == 0 {
-		return nil
-	}
 	held := map[string]bool{}
+	if len(deferred) == 0 {
+		return held
+	}
 	for _, block := range plan.Blocks {
 		if deferred[block.ID] != nil || slices.ContainsFunc(block.Dependencies, func(id string) bool { return held[id] }) {
 			held[block.ID] = true

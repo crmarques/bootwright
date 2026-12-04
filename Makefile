@@ -305,7 +305,7 @@ RACE_TIMEOUT = 30m
 
 # The removal walk over every input it walks, the heavy ones included; make
 # check runs only its fast subset, and the race detector none of it.
-WALK_TESTS = ^(TestEveryCorpusRemovalPassesItsGates|TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof|TestRemovalStopsAtTheBoundaryOnAnUnknownHost|TestRemovalRefusesAtTheQuiescenceGateOnAnUnknownAnswer|TestTheWalkGuardFindsTheLocalControllerPorts)$$
+WALK_TESTS = ^(TestEveryCorpusRemovalPassesItsGates|TestThePreviewOrderIsTheRunOrder|TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof|TestRemovalStopsAtTheBoundaryOnAnUnknownHost|TestRemovalRefusesAtTheQuiescenceGateOnAnUnknownAnswer|TestTheWalkGuardFindsTheLocalControllerPorts)$$
 
 walk: wheels
 	BOOTWRIGHT_REMOVAL_WALK=all $(GO) test -timeout 60m -count=1 -run '$(WALK_TESTS)' ./cmd/bootwright

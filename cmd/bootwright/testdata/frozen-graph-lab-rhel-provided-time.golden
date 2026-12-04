@@ -37,9 +37,13 @@ apply:
     waits for ntp-lab-ntp: requires NTPServer/lab-ntp
     waits for os-hostname-witness: engine:provided-wait (requires Machine/witness from os-provided-hostname)
 removal:
+  gate-managed
   os-install-rhel-01
+    waits for gate-managed
   os-time-witness
+    waits for gate-managed
   proxy-lab-proxy
+    waits for gate-managed
   dns-lab-dns
     waits for os-install-rhel-01
   machine-rhel-01

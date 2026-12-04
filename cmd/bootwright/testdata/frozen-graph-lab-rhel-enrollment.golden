@@ -33,9 +33,13 @@ apply:
     waits for ntp-lab-ntp: requires NTPServer/lab-ntp
     waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
 removal:
+  gate-managed
   os-hostname-enrolled
+    waits for gate-managed
   os-install-rhel-01
+    waits for gate-managed
   proxy-lab-proxy
+    waits for gate-managed
   dns-lab-dns
     waits for os-install-rhel-01
   machine-enrollment-enrolled

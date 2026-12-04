@@ -543,7 +543,7 @@ func TestALostStopGroupReplyRecordsTheAttemptUnknown(t *testing.T) {
 	if err := destroyWith(h); err == nil {
 		t.Fatal("a lost power-off reply let the destroy finish")
 	}
-	if state := blockState(t, h, "machine-first-v1-node-a"); state != reconciliation.BlockUnknown {
+	if state := blockState(t, h, "gate-managed"); state != reconciliation.BlockUnknown {
 		t.Fatalf("the attempt behind a lost power-off reply recorded %q, want unknown", state)
 	}
 }

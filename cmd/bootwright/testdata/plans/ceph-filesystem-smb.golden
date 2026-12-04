@@ -573,9 +573,19 @@ block ceph-smb-smb-files-root
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request dc85f6c416dee2d0
+  impact stop Machine/client and prove it powered off
+  impact stop Machine/rhel-01 and prove it powered off
+  impact stop Machine/rhel-02 and prove it powered off
+  impact stop Machine/rhel-03 and prove it powered off
+  impact stop Machine/rhel-04 and prove it powered off
+  impact stop Machine/rhel-05 and prove it powered off
+  impact stop Machine/rhel-06 and prove it powered off
 block ceph-client-cephfs-canary
   CephClient/cephfs-canary storage-ceph-core-v1 stage clusters request cbd31b056ae86f8b
   consumes data-loss
+  depends gate-managed
   impact retire Ceph client cephfs-canary with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -583,9 +593,11 @@ block ceph-client-cephfs-canary
   needs host-released
   effect data service/ceph/ceph-lab "Ceph client cephfs-canary" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   influence rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  inverted 0
 block ceph-client-files-root
   CephClient/files-root storage-ceph-core-v1 stage clusters request bf589cba4cdec713
   consumes data-loss
+  depends gate-managed
   impact retire Ceph client files-root with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -593,9 +605,11 @@ block ceph-client-files-root
   needs host-released
   effect data service/ceph/ceph-lab "Ceph client files-root" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   influence rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  inverted 0
 block ceph-object-bucket-services-canary-bucket
   CephObjectBucket/services-canary-bucket storage-ceph-core-v1 stage clusters request cdc2804bce42de1b
   consumes data-loss
+  depends gate-managed
   impact retire Ceph object bucket services-canary-bucket with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -603,27 +617,33 @@ block ceph-object-bucket-services-canary-bucket
   needs host-released
   effect data service/ceph/ceph-lab "Ceph object bucket services-canary-bucket" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   influence rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  inverted 0
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 76a79d6700c6d7be
   consumes data-loss
+  depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
   effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   influence rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  inverted 0
 block ceph-service-ceph-lab-nfs-shares
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 3348960cca8943a3
   consumes data-loss
+  depends gate-managed
   impact retire Ceph service nfs.shares of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   needs host-released
   effect data service/ceph/ceph-lab "Ceph service nfs.shares of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   influence rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  inverted 0
 block ceph-smb-smb-archive
   CephSMBResource/smb-archive storage-ceph-smb-v1 stage clusters request b45e308f19a07849
   consumes data-loss
+  depends gate-managed
   impact retire Ceph SMB share archive of smb-archive with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -631,9 +651,11 @@ block ceph-smb-smb-archive
   needs host-released
   effect data service/ceph/ceph-lab "Ceph SMB share archive of smb-archive" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   influence rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  inverted 0
 block ceph-smb-smb-documents
   CephSMBResource/smb-documents storage-ceph-smb-v1 stage clusters request 5a6789fa0193355e
   consumes data-loss
+  depends gate-managed
   impact retire Ceph SMB share documents of smb-documents with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -641,9 +663,11 @@ block ceph-smb-smb-documents
   needs host-released
   effect data service/ceph/ceph-lab "Ceph SMB share documents of smb-documents" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   influence rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  inverted 0
 block ceph-smb-smb-files-root
   CephSMBResource/smb-files-root storage-ceph-smb-v1 stage clusters request 87c06011073b28a3
   consumes data-loss
+  depends gate-managed
   impact retire Ceph SMB share files-root of smb-files-root with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -651,9 +675,11 @@ block ceph-smb-smb-files-root
   needs host-released
   effect data service/ceph/ceph-lab "Ceph SMB share files-root of smb-files-root" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   influence rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  inverted 0
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request 76fa5e030e2c60c0
   consumes data-loss
+  depends gate-managed
   impact retire Ceph subvolume docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -661,17 +687,21 @@ block ceph-subvolume-docs
   needs host-released
   effect data service/ceph/ceph-lab "Ceph subvolume docs" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06
   influence rhel-01 rhel-02 rhel-03 rhel-04 rhel-05 rhel-06
+  inverted 0
 block os-install-client
   Machine/client os-install-anaconda-v1 stage machines request 396d90758a330b1c
+  depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/ceph-filesystem-smb/services/artifact-server/lab-artifacts/public/os/client/install.iso
   group remove-published machines client
   group verify-absence machines client
   effect regenerable-content controller "the published installer image of client" removed
   effect host-setting machine/client/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-client
   effect data machine/client/root "the installed operating system of client" leaves-with machine-client
+  inverted 0
   replay-safe
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0c867c00e339ffdf
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-ceph-filesystem-smb-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/ceph-filesystem-smb/services/proxy/lab-proxy
@@ -681,6 +711,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block ceph-object-user-services-canary
   CephObjectUser/services-canary storage-ceph-core-v1 stage clusters request 7ffc4ae2d5c19675
   consumes data-loss
@@ -1261,6 +1292,7 @@ effects 0
 machines 0
 retired 32 ceph-client-cephfs-canary ceph-client-files-root ceph-object-bucket-services-canary-bucket ceph-service-ceph-lab-crash ceph-service-ceph-lab-nfs-shares ceph-smb-smb-archive ceph-smb-smb-documents ceph-smb-smb-files-root ceph-subvolume-docs ceph-object-user-services-canary ceph-smb-files-smb ceph-subvolume-cephfs-canary ceph-subvolume-smb-archive ceph-subvolume-smb-documents ceph-filesystem-files ceph-gateway-objects ceph-smb-files-users ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-pool-cephfs-data ceph-pool-cephfs-ec ceph-pool-cephfs-metadata ceph-settings-ceph-lab ceph-cluster-ceph-lab os-firewall-rhel-04 os-firewall-rhel-05
 stops-first 7 client rhel-01 rhel-02 rhel-03 rhel-06 rhel-04 rhel-05
+gate gate-managed after - machines client,rhel-01,rhel-02,rhel-03,rhel-04,rhel-05,rhel-06
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

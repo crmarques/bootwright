@@ -77,9 +77,7 @@ type scheduler struct {
 	removal           *reconciliation.Plan
 	phases            removalPhases
 	removalPlanPhases removalPhases
-	onlineProved      bool
 	onlineBlocked     bool
-	preStopProved     bool
 	warned            []positionedWarning
 }
 
@@ -92,7 +90,8 @@ type invocation struct {
 	selection      reconciliation.Selection
 	floor          stagedFloor
 	repeat         string
-	stopGroups     []*removalMachineGroup
+	gates          gateEntry
+	phases         removalPhases
 	clusterStarts  *sync.Map
 	tx             Transaction
 	store          OperationStore
@@ -218,14 +217,14 @@ func (c *scheduler) admit(ctx context.Context) {
 		if !ok {
 			return
 		}
-		if !c.provePreStopBoundary(ctx, block) || !c.proveOnlineBoundary(ctx, block) {
+		if !c.admitGate(ctx, block) {
 			return
 		}
 		c.start(ctx, block, position)
 	}
 }
 
-// next preserves recovery and pre-stop admission order; other first attempts
+// next preserves recovery order; other first attempts
 // advance the longest selected unfinished chain, with frozen order breaking ties.
 // A worked pending block never starts twice: its earlier start was refused.
 func (c *scheduler) next() (reconciliation.Block, int, bool) {
@@ -241,10 +240,8 @@ func (c *scheduler) next() (reconciliation.Block, int, bool) {
 		return reconciliation.Block{}, 0, false
 	case c.observeOnly:
 		return reconciliation.Block{}, 0, false
-	case !c.phases.preStopDone(c.states):
-		return c.nextPreStop()
 	}
-	if kind == StepStart && len(c.phases.preStop) == 0 {
+	if kind == StepStart {
 		priority := remainingChains(c.plan, c.states, c.selection)
 		slices.SortStableFunc(admitted, func(first, second int) int {
 			return priority[c.plan.Blocks[second].ID] - priority[c.plan.Blocks[first].ID]
@@ -252,20 +249,7 @@ func (c *scheduler) next() (reconciliation.Block, int, bool) {
 	}
 	for _, index := range admitted {
 		block := c.plan.Blocks[index]
-		if c.phases.machines[block.ID] && !c.phases.complete(c.states) {
-			continue
-		}
 		if !c.running[block.ID] && !c.worked[block.ID] && c.deferredSource[block.ID] == nil && c.free(block) {
-			return block, index, true
-		}
-	}
-	return reconciliation.Block{}, 0, false
-}
-
-func (c *scheduler) nextPreStop() (reconciliation.Block, int, bool) {
-	for index, block := range c.plan.Blocks {
-		state := c.states.Of(block.ID)
-		if c.phases.preStop[block.ID] && (state == reconciliation.BlockPending || state == reconciliation.BlockFailed) && !c.running[block.ID] && !c.worked[block.ID] && c.free(block) {
 			return block, index, true
 		}
 	}
@@ -415,7 +399,11 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 			// A cut that left a declared row behind its block rolls it forward
 			// to failed, which waits on an observation as the row does.
 			if err == nil && (!recorded || declared || retry && state == reconciliation.BlockFailed && retryUnobserved(ctx, c.store, c.operation, block.ID)) {
-				state, recorded, err = c.service.resolveUnknown(ctx, c.invocation, block, position+1, len(c.plan.Blocks), c.reading(), command, retry)
+				if reconciliation.IsStopGate(block.BlockDefinition) {
+					state, recorded, err = c.service.resolveGate(ctx, c.invocation, block, position+1, len(c.plan.Blocks), retry)
+				} else {
+					state, recorded, err = c.service.resolveUnknown(ctx, c.invocation, block, position+1, len(c.plan.Blocks), c.reading(), command, retry)
+				}
 			}
 			if !recorded || err != nil {
 				state = c.reread(ctx, block.ID, prior, state, recorded)

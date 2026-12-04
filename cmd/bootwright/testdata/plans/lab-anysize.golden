@@ -258,8 +258,21 @@ block cluster-install-anysize
   group wait-install machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
   group release-media machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 18b9eef4b2355d12
+  impact stop Machine/anysize-01 and prove it powered off
+  impact stop Machine/anysize-02 and prove it powered off
+  impact stop Machine/anysize-03 and prove it powered off
+  impact stop Machine/anysize-04 and prove it powered off
+  impact stop Machine/anysize-05 and prove it powered off
+  impact stop Machine/anysize-06 and prove it powered off
+  impact stop Machine/anysize-07 and prove it powered off
+  impact stop Machine/anysize-08 and prove it powered off
+  impact stop Machine/anysize-09 and prove it powered off
+  impact stop Machine/anysize-10 and prove it powered off
 block cluster-install-anysize
   OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request 433075ca78a56d59
+  depends gate-managed
   impact eject-media anysize-01
   impact eject-media anysize-02
   impact eject-media anysize-03
@@ -294,8 +307,10 @@ block cluster-install-anysize
   effect configuration machine/anysize-10/bmc "the agent installer media attached to anysize-10" removed
   effect host-setting machine/anysize-10/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-10
   influence anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9e09fae9e47e2bdb
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-anysize-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/lab-anysize/services/proxy/lab-proxy
@@ -305,6 +320,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block cluster-media-anysize
   OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request d20834c694cd0031
   depends cluster-install-anysize
@@ -567,6 +583,7 @@ effects 0
 machines 0
 retired 0
 stops-first 10 anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+gate gate-managed after - machines anysize-01,anysize-02,anysize-03,anysize-04,anysize-05,anysize-06,anysize-07,anysize-08,anysize-09,anysize-10
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

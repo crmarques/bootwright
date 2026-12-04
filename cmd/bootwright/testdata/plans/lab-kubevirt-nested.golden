@@ -357,66 +357,12 @@ block dns-lab-dns
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
-block machine-host-01
-  Machine/host-01 machine-libvirt-v1 stage machines request 6f397e1db8717471
-  consumes data-loss
-  depends cluster-install-host
-  impact close-listener 127.0.0.1:8000
-  impact remove-container-unit bootwright-lab-kubevirt-nested-bmc-host-01
-  impact remove-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-01/root.qcow2
-  impact remove-libvirt-domain bootwright-lab-kubevirt-nested-host-01
-  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-01
-  group stop-controller machines host-01
-  group remove-domain machines host-01
-  group remove-disks machines host-01
-  group verify-absence machines host-01
-  cluster-owner host
-  covers deleted
-  effect configuration controller "the libvirt domain, disk directory and virtual BMC of host-01" removed
-  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of host-01" retained shared-host-software
-  effect data machine/host-01/root "the virtual machine host-01 and its disks" removed
-  power-off host-01
-  phase deferred-stop
-block machine-host-02
-  Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
-  consumes data-loss
-  depends cluster-install-host
-  impact close-listener 127.0.0.1:8001
-  impact remove-container-unit bootwright-lab-kubevirt-nested-bmc-host-02
-  impact remove-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-02/root.qcow2
-  impact remove-libvirt-domain bootwright-lab-kubevirt-nested-host-02
-  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-02
-  group stop-controller machines host-02
-  group remove-domain machines host-02
-  group remove-disks machines host-02
-  group verify-absence machines host-02
-  cluster-owner host
-  covers deleted
-  effect configuration controller "the libvirt domain, disk directory and virtual BMC of host-02" removed
-  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of host-02" retained shared-host-software
-  effect data machine/host-02/root "the virtual machine host-02 and its disks" removed
-  power-off host-02
-  phase deferred-stop
-block machine-host-03
-  Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
-  consumes data-loss
-  depends cluster-install-host
-  impact close-listener 127.0.0.1:8002
-  impact remove-container-unit bootwright-lab-kubevirt-nested-bmc-host-03
-  impact remove-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-03/root.qcow2
-  impact remove-libvirt-domain bootwright-lab-kubevirt-nested-host-03
-  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-03
-  group stop-controller machines host-03
-  group remove-domain machines host-03
-  group remove-disks machines host-03
-  group verify-absence machines host-03
-  cluster-owner host
-  covers deleted
-  effect configuration controller "the libvirt domain, disk directory and virtual BMC of host-03" removed
-  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of host-03" retained shared-host-software
-  effect data machine/host-03/root "the virtual machine host-03 and its disks" removed
-  power-off host-03
-  phase deferred-stop
+block gate-online
+  StopGate/online engine-stop-gate stage machines request c1f362a767a924c4
+  depends cluster-install-host machine-child-01 machine-child-02 machine-child-03
+  impact stop Machine/host-01 and prove it powered off
+  impact stop Machine/host-02 and prove it powered off
+  impact stop Machine/host-03 and prove it powered off
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 7d2c3a3e5071dbf1
   depends cluster-install-child cluster-install-host
@@ -442,6 +388,69 @@ block artifact-server-lab-artifacts
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
+block machine-host-01
+  Machine/host-01 machine-libvirt-v1 stage machines request 6f397e1db8717471
+  consumes data-loss
+  depends cluster-install-host gate-online
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-kubevirt-nested-bmc-host-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-kubevirt-nested-host-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-01
+  group stop-controller machines host-01
+  group remove-domain machines host-01
+  group remove-disks machines host-01
+  group verify-absence machines host-01
+  cluster-owner host
+  covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of host-01" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of host-01" retained shared-host-software
+  effect data machine/host-01/root "the virtual machine host-01 and its disks" removed
+  power-off host-01
+  phase deferred-stop
+  inverted 1 cluster-install-host
+block machine-host-02
+  Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
+  consumes data-loss
+  depends cluster-install-host gate-online
+  impact close-listener 127.0.0.1:8001
+  impact remove-container-unit bootwright-lab-kubevirt-nested-bmc-host-02
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-02/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-kubevirt-nested-host-02
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-02
+  group stop-controller machines host-02
+  group remove-domain machines host-02
+  group remove-disks machines host-02
+  group verify-absence machines host-02
+  cluster-owner host
+  covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of host-02" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of host-02" retained shared-host-software
+  effect data machine/host-02/root "the virtual machine host-02 and its disks" removed
+  power-off host-02
+  phase deferred-stop
+  inverted 1 cluster-install-host
+block machine-host-03
+  Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
+  consumes data-loss
+  depends cluster-install-host gate-online
+  impact close-listener 127.0.0.1:8002
+  impact remove-container-unit bootwright-lab-kubevirt-nested-bmc-host-03
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-03/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-kubevirt-nested-host-03
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-03
+  group stop-controller machines host-03
+  group remove-domain machines host-03
+  group remove-disks machines host-03
+  group verify-absence machines host-03
+  cluster-owner host
+  covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of host-03" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of host-03" retained shared-host-software
+  effect data machine/host-03/root "the virtual machine host-03 and its disks" removed
+  power-off host-03
+  phase deferred-stop
+  inverted 1 cluster-install-host
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 52a1b8629aac65d5
   depends machine-host-01 machine-host-02 machine-host-03
@@ -471,6 +480,7 @@ effects 3 machine-child-01 machine-child-02 machine-child-03
 machines 3 machine-host-01 machine-host-02 machine-host-03
 retired 0
 stops-first 3 child-01 child-02 child-03
+gate gate-online after cluster-install-host,machine-child-01,machine-child-02,machine-child-03 machines host-01,host-02,host-03
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

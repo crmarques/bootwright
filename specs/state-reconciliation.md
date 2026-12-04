@@ -1113,7 +1113,7 @@ member, fails the test.
 | `.blocks[].inverse.phase` | optional: absent means an ordinary step | its [removal phase](#online-and-pre-stop-removal-order): `pre-stop`, `online` or `deferred-stop` |
 | `.blocks[].inverse.inverted` | optional: absent means its dependencies are its inverted edges | the inverted edges its frozen order was derived from, `[]` when it had none |
 | `.blocks[].inverse.replaySafe` | optional: absent means not | whether an inconclusive attempt of the step is retried once |
-| `.blocks[].kind` | required | the object kind |
+| `.blocks[].kind` | required | the object kind; `StopGate` names a removal's [stop step](#stop-steps), whose request lists its Machine blocks and Machines |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
 | `.blocks[].contentDigest` | required | the implementation content digest |
@@ -1277,7 +1277,7 @@ running its effect. The recorded outcome is the cautious join of the outcome
 the attempt returned and the certainty of every [stop](cli/stops.md) in its
 error, whether its capability or the engine's own effect inside the attempt
 raised it (moving produced material into custody before a removal, the
-readiness and power-off of a removal's stop group, block admission, the
+readiness and power-off of a removal's stop step, block admission, the
 power-on before an added block): a failure is recorded `failed` only when none
 of its stops is of certainty `unproved`, and `unknown` otherwise. A
 capability's refused proof of a finished run (its postcondition, its
@@ -2293,9 +2293,8 @@ kept hosts, its [removal power need](#power-before-a-new-apply-or-destroy)
 per Machine and its influence, which every later decision proves again
 (`destroy.inverse-moved`), and a staged destroy freezes its kept power, the
 projection of that power column. Each
-step's removal phase (online or pre-stop) and the order it implies are frozen
-and proved the same way; the stop groups (the online retirement included) are
-read live. A block whose facts cannot be read refuses its
+step's removal phase (online or pre-stop), the order it implies and its
+[stop steps](#stop-steps) are frozen and proved the same way. A block whose facts cannot be read refuses its
 removal with `engine.other-build`, naming the block. It finds a
 Machine's own steps, its power targets, a host's role and a staged destroy's
 fleet only from these links, never from a block's kind or a binding's family;
@@ -4672,18 +4671,18 @@ that probes quiescence (libvirt, KubeVirt and vSphere) proves its targets
 stopped from native state; a silent or unreadable target is unproved and
 refuses. A bare-metal Machine's capability answers quiescent without a probe,
 because its removal releases only a claim, and its stop is proved by the power
-reading at entry and, in a destroy over a destroy, by its stop group. Beyond
+reading at entry and, in a destroy over a destroy, by its stop step. Beyond
 the entry reading, a fresh removal proves every affected Machine that probes
 quiescence stopped before registration, except a Machine the plan lists under
 `Bootwright starts and stops again`, a Machine whose proof follows a pre-stop
 block, and a contained hosted Machine, all below; a destroy over a destroy proves every managed target
-stopped in its stop groups before the first effect that needs it. It reports
+stopped at its stop step before the first effect that needs it. It reports
 `destroy.in-use` with the stop commands of the targets read
 running (or the remedy a capability names when no stop settles its block),
 and makes no effect when any target is live or unproved; a target it could
 not read gets no stop command but the remedy its capability names or the
 access to restore, each with the exact repeat, then the orphan-acknowledged
-deletion left if it never answers, in the gate and in a stop group alike
+deletion left if it never answers, in the gate and in a stop step alike
 (`TestTheRemovalGateNeverAsksToStopAnUnprovedMachine`,
 `TestARemovalGateOverASilentProviderHostNamesTheDeletionExit`,
 `TestAStopGroupNeverAsksToStopAnUnprovedMachine`). A capability that read the
@@ -4716,13 +4715,9 @@ the registered removal once the stop can be proved. It never repeats an
 online effect already durably completed. Unknown or failed online cleanup
 cannot admit Machine or substrate deletion.
 
-A resumed removal defers its automatic stop for an installed Machine that a
-frozen online retirement still needs. It stops that Machine before running a
-frozen dependent of the retirement, after the retirement is durably done.
-The stop still proves native identity and power. The retirement's observation
-never changes power. Other Machines keep their existing stop phases.
-`TestResumedOnlineRetirementProvesCleanupBeforeStoppingItsHost` holds this
-ordering.
+An installed Machine a frozen online retirement needs stops at that
+retirement's stop step, after the retirement is durably done
+(`TestResumedOnlineRetirementProvesCleanupBeforeStoppingItsHost`).
 
 A KubeVirt Machine whose provider names `hostClusterRef` is such an online
 effect: its VirtualMachine is reached only
@@ -4731,7 +4726,7 @@ removed while that host answers, and the host's own Machines, whose
 inverse dependency closure contains it, are listed under `Bootwright starts
 and stops again`. Entry proves those host Machines off and settles the hosted
 Machine off by [containment](#power-before-a-new-apply-or-destroy); no
-removal reads it before registration and no stop group holds it. Once
+removal reads it before registration and no stop step holds it. Once
 registered, before the inverse of a hosted Machine or of any block that
 follows one, the engine starts the host's node Machines once per invocation
 through the registered power path, never the KubeVirt capability
@@ -4757,12 +4752,12 @@ Machines, the stop of the VirtualMachine and the repeat
 host left unanswered names why the reading failed and, in place of the stop,
 which needs the same host, waiting for the host to answer and the repeat
 (`TestANestedRemovalWhoseStartedHostNeverAnswersNamesWhy`).
-After the online effects, the stop group stops the host Machines and proves
+After the online effects, the stop step stops the host Machines and proves
 them off before their own inverses, so a whole destroy with the host Machines
 off at entry completes with no manual power step
 (`TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst`).
 A run that fails or is interrupted names, with their stop commands, the host
-Machines it started and no stop group stopped again, and no Machine whose
+Machines it started and no stop step stopped again, and no Machine whose
 start failed, asking to stop them unless the destroy is repeated
 (`TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning`,
 `TestANestedHostStartThatFailedIsNotNamedAsLeftRunning`); a run that
@@ -4827,6 +4822,26 @@ The operator supplies the initial stop under the [power entry rule](#power-befor
 nothing is using the data. A native daemon list alone proves neither consumer
 quiescence nor the removal of OSD data, credentials and SSH authorization.
 The [storage contract](ceph.md) owns those additional proofs.
+
+#### Stop steps
+
+A removal plan freezes each group of Machines it stops as a stop step, an
+engine block of kind `StopGate`: `gate-managed` holds every managed Machine no
+other step stops (D293) and every first step waits on it; `gate-pre-stop`
+waits on every pre-stop block and every later step waits on it; `gate-online`
+waits on every online effect and on what its Machines wait on; and
+`gate-retirement-<n>` waits on the online retirements of its hosts, the first
+common step after them waiting on it. The preview lists them as steps, so its
+order is the run order (`TestThePreviewOrderIsTheRunOrder`). A stop step's
+attempt stops its Machines through their registered power path and proves them
+off; one whose Machines this invocation's entry proof read off and no step
+started settles from that proof (`TestAGateSettledByTheEntryProofReadsNoPower`),
+and a Machine that reads no power is probed before the attempt, a live one
+pausing the removal. A continuation proves a done stop step again before its
+next dependent
+(`TestADestroyOverADestroyStopsEveryManagedTargetAtItsGate`), and resolves an
+unknown one by reading its Machines' power. Stop steps own nothing, and their
+Machines and edges are proved like the phases (`destroy.inverse-moved`).
 
 ## Controller-host protection
 

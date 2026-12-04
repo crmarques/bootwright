@@ -195,7 +195,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 	if err != nil {
 		return nil, err
 	}
-	stopGroups, deferred, access, err := s.removalStart(ctx, tx, store, located, decided, material)
+	gates, deferred, access, err := s.removalStart(ctx, tx, store, located, decided, material)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +230,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 		return result, err
 	}
 	run := invocation{
-		stopGroups: stopGroups, deferredSource: deferred, tx: tx, store: store, approved: located, boundary: logging,
+		gates: gates, phases: decided.phases, deferredSource: deferred, tx: tx, store: store, approved: located, boundary: logging,
 		operation: operation, plan: plan, material: material, unregistered: frozenUnregistered(decided.plan), floor: decided.floor(), clusterStarts: removalStarts(operation.Verb),
 	}
 	var refusal error

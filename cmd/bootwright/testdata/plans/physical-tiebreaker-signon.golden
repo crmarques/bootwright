@@ -658,10 +658,17 @@ block ceph-cluster-ceph-shape
   effect data service/ceph/ceph-shape "Ceph cluster ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   power-on ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block gate-retirement-1
+  StopGate/retirement-1 engine-stop-gate stage machines request 530777d4c2096608
+  depends ceph-cluster-ceph-shape
+  impact stop Machine/ceph-dc1-01 and prove it powered off
+  impact stop Machine/ceph-dc1-02 and prove it powered off
+  impact stop Machine/ceph-dc2-01 and prove it powered off
+  impact stop Machine/ceph-dc2-02 and prove it powered off
 block ceph-host-ceph-shape-ceph-dc1-01
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 870bf091bd863beb
   exclusive ceph-host/ceph-dc1-01
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc1-01.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc1-01
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
@@ -669,10 +676,11 @@ block ceph-host-ceph-shape-ceph-dc1-01
   effect configuration machine/ceph-dc1-01/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc1-01/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+  inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
 block ceph-host-ceph-shape-ceph-dc1-02
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request e3994ea581f44c2f
   exclusive ceph-host/ceph-dc1-02
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc1-02.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc1-02
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
@@ -680,10 +688,11 @@ block ceph-host-ceph-shape-ceph-dc1-02
   effect configuration machine/ceph-dc1-02/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc1-02/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+  inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
 block ceph-host-ceph-shape-ceph-dc2-01
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request b5bb8c9f9152f008
   exclusive ceph-host/ceph-dc2-01
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc2-01.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc2-01
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
@@ -691,10 +700,11 @@ block ceph-host-ceph-shape-ceph-dc2-01
   effect configuration machine/ceph-dc2-01/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc2-01/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+  inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
 block ceph-host-ceph-shape-ceph-dc2-02
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request c7f2237e8de0bf20
   exclusive ceph-host/ceph-dc2-02
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc2-02.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc2-02
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
@@ -702,10 +712,11 @@ block ceph-host-ceph-shape-ceph-dc2-02
   effect configuration machine/ceph-dc2-02/root "the Ceph packages, image, host runtime and package records" retained released-machine
   effect data machine/ceph-dc2-02/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+  inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
 block ceph-host-ceph-shape-ceph-dc3-arbiter
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 569cd110f8d7f315
   exclusive ceph-host/ceph-dc3-arbiter
-  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc3-arbiter.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   survives ceph-dc3-arbiter (removed by ceph-host-ceph-shape-ceph-dc3-arbiter)
   effect configuration machine/ceph-dc3-arbiter/root "Bootwright's own Ceph host records of ceph-shape under /var/lib/bootwright/ceph-host" retained operator-owned-host
@@ -713,6 +724,7 @@ block ceph-host-ceph-shape-ceph-dc3-arbiter
   power-on ceph-dc3-arbiter
   influence ceph-dc3-arbiter
   check reads nothing
+  inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
 block ceph-image-ceph-shape
   CephCluster/ceph-shape storage-ceph-image-v1 stage clusters request ff512a0b4f7b94bd
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-filesystem-cephfs ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-rbd ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape
@@ -984,6 +996,7 @@ effects 6 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-0
 machines 0
 retired 16 ceph-consumer-fdf-ocp-east ceph-pool-rbd ceph-signon-ceph-shape ceph-filesystem-cephfs ceph-pool-fdf-ocp-east-rbd ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02
 stops-first 0
+gate gate-retirement-1 after ceph-cluster-ceph-shape machines ceph-dc1-01,ceph-dc1-02,ceph-dc2-01,ceph-dc2-02
 survivor-refusal none
 # facts
 block os-firewall-prepare-controller

@@ -44,6 +44,9 @@ func (s engine) attempt(ctx context.Context, run invocation, block reconciliatio
 	if settled := declaredBasis(block); run.operation.Verb == reconciliation.Destroy && settled != "" {
 		return s.declaredAttempt(ctx, run, block, settled, position, total)
 	}
+	if reconciliation.IsStopGate(block.BlockDefinition) {
+		return s.gateAttempt(ctx, run, block, position, total)
+	}
 	return s.runAttempt(ctx, run, block, retired, position, total, warn)
 }
 
@@ -645,7 +648,7 @@ func (s engine) invoke(ctx context.Context, run invocation, block reconciliation
 	return result, err
 }
 
-func (s Service) callBlock(ctx context.Context, run invocation, execution Execution, call func(context.Context, Execution) (Result, error)) (Result, error) {
+func (s engine) callBlock(ctx context.Context, run invocation, execution Execution, call func(context.Context, Execution) (Result, error)) (Result, error) {
 	if err := s.populateRemovalExecution(ctx, run.store, run.operation, run.plan, &execution); err != nil {
 		return Result{Outcome: reconciliation.OutcomeUnknown}, err
 	}
@@ -659,15 +662,11 @@ func (s Service) callBlock(ctx context.Context, run invocation, execution Execut
 	}
 	if !ReadOnlyRun(execution) {
 		execution.PowerMachine = s.machinePower(run, execution)
-		for _, group := range run.stopGroups {
-			ready, err := group.ready(ctx, run, execution.Block.ID)
-			if err != nil {
-				return Result{Outcome: reconciliation.OutcomeFailed}, err
-			}
-			if !ready {
+		for _, group := range run.gates.reproofs {
+			if !group.ready(execution.Block.ID) {
 				continue
 			}
-			group.once.Do(func() { group.err = s.stopRemovalGroup(ctx, run, execution, group) })
+			group.once.Do(func() { group.err = s.reproveGate(ctx, run, execution, group) })
 			if group.err != nil {
 				return Result{Outcome: reconciliation.OutcomeFailed}, group.err
 			}

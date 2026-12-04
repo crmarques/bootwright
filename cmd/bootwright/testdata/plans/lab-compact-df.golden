@@ -438,15 +438,26 @@ block addon-fdf-compact
   group install-addon machines controller
   cluster-owner compact
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 5ebdd0bce0cb8bd4
+  impact stop Machine/compact-01 and prove it powered off
+  impact stop Machine/compact-02 and prove it powered off
+  impact stop Machine/compact-03 and prove it powered off
+  impact stop Machine/rhel-01 and prove it powered off
+  impact stop Machine/rhel-02 and prove it powered off
+  impact stop Machine/rhel-03 and prove it powered off
 block addon-fdf-compact
   ClusterAddonBinding/compact.fdf addon-instance-v1 stage add-ons request b1ccadeb279c14c8
+  depends gate-managed
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on fdf" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   effect credential cluster/compact "the Secret openshift-storage/rook-ceph-external-cluster-details add-on fdf placed" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   check reads nothing
+  inverted 0
 block ceph-client-rbd-canary
   CephClient/rbd-canary storage-ceph-core-v1 stage clusters request f86cf4f08baf52ca
   consumes data-loss
+  depends gate-managed
   impact retire Ceph client rbd-canary with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -454,9 +465,11 @@ block ceph-client-rbd-canary
   needs host-released
   effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  inverted 0
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request c38a3985abb3c134
   consumes data-loss
+  depends gate-managed
   impact retire Ceph rbd rbd-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -464,9 +477,11 @@ block ceph-rbd-rbd-disk
   needs host-released
   effect data service/ceph/ceph-lab "Ceph rbd rbd-disk" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  inverted 0
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request f8748e9c86b186a7
   consumes data-loss
+  depends gate-managed
   impact retire Ceph subvolume docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -474,8 +489,10 @@ block ceph-subvolume-docs
   needs host-released
   effect data service/ceph/ceph-lab "Ceph subvolume docs" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 2b0f33f2a730e923
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-compact-df-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/lab-compact-df/services/proxy/lab-proxy
@@ -485,6 +502,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block ceph-consumer-compact-storage
   CephConsumer/compact-storage ceph-export-v1 stage clusters request 577df14802edbd48
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -970,6 +988,7 @@ effects 0
 machines 0
 retired 22 ceph-client-rbd-canary ceph-rbd-rbd-disk ceph-subvolume-docs ceph-consumer-compact-storage ceph-filesystem-files ceph-gateway-objects ceph-pool-rbd-data ceph-service-ceph-lab-crash ceph-service-ceph-lab-monitoring ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-settings-ceph-lab ceph-cluster-ceph-lab
 stops-first 6 compact-01 compact-02 compact-03 rhel-01 rhel-02 rhel-03
+gate gate-managed after - machines compact-01,compact-02,compact-03,rhel-01,rhel-02,rhel-03
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

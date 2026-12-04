@@ -568,7 +568,7 @@ func checkStage(operation Operation, plan reconciliation.Plan) error {
 		return nil
 	}
 	for _, block := range plan.Blocks {
-		if _, held := slices.BinarySearch(operation.Stage.TakenBack, block.ID); !held {
+		if _, held := slices.BinarySearch(operation.Stage.TakenBack, block.ID); !held && !reconciliation.IsStopGate(block.BlockDefinition) {
 			return recordError("a staged destroy's plan holds a step its taken-back set does not name")
 		}
 		if block.Inverse == nil {

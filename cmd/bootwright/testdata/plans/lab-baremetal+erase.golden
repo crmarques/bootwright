@@ -110,9 +110,14 @@ block os-install-metal-erase
   group converge-network machines metal-erase
   group verify-completion machines metal-erase
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 3811884fcbff3b8e
+  impact stop Machine/metal-01 and prove it powered off
+  impact stop Machine/metal-erase and prove it powered off
 block os-install-metal-01
   Machine/metal-01 os-install-anaconda-v1 stage machines request 2e1fd529cf7398db
   exclusive bmc-media:bmc-01.metal.example.test:443
+  depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/metal-01
   group remove-published machines metal-01
   group verify-absence machines metal-01
@@ -121,10 +126,12 @@ block os-install-metal-01
   effect host-setting machine/metal-01/bmc "the artifact server's certificate authority imported into the BMC of metal-01" retained released-machine
   effect credential machine/metal-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
   effect data machine/metal-01/root "the installed operating system of metal-01" retained released-machine
+  inverted 0
   replay-safe
 block os-install-metal-erase
   Machine/metal-erase os-install-anaconda-v1 stage machines request 6b06b2eba7ce22f6
   exclusive bmc-media:bmc-erase.metal.example.test:443
+  depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/metal-erase
   group remove-published machines metal-erase
   group verify-absence machines metal-erase
@@ -133,6 +140,7 @@ block os-install-metal-erase
   effect host-setting machine/metal-erase/bmc "the artifact server's certificate authority imported into the BMC of metal-erase" retained released-machine
   effect credential machine/metal-erase/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-erase
   effect data machine/metal-erase/root "the installed operating system of metal-erase" leaves-with physical-erase-metal-erase
+  inverted 0
   replay-safe
 block machine-metal-01
   Machine/metal-01 machine-baremetal-v1 stage machines request 79215ea1f1eeb959
@@ -219,6 +227,7 @@ effects 0
 machines 0
 retired 0
 stops-first 0
+gate gate-managed after - machines metal-01,metal-erase
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

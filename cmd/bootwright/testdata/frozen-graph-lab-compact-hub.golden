@@ -40,8 +40,11 @@ apply:
     waits for cluster-media-compact: requires OpenShiftCluster/compact
     waits for controller-prerequisites: engine:controller
 removal:
+  gate-managed
   addon-gitops-compact
+    waits for gate-managed
   proxy-lab-proxy
+    waits for gate-managed
   addon-acm-compact
     waits for addon-gitops-compact
   cluster-install-compact

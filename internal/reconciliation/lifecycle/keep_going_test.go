@@ -251,19 +251,23 @@ func TestDeferredEnrollmentProtectsItsNativePowerTarget(t *testing.T) {
 	t.Parallel()
 	machineBlock := onMachine(dependent("machine", "provider"), "node")
 	independent := onMachine(definition("independent"), "other")
-	plan, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{
-		definition("enrollment"), dependent("provider", "enrollment"), machineBlock, independent,
-	})
+	definitions := []reconciliation.BlockDefinition{definition("enrollment"), dependent("provider", "enrollment"), machineBlock, independent}
+	gate, err := reconciliation.StopGateDefinition("managed", []reconciliation.Block{{BlockDefinition: machineBlock}, {BlockDefinition: independent}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := reconciliation.NewPlan(reconciliation.Destroy, append(definitions, gate))
 	if err != nil {
 		t.Fatal(err)
 	}
 	service := Service{capabilities: testResolver{capability: machineCapability{&testCapability{}}, bindings: []CapabilityBinding{
 		{Kind: machineBlock.Kind, Implementation: machineBlock.Implementation},
 	}}}
-	skip := heldRemovalBlocks(plan, map[string]error{"enrollment": machine.EnrollmentSudoTTYRefused("node", "operator")})
-	group := service.deferMachineStops(plan, skip)
-	if group == nil || len(group.machines) != 1 || group.machines[0].ID != independent.ID || !skip["machine"] {
-		t.Fatalf("group = %+v, excluded = %v", group, skip)
+	held := heldRemovalBlocks(plan, map[string]error{"enrollment": machine.EnrollmentSudoTTYRefused("node", "operator")})
+	block, _ := plan.Block(gate.ID)
+	stops, _, err := service.gateMembers(invocation{plan: plan, gates: gateEntry{held: held}}, block, func(string) bool { return false })
+	if err != nil || len(stops) != 1 || stops[0].ID != independent.ID || !held["machine"] {
+		t.Fatalf("stops = %+v (%v), held = %v", stops, err, held)
 	}
 }
 

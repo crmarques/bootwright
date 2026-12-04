@@ -56,7 +56,7 @@ func TestPreStopRemovalRunsBeforeTheStopProof(t *testing.T) {
 	h.capability.quiescence["machine"] = Quiescence{State: Quiescent}
 	result, err = destroy(h)
 	if err != nil || result.Receipt.Operation != paused || result.Receipt.State != string(reconciliation.OperationDone) {
-		t.Fatalf("after operator stop = %+v (%v)", result, err)
+		t.Fatalf("after operator stop = %+v (%+v)", result, diagnostics.Of(err))
 	}
 	if !slices.Equal(h.capability.destroys, []string{"installation", "storage", "machine", "host"}) {
 		t.Fatalf("continued removal = %v", h.capability.destroys)

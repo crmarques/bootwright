@@ -176,6 +176,9 @@ type killHost struct {
 	// are already stopped by the operator, so every durable boundary on both
 	// sides of the deferred stop proof can be killed in one invocation.
 	online map[string]bool
+	// preStop names the steps of the stop-gate journey removed before their
+	// Machines stop.
+	preStop map[string]bool
 	// claims names the artifact servers beside a that each plan claims, so a
 	// journey can hold the claim of an object a staged destroy takes back.
 	claims []string
@@ -208,13 +211,17 @@ func (h *killHost) clone() *killHost {
 	defer h.mutex.Unlock()
 	return &killHost{
 		definitions: h.definitions, realized: maps.Clone(h.realized), effects: maps.Clone(h.effects), failures: maps.Clone(h.failures),
-		lost: maps.Clone(h.lost), partial: maps.Clone(h.partial), foreign: maps.Clone(h.foreign), silent: maps.Clone(h.silent), online: maps.Clone(h.online),
+		lost: maps.Clone(h.lost), partial: maps.Clone(h.partial), foreign: maps.Clone(h.foreign), silent: maps.Clone(h.silent), online: maps.Clone(h.online), preStop: maps.Clone(h.preStop),
 		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable, declared: h.declared,
 	}
 }
 
 func (h *killHost) requiresOnlineRemoval(block reconciliation.Block) bool {
 	return h.online[block.ID]
+}
+
+func (h *killHost) requiresPreStopRemoval(block reconciliation.Block) bool {
+	return h.preStop[block.ID]
 }
 
 func (*killHost) Contract() capability.Contract { return capability.Contract{ProbesQuiescence: true} }
@@ -1252,6 +1259,17 @@ func killJourneys() []killJourney {
 		rig.host.online = map[string]bool{"storage": true}
 		applied(ctx, t, rig)
 	}
+	gated := func(ctx context.Context, t *testing.T, rig *killRig) {
+		t.Helper()
+		rig.host.definitions = []reconciliation.BlockDefinition{
+			stagedDefinition("machine-a", reconciliation.StageMachines),
+			stagedDefinition("machine-b", reconciliation.StageMachines),
+			stagedDefinition("installation", reconciliation.StageClusters, "machine-a"),
+			stagedDefinition("storage", reconciliation.StageClusters, "machine-b"),
+		}
+		rig.host.online, rig.host.preStop = map[string]bool{"storage": true}, map[string]bool{"installation": true}
+		applied(ctx, t, rig)
+	}
 	prepared := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		rig.harness.reconfigure(func(c *TestConfig) {
@@ -1378,6 +1396,7 @@ func killJourneys() []killJourney {
 		{name: "i", bound: killBoundPartial, start: lostPartly, run: reconciliation.Destroy, retry: reconciliation.Destroy, reaches: killRemovalResolution()},
 		{name: "j", bound: killBoundUnraised, start: unraised, run: reconciliation.Destroy, retry: reconciliation.Destroy, reaches: killReclaim()},
 		{name: "k", bound: killBoundDestroy, start: online, run: reconciliation.Destroy, retry: reconciliation.Destroy},
+		{name: "stop-gates", bound: killBoundDestroy, start: gated, run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "automatic-preparation-installation", bound: killBoundFreshApply, start: automatic, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "automatic-preparation-removal", bound: killBoundSupersede, start: automatic, run: reconciliation.Apply, retry: reconciliation.Destroy, finish: reconciliation.Destroy},
 		{name: "preparation-installation", bound: killBoundFreshApply, start: prepared, run: reconciliation.Apply, retry: reconciliation.Apply},

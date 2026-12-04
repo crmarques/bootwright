@@ -320,10 +320,16 @@ block os-install-rhel-03
   phase pre-stop
   inverted 2 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03
   replay-safe
+block gate-pre-stop
+  StopGate/pre-stop engine-stop-gate stage machines request 3fc91a35e492bd57
+  depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  impact stop Machine/rhel-01 and prove it powered off
+  impact stop Machine/rhel-02 and prove it powered off
+  impact stop Machine/rhel-03 and prove it powered off
 block ceph-client-rbd-canary
   CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 57fc9becb18f1a6a
   consumes data-loss
-  depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  depends gate-pre-stop
   impact retire Ceph client rbd-canary with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -335,7 +341,7 @@ block ceph-client-rbd-canary
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 6aa42386812169ed
   consumes data-loss
-  depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  depends gate-pre-stop
   impact retire Ceph policy ssd-hosts with the hosts of ceph-lab
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
@@ -347,7 +353,7 @@ block ceph-policy-ssd-hosts
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 6e7747d5a67c43bb
   consumes data-loss
-  depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  depends gate-pre-stop
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
@@ -357,7 +363,7 @@ block ceph-service-ceph-lab-crash
   inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fbad6590f5c5f370
-  depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  depends gate-pre-stop
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/proxy/lab-proxy
@@ -423,7 +429,7 @@ block ceph-image-ceph-lab
   basis declared
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4252fffc23cb01f6
-  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03
   impact close-listener 192.0.2.1:53
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-dns-lab-dns
   impact remove-path /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/dns/lab-dns
@@ -437,7 +443,7 @@ block dns-lab-dns
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request 87f6a3d1145bb9d3
   consumes data-loss
-  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 os-install-rhel-01
+  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01
   impact close-listener 127.0.0.1:8000
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-bmc-rhel-01
   impact remove-disk /var/lib/libvirt/images/bootwright/libvirt-3-nodes-ceph-host-variants/machines/rhel-01/ceph-data.qcow2
@@ -455,10 +461,11 @@ block machine-rhel-01
   effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
   power-off rhel-01
   phase deferred-stop
+  inverted 3 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 os-install-rhel-01
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request 859530d972950f43
   consumes data-loss
-  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02 os-install-rhel-02
+  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02
   impact close-listener 127.0.0.1:8001
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-bmc-rhel-02
   impact remove-disk /var/lib/libvirt/images/bootwright/libvirt-3-nodes-ceph-host-variants/machines/rhel-02/ceph-data.qcow2
@@ -476,10 +483,11 @@ block machine-rhel-02
   effect data machine/rhel-02/root "the virtual machine rhel-02 and its disks" removed
   power-off rhel-02
   phase deferred-stop
+  inverted 3 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02 os-install-rhel-02
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request 4a6ce8c5c758b84c
   consumes data-loss
-  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03 os-install-rhel-03
+  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03
   impact close-listener 127.0.0.1:8002
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-bmc-rhel-03
   impact remove-disk /var/lib/libvirt/images/bootwright/libvirt-3-nodes-ceph-host-variants/machines/rhel-03/ceph-data.qcow2
@@ -497,9 +505,10 @@ block machine-rhel-03
   effect data machine/rhel-03/root "the virtual machine rhel-03 and its disks" removed
   power-off rhel-03
   phase deferred-stop
+  inverted 3 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03 os-install-rhel-03
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ea6e63c27e71177c
-  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03
   impact close-listener 192.0.2.1:123
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-ntp-lab-ntp
   impact remove-path /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/ntp/lab-ntp
@@ -513,13 +522,13 @@ block ntp-lab-ntp
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 12a2f5d75b318fc4
   exclusive path:/var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
-  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   effect regenerable-content controller "the published package tree of rhel-9-8" removed
   inverted 6 ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 3f43636b0c6df83b
-  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-package-tree-rhel-9-8
+  depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 os-package-tree-rhel-9-8
   impact close-listener 192.0.2.1:8080
   impact close-listener 192.0.2.1:8443
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-artifacts-lab-artifacts
@@ -545,10 +554,11 @@ block substrate-host-lab-libvirt
   effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
 block controller-prerequisites
   Environment/libvirt-3-nodes-ceph-host-variants controller-prerequisites stage controller request fa78fbaf4e01dbaf
-  depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-rbd-data ceph-service-ceph-lab-crash dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 ntp-lab-ntp os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
+  depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-rbd-data ceph-service-ceph-lab-crash dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of libvirt-3-nodes-ceph-host-variants" retained shared-host-software
   check reads nothing
+  inverted 21 artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-rbd-data ceph-service-ceph-lab-crash dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 ntp-lab-ntp os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
 # removal phases
 pre-stop 3 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
 pre-stop-machines 3 machine-rhel-01 machine-rhel-02 machine-rhel-03
@@ -556,6 +566,7 @@ effects 0
 machines 0
 retired 5 ceph-client-rbd-canary ceph-policy-ssd-hosts ceph-service-ceph-lab-crash ceph-pool-rbd-data ceph-cluster-ceph-lab
 stops-first 0
+gate gate-pre-stop after os-install-rhel-01,os-install-rhel-02,os-install-rhel-03 machines rhel-01,rhel-02,rhel-03
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

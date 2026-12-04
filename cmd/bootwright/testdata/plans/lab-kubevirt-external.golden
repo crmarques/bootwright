@@ -88,8 +88,14 @@ block cluster-install-kubevirt
   group wait-install machines kubevirt-01 kubevirt-02 kubevirt-03
   group release-media machines kubevirt-01 kubevirt-02 kubevirt-03
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request e45c6f1127fccd73
+  impact stop Machine/kubevirt-01 and prove it powered off
+  impact stop Machine/kubevirt-02 and prove it powered off
+  impact stop Machine/kubevirt-03 and prove it powered off
 block cluster-install-kubevirt
   OpenShiftCluster/kubevirt cluster-install-agent-v1 stage clusters request b37076e7ce636a37
+  depends gate-managed
   impact eject-media kubevirt-01
   impact eject-media kubevirt-02
   impact eject-media kubevirt-03
@@ -100,6 +106,7 @@ block cluster-install-kubevirt
   effect configuration machine/kubevirt-02/bmc "the agent installer media attached to kubevirt-02" removed
   effect configuration machine/kubevirt-03/bmc "the agent installer media attached to kubevirt-03" removed
   influence kubevirt-01 kubevirt-02 kubevirt-03
+  inverted 0
 block cluster-media-kubevirt
   OpenShiftCluster/kubevirt cluster-media-agent-v1 stage clusters request 5a4fc7dbfa1b771d
   depends cluster-install-kubevirt
@@ -191,6 +198,7 @@ effects 0
 machines 0
 retired 0
 stops-first 3 kubevirt-01 kubevirt-02 kubevirt-03
+gate gate-managed after - machines kubevirt-01,kubevirt-02,kubevirt-03
 survivor-refusal none
 # facts
 block cluster-media-kubevirt

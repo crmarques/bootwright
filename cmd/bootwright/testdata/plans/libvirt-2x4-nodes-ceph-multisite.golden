@@ -670,9 +670,21 @@ block ceph-replication-volumes-to-secondary
   throttle ceph/primary
   cluster-owner primary secondary
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request cf65335752f46439
+  impact stop Machine/client and prove it powered off
+  impact stop Machine/primary-01 and prove it powered off
+  impact stop Machine/primary-02 and prove it powered off
+  impact stop Machine/primary-03 and prove it powered off
+  impact stop Machine/primary-04 and prove it powered off
+  impact stop Machine/secondary-01 and prove it powered off
+  impact stop Machine/secondary-02 and prove it powered off
+  impact stop Machine/secondary-03 and prove it powered off
+  impact stop Machine/secondary-04 and prove it powered off
 block ceph-filesystem-primary-files
   CephFilesystem/primary-files storage-ceph-core-v1 stage clusters request 60f11491087e0ce6
   consumes data-loss
+  depends gate-managed
   impact retire Ceph filesystem primary-files with the hosts of primary
   throttle ceph/primary
   cluster-owner primary
@@ -680,9 +692,11 @@ block ceph-filesystem-primary-files
   needs host-released
   effect data service/ceph/primary "Ceph filesystem primary-files" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   influence primary-01 primary-02 primary-03 primary-04
+  inverted 0
 block ceph-filesystem-secondary-files
   CephFilesystem/secondary-files storage-ceph-core-v1 stage clusters request 100058487a1e7ee7
   consumes data-loss
+  depends gate-managed
   impact retire Ceph filesystem secondary-files with the hosts of secondary
   throttle ceph/secondary
   cluster-owner secondary
@@ -690,10 +704,12 @@ block ceph-filesystem-secondary-files
   needs host-released
   effect data service/ceph/secondary "Ceph filesystem secondary-files" leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   influence secondary-01 secondary-02 secondary-03 secondary-04
+  inverted 0
 block ceph-gateway-primary-objects
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request c9adbfc03032ca3b
   exclusive ceph-rgw/primary
   consumes data-loss
+  depends gate-managed
   impact retire Ceph object gateway primary-objects with the hosts of primary
   throttle ceph/primary
   cluster-owner primary
@@ -701,10 +717,12 @@ block ceph-gateway-primary-objects
   needs host-released
   effect data service/ceph/primary "Ceph object gateway primary-objects" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   influence primary-01 primary-02 primary-03 primary-04
+  inverted 0
 block ceph-gateway-secondary-objects
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 4ccf3e28390aba7f
   exclusive ceph-rgw/secondary
   consumes data-loss
+  depends gate-managed
   impact retire Ceph object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
   cluster-owner secondary
@@ -712,10 +730,12 @@ block ceph-gateway-secondary-objects
   needs host-released
   effect data service/ceph/secondary "Ceph object gateway secondary-objects" leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   influence secondary-01 secondary-02 secondary-03 secondary-04
+  inverted 0
 block ceph-replication-volumes-to-secondary
   CephReplication/volumes-to-secondary storage-ceph-replication-v1 stage clusters request e5446a9a063df4c6
   exclusive ceph-mgr/primary ceph-mgr/secondary ceph/primary ceph/secondary
   consumes data-loss
+  depends gate-managed
   impact retire Ceph RBD replication volumes-to-secondary with the hosts of primary and secondary
   throttle ceph/primary
   cluster-owner primary secondary
@@ -725,45 +745,55 @@ block ceph-replication-volumes-to-secondary
   effect data service/ceph/secondary "the RBD replication volumes-to-secondary" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   influence primary-01 primary-02 primary-03 primary-04 secondary-01 secondary-02 secondary-03 secondary-04
   check reads nothing
+  inverted 0
 block ceph-service-primary-crash
   CephCluster/primary storage-ceph-core-v1 stage clusters request a60ca3e1469d6019
   consumes data-loss
+  depends gate-managed
   impact retire Ceph service crash of primary with the hosts of primary
   throttle ceph/primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
   effect data service/ceph/primary "Ceph service crash of primary" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   influence primary-01 primary-02 primary-03 primary-04
+  inverted 0
 block ceph-service-primary-rbd-mirror
   CephCluster/primary storage-ceph-core-v1 stage clusters request 729e0be8b0faf725
   exclusive ceph-mgr/primary ceph/primary
   consumes data-loss
+  depends gate-managed
   impact retire Ceph service rbd-mirror of primary with the hosts of primary
   throttle ceph/primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
   effect data service/ceph/primary "Ceph service rbd-mirror of primary" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   influence primary-01 primary-02 primary-03 primary-04
+  inverted 0
 block ceph-service-secondary-crash
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 7480cdcca212c844
   consumes data-loss
+  depends gate-managed
   impact retire Ceph service crash of secondary with the hosts of secondary
   throttle ceph/secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
   effect data service/ceph/secondary "Ceph service crash of secondary" leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   influence secondary-01 secondary-02 secondary-03 secondary-04
+  inverted 0
 block os-install-client
   Machine/client os-install-anaconda-v1 stage machines request dabca111f39f8ca3
+  depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/client/install.iso
   group remove-published machines client
   group verify-absence machines client
   effect regenerable-content controller "the published installer image of client" removed
   effect host-setting machine/client/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-client
   effect data machine/client/root "the installed operating system of client" leaves-with machine-client
+  inverted 0
   replay-safe
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0625209f1ff52f34
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-libvirt-2x4-nodes-ceph-multisite-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/proxy/lab-proxy
@@ -773,6 +803,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block ceph-gateway-primary-objects-pool-buckets-data
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 630238fb3fb381cb
   consumes data-loss
@@ -1475,6 +1506,7 @@ effects 0
 machines 0
 retired 34 ceph-filesystem-primary-files ceph-filesystem-secondary-files ceph-gateway-primary-objects ceph-gateway-secondary-objects ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror ceph-service-secondary-crash ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-rbd-replicated-disk ceph-service-secondary-rbd-mirror ceph-cluster-secondary ceph-pool-primary-volumes ceph-cluster-primary
 stops-first 9 client secondary-01 secondary-02 secondary-03 secondary-04 primary-01 primary-02 primary-03 primary-04
+gate gate-managed after - machines client,primary-01,primary-02,primary-03,primary-04,secondary-01,secondary-02,secondary-03,secondary-04
 survivor-refusal none
 # facts
 block substrate-host-lab-libvirt

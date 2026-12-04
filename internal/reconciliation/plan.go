@@ -192,6 +192,9 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 		if definition.Inverse != nil && verb != Destroy {
 			return Plan{}, planError("lifecycle plan states the inverse of a block it does not remove")
 		}
+		if IsStopGate(definition) && verb != Destroy {
+			return Plan{}, planError("lifecycle plan stops Machines at a gate of a removal it does not perform")
+		}
 		requestBytes += len(definition.Request)
 		if requestBytes > MaxPlanRequestBytes {
 			return Plan{}, recordsPlanTooLarge.Fail("lifecycle plan exceeds its 4 MiB aggregate request limit", "")
@@ -516,6 +519,9 @@ func order(definitions []BlockDefinition) ([]BlockDefinition, error) {
 		if inverted := definition.Inverse.Inverted; inverted != nil && slices.ContainsFunc(*inverted, func(id string) bool { _, found := known[id]; return !found }) {
 			return nil, planError("lifecycle block was inverted from a block the plan does not contain")
 		}
+	}
+	if err := validateStopGates(known); err != nil {
+		return nil, err
 	}
 	wave, err := waves(known)
 	if err != nil {

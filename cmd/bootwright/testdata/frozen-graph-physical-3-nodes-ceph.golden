@@ -180,11 +180,17 @@ apply:
     waits for ceph-image-ceph-lab: declared
     waits for controller-prerequisites: engine:controller
 removal:
+  gate-managed
   ceph-client-rbd-canary
+    waits for gate-managed
   ceph-policy-ssd-hosts
+    waits for gate-managed
   ceph-rbd-rbd-disk
+    waits for gate-managed
   ceph-service-ceph-lab-crash
+    waits for gate-managed
   ceph-subvolume-docs
+    waits for gate-managed
   ceph-filesystem-files
     waits for ceph-subvolume-docs
   ceph-pool-rbd-data

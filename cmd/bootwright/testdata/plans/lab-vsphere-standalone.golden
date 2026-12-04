@@ -72,19 +72,27 @@ block os-install-rhel-iso
   group converge-network machines rhel-iso
   group verify-completion machines rhel-iso
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request ea93024e3dd2307b
+  impact stop Machine/rhel-clone and prove it powered off
+  impact stop Machine/rhel-iso and prove it powered off
 block os-install-rhel-clone
   Machine/rhel-clone os-install-anaconda-v1 stage machines request 81b2c8d88db8a7a7
+  depends gate-managed
   group remove-published machines rhel-clone
   group verify-absence machines rhel-clone
   effect data machine/rhel-clone/root "the installed operating system of rhel-clone" leaves-with machine-rhel-clone
+  inverted 0
   replay-safe
 block os-install-rhel-iso
   Machine/rhel-iso os-install-anaconda-v1 stage machines request b199139771a6f2ea
+  depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/private/os/rhel-iso
   group remove-published machines rhel-iso
   group verify-absence machines rhel-iso
   effect regenerable-content controller "the published installer image of rhel-iso" removed
   effect data machine/rhel-iso/root "the installed operating system of rhel-iso" leaves-with machine-rhel-iso
+  inverted 0
   replay-safe
 block machine-rhel-clone
   Machine/rhel-clone machine-vsphere-v1 stage machines request 1b122408b65d4cc4
@@ -154,6 +162,7 @@ effects 0
 machines 0
 retired 0
 stops-first 2 rhel-clone rhel-iso
+gate gate-managed after - machines rhel-clone,rhel-iso
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

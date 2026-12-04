@@ -268,8 +268,8 @@ func declaredStepFirst(t *testing.T, engine *walkEngine, plan reconciliation.Pla
 	return moved
 }
 
-// withThisBuildsOrder is the A1 plan with the phase, order and replay safety
-// this build freezes for it, which the A1 build did not, so the proof first
+// withThisBuildsOrder is the A1 plan with the phase, order, replay safety and
+// stop steps this build freezes for it, which the A1 build did not, so the proof first
 // finds the effects and basis the A1 build lacked.
 func withThisBuildsOrder(t *testing.T, engine *walkEngine, plan reconciliation.Plan) reconciliation.Plan {
 	t.Helper()
@@ -291,6 +291,11 @@ func withThisBuildsOrder(t *testing.T, engine *walkEngine, plan reconciliation.P
 			definition.Inverse = &inverse
 		}
 		definitions = append(definitions, definition)
+	}
+	for _, block := range preview.Plan.Blocks {
+		if reconciliation.IsStopGate(block.BlockDefinition) {
+			definitions = append(definitions, block.BlockDefinition)
+		}
 	}
 	ordered, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)
 	if err != nil {

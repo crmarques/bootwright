@@ -133,24 +133,32 @@ block os-time-witness
   depends controller-prerequisites machine-hardware-witness ntp-lab-ntp os-hostname-witness
   impact point the chrony time sources of witness at 192.0.2.1 and prove its clock synchronized
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request a5bd370a99921870
+  impact stop Machine/rhel-01 and prove it powered off
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 817ffa22dad959c7
+  depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-provided-time/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
   group remove-published machines rhel-01
   group verify-absence machines rhel-01
   effect regenerable-content controller "the published installer image of rhel-01" removed
   effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
   effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
+  inverted 0
   replay-safe
 block os-time-witness
   Machine/witness os-provided-time-v1 stage machines request 460aca6c298b71dd
   exclusive provided-os/witness
+  depends gate-managed
   survives witness (removed by os-time-witness)
   effect configuration machine/witness/root "the receipt /etc/bootwright/provided-time.json" retained operator-owned-host
   effect host-setting machine/witness/root "the chrony package and /etc/chrony.conf" retained operator-owned-host
   basis declared
+  inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0701fba561ded0e9
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-rhel-provided-time-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/lab-rhel-provided-time/services/proxy/lab-proxy
@@ -160,6 +168,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ae3c705a5df20dee
   depends os-install-rhel-01
@@ -260,6 +269,7 @@ effects 0
 machines 0
 retired 0
 stops-first 1 rhel-01
+gate gate-managed after - machines rhel-01
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

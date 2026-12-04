@@ -87,6 +87,7 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 		}
 		definitions = append(definitions, definition)
 	}
+	definitions = append(definitions, phases.gates...)
 	if len(contradicted) != 0 {
 		return reconciliation.Plan{}, destroyInverseUnstated.Fail(
 			"these removal steps take no action of their own while their effects leave with the steps that remove their hosts: "+strings.Join(contradicted, ", "),
@@ -134,6 +135,9 @@ func proveInverse(ctx context.Context, replay CapabilityResolver, plan reconcili
 		remedy = "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
 	}
 	for _, block := range plan.Blocks {
+		if reconciliation.IsStopGate(block.BlockDefinition) {
+			continue
+		}
 		frozen := block.Inverse
 		if frozen == nil {
 			frozen = &reconciliation.Inverse{}
@@ -161,6 +165,9 @@ func proveInverse(ctx context.Context, replay CapabilityResolver, plan reconcili
 		if err := proveOrder(ctx, replay, block, *frozen, phases.order[block.ID], operation.Executable, remedy); err != nil {
 			return phases, err
 		}
+	}
+	if err := proveGates(plan, phases.gates, remedy); err != nil {
+		return phases, err
 	}
 	phases.retired = frozenRetired(plan)
 	return phases, nil

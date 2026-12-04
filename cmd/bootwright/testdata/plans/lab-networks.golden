@@ -200,18 +200,30 @@ block cluster-network-networks
   group configure-networks machines controller
   cluster-owner networks
 # removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 9ef0ff95cb6ba2d5
+  impact stop Machine/networks-01 and prove it powered off
+  impact stop Machine/networks-02 and prove it powered off
+  impact stop Machine/networks-03 and prove it powered off
+  impact stop Machine/networks-04 and prove it powered off
+  impact stop Machine/networks-05 and prove it powered off
 block addon-metallb-networks
   ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 0507c860cbacb0c9
+  depends gate-managed
   cluster-owner networks
   effect configuration cluster/networks "the objects of add-on metallb" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
   check reads nothing
+  inverted 0
 block cluster-network-networks
   OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 24d3b98f0945f55d
+  depends gate-managed
   cluster-owner networks
   effect configuration cluster/networks "the secondary-network objects of networks" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
   check reads nothing
+  inverted 0
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request ecd3713e2e581fce
+  depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-networks-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/lab-networks/services/proxy/lab-proxy
@@ -221,6 +233,7 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
 block addon-nmstate-networks
   ClusterAddonBinding/networks.nmstate addon-instance-v1 stage add-ons request 278a8e4c117f4bbb
   depends cluster-network-networks
@@ -418,6 +431,7 @@ effects 0
 machines 0
 retired 0
 stops-first 5 networks-01 networks-02 networks-03 networks-04 networks-05
+gate gate-managed after - machines networks-01,networks-02,networks-03,networks-04,networks-05
 survivor-refusal none
 # facts
 block artifact-server-lab-artifacts

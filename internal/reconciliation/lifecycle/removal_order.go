@@ -3,7 +3,9 @@ package lifecycle
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -20,14 +22,15 @@ func removalGraph(plan reconciliation.Plan) reconciliation.Plan {
 	graph := plan
 	graph.Blocks = make([]reconciliation.Block, 0, len(plan.Blocks))
 	for _, block := range plan.Blocks {
+		if reconciliation.IsStopGate(block.BlockDefinition) {
+			continue
+		}
 		if block.Inverse != nil && block.Inverse.Inverted != nil {
 			inverse := *block.Inverse
 			block.Dependencies, inverse.Inverted = slices.Clone(*inverse.Inverted), nil
-			if block.Dependencies == nil {
-				block.Dependencies = []string{}
-			}
 			block.Inverse = &inverse
 		}
+		block.Dependencies = slices.DeleteFunc(slices.Clone(block.Dependencies), func(id string) bool { return strings.HasPrefix(id, reconciliation.StopGatePrefix) && isGate(plan, id) })
 		graph.Blocks = append(graph.Blocks, block)
 	}
 	waves := reconciliation.ScheduleOf(graph, 0).Waves
@@ -37,7 +40,22 @@ func removalGraph(plan reconciliation.Plan) reconciliation.Plan {
 	return graph
 }
 
-func removalOrder(graph reconciliation.Plan, phases removalPhases) map[string]frozenStep {
+func isGate(plan reconciliation.Plan, id string) bool {
+	block, found := plan.Block(id)
+	return found && reconciliation.IsStopGate(block.BlockDefinition)
+}
+
+func stopGates(plan reconciliation.Plan) []reconciliation.Block {
+	var gates []reconciliation.Block
+	for _, block := range plan.Blocks {
+		if reconciliation.IsStopGate(block.BlockDefinition) {
+			gates = append(gates, block)
+		}
+	}
+	return gates
+}
+
+func (s Service) removalOrder(graph reconciliation.Plan, phases removalPhases) (map[string]frozenStep, []reconciliation.BlockDefinition) {
 	original := map[string][]string{}
 	var preStop []string
 	for _, block := range graph.Blocks {
@@ -47,9 +65,9 @@ func removalOrder(graph reconciliation.Plan, phases removalPhases) map[string]fr
 		}
 	}
 	slices.Sort(preStop)
-	steps := map[string]frozenStep{}
+	order := map[string][]string{}
 	for _, block := range graph.Blocks {
-		step := frozenStep{phase: phaseOf(block.ID, phases), dependencies: []string{}}
+		dependencies := []string{}
 		if !phases.preStop[block.ID] {
 			seen, pending := map[string]bool{}, slices.Clone(original[block.ID])
 			for len(pending) != 0 {
@@ -59,17 +77,21 @@ func removalOrder(graph reconciliation.Plan, phases removalPhases) map[string]fr
 					continue
 				}
 				seen[id] = true
-				step.dependencies = append(step.dependencies, id)
+				dependencies = append(dependencies, id)
 				if phases.preStop[id] {
 					pending = append(pending, original[id]...)
 				}
 			}
-			if !slices.ContainsFunc(step.dependencies, func(id string) bool { return !phases.preStop[id] }) {
-				step.dependencies = append(step.dependencies, preStop...)
+			if !slices.ContainsFunc(dependencies, func(id string) bool { return !phases.preStop[id] }) {
+				dependencies = append(dependencies, preStop...)
 			}
-			slices.Sort(step.dependencies)
-			step.dependencies = slices.Compact(step.dependencies)
 		}
+		order[block.ID] = dependencies
+	}
+	gates := s.gateOrder(graph, phases, order)
+	steps := map[string]frozenStep{}
+	for _, block := range graph.Blocks {
+		step := frozenStep{phase: phaseOf(block.ID, phases), dependencies: slices.Compact(slices.Sorted(slices.Values(order[block.ID])))}
 		if !slices.Equal(step.dependencies, original[block.ID]) {
 			inverted := slices.Clone(original[block.ID])
 			if inverted == nil {
@@ -79,7 +101,170 @@ func removalOrder(graph reconciliation.Plan, phases removalPhases) map[string]fr
 		}
 		steps[block.ID] = step
 	}
-	return steps
+	return steps, gates
+}
+
+func (s Service) gateOrder(graph reconciliation.Plan, phases removalPhases, order map[string][]string) []reconciliation.BlockDefinition {
+	eligible := func(block reconciliation.Block) bool {
+		_, contained, _ := s.containers(nil, block)
+		return block.Relaxation != Abandon && !contained
+	}
+	var preMembers, onlineMembers []reconciliation.Block
+	gated := map[string]bool{}
+	for _, block := range graph.Blocks {
+		switch {
+		case !eligible(block):
+		case phases.preStopMachines[block.ID]:
+			preMembers, gated[block.ID] = append(preMembers, block), true
+		case phases.machines[block.ID]:
+			onlineMembers, gated[block.ID] = append(onlineMembers, block), true
+		}
+	}
+	var gates []reconciliation.BlockDefinition
+	add := func(name string, members []reconciliation.Block, dependencies []string) string {
+		definition, err := reconciliation.StopGateDefinition(name, members, dependencies)
+		if err != nil {
+			return ""
+		}
+		gates = append(gates, definition)
+		order[definition.ID] = definition.Dependencies
+		return definition.ID
+	}
+	if len(preMembers) != 0 {
+		gate := add("pre-stop", preMembers, slices.Collect(maps.Keys(phases.preStop)))
+		for _, block := range graph.Blocks {
+			if phases.preStop[block.ID] {
+				continue
+			}
+			order[block.ID] = slices.DeleteFunc(order[block.ID], func(id string) bool { return phases.preStop[id] })
+			if len(order[block.ID]) == 0 {
+				order[block.ID] = []string{gate}
+			}
+		}
+	}
+	effects := slices.Sorted(maps.Keys(phases.effects))
+	if len(onlineMembers) != 0 {
+		members := map[string]bool{}
+		for _, member := range onlineMembers {
+			members[member.ID] = true
+		}
+		reaches := reachingAny(order, members)
+		dependencies := slices.Clone(effects)
+		for _, member := range onlineMembers {
+			for _, id := range order[member.ID] {
+				if !reaches(id) {
+					dependencies = append(dependencies, id)
+				}
+			}
+		}
+		gate := add("online", onlineMembers, slices.Compact(slices.Sorted(slices.Values(dependencies))))
+		effects = []string{gate}
+	}
+	for _, block := range graph.Blocks {
+		if phases.machines[block.ID] {
+			order[block.ID] = append(order[block.ID], effects...)
+		}
+	}
+	for index, group := range s.retirementGroups(graph, phases, order, gated) {
+		common := dependentsOfAll(order, group.after)
+		gate := add("retirement-"+strconv.Itoa(index+1), group.members, group.after)
+		for _, block := range graph.Blocks {
+			if common[block.ID] && !slices.ContainsFunc(order[block.ID], func(id string) bool { return common[id] && !strings.HasPrefix(id, reconciliation.StopGatePrefix) }) {
+				order[block.ID] = append(order[block.ID], gate)
+			}
+		}
+	}
+	var managed []reconciliation.Block
+	for _, block := range graph.Blocks {
+		if s.realizes(block) && eligible(block) && !gated[block.ID] {
+			managed = append(managed, block)
+		}
+	}
+	if len(managed) != 0 {
+		var roots []string
+		for _, block := range graph.Blocks {
+			if len(order[block.ID]) == 0 {
+				roots = append(roots, block.ID)
+			}
+		}
+		gate := add("managed", managed, nil)
+		for _, id := range roots {
+			order[id] = []string{gate}
+		}
+	}
+	return gates
+}
+
+type retirementGroup struct {
+	after   []string
+	members []reconciliation.Block
+}
+
+func (s Service) retirementGroups(graph reconciliation.Plan, phases removalPhases, order map[string][]string, gated map[string]bool) []retirementGroup {
+	waitFor := map[string][]string{}
+	for _, block := range graph.Blocks {
+		if !phases.retired[block.ID] {
+			continue
+		}
+		facts, _ := s.factsOf(block)
+		for _, host := range facts.OnlineRetirement {
+			waitFor[host] = append(waitFor[host], block.ID)
+		}
+	}
+	var groups []retirementGroup
+	byKey := map[string]int{}
+	for _, block := range graph.Blocks {
+		after := waitFor[block.Object]
+		_, contained, _ := s.containers(nil, block)
+		if len(after) == 0 || gated[block.ID] || !s.realizes(block) || block.Relaxation == Abandon || contained || !dependentsOfAll(order, after)[block.ID] {
+			continue
+		}
+		key := strings.Join(after, "\x00")
+		at, found := byKey[key]
+		if !found {
+			at = len(groups)
+			byKey[key] = at
+			groups = append(groups, retirementGroup{after: after})
+		}
+		groups[at].members = append(groups[at].members, block)
+		gated[block.ID] = true
+	}
+	return groups
+}
+
+func reachingAny(order map[string][]string, targets map[string]bool) func(string) bool {
+	memo := map[string]bool{}
+	var reaches func(string) bool
+	reaches = func(id string) bool {
+		if known, seen := memo[id]; seen {
+			return known
+		}
+		memo[id] = targets[id]
+		for _, dependency := range order[id] {
+			if memo[id] {
+				break
+			}
+			memo[id] = reaches(dependency)
+		}
+		return memo[id]
+	}
+	return reaches
+}
+
+func dependentsOfAll(order map[string][]string, prerequisites []string) map[string]bool {
+	common := map[string]bool{}
+	for id := range order {
+		common[id] = true
+	}
+	for _, prerequisite := range prerequisites {
+		reaches := reachingAny(order, map[string]bool{prerequisite: true})
+		for id := range common {
+			if id == prerequisite || !reaches(id) {
+				delete(common, id)
+			}
+		}
+	}
+	return common
 }
 
 func phaseOf(id string, phases removalPhases) string {
@@ -164,4 +349,44 @@ func safety(safe bool) string {
 		return "safe"
 	}
 	return "not safe"
+}
+
+func proveGates(plan reconciliation.Plan, computed []reconciliation.BlockDefinition, remedy string) error {
+	frozen := stopGates(plan)
+	names := func(ids []string) string {
+		if len(ids) == 0 {
+			return "no stop step"
+		}
+		return strings.Join(ids, ", ")
+	}
+	var frozenIDs, computedIDs []string
+	for _, gate := range frozen {
+		frozenIDs = append(frozenIDs, gate.ID)
+	}
+	for _, gate := range computed {
+		computedIDs = append(computedIDs, gate.ID)
+	}
+	slices.Sort(frozenIDs)
+	slices.Sort(computedIDs)
+	if !slices.Equal(frozenIDs, computedIDs) {
+		return destroyInverseMoved.Fail("the removal plan froze the stop steps "+names(frozenIDs)+", and this executable computes "+names(computedIDs), remedy)
+	}
+	for _, gate := range computed {
+		block, _ := plan.Block(gate.ID)
+		if string(block.Request) != string(gate.Request) {
+			return destroyInverseMoved.Fail("the removal plan froze that the stop step "+gate.ID+" stops "+gateMachines(block.BlockDefinition)+", and this executable computes "+gateMachines(gate), remedy)
+		}
+		if !slices.Equal(block.Dependencies, gate.Dependencies) {
+			return destroyInverseMoved.Fail("the removal plan froze that the stop step "+gate.ID+" runs after "+leavesWithList(block.Dependencies)+", and this executable computes "+leavesWithList(gate.Dependencies), remedy)
+		}
+	}
+	return nil
+}
+
+func gateMachines(gate reconciliation.BlockDefinition) string {
+	request, err := reconciliation.StopGateMembers(gate)
+	if err != nil || len(request.Blocks) == 0 {
+		return "no Machine"
+	}
+	return strings.Join(request.Blocks, ", ")
 }
