@@ -479,7 +479,11 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 		lab.mutex.Lock()
 		lab.stopped = true
 		lab.mutex.Unlock()
-		result, err = lab.service.Destroy(bounded(t), lifecycle.DestroyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}, Authorizations: []string{"data-loss"}})
+		reviewed, err := lab.service.Plan(bounded(t), lifecycle.PlanRequest{ContextName: composedExample, Verb: reconciliation.Destroy, Command: lifecycle.Command{Parallelism: 16}})
+		if err != nil {
+			t.Fatalf("the destroy preview failed: %+v", diagnostics.Of(err))
+		}
+		result, err = lab.service.Destroy(bounded(t), lifecycle.DestroyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}, Authorizations: reviewed.Authorizations})
 		if err != nil {
 			t.Fatalf("the destroy failed: %+v", diagnostics.Of(err))
 		}
