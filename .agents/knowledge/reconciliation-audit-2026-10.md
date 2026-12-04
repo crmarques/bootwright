@@ -233,8 +233,8 @@ entry names differently. Decision: the store refuses an inadmissible
 transition before a second caller exists.
 
 **[B575](../../specs/milestones/delivered.md#x234--additive-apply-of-add-on-instances),
-[B580](../../specs/milestones/backlog.md#b580),
-[B581](../../specs/milestones/backlog.md#b581): the transition rule is
+[B580](../../specs/milestones/delivered.md#x976--one-binding-ledger-and-the-small-corrections-of-five-parked-items),
+[B581](../../specs/milestones/delivered.md#x977--a-block-state-is-read-through-blockstatesof): the transition rule is
 restated.** `previewed` (`internal/reconciliation/lifecycle/service.go:178`),
 `supersedable` (execution.go :670), `nextAction`
 (`internal/reconciliation/lifecycle/attempts.go:572`) and `frozenReopenOf`

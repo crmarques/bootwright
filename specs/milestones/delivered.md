@@ -3635,7 +3635,7 @@ error ([B456](#x46--the-safety-and-defect-sweep-of-m1)), the Machine and Environ
 ([B459](#x46--the-safety-and-defect-sweep-of-m1)) and the sibling template's removed fields
 ([B465](#x46--the-safety-and-defect-sweep-of-m1)). Under D48 five were parked: the resolution record's check
 ([B460](backlog.md#b460)), the infrastructure roles' shared helpers
-([B461](backlog.md#b461)), the keep task's rehearsal ([B462](m3.md#b462)), the
+([B461](#x976--one-binding-ledger-and-the-small-corrections-of-five-parked-items)), the keep task's rehearsal ([B462](m3.md#b462)), the
 host observations ([B463](backlog.md#b463)) and the wording, tests and dead code
 ([B464](backlog.md#b464)). Already tracked: the enrollment test double and the
 status of a setup receipt with no execution definition are
@@ -4289,7 +4289,7 @@ shape.
 **Constraints left behind:** B466's operator gate completed under
 [X98](#x98--m1-owner-acceptance). The full lifecycle
 composition over that fixture with the real runner is parked as
-[B495](backlog.md#b495). The installation role's tooling list still names `xorriso`
+[B495](#x983--the-composed-lifecycle-runs-over-the-real-runner). The installation role's tooling list still names `xorriso`
 beside a comment written before the tree moved to its own block, which no item
 tracks. The structural scratch rule reads text and traces no variable.
 No audit of interleaved native effects was recorded; the closing run is the
@@ -6325,7 +6325,7 @@ its accepted passing clauses with the subsequent restart journey.
 
 **Constraints left behind:** the remaining B608/B466 gate and M1 completed
 under [X98](#x98--m1-owner-acceptance). The run also found
-[B609](backlog.md#b609), [B610](backlog.md#b610), [B611](backlog.md#b611) and
+[B609](#x996--every-confirmation-is-one-typed-question), [B610](backlog.md#b610), [B611](backlog.md#b611) and
 [B612](#x277--parked-defects-fixed-on-request), parked under D48. Preview-capture evidence for
 [B560](backlog.md#b560) and the original command history, outcomes and digests
 are retained locally. The public ledger records the accepted qualifications.
@@ -6563,7 +6563,7 @@ partial-effect, interrupted-removal, replay and old-plan contracts.
    barriers. The cancellation case is
    `TestInvocationScopeClosesOnlyAfterEveryCanceledAdapterSettles`. The full
    lifecycle composition over the example with the real runner and controlled
-   adapters is parked as [B495](backlog.md#b495), because D125's operator gate
+   adapters is parked as [B495](#x983--the-composed-lifecycle-runs-over-the-real-runner), because D125's operator gate
    proves overlap on a host.
 
 #### B608
@@ -6717,6 +6717,8 @@ reuse resolved artifacts without refreshing tags or substituting versions.
 An operator-run M2b journey demonstrates authored artifact acquisition and
 execution plus an invalid selection's native error; it does not certify every
 version or combination. Update the owning specs and examples with delivery.
+
+**Gate:** case lab-3-nodes-ceph; baseline fa4b87d0f0fa028bb910c1e071d6cd08bc1dd5a2; subject internal/storage/ceph, specs/api/ceph.md.
 
 #### Moved from M2 B79
 
@@ -10590,7 +10592,7 @@ lineage, lineage membership read from `predecessor` rather than from
 the routing and removal commits. The routing review decided which binding a
 lineage removal reopens and that an added block's capability states its
 material premise. The removal review found the predecessor-resolution reserve
-gap, parked as [B998](backlog.md#b998), and its other follow-ups landed with
+gap, parked as [B998](#x990--one-removal-room), and its other follow-ups landed with
 the admission commit. The admission review's follow-ups close here: the
 registration and claim are admitted against the lineage's removal, the
 unresolved remedy names the owner of an object another instance declares, an
@@ -15680,6 +15682,9 @@ for retrospective registration of baseline
 limitation. Native logs and operation digests are sealed privately. This closes
 B1363's bounded gate; it claims no live migration or broader qualification.
 
+**Gate:** case lab-3-nodes-ceph; baseline b7de953cc5457f0c2f1c93f8e6739cfdac318aa8; subject internal/storage/ceph, specs/ceph.md.
+
+
 ### X446 — CI package test budget
 
 B1364 (defect; Verification tooling), requested after the latest GitHub build
@@ -15733,6 +15738,8 @@ completed apply and destroy logs, their digests and the operator checks are
 sealed privately; context purge was not verified. This closes B1365's bounded
 gate. B479's wider observability family and B484's provider matrix remain open;
 no whole-case qualification is claimed.
+
+**Gate:** case lab-3-nodes-ceph; baseline 878a10c15cdb700b77a369a2a4424f8040ec65be; subject internal/storage/ceph, specs/ceph.md.
 
 ### X449 — Existing verification gate corrections
 
@@ -16257,6 +16264,8 @@ records the explicit exception for the retrospective registration of baseline
 `82da548dc1e7e4f1cff5d050dd682a797fc2e96e`. The run's host, inputs, commands,
 exact outcomes and logs are retained privately. This completes B877; it claims
 no separate Capsule, physical-host or whole-case qualification.
+
+**Gate:** case lab-rhel; baseline 82da548dc1e7e4f1cff5d050dd682a797fc2e96e; subject internal/managedos, specs/managed-os-satellite.md.
 
 ## X510 — One ownership rule and one helper launcher
 
@@ -20926,7 +20935,7 @@ coverage pages say the same. The two rules D298 (8) and (19) add (an inert-only 
 and the restoring apply refusing an edit no step carries out) are Not yet met paragraphs tracked as
 [B2145](m1.md#b2145) and [B2086](m1.md#b2086), and the random `ownershipId` of D298 (9) is the target of the
 context identity paragraph tracked as [B568](backlog.md#b568); Q130 reads answered by D298, and D153, D155,
-D211 and D288 each gain a "Revised by D298" line. Items [B2068](m1.md#b2068) to [B2140](m1.md#b2140), 73 in
+D211 and D288 each gain a "Revised by D298" line. Items [B2068](#x979--the-contract-suite-runs-every-effect-property-on-the-former-completedfrom-rows) to [B2140](m1.md#b2140), 73 in
 all, open one item for each package of phases 5 to 9 that carried none (68 on M1, two on M2, three on M3),
 each row needing the owner's authorization of its phase and each section carrying the package's full outcome;
 the field-class item opened as B2141 and was renumbered [B2145](m1.md#b2145) when other sessions landed B2141
@@ -20996,7 +21005,7 @@ over the glossary and its links. **Open:** none.
 
 ## X942 — The state table is completed and a destroy pause is defined
 
-**Carries:** no item; [B2155](m1.md#b2155), [B2161](m1.md#b2161) and [B2169](m1.md#b2169) found here. **Owner:** State reconciliation.
+**Carries:** no item; [B2155](m1.md#b2155), [B2161](#x985--a-proved-outcome-is-never-lost-and-the-operation-state-follows-the-records) and [B2169](m1.md#b2169) found here. **Owner:** State reconciliation.
 **Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.21 (audit 009 P3.5, with OD16).
 
 The state machine table holds a `destroy --stage` cell for every durable state: over every apply state it
@@ -21012,7 +21021,7 @@ section of its own so Plan and execution fits its budget. Text and one test tabl
 
 **Commits:** `docs(lifecycle): complete the state table and define a destroy pause`. **Gates:** `make
 docs-check` and `make focus` passed; a planted wrong cell fails `TestTransitionTablesMatchSpec`.
-**Limitations:** [B2169](m1.md#b2169) (one table of attempt and resolution decisions), [B2161](m1.md#b2161)
+**Limitations:** [B2169](m1.md#b2169) (one table of attempt and resolution decisions), [B2161](#x985--a-proved-outcome-is-never-lost-and-the-operation-state-follows-the-records)
 (`NextOperationState` records running, not paused, while a block is durably running) and [B2155](m1.md#b2155)
 (the cause of a pause is not recorded). **Exit evidence:** `TestTransitionTablesMatchSpec` and
 `TestApplyAdmitsOnly`; contract unchanged. **Open:** none.
@@ -21582,3 +21591,189 @@ golden is unchanged. `compiledKey` returns its key and whether it could be encod
 split planning.go by what each part plans`. **Gates:** the commit passed the architecture tests, the plan and
 corpus goldens and `make focus`. **Limitations:** no test reaches the unencodable branch, because the key is
 encoded from a digest, an integer and slices of strings, which `json.Marshal` always encodes. **Open:** none.
+
+## X976 — One binding ledger and the small corrections of five parked items
+
+**Carries:** B580, B193, B461 and B1619 completed; [B771](backlog.md#b771) partly met; [B1096](m1.md#b1096) awaits operator acceptance. **Owner:** State reconciliation, Infrastructure services, Container cluster and Add-ons. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.1.
+
+One pure derivation, `operationPlan.ledger`, returns the reopen, strict, lenient, recorded and release binding sets once, and every site that computed them by hand reads it; the table test over the previous sets passes before and after (B580). The input reader never opens or returns an add-on marker, and the marker admission rules leave the reader specs (B771, reader half, OD88). A private per-operation table resolves only the tools an operation runs, so a removal's observation needs neither `openshift-install` nor `oc` (B193). The collection's proxy bypass matcher compares parsed addresses, defaults an http target to port 80 and skips IP suffix rules, against one vector table that Go and Python both read (B1619, options 1 and 2). A decoded managed-service or artifact-server request recomputes its content root and unit and refuses another context or block, and the Python listener helpers are shared (B461). Each run's remote temp is a fixed base per connecting account outside the job directory (`/run/bootwright-remote-root` for root, `~/.ansible/tmp` for any other account), so no run leaves a `bootwright-run-*` directory on the host it connects to (B1096).
+
+**Commits:** `refactor(inputfs): stop reading add-on markers`; `fix(agentinstall): resolve only the tools an operation runs`; `test(inputfs): prove the reader never opens an add-on marker`; `fix(agentinstall): refuse a missing tool row as a defect; harden the role walk`; `fix(ansible): compare parsed addresses in a port-qualified bypass rule`; `refactor(ansible): share the listener helpers of the managed unit kinds`; `fix(managedservice): recompute a decoded request's root and unit`; `fix(ansiblerunner): keep each run's remote temp outside its job directory`; `fix(ansiblerunner): give a non-root login a remote temp it can create`; `fix(ansiblerunner): keep the remote entry reserved and a leftover a directory`; `fix(ansible): default a bypass target's port by scheme and skip IP suffixes`; `docs(milestones): repoint the add-on marker proof to the reader test`; `refactor(lifecycle): derive every binding set from one ledger`; `test(lifecycle): pin that finalize and noop reopen no binding strictly`. **Gates:** Each commit passed its package tests, the ansible-check units suite (whole collection) and a planted regression recorded in its body; the ledger table (no golden moved), the vector table and the role walk each failed on the planted defect. `make focus` passed on the lane branches. **Limitations:** [B771](backlog.md#b771) (the stored half (the manifest marker category, `Sources.Markers`, the constants and the input digest collection) stays for audit 010 WP8.20, held by [B2274](backlog.md#b2274)); B1619 (freezing the canonical spelling moves frozen request bytes: [B2269](m1.md#b2269)); B193 (the private table waits for the dependency model: [B2260](m3.md#b2260)); B580 (status derives its bindings by its own route: [B2258](m1.md#b2258)); [B1096](m1.md#b1096) (the live SSH run of the non-root remote temp is held by [B1096](m1.md#b1096)). **Open:** what the limitations name.
+
+**Acceptance:** an SSH apply as a non-root login whose remote temp is under `~/.ansible/tmp` and which leaves nothing under the target's `/run/bootwright-run-*`, in [B1096](m1.md#b1096).
+
+## X977 — A block state is read through BlockStates.Of
+
+**Carries:** B581 completed. **Owner:** State reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.2.
+
+`reconciliation.BlockStates` holds `Of(id)`, the one reader that maps an absent or empty entry to pending; about a dozen open-coded empty checks and the unexported `blockState` route through it. A fitness test forbids comparing a `BlockState` with the empty string. The sweep ran last, on the integration tip, so it covers the readers the other lanes added.
+
+**Commits:** `refactor(reconciliation): read a block state through BlockStates.Of`; `test(architecture): forbid comparing a BlockState with the empty string`; `test(lifecycle): report nothing recorded when a resolution's log cannot open`. **Gates:** The new tests failed on the previous readers; the sweep changed no behavior and no golden. **Open:** none.
+
+## X978 — Every unknown block is explained by its capability
+
+**Carries:** B2050 and B2051 completed; [B589](backlog.md#b589) partly met. **Owner:** State reconciliation and Storage. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.3.
+
+`Unresolved(verb, block, evidence, owned)` is a required method of the `Capability` port and returns the closed cause and subject of [X922](#x922--every-stop-an-attempt-raised-joins-into-its-recorded-outcome) beside the reason and remedy; the optional reporters and the engine's assertions are deleted, and the 13 production types that lacked it implement it. The contract suite's `observe-unknown-explained` runs on every row and checks the cause, subject, reason and remedy, not a non-empty text. The engine no longer hands on the evidence an unknown resolution recorded as the next execution's previous evidence, and disk discovery accepts only its own evidence as a completed discovery.
+
+**Commits:** `feat(lifecycle): require every capability to explain an unknown block`; `fix(lifecycle): never hand on evidence an unknown resolution recorded`; `fix(diskdiscovery): accept only own evidence as a completed discovery`; `test(lifecycle): clear the staticcheck findings lane A's tests left`; `test(lifecycle): hand on only settled evidence at the admin and machine power sites`. **Gates:** Planted regressions (an `Unresolved` with an empty cause; a binding without it) failed the build or the suite; the engine and disk discovery review fixes each have a failing test. `make focus` passed on the lane branch. **Limitations:** [B589](backlog.md#b589) (the vSphere reason is held by [B2264](m1.md#b2264); the Ceph owner case by [B2262](m2.md#b2262)); [B2261](m1.md#b2261) (the readers of a refused reading are reviewed by [B2261](m1.md#b2261)); [B2263](m1.md#b2263) (removal drift is not driven by the suite: [B2263](m1.md#b2263)). **Open:** what the limitations name.
+
+## X979 — The contract suite runs every effect property on the former completedFrom rows
+
+**Carries:** B2068 completed. **Owner:** Verification tooling. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.4.
+
+The 18 rows that had been held to planning and to refusing without dependency evidence (the 12 Ceph core kinds, replication, SMB, sign-on, consumer and the vSphere and KubeVirt machines) run every effect property over presence, absence and partial fixtures built in their own helper file; `completedFrom` and `contractDependentEffects` are deleted. A new deviation names `new:<two-word slug>` until integration gives it an item, and integration named each by its item.
+
+**Commits:** `test(contract): run every effect property on the former completedFrom rows`; `test(contract): hold the ceph core rows to their retirement`; `test(contract): refuse a ceph removal whose hosts survive`; `test(contract): hand the quiescence probe its retirement`; `test(contract): require a two-word slug for a new deviation`; `test(contract): observe a consumer's absence through its refusal`; `test(contract): name the controller-publish Secret in the consumer fixture`. **Gates:** Planted regressions in a Ceph pool row, a stale deviation and a row without its presence fixture failed the suite; no contract, plan or facets golden moved. The suite takes about 50 s under load, 18 s before. **Limitations:** [B2234](m2.md#b2234) (the Ceph retirements without the cluster proof: [B2234](m2.md#b2234)); [B2236](m2.md#b2236) (the consumer observation: [B2236](m2.md#b2236)); [B2242](m1.md#b2242) (the KubeVirt certainty: [B2242](m1.md#b2242)); [B2264](m1.md#b2264) (the vSphere reason: [B2264](m1.md#b2264)). **Open:** what the limitations name.
+
+## X980 — A removal walk drives whole removals through the real Service
+
+**Carries:** [B2069](m1.md#b2069) partly met. **Owner:** Verification tooling. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.5.
+
+A `cmd/bootwright` test applies and then destroys corpus inputs through `lifecycle.New` with the real context store, the production capabilities and the production options, over a scripted runner. `physical-tiebreaker-signon`, a new focused input (D-P5-12), `lab-rhel+firewall` and `lab-kubevirt-nested` (over a controller-stage double) walk; the destroy over running Machines refuses `lifecycle.start-power` before any removal, an unknown entry proof refuses before any effect, and an unknown answer at the online boundary stops there. The heavy walks stay out of `make check` and run under `make walk`.
+
+**Commits:** `test(lifecycle): walk whole removals through the real service`; `test(lifecycle): walk removals over a controller-stage double`; `test(lifecycle): name a walk entry's run sent`; `test(lifecycle): keep the heavy removal walks out of make check`; `test(lifecycle): hold the walk's controller ports and runner too`; `test(lifecycle): pin which removal layer refuses an unknown answer`; `test(lifecycle): capture the walk's apply plan through the admission list`; `test(lifecycle): keep the walk's port search out of the testing package`. **Gates:** Planted regressions (the start power proof, the stops-first list, the retired phase, the quiescence read) failed the walks; the online-boundary plant that removes the phases' completion check is not caught ([B2275](m1.md#b2275)). The `make check` subset takes 5 s at a load average of 42. **Limitations:** [B2069](m1.md#b2069) (env-ha-shape ([B2277](m1.md#b2277)), the other families ([B2278](m1.md#b2278)) and a plant the walk misses ([B2275](m1.md#b2275)); the wall time is [B2279](m1.md#b2279)). **Open:** what the limitations name.
+
+## X981 — The acceptance ledger is checked structure
+
+**Carries:** [B1793](m1.md#b1793) partly met. **Owner:** Verification tooling. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.6.
+
+[The acceptance ledger](../../docs/acceptance.md#gate-line) defines the Gate line and the Journey row; the dead Versions rule becomes the Build-bound evidence rule under its anchor. `make docs-check` validates every Gate line and Journey row present and the delivered sentences that name an unrun live proof, and requires a Gate line on an item awaiting operator acceptance whose origin is P5 or a later phase. `make acceptance-report` lists commits that do not resolve or are off HEAD's history, subject paths absent at their commit and accepted Journey rows stale since their build; the item stays closed (OD32). The Gate lines of the items awaiting acceptance and of the four retrospective items were added by the delivery commit.
+
+**Commits:** `docs(acceptance): check the Gate line and list stale rows`; `fix(docs): date the Gate rule by origin and tighten the owed check`; `fix(acceptance): list builds off HEAD and subject paths absent at their commit`. **Gates:** `make docs-check` and `make acceptance-report` pass; planted regressions in the Gate check, the owed check and the history listing each failed their tests (17 report tests). **Limitations:** [B1793](m1.md#b1793) (the seven delivered sentences that link it still owe their live runs; its docs-check half is delivered); [B2252](m1.md#b2252) (the README reason guard: [B2252](m1.md#b2252)). **Open:** what the limitations name.
+
+## X982 — Each e2e case holds Drills and one profile link
+
+**Carries:** B2070 completed; [B2238](m1.md#b2238) awaits operator acceptance. **Owner:** Verification tooling. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.7.
+
+Each of the 13 e2e runbooks holds a `## Drills` section in the Journey row form, where a drill counts only when its read-back names its target block as `bootwright status --output json` prints it, and ends with the contract deviations open at this build. Each case is linked from exactly one profile row or listed in the `e2e/README.md` table with its reason; the three coverage pages gain an `E2E case` column. The runbooks' deviation lines follow `contractKnownDeviations()` after the Ceph rows and the unknown-outcome rows changed it.
+
+**Commits:** `docs(e2e): give each case a Drills section and a profile link`; `docs(e2e): list the Ceph deviations the contract suite now opens`; `docs(e2e): drop the unknown-outcome deviations lane A closed`. **Gates:** Planted regressions (a case unlinked, a read-back naming no target, a deviation line `none`, a drill target no plan holds) failed the docs and `cmd/bootwright` tests. **Limitations:** [B2238](m1.md#b2238) (the read-backs have not been run on a live host: [B2238](m1.md#b2238)); [B2252](m1.md#b2252) ([B2252](m1.md#b2252)). **Open:** what the limitations name.
+
+**Acceptance:** the first owner run of each case confirms its read-backs, in [B2238](m1.md#b2238).
+
+## X983 — The composed lifecycle runs over the real runner
+
+**Carries:** B495 completed. **Owner:** State reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.8.
+
+`TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner` composes `lab-rhel-3-nodes` into a real context and drives apply and destroy through `lifecycle.New` over `ansiblerunner.Isolated`, whose test-only adapter now learns its block and operation, with a ledgered `/bin/sh` adapter that answers with the contract suite's presence and absence evidence. It holds every edge of the reviewed plan golden on apply and destroy, the side-by-side runs of the services, the Machines and the three installations with one tree publication first, a failed publication that starts none of its dependents while its sibling Machines finish, a cancelled apply that continues to the same end and the destroy in the frozen removal order. An architecture rule lets only the test hook set the runner's adapter.
+
+**Commits:** `test(ansiblerunner): tell the isolated adapter its block and operation`; `test(lifecycle): compose the three-node example over the real runner`; `test(lifecycle): let each composed edge be the one that ends last`; `fix(ansiblerunner): keep the package under its comment ceiling`; `test(architecture): let only the test hook set the runner's adapter`; `test(lifecycle): hand the composed example its parallelism through the command`; `test(lifecycle): authorize the composed destroy with its reviewed digest`. **Gates:** The test runs under `go test ./...` and so in `make check` (OD29): 12.6 s, 15.2 s and 22.1 s in a `-count=3` run at load average 34 to 56, 93.8 s under `-race` at load 107. Planted regressions (a dropped installation edge, an invocation scope with no bound, a wait that never comes) failed it. **Open:** none.
+
+## X984 — The lifecycle goldens are rendered by the real engine
+
+**Carries:** B2071 completed. **Owner:** Verification tooling. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.9.
+
+`lifecycletest`, a test-only package, builds the `lifecycle.Service` through `lifecycle.New` over an in-memory workspace and a scripted capability, and `internal/cli` renders the real operation, plan and status results through the lifecycle writers. New journey goldens cover an apply done, failed, retried, unknown, interrupted and paused by `--stage` or `--until`, a whole, keep-going, paused and staged destroy, a widened destroy, a restoring apply, the trimmed status and the destroy confirmation prompts; the apply and destroy goldens that had been hand-built change by design, line by line, to the engine's output.
+
+**Commits:** `test(lifecycle): shorten a plan digest comment to meet the ceiling`; `test(cli): render lifecycle goldens from the real engine`. **Gates:** Planted regressions in the outcome rendering, the paused Next, a destroy block list and the staged plan's keeps each failed their journeys; the journeys are deterministic over `-count=3`. No plan, contract or stored-record golden changed. **Limitations:** [B2268](m1.md#b2268) (the additive apply journey: [B2268](m1.md#b2268)); [B2270](m1.md#b2270) (the Kept power line journey: [B2270](m1.md#b2270)). **Open:** what the limitations name.
+
+## X985 — A proved outcome is never lost and the operation state follows the records
+
+**Carries:** B2161 completed; [B2072](m1.md#b2072) partly met. **Owner:** State reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.10.
+
+Readers take an operation's state from its block records and keep the stored state only for the facts no block record holds; a block durably running reads running, a removal holding a failed and a running step resolves first, a completion cut between its attempt write and its block write rolls forward with no live observation, and a crashed removal with only failed steps is replaced. The remedies of an uncontinuable removal name the deletion exit and the replacing destroy only where its steps admit one. Status shows the derived state and a decision reads it with each running block ranked unknown; the spec says so, including during a live invocation.
+
+**Commits:** `fix(lifecycle): derive the operation state from the step records`; `fix(lifecycle): offer the take-back the block records admit`; `fix(lifecycle): resolve a removal holding a failed and a running step`; `test(lifecycle): cover a roll to unknown and a resolution's failed write`; `fix(lifecycle): name the deletion exit of an uncontinuable removal`; `test(operationstore): kill a roll forward before its block record lands`; `docs(state): say what status shows during a live invocation`; `fix(lifecycle): read a member's observed state through the lineage file`; `fix(lifecycle): name the relaxing replacement of an uncontinuable removal`; `docs(state): separate the state status shows from the state a decision reads`; `fix(lifecycle): name a removal's replacement only where its steps admit one`; `docs(state): name the replacing destroy in the records-contradict remedy`. **Gates:** Planted regressions at both cut points of the roll forward, the take-back offer, the resolution of a failed and a running step and the remedies failed their tests; no `operationstore/testdata/operation-*.golden` moved. **Limitations:** [B2072](m1.md#b2072) (the writer still records every value: [B2271](m1.md#b2271); the finalization lag: [B2240](m1.md#b2240)). **Open:** what the limitations name.
+
+## X986 — The protocol plugins publish through one dispatch
+
+**Carries:** B2073 completed. **Owner:** Reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.11.
+
+`machine_privilege_protocol` and `controller_protocol` hand their records to `adapter_protocol.publish` with their record shapes unchanged; a collection test fails when a `*_protocol.py` plugin builds a record itself, and another walks every entry point and requires one completion on each path that does not fail. A mirror fill's scratch, inspection or catalog-copy failure fails the run with the closed codes. Only phase records count toward the lifecycle runner's 64-record bound, a running group record past 4096 is dropped and a settled one never is, a record after `refused` is not read and a deadline after a refusal leaves the refusal named.
+
+**Commits:** `fix(ansible): publish every protocol plugin through the shared dispatch`; `fix(adapterprotocol): drop excess groups and keep a refusal named`; `fix(adapterprotocol): never drop a settled group record`; `test(ansible): require a refusal's failure to fire whenever it is named`. **Gates:** The ansible-check units suite (whole collection) and the adapter protocol and runner tests passed; planted regressions (the hand-written plugin, a second completion, a refusal with no failure, the unbounded drop, the deadline) each failed their tests. No Go refusal table or golden moved. **Limitations:** B2073 (dropped groups are silent: [B2267](m1.md#b2267); the privilege completion binds no request digest: [B2272](m1.md#b2272)). **Open:** what the limitations name.
+
+## X987 — The preview without a verb is deleted
+
+**Carries:** B2074 completed. **Owner:** State reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.12.
+
+`chosenVerb` and every `verb == ""` branch are deleted; a plan or decision request names its verb or refuses `engine.request-defect`, and the 43 conformance cases drive the two dry runs with no hidden floor.
+
+**Commits:** `refactor(lifecycle): delete the preview without a verb`. **Gates:** The lifecycle tests passed; no golden changed. **Open:** none.
+
+## X988 — Resolutions pass the exclusive-resource check
+
+**Carries:** B2075 completed. **Owner:** State reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.13.
+
+The scheduler admits a resolution through `free(block)`, the throttle, fence, exclusive-resource and lease check every other step passes; a step this invocation only observed keeps and takes no proof lease. The publication and lineage costs of audit 009 S1-06 and S4-07 are measured and not changed: a record publication 32.7 to 92.6 ms under a load average of 77 to 92, a lineage walk about 1 ms in memory. Five cohesion notes are items.
+
+**Commits:** `fix(lifecycle): admit a resolution under the exclusive-resource rule`; `fix(lifecycle): keep no proof lease for a resolved lessor`; `fix(lifecycle): take no proof lease for an observing start`. **Gates:** Planted regressions in the admission and the lease failed their tests; the two measurement tests skip unless `BOOTWRIGHT_MEASURE` is set. **Limitations:** B2075 (the cohesion notes [B2231](m1.md#b2231), [B2251](m1.md#b2251), [B2254](m1.md#b2254) and [B2245](m1.md#b2245), and the publication cost [B2250](m1.md#b2250)). **Open:** what the limitations name.
+
+## X989 — One fixed command value and one read of the facts
+
+**Carries:** [B2076](m1.md#b2076) partly met. **Owner:** State reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.14.
+
+`Service` holds only the dependencies `New` fixes; the run-shaping fields (floor and its clusters, relaxations, keep-going, parallelism, the preparation) are one immutable `Command` the CLI builds, and an apply refuses the destroy-only fields. A decision reads the current operation's records once, under the shared lock, through `readStanding`, and a finalization is a dispatched action followed by a re-decision. A fitness rule refuses aliased writes of the command and the facts.
+
+**Commits:** `refactor(lifecycle): serve one fixed command from an immutable service`; `refactor(lifecycle): read the standing facts once and dispatch finalization`; `fix(lifecycle): refuse aliased writes of the command and the facts`; `test(lifecycle): hold a staged command unchanged across its decision`; `test(lifecycle): compare keep-going phases over a two-host retirement`; `fix(lifecycle): refuse the destroy-only command fields of an apply`; `fix(lifecycle): read an unfinished apply's attempts once in a staged decision`; `refactor(lifecycle): hold the package's comment lines under their ceiling`; `refactor(lifecycle): hold the comment lines under their ceiling once lanes B and C meet`. **Gates:** Planted regressions in the aliased writes, the staged floor, the keep-going phases, the apply command fields and the attempts re-read failed their tests; no golden changed. **Limitations:** [B2076](m1.md#b2076) (`readStanding` does not yet compute the rest of the facts: [B2273](m1.md#b2273); the collapse of a resolution into a continuation: [B2253](m1.md#b2253)). **Open:** what the limitations name.
+
+## X990 — One removal room
+
+**Carries:** B998 completed; [B243](backlog.md#b243) and [B267](backlog.md#b267) partly met. **Owner:** State reconciliation and Workspace. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.15.
+
+The operation area keeps the room of the removal of everything the context owns or plans to own and of one removal that replaces it (D301 session clause (1)), over each unfinished operation's frozen plan, with six operation directories (a staged destroy at each floor, the removal that widens them and one that replaces it); a resolution under an earlier apply keeps the whole lineage's room, and `protect()` reclaims every idle claim before it claims. The room of an empty context equals the previous reserve, so the store-corpus status limits stay.
+
+**Commits:** `fix(operationstore): keep the room of a removal and one replacement`; `fix(operationstore): keep the directories of a staged destroy chain`; `fix(lifecycle): carry lane D's gofmt and availability-word fixes to their commits`; `refactor(lifecycle): hold the comment lines under their ceilings once lane D meets the others`. **Gates:** Planted regressions (one removal, the room read from the writing operation, no reclaim) failed their tests; `lifecycle-retained-maximum.golden` changes by design, line by line. A fresh apply now refuses six directories short of the bound, so large contexts refuse some applies earlier than before. `internal/workspace/contextfs` hit the default 10 minute test timeout under load and passes alone with a longer one. **Limitations:** [B243](backlog.md#b243) (the dropped-output record: [B2297](m1.md#b2297)); [B267](backlog.md#b267) (status beside an idle claim: [B2259](m1.md#b2259)). **Open:** what the limitations name.
+
+## X991 — One keyring health classifier
+
+**Carries:** B364 and B374 completed. **Owner:** State reconciliation and Secrets. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.16.
+
+One `bindingHealth` reads the keyring listing once for plan, apply, the bind and status: an unavailable keyring refuses apply and plan before registration with `secret.store.key-unavailable` (D-P5-8) unless the transition reopens no frozen binding, and status offers the store's own remedy first and the one-context abandon second. A listing that fails with no diagnostic refuses as `secret.store`.
+
+**Commits:** `fix(lifecycle): read the keyring's health once for every surface`; `test(lifecycle): pin that a transition reopening nothing skips the keyring`; `fix(lifecycle): offer the store's remedy before the abandon in status`; `fix(lifecycle): refuse an uncoded keyring listing failure as the store's`. **Gates:** Planted regressions in the classifier, the no-reopen guard and the remedy order failed their tests; the lost-binding goldens pass. **Open:** none.
+
+## X992 — Every binding declares its contract record and the composition guard checks it
+
+**Carries:** [B1465](m1.md#b1465) partly met. **Owner:** State reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.17.
+
+`Contract()` is a required method of the `Capability` port and returns one closed value per production binding (33 types, 49 bindings), declared in `internal/reconciliation/capability`: the role, the constants and the faces. The guard at `capabilityResolver` refuses a binding whose role, faces and methods disagree before any verb; the facets pin reads from the record (D-P5-6).
+
+**Commits:** `feat(lifecycle): declare each binding's contract record and guard it`; `fix(lifecycle): refuse a root reset or stray constant outside its role`; `fix(installation): pin the package tree as runs-on-host`; `docs(lifecycle): name the OS and the agent installation in the role list`; `test(lifecycle): let the lend test resolver answer the composition guard`. **Gates:** Planted disagreements (a root reset outside a machine role, a role with no link, an empty entry power) failed the guard; the facets golden differs only by the lines of the interfaces the record replaces. **Limitations:** [B1465](m1.md#b1465) (the remaining skeleton slices follow the plan's W4); [B2248](m1.md#b2248) (the rest of the port vocabulary: [B2248](m1.md#b2248)); [B2239](m1.md#b2239) (the doubles through the guard: [B2239](m1.md#b2239)); [B2241](m1.md#b2241) (the input-only reasons: [B2241](m1.md#b2241)); [B2235](m1.md#b2235) (the claims-machine family guard: [B2235](m1.md#b2235)). **Open:** what the limitations name.
+
+## X993 — Block facts replace host inference
+
+**Carries:** [B2077](m1.md#b2077) partly met; [B2281](m1.md#b2281) awaits operator acceptance. **Owner:** State reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.18.
+
+`Facts(block)` is a required method of the `Capability` port: host links (the relations runs-on, node-of, realizes, claims and prepares), whether the block is bound to its hosts, whether its removal runs online or before the stop, the Machines its retirement waits for and whether a staged destroy takes it back from kept hosts. The six boolean and per-block optional ports are deleted, and the engine reads a block's own Machine only from the links: the `Kind==Machine` inference and the `ManagedMachineFamily` and `HardwareClaimFamily` readers are gone from the staged, power, phase, floor and presenting code. A binding whose request does not decode still names its Machine, and a block whose Facts cannot be read refuses `engine.other-build` naming it. The binding ledger table of B580 is unchanged.
+
+**Commits:** `refactor(lifecycle): read each block's host and phase facts from one port`; `refactor(lifecycle): find each block's own Machine from its host links`; `fix(lifecycle): refuse a host link its binding's role does not give`; `test(lifecycle): pin the host link a damaged Machine request keeps`; `fix(lifecycle): refuse a fleet binding this executable cannot resolve`; `test(architecture): pin the kind readers outside the host-link step`; `fix(lifecycle): refuse a staged destroy over unreadable facts by the block`; `docs(lifecycle): say what a destroy freezes of each block's facts`; `fix(lifecycle): name no home nodes when a home block binds hosts but no node`; `test(ceph): pin the facts a damaged Ceph or SMB request keeps`; `test(lifecycle): hand the unreadable-facts staged destroy its floor through the command`; `fix(lifecycle): name a confirmed plan's Machines from their host links`. **Gates:** Every plan, staged, destroy-order, power-target and contract golden is byte-identical; planted dropped links, a mislinked claim and a skipped kept step each failed their tests; the facets pin lost exactly the deleted interfaces' lines (D-P5-6). **Limitations:** [B2077](m1.md#b2077) (`usesPhysicalRetirement`: [B2282](m2.md#b2282); produced output names: [B2283](m1.md#b2283); `ApplyOnlyMaterial`: [B2293](m1.md#b2293)); [B2281](m1.md#b2281) (the live staged destroy and apply are held by [B2281](m1.md#b2281)). **Open:** what the limitations name.
+
+**Acceptance:** `destroy --from-stage` on the libvirt lab, then `apply`, keep the same hosts and power steps as before, in [B2281](m1.md#b2281).
+
+## X994 — One admission list serves apply and its dry run
+
+**Carries:** [B1568](m1.md#b1568), [B526](backlog.md#b526), [B391](backlog.md#b391), [B1099](backlog.md#b1099), [B1176](backlog.md#b1176) and [B490](m2.md#b490) partly met; [B2289](m1.md#b2289) and [B2290](m1.md#b2290) await operator acceptance. **Owner:** State reconciliation, CLI and Substrate. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.19.
+
+`Options.Admissions`, one ordered list of entries each with an id, a guard over the blocks it reads, a run point and a check returning rows, replaces the apply, listener and block admissions and the plan inspection, and runs on every apply invocation and both dry runs. The dry run's preflight rows (controller prerequisites, the artifact mirror, cluster readiness and the deferred stages) are entries; the CLI's own preflight and its `checkApplyPreview` are deleted. The dry run binds no credential and runs nothing over SSH or sudo (OD26): a row that needs one is deferred and names what the apply proves, including the capacity row over any remote guest and the start power read under a credential. The capacity row guards every apply that may start a libvirt Machine (OD87), and the remote observer proves an absent libvirt root by its parent listing, following a symlinked ancestor.
+
+**Commits:** `feat(lifecycle): run one admission list on apply and its dry run`; `fix(preflightlocal): prove an absent libvirt root by its parent listing`; `feat(lifecycle): list the dry run's preflight rows as admission entries`; `fix(lifecycle): guard the capacity row on every libvirt machine step`; `fix(lifecycle): defer the dry run's capacity row over any remote guest`; `docs(state): state that a start for reach runs no capacity row`; `docs(state): say which stop a production admission row refuses with`; `docs(substrates): state the per-root and parent listings of a remote host`; `fix(preflightlocal): follow a symlinked ancestor when proving absence`; `refactor(cli): delete the apply dry run's own preflight`; `test(lifecycle): prove a dry run makes no credentialed or remote read`; `fix(lifecycle): defer a dry run's start power read under a credential`; `docs(specs): drop the deleted apply preview's storage preflight text`; `docs(state): name the dry run's admission entries as row families`; `test(lifecycle): pin the dry run's contained deferral and fail on a container error`. **Gates:** Planted regressions in the capacity guard, the deferral, the symlinked parent and the contained deferral failed their tests; `TestADryRunReadsNoCredentialAndNoRemoteHost` holds zero material reads and host observations. The CLI plan goldens and `apply --dry-run` output differ only where the previous build's CLI preflight rows moved: a mirror trust bundle Secret shows one deferred row, a continuation shows one deferred `storage.guests` row, the CLI's capacity rows are gone and SSH override flags reach no check. **Limitations:** [B1568](m1.md#b1568) (status shows the rows: [B2266](m1.md#b2266); entry power, destroy start access and the removal room: [B2288](m1.md#b2288)); [B526](backlog.md#b526) (the dry run's continuation re-proof: [B2286](m1.md#b2286)); [B391](backlog.md#b391) (continuation markers: [B2285](m1.md#b2285)); [B1099](backlog.md#b1099) (the remote reuse credit and the named commands: [B2292](backlog.md#b2292)); [B1176](backlog.md#b1176) (the reach row: [B2291](m1.md#b2291)); [B490](m2.md#b490) (the Ceph guest rows: [B2284](m2.md#b2284)); [B2233](m1.md#b2233) (a start for reach: [B2233](m1.md#b2233)); [B2265](m1.md#b2265) (the preflight stack no command reaches: [B2265](m1.md#b2265)). **Open:** what the limitations name.
+
+**Acceptance:** a fresh SSH libvirt host without libvirt passes the capacity row and the apply is admitted ([B2290](m1.md#b2290)); the environment-ha `apply --dry-run` and `destroy --dry-run` of this build match the previous build's, with `initial-power` deferred on bare metal, or each difference is reviewed ([B2289](m1.md#b2289)).
+
+## X995 — A block is lent only the material it declares
+
+**Carries:** B232 and B194 completed; [B2158](m1.md#b2158) partly met; [B2295](m1.md#b2295) awaits operator acceptance. **Owner:** State reconciliation and Infrastructure services. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.20.
+
+Every engine read of a reopened binding goes through `lendBound`: a block is lent the Secrets its capability's `SecretReferences` names, a trust anchor lends no private key or password, a root reset reads only what `RootResetSecrets` names, and the sign-on, credential update and start power readers lend the same way; each lent map is emptied when its consumer returns, and a lend no capability declares refuses `lend.undeclared`. A fitness test keeps every read of the bindings inside the lend methods and refuses reflection, and a corpus contract holds every block to the parts its capability declares. A local placement asks for no SSH material (`Placement.Check`).
+
+**Commits:** `fix(lifecycle): lend each block only the material it declares`; `fix(lifecycle): lend sign-on and credential updates only declared parts`; `test(lifecycle): exempt lend readers by receiver and refuse reflection`; `fix(lifecycle): clear the root reset and host-key lends on return`; `fix(lifecycle): refuse a lend no capability declares`; `test(lifecycle): pin what a removal's start power proof is lent`; `test(lifecycle): refuse an aliased reflect import in the lend fitness test`; `fix(lifecycle): empty the sign-on and credential lends and narrow rebinds`; `test(lifecycle): run the lend contract on the former completedFrom rows`. **Gates:** Planted regressions (a whole-binding read, a whole lend, a trust anchor lent whole, no clear, an unstated declaration, a root reset reading one Secret more, a placement check that admits a local SSH placement) each failed their tests; no facets, contract or plan golden moved. **Limitations:** [B2158](m1.md#b2158) (the collection test: [B2294](m1.md#b2294); the per-consumer Lends port: [B2293](m1.md#b2293); the run-file stop: [B2243](m1.md#b2243) and [B2296](m1.md#b2296); the placement decoders: [B2247](m1.md#b2247)); [B2295](m1.md#b2295) (the emulated lab lend is held by [B2295](m1.md#b2295)). **Open:** what the limitations name.
+
+**Acceptance:** the emulated lab completes apply, observe, `diff --observe` and destroy with the narrowed lend, in [B2295](m1.md#b2295).
+
+## X996 — Every confirmation is one typed question
+
+**Carries:** B388, B1678, B609 and B1706 completed. **Owner:** CLI and State reconciliation. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.21.
+
+Every confirmation is one typed `Question` through one port, `internal/confirm`, with a closed kind, the context, the objects and, for apply and destroy, a plan binding naming the plan digest, the step counts, a staged destroy's floor and kept steps, the steps that consume data loss with the Machines and disks they affect and any widening (OD30; D301 session clause (2) for the digest). The ten per-package confirmer interfaces are deleted; a missing confirmer refuses (the two fail-open sites, the administrator credential update and the sign-on suspension, no longer skip), the question is written on the prompt stream even when standard error is redirected, and the plan closes with a `Plan digest` field and a `plan` member that the question names. A session refusal names the first part of the request no grant matched. The destroy question also names the Machine of a consuming preparation step (physical erase, managed-OS install), read from the step's host links.
+
+**Commits:** `refactor(cli): ask every confirmation through one typed question port`; `test(lifecycle): reconcile lane E tests with the derived state`; `fix(confirm): give a missing confirmer's refusal a remedy`; `test(cli): name the Machine of a consuming preparation in the destroy question`. **Gates:** Planted regressions (the old nil-skip guard, the question on the error stream, a digest that differs from the presented one, the single-sentence session refusal, a declined remedy naming `--yes`) each failed their tests; no golden, plan digest or record moved. **Limitations:** [B2232](m1.md#b2232) (the authorization digest binds no identity or basis: [B2232](m1.md#b2232)); [B2249](m1.md#b2249) (the setup, media, purge and trust questions bind no digest: [B2249](m1.md#b2249)). **Open:** what the limitations name.
+
+## X997 — A plain destroy continues an unfinished staged destroy
+
+**Carries:** B2078 completed; [B2195](m1.md#b2195) and [B2200](m1.md#b2200) ride and stay open. **Owner:** State reconciliation and CLI. **Date:** 2026-12-04. **Authority:** [D301](backlog.md#d301): audit 010 phase 5, package WP5.22.
+
+A `destroy` with no floor over an unfinished staged destroy continues it at the floor and clusters it froze, in a replacement if it failed, and ends trimmed; taking back more needs an explicit lower floor, shown as `widens` and named in the confirmation (OD31). No spelling widens to the whole context: the staged destroy is continued to its end and a destroy without a floor is then a fresh whole destroy (D301 session clause (3)). The destroy floor flag is `--from-stage` with no alias in every remedy, the install waits and the specs; apply's and discover's `--stage` keep their name. The help lists every `--authorize` token and the kept power, and the human staged preview gains a `Kept power` line.
+
+**Commits:** `fix(lifecycle): continue an unfinished staged destroy without a floor`; `fix(ansible): name the destroy floor flag --from-stage in install waits`; `fix(lifecycle): keep a staged floor through any finalization it is due`; `fix(lifecycle): name the whole destroy after an ended staged destroy`; `docs(state): spell the destroy floor --from-stage in the last four places`; `test(lifecycle): require the carried decider to copy every field`. **Gates:** Planted regressions (the old fall-through to the whole widening, no Kept power field, the old `--authorize` enum) failed their tests; the kill-point goldens, `help-destroy.golden` and `help-apply.golden` change by design; the ansible-check units for the two install waits passed. **Limitations:** [B2195](m1.md#b2195) (X997 renamed the floor flag in every remedy; the whole-destroy remedies' `--dry-run` and recorded reason remain); [B2200](m1.md#b2200) (the machines-floor kill-harness journeys are not added). **Open:** what the limitations name.
