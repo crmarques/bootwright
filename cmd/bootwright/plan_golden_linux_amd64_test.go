@@ -334,22 +334,35 @@ func TestTheCorpusPlanGoldenShowsEachPlantedChange(t *testing.T) {
 	if lines := changed(input.plan.Plan, inverted); len(lines) == 0 {
 		t.Error("a planted retained effect leaves the golden unchanged")
 	}
-	powered := slices.IndexFunc(removal.Plan.Blocks, func(block reconciliation.Block) bool { return block.Inverse != nil && len(block.Inverse.Hosts) != 0 })
-	if powered < 0 {
-		t.Fatal("env-ha-shape freezes no host power need")
-	}
 	for _, power := range []string{reconciliation.PowerOff, reconciliation.PowerOn} {
+		powered := slices.IndexFunc(removal.Plan.Blocks, func(block reconciliation.Block) bool {
+			return block.Inverse != nil && slices.ContainsFunc(block.Inverse.Hosts, func(need reconciliation.HostNeed) bool { return need.Power == power })
+		})
+		if powered < 0 {
+			t.Fatalf("env-ha-shape freezes no power-%s need", power)
+		}
 		needed := removal
 		needed.Plan.Blocks = slices.Clone(removal.Plan.Blocks)
 		column := *needed.Plan.Blocks[powered].Inverse
 		column.Hosts = append(slices.Clone(column.Hosts), reconciliation.HostNeed{Machine: "zz-planted", Power: power})
 		needed.Plan.Blocks[powered].Inverse = &column
-		lines := changed(input.plan.Plan, needed)
-		if !slices.ContainsFunc(lines, func(line string) bool {
-			return strings.HasPrefix(line, "  power-"+power+" ") && strings.HasSuffix(line, " zz-planted")
-		}) {
+		if lines := changed(input.plan.Plan, needed); len(lines) != 1 || !strings.HasPrefix(lines[0], "  power-"+power+" ") || !strings.HasSuffix(lines[0], " zz-planted") {
 			t.Errorf("a planted power-%s row moves %q", power, lines)
 		}
+	}
+	influencing := slices.IndexFunc(removal.Plan.Blocks, func(block reconciliation.Block) bool {
+		return block.Inverse != nil && len(block.Inverse.Influence) != 0
+	})
+	if influencing < 0 {
+		t.Fatal("env-ha-shape freezes no influence")
+	}
+	influenced := removal
+	influenced.Plan.Blocks = slices.Clone(removal.Plan.Blocks)
+	changes := *influenced.Plan.Blocks[influencing].Inverse
+	changes.Influence = append(slices.Clone(changes.Influence), "zz-planted")
+	influenced.Plan.Blocks[influencing].Inverse = &changes
+	if lines := changed(input.plan.Plan, influenced); len(lines) != 1 || !strings.HasPrefix(lines[0], "  influence ") || !strings.HasSuffix(lines[0], " zz-planted") {
+		t.Errorf("a planted influence moves %q", lines)
 	}
 	consumed := removal
 	consumed.Plan.Blocks = slices.Clone(removal.Plan.Blocks)

@@ -2263,8 +2263,8 @@ link its role gives, and the guard keeps realizes-machine to the
 | Facet | Ports | Rule | Read by |
 | --- | --- | --- | --- |
 | Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). | planning, before the graph freezes |
-| Host relations | `Hosts` (every capability), `RetainedRootRelease`, `SurvivorCleanup`, `HostedConsumer`, `HostRetirement` | Through the port's facts and these, a block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
-| Machine power | `MachineStartPower`, `PowerContainment`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A block that realizes its Machine is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
+| Host relations | `Hosts` (every capability), `RetainedRootRelease`, `SurvivorCleanup`, `HostedConsumer`, `HostRetirement` | Through the port's facts and these, a block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), the power its removal needs on each and its influence (the [removal power column](#removal-power-column)), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
+| Machine power | `MachineStartPower`, `PowerContainment`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A block that realizes its Machine is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment, whose node Machines its online removal needs `on`; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
@@ -4877,6 +4877,12 @@ physical Machine whose root a data-only or waived erase keeps runs its
 and is never recorded removed without contact. The removal plan freezes each
 coverage as the Machine step's `covers` and each need as the host-bound step's
 `needs`, beside `leavesWith`.
+
+In the [removal power column](#removal-power-column) a step that retires
+with its hosts needs no power on them beyond its online retirement, and a
+retired provider needs its leaving consumers' nodes `off` (D293); a covering
+Machine step needs its Machine `off`
+(`TestARetiredStepNeedsNoPowerAndItsMachineNeedsOff`).
 
 A `leavesWith` record is final only once every step it leaves with is done.
 A replacement of a removal takes over, besides every step not done, each done

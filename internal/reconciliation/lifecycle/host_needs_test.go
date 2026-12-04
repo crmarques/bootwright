@@ -233,3 +233,23 @@ func TestAStagedDestroysKeptPowerIsTheProjectionOfItsFrozenColumn(t *testing.T) 
 		}
 	}
 }
+
+func TestAFailedRemovalWithoutItsHostColumnIsReplacedByOneThatFreezesIt(t *testing.T) {
+	t.Parallel()
+	h, _ := retiringHarness(t, hostedDefinitions(), []string{"rhel-01"})
+	completeApply(t, h)
+	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
+	requireFired(t, func() error { _, err := destroy(h); return err }())
+	failed, _ := durableOperation(t, h)
+	stripColumn(t, h, failed.ID, func(inverse *reconciliation.Inverse) { inverse.Hosts, inverse.Influence = nil, nil })
+	if failed.State != reconciliation.OperationFailed || len(hostColumn(frozenPlan(t, h, failed.ID), "machine")) != 0 {
+		t.Fatalf("seeded removal = %+v", failed)
+	}
+	result, err := destroy(h)
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || result.Receipt.Operation == failed.ID {
+		t.Fatalf("replacement = %+v (%v)", result, err)
+	}
+	if column := hostColumn(frozenPlan(t, h, result.Receipt.Operation), "machine"); !slices.Contains(column, reconciliation.HostNeed{Machine: "rhel-01", Power: reconciliation.PowerOff}) {
+		t.Fatalf("the replacement froze %v for machine, want it off on rhel-01", column)
+	}
+}
