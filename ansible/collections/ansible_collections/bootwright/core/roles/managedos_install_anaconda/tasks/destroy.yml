@@ -38,7 +38,8 @@
 # for at most the probe's frozen wait. Only this installation's marker lets the
 # unregistration below run; no answer or another marker leaves the consumer as
 # the removal plan froze it, kept, and the removal continues as one that skips
-# the guest. The capability stops the Machine afterwards.
+# the guest. The capability stops the Machine afterwards, after a failed run
+# too when it proved the Machine off before the run.
 - name: Probe the installed disk of a registering installation for its marker
   when:
     - bootwright_os_install_request.registration is defined

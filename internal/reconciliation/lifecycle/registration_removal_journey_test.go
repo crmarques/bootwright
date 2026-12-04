@@ -33,9 +33,11 @@ type registeringRunner struct {
 	failStop    bool
 	probed      *probedMachines
 	// lose loses the destroy run's answer; silent is a probed guest that
-	// never answers with its marker.
+	// never answers with its marker; refuse is a probed guest whose
+	// subscription service refuses its unregistration.
 	lose   bool
 	silent bool
+	refuse bool
 }
 
 func (r *registeringRunner) Run(ctx context.Context, run lifecycle.RunRequest) (lifecycle.RunResult, error) {
@@ -88,6 +90,9 @@ func (r *registeringRunner) Run(ctx context.Context, run lifecycle.RunRequest) (
 		}
 		if run.MaterialValues["unregister"] == "probe" {
 			setRunning(r.machines, true)
+			if r.refuse {
+				return lifecycle.RunResult{}, run.Refusals["registration-unavailable"]
+			}
 			if !r.silent {
 				evidence.Registration = installation.RegistrationEvidence{Consumer: registeredConsumer, State: "unregistered"}
 			}

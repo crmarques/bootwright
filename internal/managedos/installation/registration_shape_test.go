@@ -3,6 +3,7 @@ package installation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -180,6 +181,54 @@ func TestAProbeRunsOnItsFrozenWaitAndNeverStartsTheMachineItself(t *testing.T) {
 		}
 		if !slices.Equal(powered, test.powered) {
 			t.Errorf("%s: the removal powered the Machine %v, want %v", test.answer, powered, test.powered)
+		}
+	}
+}
+
+// A removal that fails or cannot settle after it may have started the Machine
+// stops it again, but only a Machine it proved off first: one it found running
+// stays running, and one whose power it could not read is left as it is.
+func TestAFailedRemovalStopsOnlyTheMachineItFoundOff(t *testing.T) {
+	request := pinnedRequest(t, subscriptionSourceCatalog())
+	failures := map[string]func(*fakeRunner, *lifecycle.Execution){
+		"refused": func(runner *fakeRunner, _ *lifecycle.Execution) {
+			runner.err = errors.New("unregistration refused after the guest started")
+		},
+		"receipt lost": func(_ *fakeRunner, execution *lifecycle.Execution) {
+			execution.PrepareRemoval = func(context.Context, json.RawMessage) error { return errors.New("receipt custody lost") }
+		},
+	}
+	for _, shape := range []string{reconciliation.RecordedProbe, reconciliation.RecordedGuest} {
+		for name, fail := range failures {
+			for found, want := range map[string][]bool{"off": {false}, "running": nil, "unread": nil} {
+				execution := encryptionExecution(t, request, nil)
+				execution.Block.Object, execution.Attempt = request.Identity.Object, 1
+				execution.Block.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: shape, WaitSeconds: 600}}
+				execution.MachineStopped = func(context.Context, string) (bool, error) {
+					if found == "unread" {
+						return false, errors.New("power unreadable")
+					}
+					return found == "off", nil
+				}
+				var powered []bool
+				execution.PowerMachine = func(_ context.Context, _ string, on bool) error { powered = append(powered, on); return nil }
+				execution.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
+				registration := RegistrationEvidence{}
+				if shape == reconciliation.RecordedGuest {
+					registration = RegistrationEvidence{Consumer: ownedConsumer, State: registrationUnregistered}
+				}
+				runner := removalRunner(t, registration)
+				fail(runner, &execution)
+				if shape == reconciliation.RecordedGuest {
+					want = append([]bool{true}, want...)
+				}
+				if _, err := New(runner).Destroy(context.Background(), execution); err == nil {
+					t.Errorf("%s %s found %s: the failed removal completed", shape, name, found)
+				}
+				if !slices.Equal(powered, want) {
+					t.Errorf("%s %s found %s: the removal powered the Machine %v, want %v", shape, name, found, powered, want)
+				}
+			}
 		}
 	}
 }

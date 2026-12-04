@@ -129,7 +129,7 @@ func TestAFrozenProbeBudgetSurvivesAChangedConstant(t *testing.T) {
 // booted; one the guest never answers ends as skip, its consumer kept as the
 // plan froze it, and still stops the Machine. A probe that never answered
 // before its shutdown was lost resumes only the shutdown.
-func TestAProbeUnregistersOnlyAnAnsweringGuestAndAlwaysStopsIt(t *testing.T) {
+func TestAProbeUnregistersOnlyAnAnsweringGuestAndStopsTheMachineItBooted(t *testing.T) {
 	t.Parallel()
 	for name, silent := range map[string]bool{"answers": false, "silent": true} {
 		t.Run(name, func(t *testing.T) {
@@ -164,5 +164,46 @@ func TestAProbeUnregistersOnlyAnAnsweringGuestAndAlwaysStopsIt(t *testing.T) {
 				t.Fatalf("the resumed shutdown ran %v, want only the stop of the receipt it saved", runs)
 			}
 		})
+	}
+}
+
+// A probe that booted an Off Machine and whose unregistration the subscription
+// service refused stops that Machine again before the destroy reports the
+// refusal, so a failed removal leaves no guest it started running; the repeat
+// probes it again and completes.
+func TestAFailedProbeStopsTheMachineItBootedAndReportsTheFailure(t *testing.T) {
+	t.Parallel()
+	journey, runner, machines := boundInstallation(t, "request-lab-rhel-subscription-source.golden", true, "rhel-01")
+	if _, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err == nil {
+		t.Fatal("an apply that failed before its marker proof completed")
+	}
+	setRunning(machines, false)
+	holdInstallationSecrets(journey, runner.request)
+	runner.took()
+	runner.refuse = true
+	destroy := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}
+	_, err := journey.Service.Destroy(context.Background(), destroy)
+	if reported := diagnostics.Of(err); !slices.ContainsFunc(reported, func(reported diagnostics.Diagnostic) bool {
+		return reported.Code == "install.service-unavailable" && strings.Contains(reported.Message, "did not complete the removal of the subscription consumer")
+	}) {
+		t.Fatalf("the refused probe = %+v (%v), want the unregistration refusal", reported, err)
+	}
+	if runs := runner.took(); !slices.Equal(runs, []string{"destroy:stopped:probe:600"}) {
+		t.Fatalf("the probe ran %v", runs)
+	}
+	machines.mutex.Lock()
+	running, removed := machines.running, slices.Clone(machines.removed)
+	machines.mutex.Unlock()
+	if running || len(removed) != 0 {
+		t.Fatalf("the refused probe left the Machine running %v and removed %v", running, removed)
+	}
+	runner.refuse = false
+	holdInstallationSecrets(journey, runner.request)
+	result, err := journey.Service.Destroy(context.Background(), destroy)
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || !slices.Equal(machines.removed, []string{"rhel-01"}) {
+		t.Fatalf("the repeated probe = %+v, %+v (%v), removed %v", result, diagnostics.Of(err), err, machines.removed)
+	}
+	if runs := runner.took(); !slices.Contains(runs, "destroy:stopped:probe:600") {
+		t.Fatalf("the repeated probe ran %v, want the probe again", runs)
 	}
 }

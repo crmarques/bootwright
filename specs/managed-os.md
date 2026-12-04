@@ -1331,6 +1331,10 @@ Satellite <hostname>` (or `on Red Hat Subscription Management`).
   reads, connects to or names the guest, records an empty `registration` and
   withdraws the published content.
 
+A `guest` or `probe` removal that fails or does not settle stops the Machine
+again only when it proved it off before it ran; one it found running, or whose
+power it could not read, is left as it is.
+
 Run and resolution read only the frozen answer; one missing refuses
 `install.records-missing` before the adapter runs, and a continuation whose
 records now answer differently refuses `destroy.inverse-moved`. The automation
