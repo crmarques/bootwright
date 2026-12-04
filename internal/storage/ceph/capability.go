@@ -358,7 +358,7 @@ func coreRetiring(block reconciliation.Block) (cephRetiring, error) {
 func coreRetiringOf(r Request, object string) cephRetiring {
 	subject := subjectOf(r, object)
 	retiring := cephRetiring{subject: subject, clusters: []string{r.Cluster}, machines: installedMachines(r), class: reconciliation.EffectData, object: "Ceph " + subject, access: handedOut(r),
-		keptDescription: "take back Ceph " + subject + " with its cluster's teardown from its kept hosts", keptImpacts: []string{"remove Ceph " + subject}, reads: true, keptReads: true}
+		keptDescription: "take back Ceph " + subject + " with its cluster's teardown from its kept hosts", keptImpacts: []string{"remove Ceph " + subject}, reads: true, keptReads: r.Action == "cluster"}
 	retiring.pending = func(_ context.Context, e lifecycle.Execution) (bool, error) {
 		if !physicalHosts(r.Hosts) {
 			return false, nil

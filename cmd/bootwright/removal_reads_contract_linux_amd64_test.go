@@ -78,22 +78,99 @@ func contractReadsDeclared(t *testing.T, row contractRow, example contractExampl
 			complaints = append(complaints, fmt.Sprintf("%s declares no action of its own, and its destroy sent %d runner requests", block.ID, len(sent)))
 		}
 	}
+	complaints = append(complaints, contractCheckReads(t, row, example, capability, contractRemovalFace{name: "Removal", removal: removal, block: block}, runner)...)
+	for _, face := range contractRemovalFaces(t, capability, block) {
+		complaints = append(complaints, contractCheckReads(t, row, example, capability, face, runner)...)
+	}
+	return complaints
+}
+
+type contractRemovalFace struct {
+	name    string
+	removal lifecycle.Removal
+	block   reconciliation.Block
+	kept    bool
+}
+
+func contractRemovalFaces(t *testing.T, capability lifecycle.Capability, block reconciliation.Block) []contractRemovalFace {
+	t.Helper()
+	var faces []contractRemovalFace
+	add := func(name string, removal lifecycle.Removal, err error, faced reconciliation.Block) {
+		if err != nil {
+			t.Errorf("%s %s: %v", block.ID, name, err)
+			return
+		}
+		faces = append(faces, contractRemovalFace{name: name, removal: removal, block: faced, kept: faced.Inverse != nil && len(faced.Inverse.KeptHosts) != 0})
+	}
+	if kept, ok := capability.(lifecycle.KeptHostRemoval); ok {
+		removal, err := kept.KeptHostsRemoval(context.Background(), block)
+		faced := block
+		faced.Inverse = &reconciliation.Inverse{KeptHosts: []string{block.Object}}
+		add("KeptHostsRemoval", removal, err, faced)
+	}
+	if abandoner, ok := capability.(lifecycle.RemovalAbandoner); ok && abandoner.AbandonsMachine(block) {
+		removal, err := abandoner.Abandon(context.Background(), block)
+		faced := block
+		faced.Relaxation = lifecycle.Abandon
+		add("Abandon", removal, err, faced)
+	}
+	if relaxer, ok := capability.(lifecycle.RemovalRelaxer); ok && relaxer.RelaxesMachine(block) {
+		for _, method := range []string{lifecycle.EraseRetain, lifecycle.EraseMetadataClear} {
+			removal, err := relaxer.Relax(context.Background(), block, method)
+			if err != nil {
+				continue
+			}
+			faced := block
+			faced.Relaxation = method
+			add("Relax "+method, removal, nil, faced)
+		}
+	}
+	if recorded, ok := capability.(lifecycle.RecordedRemoval); ok {
+		for _, shape := range []reconciliation.Recorded{{Answer: reconciliation.RecordedNoAction}, {Answer: reconciliation.RecordedGuest},
+			{Answer: reconciliation.RecordedProbe, WaitSeconds: reconciliation.MinimumProbeWait}, {Answer: reconciliation.RecordedSkip}} {
+			removal, err := recorded.ShapedRemoval(context.Background(), block, shape)
+			if err != nil {
+				continue
+			}
+			faced := block
+			faced.Inverse = &reconciliation.Inverse{Recorded: shape.Clone()}
+			add("ShapedRemoval "+shape.Answer, removal, nil, faced)
+		}
+	}
+	if unregisterer, ok := capability.(lifecycle.RemovalUnregisterer); ok {
+		removal, released, err := unregisterer.Unregistered(context.Background(), block)
+		if released || err != nil {
+			faced := block
+			faced.Relaxation = lifecycle.Unregistered
+			add("Unregistered", removal, err, faced)
+		}
+	}
+	return faces
+}
+
+func contractCheckReads(t *testing.T, row contractRow, example contractExample, capability lifecycle.Capability, faced contractRemovalFace, runner *contractRunner) []string {
+	t.Helper()
+	face, removal, block := faced.name, faced.removal, faced.block
 	execution := contractExecutionOf(t, row, example, block, newContractSeed(example))
+	if faced.kept {
+		execution.RetiredWithHosts = false
+	}
 	runner.leave(t, row, execution)
 	runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{}`)}, nil)
 	_, _, _ = contractCall(capability, "observe-removal", execution)
 	sent := runner.sent()
-	_, controllerRead := row.runnerFree["observe-removal"]
-	controllerRead = controllerRead || contractControllerReads[row.implementation] != ""
+	controllerRead := contractControllerReads[row.implementation] != ""
+	leavesWith := execution.RetiredWithHosts
+	var complaints []string
 	switch {
 	case !removal.Reads && len(sent) != 0:
-		complaints = append(complaints, fmt.Sprintf("%s declares its check reads nothing, and the check sent %d runner requests", block.ID, len(sent)))
-	case removal.Reads && len(sent) == 0 && !controllerRead:
-		complaints = append(complaints, block.ID+" declares its check reads its target, and the check reached no runner and names no controller read")
+		complaints = append(complaints, fmt.Sprintf("%s %s declares its check reads nothing, and the check sent %d runner requests", block.ID, face, len(sent)))
+	case removal.Reads && len(sent) == 0 && !controllerRead && !leavesWith:
+		complaints = append(complaints, block.ID+" "+face+" declares its check reads its target, and the check reached no runner, names no controller read and leaves with no host")
 	case removal.Reads && len(sent) > 1:
-		complaints = append(complaints, fmt.Sprintf("%s declares its check reads its target, and the check sent %d runner requests", block.ID, len(sent)))
+		complaints = append(complaints, fmt.Sprintf("%s %s declares its check reads its target, and the check sent %d runner requests", block.ID, face, len(sent)))
 	case len(sent) == 1 && sent[0].Operation != "observe":
-		complaints = append(complaints, block.ID+" reads its target with the "+sent[0].Operation+" operation")
+		complaints = append(complaints, block.ID+" "+face+" reads its target with the "+sent[0].Operation+" operation")
 	}
 	return complaints
 }
