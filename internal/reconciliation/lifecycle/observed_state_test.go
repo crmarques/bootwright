@@ -172,3 +172,66 @@ func TestAResolutionStoppedByItsLogNamesTheLogFault(t *testing.T) {
 		t.Fatalf("status explains the block as %+v, want the log fault and its remedy", unresolved)
 	}
 }
+
+// An attempt whose unknown outcome landed in its attempt record and was cut
+// before its block record rolls forward only to unknown, which proves
+// nothing: the next invocation observes that block itself, in the same
+// invocation, rather than leaving it unproved.
+func TestAnAttemptCutWhileRecordingUnknownIsObservedInTheNextInvocation(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeUnknown}}
+	cut := cutCompletion(h, "bravo", false)
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
+		t.Fatal("an apply whose completion was cut reported success")
+	}
+	h.workspace.area.landing, h.capability.outcomes = nil, nil
+	if !*cut {
+		t.Fatal("no completion of bravo was cut")
+	}
+	if _, states := durableOperation(t, h); states["bravo"] != reconciliation.BlockRunning {
+		t.Fatalf("the cut left %v, want bravo running", states)
+	}
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: []byte(`{"ok":true}`)}}
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatalf("the continuation = %v", err)
+	}
+	if !strings.Contains(strings.Join(h.capability.observes, " "), "bravo") {
+		t.Fatalf("the continuation observed %v, want bravo observed in the same invocation", h.capability.observes)
+	}
+	if record, states := durableOperation(t, h); record.State != reconciliation.OperationDone || states["bravo"] != reconciliation.BlockDone {
+		t.Fatalf("the continuation left %s with %v", record.State, states)
+	}
+}
+
+// A resolution whose completion landed and then reported a failure holds the
+// state its block record reads, not the unknown the failed write returned: the
+// block it proved done admits its dependents in the same invocation.
+func TestAResolutionWhoseCompletionReportedAFailureHoldsItsRecordedState(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeUnknown}}
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
+		t.Fatal("an apply whose block's outcome is unknown reported success")
+	}
+	h.capability.outcomes = nil
+	cut := false
+	h.workspace.area.landing = func(operation, target string, files map[string][]byte) error {
+		if cut || operation != "replace" || !strings.HasSuffix(target, "/blocks/bravo/state.json") ||
+			!strings.Contains(string(files[path.Join(path.Dir(target), "attempt-000001-resolution-000001.json")]), `"phase":"observed"`) {
+			return nil
+		}
+		cut = true
+		h.workspace.area.failAfter["replace "+target] = errors.New("the record could not be read back")
+		return nil
+	}
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: []byte(`{"ok":true}`)}}
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	h.workspace.area.landing = nil
+	if !cut {
+		t.Fatal("no resolution of bravo was cut")
+	}
+	if record, states := durableOperation(t, h); record.State != reconciliation.OperationDone || states["bravo"] != reconciliation.BlockDone || states["charlie"] != reconciliation.BlockDone {
+		t.Fatalf("the apply left %s with %v (%v), want bravo's recorded done to admit charlie", record.State, states, err)
+	}
+}
