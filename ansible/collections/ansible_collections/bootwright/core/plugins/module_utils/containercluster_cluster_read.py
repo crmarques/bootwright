@@ -20,6 +20,7 @@ import time
 from ansible_collections.bootwright.core.plugins.module_utils import cluster_objects_native as native
 
 CALL_SECONDS = 31
+RETRY_SECONDS = 15
 FOREIGN = "foreign"
 # What oc prints when the API answered and refused this build's anchor: a
 # serving certificate its authority does not sign, a client certificate it
@@ -60,7 +61,7 @@ def version_state(code, output, error, identity, release):
     return found, status.get("history") != []
 
 
-def read(oc, kubeconfig, request, identity):
+def read_once(oc, kubeconfig, request, identity):
     """The state {cluster, release, completed, missing} the cluster answers, and whether every read was answered."""
     release = request["release"]["version"]
     declared = [node["name"] for node in request["nodes"]]
@@ -72,3 +73,16 @@ def read(oc, kubeconfig, request, identity):
     held = set(listed.split()) if nodes_code == 0 else set()
     state["missing"] = sorted(set(declared) - held)
     return state, answered and nodes_code == 0
+
+
+def read(oc, kubeconfig, request, identity, retry_seconds=0, sleep=time.sleep, clock=time.monotonic):
+    """read_once, read again every RETRY_SECONDS for at most retry_seconds while a read went unanswered.
+    Right after installation completes kube-apiserver rolls revisions and refuses for tens of seconds.
+    A foreign answer is a refusal by the API itself and never read again."""
+    deadline = clock() + retry_seconds
+    while True:
+        state, answered = read_once(oc, kubeconfig, request, identity)
+        remaining = deadline - clock()
+        if answered or state["cluster"] == FOREIGN or remaining <= 0:
+            return state, answered
+        sleep(min(RETRY_SECONDS, remaining))

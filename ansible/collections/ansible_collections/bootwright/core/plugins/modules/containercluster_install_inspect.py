@@ -88,6 +88,13 @@ options:
     description: The absolute path of the located oc executable, for O(cluster).
     type: path
     default: ""
+  retry_seconds:
+    description:
+      - For O(cluster), read again every 15 seconds for at most this many seconds while a read
+        went unanswered, for a cluster whose API server is still rolling after installation.
+        An answer that rejected the kept copy's certificates is never read again.
+    type: int
+    default: 0
   wait:
     description:
       - Wait for this installer milestone within O(budget) seconds, re-invoking
@@ -773,6 +780,7 @@ def main():
             "registered": {"type": "bool", "default": False},
             "cluster": {"type": "bool", "default": False},
             "client": {"type": "path", "default": ""},
+            "retry_seconds": {"type": "int", "default": 0},
             "wait": {"type": "str", "default": "", "choices": [""] + list(waiting.MILESTONES)},
             "budget": {"type": "int", "default": 0},
             "installer": {"type": "path", "default": ""},
@@ -797,7 +805,8 @@ def main():
     if module.params["cluster"]:
         try:
             result["state"], result["answered"] = containercluster_cluster_read.read(
-                module.params["client"], os.path.join(request["workRoot"], KEPT), request, module.params["identity"])
+                module.params["client"], os.path.join(request["workRoot"], KEPT), request, module.params["identity"],
+                retry_seconds=module.params["retry_seconds"])
         except (KeyError, TypeError, ValueError):
             module.fail_json(msg="the cluster read request is malformed")
     if module.params["keep"]:

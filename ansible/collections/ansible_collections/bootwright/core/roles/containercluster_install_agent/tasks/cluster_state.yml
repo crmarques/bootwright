@@ -6,6 +6,11 @@
 # the kubeconfig the installer wrote with the image, the file it names the
 # identity from, in one read of ClusterVersion and one of the nodes through
 # the bounded oc runner, whose --request-timeout ends each request oc makes.
+# After an installation wait the API server still rolls revisions and refuses
+# for tens of seconds, so a read that follows one (the wait's registered result
+# exists) is read again for up to five minutes while it goes unanswered; every
+# other import is a quick observation and reads once. An answer that rejected
+# this build's certificates is never read again.
 # The installer's own file, which it rewrites in place, is never read here.
 # An observation for a removal's resolution reads none of the cluster, which
 # the removal leaves running: only the media each node presents decides it.
@@ -15,6 +20,7 @@
     cluster: true
     client: '{{ containercluster_install_agent_client }}'
     identity: '{{ containercluster_install_agent_before.observation.identity | default("") }}'
+    retry_seconds: '{{ 300 if containercluster_install_agent_wait is defined else 0 }}'
   register: containercluster_install_agent_cluster_read
   changed_when: false
   when: not (containercluster_install_agent_observes_removal | bool)

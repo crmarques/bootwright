@@ -145,7 +145,8 @@ def test_the_role_reads_once_through_the_inspection_and_a_removal_reads_nothing(
     assert read[INSPECT] == {
         "request": "{{ bootwright_cluster_install_request }}", "cluster": True,
         "client": "{{ containercluster_install_agent_client }}",
-        "identity": '{{ containercluster_install_agent_before.observation.identity | default("") }}'}
+        "identity": '{{ containercluster_install_agent_before.observation.identity | default("") }}',
+        "retry_seconds": "{{ 300 if containercluster_install_agent_wait is defined else 0 }}"}
     assert read["register"] == "containercluster_install_agent_cluster_read"
     assert read["when"] == "not (containercluster_install_agent_observes_removal | bool)"
     assert resolving == resolve()
@@ -171,3 +172,61 @@ def test_the_inspection_reads_through_the_kept_copy_alone(run_module, monkeypatc
     assert {call[:2] for call in calls} == {("/usr/bin/oc", str(tmp_path / KEPT))}
     refused = run_module(inspection, {"request": request, "cluster": True, "registered": True, "client": "/usr/bin/oc"})
     assert refused["failed"] is True and "exclusive" in refused["msg"]
+
+
+def scripted(answers, monkeypatch):
+    """A clock and sleep that advance together, and oc answering each read from the next case in turn."""
+    now, naps, calls, reads = [0.0], [], [], []
+
+    def sleep(seconds):
+        naps.append(seconds)
+        now[0] += seconds
+
+    def run(client, kubeconfig, argv, deadline, body=None):
+        reads.append(argv) if argv[1] == "clusterversion" else None
+        calls.append(argv)
+        return oc(answers[min(len(reads), len(answers)) - 1], [])(client, kubeconfig, argv, deadline, body)
+
+    monkeypatch.setattr(reading.native, "run", run)
+    return lambda seconds: reading.read("/usr/bin/oc", "/work/" + KEPT, REQUEST, IDENTITY, retry_seconds=seconds,
+                                        sleep=sleep, clock=lambda: now[0]), naps, calls
+
+
+def test_a_cluster_that_answers_after_the_apiserver_rolls_is_read_again(monkeypatch):
+    unreachable = case(code=1, stderr=TIMEOUT, nodes_code=1, nodes=())
+    refused = case(code=1, stderr="The connection to the server api.example:6443 was refused")
+    read, naps, calls = scripted([unreachable, unreachable, refused, case()], monkeypatch)
+    found, answered = read(300)
+    assert answered is True and found == state()
+    assert naps == [15, 15, 15]
+    assert len([call for call in calls if call[1] == "clusterversion"]) == 4
+
+
+def test_a_read_that_never_answers_stops_at_its_bound(monkeypatch):
+    read, naps, calls = scripted([case(code=1, stderr=TIMEOUT, nodes_code=1, nodes=())], monkeypatch)
+    found, answered = read(300)
+    assert answered is False and found["cluster"] == ""
+    assert sum(naps) == 300 and max(naps) == 15
+    assert len([call for call in calls if call[1] == "clusterversion"]) == 21
+
+
+def test_a_read_with_no_retry_bound_reads_once(monkeypatch):
+    read, naps, calls = scripted([case(code=1, stderr=TIMEOUT, nodes_code=1, nodes=()), case()], monkeypatch)
+    assert read(0)[1] is False
+    assert naps == [] and len(calls) == 2
+
+
+@pytest.mark.parametrize("refusal", [UNKNOWN_AUTHORITY, UNAUTHORIZED, FORBIDDEN])
+def test_a_foreign_answer_is_never_read_again(refusal, monkeypatch):
+    read, naps, calls = scripted([case(code=1, stderr=refusal), case()], monkeypatch)
+    found, answered = read(300)
+    assert found["cluster"] == "foreign" and answered is False
+    assert naps == [] and len(calls) == 2
+
+
+def test_the_inspection_passes_its_retry_bound_to_the_read(run_module, monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(reading, "read", lambda *arguments, **keywords: seen.append(keywords) or (state(), True))
+    request = dict(REQUEST, workRoot=str(tmp_path), image={"path": str(tmp_path / "served"), "url": "https://192.0.2.1:8443"})
+    run_module(inspection, {"request": request, "cluster": True, "client": "/usr/bin/oc", "identity": IDENTITY, "retry_seconds": 300})
+    assert seen == [{"retry_seconds": 300}]
