@@ -455,7 +455,7 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 			tree: {Linger: time.Second},
 			last: {Peers: slices.DeleteFunc(slices.Clone(machines), func(id string) bool { return id == last }), Linger: 2 * time.Second},
 		})
-		result, err := lab.service.Apply(bounded(t), lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Parallelism: 16})
+		result, err := lab.service.Apply(bounded(t), lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}})
 		if err != nil {
 			t.Fatalf("the apply failed: %+v", diagnostics.Of(err))
 		}
@@ -479,7 +479,7 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 		lab.mutex.Lock()
 		lab.stopped = true
 		lab.mutex.Unlock()
-		result, err = lab.service.Destroy(bounded(t), lifecycle.DestroyRequest{ContextName: composedExample, SkipConfirmation: true, Parallelism: 16, Authorizations: []string{"data-loss"}})
+		result, err = lab.service.Destroy(bounded(t), lifecycle.DestroyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}, Authorizations: []string{"data-loss"}})
 		if err != nil {
 			t.Fatalf("the destroy failed: %+v", diagnostics.Of(err))
 		}
@@ -499,7 +499,7 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 		apply := func(ctx context.Context) (*lifecycle.OperationResult, error) {
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 			defer cancel()
-			return lab.service.Apply(ctx, lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Parallelism: 16})
+			return lab.service.Apply(ctx, lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}})
 		}
 		lab.script("apply", time.Second, [][]string{machines}, map[string]ledgeredAct{tree: {Fail: true, Peers: machines}})
 		if _, err := apply(bounded(t)); err == nil {
