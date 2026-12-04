@@ -72,7 +72,7 @@ func (s Service) execute(ctx context.Context, name string, decided operationPlan
 		// removal whose record reads done owes both even once the invocation
 		// is interrupted, so they run under the recording boundary.
 		if completedRemoval(decided, result) && !decided.staged() {
-			completion, unreleased = captureRemoval(recordingContext(ctx), s.store(tx), result.Receipt.Operation, joinBindings(slices.Clone(decided.release), opened.recorded...))
+			completion, unreleased = captureRemoval(recordingContext(ctx), s.store(tx), result.Receipt.Operation, opened.ledger.released())
 		}
 		return err
 	})
@@ -98,14 +98,14 @@ func (s Service) execute(ctx context.Context, name string, decided operationPlan
 		}
 	}
 	if collect && keptErr == nil {
-		s.collect(ctx, name, held, joinBindings(joinBindings(slices.Clone(decided.release), opened.recorded...), kept...))
+		s.collect(ctx, name, held, joinBindings(opened.ledger.released(), kept...))
 	}
 	return result, err
 }
 
 type bound struct {
 	created    string
-	recorded   []string
+	ledger     bindingLedger
 	unreopened []string
 	material   stepMaterial
 }
@@ -124,40 +124,17 @@ func (s Service) bind(ctx context.Context, name string, decided operationPlan) (
 		}
 		held.created = result.ID
 	}
-	var reopen []string
-	switch {
-	case decided.verb == reconciliation.Destroy:
-		held.material.base, held.material.steps = decided.presents.lineage, decided.presents.steps
-		reopen = decided.presented()
-		held.recorded = decided.recorded(reopen...)
-	case decided.restoring():
-		held.material.base = held.created
-		if !decided.fresh {
-			held.material.base = ownBinding(decided.operation)
-		}
-		held.material.steps = map[string]string{}
-		for _, block := range decided.keptSteps() {
-			held.material.steps[block.ID] = decided.presents.of(block.ID)
-		}
-		reopen = joinBindings(decided.presents.bindings(), held.material.base)
-		held.recorded = decided.recorded(held.created)
-	case decided.fresh:
-		held.material.base = held.created
-		held.recorded = joinBindings([]string{}, held.created)
-		reopen = joinBindings(nil, held.created)
-	default:
-		held.material.base = firstBinding(decided.operation.Bindings)
-		held.recorded, reopen = joinBindings([]string{}, held.material.base), joinBindings(nil, held.material.base)
-	}
-	if failed, err := s.reopenEach(ctx, name, reopen, held.material); err != nil {
+	held.ledger = decided.ledger(held.created)
+	held.material.base, held.material.steps = held.ledger.base, held.ledger.steps
+	if failed, err := s.reopenEach(ctx, name, held.ledger.Reopen, held.material); err != nil {
 		held.material.clear()
 		held.material = stepMaterial{}
-		if slices.Contains(frozenBindings(decided), failed) {
+		if slices.Contains(held.ledger.Strict, failed) {
 			err = s.unreopenable(ctx, name, decided, failed, err)
 		}
 		return held, err
 	}
-	for _, binding := range decided.lenient() {
+	for _, binding := range held.ledger.Lenient {
 		if _, err := s.reopenEach(ctx, name, []string{binding}, held.material); err != nil {
 			if ctx.Err() != nil {
 				held.material.clear()

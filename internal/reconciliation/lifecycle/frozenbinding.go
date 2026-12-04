@@ -12,25 +12,6 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 )
 
-// frozenBindings are the Secret bindings a transition reopens, none of which anything stands in for.
-func frozenBindings(decided operationPlan) []string {
-	switch {
-	case decided.noop, decided.finalize, decided.unclaimed:
-		return nil
-	case decided.verb == reconciliation.Destroy:
-		return decided.presented()
-	case decided.fresh && decided.restores != "":
-		return decided.presents.bindings()
-	case decided.restoring():
-		held := joinBindings(decided.presents.bindings(), ownBinding(decided.operation))
-		slices.Sort(held)
-		return held
-	case decided.fresh:
-		return joinBindings(nil, decided.reopen)
-	}
-	return joinBindings(nil, firstBinding(decided.operation.Bindings))
-}
-
 func (t operationPlan) presenter(block string) string {
 	if _, own := t.plan.Block(block); t.verb == reconciliation.Destroy || t.restoring() && (t.fresh || !own) {
 		return t.presents.of(block)
@@ -41,7 +22,7 @@ func (t operationPlan) presenter(block string) string {
 // refuseLostBinding refuses, before anything else, a transition whose frozen
 // binding the keyring no longer lists; a failed listing proves nothing.
 func (s Service) refuseLostBinding(ctx context.Context, name string, decided operationPlan, read basis) error {
-	frozen := frozenBindings(decided)
+	frozen := decided.ledger("").Strict
 	if len(frozen) == 0 {
 		return nil
 	}

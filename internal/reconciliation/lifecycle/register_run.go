@@ -68,7 +68,7 @@ func (s Service) register(ctx context.Context, tx Transaction, store OperationSt
 		return fail(err)
 	}
 	stamp := s.options.Clock.Now().UTC().Truncate(1e9).Format("2006-01-02T15:04:05Z07:00")
-	bindings := slices.Clone(opened.recorded)
+	bindings := slices.Clone(opened.ledger.Recorded)
 	if bindings == nil {
 		bindings = []string{}
 	}

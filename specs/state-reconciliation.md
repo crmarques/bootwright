@@ -2764,6 +2764,12 @@ removal presents; only the recorded
 [access-credential rebind](#access-credential-rebind) changes it, for an
 access credential alone.
 
+One derivation, the transition's binding ledger, names every binding set a
+transition reads from its decided plan: the bindings it reopens, those nothing
+stands in for, those it reopens leniently, those its record names and those a
+completed removal gives back; the bind, the lost-binding refusals, the rebind
+and the release all read it (`TestBindingLedgerDerivesEveryBindingSetOnce`).
+
 An attempt that cannot read a bound Secret or the part it needs, in the Ansible
 runner, a managed-OS installation or an agent installation, refuses naming the
 exact command that repeats its operation and so reopens its bindings: the

@@ -197,7 +197,7 @@ func (s Service) finalize(ctx context.Context, name string, decided operationPla
 		if err := releaseHeld(recording, tx); err != nil {
 			return err
 		}
-		completion, err = captureRemoval(recording, store, operation.ID, decided.release)
+		completion, err = captureRemoval(recording, store, operation.ID, decided.ledger("").Release)
 		return err
 	})
 	if err != nil || decided.operation.Verb == reconciliation.Apply || staged(decided.operation) {
@@ -206,7 +206,7 @@ func (s Service) finalize(ctx context.Context, name string, decided operationPla
 	if err := incompleteRemoval(name, s.completeRemoval(recordingContext(ctx), name, completion)); err != nil {
 		return err
 	}
-	s.collect(ctx, name, held, decided.release)
+	s.collect(ctx, name, held, decided.ledger("").Release)
 	return nil
 }
 

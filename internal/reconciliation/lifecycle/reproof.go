@@ -42,7 +42,7 @@ func (s Service) proveShared(ctx context.Context, name string, decided operation
 	if err == nil {
 		return err
 	}
-	for _, binding := range frozenBindings(decided) {
+	for _, binding := range decided.ledger("").Strict {
 		bound, reopened := s.binder.Reopen(ctx, custody.BindingRequest{ContextName: name, BindingID: binding})
 		for _, item := range bound {
 			item.Material.Clear()
