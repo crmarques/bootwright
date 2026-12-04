@@ -540,3 +540,38 @@ func keptEffects(objects ...string) []reconciliation.LocatedEffect {
 	}
 	return effects
 }
+
+type actingNoAction struct {
+	*recordedCapability
+	removal Removal
+}
+
+func (c actingNoAction) ShapedRemoval(ctx context.Context, block reconciliation.Block, recorded reconciliation.Recorded) (Removal, error) {
+	if recorded.Answer == reconciliation.RecordedNoAction {
+		return c.removal, ctx.Err()
+	}
+	return c.recordedCapability.ShapedRemoval(ctx, block, recorded)
+}
+
+// A recorded no-action answer says the step takes nothing back, so a removal
+// shaped for it that still performs an impact or removes an effect is a
+// defect the freeze refuses before any step runs.
+func TestARecordedNoActionThatStillActsRefusesTheFreeze(t *testing.T) {
+	t.Parallel()
+	for name, removal := range map[string]Removal{
+		"an impact":        {Description: "remove nothing of service", Impacts: []string{"remove-service service"}},
+		"a removed effect": {Description: "remove nothing of service", Effects: []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.ServiceOf("web", "service"), "the service data")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, recorded := recordedHarness(t, map[string]bool{"service": true})
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = boundResolver{{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}: actingNoAction{recorded, removal}}
+			})
+			calls := len(h.capability.calls)
+			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy})
+			if firstCode(err) != "destroy.inverse-unstated" || len(h.capability.calls) != calls {
+				t.Fatalf("a recorded no-action that acts froze %v after calls %v", diagnostics.Of(err), h.capability.calls[calls:])
+			}
+		})
+	}
+}

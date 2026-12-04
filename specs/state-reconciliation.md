@@ -3568,7 +3568,9 @@ declares an effect with no disposition, or that takes no action of its own
 (declared or recorded `no-action`) while it leaves with the steps that remove
 its hosts, refuses `destroy.inverse-unstated` before registration
 (`TestARemovalStepThatStatesNoInverseRefusesBeforeRegistration`,
-`TestANoActionStepThatLeavesWithItsHostsRefusesBeforeRegistration`). A step
+`TestANoActionStepThatLeavesWithItsHostsRefusesBeforeRegistration`), and so
+does a recorded `no-action` whose removal still carries an impact or removes
+an effect (`TestARecordedNoActionThatStillActsRefusesTheFreeze`). A step
 whose apply leaves nothing at any location states no effect.
 
 A request field derived from the request's identity is recomputed and compared

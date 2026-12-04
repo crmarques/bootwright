@@ -222,6 +222,10 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 			effects[block.ID] = append(effects[block.ID], effect)
 		}
 		slices.SortFunc(effects[block.ID], reconciliation.CompareEffects)
+		if claim.recorded != nil && claim.recorded.Answer == reconciliation.RecordedNoAction && (len(block.Impacts) != 0 || removes) {
+			return nil, nil, destroyInverseUnstated.Fail(
+				"the removal step "+block.ID+" froze that it takes no action while it performs an effect or removes what it placed: its capability is defective", "")
+		}
 		if !claim.noAction {
 			continue
 		}
