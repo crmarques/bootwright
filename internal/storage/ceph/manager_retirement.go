@@ -23,6 +23,10 @@ type ManagersEvidence struct {
 }
 
 func retiresManagers(r Request) bool {
+	return retiresManagersOf(r, false)
+}
+
+func retiresManagersOf(r Request, abandoned bool) bool {
 	if r.Action != "cluster" {
 		return false
 	}
@@ -32,7 +36,7 @@ func retiresManagers(r Request) bool {
 		retained = retained || host.Physical && host.RetainRoot
 	}
 	_, removes := removesTiebreaker(r)
-	return physical && (retained || removes)
+	return physical && (retained || removes && !abandoned)
 }
 
 func managerRetirementMachines(r Request) []string {

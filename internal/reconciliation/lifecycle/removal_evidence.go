@@ -224,6 +224,7 @@ func (s Service) populateRemovalExecution(ctx context.Context, store OperationSt
 	if operation.Verb != reconciliation.Destroy {
 		return nil
 	}
+	execution.Relaxations = frozenLoci(plan)
 	execution.OriginalRemovalDependents, err = originalRemovalDependents(ctx, store, operation, execution.Block.ID)
 	if err != nil {
 		return err

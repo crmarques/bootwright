@@ -301,6 +301,19 @@ type RemovalLoci interface {
 	Relax(ctx context.Context, block reconciliation.Block, method, machine string) (Removal, error)
 }
 
+func offeredRelaxations(capability Capability, block reconciliation.Block) (bool, bool) {
+	loci, has := capability.(RemovalLoci)
+	if !has {
+		return false, false
+	}
+	relaxes, abandons := false, false
+	for _, locus := range loci.Loci(block) {
+		relaxes = relaxes || slices.Contains(locus.Methods, EraseMetadataClear) || slices.Contains(locus.Methods, EraseRetain)
+		abandons = abandons || slices.Contains(locus.Methods, Abandon)
+	}
+	return relaxes, abandons
+}
+
 func OffersRelaxation(capability Capability, block reconciliation.Block, machine, method string) bool {
 	loci, has := capability.(RemovalLoci)
 	return has && slices.ContainsFunc(loci.Loci(block), func(locus Locus) bool {
@@ -549,11 +562,12 @@ type Probe struct {
 	Material         map[string]secrets.Material
 	RetiredWithHosts bool
 	LendProduced     func(context.Context, ProducedInput) (secrets.Material, error)
+	Relaxations      map[string][]string
 }
 
 // Execution presents a read-only adapter call without effect-attempt hooks.
 func (p Probe) Execution() Execution {
-	return Execution{Admission: p.Admission, PreviousEvidence: p.PreviousEvidence, ApplyOperation: p.ApplyOperation, ApplyProved: p.ApplyProved, Context: p.Context, Block: p.Block, Launch: p.Launch, Material: p.Material, RetiredWithHosts: p.RetiredWithHosts, LendProduced: p.LendProduced}
+	return Execution{Admission: p.Admission, PreviousEvidence: p.PreviousEvidence, ApplyOperation: p.ApplyOperation, ApplyProved: p.ApplyProved, Context: p.Context, Block: p.Block, Launch: p.Launch, Material: p.Material, RetiredWithHosts: p.RetiredWithHosts, LendProduced: p.LendProduced, Relaxations: p.Relaxations}
 }
 
 // QuiescenceState is what a probe proved about one block's targets.
@@ -944,6 +958,7 @@ type Execution struct {
 	// itself; whoever opened it owns closing it.
 	Output           prerequisites.RunOutput
 	RetiredWithHosts bool
+	Relaxations      map[string][]string
 	ReadOnly         bool
 	Shared           *SharedReadings
 	// Released: the operator stated on this destroy that what this block's pre-stop inverse removes from its Machine's guest was removed outside Bootwright.

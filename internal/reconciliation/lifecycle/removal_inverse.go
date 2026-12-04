@@ -55,7 +55,7 @@ func inverseOf(recorded *reconciliation.Recorded, leavesWith, keptHosts, blanks 
 	return inverse
 }
 
-func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]removalClaim) (reconciliation.Plan, error) {
+func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]removalClaim, requested map[string]string) (reconciliation.Plan, error) {
 	if err := s.refuseBothPhases(plan); err != nil {
 		return reconciliation.Plan{}, err
 	}
@@ -63,7 +63,7 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 	if phases.refused != nil {
 		return reconciliation.Plan{}, phases.refused
 	}
-	if err := s.refuseUnsafeAbandonment(plan, phases); err != nil {
+	if err := s.refuseUnsafeAbandonment(plan, phases, requested); err != nil {
 		return reconciliation.Plan{}, err
 	}
 	effects, bases, err := s.dispositionsOf(plan, phases, claims)
@@ -83,7 +83,7 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 			keptHosts, blanks, replaySafe = definition.Inverse.KeptHosts, definition.Inverse.Blanks, definition.Inverse.ReplaySafe
 		}
 		claim := claims[block.ID]
-		definition.Inverse = withModes(withColumn(withEffects(withOrder(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), phases.order[block.ID], replaySafe), effects[block.ID], bases[block.ID]), phases.power[block.ID], phases.influence[block.ID]), phases.modes[block.ID])
+		definition.Inverse = withRelaxed(withModes(withColumn(withEffects(withOrder(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), phases.order[block.ID], replaySafe), effects[block.ID], bases[block.ID]), phases.power[block.ID], phases.influence[block.ID]), phases.modes[block.ID]), relaxedLoci(block))
 		definition.Dependencies = phases.order[block.ID].dependencies
 		if unread(claim, bases[block.ID]) {
 			definition.Inverse = withUnread(definition.Inverse)
@@ -132,6 +132,17 @@ func withUnread(inverse *reconciliation.Inverse) *reconciliation.Inverse {
 		inverse = &reconciliation.Inverse{}
 	}
 	inverse.Unread = true
+	return inverse
+}
+
+func withRelaxed(inverse *reconciliation.Inverse, relaxed []reconciliation.RelaxedLocus) *reconciliation.Inverse {
+	if len(relaxed) == 0 {
+		return inverse
+	}
+	if inverse == nil {
+		inverse = &reconciliation.Inverse{}
+	}
+	inverse.Relaxed = slices.Clone(relaxed)
 	return inverse
 }
 
@@ -254,11 +265,21 @@ func leavesWithList(ids []string) string {
 	return strings.Join(ids, ", ")
 }
 
-func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases removalPhases) error {
+func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases removalPhases, requested map[string]string) error {
+	for _, machine := range slices.Sorted(maps.Keys(requested)) {
+		if requested[machine] != Abandon {
+			continue
+		}
+		if err := s.refuseGuardedAbandonment(plan, phases, machine); err != nil {
+			return err
+		}
+	}
 	abandoned, gone := map[string]bool{}, map[string]bool{}
 	installed, _ := s.hostRoles(plan)
+	for machine, method := range frozenRelaxations(plan) {
+		abandoned[machine] = method == Abandon
+	}
 	for _, block := range plan.Blocks {
-		abandoned[block.Object] = abandoned[block.Object] || block.Relaxation == Abandon
 		gone[block.Object] = gone[block.Object] || reconciliation.RootGone(phases.covers[block.ID])
 	}
 	for _, machine := range slices.Sorted(maps.Keys(abandoned)) {
@@ -267,7 +288,7 @@ func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases remova
 		}
 		var unsafe []string
 		for _, block := range plan.Blocks {
-			if block.Relaxation != Abandon && s.reachesAbandoned(block, machine, phases) {
+			if !abandonedPart(block, machine) && s.reachesAbandoned(block, machine, phases) {
 				unsafe = append(unsafe, block.ID)
 			}
 		}
@@ -275,6 +296,28 @@ func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases remova
 			return destroyAbandonUnsafe.Fail(
 				"--authorize "+relaxationToken(machine, Abandon)+" leaves Machine/"+machine+" in place, and this destroy keeps its root disk while these steps, which cannot be abandoned, still reach it to take back what they placed there: "+strings.Join(unsafe, ", "),
 				"repeat the destroy without --authorize "+relaxationToken(machine, Abandon)+" once Machine/"+machine+" can boot")
+		}
+	}
+	return nil
+}
+
+func abandonedPart(block reconciliation.Block, machine string) bool {
+	return block.Relaxation == Abandon || slices.Contains(relaxedLoci(block), reconciliation.RelaxedLocus{Machine: machine, Method: Abandon})
+}
+
+func (s Service) refuseGuardedAbandonment(plan reconciliation.Plan, phases removalPhases, machine string) error {
+	token := "--authorize " + relaxationToken(machine, Abandon)
+	for _, block := range plan.Blocks {
+		loci, offers := s.capabilityOf(block).(RemovalLoci)
+		if offers && slices.ContainsFunc(loci.Loci(block), func(locus Locus) bool { return locus.Machine == machine && locus.GuardsOthers }) {
+			return destroyAbandonUnsafe.Fail(
+				token+" names Machine/"+machine+", whose part of the step "+block.ID+" guards other Machines and is never abandoned",
+				"repeat the destroy without "+token+" once Machine/"+machine+" answers")
+		}
+		if link, own := s.ownHost(block); own && link.Machine == machine && (phases.covers[block.ID] == reconciliation.CoverageRootErased || phases.covers[block.ID] == reconciliation.CoverageDataDisks) {
+			return destroyAbandonUnsafe.Fail(
+				token+" names Machine/"+machine+", whose disks the step "+block.ID+" erases, and a Machine with a declared erase is never abandoned with its data left on its disks",
+				"repeat the destroy without "+token+" once Machine/"+machine+" can boot its erase, or delete the context with bootwright context delete --purge --allow-orphans")
 		}
 	}
 	return nil

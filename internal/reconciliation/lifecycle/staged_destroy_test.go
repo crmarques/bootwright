@@ -435,7 +435,7 @@ func TestEveryRemedyOverAStagedDestroyRepeatsItsFloor(t *testing.T) {
 // preparation command, or name an abandonment, which no staged destroy admits.
 func TestARemedyRepeatingItsVerbCarriesTheFloor(t *testing.T) {
 	t.Parallel()
-	passing := map[string]bool{"planCommand": true, "preparationCommand": true, "preparationScopeCommand": true, "resolutionRemedy": true, "refuseUnattendedAbandonment": true, "abandonExit": true}
+	passing := map[string]bool{"planCommand": true, "preparationCommand": true, "preparationScopeCommand": true, "resolutionRemedy": true, "refuseUnattendedRelaxation": true, "abandonExit": true}
 	sources, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

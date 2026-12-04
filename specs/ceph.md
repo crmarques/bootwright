@@ -3391,9 +3391,8 @@ the step retires with its hosts; a kept teardown runs over the tiebreaker too
 and names them removed
 (`TestTheTiebreakersRecordsLeaveWithAKeptTeardownAndStayWithARetirement`).
 
-Not yet met: a tiebreaker the operator has decommissioned or reinstalled
-refuses this removal with no exit; tracked as
-[B938](milestones/m2.md#b938).
+A lost tiebreaker exits by [abandonment](state-reconciliation.md#abandoned-removal):
+no call reaches it, and the record has no `tiebreaker` member.
 
 ## Concurrency of Ceph blocks
 

@@ -6,7 +6,7 @@ import (
 )
 
 func (Capability) Contract() capability.Contract {
-	return capability.Contract{Role: capability.Cluster, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning}
+	return capability.Contract{Role: capability.Cluster, Faces: []capability.Face{capability.Relax}, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning}
 }
 
 func (ImageCapability) Contract() capability.Contract {

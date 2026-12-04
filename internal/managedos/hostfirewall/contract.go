@@ -6,5 +6,5 @@ import (
 )
 
 func (Capability) Contract() capability.Contract {
-	return capability.Contract{Role: capability.PreparesHost, RetirementNeed: reconciliation.NeedRootGone, CarriesRemovalPreparation: true, EntryPower: capability.EntryRunning}
+	return capability.Contract{Role: capability.PreparesHost, Faces: []capability.Face{capability.Relax}, RetirementNeed: reconciliation.NeedRootGone, CarriesRemovalPreparation: true, EntryPower: capability.EntryRunning}
 }

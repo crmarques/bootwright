@@ -177,6 +177,35 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	return removal, nil
 }
 
+func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
+	request, err := DecodeFirewallRequest(block.Request)
+	if err != nil || !request.Direct || request.Preparation || request.Placement.Local() {
+		return nil
+	}
+	return []lifecycle.Locus{{Machine: request.Identity.Object, Methods: []string{lifecycle.Abandon}}}
+}
+
+func (c Capability) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (lifecycle.Removal, error) {
+	request, err := DecodeFirewallRequest(block.Request)
+	if err != nil {
+		return lifecycle.Removal{}, err
+	}
+	if !lifecycle.OffersRelaxation(c, block, machine, method) {
+		return lifecycle.Removal{}, firewallRequestInvalid.Fail("the host firewall of Machine/"+request.Identity.Object+" offers no "+method+" relaxation for Machine/"+machine, "")
+	}
+	removal, err := c.Removal(ctx, block)
+	if err != nil {
+		return lifecycle.Removal{}, err
+	}
+	for index := range removal.Effects {
+		if removal.Effects[index].Disposition.Kind == reconciliation.DispositionRemoved {
+			removal.Effects[index].Disposition = reconciliation.Disposition{}
+		}
+	}
+	return lifecycle.Removal{Description: "leave the host firewall of " + machine + " in place, contacting nothing",
+		Impacts: []string{"abandon the managed firewall services on " + machine + "; the next apply refuses them as another operation's (firewall.foreign-service)"}, Consumes: []string{}, Effects: removal.Effects, Reads: true}, nil
+}
+
 func (Capability) ProveBinding(_ context.Context, contextName string, block reconciliation.Block, material map[string]secrets.Material) error {
 	request, err := DecodeFirewallRequest(block.Request)
 	if err != nil {

@@ -141,10 +141,17 @@ func (s Service) abandonExit(contextName string, floor stagedFloor, plan reconci
 			return ""
 		}
 		capability, resolved := s.capabilities.Resolve(block.Kind, block.Implementation)
-		if !resolved || !OffersRelaxation(capability, block, block.Object, Abandon) || methods[block.Object] != "" {
+		loci, offers := capability.(RemovalLoci)
+		if !resolved || !offers {
 			return ""
 		}
-		added[block.Object] = Abandon
+		at := slices.IndexFunc(loci.Loci(block), func(locus Locus) bool {
+			return !locus.GuardsOthers && slices.Contains(locus.Methods, Abandon) && methods[locus.Machine] == ""
+		})
+		if at < 0 {
+			return ""
+		}
+		added[loci.Loci(block)[at].Machine] = Abandon
 	}
 	if len(added) == 0 {
 		return ""
@@ -472,7 +479,7 @@ func (s Service) probeQuiescent(ctx context.Context, store OperationStore, conte
 	defer clear(lent)
 	return capability.Quiescent(ctx, Probe{
 		ApplyOperation: applyOperation, ApplyProved: applyProved, Context: contextName, Block: block, Launch: launch, Material: lent,
-		RetiredWithHosts: phases.retired[block.ID], LendProduced: lend,
+		RetiredWithHosts: phases.retired[block.ID], LendProduced: lend, Relaxations: frozenLoci(plan),
 	})
 }
 

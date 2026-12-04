@@ -166,7 +166,7 @@ func (c Capability) definition(verb reconciliation.Verb, object api.Object, requ
 	impacts := []string{"realize Ceph " + subjectOf(request, object.Name())}
 	consumes := []string{}
 	if verb == reconciliation.Destroy {
-		removal := retiringRemoval(coreRetiringOf(request, object.Name()))
+		removal := retiringRemoval(coreRetiringOf(request, object.Name(), false))
 		impacts, consumes = removal.Impacts, removal.Consumes
 	}
 	description := impacts[0]
@@ -352,10 +352,10 @@ func coreRetiring(block reconciliation.Block) (cephRetiring, error) {
 	if err != nil {
 		return cephRetiring{}, err
 	}
-	return coreRetiringOf(r, block.Object), nil
+	return coreRetiringOf(r, block.Object, false), nil
 }
 
-func coreRetiringOf(r Request, object string) cephRetiring {
+func coreRetiringOf(r Request, object string, abandoned bool) cephRetiring {
 	subject := subjectOf(r, object)
 	retiring := cephRetiring{subject: subject, clusters: []string{r.Cluster}, machines: installedMachines(r), class: reconciliation.EffectData, object: "Ceph " + subject, access: handedOut(r),
 		keptDescription: "take back Ceph " + subject + " with its cluster's teardown from its kept hosts", keptImpacts: []string{"remove Ceph " + subject}, reads: true, keptReads: r.Action == "cluster"}
@@ -365,15 +365,19 @@ func coreRetiringOf(r Request, object string) cephRetiring {
 		}
 		return true, authorizePhysicalRetirement(e, r)
 	}
-	if retiresManagers(r) {
+	if retiresManagersOf(r, abandoned) {
 		for _, machine := range managerRetirementMachines(r) {
 			retiring.actions = append(retiring.actions, "power on "+machine+", stop the Ceph managers on "+machine+" and power it off")
 		}
 	}
-	if tiebreaker, removes := removesTiebreaker(r); removes {
+	if tiebreaker, removes := removesTiebreaker(r); removes && abandoned {
+		retiring.placed = append(retiring.placed, reconciliation.LeftEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), tiebreakerMonitor(r)))
+	} else if removes {
 		retiring.undoings = append(retiring.undoings, lifecycle.Undoing{
-			Effect: reconciliation.RemovedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), "the tiebreaker monitor of "+r.Cluster+" and its Ceph state"),
+			Effect: reconciliation.RemovedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), tiebreakerMonitor(r)),
 			Impact: "remove every part of the footprint of " + r.Cluster + " from provided " + tiebreakerName(tiebreaker) + " but Bootwright's records (sshd reload)"})
+	}
+	if tiebreaker, removes := removesTiebreaker(r); removes {
 		retiring.placed = append(retiring.placed, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), tiebreakerRecords(r), reconciliation.RetainedOperatorHost))
 	}
 	if r.Action == "cluster" {
@@ -384,6 +388,10 @@ func coreRetiringOf(r Request, object string) cephRetiring {
 		retiring.keptEffects = append(retiring.keptEffects, reconciliation.RemovedEffect(reconciliation.EffectConfiguration, hostLocation(tiebreaker), tiebreakerRecords(r)))
 	}
 	return retiring
+}
+
+func tiebreakerMonitor(r Request) string {
+	return "the tiebreaker monitor of " + r.Cluster + " and its Ceph state"
 }
 
 func tiebreakerRecords(r Request) string {
@@ -425,6 +433,35 @@ func hostLocation(host Host) string {
 		return reconciliation.RootOf(host.Machine)
 	}
 	return reconciliation.LocationExternal + "/" + host.Name
+}
+
+func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
+	r, err := DecodeRequest(block.Request)
+	if err != nil || r.Action != "cluster" {
+		return nil
+	}
+	var loci []lifecycle.Locus
+	if h, removes := removesTiebreaker(r); removes {
+		loci = append(loci, lifecycle.Locus{Machine: h.Machine, Methods: []string{lifecycle.Abandon}})
+	}
+	for _, machine := range installedMachines(r) {
+		loci = append(loci, lifecycle.Locus{Machine: machine, GuardsOthers: true})
+	}
+	return loci
+}
+
+func (c Capability) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (lifecycle.Removal, error) {
+	if _, err := c.Removal(ctx, block); err != nil {
+		return lifecycle.Removal{}, err
+	}
+	r, _ := DecodeRequest(block.Request)
+	if h, removes := removesTiebreaker(r); !removes || method != lifecycle.Abandon || machine != h.Machine {
+		return lifecycle.Removal{}, cephRequestInvalid.Fail("the Ceph "+subjectOf(r, block.Object)+" offers no "+method+" relaxation for Machine/"+machine, "")
+	}
+	removal := retiringRemoval(coreRetiringOf(r, block.Object, true))
+	removal.Description += ", leaving the footprint of the provided tiebreaker " + machine + " in place unmanaged"
+	removal.Impacts = append(removal.Impacts, "abandon the tiebreaker footprint on "+machine+" (key line, sshd drop-in, registry credential, MON data and Bootwright's Ceph records); a later cluster refuses it as foreign")
+	return removal, nil
 }
 
 func subjectOf(r Request, object string) string {

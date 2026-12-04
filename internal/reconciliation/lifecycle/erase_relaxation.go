@@ -56,16 +56,44 @@ func (r eraseRelaxing) unregisteredFlags() []string {
 
 func frozenRelaxations(plan reconciliation.Plan) map[string]string {
 	var methods map[string]string
-	for _, block := range plan.Blocks {
-		if block.Relaxation == "" || block.Relaxation == Unregistered {
-			continue
-		}
+	for machine, held := range frozenLoci(plan) {
 		if methods == nil {
 			methods = map[string]string{}
 		}
-		methods[block.Object] = block.Relaxation
+		methods[machine] = held[0]
 	}
 	return methods
+}
+
+func frozenLoci(plan reconciliation.Plan) map[string][]string {
+	var loci map[string][]string
+	add := func(machine, method string) {
+		if loci == nil {
+			loci = map[string][]string{}
+		}
+		if !slices.Contains(loci[machine], method) {
+			loci[machine] = append(loci[machine], method)
+			slices.Sort(loci[machine])
+		}
+	}
+	for _, block := range plan.Blocks {
+		if block.Relaxation != "" && block.Relaxation != Unregistered {
+			add(block.Object, block.Relaxation)
+		}
+		if block.Inverse != nil {
+			for _, locus := range block.Inverse.Relaxed {
+				add(locus.Machine, locus.Method)
+			}
+		}
+	}
+	return loci
+}
+
+func relaxedLoci(block reconciliation.Block) []reconciliation.RelaxedLocus {
+	if block.Inverse == nil {
+		return nil
+	}
+	return block.Inverse.Relaxed
 }
 
 func relaxationFlags(methods map[string]string) []string {
@@ -96,32 +124,61 @@ func abandonedBlocks(plan reconciliation.Plan) map[string]bool {
 	return abandoned
 }
 
-func relaxedRemoval(ctx context.Context, capability Capability, block reconciliation.Block, removal Removal, methods map[string]string) (Removal, string, error) {
-	method, named := methods[block.Object]
-	if named && method == Abandon {
-		return abandonedRemoval(ctx, capability, block, removal)
-	}
-	if !named || !OffersRelaxation(capability, block, block.Object, method) {
-		return removal, "", nil
-	}
-	relaxed, err := capability.(RemovalLoci).Relax(ctx, block, method, block.Object)
-	if err != nil {
-		return Removal{}, "", err
-	}
-	relaxed.Consumes = slices.Compact(slices.Sorted(slices.Values(slices.Concat(removal.Consumes, relaxed.Consumes, []string{reconciliation.AuthorizationDataLoss}))))
-	return relaxed, method, nil
+type blockRelaxation struct {
+	method string
+	loci   []reconciliation.RelaxedLocus
 }
 
-func abandonedRemoval(ctx context.Context, capability Capability, block reconciliation.Block, removal Removal) (Removal, string, error) {
-	if !OffersRelaxation(capability, block, block.Object, Abandon) {
-		return removal, "", nil
+func relaxedRemoval(ctx context.Context, capability Capability, block reconciliation.Block, removal Removal, methods map[string]string) (Removal, blockRelaxation, error) {
+	loci, offers := capability.(RemovalLoci)
+	if !offers {
+		return removal, blockRelaxation{}, nil
 	}
-	abandoned, err := capability.(RemovalLoci).Relax(ctx, block, Abandon, block.Object)
+	declared := loci.Loci(block)
+	var relaxed []reconciliation.RelaxedLocus
+	for _, locus := range declared {
+		if method, named := methods[locus.Machine]; named && !locus.GuardsOthers && slices.Contains(locus.Methods, method) {
+			relaxed = append(relaxed, reconciliation.RelaxedLocus{Machine: locus.Machine, Method: method})
+		}
+	}
+	switch {
+	case len(relaxed) == 0:
+		return removal, blockRelaxation{}, nil
+	case len(relaxed) > 1:
+		return Removal{}, blockRelaxation{}, engineWiringMissing.Fail("the removal step "+block.ID+" offers more than one Machine part a relaxation names, and a step relaxes one", "")
+	}
+	locus := relaxed[0]
+	result, err := loci.Relax(ctx, block, locus.Method, locus.Machine)
 	if err != nil {
-		return Removal{}, "", err
+		return Removal{}, blockRelaxation{}, err
 	}
-	abandoned.Consumes = []string{}
-	return abandoned, Abandon, nil
+	whole := len(declared) == 1 && locus.Machine == block.Object
+	switch {
+	case locus.Method != Abandon:
+		result.Consumes = slices.Compact(slices.Sorted(slices.Values(slices.Concat(removal.Consumes, result.Consumes, []string{reconciliation.AuthorizationDataLoss}))))
+	case whole:
+		result.Consumes = []string{}
+	}
+	if whole {
+		return result, blockRelaxation{method: locus.Method}, nil
+	}
+	return result, blockRelaxation{loci: relaxed}, nil
+}
+
+func (s Service) proveRelaxed(plan reconciliation.Plan, remedy string) error {
+	for _, block := range plan.Blocks {
+		for _, locus := range relaxedLoci(block) {
+			loci, offers := s.capabilityOf(block).(RemovalLoci)
+			if offers && slices.ContainsFunc(loci.Loci(block), func(declared Locus) bool {
+				return declared.Machine == locus.Machine && !declared.GuardsOthers && slices.Contains(declared.Methods, locus.Method)
+			}) {
+				continue
+			}
+			return destroyInverseMoved.Fail(
+				"the removal plan froze the step "+block.ID+" relaxed by "+relaxationToken(locus.Machine, locus.Method)+", and this executable offers no such relaxation of that step", remedy)
+		}
+	}
+	return nil
 }
 
 func finalizedRelaxations(marked operationPlan) map[string]string {
@@ -169,20 +226,31 @@ func (s engine) refuseInapplicableRelaxations(contextName string, decided operat
 	return nil
 }
 
-func (s engine) refuseUnattendedAbandonment(contextName string, unattended bool) error {
-	if !unattended {
+var attendedRelaxations = []string{Abandon}
+
+func (r eraseRelaxing) attended() (string, bool) {
+	for _, machine := range slices.Sorted(maps.Keys(r.methods)) {
+		if slices.Contains(attendedRelaxations, r.methods[machine]) {
+			return machine, true
+		}
+	}
+	return "", false
+}
+
+func attendedRelaxation(r eraseRelaxing) bool {
+	_, attended := r.attended()
+	return attended
+}
+
+func (s engine) refuseUnattendedRelaxation(contextName string, unattended bool) error {
+	machine, attended := s.command.relaxing.attended()
+	if !unattended || !attended {
 		return nil
 	}
 	methods := s.command.relaxing.machines()
-	for _, machine := range slices.Sorted(maps.Keys(methods)) {
-		if methods[machine] != Abandon {
-			continue
-		}
-		return authorizeAbandonUnattended.Fail(
-			"an unattended destroy cannot leave the steps of Machine/"+machine+" in place, because --authorize "+relaxationToken(machine, Abandon)+" takes a confirmation an operator answers",
-			"run "+contextCommand(contextName, s.command.relaxing.command, append(relaxationFlags(methods), s.command.relaxing.unregisteredFlags()...)...)+" in a terminal without --yes, and confirm its plan")
-	}
-	return nil
+	return authorizeRelaxationUnattended.Fail(
+		"an unattended destroy cannot leave the steps of Machine/"+machine+" in place, because --authorize "+relaxationToken(machine, methods[machine])+" takes a confirmation an operator answers",
+		"run "+contextCommand(contextName, s.command.relaxing.command, append(relaxationFlags(methods), s.command.relaxing.unregisteredFlags()...)...)+" in a terminal without --yes, and confirm its plan")
 }
 
 func refuseChangedRelaxations(contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) error {
@@ -223,15 +291,14 @@ func replacingTokens(ctx context.Context, capabilities CapabilityResolver, froze
 		if !resolved || states.Of(block.ID) == reconciliation.BlockDone || records && RecordedNoAction(block) {
 			continue
 		}
-		if OffersRelaxation(capability, block, block.Object, EraseMetadataClear) || OffersRelaxation(capability, block, block.Object, EraseRetain) {
-			for _, method := range []string{EraseMetadataClear, EraseRetain} {
-				if methods[block.Object] != method {
-					add("--authorize " + relaxationToken(block.Object, method))
+		if loci, offers := capability.(RemovalLoci); offers {
+			for _, locus := range loci.Loci(block) {
+				for _, method := range locus.Methods {
+					if !locus.GuardsOthers && methods[locus.Machine] != method {
+						add("--authorize " + relaxationToken(locus.Machine, method))
+					}
 				}
 			}
-		}
-		if OffersRelaxation(capability, block, block.Object, Abandon) && methods[block.Object] != Abandon {
-			add("--authorize " + relaxationToken(block.Object, Abandon))
 		}
 		unregisterer, unregisters := capability.(RemovalUnregisterer)
 		if !unregisters || unregistered[block.Object] {

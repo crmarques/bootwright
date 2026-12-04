@@ -915,7 +915,7 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 			}
 		}
 	}
-	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || slices.Contains(slices.Collect(maps.Values(s.command.relaxing.methods)), Abandon)
+	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing)
 	return binding, nil
 }
 

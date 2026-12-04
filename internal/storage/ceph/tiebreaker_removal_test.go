@@ -177,7 +177,7 @@ func TestACompleteTiebreakerDestroyRemovesItsFootprintBeforeTheRetirementRecordG
 		}
 	}
 	for reason, machine := range map[string]string{"tiebreaker-foreign": "Machine/tie", "tiebreaker-unreachable": "Machine/tie at 198.51.100.10:22", "transport": "Machine/tie"} {
-		if d := diagnostics.Of(run.Refusals[reason]); len(d) != 1 || !strings.Contains(d[0].Message, machine) || !strings.Contains(d[0].Remediation, "B938") {
+		if d := diagnostics.Of(run.Refusals[reason]); len(d) != 1 || !strings.Contains(d[0].Message, machine) || !strings.Contains(d[0].Remediation, "--dry-run --authorize abandon=tie") {
 			t.Fatalf("%s refusal %+v", reason, d)
 		}
 	}
@@ -377,5 +377,79 @@ func TestTheTiebreakersRecordsLeaveWithAKeptTeardownAndStayWithARetirement(t *te
 		return strings.Contains(impact, "Bootwright's cluster records from Machine/tie")
 	}) {
 		t.Errorf("the kept removal %v no longer discards the tiebreaker's records", kept.Impacts)
+	}
+}
+
+// An abandoned provided tiebreaker makes no tiebreaker call on removal or
+// observation, and the cluster retires with a record that has no tiebreaker
+// member while it still names every host it retired with.
+func TestAnAbandonedTiebreakerLeavesNoTiebreakerMemberAndTheDataHostsRetire(t *testing.T) {
+	r := providedStretchRequest(t)
+	runner := &tiebreakerRunner{evidence: removedTiebreaker(r, true, true)}
+	e := tiebreakerExecution(t, r)
+	e.Relaxations = map[string][]string{"tie": {lifecycle.Abandon}}
+	capability := New(api.CephCluster, runner).WithProofs(dependencyProofs{})
+	result, err := capability.Destroy(context.Background(), e)
+	if err != nil || result.Outcome != reconciliation.OutcomeChanged || len(runner.runs) != 0 {
+		t.Fatalf("destroy %+v %v, runs %d", result, diagnostics.Of(err), len(runner.runs))
+	}
+	var recorded Retirement
+	if err := json.Unmarshal(result.Evidence, &recorded); err != nil || recorded.Tiebreaker != nil || !slices.Equal(recorded.RetiredWith, requestMachines(r)) {
+		t.Fatalf("retirement %s (%v)", result.Evidence, err)
+	}
+	observed, err := capability.ObserveRemoval(context.Background(), e)
+	if err != nil || observed.Effect != reconciliation.EffectCompleted || len(runner.runs) != 0 {
+		t.Fatalf("observation %+v %v, runs %d", observed, diagnostics.Of(err), len(runner.runs))
+	}
+}
+
+// The cluster block offers abandonment only for its provided tiebreaker; each
+// installed data host is a part that guards others and offers nothing.
+func TestACephDataHostLocusGuardsOthers(t *testing.T) {
+	r := providedStretchRequest(t)
+	block := tiebreakerExecution(t, r).Block
+	capability := New(api.CephCluster, nil)
+	loci := capability.Loci(block)
+	installed := installedMachines(r)
+	if len(loci) != len(installed)+1 || loci[0].Machine != "tie" || loci[0].GuardsOthers || !slices.Equal(loci[0].Methods, []string{lifecycle.Abandon}) {
+		t.Fatalf("loci %+v", loci)
+	}
+	for _, locus := range loci[1:] {
+		if !locus.GuardsOthers || len(locus.Methods) != 0 || !slices.Contains(installed, locus.Machine) {
+			t.Fatalf("a data host part %+v does not guard others or offers a relaxation", locus)
+		}
+		if _, err := capability.Relax(context.Background(), block, lifecycle.Abandon, locus.Machine); err == nil {
+			t.Fatalf("the data host %s was abandoned", locus.Machine)
+		}
+	}
+	if len(capability.Loci(executionFor(t, coreRequest()).Block)) != len(installedMachines(coreRequest())) {
+		t.Fatal("a cluster with no provided tiebreaker offers an abandonable part")
+	}
+}
+
+// The removal of a cluster whose tiebreaker is abandoned takes nothing back
+// from it: no teardown line, no manager round the abandonment makes useless,
+// and its monitor left for the engine to name kept for the abandonment.
+func TestAnAbandonedTiebreakersRemovalTakesNothingBackFromIt(t *testing.T) {
+	r := providedStretchRequest(t)
+	block := tiebreakerExecution(t, r).Block
+	relaxed, err := New(api.CephCluster, nil).Relax(context.Background(), block, lifecycle.Abandon, "tie")
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if !slices.ContainsFunc(relaxed.Effects, func(effect reconciliation.LocatedEffect) bool {
+		return effect.Location == reconciliation.RootOf("tie") && effect.Object == tiebreakerMonitor(r) && effect.Disposition.Kind == ""
+	}) {
+		t.Errorf("the abandoned removal does not leave the tiebreaker monitor to the engine: %v", relaxed.Effects)
+	}
+	for _, effect := range relaxed.Effects {
+		if effect.Location == reconciliation.RootOf("tie") && effect.Disposition.Kind == reconciliation.DispositionRemoved {
+			t.Errorf("the abandoned removal claims %s removed", effect.Line())
+		}
+	}
+	for _, impact := range relaxed.Impacts {
+		if strings.Contains(impact, "remove every part of the footprint") || !retiresManagersOf(r, true) && strings.HasPrefix(impact, "power on ") {
+			t.Errorf("the abandoned removal still states %q", impact)
+		}
 	}
 }

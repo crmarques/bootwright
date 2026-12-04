@@ -5,15 +5,17 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 const (
 	EraseAuthorization   = "erase="
-	EraseMetadataClear   = "metadataClear"
-	EraseRetain          = "retain"
+	EraseMetadataClear   = reconciliation.RelaxMetadataClear
+	EraseRetain          = reconciliation.RelaxRetain
 	eraseLogical         = "logicalOverwrite"
 	AbandonAuthorization = "abandon="
-	Abandon              = "abandon"
+	Abandon              = reconciliation.RelaxAbandon
 	Unregistered         = "unregistered"
 )
 

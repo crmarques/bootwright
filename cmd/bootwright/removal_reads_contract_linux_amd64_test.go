@@ -109,11 +109,16 @@ func contractRemovalFaces(t *testing.T, capability lifecycle.Capability, block r
 		add("KeptHostsRemoval", removal, err, faced)
 	}
 	if loci, ok := capability.(lifecycle.RemovalLoci); ok {
-		for _, locus := range loci.Loci(block) {
+		declared := loci.Loci(block)
+		for _, locus := range declared {
 			for _, method := range locus.Methods {
 				removal, err := loci.Relax(context.Background(), block, method, locus.Machine)
 				faced := block
-				faced.Relaxation = method
+				if len(declared) == 1 && locus.Machine == block.Object {
+					faced.Relaxation = method
+				} else {
+					faced.Inverse = &reconciliation.Inverse{Relaxed: []reconciliation.RelaxedLocus{{Machine: locus.Machine, Method: method}}}
+				}
 				if method == lifecycle.Abandon {
 					add("Abandon", removal, err, faced)
 				} else if err == nil {

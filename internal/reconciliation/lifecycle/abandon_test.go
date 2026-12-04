@@ -117,7 +117,7 @@ func TestAnAbandonmentRefusesAnUnattendedDestroyAndAMachineItCannotLeave(t *test
 	t.Parallel()
 	h := unprovedEnrollment(t)
 	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Unattended: true, Command: Command{Relaxations: abandoning("enrollment")}})
-	if firstCode(err) != "authorize.abandon-unattended" || len(h.capability.destroys) != 0 {
+	if firstCode(err) != "authorize.relaxation-unattended" || len(h.capability.destroys) != 0 {
 		t.Fatalf("unattended abandonment = %v, effects = %v", err, h.capability.destroys)
 	}
 	_, err = h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("artifact")}})
@@ -265,5 +265,81 @@ func TestAnAbandoningReplacementRepeatsItsAbandonmentWhenResolutionProvesNothing
 	}
 	if current, _ := currentRecord(t, h); current.ID != replaced.ID {
 		t.Fatalf("the unresolved replacement registered %s", current.ID)
+	}
+}
+
+// partlyAbandoning offers the abandonment of the enrollment Machine's part of
+// the artifact step beside a part on the artifact's own Machine that guards
+// others, as a stretch Ceph cluster offers its provided tiebreaker's part.
+type partlyAbandoning struct {
+	*abandoningTestCapability
+	guards      string
+	relaxations map[string][]string
+}
+
+func (c *partlyAbandoning) Loci(block reconciliation.Block) []Locus {
+	if block.ID != "artifact" {
+		return c.abandoningTestCapability.Loci(block)
+	}
+	return []Locus{{Machine: "enrollment", Methods: []string{Abandon}}, {Machine: c.guards, GuardsOthers: true}}
+}
+
+func (c *partlyAbandoning) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (Removal, error) {
+	if block.ID != "artifact" {
+		return c.abandoningTestCapability.Relax(ctx, block, method, machine)
+	}
+	removal, err := c.testCapability.Removal(ctx, block)
+	removal.Description = "remove artifact, leaving the part of " + machine + " in place"
+	return removal, err
+}
+
+func (c *partlyAbandoning) Destroy(ctx context.Context, execution Execution) (Result, error) {
+	if execution.Block.ID == "artifact" {
+		c.testCapability.mutex.Lock()
+		c.relaxations = execution.Relaxations
+		c.testCapability.mutex.Unlock()
+	}
+	return c.testCapability.Destroy(ctx, execution)
+}
+
+func partlyAbandoned(t *testing.T, guards string) (*harness, *partlyAbandoning) {
+	t.Helper()
+	h := unprovedEnrollment(t)
+	partly := &partlyAbandoning{abandoningTestCapability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"enrollment": true}}, guards: guards}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: partly} })
+	return h, partly
+}
+
+// An abandonment relaxes the part a step offers on the named Machine and
+// freezes it in the step's inverse; the step still runs, and every
+// capability reads the plan-wide relaxed parts.
+func TestAPartlyAbandonedStepRunsAndReadsThePlanWideRelaxations(t *testing.T) {
+	t.Parallel()
+	h, partly := partlyAbandoned(t, "artifact")
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment")}}); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	plan := currentPlan(t, h)
+	artifact, _ := plan.Block("artifact")
+	enrollment, _ := plan.Block("enrollment")
+	if artifact.Relaxation != "" || artifact.Inverse == nil || !slices.Equal(artifact.Inverse.Relaxed, []reconciliation.RelaxedLocus{{Machine: "enrollment", Method: Abandon}}) || enrollment.Relaxation != Abandon {
+		t.Fatalf("frozen artifact %+v %+v, enrollment %q", artifact.Relaxation, artifact.Inverse, enrollment.Relaxation)
+	}
+	if !slices.Contains(h.capability.destroys, "artifact") || !slices.Equal(partly.relaxations["enrollment"], []string{Abandon}) {
+		t.Fatalf("destroys %v, relaxations the step read %v", h.capability.destroys, partly.relaxations)
+	}
+}
+
+// A Machine holding a part that guards other Machines is never abandoned:
+// the token refuses before registration, naming the step.
+func TestAbandoningAMachineThatGuardsOthersRefusesNamingTheGuardingStep(t *testing.T) {
+	t.Parallel()
+	h, _ := partlyAbandoned(t, "enrollment")
+	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("enrollment")}})
+	if firstCode(err) != "destroy.abandon-unsafe" || !strings.Contains(diagnostics.Of(err)[0].Message, "the step artifact guards other Machines") || len(h.capability.destroys) != 0 {
+		t.Fatalf("a guarding abandonment = %v, effects = %v", diagnostics.Of(err), h.capability.destroys)
+	}
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil && firstCode(err) == "destroy.abandon-unsafe" {
+		t.Fatalf("the destroy without the abandonment = %v", diagnostics.Of(err))
 	}
 }

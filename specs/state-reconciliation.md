@@ -1116,6 +1116,9 @@ member, fails the test.
 | `.blocks[].inverse.onKept` | required in a destroy plan this build freezes | what its removal does while its hosts stay: `untouched`, `records`, `blank`, `online`, `with-cluster` or `refuses`, derived from the [kept declaration](#capability-contract) |
 | `.blocks[].inverse.onReleased` | required in a destroy plan this build freezes | what happens to its effect when its hosts are released: `leaves`, `erase` or `refuses` |
 | `.blocks[].inverse.keptReason` | `refuses` kept mode only | the capability's one-line reason it refuses on kept hosts |
+| `.blocks[].inverse.relaxed` | optional: absent means no part of the step is relaxed | ordered Machine parts relaxed on a step that still runs ([abandoned removal](#abandoned-removal)) |
+| `.blocks[].inverse.relaxed[].machine` | required | the Machine of the relaxed part |
+| `.blocks[].inverse.relaxed[].method` | required | `abandon`, `metadataClear` or `retain` |
 | `.blocks[].kind` | required | the object kind; `StopGate` names a removal's [stop step](#stop-steps), whose request lists its Machine blocks and Machines |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
@@ -3347,7 +3350,7 @@ remedy.
 | Gate | When it runs | What it reads | Stop |
 | --- | --- | --- | --- |
 | Leaves-with containment | at the decision under the shared lock, preview included, for a fresh staged destroy or a widening to a floor | each frozen inverse's `leavesWith` against the staged plan | [`destroy.stage-keeps-host`](cli/stops.md#staged-destroy-decisions) |
-| Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects, basis and unread, phase, the frozen order and its inverted edges, replay safety | [`destroy.inverse-moved`](cli/stops.md#decisions) |
+| Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects, basis and unread, phase, the frozen order and its inverted edges, replay safety and relaxed parts | [`destroy.inverse-moved`](cli/stops.md#decisions) |
 | Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the kept-hosts and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
 | Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
 | Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
@@ -3959,16 +3962,25 @@ The way to finish without that proof is an [abandoned removal](#abandoned-remova
 
 A `destroy` may name, with `--authorize abandon=<machine>`, a Machine whose
 remaining effects the operator leaves in place unmanaged for that removal
-([D283](milestones/backlog.md#d283)). Each step whose capability offers
-abandonment for that Machine freezes the relaxation `abandon` beside its
-unchanged identity, request and digests, takes the description and impacts its
-capability gives, and consumes no authorization. A capability offers it only
-for a step whose effect lives on the host of the Machine the step names and
-whose next apply reads what that effect leaves as foreign and refuses it rather
-than adopting it. The [provided-Machine enrollment](api/machines.md#managed-lifecycle-enrollment)
-offers it; every other step of the Machine, and every step that reaches it,
-runs as usual, since the abandoned login stays in place
-(`TestAnAbandonedProvidedMachineLetsEveryOtherStepRun`).
+([D283](milestones/backlog.md#d283), OD35). A capability declares, through its
+removal loci, each Machine part of a step an operator may relax, the methods
+it offers and whether that part guards other Machines. It offers `abandon`
+only for a part whose effect lives on that Machine's host and whose next apply
+reads what it leaves as foreign and refuses it rather than adopting it. The
+token relaxes every non-guarding part on the Machine that offers `abandon`: a
+step whose only part it relaxes freezes the relaxation `abandon` beside its
+unchanged identity, request and digests, takes the description and impacts
+its capability gives and consumes no authorization; a step with other parts
+freezes the relaxed part (`relaxed` in its inverse) and runs without
+contacting it, and every capability reads the plan-wide relaxed parts. Parts
+offering `abandon` in this build: the [provided-Machine
+enrollment](api/machines.md#managed-lifecycle-enrollment), the host firewall
+rules of a provided Machine (its preparation step takes no action and offers
+no part) and the provided tiebreaker of a [stretch Ceph
+cluster](ceph.md#a-provided-tiebreakers-removal); the Machine arms and a
+provider's contained guests wait for a mark no later context can share.
+Every other step of the Machine, and every step that reaches it, runs as
+usual (`TestAnAbandonedProvidedMachineLetsEveryOtherStepRun`).
 
 An abandoned step contacts nothing. The removal observes no unproved effect it
 leaves, probes no quiescence and stops no Machine for it, and its attempt runs
@@ -3981,10 +3993,13 @@ releases what the context held and publishes pristine evidence, so
 [uninstall](controller.md#the-uninstall-flow) may follow. What it abandoned
 stays on its host, and once the context is deleted no record names it.
 
-Only an abandonment of an installed Machine (one a block of the removal plan
-realizes) whose root this destroy keeps, by a
-data-only or waived erase or none, refuses `destroy.abandon-unsafe` before
-registration, and only while a step that is not abandoned and performs an
+An abandonment refuses `destroy.abandon-unsafe` before registration, naming
+the step, when the Machine holds a part that guards other Machines (a Ceph
+data host); when it holds a declared erase (OD36: a Machine is never abandoned
+with its data left on its disks, and its exit is the erase once the Machine
+boots or `context delete --purge --allow-orphans`); and, for an installed
+Machine (one a block of the removal plan realizes) whose root this destroy
+keeps with no erase, while a step that is not abandoned and performs an
 effect still reaches that Machine to take back what it placed there, naming
 those steps: one its host's release retires
 ([need](#retirement-need-and-host-coverage) `host-released`), such as a Ceph
@@ -3996,7 +4011,7 @@ destroy without the abandonment once the Machine can boot
 A token naming a Machine that holds no step this destroy can abandon refuses
 `authorize.unneeded` before registration, and naming one Machine in both an
 `erase=` and an `abandon=` token is a usage error. An unattended `destroy`
-naming one refuses `authorize.abandon-unattended` before registration, because
+naming one refuses `authorize.relaxation-unattended` before registration, because
 no digest binds an abandonment to the steps an operator reviewed. Abandonment
 follows the continuation rules of the [erase relaxation](#erase-relaxation):
 a fresh removal abandons only what its own invocation names, a running, paused

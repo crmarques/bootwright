@@ -108,6 +108,26 @@ type Inverse struct {
 	OnKept     string          `json:"onKept,omitempty"`
 	OnReleased string          `json:"onReleased,omitempty"`
 	KeptReason string          `json:"keptReason,omitempty"`
+	Relaxed    []RelaxedLocus  `json:"relaxed,omitempty"`
+}
+
+type RelaxedLocus struct {
+	Machine string `json:"machine"`
+	Method  string `json:"method"`
+}
+
+const (
+	RelaxAbandon       = "abandon"
+	RelaxMetadataClear = "metadataClear"
+	RelaxRetain        = "retain"
+)
+
+func KnownRelaxedMethod(method string) bool {
+	return slices.Contains([]string{RelaxAbandon, RelaxMetadataClear, RelaxRetain}, method)
+}
+
+func CompareRelaxed(a, b RelaxedLocus) int {
+	return cmp.Or(strings.Compare(a.Machine, b.Machine), strings.Compare(a.Method, b.Method))
 }
 
 type HostNeed struct {
@@ -186,7 +206,7 @@ func RootGone(coverage string) bool {
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil || len(i.Hosts) != 0 || len(i.Influence) != 0 || i.Unread || i.Phase != "" || i.Inverted != nil || i.ReplaySafe || i.OnKept != "" || i.OnReleased != "" || i.KeptReason != "")
+	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil || len(i.Hosts) != 0 || len(i.Influence) != 0 || i.Unread || i.Phase != "" || i.Inverted != nil || i.ReplaySafe || i.OnKept != "" || i.OnReleased != "" || i.KeptReason != "" || len(i.Relaxed) != 0)
 }
 
 type Block struct {
@@ -828,6 +848,9 @@ func validateInverse(definition BlockDefinition) error {
 	if inverse.Unread && inverse.Basis != "" {
 		return planError("lifecycle block settled by declaration states no check of its own that reads nothing")
 	}
+	if err := validRelaxed(definition); err != nil {
+		return err
+	}
 	return validEffects(definition)
 }
 
@@ -880,6 +903,19 @@ func ValidSegment(value string) bool {
 		}
 	}
 	return true
+}
+
+func validRelaxed(definition BlockDefinition) error {
+	relaxed := definition.Inverse.Relaxed
+	if len(relaxed) > MaxImpacts || !slices.IsSortedFunc(relaxed, CompareRelaxed) || definition.Relaxation != "" && len(relaxed) != 0 {
+		return planError("lifecycle block relaxed parts must be bounded, ordered and only on a block not relaxed whole")
+	}
+	for index, locus := range relaxed {
+		if !ValidSegment(locus.Machine) || !KnownRelaxedMethod(locus.Method) || index != 0 && CompareRelaxed(relaxed[index-1], locus) == 0 {
+			return planError("lifecycle block relaxed part must name a safe Machine and a known method once")
+		}
+	}
+	return nil
 }
 
 func validRelaxation(value string) bool {
@@ -946,6 +982,7 @@ func clone(definition BlockDefinition) BlockDefinition {
 			}
 			inverse.Inverted = &inverted
 		}
+		inverse.Relaxed = slices.Clone(inverse.Relaxed)
 		definition.Inverse = &inverse
 	}
 	return definition

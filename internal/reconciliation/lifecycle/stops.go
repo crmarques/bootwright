@@ -341,9 +341,9 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "an operation continues only under the relaxations its plan froze, and the invocation names others", Remedy: "continue it naming the relaxations its plan froze, or replace it with a fresh destroy",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
-	authorizeAbandonUnattended = diagnostics.Stop{Code: "authorize.abandon-unattended", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+	authorizeRelaxationUnattended = diagnostics.Stop{Code: "authorize.relaxation-unattended", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryAuthorize,
-		Meaning: "an unattended destroy names --authorize abandon=<machine>, which only a confirmation an operator answers accepts, so nothing was registered", Remedy: "run the destroy in a terminal without --yes and confirm the plan",
+		Meaning: "an unattended destroy names a relaxation only a confirmation an operator answers accepts (--authorize abandon=<machine>), so nothing was registered", Remedy: "run the destroy in a terminal without --yes and confirm the plan",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitAuthorize}}}
 	diffContextMoved = diagnostics.Stop{Code: "diff.context-moved", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
@@ -447,8 +447,8 @@ var (
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	destroyAbandonUnsafe = diagnostics.Stop{Code: "destroy.abandon-unsafe", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "an abandonment names a Machine whose root disk this destroy keeps while steps that cannot be abandoned still take back what they placed on it, so nothing was registered", Remedy: "repeat the destroy without that abandonment once the Machine can boot",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+		Meaning: "an abandonment names a Machine with a guarding part or a declared erase, or whose root disk this destroy keeps while steps that cannot be abandoned still take back what they placed on it, so nothing was registered", Remedy: "repeat the destroy without that abandonment once the Machine can boot",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitDeleteContext}}}
 	destroyMachinesLeftRunning = diagnostics.Stop{Code: "destroy.machines-left-running", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning that a destroy started Machines for a hosted removal and completed without stopping them again", Remedy: "stop the Machines the message names before a new apply or destroy",
@@ -506,7 +506,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineInvocationOutcomeUnrecorded, engineRecordsDamaged, applyProducedInputMissing, engineRecaptureMismatch, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,
 	prepareRefused, prepareUnsupported,
 	engineBorrowedSSH, engineConfirmationRequired, engineAdmissionFailed, engineAdmissionUnknown, engineInputInvalid, engineCredentialMoved, engineFinalizationIncomplete,
-	destroyReleaseIncomplete, destroyUnprovedEffects, engineOutcomeUnknown, authorizeRelaxationChanged, authorizeAbandonUnattended, diffContextMoved,
+	destroyReleaseIncomplete, destroyUnprovedEffects, engineOutcomeUnknown, authorizeRelaxationChanged, authorizeRelaxationUnattended, diffContextMoved,
 	engineCredentialUnapplied, engineCredentialClusterUnknown, engineCredentialLoginInapplicable, engineCredentialExternal, engineCredentialCustody, engineCredentialPending,
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,

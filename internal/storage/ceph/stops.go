@@ -144,7 +144,8 @@ var (
 		Meaning: "the evidence of a Ceph block does not prove the ownership and resource scope the block froze", Remedy: "repeat the operation, which observes the Ceph state before anything else starts"}
 	cephTiebreakerUnproved = diagnostics.Stop{Code: "ceph.tiebreaker-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
-		Meaning: "a provided stretch tiebreaker Machine did not prove its Ceph footprint, its transport boundary or its removal", Remedy: "repeat the operation, which observes the tiebreaker before anything else starts"}
+		Meaning: "a provided stretch tiebreaker Machine did not prove its Ceph footprint, its transport boundary or its removal", Remedy: "repeat the operation, which observes the tiebreaker before anything else starts; a destroy may leave a lost tiebreaker's footprint in place with --authorize abandon=<machine>",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitAbandon}}}
 	cephSignOnFirewallUnmanaged = diagnostics.Stop{Code: "ceph.sign-on-firewall-unmanaged", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a CephSignOn would leave the dashboard sign-on bypass open on a Ceph Machine whose firewall the operator manages, so the plan refused it before registration",

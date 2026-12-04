@@ -1156,7 +1156,7 @@ block ceph-erase-ceph-shape
 block os-firewall-ceph-dc3-arbiter
   names ceph-dc3-arbiter ceph-dc3-arbiter
   runs-on ceph-dc3-arbiter
-  is controller-precursor online-removal
+  is controller-precursor online-removal abandons-machine
 block os-hostname-ceph-dc3-arbiter
   names ceph-dc3-arbiter
   runs-on ceph-dc3-arbiter
@@ -1245,7 +1245,7 @@ block ceph-host-ceph-shape-ceph-dc3-arbiter
 block ceph-cluster-ceph-shape
   names ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
-  is online-removal keeps-hosts
+  is online-removal keeps-hosts abandons-machine
   online-retirement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
 block ceph-pool-cephfs-data

@@ -461,7 +461,7 @@ three only on `apply` and `destroy`, `erase=` and `abandon=` only on `destroy`
 and `destroy --dry-run`; `--yes`, or input
 that cannot answer a prompt, requires the `data-loss=<digest>` form; an
 unattended `abandon=<machine>`, which takes no digest, refuses
-`authorize.abandon-unattended`. `abandon=<machine>` leaves the steps of one Machine that its capabilities can
+`authorize.relaxation-unattended`. `abandon=<machine>` leaves the steps of one Machine that its capabilities can
 abandon in place for that invocation, under the
 [abandoned removal](../state-reconciliation.md#abandoned-removal):
 `<machine>` is the Machine's name, a lowercase DNS label, and it is

@@ -292,6 +292,9 @@ func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 			inverse := inverseOfBlock(plan, "storage")
 			inverse.OnKept, inverse.KeptReason = reconciliation.OnKeptRefuses, "a reason an earlier build declared"
 		},
+		"Relaxed": func(plan *reconciliation.Plan) {
+			inverseOfBlock(plan, "storage").Relaxed = []reconciliation.RelaxedLocus{{Machine: "rhel-01", Method: reconciliation.RelaxAbandon}}
+		},
 	}
 	// A whole destroy never keeps hosts, so the record read refuses these
 	// members there; the staged destroy that freezes them re-proves them in
@@ -300,6 +303,9 @@ func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 		"KeptHosts": "TestAKeptAnswerTheRecordsNoLongerProveRefusesBeforeAnyEffect",
 		"Blanks":    "TestAContinuedRootDiskResetIsReprovedBeforeAnyEffect",
 	}
+	// A continuation naming no token refuses a frozen relaxation it does not
+	// name; the continuation that names it is proved in the test named.
+	tokenNamed := map[string]string{"Relaxed": "TestAContinuationRefusesAMovedRelaxedLocus"}
 	members := reflect.TypeFor[reconciliation.Inverse]()
 	for index := range members.NumField() {
 		field := members.Field(index).Name
@@ -319,6 +325,17 @@ func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 			}
 			if staged := stagedOnly[field]; staged != "" {
 				code = "operations.record-invalid"
+			}
+			if named := tokenNamed[field]; named != "" {
+				calls := len(h.capability.calls)
+				if _, err := destroy(h); firstCode(err) != "authorize.relaxation-changed" || len(h.capability.calls) != calls {
+					t.Fatalf("a continuation naming no relaxation = %v", diagnostics.Of(err))
+				}
+				code = "destroy.inverse-moved"
+				if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName}); firstCode(err) != code {
+					t.Fatalf("the preview of a moved inverse = %v", diagnostics.Of(err))
+				}
+				return
 			}
 			requireMovedBeforeAnyEffect(t, h, registered, step, code)
 		})
@@ -394,5 +411,25 @@ func TestThePreviewNamesTheStepANonRetiringStepsEffectLeavesWith(t *testing.T) {
 		if step.ID == "storage" && !slices.Equal(step.LeavesWith, []string{"machine"}) {
 			t.Fatalf("the preview states the step %s leaves with %v, want [machine]", step.ID, step.LeavesWith)
 		}
+	}
+}
+
+// A continuation naming the relaxation its plan froze on a part of a step
+// refuses destroy.inverse-moved before any effect when this build no longer
+// offers that relaxation of that step.
+func TestAContinuationRefusesAMovedRelaxedLocus(t *testing.T) {
+	t.Parallel()
+	h, registered := movedRemoval(t, reconciliation.OutcomeUnknown, nil, func(h *harness, _ *retiringTestCapability) {
+		refreeze(t, h, currentOperation(t, h), func(plan *reconciliation.Plan) {
+			inverseOfBlock(plan, "storage").Relaxed = []reconciliation.RelaxedLocus{{Machine: "rhel-01", Method: reconciliation.RelaxAbandon}}
+		})
+	})
+	calls := len(h.capability.calls)
+	_, err := destroyRelaxed(h, map[string]string{"rhel-01": Abandon})
+	if firstCode(err) != "destroy.inverse-moved" || len(h.capability.calls) != calls {
+		t.Fatalf("a moved relaxed part = %v after calls %v", diagnostics.Of(err), h.capability.calls[calls:])
+	}
+	if reported := diagnostics.Of(err)[0]; !strings.Contains(reported.Message, "storage") || !strings.Contains(reported.Message, "abandon=rhel-01") || !strings.Contains(reported.Remediation, registered.ID) {
+		t.Fatalf("refusal = %+v, want the step, the token and the removal named", reported)
 	}
 }

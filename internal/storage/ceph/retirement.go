@@ -106,10 +106,19 @@ func removesTiebreaker(r Request) (Host, bool) {
 	return providedTiebreaker(r)
 }
 
+func tiebreakerAbandoned(r Request, relaxations map[string][]string) bool {
+	h, removes := removesTiebreaker(r)
+	return removes && slices.Contains(relaxations[h.Machine], lifecycle.Abandon)
+}
+
 func clusterRetirement(r Request) Retirement {
+	return clusterRetirementOf(r, false)
+}
+
+func clusterRetirementOf(r Request, abandoned bool) Retirement {
 	want := retirementFor(r)
 	want.Version = RetirementVersion
-	if h, removes := removesTiebreaker(r); removes {
+	if h, removes := removesTiebreaker(r); removes && !abandoned {
 		want.Tiebreaker = &RetiredTiebreaker{Host: h.Name, Machine: h.Machine, Removed: true}
 	}
 	return want
@@ -128,11 +137,12 @@ func (c Capability) retirement(ctx context.Context, e lifecycle.Execution) (Requ
 	if len(installedMachines(r)) == 0 {
 		return r, nil, cephRequestInvalid.Fail("a Ceph block retires only with the host Machines its frozen request names", "")
 	}
-	evidence, err := json.Marshal(clusterRetirement(r))
+	want := clusterRetirementOf(r, tiebreakerAbandoned(r, e.Relaxations))
+	evidence, err := json.Marshal(want)
 	if err != nil {
 		return r, nil, cephRequestInvalid.Fail("the Ceph retirement evidence cannot be encoded", "")
 	}
-	if _, err := EvaluateRetirement(evidence, r, true); err != nil {
+	if _, err := evaluateRetirement(evidence, want, true); err != nil {
 		return r, nil, err
 	}
 	return r, evidence, nil
@@ -143,12 +153,13 @@ func (c Capability) retire(ctx context.Context, e lifecycle.Execution) (lifecycl
 	if err != nil {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
 	}
-	if retiresManagers(r) {
+	abandoned := tiebreakerAbandoned(r, e.Relaxations)
+	if retiresManagersOf(r, abandoned) {
 		if err := c.retireManagers(ctx, e); err != nil {
 			return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
 		}
 	}
-	if _, removes := removesTiebreaker(r); removes {
+	if _, removes := removesTiebreaker(r); removes && !abandoned {
 		removal, err := c.tiebreaker(ctx, e, "destroy")
 		if err != nil {
 			return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
@@ -165,7 +176,8 @@ func (c Capability) observeRetirement(ctx context.Context, e lifecycle.Execution
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	needsManagers := retiresManagers(r)
+	abandoned := tiebreakerAbandoned(r, e.Relaxations)
+	needsManagers := retiresManagersOf(r, abandoned)
 	managerProof := false
 	if needsManagers {
 		managerProof, err = savedManagerRetirement(e, r)
@@ -174,7 +186,7 @@ func (c Capability) observeRetirement(ctx context.Context, e lifecycle.Execution
 		}
 	}
 	attempted := managerProof
-	if _, removes := removesTiebreaker(r); removes {
+	if _, removes := removesTiebreaker(r); removes && !abandoned {
 		observed, err := c.tiebreaker(ctx, e, "observe")
 		if err != nil {
 			return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err

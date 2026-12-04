@@ -11,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -594,6 +595,12 @@ func TestExplicitProvidedFirewallPlansWithoutAnInstallationAndRequiresDaemonRead
 		t.Fatalf("provided host: %+v, %+v, %v", definition, request, err)
 	}
 	block := reconciliation.Block{BlockDefinition: definition, RequestDigest: strings.Repeat("1", 64)}
+	if loci := New(nil).Loci(block); len(loci) != 0 {
+		t.Fatalf("the controller's own firewall offers %+v", loci)
+	}
+	if loci := New(nil).Loci(firewallBlock(t)); len(loci) != 0 {
+		t.Fatalf("an installed Machine's firewall offers %+v", loci)
+	}
 	evidence := FirewallEvidence{Ready: true, Request: block.RequestDigest, Version: FirewallEvidenceVersion, Postcondition: true, Services: []FirewallServiceEvidence{}}
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: mustJSON(t, evidence)}}
 	execution := lifecycle.Execution{Context: testContext, ApplyOperation: firewallApplyOp, Block: block}
@@ -694,5 +701,42 @@ func TestAnUnprovedSSHSourceAdmissionNamesItsOwnMessageAndRemedy(t *testing.T) {
 	request.SSHSources = nil
 	if message := diagnostics.Of(firewallRefusals(testContext, request, false)["host-firewall-failed"].(detailed).WithDetail("ssh-admission"))[0].Message; message != "firewalld refused a change on "+machine+": ssh-admission" {
 		t.Fatalf("ssh-admission without SSH sources = %s", message)
+	}
+}
+
+// An abandoned direct firewall takes back nothing: the rules its removal would
+// remove are left for the engine to name kept for the abandonment, and a
+// preparation step, which takes no action, offers no part to abandon.
+func TestAnAbandonedFirewallLeavesItsRulesAndAPreparationOffersNoPart(t *testing.T) {
+	block := firewallBlock(t)
+	request, _ := DecodeFirewallRequest(block.Request)
+	request.Direct = true
+	request.Address, request.User, request.FleetKeyRef = "", "", ""
+	request.Placement = machineref.Placement{Connection: machineref.ConnectionSSH, Machine: request.Identity.Object, Address: "192.0.2.20", Port: 22, User: "root", PrivateKeyRef: "fleet-key", KnownHostsRef: "rhel-known-hosts"}
+	canonical, err := request.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	block.Request = canonical
+	removal, err := New(nil).Relax(context.Background(), block, lifecycle.Abandon, request.Identity.Object)
+	if err != nil || len(removal.Effects) == 0 || !removal.Reads {
+		t.Fatalf("abandoned removal %+v (%v)", removal, diagnostics.Of(err))
+	}
+	for _, effect := range removal.Effects {
+		if effect.Disposition.Kind == reconciliation.DispositionRemoved {
+			t.Errorf("the abandoned firewall claims %s removed", effect.Line())
+		}
+	}
+	request.Preparation, request.Services, request.SSHSources = true, []FirewallService{}, nil
+	request.Identity.Block = FirewallPreparationBlockID(request.Identity.Object)
+	if canonical, err = request.Canonical(); err != nil {
+		t.Fatal(err)
+	}
+	block.Request = canonical
+	if _, err := DecodeFirewallRequest(block.Request); err != nil {
+		t.Fatal(err)
+	}
+	if loci := New(nil).Loci(block); len(loci) != 0 {
+		t.Fatalf("a preparation firewall, which takes no action, offers %+v", loci)
 	}
 }

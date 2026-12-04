@@ -126,6 +126,7 @@ binding Machine os-provided-time-v1 os-provided-time
 binding Machine os-host-firewall-v1 os-host-firewall
   ControllerPrecursor
   Hosts
+  RemovalLoci
   SecretClassifier
   SecretReferencer
   bindingProver
@@ -171,6 +172,7 @@ binding CephCluster storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -188,6 +190,7 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -205,6 +208,7 @@ binding CephPool storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -222,6 +226,7 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -239,6 +244,7 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -256,6 +262,7 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -273,6 +280,7 @@ binding CephClient storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -290,6 +298,7 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -307,6 +316,7 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -324,6 +334,7 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -341,6 +352,7 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -358,6 +370,7 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   KeptHostRemoval
   KeyRoleReferencer
   Projector
+  RemovalLoci
   RetainedRootRelease
   SecretClassifier
   SecretReferencer

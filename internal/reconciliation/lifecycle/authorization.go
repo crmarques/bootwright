@@ -23,7 +23,7 @@ func (s engine) authorized(name string, decided operationPlan, authorizations []
 			"this destroy widens an unfinished staged removal and has no data-loss digest to bind its review",
 			"run "+contextCommand(name, string(reconciliation.Destroy), invocationFlags(decided.floor(), decided.selection, flags)...)+" in a terminal and confirm the widened plan")
 	}
-	if err := s.refuseUnattendedAbandonment(name, unattended); err != nil {
+	if err := s.refuseUnattendedRelaxation(name, unattended); err != nil {
 		return err
 	}
 	return s.acknowledgedReleases(name, decided)

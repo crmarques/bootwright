@@ -293,6 +293,31 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 			t.Errorf("a moved effect %s keeps the plan digest (%v)", name, diagnostics.Of(err))
 		}
 	}
+	relaxed := func(loci ...RelaxedLocus) Inverse { return Inverse{LeavesWith: []string{"bravo"}, Relaxed: loci} }
+	part := RelaxedLocus{Machine: "tie", Method: RelaxAbandon}
+	partly, err := NewPlan(Destroy, stated(relaxed(part)))
+	if err != nil {
+		t.Fatalf("a removal refused a relaxed part: %v", diagnostics.Of(err))
+	}
+	if encoded, _ := json.Marshal(partly); !strings.Contains(string(encoded), `"relaxed":[{"machine":"tie","method":"abandon"}]`) {
+		t.Fatalf("a relaxed part encodes %s", encoded)
+	}
+	whole := stated(relaxed(part))
+	whole[0].Relaxation = RelaxAbandon
+	for name, definitions := range map[string][]BlockDefinition{
+		"unknown method":        stated(relaxed(RelaxedLocus{Machine: "tie", Method: "forget"})),
+		"unsafe Machine":        stated(relaxed(RelaxedLocus{Machine: "Tie/1", Method: RelaxAbandon})),
+		"unordered":             stated(relaxed(part, RelaxedLocus{Machine: "arbiter", Method: RelaxAbandon})),
+		"repeated":              stated(relaxed(part, part)),
+		"on a whole relaxation": whole,
+	} {
+		if _, err := NewPlan(Destroy, definitions); err == nil {
+			t.Errorf("a removal froze the %s relaxed part", name)
+		}
+	}
+	if digest, _ := partly.Digest(); digest == baseline {
+		t.Error("a relaxed part keeps the plan digest")
+	}
 	aliased, _ := effective.Block("alpha")
 	aliased.Inverse.Effects[0].Object = "changed"
 	if again, _ := effective.Block("alpha"); again.Inverse.Effects[0].Object != "the unit of alpha" {

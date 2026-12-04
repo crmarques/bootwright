@@ -18,52 +18,52 @@ type removalInputs struct {
 	blanks       map[string][]string
 }
 
-func (s Service) selectedRemoval(ctx context.Context, capability Capability, block reconciliation.Block, removal Removal, inputs removalInputs) (Removal, string, error) {
+func (s Service) selectedRemoval(ctx context.Context, capability Capability, block reconciliation.Block, removal Removal, inputs removalInputs) (Removal, blockRelaxation, error) {
 	if recorded, records := capability.(RecordedRemoval); records && inputs.recorded != nil {
 		shape, err := inputs.recorded(ctx, block)
 		if err != nil {
-			return Removal{}, "", err
+			return Removal{}, blockRelaxation{}, err
 		}
 		if shape != nil {
 			shaped, err := recorded.ShapedRemoval(ctx, block, *shape)
 			if err != nil {
-				return Removal{}, "", err
+				return Removal{}, blockRelaxation{}, err
 			}
 			shaped.Recorded = shape.Clone()
 			if shape.Answer == reconciliation.RecordedNoAction {
-				return shaped, "", nil
+				return shaped, blockRelaxation{}, nil
 			}
 			removal = shaped
 		}
 	}
 	removal, relaxation, err := relaxedRemoval(ctx, capability, block, removal, inputs.relaxations)
-	if err != nil || relaxation != "" || !inputs.unregistered[block.Object] {
+	if err != nil || relaxation.method != "" || len(relaxation.loci) != 0 || !inputs.unregistered[block.Object] {
 		return removal, relaxation, err
 	}
 	unregisterer, unregisters := capability.(RemovalUnregisterer)
 	if !unregisters {
-		return removal, "", nil
+		return removal, blockRelaxation{}, nil
 	}
 	released, ok, err := unregisterer.Unregistered(ctx, block)
 	if err != nil || !ok {
-		return removal, "", err
+		return removal, blockRelaxation{}, err
 	}
 	released.Consumes = removal.Consumes
 	if recorded, records := capability.(RecordedRemoval); records && inputs.recorded != nil {
 		relaxed := block
 		relaxed.Relaxation = Unregistered
 		if released.Recorded, err = inputs.recorded(ctx, relaxed); err != nil {
-			return Removal{}, "", err
+			return Removal{}, blockRelaxation{}, err
 		}
 		if released.Recorded != nil {
 			shaped, err := recorded.ShapedRemoval(ctx, relaxed, *released.Recorded)
 			if err != nil {
-				return Removal{}, "", err
+				return Removal{}, blockRelaxation{}, err
 			}
 			released.Effects, released.Impacts = shaped.Effects, shaped.Impacts
 		}
 	}
-	return released, Unregistered, nil
+	return released, blockRelaxation{method: Unregistered}, nil
 }
 
 func (s Service) recordedShape(records func(context.Context, string) (RemovalRecords, error)) func(context.Context, reconciliation.Block) (*reconciliation.Recorded, error) {

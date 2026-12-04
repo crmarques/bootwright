@@ -177,8 +177,8 @@ func TestARemovalThatActsNeverDeclaresNoAction(t *testing.T) {
 				continue
 			}
 			declared[block.Implementation] = true
-			_, relaxes := capability.(lifecycle.RemovalLoci)
-			if len(removal.Impacts) != 0 || relaxes || slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
+			loci, relaxes := capability.(lifecycle.RemovalLoci)
+			if len(removal.Impacts) != 0 || relaxes && len(loci.Loci(block)) != 0 || slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
 				return effect.Disposition.Kind == reconciliation.DispositionRemoved
 			}) {
 				t.Errorf("%s: the declared removal %s (%s) acts: %+v", planned.name, block.ID, block.Implementation, removal)

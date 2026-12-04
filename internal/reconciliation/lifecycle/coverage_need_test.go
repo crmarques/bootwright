@@ -231,24 +231,24 @@ func TestAnUnchangedReplacementRetiresTheReopenedStepWithItsHostAgain(t *testing
 	}
 }
 
-// An abandonment of an installed Machine whose root the removal keeps, by a
-// data-only or waived erase or by no erase at all, refuses before registration while a
-// step that cannot be abandoned still reaches that Machine: one its host's
-// release retires, or one that runs its own removal there because its host's
-// coverage misses its need. The destroy the remedy names is admitted, and so
-// is the abandonment once the removal takes the root.
+// An abandonment of an installed Machine refuses before registration when
+// the Machine holds a declared erase (OD36: never abandoned with its data
+// left), naming the erase step and the context deletion; and, with no erase,
+// while a step that cannot be abandoned still reaches that Machine: one its
+// host's release retires, or one that runs its own removal there because its
+// host's coverage misses its need. The destroy the remedy names is admitted.
 func TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		coverage, need string
-		refuses        bool
+		step, exit     string
 	}{
-		"a released host over a data-only erase":   {reconciliation.CoverageDataDisks, reconciliation.NeedHostReleased, true},
-		"an online removal over a data-only erase": {reconciliation.CoverageDataDisks, reconciliation.NeedRootGone, true},
-		"a released host with no erase":            {"", reconciliation.NeedHostReleased, true},
-		"an online removal with no erase":          {"", reconciliation.NeedRootGone, true},
-		"a released host over a root erase":        {reconciliation.CoverageRootErased, reconciliation.NeedHostReleased, false},
-		"a root step over a root erase":            {reconciliation.CoverageRootErased, reconciliation.NeedRootGone, false},
+		"a released host over a data-only erase":   {reconciliation.CoverageDataDisks, reconciliation.NeedHostReleased, "the step machine erases", "--purge --allow-orphans"},
+		"an online removal over a data-only erase": {reconciliation.CoverageDataDisks, reconciliation.NeedRootGone, "the step machine erases", "--purge --allow-orphans"},
+		"a released host with no erase":            {"", reconciliation.NeedHostReleased, "storage", "once Machine/rhel-01 can boot"},
+		"an online removal with no erase":          {"", reconciliation.NeedRootGone, "storage", "once Machine/rhel-01 can boot"},
+		"a released host over a root erase":        {reconciliation.CoverageRootErased, reconciliation.NeedHostReleased, "the step machine erases", "--purge --allow-orphans"},
+		"a root step over a root erase":            {reconciliation.CoverageRootErased, reconciliation.NeedRootGone, "the step machine erases", "--purge --allow-orphans"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, _, _ := coverageHarness(t, test.coverage, test.need)
@@ -261,16 +261,10 @@ func TestAnAbandonmentOfAHostARetainedStepStillNeedsRefuses(t *testing.T) {
 			})
 			abandon := map[string]string{"rhel-01": Abandon}
 			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Relaxations: abandon}})
-			if !test.refuses {
-				if err != nil {
-					t.Fatalf("an abandonment beside a taken root refused: %v", diagnostics.Of(err))
-				}
-				return
-			}
 			if firstCode(err) != "destroy.abandon-unsafe" {
 				t.Fatalf("an unsafe abandonment = %v", diagnostics.Of(err))
 			}
-			if reported := diagnostics.Of(err)[0]; !strings.Contains(reported.Message, "storage") || !strings.Contains(reported.Remediation, "without --authorize abandon=rhel-01") {
+			if reported := diagnostics.Of(err)[0]; !strings.Contains(reported.Message, test.step) || !strings.Contains(reported.Remediation, "without --authorize abandon=rhel-01") || !strings.Contains(reported.Remediation, test.exit) {
 				t.Fatalf("refusal = %+v, want the step and the exit named", reported)
 			}
 			if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy}); err != nil {

@@ -79,7 +79,7 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		}
 		claims[block.ID] = claimOf(removal)
 		definition := block.BlockDefinition
-		definition.Relaxation = relaxation
+		definition.Relaxation = relaxation.method
 		definition.Dependencies = slices.Clone(definition.Dependencies)
 		// Requirements are already resolved into the frozen dependencies this
 		// removal inverted, and a subset may no longer contain the block a
@@ -87,20 +87,20 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		definition.Requires = nil
 		definition.Description, definition.Impacts = removal.Description, removal.Impacts
 		definition.Consumes, definition.Groups = removal.Consumes, removal.Groups
-		definition.Inverse = withOrder(inverseOf(answerOnly(removal.Recorded), nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil), frozenStep{}, removal.ReplaySafe)
+		definition.Inverse = withRelaxed(withOrder(inverseOf(answerOnly(removal.Recorded), nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil), frozenStep{}, removal.ReplaySafe), relaxation.loci)
 		definitions = append(definitions, definition)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)
 	if err != nil {
 		return reconciliation.Plan{}, err
 	}
-	return s.freezeInverse(plan, claims)
+	return s.freezeInverse(plan, claims, inputs.relaxations)
 }
 
-func (s Service) removalFor(ctx context.Context, block reconciliation.Block, executable operationstore.Executable, inputs removalInputs) (Removal, string, error) {
+func (s Service) removalFor(ctx context.Context, block reconciliation.Block, executable operationstore.Executable, inputs removalInputs) (Removal, blockRelaxation, error) {
 	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
 	if !ok {
-		return Removal{}, "", engineOtherBuild.Fail(
+		return Removal{}, blockRelaxation{}, engineOtherBuild.Fail(
 			"this executable provides no "+block.Implementation+" to remove the block "+block.ID+" with",
 			removeWith(executable))
 	}
@@ -109,10 +109,10 @@ func (s Service) removalFor(ctx context.Context, block reconciliation.Block, exe
 		_, err = capability.Facts(block)
 	}
 	if err != nil {
-		return Removal{}, "", unreadable(block, executable, err)
+		return Removal{}, blockRelaxation{}, unreadable(block, executable, err)
 	}
 	if err := s.misLinked(block); err != nil {
-		return Removal{}, "", err
+		return Removal{}, blockRelaxation{}, err
 	}
 	block.Relaxation = ""
 	replaySafe := removal.ReplaySafe
@@ -120,7 +120,7 @@ func (s Service) removalFor(ctx context.Context, block reconciliation.Block, exe
 		removal, err = keptRemoval(ctx, capability, block, executable)
 		removal = blankedRemoval(removal, inputs.blanks[block.ID])
 		removal.ReplaySafe = replaySafe
-		return removal, "", err
+		return removal, blockRelaxation{}, err
 	}
 	removal, relaxation, err := s.selectedRemoval(ctx, capability, block, removal, inputs)
 	removal.ReplaySafe = replaySafe

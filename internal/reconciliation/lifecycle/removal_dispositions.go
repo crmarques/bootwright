@@ -50,9 +50,8 @@ type effectLocations struct {
 func (s Service) effectLocations(plan reconciliation.Plan, phases removalPhases) effectLocations {
 	installed, provided := s.hostRoles(plan)
 	locations := effectLocations{covers: map[string][]effectCover{}, reasons: map[string]string{}, nodes: map[string][]string{}, installs: installed}
-	released, waived, abandoned := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	released, waived := map[string]bool{}, map[string]bool{}
 	for _, block := range plan.Blocks {
-		abandoned[block.Object] = abandoned[block.Object] || block.Relaxation == Abandon
 		facts, _ := s.factsOf(block)
 		for _, machine := range facts.Machines(NodeOf) {
 			if !slices.Contains(locations.nodes[block.Object], machine) {
@@ -71,8 +70,8 @@ func (s Service) effectLocations(plan reconciliation.Plan, phases removalPhases)
 			released[link.Machine] = true
 		}
 	}
-	for machine := range abandoned {
-		if abandoned[machine] {
+	for machine, methods := range frozenLoci(plan) {
+		if slices.Contains(methods, Abandon) {
 			locations.reasons[machine] = reconciliation.RetainedAbandonment
 		}
 	}
@@ -338,6 +337,9 @@ func (s Service) proveEffects(ctx context.Context, plan reconciliation.Plan, pha
 		remedy = "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
 	}
 	plan = removalGraph(plan)
+	if err := s.proveRelaxed(plan, remedy); err != nil {
+		return err
+	}
 	inputs, claims := frozenInputs(plan), map[string]removalClaim{}
 	for _, frozen := range plan.Blocks {
 		block := frozen
