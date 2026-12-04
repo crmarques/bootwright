@@ -3,8 +3,10 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"os"
 	"path"
 	"slices"
+	"syscall"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -198,4 +200,67 @@ func TestADeclaredRetryWaitsForAnObservationThatCompletes(t *testing.T) {
 		}
 		observedFirst(t, h, nil)
 	})
+	t.Run("published then failed", func(t *testing.T) {
+		t.Parallel()
+		h, interrupted := declaredApply(t)
+		state := path.Join(interrupted, "blocks", "install", "state.json")
+		h.workspace.area.fail["replace "+state] = errors.New("interrupted")
+		if _, err := destroy(h); err == nil {
+			t.Fatal("a destroy whose declared row never moved its block completed")
+		}
+		delete(h.workspace.area.fail, "replace "+state)
+		ctx := context.Background()
+		if record, err := storeOf(h).Block(ctx, interrupted, "install"); err != nil || !unproved(record.State) {
+			t.Fatalf("the cut destroy moved the block to %+v, %v", record, err)
+		}
+		resetCalls(h, reconciliation.EffectNoEffect)
+		h.workspace.area.mutex.Lock()
+		h.workspace.area.failAfter = map[string]error{"replace " + state: &os.PathError{Op: "fsync", Path: "/var/lib/private-path", Err: syscall.EIO}}
+		h.workspace.area.mutex.Unlock()
+		stopped, err := apply(h)
+		h.workspace.area.mutex.Lock()
+		_, armed := h.workspace.area.failAfter["replace "+state]
+		h.workspace.area.mutex.Unlock()
+		if armed {
+			t.Fatal("the publish that lands and then fails never fired")
+		}
+		observedFirst(t, h, nil)
+		if firstCode(err) != "engine.records-device" || stopped == nil || stopped.Receipt.State != string(reconciliation.OperationFailed) {
+			t.Fatalf("an apply whose roll forward landed and then failed = %+v, %+v", stopped, diagnostics.Of(err))
+		}
+		if record, err := storeOf(h).Block(ctx, interrupted, "install"); err != nil || record.State != reconciliation.BlockFailed || record.Attempts != 1 {
+			t.Fatalf("the stopped apply left the block %+v, %v", record, err)
+		}
+		retried, err := apply(h)
+		if err != nil || retried == nil || retried.Receipt.State != string(reconciliation.OperationDone) || retried.Receipt.Operation != interrupted {
+			t.Fatalf("the continuing apply = %+v, %+v", retried, diagnostics.Of(err))
+		}
+		observedFirst(t, h, []string{"observe:install", "apply:install"})
+	})
+}
+
+// An attempt of a block that still waits on an observation starts nothing,
+// whoever asks for it: the one place attempts start reads the records itself.
+func TestNoAttemptStartsWhileItsBlockWaitsOnAnObservation(t *testing.T) {
+	t.Parallel()
+	h, interrupted := declaredApply(t)
+	declaredInUse(t, h)
+	ctx := context.Background()
+	store := storeOf(h)
+	operation, err := store.ReadOperation(ctx, interrupted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var block reconciliation.Block
+	block.ID = "install"
+	if _, err := h.service.startAttempt(ctx, invocation{store: store, operation: operation}, block); !errors.As(err, new(retryHeld)) {
+		t.Fatalf("an attempt behind the declared row = %v", err)
+	}
+	if record, err := store.Block(ctx, interrupted, "install"); err != nil || record.State != reconciliation.BlockFailed || record.Attempts != 1 {
+		t.Fatalf("the held attempt left the block %+v, %v", record, err)
+	}
+	operation.Verb = reconciliation.Destroy
+	if retryUnobserved(ctx, store, operation, "install") {
+		t.Fatal("a destroy's own block waits on an observation")
+	}
 }

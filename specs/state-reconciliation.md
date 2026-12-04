@@ -1463,19 +1463,30 @@ states counts only beside a completion.
 #### Declared retry boundary
 
 A fresh `destroy` that stops after its resolutions and before it registers,
-such as one refused at quiescence, leaves the apply operation current. An
-apply that continues it observes a `failed` block with the apply's own check
-before any attempt, at most once per invocation, when the block's last
-resolution is the `declared` row, or an observation of it that never
-completed, or cannot be read. An observation that completed without moving
-its block counts as one that never completed, and a block a cut left
-`unknown` behind the `declared` row rolls forward to `failed` and is observed
-the same way. The apply retries only a block that observation leaves
-`failed`; a block whose observation recorded nothing starts no attempt in
-that invocation
+such as one refused at quiescence, leaves the apply operation current behind
+its `declared` rows. Only a removal's reading of an apply writes that row, so
+the boundary binds apply operations alone: a `destroy` retries its own
+`failed` blocks unobserved, and never reads one it abandons.
+
+A `failed` block of an apply operation waits on an observation while the last
+resolution of its last attempt is the `declared` row, an observation that
+never completed, one that recorded another state than the block holds, or one
+that cannot be read. An apply that admits the block observes it with the
+apply's own check before any attempt, at most once per invocation; a block a
+cut left `unknown` behind the row first rolls forward to `failed`. An apply
+whose selection leaves the block out only rolls it forward, and the
+observation waits for the next apply that admits it. The apply retries only a
+block that observation leaves `failed` and no longer waiting
 (`TestAnApplyObservesADeclaredBlockBeforeItsRetryInTheSameOperation`,
-`TestADeclaredRetryWaitsForAnObservationThatCompletes`). A restoring apply
-plans the block in a new operation and hands its attempt no evidence
+`TestADeclaredRetryWaitsForAnObservationThatCompletes`).
+
+The engine starts every attempt in one place, which reads those records again
+first (`TestEveryAttemptStartsBehindTheRetryBoundary`,
+`TestNoAttemptStartsWhileItsBlockWaitsOnAnObservation`). So a block still
+waiting starts no attempt in that invocation, whichever earlier call failed,
+and the apply stops with the cause that left it waiting, else
+`engine.outcome-unknown`. A restoring apply plans the block in a new operation
+and hands its attempt no evidence
 (`TestARestoreRetriesADeclaredBlockInANewOperationWithNoEvidence`). No other
 `failed` block is observed before its retry.
 

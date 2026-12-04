@@ -37,7 +37,7 @@ func (s engine) declaredAttempt(ctx context.Context, run invocation, block recon
 	if err := reproveRelease(ctx, tx, block.Kind, block.Object); err != nil {
 		return "", false, err
 	}
-	number, err := store.StartAttempt(ctx, operation.ID, block.ID, s.ranUnder(block))
+	number, err := s.startAttempt(ctx, run, block)
 	if err != nil {
 		return "", false, err
 	}

@@ -23,7 +23,6 @@ func unnamedStops() map[string]bool {
 	return map[string]bool{
 		"engine.records-read-only":           true,
 		"engine.records-denied":              true,
-		"engine.records-device":              true,
 		"apply.nothing-declared":             true,
 		"plan.input-uncompilable":            true,
 		"plan.environment-invalid":           true,

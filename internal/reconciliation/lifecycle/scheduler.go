@@ -384,7 +384,7 @@ func (c *scheduler) free(block reconciliation.Block) bool {
 func (c *scheduler) start(ctx context.Context, block reconciliation.Block, position int) {
 	c.running[block.ID] = true
 	prior := c.states.Of(block.ID)
-	declared := prior == reconciliation.BlockFailed && !c.observeOnly && !c.observed[block.ID] && c.unobserved(ctx, block.ID)
+	declared := prior == reconciliation.BlockFailed && !c.observeOnly && !c.observed[block.ID] && retryUnobserved(ctx, c.store, c.operation, block.ID)
 	observing := unproved(prior) || declared
 	if observing {
 		c.observed[block.ID] = true
@@ -412,14 +412,13 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 			state, recorded, err = c.service.rollForward(ctx, c.invocation, block, position+1, len(c.plan.Blocks), retry)
 			// A cut that left a declared row behind its block rolls it forward
 			// to failed, which waits on an observation as the row does.
-			waits := declared || err == nil && recorded && retry && state == reconciliation.BlockFailed && c.unobserved(ctx, block.ID)
-			if err == nil && (!recorded || waits) {
+			if err == nil && (!recorded || declared || retry && state == reconciliation.BlockFailed && retryUnobserved(ctx, c.store, c.operation, block.ID)) {
 				state, recorded, err = c.service.resolveUnknown(ctx, c.invocation, block, position+1, len(c.plan.Blocks), c.reading(), command, retry)
 			}
 			if !recorded || err != nil {
 				state = c.reread(ctx, block.ID, prior, state, recorded)
 			}
-			unstarted = waits && state == reconciliation.BlockFailed && c.unobserved(ctx, block.ID)
+			unstarted = retry && state == reconciliation.BlockFailed && retryUnobserved(ctx, c.store, c.operation, block.ID)
 			announced = retry && state == reconciliation.BlockFailed
 		} else {
 			// An attempt that never started performed no effect; its block
@@ -434,25 +433,6 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 		}
 		c.results <- step{block: block.ID, state: state, err: err, unstarted: unstarted, announced: announced, position: position + 1, warnings: warnings}
 	}()
-}
-
-// unobserved reports whether a failed block's retry waits on an observation:
-// its last resolution is the row a fresh removal declared without proving the
-// apply's effect (OD33), an observation that never completed, one whose block
-// a cut left behind it, or one that cannot be read. Its retry observes the
-// block first, and one whose observation recorded nothing starts no attempt.
-func (c *scheduler) unobserved(ctx context.Context, block string) bool {
-	record, err := c.store.Block(recordingContext(ctx), c.operation.ID, block)
-	if err != nil || record.Attempts < 1 {
-		return err != nil
-	}
-	last, found, err := c.store.LastResolution(recordingContext(ctx), c.operation.ID, block, record.Attempts)
-	if err != nil || !found {
-		return err != nil
-	}
-	_, state, err := reconciliation.RecordedResolution(last.Effect, last.Outcome)
-	return err != nil || last.Phase != "observed" || state != reconciliation.BlockFailed ||
-		last.Removal && last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown
 }
 
 // durable re-reads a block whose start or resolution reported a failure, so
@@ -527,9 +507,11 @@ func (c *scheduler) settle(finished step) {
 	if finished.announced {
 		c.announced[finished.block] = finished.position
 	}
-	delete(c.causes, finished.block)
-	if finished.err != nil {
-		c.causes[finished.block] = finished.err
+	if held := errors.As(finished.err, new(retryHeld)); !held || c.causes[finished.block] == nil {
+		delete(c.causes, finished.block)
+		if finished.err != nil {
+			c.causes[finished.block] = finished.err
+		}
 	}
 }
 
@@ -582,6 +564,9 @@ func (c *scheduler) reported(block string) []diagnostics.Diagnostic {
 	}
 	if stop, fault, found := environmentFault(err); found {
 		return c.named(block, diagnostics.Of(stop.Fail("the block "+block+" stopped because "+fault, "")))
+	}
+	if errors.As(err, new(retryHeld)) {
+		return c.named(block, diagnostics.Of(engineOutcomeUnknown.Fail("the outcome of "+block+" is still unknown: no observation of it completed after a removal recorded its effect unread", "repeat "+c.observingCommand()+" to observe it again")))
 	}
 	if c.unstarted[block] {
 		return c.named(block, diagnostics.Of(engineStartUnrecorded.Fail("the attempt of the block "+block+" could not record its start, so it performed no effect", "")))

@@ -85,7 +85,7 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 			return "", false, err
 		}
 	}
-	number, err := store.StartAttempt(ctx, operation.ID, block.ID, s.ranUnder(block))
+	number, err := s.startAttempt(ctx, run, block)
 	if err != nil {
 		return "", false, err
 	}
@@ -146,6 +146,43 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 	return state, true, runErr
 }
 
+type retryHeld struct{ block string }
+
+func (held retryHeld) Error() string {
+	return "the retry of the block " + held.block + " waits for an observation of it that completes"
+}
+
+// startAttempt is the one place an attempt starts, and reads first whether
+// its block still waits on an observation, whatever an earlier call returned.
+func (s Service) startAttempt(ctx context.Context, run invocation, block reconciliation.Block) (int, error) {
+	if retryUnobserved(ctx, run.store, run.operation, block.ID) {
+		return 0, retryHeld{block: block.ID}
+	}
+	return run.store.StartAttempt(ctx, run.operation.ID, block.ID, s.ranUnder(block))
+}
+
+// retryUnobserved reports whether an apply's block waits on an observation:
+// its last resolution is the row a fresh removal declared without proving the
+// apply's effect (OD33), an observation that never completed, one that
+// recorded another state than its block holds, or one that cannot be read.
+// Only a removal's reading of an apply writes that row; a destroy never waits.
+func retryUnobserved(ctx context.Context, store OperationStore, operation operationstore.Operation, block string) bool {
+	if operation.Verb != reconciliation.Apply {
+		return false
+	}
+	record, err := store.Block(recordingContext(ctx), operation.ID, block)
+	if err != nil || record.Attempts < 1 {
+		return err != nil
+	}
+	last, found, err := store.LastResolution(recordingContext(ctx), operation.ID, block, record.Attempts)
+	if err != nil || !found {
+		return err != nil
+	}
+	_, state, err := reconciliation.RecordedResolution(last.Effect, last.Outcome)
+	return err != nil || last.Phase != "observed" || state != record.State ||
+		last.Removal && last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown
+}
+
 func joinedOutcome(outcome reconciliation.Outcome, err error) reconciliation.Outcome {
 	if outcome == reconciliation.OutcomeFailed && diagnostics.Unproved(err) {
 		return reconciliation.OutcomeUnknown
@@ -163,7 +200,7 @@ func (s Service) abandonAttempt(ctx context.Context, run invocation, block recon
 		return "", false, err
 	}
 	defer release()
-	number, err := store.StartAttempt(ctx, operation.ID, block.ID, s.ranUnder(block))
+	number, err := s.startAttempt(ctx, run, block)
 	if err != nil {
 		return "", false, err
 	}
