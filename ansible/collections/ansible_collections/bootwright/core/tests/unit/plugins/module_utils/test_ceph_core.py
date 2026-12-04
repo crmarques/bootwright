@@ -2075,7 +2075,7 @@ def test_call_home_egress_alone_never_blocks_readiness_and_every_other_check_is_
     assert result["ready"] is True and result["health"] == "HEALTH_ERR" and native.blocking == []
     answers[("status",)]["health"] = health("CHA_ERROR_SENDING_REPORT", "PG_DEGRADED", "OSD_DOWN")
     answers[("health", "detail")] = health_detail(PG_DEGRADED=["pg 1.0 is active+undersized+degraded, acting [0]"])
-    answers[("osd", "pool", "ls", "detail")] = [{"pool": 1, "pool_name": ".mgr"}]
+    answers[("osd", "pool", "ls", "detail")] = [{"pool_id": 1, "pool_name": ".mgr"}]
     result = native.observe()
     assert result["ready"] is False and result["partial"] is True and native.blocking == ["OSD_DOWN", "PG_DEGRADED"]
     answers[("status",)]["health"] = {"status": "HEALTH_WARN", "checks": [], "mutes": []}
@@ -2224,7 +2224,7 @@ def test_every_scoped_check_has_a_tentacle_detail_line():
     assert {code for code, unused, unused in TENTACLE_DETAIL} == set(ceph_native.SCOPED_HEALTH)
 
 
-POOL_IDS = [{"pool": 1, "pool_name": ".mgr"}, {"pool": 5, "pool_name": "hand"}, {"pool": 7, "pool_name": "rbd-data"}]
+POOL_IDS = [{"pool_id": 1, "pool_name": ".mgr"}, {"pool_id": 5, "pool_name": "hand"}, {"pool_id": 7, "pool_name": "rbd-data"}]
 
 
 @pytest.mark.parametrize("resource,lines,blocking", [
@@ -2256,7 +2256,7 @@ def test_a_placement_group_detail_cut_from_its_summary_count_names_nothing_and_k
     assert ceph_native.health_names(detail, ["PG_NOT_SCRUBBED"]) == {"PG_NOT_SCRUBBED": {"5"}}
 
 
-@pytest.mark.parametrize("listing", [POOL_IDS + [{"pool": 5, "pool_name": "other"}], POOL_IDS + [dict(POOL_IDS[0])]])
+@pytest.mark.parametrize("listing", [POOL_IDS + [{"pool_id": 5, "pool_name": "other"}], POOL_IDS + [dict(POOL_IDS[0])]])
 def test_a_pool_listing_that_repeats_a_pool_id_refuses_native_output(core_request, listing):
     native, unused = worker(core_request, {("health", "detail"): health_detail(PG_NOT_SCRUBBED=["pg 5.3 not scrubbed since 2026-11-20T10:00:00.123456+0000"]),
                                            ("osd", "pool", "ls", "detail"): listing})

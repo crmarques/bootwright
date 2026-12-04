@@ -528,12 +528,13 @@ def health_kind(code):
 
 def pg_pools(named_by, listed):
     """Each placement group check's pool ids replaced by the pool names one `osd pool ls detail` listing maps them to; a check
-    naming an id the listing does not map names nothing, so it keeps every block from ready; a listing that repeats an id refuses."""
+    naming an id the listing does not map names nothing, so it keeps every block from ready; a listing that repeats an id refuses.
+    The listing names a pool's id pool_id; only `osd dump` names it pool."""
     require(isinstance(listed, list) and len(listed) <= POOL_LISTING and all(isinstance(entry, dict) for entry in listed), "native-output")
-    identifiers = [repr(entry.get("pool")) for entry in listed]
+    identifiers = [repr(entry.get("pool_id")) for entry in listed]
     require(len(set(identifiers)) == len(identifiers), "native-output")
-    names = {str(entry["pool"]): entry["pool_name"] for entry in listed
-             if type(entry.get("pool")) is int and isinstance(entry.get("pool_name"), str) and POOL_NAME.fullmatch(entry["pool_name"])}
+    names = {str(entry["pool_id"]): entry["pool_name"] for entry in listed
+             if type(entry.get("pool_id")) is int and isinstance(entry.get("pool_name"), str) and POOL_NAME.fullmatch(entry["pool_name"])}
     mapped = dict(named_by)
     for code, ids in named_by.items():
         if SCOPED_HEALTH[code][0] == "pg" and ids is not None:
