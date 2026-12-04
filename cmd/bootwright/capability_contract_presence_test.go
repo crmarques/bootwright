@@ -340,6 +340,11 @@ func contractRetiredWithHosts(_ *testing.T, _ contractExample, execution *lifecy
 	execution.RetiredWithHosts = true
 }
 
+// contractCephHostsSurvive is the stop a Ceph step that only retires with its
+// hosts refuses its removal with when the destroy keeps them (specs/ceph.md,
+// Removal and concurrency).
+const contractCephHostsSurvive = "ceph.hosts-survive"
+
 // contractCephRetired is why a Ceph step retired with its hosts answers its
 // removal from the frozen block and its dependencies' evidence alone.
 var contractCephRetired = map[string]string{

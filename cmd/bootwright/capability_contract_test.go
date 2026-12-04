@@ -190,6 +190,10 @@ type contractRow struct {
 	// never reaching the runner, so no property that scripts the runner holds
 	// it there.
 	runnerFree map[string]string
+	// unretired is the stop a removal and its observation of this binding
+	// refuse with, proving nothing, when the same destroy does not retire the
+	// binding's hosts: a binding whose only removal is its retirement with them.
+	unretired string
 	// setup adds the inputs the engine hands this binding's executions beyond
 	// its dependencies' evidence, as its spec names them.
 	setup func(*testing.T, contractExample, *lifecycle.Execution)
@@ -297,18 +301,18 @@ func contractRows() []contractRow {
 			}},
 		{kind: string(api.CephReplication), implementation: ceph.ReplicationImplementation, example: "libvirt-2x4-nodes-ceph-multisite", presence: contractReplicationPresence,
 			absenceOf: contractReplicationAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"postcondition": nil, "ready": false},
-			completes: []string{".primary.scope", ".secondary.scope"}, setup: contractRetiredWithHosts, runnerFree: contractCephRetired,
+			completes: []string{".primary.scope", ".secondary.scope"}, setup: contractRetiredWithHosts, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
 			drift: map[string]any{"owned": false}},
 		{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, example: "libvirt-6-nodes-ceph-services", presence: contractSMBPresence,
 			absenceOf: contractSMBAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"postcondition": nil, "ready": false, "partial": true},
-			completes: []string{".images", ".scope"}, setup: contractRetiredWithHosts, runnerFree: contractCephRetired,
+			completes: []string{".images", ".scope"}, setup: contractRetiredWithHosts, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
 			drift: map[string]any{"resource": "ceph.smb.foreign"}},
 		{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, example: "libvirt-4-nodes-ceph-observability", presence: contractSignOnPresence,
 			absenceOf: contractSignOnAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"postcondition": nil, "ready": false, "partial": true},
-			completes: contractSignOnCompletes, completedBy: contractSignOnCompleted, setup: contractRetiredWithHosts, runnerFree: contractCephRetired,
+			completes: contractSignOnCompletes, completedBy: contractSignOnCompleted, setup: contractRetiredWithHosts, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
 			drift: map[string]any{"health": "HEALTH_ERR"}},
 		{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, example: "lab-compact-df", presence: contractConsumerPresence, produced: contractConsumerProduced,
-			partial: map[string]any{"postcondition": nil, "ready": false}, completes: []string{".scope"}, setup: contractConsumerSetup, runnerFree: contractCephRetired,
+			partial: map[string]any{"postcondition": nil, "ready": false}, completes: []string{".scope"}, setup: contractConsumerSetup, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
 			reads: map[string]reconciliation.EffectState{"observe-absence-proves-no-effect": reconciliation.EffectUnknown}, readsWhy: "specs/ceph-resources.md, CephConsumer: an observation proves nothing created only from the adapter's export-absent refusal, never from evidence",
 			drift: map[string]any{"leader": "foreign"}},
 		{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, example: "libvirt-3-nodes-ceph", presence: contractImagePresence, indivisible: true,
@@ -534,7 +538,7 @@ var contractProperties = []string{
 	"observe-removal-request", "observe-removal-unproved", "observe-removal-evidence-proves-request",
 	"observe-removal-proves-absence", "observe-removal-reads-presence", "observe-removal-reads-partial",
 	"observe-removal-ignores-readiness", "produced-only-on-proved-completion", "role-admits-request",
-	"observe-unknown-explained", "runner-free-accepts-its-evidence", "runner-free-repeats-its-answer", "runner-free-refuses-without-evidence", "runner-free-never-reaches-the-runner", "observation-read-only", "probe-read-only", "diff-observation",
+	"observe-unknown-explained", "runner-free-accepts-its-evidence", "runner-free-repeats-its-answer", "runner-free-refuses-without-evidence", "runner-free-refuses-unretired", "runner-free-never-reaches-the-runner", "observation-read-only", "probe-read-only", "diff-observation",
 	"apply-outcome-of-cancellation", "destroy-outcome-of-cancellation", "cancellation-reaches-runner",
 	"observe-cancellation-unproved", "apply-replay-identical", "destroy-replay-identical",
 	"apply-proof-slot-unproved", "destroy-proof-slot-unproved",
@@ -2459,6 +2463,15 @@ func contractRunnerFree(row contractRow, block reconciliation.Block, capability 
 				findings.record(row, "runner-free-refuses-without-evidence", fmt.Sprintf("%s: %s without the evidence its dependencies or its removal left proved %t (%v)", block.ID, operation, proved, err))
 			}
 		}
+		if row.unretired != "" && (operation == "destroy" || operation == "observe-removal") {
+			surviving := execution
+			surviving.RetiredWithHosts = false
+			result, observation, err := contractCall(capability, operation, surviving)
+			proved := result.Outcome == reconciliation.OutcomeChanged || result.Outcome == reconciliation.OutcomeUnchanged || observation.Effect != "" && observation.Effect != reconciliation.EffectUnknown
+			if found := diagnostics.Of(err); len(found) == 0 || found[0].Code != row.unretired || proved {
+				findings.record(row, "runner-free-refuses-unretired", fmt.Sprintf("%s: %s of hosts the destroy keeps proved %t (%s), not the refusal %s", block.ID, operation, proved, contractWhy(err), row.unretired))
+			}
+		}
 		if len(runner.sent()) != 0 {
 			findings.record(row, "runner-free-never-reaches-the-runner", fmt.Sprintf("%s: %s, which its row says needs no runner, reached it", block.ID, operation))
 		}
@@ -2482,7 +2495,7 @@ var contractPropertyOperations = map[string][]string{
 	"observe-removal-ignores-readiness": {"observe-removal"},
 	"observation-read-only":             {"observe", "observe-removal"}, "produced-only-on-proved-completion": {"apply", "observe", "destroy", "observe-removal"},
 	"role-admits-request":              {"apply", "observe", "destroy", "observe-removal"},
-	"runner-free-accepts-its-evidence": {}, "runner-free-repeats-its-answer": {}, "runner-free-refuses-without-evidence": {}, "runner-free-never-reaches-the-runner": {},
+	"runner-free-accepts-its-evidence": {}, "runner-free-repeats-its-answer": {}, "runner-free-refuses-without-evidence": {}, "runner-free-refuses-unretired": {}, "runner-free-never-reaches-the-runner": {},
 }
 
 // contractApplies derives from the row whether a property holds its binding:
@@ -2495,6 +2508,9 @@ func contractApplies(row contractRow, property string) bool {
 	operations, scripted := contractPropertyOperations[property]
 	if !scripted {
 		return true
+	}
+	if property == "runner-free-refuses-unretired" {
+		return row.unretired != ""
 	}
 	if strings.HasPrefix(property, "runner-free-") {
 		return len(row.runnerFree) != 0
