@@ -7,8 +7,9 @@ the backlog, the items owed when the audit 010 plan began, and the new items,
 which the packages of a phase owe. docs/acceptance.md owns the line's form,
 the environments and batches, and the phase targets this tool reads. It also
 lists the commits of Gate lines, ledger rows and Journey rows that do not
-resolve, and the Journey rows stale since their build; both listings are
-information and never change the exit status.
+resolve or are not on HEAD's history, the subject paths absent at their commit
+and the Journey rows stale since their build; these listings are information
+and never change the exit status.
 
 Usage: acceptance_report.py [--root ROOT] [--phase N] [--exit N]
 Exit status: 0 when every awaiting item is triaged, 1 when one is not or, with
@@ -166,7 +167,7 @@ def git(root: Path, *arguments: str) -> subprocess.CompletedProcess | None:
 
 
 def read_gates(root: Path) -> list[dict]:
-    """Return each Gate line of an item section: the item and its baseline."""
+    """Return each Gate line of an item section: the item, its baseline and its subject paths."""
     gates: list[dict] = []
     for page in sorted((root / PAGES).glob("m*.md")):
         current = None
@@ -179,7 +180,7 @@ def read_gates(root: Path) -> list[dict]:
             elif current is not None and line.startswith(GATE_PREFIX):
                 match = GATE.match(line)
                 if match:
-                    gates.append({"where": f"{page.name} {current} Gate line", "commit": match.group("commit")})
+                    gates.append({"where": f"{page.name} {current} Gate line", "commit": match.group("commit"), "subject": match.group("subject").split(", ")})
     return gates
 
 
@@ -208,33 +209,59 @@ def read_ledger(root: Path) -> tuple[list[dict], list[dict]]:
 
 
 def history(root: Path) -> list[str]:
-    """Return the listings of commits that do not resolve and of stale Journey rows.
+    """Return the listings of commits that do not resolve or are off HEAD, of absent subject paths and of stale Journey rows.
 
-    Both are information: a rewritten history and a deleted fix branch make
-    an unresolvable commit normal, and a stale row leaves its item closed.
+    All are information: a rewritten history and a deleted fix branch make an
+    unresolvable or off-history commit normal, and a stale row leaves its item
+    closed.
     """
     inside = git(root, "rev-parse", "--is-inside-work-tree")
     if inside is None or inside.returncode != 0 or inside.stdout.strip() != "true":
         return ["Commit resolution and staleness: not checked, the root is no git work tree"]
     commits, journeys = read_ledger(root)
-    named = read_gates(root) + commits + [{"where": f"Journey row of {row['date']}", "commit": row["commit"]} for row in journeys]
+    gates = read_gates(root)
+    named = gates + commits + [{"where": f"Journey row of {row['date']}", "commit": row["commit"]} for row in journeys]
     resolved: dict[str, bool] = {}
+    on_head: dict[str, bool] = {}
     for entry in named:
-        if entry["commit"] not in resolved:
-            result = git(root, "cat-file", "-e", entry["commit"] + "^{commit}")
-            resolved[entry["commit"]] = result is not None and result.returncode == 0
+        commit = entry["commit"]
+        if commit in resolved:
+            continue
+        result = git(root, "cat-file", "-e", commit + "^{commit}")
+        resolved[commit] = result is not None and result.returncode == 0
+        ancestor = git(root, "merge-base", "--is-ancestor", commit, "HEAD") if resolved[commit] else None
+        on_head[commit] = ancestor is not None and ancestor.returncode == 0
     missing = [entry for entry in named if not resolved[entry["commit"]]]
+    off = [entry for entry in named if resolved[entry["commit"]] and not on_head[entry["commit"]]]
     out = [f"Commits that do not resolve (a rewritten history makes these normal; the report never fails on them): {len(missing)}"]
     out += [f"  {entry['where']}: {entry['commit']}" for entry in missing]
+    out += ["", f"Commits not on HEAD's history (a build of another branch or a replaced history; never a failure): {len(off)}"]
+    out += [f"  {entry['where']}: {entry['commit']}" for entry in off]
+    absent = []
+    subjects = [{"where": f"{gate['where']}", "commit": gate["commit"], "subject": gate["subject"]} for gate in gates]
+    subjects += [{"where": f"Journey row of {row['date']}", "commit": row["commit"], "subject": row["subject"]} for row in journeys]
+    for entry in subjects:
+        if not resolved[entry["commit"]]:
+            continue
+        for path in entry["subject"]:
+            result = git(root, "cat-file", "-e", f"{entry['commit']}:{path}")
+            if result is None or result.returncode != 0:
+                absent.append(f"  {entry['where']}: {path} at {entry['commit'][:9]}")
+    out += ["", f"Subject paths absent at their commit (created later or renamed since; never a failure): {len(absent)}"] + absent
     stale = []
+    unknown = []
     for row in journeys:
         if not row["accepted"] or not resolved[row["commit"]] or not row["subject"]:
+            continue
+        if not on_head[row["commit"]]:
+            unknown.append(f"  {row['date']} {row['case']}: unknown, build {row['commit'][:9]} is not on HEAD")
             continue
         result = git(root, "log", "--reverse", "--format=%h", f"{row['commit']}..HEAD", "--", *row["subject"])
         changes = result.stdout.split() if result is not None and result.returncode == 0 else []
         if changes:
             stale.append(f"  {row['date']} {row['case']}: {len(changes)} commits changed its subject since {row['commit'][:9]}, the first {changes[0]}")
     out += ["", f"Stale accepted Journey rows (the item stays closed): {len(stale)}"] + stale
+    out += ["", f"Accepted Journey rows whose staleness is unknown: {len(unknown)}"] + unknown
     return out
 
 

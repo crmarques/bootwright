@@ -249,6 +249,40 @@ class HistoryTest(unittest.TestCase):
         self.assertNotIn("observed", stale)
         self.assertIn("Commits that do not resolve (a rewritten history makes these normal; the report never fails on them): 0", result.stdout)
 
+    def test_a_build_off_the_history_of_head_is_listed_and_its_staleness_is_unknown(self):
+        root = self.repository()
+        base = self.commit(root, "internal/x.go", "a\n")
+        self.git(root, "checkout", "-q", "-b", "other")
+        off = self.commit(root, "internal/x.go", "b\n")
+        self.git(root, "checkout", "-q", "main")
+        self.commit(root, "internal/x.go", "c\n")
+        self.write(root, [self.journey(off, "internal/x.go"), self.journey(base, "internal/x.go", "kept")])
+        result = self.run_tool(root)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        off_listing = result.stdout.split("Commits not on HEAD's history")[1].split("Subject paths absent")[0]
+        self.assertIn(f"Journey row of 2026-12-03: {off}", off_listing)
+        self.assertNotIn(base, off_listing)
+        stale = result.stdout.split("Stale accepted Journey rows")[1].split("Accepted Journey rows whose staleness is unknown")[0]
+        self.assertIn("(the item stays closed): 1", stale)
+        self.assertNotIn(off[:9], stale)
+        unknown = result.stdout.split("whose staleness is unknown")[1].split("Backlog target")[0]
+        self.assertIn(f"2026-12-03 lab-sno: unknown, build {off[:9]} is not on HEAD", unknown)
+        self.assertIn(": 1", unknown.split("\n")[0])
+
+    def test_a_subject_path_absent_at_its_commit_is_listed(self):
+        root = self.repository()
+        build = self.commit(root, "internal/x.go", "a\n")
+        self.commit(root, "internal/later.go", "a\n")
+        gate = f"**Gate:** case lab-sno; baseline {build}; subject internal/x.go, internal/gate_later.go."
+        self.write(root, [self.journey(build, "internal/x.go, internal/later.go")], gate)
+        result = self.run_tool(root)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        listing = result.stdout.split("Subject paths absent at their commit")[1].split("Stale accepted")[0]
+        self.assertIn("(created later or renamed since; never a failure): 2", listing)
+        self.assertIn(f"Journey row of 2026-12-03: internal/later.go at {build[:9]}", listing)
+        self.assertIn(f"m1.md B4 Gate line: internal/gate_later.go at {build[:9]}", listing)
+        self.assertNotIn("internal/x.go at", listing)
+
     def test_a_root_outside_a_git_work_tree_is_not_checked(self):
         root = self.repository()
         self.write(root, [])
