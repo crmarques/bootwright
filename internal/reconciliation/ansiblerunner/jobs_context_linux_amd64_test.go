@@ -22,6 +22,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 // blocking speaks the protocol, reports one group running and then waits on
@@ -655,5 +656,25 @@ func TestRemoteTempLeftoversOfEarlierBuildsNeverReachTheSweepBound(t *testing.T)
 		if _, err := os.Lstat(path); err != nil {
 			t.Fatalf("the sweep removed a remote temp leftover it never counted: %v", err)
 		}
+	}
+}
+
+func TestAJobNamedDirectoryHoldingARemoteEntryThatIsNoDirectoryStillCounts(t *testing.T) {
+	runner := sweepingRunner(t, completing)
+	for n := range maxRunDirectories + 1 {
+		plant(t, filepath.Join(runner.jobParent, jobPrefix+strconv.Itoa(n+1)), map[string]string{legacyRemoteTemp: "x"})
+	}
+	if err := runner.sweep("alpha"); err == nil {
+		t.Fatal("job-named directories whose remote entry is a file never counted toward the bound")
+	}
+}
+
+func TestAMaterialNamedAsTheRemoteEntryOfAnEarlierBuildsJobIsRefused(t *testing.T) {
+	request := lifecycle.RunRequest{
+		Materials:      []lifecycle.MaterialFile{{Name: "remote", Part: secrets.CertificatePart, Secret: "artifact-server-tls", Variable: "certificate"}},
+		MaterialValues: map[string]string{},
+	}
+	if err := checkMaterials(request); err == nil {
+		t.Fatal("a material took the name of the job's remote entry")
 	}
 }

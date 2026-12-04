@@ -1872,7 +1872,9 @@ as the connecting account before any privilege change, so root's base is
 Ansible's own default under that account's home, which only the account
 writes; a shared directory such as `/tmp` never holds it, because a fixed name
 there could be taken by another local user. A job-named directory an earlier
-build left holds only that temp and is neither counted nor removed.
+build left holds only that temp and is neither counted nor removed. A killed
+run leaves its `ansible-tmp-*` child under the base until a reboot clears root's
+base or the account removes its own; no sweep removes them.
 Durable machine work and published artifacts remain beneath the disjoint paths
 their capabilities freeze. Cancellation and cleanup never remove a sibling's
 scratch or retained effects.

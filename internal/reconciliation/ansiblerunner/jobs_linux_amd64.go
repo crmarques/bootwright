@@ -618,7 +618,11 @@ func (d runDirectories) remoteTempLeftover(parent *os.Root, name string) bool {
 	}
 	defer listing.Close()
 	names, err := listing.Readdirnames(2)
-	return (err == nil || errors.Is(err, io.EOF)) && len(names) == 1 && names[0] == legacyRemoteTemp
+	if (err != nil && !errors.Is(err, io.EOF)) || len(names) != 1 || names[0] != legacyRemoteTemp {
+		return false
+	}
+	entry, err := dir.Lstat(legacyRemoteTemp)
+	return err == nil && entry.IsDir()
 }
 
 // directory opens one run directory through its held parent. The listing is

@@ -227,7 +227,7 @@ const (
 
 // jobEntries are every name the runner itself gives an entry of a job. A
 // material file is written into the job too, so it may take none of them.
-var jobEntries = []string{lockName, holderName, recordName, outputsDirectory, inventoryName, requestName, localTemp, sshConfigName}
+var jobEntries = []string{lockName, holderName, recordName, outputsDirectory, inventoryName, requestName, localTemp, legacyRemoteTemp, sshConfigName}
 
 // checkMaterials refuses a material list before anything is written: each file
 // is written once and its value cleared, so a name listed twice would be
