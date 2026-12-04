@@ -104,7 +104,9 @@ def test_a_receipt_records_the_basis_of_its_ownership(object_request):
     assert [r["basis"] for r in matched["state"]["receipts"]] == ["uid-matched"]
 
 
-@pytest.mark.parametrize("reason,retry", [("InternalError", True), ("ServiceUnavailable", True), ("Invalid", False)])
+@pytest.mark.parametrize("reason,retry", [
+    ("InternalError", True), ("ServiceUnavailable", True), ("Timeout", True), ("ServerTimeout", True),
+    ("TooManyRequests", True), ("Invalid", False), ("Forbidden", False)])
 def test_create_retries_only_structured_transient_status(tmp_path, object_request, reason, retry):
     refusal = response({"kind": "Status", "reason": reason}, code=1)
     oc = ScriptedOC(tmp_path, [response(), refusal, response(), response(), response(owned(object_request))])
@@ -115,6 +117,33 @@ def test_create_retries_only_structured_transient_status(tmp_path, object_reques
         with pytest.raises(Refused, match="create unproved"):
             engine.execute()
         assert len(oc.calls()) == 3
+
+
+@pytest.mark.parametrize("failure", [
+    {"code": 1, "stderr": "Error from server: etcdserver: leader changed\n"},
+    {"code": 1, "stderr": "Error from server: etcdserver: request timed out\n"},
+    {"code": 1, "stderr": "The connection to the server api.example:6443 was refused - did you specify the right host or port?\n"},
+    {"code": 1, "stderr": "Unable to connect to the server: EOF\n"},
+    {"code": 1, "stderr": "Unable to connect to the server: net/http: TLS handshake timeout\n"},
+    {"code": 1, "stderr": "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout\n"},
+    {"code": 1, "stderr": "Unable to connect to the server: read tcp 10.0.0.2:5555->10.0.0.1:6443: read: connection reset by peer\n"},
+    {"code": 1}])
+def test_create_retries_a_connection_class_failure_without_a_status(tmp_path, object_request, failure):
+    oc = ScriptedOC(tmp_path, [response(), failure, response(), response(), response(owned(object_request))])
+    engine = Engine(object_request, oc.read, oc.write, clock=lambda: 0, sleep=lambda _: None)
+    assert engine.execute()["state"]["postcondition"]
+    assert sum(1 for c in oc.calls() if c["argv"][3] == "create") == 2
+
+
+@pytest.mark.parametrize("stderr", [
+    "error: You must be logged in to the server (Unauthorized)\n",
+    "Unable to connect to the server: x509: certificate signed by unknown authority\n",
+    "error: unable to recognize the manifest: no matches for kind\n"])
+def test_create_never_retries_a_deterministic_failure_without_a_status(tmp_path, object_request, stderr):
+    oc = ScriptedOC(tmp_path, [response(), {"code": 1, "stderr": stderr}, response()])
+    with pytest.raises(Refused, match="create unproved"):
+        Engine(object_request, oc.read, oc.write, clock=lambda: 0, sleep=lambda _: None).execute()
+    assert [c["argv"][3] for c in oc.calls()] == ["get", "create", "get"]
 
 
 def test_foreign_refused_without_create(tmp_path, object_request):

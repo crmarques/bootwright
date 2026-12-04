@@ -191,6 +191,15 @@ def status_reason(output, error):
     return {}
 
 
+TRANSIENT_REASONS = ("InternalError", "ServiceUnavailable", "Timeout", "ServerTimeout", "TooManyRequests")
+# oc prints no Status reason for a refused or lost connection or an etcd hiccup; only these whole-line shapes are transient.
+CONNECTION_CLASS = re.compile(
+    r"^(?:Error from server: etcdserver: (?:leader changed|request timed out)"
+    r"|The connection to the server \S+ was refused.*"
+    r"|(?:Unable to connect to the server|error|Error from server): (?:.*[ :])?"
+    r"(?:EOF|TLS handshake timeout|i/o timeout|connection reset by peer))(?=\n|\Z)", re.MULTILINE)
+
+
 def transient_status(output, error):
     # oc prints the Status reason in this prefix; never infer it from the message.
     reasons = []
@@ -207,7 +216,10 @@ def transient_status(output, error):
                 reasons.append(status.get("reason", ""))
         except ValueError:
             pass
-    return bool(reasons) and all(reason in ("InternalError", "ServiceUnavailable") for reason in reasons)
+    if reasons:
+        return all(reason in TRANSIENT_REASONS for reason in reasons)
+    # A bounded process that outran its time or was killed returns code 1 with no text at all.
+    return not (output.strip() or error.strip()) or bool(CONNECTION_CLASS.search(error) or CONNECTION_CLASS.search(output))
 
 
 def approve(params):
