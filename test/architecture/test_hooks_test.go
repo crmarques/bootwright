@@ -99,3 +99,69 @@ func TestTestHookViolationsFindEveryReference(t *testing.T) {
 		t.Fatalf("violations = %q, want %q", got, want)
 	}
 }
+
+// adapterRunnerHookFile is the one production file that may set the runner's
+// adapter, the field Run uses in place of the real command for the tests'
+// runner alone.
+const adapterRunnerHookFile = "isolated_linux_amd64.go"
+
+// adapterFieldWrites names each production source of the adapter runner
+// package, other than the test hook's own file, that sets the Runner's
+// adapter field, by a composite literal key or an assignment.
+func adapterFieldWrites(sources []sourceFile) []string {
+	var writes []string
+	for _, source := range sources {
+		if source.owner != adapterRunnerPackage || filepath.Base(source.path) == adapterRunnerHookFile {
+			continue
+		}
+		ast.Inspect(source.syntax, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.CompositeLit:
+				for _, element := range node.Elts {
+					if pair, ok := element.(*ast.KeyValueExpr); ok {
+						if key, ok := pair.Key.(*ast.Ident); ok && key.Name == "adapter" {
+							writes = append(writes, source.path+" sets the Runner's adapter in a literal")
+						}
+					}
+				}
+			case *ast.AssignStmt:
+				for _, target := range node.Lhs {
+					if selector, ok := target.(*ast.SelectorExpr); ok && selector.Sel.Name == "adapter" {
+						writes = append(writes, source.path+" assigns the Runner's adapter")
+					}
+				}
+			}
+			return true
+		})
+	}
+	return writes
+}
+
+func TestOnlyTheTestHookSetsTheAdapterRunnersAdapter(t *testing.T) {
+	for _, write := range adapterFieldWrites(productionSources(t)) {
+		t.Error(write)
+	}
+}
+
+func TestAdapterFieldWritesFindEveryWrite(t *testing.T) {
+	parse := func(name, content string) sourceFile {
+		syntax, err := parser.ParseFile(token.NewFileSet(), name, content, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sourceFile{path: adapterRunnerPackage + "/" + name, owner: adapterRunnerPackage, syntax: syntax}
+	}
+	const literal = "package ansiblerunner\nfunc New() Runner { return Runner{adapter: nil} }\n"
+	const assigned = "package ansiblerunner\nfunc (r Runner) Run() { r.adapter = nil }\n"
+	const read = "package ansiblerunner\nfunc (r Runner) Run() { adapter := r.adapter; _ = adapter }\n"
+	got := adapterFieldWrites([]sourceFile{
+		parse("process_linux_amd64.go", literal), parse("runner.go", assigned), parse("scope_linux_amd64.go", read), parse(adapterRunnerHookFile, literal),
+	})
+	want := []string{
+		adapterRunnerPackage + "/process_linux_amd64.go sets the Runner's adapter in a literal",
+		adapterRunnerPackage + "/runner.go assigns the Runner's adapter",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("writes = %q, want %q", got, want)
+	}
+}
