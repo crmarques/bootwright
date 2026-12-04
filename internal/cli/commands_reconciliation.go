@@ -2,13 +2,8 @@ package cli
 
 import (
 	"context"
-	"slices"
 	"strconv"
-	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/diagnostics"
-	"github.com/crmarques/bootwright/internal/environment/preflight"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -37,96 +32,12 @@ type LifecycleService interface {
 }
 
 func (s Services) invokePlanApply(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {
-	result, err := s.invokePlan(ctx, values, lifecycle.PlanRequest{
+	return s.invokePlan(ctx, values, lifecycle.PlanRequest{
 		Verb: "apply", ContextName: values.text("context"),
 		Stages: values.names("stage"), Until: values.text("until"),
 		Clusters: values.names("clusters"), Machines: values.names("machines"),
 		Readiness: true, Command: applyCommand(values),
 	})
-	plan := result.lifecyclePlan
-	if err == nil && plan != nil && !plan.Settled && !plan.Finalizes && s.EnvironmentPreflight != nil {
-		err = s.checkApplyPreview(ctx, values, plan)
-	}
-	return result, err
-}
-
-func (s Services) checkApplyPreview(ctx context.Context, values *requestValues, plan *lifecycle.PlanResult) error {
-	var stages []string
-	var clusters, deferredClusters []string
-	for _, step := range plan.Steps {
-		if step.State == "done" || (step.Selection == lifecycle.StepNotSelected || step.Selection == lifecycle.StepBlocked) || (len(plan.Stages) != 0 || plan.Until != "" || len(plan.Clusters) != 0 || len(plan.Machines) != 0) && step.Selection == "" {
-			continue
-		}
-		stage := step.Stage
-		if !slices.Contains(stages, step.Stage) {
-			stages = append(stages, step.Stage)
-		}
-		if stage != "clusters" || !api.IsClusterKind(api.Kind(step.Kind)) {
-			continue
-		}
-		waiting := slices.ContainsFunc(step.After, func(position int) bool {
-			dependency := plan.Steps[position-1]
-			return dependency.State != "done"
-		})
-		if waiting {
-			deferredClusters = append(deferredClusters, step.Object)
-		} else {
-			clusters = append(clusters, step.Object)
-		}
-	}
-	slices.Sort(clusters)
-	clusters = slices.Compact(clusters)
-	slices.Sort(deferredClusters)
-	for _, name := range slices.Compact(deferredClusters) {
-		if !slices.Contains(clusters, name) {
-			plan.Checks = append(plan.Checks, lifecycle.PlanCheck{ID: "clusters", Status: "deferred", Summary: "Cluster " + name + " waits for prerequisites in the plan"})
-		}
-	}
-	for _, stage := range []string{"machines", "add-ons"} {
-		if slices.Contains(stages, stage) {
-			plan.Checks = append(plan.Checks, lifecycle.PlanCheck{ID: stage, Status: "deferred", Summary: "Prerequisites are proved during " + stage + " execution"})
-		}
-	}
-	stages = slices.DeleteFunc(stages, func(stage string) bool {
-		switch stage {
-		case "controller", "substrates":
-			return false
-		case "clusters":
-			return len(clusters) == 0
-		default:
-			return true
-		}
-	})
-	if len(stages) == 0 {
-		return nil
-	}
-	report, err := s.EnvironmentPreflight.Preflight(ctx, preflight.PreflightRequest{
-		ContextName: plan.Context.Name, Stages: stages, Clusters: clusters,
-		ApplyPreview: true, ObserveHostKeys: true, SSH: values.ssh(),
-	})
-	if report == nil {
-		return err
-	}
-	for _, row := range report.Checks {
-		plan.Checks = append(plan.Checks, lifecycle.PlanCheck{ID: row.ID, Status: row.Status, Summary: row.Target + ": " + row.Reason, Remedy: row.Next})
-	}
-	if report.Summary.Failed+report.Summary.Unknown == 0 {
-		return nil
-	}
-	// The shared report names a plain preflight. Repeat this preview with its
-	// original stage and add-on selection after the caller resolves the blockers.
-	repeat := "bootwright apply --dry-run --context " + plan.Context.Name
-	if stages := values.names("stage"); len(stages) > 0 {
-		repeat += " --stage " + strings.Join(stages, ",")
-	}
-	if until := values.text("until"); until != "" {
-		repeat += " --until " + until
-	}
-	code := "preflight.unknown"
-	if report.Summary.Failed != 0 {
-		code = "preflight.failed"
-	}
-	return diagnostics.NewFailureWithRemediation(code, "apply prerequisites are unverified or blocked", "", "resolve the reported checks and repeat "+repeat)
 }
 
 func (s Services) invokePlanDestroy(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {

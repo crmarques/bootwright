@@ -1529,6 +1529,7 @@ func untilPlanFixture(revision string) *lifecycle.PlanResult {
 			{ID: "addon-logging-lab", Description: "install add-on logging on lab", Kind: "ClusterAddonBinding", Object: "lab.logging", Stage: "add-ons", Impacts: []string{"install-addon logging lab"}, State: "pending", Selection: lifecycle.StepNotSelected, After: []int{1}, Wave: 2},
 		},
 		Until: "lab.gitops", Waves: 1, Widest: 1, Bound: 1, Startable: 1, Excluded: 1, Deferred: 1,
+		Checks:  []lifecycle.PlanCheck{{ID: "add-ons", Status: "deferred", Summary: "Prerequisites are proved during add-ons execution"}},
 		Receipt: lifecycle.Receipt{Operation: "none", Verb: "plan", State: "preview", Next: "apply"},
 	}
 }

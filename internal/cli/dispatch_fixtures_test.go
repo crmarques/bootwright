@@ -13,7 +13,6 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	environmentaccess "github.com/crmarques/bootwright/internal/environment/access"
 	"github.com/crmarques/bootwright/internal/environment/inspection"
-	environmentpreflight "github.com/crmarques/bootwright/internal/environment/preflight"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactcatalog"
 	"github.com/crmarques/bootwright/internal/machine"
 	machineaccess "github.com/crmarques/bootwright/internal/machine/access"
@@ -205,10 +204,6 @@ func (s controllerSpy) Uninstall(ctx context.Context, request prerequisites.Unin
 
 type environmentSpy struct{ record *dispatchRecord }
 
-func (s environmentSpy) Preflight(ctx context.Context, request environmentpreflight.PreflightRequest) (*environmentpreflight.Report, error) {
-	return nil, s.record.called(ctx, "apply --dry-run", request)
-}
-
 func (s environmentSpy) ListClusters(ctx context.Context, request inspection.ListClustersRequest) (*inspection.ListResult, error) {
 	return s.record.result.clusterList, s.record.called(ctx, "cluster list", request)
 }
@@ -369,7 +364,6 @@ func dispatchSpies(record *dispatchRecord) Services {
 		CatalogPurge:          catalogPurgeSpy{record},
 		DesiredState:          desiredStateSpy{record},
 		Controller:            controllerSpy{record},
-		EnvironmentPreflight:  environmentSpy{record},
 		EnvironmentInspection: environmentSpy{record},
 		AdminCredentials:      environmentSpy{record},
 		SignOn:                environmentSpy{record},

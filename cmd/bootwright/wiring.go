@@ -12,8 +12,6 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/controller/privilege"
 	"github.com/crmarques/bootwright/internal/desiredstate/encoding"
-	"github.com/crmarques/bootwright/internal/environment/clusterpreflight"
-	environmentpreflight "github.com/crmarques/bootwright/internal/environment/preflight"
 	machineaccess "github.com/crmarques/bootwright/internal/machine/access"
 	"github.com/crmarques/bootwright/internal/machine/disklocal"
 	"github.com/crmarques/bootwright/internal/machine/inventory"
@@ -226,15 +224,12 @@ func assembleServices(deps serviceDependencies) cli.Services {
 	services.AdminCredentials = reconciler.AdminCredentials()
 	services.SignOn = reconciler.SignOn()
 	services.EnvironmentInspection = wireInspection(services.DesiredState, reconciler, secrets.binder, deps.Selection, deps.Trust)
-	storagePreflight := wireStoragePreflight(services.DesiredState, reconciler, deps)
-	clusters := clusterpreflight.Service{Graph: effectiveGraph{state: services.DesiredState}, Selection: currentSelection(deps.Selection), Container: wireContainerPreflight(services.DesiredState, reconciler, deps), Storage: storagePreflight}
 	comparison := comparisonlocal.Service{
 		Trees: renderlocal.Files{}, Account: deps.Comparison.Account, In: deps.Streams.In, Out: deps.Streams.Out, Err: deps.Streams.Err,
 		Terminal: deps.Comparison.Terminal, Language: deps.Comparison.Language,
 	}
 	services.Artifacts = artifactrendering.Service{Compiler: services.DesiredState, Encode: encoding.YAML, Files: comparison}
 	services.Comparison = comparison
-	services.EnvironmentPreflight = environmentpreflight.Service{Graph: effectiveGraph{state: services.DesiredState}, Selection: currentSelection(deps.Selection), Controller: controllerSetup, Capacity: storagePreflight, Clusters: clusters, Mirror: mirrorProbe{material: reconciler, read: readMirror}}
 	return services
 }
 

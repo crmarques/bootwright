@@ -781,16 +781,16 @@ with a diagnostic and a next action. Every check is one `lifecycle.PlanCheck`
 row of the plan's `checks` list, with `id`, `status`, `summary` and `remedy`,
 the last empty when the check needs none.
 
-An apply preview's rows come first from the [checks before the first
-effect](../state-reconciliation.md#checks-before-the-first-effect), the list
-the apply runs before registration, in its order; an attempt row shows as
+An apply preview's prerequisite rows all come from the [checks before the
+first effect](../state-reconciliation.md#checks-before-the-first-effect), the
+list the apply runs before registration, in its order; an attempt row shows as
 `deferred`, and so does a row that needs a credential or elevation, which a
-dry run never uses. Apply checks the controller setup only when the selection includes its
-controller stage. Capacity checks use planned substrate work. Firewall checks
-follow the selected blocks and the listeners they use. Cluster checks follow
-the selected clusters when their prerequisite blocks are complete.
-Machines and add-ons have no separate stage preflight, so the preview
-identifies those checks as deferred. A new apply or destroy proves Machine power
+dry run never uses. The preview checks the controller setup only when the
+selection starts a controller step. Capacity checks use planned substrate
+work. Firewall checks follow the selected blocks and the listeners they use.
+Cluster checks follow the selected clusters when their prerequisite blocks
+are complete. Machines and add-ons have no separate stage preflight, so the
+preview identifies those checks as deferred. A new apply or destroy proves Machine power
 under [power before a new apply or
 destroy](../state-reconciliation.md#power-before-a-new-apply-or-destroy). Destroy selects its
 checks from recorded ownership. The execution re-proves required evidence at

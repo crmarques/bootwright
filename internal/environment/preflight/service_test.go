@@ -478,7 +478,7 @@ func TestPreflightRefusesSSHOverridesNoCephClusterReachesBeforeAnyCheckRuns(t *t
 	}
 }
 
-func TestApplyPreviewDistinguishesControllerWorkFromBlockers(t *testing.T) {
+func TestTheControllerRowsDistinguishControllerWorkFromBlockers(t *testing.T) {
 	for _, tc := range []struct {
 		next, scope, status string
 	}{
@@ -492,8 +492,8 @@ func TestApplyPreviewDistinguishesControllerWorkFromBlockers(t *testing.T) {
 				{ID: "target-tools", Required: "qualified tools", Observed: "missing", Status: "not-ready", Scope: tc.scope},
 			}}
 			controller.err = diagnostics.NewFailure("preflight.failed", "required controller prerequisites are not ready", "")
-			report, err := service.Preflight(t.Context(), PreflightRequest{Stages: []string{"controller"}, ApplyPreview: true})
-			if err == nil || !controller.request.SkipListeners || !controller.request.Quiet || budget.calls+clusters.calls != 0 {
+			report, err := service.ControllerRows(t.Context(), "lab")
+			if (tc.status == "") != (err != nil) || !controller.request.SkipListeners || !controller.request.Quiet || budget.calls+clusters.calls != 0 {
 				t.Fatalf("controller stage called outside its scope or lost its status: %+v (%v)", report, err)
 			}
 			if tc.status == "" {
@@ -504,22 +504,5 @@ func TestApplyPreviewDistinguishesControllerWorkFromBlockers(t *testing.T) {
 				t.Fatalf("controller prerequisite = %+v, want %s", report, tc.status)
 			}
 		})
-	}
-}
-
-func TestApplyPreviewPassesSSHOptionsOnlyToACheckThatUsesThem(t *testing.T) {
-	service, _, _, clusters := fixture()
-	service.Graph = graph{api.NewCatalog([]api.Object{object(api.CephCluster, "store"), object(api.OpenShiftCluster, "sno")})}
-	options := machine.SSHOptions{User: "operator"}
-	for _, tc := range []struct {
-		name string
-		want machine.SSHOptions
-	}{{"sno", machine.SSHOptions{}}, {"store", options}} {
-		if _, err := service.Preflight(t.Context(), PreflightRequest{Stages: []string{"clusters"}, Clusters: []string{tc.name}, SSH: options, ApplyPreview: true}); err != nil {
-			t.Fatal(err)
-		}
-		if clusters.request.SSH != tc.want {
-			t.Fatalf("%s received unexpected SSH options: %+v", tc.name, clusters.request.SSH)
-		}
 	}
 }

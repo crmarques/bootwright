@@ -68,13 +68,13 @@ func (s Service) Preflight(ctx context.Context, request PreflightRequest) (*Repo
 	storageSelected := clusters && slices.ContainsFunc(catalog.OfCategory(api.StorageClusterCategory), func(cluster api.Object) bool {
 		return len(request.Clusters) == 0 || slices.Contains(request.Clusters, cluster.Name())
 	})
-	if err := clusterpreflight.RefuseUnreachedSSH(request.SSH, storageSelected); err != nil && !request.ApplyPreview {
+	if err := clusterpreflight.RefuseUnreachedSSH(request.SSH, storageSelected); err != nil {
 		return nil, err
 	}
 	var parts []clusterpreflight.Part
 	if slices.Contains(stages, reconciliation.StageController) || slices.Contains(stages, reconciliation.StageInfrastructureServices) {
 		parts = append(parts, func(checks context.Context) (*Report, error) {
-			return s.controllerReport(checks, selected, request.DryRun, stages, request.ApplyPreview)
+			return s.controllerReport(checks, selected, request.DryRun, stages, false)
 		})
 	}
 	if mirror, _ := tooltable.ArtifactMirror(catalog); mirror != "" && slices.Contains(stages, reconciliation.StageController) {

@@ -15,6 +15,7 @@ func additivePlanFixture() *lifecycle.PlanResult {
 			{ID: "addon-metallb-ocp-01", Description: "install the add-on metallb on ocp-01", Stage: "add-ons", Impacts: []string{"create-subscription metallb-operator"}, State: "pending", Selection: lifecycle.StepStart, Wave: 1},
 		},
 		Waves: 1, Widest: 1, Bound: 1, Startable: 1,
+		Checks:  []lifecycle.PlanCheck{{ID: "add-ons", Status: "deferred", Summary: "Prerequisites are proved during add-ons execution"}},
 		Receipt: lifecycle.Receipt{Operation: "none", Verb: "plan", State: "preview", Next: "apply"},
 	}
 }

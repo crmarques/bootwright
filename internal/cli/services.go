@@ -18,7 +18,6 @@ type Services struct {
 	CatalogPurge          CatalogPurgeService
 	DesiredState          DesiredStateService
 	Controller            ControllerService
-	EnvironmentPreflight  EnvironmentPreflightService
 	EnvironmentInspection EnvironmentInspectionService
 	AdminCredentials      AdminCredentialsService
 	SignOn                SignOnService

@@ -5,7 +5,6 @@ import (
 
 	environmentaccess "github.com/crmarques/bootwright/internal/environment/access"
 	"github.com/crmarques/bootwright/internal/environment/inspection"
-	environmentpreflight "github.com/crmarques/bootwright/internal/environment/preflight"
 	"github.com/crmarques/bootwright/internal/machine"
 )
 
@@ -58,10 +57,6 @@ func clusterExecCommand() commandSpec {
 		" The command runs on every resolved Machine concurrently, " + concurrentLimitText() + ", each output line is prefixed by its Machine, and the exit status is the highest any client returned." +
 		clusterSessionLimits
 	return spec
-}
-
-type EnvironmentPreflightService interface {
-	Preflight(context.Context, environmentpreflight.PreflightRequest) (*environmentpreflight.Report, error)
 }
 
 type EnvironmentInspectionService interface {
