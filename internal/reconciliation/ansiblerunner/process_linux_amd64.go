@@ -56,6 +56,9 @@ type Runner struct {
 	readOnly    map[string]bool
 	invocation  *invocationScope
 	stager      prerequisites.AutomationStager
+
+	// adapter replaces command for the tests' runner alone (Isolated).
+	adapter func(block, operation string, arguments []string) *exec.Cmd
 }
 
 // New binds the entrypoints composition authorizes, keyed by implementation
@@ -90,6 +93,11 @@ func checkRequest(request lifecycle.RunRequest) (string, error) {
 
 func (r Runner) Run(ctx context.Context, request lifecycle.RunRequest) (result lifecycle.RunResult, err error) {
 	launched := false
+	if adapter := r.adapter; adapter != nil {
+		r.command = func(_ string, arguments ...string) *exec.Cmd {
+			return adapter(request.Block, request.Operation, arguments)
+		}
+	}
 	defer func() {
 		if err != nil && !launched {
 			result.NotStarted = true

@@ -50,7 +50,7 @@ func TestTheComposedInvocationScopeAdmitsSiblingRunsOfItsRunner(t *testing.T) {
 
 // heldAdapter speaks the adapter protocol, reports one group running and then
 // waits on its authorization channel until its run is cancelled.
-func heldAdapter() *exec.Cmd {
+func heldAdapter(string, string, []string) *exec.Cmd {
 	return exec.Command("/bin/sh", "-c", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+
 		`printf '{"group":"wait","phase":"group","status":"running"}\n' >&3; read -r reply <&4`)
 }
