@@ -384,7 +384,8 @@ func (c *scheduler) free(block reconciliation.Block) bool {
 func (c *scheduler) start(ctx context.Context, block reconciliation.Block, position int) {
 	c.running[block.ID] = true
 	prior := c.states.Of(block.ID)
-	observing := unproved(prior)
+	declared := prior == reconciliation.BlockFailed && !c.observeOnly && !c.observed[block.ID] && c.declaredRow(ctx, block.ID)
+	observing := unproved(prior) || declared
 	if observing {
 		c.observed[block.ID] = true
 	} else {
@@ -415,6 +416,7 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 			if !recorded || err != nil {
 				state = c.reread(ctx, block.ID, prior, state, recorded)
 			}
+			unstarted = declared && c.declaredRow(ctx, block.ID)
 			announced = retry && state == reconciliation.BlockFailed
 		} else {
 			// An attempt that never started performed no effect; its block
@@ -429,6 +431,20 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 		}
 		c.results <- step{block: block.ID, state: state, err: err, unstarted: unstarted, announced: announced, position: position + 1, warnings: warnings}
 	}()
+}
+
+// declaredRow reports whether a failed block's last resolution is the row a
+// fresh removal declared without proving the apply's effect (OD33), or cannot
+// be read: its retry observes the block first, and one whose observation
+// recorded nothing starts no attempt.
+func (c *scheduler) declaredRow(ctx context.Context, block string) bool {
+	record, err := c.store.Block(recordingContext(ctx), c.operation.ID, block)
+	if err != nil || record.Attempts < 1 {
+		return err != nil
+	}
+	last, found, err := c.store.LastResolution(recordingContext(ctx), c.operation.ID, block, record.Attempts)
+	return err != nil || found && last.Removal && last.Phase == "observed" &&
+		last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown
 }
 
 // durable re-reads a block whose start or resolution reported a failure, so

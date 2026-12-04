@@ -1447,9 +1447,10 @@ the removal goes on. A step whose check reads nothing (`unread`) is still
 asked, since its check runs no adapter and still refuses what it cannot
 reach, and its `completed` claims no absence
 (`TestAnInterruptedApplyThenFreshDestroyRecordsUnreadSteps`). Every
-`unknown`-`failed` row carries outcome `failed`. The row is a retry boundary: an apply observes the block before retrying
-it (`TestAnInterruptedDeclaredRemovalResolvesWithoutARead`,
+`unknown`-`failed` row carries outcome `failed`
+(`TestAnInterruptedDeclaredRemovalResolvesWithoutARead`,
 `TestAFreshDestroyOverAnInterruptedApplyOfADeclaredStepRecordsUnknownFailed`).
+The row is a retry boundary ([declared retry boundary](#declared-retry-boundary)).
 
 A resolution records an outcome beside that effect. A completed effect records
 the outcome its capability proves the effect had, `changed` or `unchanged`, as
@@ -1458,6 +1459,20 @@ capability proves neither, because the attempt it completed may have changed
 its target. Positive no effect and a positive partial realization record
 `failed`, and an unproved observation `unknown`: an outcome the capability
 states counts only beside a completion.
+
+#### Declared retry boundary
+
+A fresh `destroy` that stops after its resolutions and before it registers,
+such as one refused at quiescence, leaves the apply operation current; an
+apply that continues it observes each `failed` block whose last resolution
+is the `declared` row with the apply's own check before any attempt: a
+completion records it `done`, an unproved answer leaves it `unknown`, and
+only a block the observation leaves `failed` is retried
+(`TestAnApplyObservesADeclaredBlockBeforeItsRetryInTheSameOperation`). A
+restoring apply plans the block in a new operation and hands its attempt no
+evidence
+(`TestARestoreRetriesADeclaredBlockInANewOperationWithNoEvidence`). No other
+`failed` block is observed before its retry.
 
 ## Step life
 
