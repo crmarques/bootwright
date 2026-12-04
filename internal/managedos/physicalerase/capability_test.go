@@ -2,7 +2,9 @@ package physicalerase
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"reflect"
 	"slices"
@@ -563,4 +565,32 @@ func TestPhysicalEraseFreezesAnInstallationThatNeverStartedAsNothingToTakeBack(t
 func recordsNoAction(owner Capability, block reconciliation.Block, records lifecycle.RemovalRecords) bool {
 	shape, err := owner.RecordedShape(block, records)
 	return err == nil && shape.Answer == reconciliation.RecordedNoAction
+}
+
+func TestADataDiskWhoseIdentifierIsOutsideTheGrammarNeverLocatesAtTheRoot(t *testing.T) {
+	var request EraseRequest
+	request.Install.Identity.Object = "metal-01"
+	request.Install.Target.Hardware = &installation.Hardware{RootDevice: "/dev/disk/by-id/wwn-0x6000000000000001", WWN: "0x6000000000000001"}
+	long := strings.Repeat("WD ", 40)
+	request.Targets = []EraseTarget{
+		{DeviceName: "/dev/disk/by-id/wwn-0x6000000000000001", Method: EraseLogicalOverwrite, SerialNumber: "ROOT01", WWN: "0x6000000000000001"},
+		{DeviceName: "/dev/disk/by-id/ata-DATA_DISK", Method: EraseLogicalOverwrite, SerialNumber: "WD-ABC 123"},
+		{DeviceName: "/dev/disk/by-id/ata-LONG", Method: EraseLogicalOverwrite, SerialNumber: long},
+	}
+	var locations []string
+	for _, effect := range eraseEffects(request, "") {
+		if _, err := reconciliation.ParseLocation(effect.Location); err != nil {
+			t.Fatalf("the effect %s is outside the location grammar", effect.Line())
+		}
+		locations = append(locations, effect.Location)
+	}
+	want := []string{"machine/metal-01/disk/hex:57442d41424320313233", "machine/metal-01/disk/sha256:" + sha256Hex(long), "machine/metal-01/root"}
+	if !slices.Equal(locations, want) {
+		t.Fatalf("erase effects locate %q, want %q", locations, want)
+	}
+}
+
+func sha256Hex(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }

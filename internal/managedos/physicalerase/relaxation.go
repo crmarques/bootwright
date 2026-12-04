@@ -1,8 +1,11 @@
 package physicalerase
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -193,11 +196,18 @@ func eraseLocation(request EraseRequest, target EraseTarget) string {
 	if hardware := request.Install.Target.Hardware; hardware != nil && eraseRootTarget(target, hardware.RootDevice, hardware, "") {
 		return reconciliation.RootOf(machine)
 	}
+	disk := reconciliation.LocationMachine + "/" + machine + "/" + reconciliation.MachineDisk + "/"
 	for _, id := range []string{target.SerialNumber, target.WWN} {
-		location := reconciliation.LocationMachine + "/" + machine + "/" + reconciliation.MachineDisk + "/" + id
-		if _, err := reconciliation.ParseLocation(location); id != "" && err == nil {
-			return location
+		if _, err := reconciliation.ParseLocation(disk + id); id != "" && err == nil {
+			return disk + id
 		}
 	}
-	return reconciliation.RootOf(machine)
+	id := cmp.Or(target.SerialNumber, target.WWN, eraseTargetName(target))
+	if encoded := disk + "hex:" + hex.EncodeToString([]byte(id)); len(encoded) <= len(disk)+maxDiskReference {
+		return encoded
+	}
+	sum := sha256.Sum256([]byte(id))
+	return disk + "sha256:" + hex.EncodeToString(sum[:])
 }
+
+const maxDiskReference = 200
