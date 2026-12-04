@@ -49,8 +49,9 @@ func applicationValues() packageSymbols {
 		// answers; they bind no replaceable service.
 		// The bytes a group has proved and the meter that states them: a count
 		// the engine reports and a presenter or log reads, and the closed cause
-		// an unknown observation carries, binding no service.
-		"internal/reconciliation/lifecycle": {"Probe": true, "Quiescence": true, "KeptHostAnswer": true, "ByteProgress": true, "ByteMeter": true, "UnknownCause": true},
+		// an unknown observation carries, binding no service. Facts is what a
+		// capability answers about one block's hosts.
+		"internal/reconciliation/lifecycle": {"Probe": true, "Quiescence": true, "KeptHostAnswer": true, "ByteProgress": true, "ByteMeter": true, "UnknownCause": true, "Facts": true},
 		// The two private records an operation opens and hands to the work it
 		// is recording. Each is an owned handle over the area it was opened
 		// from, not a replaceable service.

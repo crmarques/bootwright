@@ -490,9 +490,8 @@ func removalEffect(observed reconciliation.EffectState) reconciliation.EffectSta
 }
 
 func (s Service) released(run invocation, block reconciliation.Block) bool {
-	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-	removal, opts := capability.(PreStopRemoval)
-	return run.unregistered[block.Object] && ok && opts && removal.RequiresPreStopRemoval(block)
+	facts, _ := s.factsOf(block)
+	return run.unregistered[block.Object] && facts.PreStopRemoval
 }
 
 // invoke runs the capability inside the controller runtime. The approved

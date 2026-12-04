@@ -143,27 +143,21 @@ func (s Service) removalFacts(bindings []CapabilityBinding, block reconciliation
 	coverage := s.coverage(block)
 	fact.RemovesHost = coverage != ""
 	fact.RetainsRoot = coverage == reconciliation.CoverageDataDisks || coverage == reconciliation.CoverageWaived
-	online, onlineRemoval := capability.(OnlineRemoval)
-	fact.OnlineRemoval = onlineRemoval && online.RequiresOnlineRemoval(block)
-	preStop, preStops := capability.(PreStopRemoval)
-	fact.PreStop = preStops && preStop.RequiresPreStopRemoval(block)
+	facts, err := s.factsOf(block)
+	if err != nil {
+		return err
+	}
+	fact.OnlineRemoval, fact.PreStop = facts.OnlineRemoval, facts.PreStopRemoval
+	fact.OnlineRetirement = facts.OnlineRetirement
+	if facts.KeptOnline {
+		fact.OnlineKeptHosts = facts.OnlineKept
+	}
 	relaxer, relaxes := capability.(RemovalRelaxer)
 	fact.RelaxesMachine = relaxes && relaxer.RelaxesMachine(block)
 	abandoner, abandons := capability.(RemovalAbandoner)
 	fact.AbandonsMachine = abandons && abandoner.AbandonsMachine(block)
 	_, fact.KeepsHosts = capability.(KeptHostRemoval)
 	fact.RetiresOffline = contractOf(capability).RetiresOffline
-	var err error
-	if retiring, retires := capability.(OnlineRetirement); retires {
-		if fact.OnlineRetirement, err = retiring.OnlineRetirementHosts(block); err != nil {
-			return err
-		}
-	}
-	if keeping, keeps := capability.(OnlineKeptHosts); keeps {
-		if fact.OnlineKeptHosts, err = keeping.OnlineKeptHosts(block); err != nil {
-			return err
-		}
-	}
 	if hosted, hosts := capability.(HostedConsumer); hosts {
 		home, err := hosted.HostObject(block)
 		if err != nil {

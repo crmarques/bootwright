@@ -45,7 +45,7 @@ type liveRetirementCluster struct {
 	calls []string
 }
 
-func (*liveRetirementCluster) HostMachines(reconciliation.Block) ([]string, error) {
+func (*liveRetirementCluster) hostMachines(reconciliation.Block) ([]string, error) {
 	return []string{"example-node-a", "example-node-b"}, nil
 }
 
@@ -59,8 +59,8 @@ func (c *liveRetirementCluster) Contract() hostuse.Contract {
 	return contract
 }
 
-func (c *liveRetirementCluster) OnlineRetirementHosts(block reconciliation.Block) ([]string, error) {
-	return c.HostMachines(block)
+func (c *liveRetirementCluster) onlineRetirementHosts(block reconciliation.Block) ([]string, error) {
+	return c.hostMachines(block)
 }
 
 func (c *liveRetirementCluster) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
@@ -91,7 +91,7 @@ type liveRetirementPreStop struct {
 	fail    bool
 }
 
-func (*liveRetirementPreStop) RequiresPreStopRemoval(reconciliation.Block) bool { return true }
+func (*liveRetirementPreStop) requiresPreStopRemoval(reconciliation.Block) bool { return true }
 
 func (p *liveRetirementPreStop) Destroy(_ context.Context, _ lifecycle.Execution) (lifecycle.Result, error) {
 	p.cluster.calls = append(p.cluster.calls, "pre-stop")
@@ -131,7 +131,7 @@ func testResumedOnlineRetirement(t *testing.T, withPreStop bool, refuse string, 
 		{Binding: lifecycle.CapabilityBinding{Kind: string(api.CephCluster), Implementation: "fixture-cluster"}, Capability: cluster},
 	}
 	var definitions []reconciliation.BlockDefinition
-	hosts, _ := cluster.HostMachines(reconciliation.Block{})
+	hosts, _ := cluster.hostMachines(reconciliation.Block{})
 	var upstream []string
 	for _, name := range hosts {
 		upstream = append(upstream, "machine-"+name)
@@ -179,4 +179,13 @@ func testResumedOnlineRetirement(t *testing.T, withPreStop bool, refuse string, 
 		!slices.Equal(cluster.calls, wantCalls) {
 		t.Fatalf("continuation = %+v (%v), actions %v", next, err, cluster.calls)
 	}
+}
+
+func (c *liveRetirementCluster) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	hosts, err := c.hostMachines(block)
+	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, hosts), Bound: true, OnlineRetirement: hosts}, err
+}
+
+func (*liveRetirementPreStop) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{PreStopRemoval: true}, nil
 }

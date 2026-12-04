@@ -106,7 +106,7 @@ func TestACephBlockIsTakenBackFromKeptHostsOnlyWhileNothingHandedOutAccess(t *te
 	if refusal := capability.KeptHostsRefusal(keptRequestBlock(t, physical), lifecycle.RemovalRecords{State: reconciliation.BlockDone}, lifecycle.HostsKept).Refusal(); !strings.Contains(refusal, "B491") {
 		t.Fatalf("a done cluster with a physical host answered %q", refusal)
 	}
-	hosts, err := capability.OnlineKeptHosts(keptRequestBlock(t, providedStretchRequest(t)))
+	hosts, err := onlineKeptHosts(capability, keptRequestBlock(t, providedStretchRequest(t)))
 	if err != nil || !slices.Equal(hosts, requestMachines(providedStretchRequest(t))) || !slices.Contains(hosts, "tie") {
 		t.Fatalf("the cluster runs its teardown on %v (%v), want every host Machine, the provided one included", hosts, err)
 	}

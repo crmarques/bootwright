@@ -207,6 +207,8 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	}, nil
 }
 
+func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+
 // Destroy removes nothing. Clients are shared host dependencies that outlive
 // the context that selected them, exactly as setup's packages do, so the
 // inverse of this block is the explicit decision to retain them.

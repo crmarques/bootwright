@@ -128,7 +128,7 @@ func (plantedDeletion) DeletesMachine(reconciliation.Block) bool { return true }
 func TestTheFacetsGoldenShowsAPlantedFacet(t *testing.T) {
 	t.Parallel()
 	facets := lifecycleFacets(t)
-	for _, facet := range []string{"MachineDeletion", "KeptHostRemoval", "HostBound", "OnlineRemoval", "ProducedOutputProvider", "bindingProver"} {
+	for _, facet := range []string{"MachineDeletion", "KeptHostRemoval", "ProducedOutputProvider", "bindingProver"} {
 		if _, found := facets[facet]; !found && facet != "bindingProver" {
 			t.Errorf("the facet list lacks %s", facet)
 		}
@@ -208,26 +208,43 @@ func TestEveryBindingFacetIsAContractRow(t *testing.T) {
 	}
 }
 
-// undeclaredNeeds names every binding whose capability is HostBound and
-// declares no retirement need the engine knows, so its removal never
-// retires with its hosts by accident of a missing answer.
-func undeclaredNeeds(resolver lifecycle.CapabilityResolver) []string {
+// undeclaredNeeds names every binding with a corpus block whose facts bind
+// it to its hosts and that declares no retirement need the engine knows, so
+// its removal never retires with its hosts by accident of a missing answer.
+func undeclaredNeeds(resolver lifecycle.CapabilityResolver, blocks []reconciliation.Block) []string {
 	var undeclared []string
-	for _, binding := range resolver.Bindings() {
-		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
-		if _, binds := capability.(lifecycle.HostBound); !binds {
+	for _, block := range blocks {
+		capability, ok := resolver.Resolve(block.Kind, block.Implementation)
+		if !ok {
 			continue
 		}
-		if !reconciliation.KnownNeed(capability.Contract().RetirementNeed) {
-			undeclared = append(undeclared, binding.Kind+"/"+binding.Implementation)
+		if facts, _ := capability.Facts(block); !facts.Bound {
+			continue
+		}
+		named := block.Kind + "/" + block.Implementation
+		if !reconciliation.KnownNeed(capability.Contract().RetirementNeed) && !slices.Contains(undeclared, named) {
+			undeclared = append(undeclared, named)
 		}
 	}
 	return undeclared
 }
 
+func corpusBlocks(t *testing.T) []reconciliation.Block {
+	t.Helper()
+	var blocks []reconciliation.Block
+	for _, planned := range plannedCorpus(t) {
+		blocks = append(blocks, planned.plan.Plan.Blocks...)
+	}
+	return blocks
+}
+
 type plantedHostBound struct{ lifecycle.Capability }
 
-func (plantedHostBound) HostMachines(reconciliation.Block) ([]string, error) { return nil, nil }
+func (p plantedHostBound) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	facts, err := p.Capability.Facts(block)
+	facts.Bound = true
+	return facts, err
+}
 
 type plantedUnknownNeed struct{ plantedHostBound }
 
@@ -243,13 +260,14 @@ func (p plantedUnknownNeed) Contract() capability.Contract {
 func TestEveryHostBoundCapabilityDeclaresItsRetirementNeed(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	if undeclared := undeclaredNeeds(resolver); len(undeclared) != 0 {
-		t.Fatalf("HostBound bindings declare no known retirement need: %v", undeclared)
+	blocks := corpusBlocks(t)
+	if undeclared := undeclaredNeeds(resolver, blocks); len(undeclared) != 0 {
+		t.Fatalf("host-bound bindings declare no known retirement need: %v", undeclared)
 	}
 	for name, planted := range map[string]lifecycle.Capability{"no need": plantedHostBound{resolver[0].capability}, "an unknown need": plantedUnknownNeed{plantedHostBound{resolver[0].capability}}} {
 		with := slices.Clone(resolver)
 		with[0].capability = planted
-		if undeclared := undeclaredNeeds(with); !slices.Equal(undeclared, []string{resolver[0].kind + "/" + resolver[0].implementation}) {
+		if undeclared := undeclaredNeeds(with, blocks); !slices.Equal(undeclared, []string{resolver[0].kind + "/" + resolver[0].implementation}) {
 			t.Errorf("a planted HostBound capability with %s is reported as %v", name, undeclared)
 		}
 	}

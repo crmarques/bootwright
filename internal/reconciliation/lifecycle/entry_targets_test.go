@@ -239,7 +239,7 @@ type nodeCluster struct {
 	nodes []string
 }
 
-func (c nodeCluster) NodeMachines(reconciliation.Block) ([]string, error) { return c.nodes, nil }
+func (c nodeCluster) nodeMachines(reconciliation.Block) ([]string, error) { return c.nodes, nil }
 
 type hostedPower struct{ *fleetPower }
 
@@ -332,3 +332,5 @@ func TestAContainedMachineIsOffOnlyWhenEveryHostNodeReadsOff(t *testing.T) {
 		t.Fatalf("entry read the contained Machine itself: %v", hosted.readings)
 	}
 }
+
+func (c nodeCluster) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }

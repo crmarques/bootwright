@@ -482,12 +482,14 @@ func (s Service) keptUntouched(block reconciliation.Block, bound, hosts []string
 
 func (s Service) keptNamed(whole reconciliation.Plan, block reconciliation.Block, keeps bool) ([]string, bool, error) {
 	named, err := s.namedMachines(whole, block)
-	online, runs := s.capabilityOf(block).(OnlineKeptHosts)
-	if err != nil || !keeps || !runs {
+	if err != nil || !keeps {
 		return named, false, err
 	}
-	hosts, err := online.OnlineKeptHosts(block)
-	return append(named, hosts...), true, err
+	facts, err := s.factsOf(block)
+	if !facts.KeptOnline {
+		return named, false, nil
+	}
+	return append(named, facts.OnlineKept...), true, err
 }
 
 func releasedKept(name string, floor stagedFloor, block reconciliation.Block, kept KeptHostRemoval, machines []string, online bool, virtual map[string]bool, readOf func(string) (RemovalRecords, error)) error {
@@ -544,7 +546,7 @@ func (s Service) keptOnline(name string, floor stagedFloor, whole reconciliation
 			continue
 		}
 		_, keeps := s.capabilityOf(dependency).(KeptHostRemoval)
-		if _, online := s.capabilityOf(dependency).(OnlineKeptHosts); keeps && online {
+		if facts, _ := s.factsOf(dependency); keeps && facts.KeptOnline {
 			return destroyStageKeepsHost.Fail("the step "+block.ID+" is taken back from its kept hosts with the teardown of the step "+id+" it depends on, which this staged destroy keeps",
 				"take back both with "+contextCommand(name, "destroy --dry-run", "--stage", string(floor.stage))+", which names no cluster, or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 		}
@@ -675,21 +677,12 @@ func (s Service) namedMachines(whole reconciliation.Plan, block reconciliation.B
 			machines = append(machines, dependency.Object)
 		}
 	}
-	if bound, binds := s.capabilityOf(block).(HostBound); binds {
-		hosts, err := bound.HostMachines(block)
-		if err != nil {
-			return nil, err
-		}
-		machines = append(machines, hosts...)
+	facts, err := s.factsOf(block)
+	if err != nil {
+		return nil, err
 	}
-	if bound, binds := s.capabilityOf(block).(NodeBound); binds {
-		nodes, err := bound.NodeMachines(block)
-		if err != nil {
-			return nil, err
-		}
-		machines = append(machines, nodes...)
-	}
-	return machines, nil
+	machines = append(machines, facts.Machines(RunsOn)...)
+	return append(machines, facts.Machines(NodeOf)...), nil
 }
 
 func (s Service) retiresWith(whole reconciliation.Plan, block reconciliation.Block, answered map[string][]string, machines []string) bool {

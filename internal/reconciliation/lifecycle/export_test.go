@@ -169,13 +169,8 @@ func (r sharedResolver) Resolve(kind, implementation string) (Capability, bool) 
 	}
 	reader, reads := p.Capability.(MachineStartPower)
 	recorded, records := p.Capability.(RecordedRemoval)
-	nodes, binds := p.Capability.(NodeBound)
+	p.nodes = !reads && !records
 	switch {
-	case binds && !reads && !records:
-		return struct {
-			plannedCapability
-			NodeBound
-		}{p, nodes}, true
 	case reads && records:
 		return struct {
 			plannedCapability
@@ -225,6 +220,7 @@ type plannedCapability struct {
 	Capability
 	plan  CapabilityPlan
 	peers []BoundCapability
+	nodes bool
 }
 
 func (p plannedCapability) Plan(context.Context, PlanInput) (CapabilityPlan, error) {
@@ -258,18 +254,32 @@ func (p plannedCapability) Keep(ctx context.Context, execution Execution) ([]Pro
 	return nil, nil
 }
 
-func (p plannedCapability) HostMachines(block reconciliation.Block) ([]string, error) {
-	if bound, ok := p.Capability.(HostBound); ok {
-		return bound.HostMachines(block)
+// Facts answers the wrapped capability's facts as a block bound to its hosts
+// that names no node or kept-online host, as the wrapper has always answered.
+func (p plannedCapability) Facts(block reconciliation.Block) (Facts, error) {
+	facts, err := p.Capability.Facts(block)
+	if err != nil {
+		facts = Facts{}
 	}
-	return nil, nil
+	facts.Bound, facts.KeptOnline, facts.OnlineKept = true, false, nil
+	hosts := LinkHosts(RunsOn, facts.Machines(RunsOn))
+	if p.nodes {
+		hosts = append(hosts, LinkHosts(NodeOf, facts.Machines(NodeOf))...)
+	}
+	facts.Hosts = hosts
+	return facts, err
+}
+
+func (p plannedCapability) hostMachines(block reconciliation.Block) ([]string, error) {
+	facts, err := p.Facts(block)
+	return facts.Machines(RunsOn), err
 }
 
 func (p plannedCapability) Hosts(block reconciliation.Block) ([]hostuse.HostUse, error) {
 	if answering, ok := p.Capability.(Hosts); ok {
 		return answering.Hosts(block)
 	}
-	return placedOn(p.HostMachines(block))
+	return placedOn(p.hostMachines(block))
 }
 
 func (p plannedCapability) CleansSurvivors(block reconciliation.Block) ([]string, error) {
@@ -293,23 +303,11 @@ func (p plannedCapability) ReleasesRetainedRoots(block reconciliation.Block) (bo
 	return true, nil
 }
 
-func (p plannedCapability) RequiresOnlineRemoval(block reconciliation.Block) bool {
-	online, ok := p.Capability.(OnlineRemoval)
-	return ok && online.RequiresOnlineRemoval(block)
-}
-
 func (p plannedCapability) PowerContainer(block reconciliation.Block) (reconciliation.ObjectRef, error) {
 	if contained, ok := p.Capability.(PowerContainment); ok {
 		return contained.PowerContainer(block)
 	}
 	return reconciliation.ObjectRef{}, nil
-}
-
-func (p plannedCapability) OnlineRetirementHosts(block reconciliation.Block) ([]string, error) {
-	if online, ok := p.Capability.(OnlineRetirement); ok {
-		return online.OnlineRetirementHosts(block)
-	}
-	return nil, nil
 }
 
 func (p plannedCapability) ProjectedPaths() []ProjectedPath {

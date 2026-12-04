@@ -66,7 +66,7 @@ frozen `Block`; the capability decodes its own request and nothing else does.
 ## Facts the engine supplies
 
 The engine passes facts it already holds through existing ports, so the port
-need not rediscover them: the hosts of a block (`HostBound.HostMachines`), its
+need not rediscover them: the hosts of a block (its `runs-on` `Facts`), its
 secret references (`SecretReferencer`), the inputs it consumes and the outputs
 it provides (`ProducedInputConsumer`, `ProducedOutputProvider`), the stage
 tails it consumes (`StageTailConsumer`) and `Removal.ReplaySafe`. The plan adds

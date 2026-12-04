@@ -16,7 +16,7 @@ type powerClusterNodes struct{ Capability }
 
 func (powerClusterNodes) Contract() capability.Contract { return capability.Contract{} }
 
-func (powerClusterNodes) NodeMachines(reconciliation.Block) ([]string, error) {
+func (powerClusterNodes) nodeMachines(reconciliation.Block) ([]string, error) {
 	return []string{"node-b", "node-a"}, nil
 }
 
@@ -27,7 +27,7 @@ type powerCephHosts struct {
 
 func (powerCephHosts) Contract() capability.Contract { return capability.Contract{} }
 
-func (c powerCephHosts) HostMachines(reconciliation.Block) ([]string, error) {
+func (c powerCephHosts) hostMachines(reconciliation.Block) ([]string, error) {
 	return c.hosts, nil
 }
 
@@ -237,3 +237,15 @@ func TestAnAddedStepNeverStartsAProvidedMachine(t *testing.T) {
 		t.Fatalf("started %v (%v), want only the managed Machines", started, err)
 	}
 }
+
+func (c powerClusterNodes) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
+}
+
+func (c powerCephHosts) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
+}
+
+func (powerEntry) Facts(reconciliation.Block) (Facts, error) { return Facts{}, nil }
+
+func (reachMachineCapability) Facts(reconciliation.Block) (Facts, error) { return Facts{}, nil }

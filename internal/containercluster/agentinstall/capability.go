@@ -166,6 +166,10 @@ func (c MediaCapability) Removal(ctx context.Context, block reconciliation.Block
 	}, nil
 }
 
+func (MediaCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
+
 // KeptHostsRefusal admits the media's removal while its nodes stay, since it
 // touches only what the controller published; its installation's answer decides.
 func (MediaCapability) KeptHostsRefusal(reconciliation.Block, lifecycle.RemovalRecords, lifecycle.HostFate) lifecycle.KeptHostAnswer {

@@ -123,6 +123,10 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 	}, nil
 }
 
+func (MachineCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
+
 func (c MachineCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	return lifecycle.MutateBlock(ctx, c.mutation("apply"), execution, "apply")
 }

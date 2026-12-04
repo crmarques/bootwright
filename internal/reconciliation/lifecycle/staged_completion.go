@@ -108,6 +108,14 @@ func (s Service) capabilityOf(block reconciliation.Block) Capability {
 	return capability
 }
 
+func (s Service) factsOf(block reconciliation.Block) (Facts, error) {
+	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
+	if !ok || capability == nil {
+		return Facts{}, nil
+	}
+	return capability.Facts(block)
+}
+
 func goneObjects(owned reconciliation.Plan, taken []string) []reconciliation.ObjectRef {
 	var gone, kept []reconciliation.ObjectRef
 	for _, block := range owned.Blocks {

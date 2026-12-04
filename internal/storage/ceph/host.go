@@ -847,16 +847,18 @@ func (HostCapability) ReleasesRetainedRoots(block reconciliation.Block) (bool, e
 	return !erasedRoot(host), nil
 }
 
-func (HostCapability) HostMachines(block reconciliation.Block) ([]string, error) {
+func (HostCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	facts := lifecycle.Facts{Bound: true, KeptOnline: true}
 	r, err := DecodeHostRequest(block.Request)
 	if err != nil {
-		return nil, err
+		return facts, err
 	}
 	host, _ := r.target()
-	if !host.RetainRoot {
-		return nil, nil
+	if host.RetainRoot {
+		facts.Hosts = lifecycle.LinkHosts(lifecycle.RunsOn, installedMachines(Request{Hosts: r.Cluster.Hosts}))
 	}
-	return installedMachines(Request{Hosts: r.Cluster.Hosts}), nil
+	facts.OnlineKept = []string{host.Machine}
+	return facts, nil
 }
 
 func (HostCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {

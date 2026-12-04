@@ -59,8 +59,7 @@ func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
 func (s Service) preStopRemoval(plan reconciliation.Plan, boundary *removalPhases) {
 	boundary.preStop, boundary.preStopMachines = map[string]bool{}, map[string]bool{}
 	for _, block := range plan.Blocks {
-		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-		if removal, opts := capability.(PreStopRemoval); ok && opts && removal.RequiresPreStopRemoval(block) {
+		if facts, _ := s.factsOf(block); facts.PreStopRemoval {
 			boundary.preStop[block.ID] = true
 		}
 	}
@@ -120,11 +119,8 @@ func (s Service) hostRoles(plan reconciliation.Plan) (map[string]bool, map[strin
 }
 
 func (s Service) survivingHosts(block reconciliation.Block, installed, claimed map[string]bool) map[string]bool {
-	var leaving []string
-	bound, binds := s.capabilityOf(block).(HostBound)
-	if binds {
-		leaving, _ = bound.HostMachines(block)
-	}
+	facts, _ := s.factsOf(block)
+	leaving, binds := facts.Machines(RunsOn), facts.Bound
 	survives := map[string]bool{}
 	for _, machine := range s.hostsOf(block) {
 		survives[machine] = !installed[machine] && (claimed[machine] || binds && !slices.Contains(leaving, machine))
@@ -167,11 +163,10 @@ func machinesDeferred(hosts []string, plan reconciliation.Plan, deferred map[str
 func (s Service) deferral(plan reconciliation.Plan, retired map[string]bool) removalPhases {
 	boundary := removalPhases{effects: map[string]bool{}, machines: map[string]bool{}}
 	for _, block := range plan.Blocks {
-		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-		if !ok || retired[block.ID] {
+		if retired[block.ID] {
 			continue
 		}
-		if online, ok := capability.(OnlineRemoval); ok && online.RequiresOnlineRemoval(block) {
+		if facts, _ := s.factsOf(block); facts.OnlineRemoval {
 			boundary.effects[block.ID] = true
 		}
 	}
@@ -291,11 +286,8 @@ func (s Service) coverageFacts(plan reconciliation.Plan) (map[string]string, map
 			covers[block.ID] = coverage
 		}
 		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-		bound, binds := capability.(HostBound)
-		if !ok || !binds || s.recordsNothing(block) || len(s.hostsOf(block)) == 0 {
-			continue
-		}
-		if leaving, err := bound.HostMachines(block); err != nil || len(leaving) == 0 {
+		facts, err := s.factsOf(block)
+		if !ok || !facts.Bound || s.recordsNothing(block) || len(s.hostsOf(block)) == 0 || err != nil || len(facts.Machines(RunsOn)) == 0 {
 			continue
 		}
 		if need := retirementNeed(capability, block); reconciliation.KnownNeed(need) {
@@ -390,14 +382,13 @@ func (s Service) home(plan reconciliation.Plan, consumer reconciliation.Block, c
 		if block.Kind != home.Kind || block.Object != home.Object {
 			continue
 		}
-		resolved, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-		nodes, binds := resolved.(NodeBound)
-		if !ok || !binds {
-			continue
-		}
-		found, err := nodes.NodeMachines(block)
-		if err != nil || len(found) == 0 {
+		facts, err := s.factsOf(block)
+		if err != nil {
 			return home, nil
+		}
+		found := facts.Machines(NodeOf)
+		if len(found) == 0 {
+			continue
 		}
 		machines = append(machines, found...)
 	}
@@ -533,11 +524,8 @@ func pendingRetirements(plan reconciliation.Plan, phases removalPhases, states m
 
 func (s Service) boundNeed(block reconciliation.Block) (string, bool) {
 	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-	bound, binds := capability.(HostBound)
-	if !ok || !binds || s.recordsNothing(block) {
-		return "", false
-	}
-	if leaving, err := bound.HostMachines(block); err != nil || len(leaving) == 0 {
+	facts, err := s.factsOf(block)
+	if !ok || !facts.Bound || s.recordsNothing(block) || err != nil || len(facts.Machines(RunsOn)) == 0 {
 		return "", false
 	}
 	need := retirementNeed(capability, block)
@@ -546,12 +534,10 @@ func (s Service) boundNeed(block reconciliation.Block) (string, bool) {
 
 func (s Service) witnessHosts(block reconciliation.Block) []string {
 	machines := s.hostsOf(block)
-	if bound, binds := s.capabilityOf(block).(HostBound); binds {
-		leaving, _ := bound.HostMachines(block)
-		for _, machine := range leaving {
-			if !slices.Contains(machines, machine) {
-				machines = append(machines, machine)
-			}
+	facts, _ := s.factsOf(block)
+	for _, machine := range facts.Machines(RunsOn) {
+		if !slices.Contains(machines, machine) {
+			machines = append(machines, machine)
 		}
 	}
 	return machines

@@ -234,11 +234,9 @@ func (c ConsumerCapability) Observe(ctx context.Context, e lifecycle.Execution) 
 	lifecycle.ClearProduced(result.Produced)
 	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, nil
 }
-func (ConsumerCapability) RequiresOnlineRemoval(reconciliation.Block) bool { return true }
-
-func (ConsumerCapability) HostMachines(block reconciliation.Block) ([]string, error) {
+func (ConsumerCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	r, err := DecodeConsumerRequest(block.Request)
-	return boundMachines(r.Machines, r.Provided), err
+	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, boundMachines(r.Machines, r.Provided)), Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}, err
 }
 func (c ConsumerCapability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	if err := ctx.Err(); err != nil {

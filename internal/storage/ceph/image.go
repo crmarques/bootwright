@@ -261,6 +261,10 @@ func (ImageCapability) Removal(ctx context.Context, block reconciliation.Block) 
 	return lifecycle.Removal{Description: description, Impacts: impacts, Consumes: []string{}}, nil
 }
 
+func (ImageCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
+
 func imageRefusals() map[string]error {
 	out := map[string]error{"image-digest-mismatch": imageDigestMismatch()}
 	for _, reason := range []string{"request", "artifact", "material", "discovery", "timeout", "unknown", "adapter-exception"} {

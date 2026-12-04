@@ -35,14 +35,6 @@ func retiresManagers(r Request) bool {
 	return physical && (retained || removes)
 }
 
-func (Capability) OnlineRetirementHosts(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeRequest(block.Request)
-	if err != nil || !retiresManagers(r) {
-		return nil, err
-	}
-	return managerRetirementMachines(r), nil
-}
-
 func managerRetirementMachines(r Request) []string {
 	var machines []string
 	for _, host := range r.Hosts {

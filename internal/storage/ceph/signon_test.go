@@ -439,11 +439,11 @@ func TestSignOnRetiresWithItsHostsAndRefusesOnlineRemoval(t *testing.T) {
 	if err != nil || got.Outcome != reconciliation.OutcomeChanged || !strings.Contains(string(got.Evidence), FSIDFor("apply-original", "example")) {
 		t.Fatalf("the retired sign-on is %+v (%+v)", got, diagnostics.Of(err))
 	}
-	machines, err := NewSignOn(nil).HostMachines(e.Block)
+	machines, err := boundHosts(NewSignOn(nil), e.Block)
 	if err != nil || len(machines) == 0 {
 		t.Fatalf("the sign-on retires with %v (%v)", machines, err)
 	}
-	if !NewSignOn(nil).RequiresOnlineRemoval(e.Block) {
+	if !requiresOnlineRemoval(NewSignOn(nil), e.Block) {
 		t.Fatal("the sign-on needs no online removal")
 	}
 }

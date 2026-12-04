@@ -169,7 +169,6 @@ func (ReplicationCapability) Removal(ctx context.Context, b reconciliation.Block
 	r, err := DecodeReplicationRequest(b.Request)
 	return replicationRemoval(reconciliation.Destroy, r), err
 }
-func (ReplicationCapability) RequiresOnlineRemoval(reconciliation.Block) bool { return true }
 func (ReplicationCapability) identity(ctx context.Context, e lifecycle.Execution) (ReplicationRequest, error) {
 	if err := ctx.Err(); err != nil {
 		return ReplicationRequest{}, err
@@ -286,12 +285,15 @@ func (c ReplicationCapability) Observe(ctx context.Context, e lifecycle.Executio
 	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence}, nil
 }
 
-func (ReplicationCapability) HostMachines(b reconciliation.Block) ([]string, error) {
+func (ReplicationCapability) Facts(b reconciliation.Block) (lifecycle.Facts, error) {
+	facts := lifecycle.Facts{Bound: true, OnlineRemoval: true, KeptOnline: true}
 	r, err := DecodeReplicationRequest(b.Request)
+	facts.OnlineKept = append(append([]string{}, r.Primary.Machines...), r.Secondary.Machines...)
 	if err != nil {
-		return nil, err
+		return facts, err
 	}
-	return boundMachines(replicationMachines(r), append(slices.Clone(r.Primary.Provided), r.Secondary.Provided...)), nil
+	facts.Hosts = lifecycle.LinkHosts(lifecycle.RunsOn, boundMachines(replicationMachines(r), append(slices.Clone(r.Primary.Provided), r.Secondary.Provided...)))
+	return facts, nil
 }
 func replicationMachines(r ReplicationRequest) []string {
 	names := append(slices.Clone(r.Primary.Machines), r.Secondary.Machines...)

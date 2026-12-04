@@ -42,7 +42,11 @@ func (s Service) provedExecution(ctx context.Context, view View, operation opera
 				err = engineOtherBuild.Fail("this executable provides no "+block.Implementation+" to read block "+block.ID, removeWith(operation.Executable))
 				break
 			}
-			if _, why := capability.Removal(ctx, block); why != nil {
+			_, why := capability.Removal(ctx, block)
+			if why == nil {
+				_, why = capability.Facts(block)
+			}
+			if why != nil {
 				err = unreadable(block, operation.Executable, why)
 				break
 			}

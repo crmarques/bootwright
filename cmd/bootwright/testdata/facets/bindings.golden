@@ -59,7 +59,6 @@ binding Machine machine-kubevirt-v1 substrate-machine
   Hosts
   MachineDeletion
   MachineStartPower
-  OnlineRemoval
   PowerContainment
   ProducedInputConsumer
   ProvingClaimer
@@ -95,7 +94,6 @@ binding Machine os-install-anaconda-v1 os-install
   ControllerPrecursor
   Hosts
   KeyRoleReferencer
-  PreStopRemoval
   Projector
   RemovalUnregisterer
   SecretClassifier
@@ -130,9 +128,7 @@ binding Machine os-provided-time-v1 os-provided-time
   bindingProver
 binding Machine os-host-firewall-v1 os-host-firewall
   ControllerPrecursor
-  HostBound
   Hosts
-  OnlineRemoval
   SecretClassifier
   SecretReferencer
   bindingProver
@@ -162,7 +158,6 @@ binding OpenShiftCluster cluster-install-agent-v1 cluster-install
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
-  NodeBound
   ProducedIdentifier
   ProducedInputConsumer
   ProducedOutputProvider
@@ -174,14 +169,10 @@ binding OpenShiftCluster cluster-install-agent-v1 cluster-install
 binding CephCluster storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -195,14 +186,10 @@ binding CephCluster storage-ceph-core-v1 storage-core
 binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -216,14 +203,10 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
 binding CephPool storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -237,14 +220,10 @@ binding CephPool storage-ceph-core-v1 storage-core
 binding CephRBDImage storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -258,14 +237,10 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
 binding CephFilesystem storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -279,14 +254,10 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
 binding CephSubvolume storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -300,14 +271,10 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
 binding CephClient storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -321,14 +288,10 @@ binding CephClient storage-ceph-core-v1 storage-core
 binding CephObjectGateway storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -342,14 +305,10 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
 binding CephObjectUser storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -363,14 +322,10 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
 binding CephObjectBucket storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -384,14 +339,10 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
 binding CephNFSExport storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -405,14 +356,10 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
 binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   AdminCredentialUpdater
   Discoverer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
-  OnlineRemoval
-  OnlineRetirement
   Projector
   RetainedRootRelease
   SecretClassifier
@@ -429,12 +376,9 @@ binding CephCluster storage-ceph-image-v1 storage-image
   SecretClassifier
   SecretReferencer
 binding CephConsumer ceph-export-v1 storage-consumer
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
-  OnlineKeptHosts
-  OnlineRemoval
   ProducedOutputProvider
   SecretClassifier
   SecretReferencer
@@ -442,12 +386,10 @@ binding CephConsumer ceph-export-v1 storage-consumer
   retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-host-v1 storage-host
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
-  OnlineKeptHosts
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -462,12 +404,9 @@ binding CephCluster storage-ceph-physical-retirement-v1 storage-physical-retirem
   SecretClassifier
   SecretReferencer
 binding CephSMBResource storage-ceph-smb-v1 storage-smb
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
-  OnlineKeptHosts
-  OnlineRemoval
   SecretClassifier
   SecretReferencer
   retirement-need=host-released
@@ -476,12 +415,9 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   AddedObjectsAdmitter
   ApplyOnlyMaterial
   DeltaAdmitter
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
-  OnlineKeptHosts
-  OnlineRemoval
   SecretClassifier
   SecretReferencer
   SignOnSuspender
@@ -489,12 +425,9 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   retirement-need=host-released
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephReplication storage-ceph-replication-v1 storage-replication
-  HostBound
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
-  OnlineKeptHosts
-  OnlineRemoval
   SecretClassifier
   SecretReferencer
   retirement-need=host-released
@@ -575,9 +508,7 @@ binding Machine machine-enrollment-v1 machine-enrollment
   startChecker
 binding Machine os-disk-discovery-v1 os-disk-discovery
   DiskRereading
-  HostBound
   Hosts
-  PreStopRemoval
   ProofLessor
   RecordedRemoval
   SecretClassifier

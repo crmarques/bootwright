@@ -51,7 +51,7 @@ func (s needingStep) Contract() capability.Contract {
 	return contract
 }
 
-func (needingStep) RequiresOnlineRemoval(reconciliation.Block) bool { return false }
+func (needingStep) requiresOnlineRemoval(reconciliation.Block) bool { return false }
 
 func (needingStep) Quiescent(context.Context, Probe) (Quiescence, error) {
 	return Quiescence{State: Quiescent, Reason: "its own removal takes it back"}, nil
@@ -346,3 +346,5 @@ func TestAReplacementWithoutASourceReopensADoneLeavingStep(t *testing.T) {
 		t.Fatalf("the replacement takes over %v, want the done leaving step too", scope.owned.Blocks)
 	}
 }
+
+func (c needingStep) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }

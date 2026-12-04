@@ -210,7 +210,7 @@ func TestReplicationCompletesFromBothOriginalClusterProofs(t *testing.T) {
 	if _, err := DecodeReplicationRequest(completedBytes); err == nil {
 		t.Fatal("runtime scopes admitted as canonical request")
 	}
-	machines, err := NewReplication(nil).HostMachines(e.Block)
+	machines, err := boundHosts(NewReplication(nil), e.Block)
 	if err != nil || len(machines) != 6 {
 		t.Fatalf("retirement machines: %v %v", machines, err)
 	}

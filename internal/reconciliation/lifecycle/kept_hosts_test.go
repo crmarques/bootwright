@@ -80,7 +80,7 @@ type keptNodeInstall struct {
 	refuse   string
 }
 
-func (c *keptNodeInstall) NodeMachines(reconciliation.Block) ([]string, error) {
+func (c *keptNodeInstall) nodeMachines(reconciliation.Block) ([]string, error) {
 	return c.nodes, c.nodesErr
 }
 
@@ -660,4 +660,8 @@ func TestAContinuedStagedDestroyRebindsTheAccessCredentialOfAKeptNode(t *testing
 	if read := cluster.takeReadings(); !allOf(read["node-1"], "second") || !allOf(read["node-2"], "second") {
 		t.Fatalf("the continuation's kept-power readings presented %v, want the rebound version", read)
 	}
+}
+
+func (c *keptNodeInstall) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
 }

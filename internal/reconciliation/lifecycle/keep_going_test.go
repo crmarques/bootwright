@@ -6,6 +6,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -295,14 +296,25 @@ func TestKeepGoingHoldsBackOnlyTheConfinedFailuresDomain(t *testing.T) {
 	}
 }
 
+// hostedRemoval names each block's host Machines; the unreadable block's
+// Machines become unreadable once its removal ran, after the removal plan
+// read them.
 type hostedRemoval struct {
 	*refusingRemoval
 	hosts      map[string][]string
 	unreadable string
+	ran        atomic.Bool
 }
 
-func (h *hostedRemoval) HostMachines(block reconciliation.Block) ([]string, error) {
-	if block.ID == h.unreadable {
+func (h *hostedRemoval) Destroy(ctx context.Context, execution Execution) (Result, error) {
+	if execution.Block.ID == h.unreadable {
+		defer h.ran.Store(true)
+	}
+	return h.refusingRemoval.Destroy(ctx, execution)
+}
+
+func (h *hostedRemoval) hostMachines(block reconciliation.Block) ([]string, error) {
+	if block.ID == h.unreadable && h.ran.Load() {
 		return nil, errors.New("the host Machines cannot be read")
 	}
 	return h.hosts[block.ID], nil
@@ -345,4 +357,8 @@ func TestKeepGoingStopsAdmissionWhenTheConfinedFailuresMachinesAreUnreadable(t *
 	if failed := slices.Index(destroys, "worker-a"); failed < 0 || len(destroys[failed+1:]) != 0 {
 		t.Fatalf("removals after a confined failure with unreadable Machines = %v", destroys)
 	}
+}
+
+func (c *hostedRemoval) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
 }

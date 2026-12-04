@@ -216,6 +216,8 @@ type Capability interface {
 	// would be removed under the authorization its apply acknowledged instead
 	// of the authorization removing it needs.
 	Removal(context.Context, reconciliation.Block) (Removal, error)
+	// Facts reads one frozen block's host links and removal phase, never frozen into a plan.
+	Facts(reconciliation.Block) (Facts, error)
 	Apply(context.Context, Execution) (Result, error)
 	// Observe reads a frozen block of an apply, read-only, and reports the
 	// state of the apply's effect.
@@ -281,24 +283,6 @@ type MachineStartPower interface {
 // PowerContainment names the cluster whose node Machines contain a Machine's power, or none.
 type PowerContainment interface {
 	PowerContainer(reconciliation.Block) (reconciliation.ObjectRef, error)
-}
-
-// OnlineRemoval defers quiescence only for Machines following its effects in
-// the removal graph. Every online effect must be proved removed before their
-// inverses; the operator, never destroy, stops Machines that remain live.
-type OnlineRemoval interface {
-	RequiresOnlineRemoval(reconciliation.Block) bool
-}
-
-type OnlineRetirement interface {
-	OnlineRetirementHosts(reconciliation.Block) ([]string, error)
-}
-
-// PreStopRemoval runs an inverse before every other inverse of a removal and the stop proof
-// of the Machines following it. A capability opts in only an inverse that touches its own
-// Machine's guest and published content and that no other block's inverse or retirement reads.
-type PreStopRemoval interface {
-	RequiresPreStopRemoval(reconciliation.Block) bool
 }
 
 type RemovalRelaxer interface {
@@ -391,10 +375,6 @@ type RootReset struct {
 	Step    string
 }
 
-type OnlineKeptHosts interface {
-	OnlineKeptHosts(reconciliation.Block) ([]string, error)
-}
-
 type RemovalUnregisterer interface {
 	Unregistered(context.Context, reconciliation.Block) (Removal, bool, error)
 }
@@ -405,10 +385,6 @@ type RemovalUnregisterer interface {
 type RemovalAbandoner interface {
 	AbandonsMachine(reconciliation.Block) bool
 	Abandon(context.Context, reconciliation.Block) (Removal, error)
-}
-
-type HostBound interface {
-	HostMachines(reconciliation.Block) ([]string, error)
 }
 
 type Hosts interface {
@@ -464,8 +440,48 @@ type HostedConsumer interface {
 	HostObject(reconciliation.Block) (reconciliation.ObjectRef, error)
 }
 
-type NodeBound interface {
-	NodeMachines(reconciliation.Block) ([]string, error)
+type HostRelation string
+
+const (
+	RunsOn HostRelation = "runs-on"
+	NodeOf HostRelation = "node-of"
+)
+
+type HostLink struct {
+	Machine  string
+	Relation HostRelation
+}
+
+// Facts is what one frozen block declares about its hosts and the phase of its
+// removal (state-reconciliation.md "Capability contract"). Bound says its
+// effect leaves with its runs-on Machines and stays on its other hosts;
+// PreStopRemoval only for an inverse no other block's inverse or retirement reads.
+type Facts struct {
+	Hosts            []HostLink
+	Bound            bool
+	OnlineRemoval    bool
+	PreStopRemoval   bool
+	OnlineRetirement []string
+	KeptOnline       bool
+	OnlineKept       []string
+}
+
+func LinkHosts(relation HostRelation, machines []string) []HostLink {
+	links := make([]HostLink, 0, len(machines))
+	for _, machine := range machines {
+		links = append(links, HostLink{Machine: machine, Relation: relation})
+	}
+	return links
+}
+
+func (f Facts) Machines(relation HostRelation) []string {
+	var machines []string
+	for _, link := range f.Hosts {
+		if link.Relation == relation {
+			machines = append(machines, link.Machine)
+		}
+	}
+	return machines
 }
 
 type SurvivingConsumer struct {

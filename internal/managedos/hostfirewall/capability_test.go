@@ -470,8 +470,8 @@ func TestAFirewallRetiredWithItsMachineContactsNoGuest(t *testing.T) {
 	if err != nil || !quiescence.Settled() {
 		t.Fatalf("quiescence = %+v", quiescence)
 	}
-	hosts, err := capability.HostMachines(block)
-	if err != nil || !slices.Equal(hosts, []string{firewallMachine}) || !capability.RequiresOnlineRemoval(block) {
+	facts, err := capability.Facts(block)
+	if hosts := facts.Machines(lifecycle.RunsOn); err != nil || !slices.Equal(hosts, []string{firewallMachine}) || !facts.Bound || !facts.OnlineRemoval {
 		t.Fatalf("hosts = %v, %v", hosts, err)
 	}
 }

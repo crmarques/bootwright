@@ -197,6 +197,8 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: []string{retained(request.Identity.Object)}}, nil
 }
 
+func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+
 func retentionDescription(machine string) string {
 	return "retain the time synchronization of " + machine
 }

@@ -19,11 +19,11 @@ type onlineTestCapability struct {
 	onProbe func(Probe)
 }
 
-func (c *onlineTestCapability) RequiresOnlineRemoval(block reconciliation.Block) bool {
+func (c *onlineTestCapability) requiresOnlineRemoval(block reconciliation.Block) bool {
 	return c.online[block.ID]
 }
 
-func (c *onlineTestCapability) RequiresPreStopRemoval(block reconciliation.Block) bool {
+func (c *onlineTestCapability) requiresPreStopRemoval(block reconciliation.Block) bool {
 	return c.preStop[block.ID]
 }
 
@@ -230,12 +230,12 @@ type retiringTestCapability struct {
 	removes map[string]bool
 }
 
-func (c *retiringTestCapability) HostMachines(block reconciliation.Block) ([]string, error) {
+func (c *retiringTestCapability) hostMachines(block reconciliation.Block) ([]string, error) {
 	return c.hosts[block.ID], nil
 }
 
 func (c *retiringTestCapability) Hosts(block reconciliation.Block) ([]hostuse.HostUse, error) {
-	return placedOn(c.HostMachines(block))
+	return placedOn(c.hostMachines(block))
 }
 
 func (c *retiringTestCapability) Coverage(block reconciliation.Block) string {
@@ -456,4 +456,12 @@ func placedOn(machines []string, err error) ([]hostuse.HostUse, error) {
 		uses = append(uses, hostuse.HostUse{Machine: machine, Use: hostuse.Placed})
 	}
 	return uses, err
+}
+
+func (c *onlineTestCapability) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
+}
+
+func (c *retiringTestCapability) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
 }

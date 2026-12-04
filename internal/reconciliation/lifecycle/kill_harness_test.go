@@ -203,7 +203,7 @@ func (h *killHost) clone() *killHost {
 	}
 }
 
-func (h *killHost) RequiresOnlineRemoval(block reconciliation.Block) bool {
+func (h *killHost) requiresOnlineRemoval(block reconciliation.Block) bool {
 	return h.online[block.ID]
 }
 
@@ -463,7 +463,7 @@ func (n killNodes) Plan(ctx context.Context, input PlanInput) (CapabilityPlan, e
 
 func (n killNodes) DeletesMachine(block reconciliation.Block) bool { return block.Kind == "Machine" }
 
-func (n killNodes) NodeMachines(block reconciliation.Block) ([]string, error) {
+func (n killNodes) nodeMachines(block reconciliation.Block) ([]string, error) {
 	if block.Kind == "Machine" {
 		return nil, nil
 	}
@@ -1940,3 +1940,7 @@ func TestASettlingFloorReclaimsAStoppedRestoresClaim(t *testing.T) {
 		t.Fatalf("the settling floor left %d idle claims beside %s", killIdleClaims(w), killRest(w))
 	}
 }
+
+func (c *killHost) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }
+
+func (c killNodes) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }

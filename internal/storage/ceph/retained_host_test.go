@@ -111,7 +111,7 @@ func TestRetainedHostDestroyAndReadonlyRemovalUseNativeProof(t *testing.T) {
 	if got, err := capability.ObserveRemoval(context.Background(), e); err == nil || got.Effect == reconciliation.EffectCompleted {
 		t.Fatal("malformed native absence completed")
 	}
-	machines, err := capability.HostMachines(e.Block)
+	machines, err := boundHosts(capability, e.Block)
 	if err != nil || len(machines) != len(r.Cluster.Hosts) {
 		t.Fatal("complete host-removal gate lost", machines, err)
 	}

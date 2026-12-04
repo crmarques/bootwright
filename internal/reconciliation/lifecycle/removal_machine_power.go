@@ -52,16 +52,11 @@ func (s Service) retirementStopGroups(decided operationPlan, skip map[string]boo
 		if !decided.phases.retired[block.ID] || decided.basis.blocks[block.ID] == reconciliation.BlockDone {
 			continue
 		}
-		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
-		online, ok := capability.(OnlineRetirement)
-		if !ok {
-			continue
-		}
-		hosts, err := online.OnlineRetirementHosts(block)
+		facts, err := s.factsOf(block)
 		if err != nil {
 			return nil, err
 		}
-		for _, host := range hosts {
+		for _, host := range facts.OnlineRetirement {
 			waitFor[host] = append(waitFor[host], block.ID)
 		}
 	}

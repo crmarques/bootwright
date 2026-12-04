@@ -221,14 +221,18 @@ func TestRemovalResolutionReadsTheGuestOnlyWhenRegistrationIsFrozen(t *testing.T
 }
 
 func TestOnlyARegisteringInstallationOptsIntoPreStopRemoval(t *testing.T) {
-	var capability lifecycle.PreStopRemoval = New(nil)
-	if !capability.RequiresPreStopRemoval(registeringBlock(t, pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement())))) {
+	var capability lifecycle.Capability = New(nil)
+	preStop := func(block reconciliation.Block) bool {
+		facts, _ := capability.Facts(block)
+		return facts.PreStopRemoval
+	}
+	if !preStop(registeringBlock(t, pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement())))) {
 		t.Fatal("a registering installation does not opt into pre-stop removal")
 	}
-	if capability.RequiresPreStopRemoval(registeringBlock(t, pinnedRequest(t, labCatalog()))) {
+	if preStop(registeringBlock(t, pinnedRequest(t, labCatalog()))) {
 		t.Fatal("a non-registering installation opts into pre-stop removal")
 	}
-	if capability.RequiresPreStopRemoval(reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: []byte(`{"version":"os-install-anaconda-v0"}`)}}) {
+	if preStop(reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: []byte(`{"version":"os-install-anaconda-v0"}`)}}) {
 		t.Fatal("an undecodable request opts into pre-stop removal")
 	}
 }

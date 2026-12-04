@@ -169,7 +169,7 @@ func TestRemovalRequiresOnlineHostsAndDataLoss(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !capability.RequiresOnlineRemoval(e.Block) || len(removal.Consumes) != 1 || removal.Consumes[0] != reconciliation.AuthorizationDataLoss {
+	if !requiresOnlineRemoval(capability, e.Block) || len(removal.Consumes) != 1 || removal.Consumes[0] != reconciliation.AuthorizationDataLoss {
 		t.Fatalf("unsafe removal contract: %+v", removal)
 	}
 }

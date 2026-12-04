@@ -195,17 +195,12 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 	return request.Placement.SecretClasses().Add(secrets.EffectMaterial, request.FleetKeyRef), nil
 }
 
-func (Capability) RequiresOnlineRemoval(block reconciliation.Block) bool {
-	request, err := DecodeFirewallRequest(block.Request)
-	return err != nil || !request.Preparation
-}
-
-func (Capability) HostMachines(block reconciliation.Block) ([]string, error) {
+func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	request, err := DecodeFirewallRequest(block.Request)
 	if err != nil {
-		return nil, err
+		return lifecycle.Facts{Bound: true, OnlineRemoval: true}, err
 	}
-	return []string{request.Identity.Object}, nil
+	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, []string{request.Identity.Object}), Bound: true, OnlineRemoval: !request.Preparation}, nil
 }
 
 func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
@@ -564,10 +559,11 @@ func FirewallProviderRequirements(catalog api.Catalog, request FirewallRequest) 
 }
 
 func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
-	machines, err := c.HostMachines(block)
+	facts, err := c.Facts(block)
 	if err != nil {
 		return nil, err
 	}
+	machines := facts.Machines(lifecycle.RunsOn)
 	uses := make([]capability.HostUse, 0, len(machines))
 	for _, machine := range machines {
 		uses = append(uses, capability.HostUse{Machine: machine, Use: capability.Placed})

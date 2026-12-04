@@ -232,19 +232,19 @@ type boundTestCapability struct {
 	hosts, nodes map[string][]string
 }
 
-func (c boundTestCapability) HostMachines(block reconciliation.Block) ([]string, error) {
+func (c boundTestCapability) hostMachines(block reconciliation.Block) ([]string, error) {
 	return c.hosts[block.ID], nil
 }
 
 func (c boundTestCapability) Hosts(block reconciliation.Block) ([]hostuse.HostUse, error) {
-	return placedOn(c.HostMachines(block))
+	return placedOn(c.hostMachines(block))
 }
 
 func (boundTestCapability) Contract() hostuse.Contract {
 	return hostuse.Contract{RetirementNeed: reconciliation.NeedHostReleased}
 }
 
-func (c boundTestCapability) NodeMachines(block reconciliation.Block) ([]string, error) {
+func (c boundTestCapability) nodeMachines(block reconciliation.Block) ([]string, error) {
 	return c.nodes[block.ID], nil
 }
 
@@ -724,4 +724,8 @@ func TestAWholeDestroyOverATrimmedContextReopensTheRebindingItsStagedDestroyMade
 			t.Fatalf("released = %v, want %s released by the whole destroy", h.binder.released, binding)
 		}
 	}
+}
+
+func (c boundTestCapability) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
 }

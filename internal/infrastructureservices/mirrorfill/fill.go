@@ -18,6 +18,7 @@ import (
 type fillCapability interface {
 	Plan(context.Context, lifecycle.PlanInput) (lifecycle.CapabilityPlan, error)
 	Removal(context.Context, reconciliation.Block) (lifecycle.Removal, error)
+	Facts(reconciliation.Block) (lifecycle.Facts, error)
 	Apply(context.Context, lifecycle.Execution) (lifecycle.Result, error)
 	Destroy(context.Context, lifecycle.Execution) (lifecycle.Result, error)
 	Observe(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
@@ -112,6 +113,8 @@ func (c fill[R, E]) Removal(ctx context.Context, block reconciliation.Block) (li
 	}
 	return removal, nil
 }
+
+func (fill[R, E]) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
 
 func (c fill[R, E]) run(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, R, error) {
 	var none R

@@ -62,13 +62,11 @@ func (s Service) containers(blocks []reconciliation.Block, block reconciliation.
 		if candidate.Kind != host.Kind || candidate.Object != host.Object {
 			continue
 		}
-		if bound, binds := s.capabilityOf(candidate).(NodeBound); binds {
-			nodes, err := bound.NodeMachines(candidate)
-			if err != nil {
-				return nil, true, err
-			}
-			machines = append(machines, nodes...)
+		facts, err := s.factsOf(candidate)
+		if err != nil {
+			return nil, true, err
 		}
+		machines = append(machines, facts.Machines(NodeOf)...)
 	}
 	slices.Sort(machines)
 	return slices.Compact(machines), true, nil

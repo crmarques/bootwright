@@ -5,6 +5,8 @@ import (
 	"go/ast"
 	"go/token"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -298,5 +300,33 @@ func TestOnlyStorageReadsTheObjectGatewayReference(t *testing.T) {
 			}
 			return true
 		})
+	}
+}
+
+// familyInference counts, per pinned engine file, the places that infer a
+// host from a block's kind or a binding's family instead of the block's
+// Facts. The allowance only shrinks and reaches zero when WP5.18's host links
+// replace them; a new inference fails.
+var familyInference = map[string]int{
+	"staged.go":      11,
+	"start_power.go": 7,
+}
+
+func TestPinnedEngineFilesInferNoNewHostFromKindOrFamily(t *testing.T) {
+	for file, allowed := range familyInference {
+		source, err := os.ReadFile(filepath.Join("..", "..", "internal", "reconciliation", "lifecycle", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for _, marker := range []string{"api.Machine)", "ManagedMachineFamily", "HardwareClaimFamily", "managedPowerTarget"} {
+			found += strings.Count(string(source), marker)
+		}
+		switch {
+		case found > allowed:
+			t.Errorf("%s infers a host from a kind or family %d times, above its allowance of %d; read the block's Facts", file, found, allowed)
+		case found < allowed:
+			t.Errorf("%s infers a host from a kind or family %d times, below its allowance of %d; lower the allowance", file, found, allowed)
+		}
 	}
 }

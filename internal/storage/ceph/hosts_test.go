@@ -114,7 +114,7 @@ func TestAnSMBStepListensOnAProvidedTiebreakerItMustLeaveWith(t *testing.T) {
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: mustCanonical(t, smb)}}
 	got, err := NewSMB(nil).Hosts(block)
 	requireHosts(t, got, err, usesOf(capability.Listens, smb.Machines...))
-	if leaving, err := NewSMB(nil).HostMachines(block); err != nil || !slices.Contains(leaving, "tie") {
+	if leaving, err := boundHosts(NewSMB(nil), block); err != nil || !slices.Contains(leaving, "tie") {
 		t.Fatalf("the SMB step leaves with %v (%v); its provided host's role comes from the plan's hardware claim", leaving, err)
 	}
 }

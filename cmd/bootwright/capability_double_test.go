@@ -97,6 +97,10 @@ func (d contractDouble) Plan(_ context.Context, input lifecycle.PlanInput) (life
 	return lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{definition}}, nil
 }
 
+func (contractDouble) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
+
 func (d contractDouble) Removal(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	var request contractDoubleRequest
 	if err := json.Unmarshal(block.Request, &request); err != nil || request.Context == "" || request.Controller == "" {

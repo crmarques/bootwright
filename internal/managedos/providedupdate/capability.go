@@ -263,6 +263,8 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: retains}, nil
 }
 
+func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+
 func retentionDescription(machine string) string { return "retain the installed updates on " + machine }
 
 func retained(machine string) string { return "the installed updates on " + machine }

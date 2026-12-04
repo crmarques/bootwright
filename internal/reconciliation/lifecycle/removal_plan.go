@@ -79,6 +79,9 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 				removeWith(executable))
 		}
 		removal, err := capability.Removal(ctx, block)
+		if err == nil {
+			_, err = capability.Facts(block)
+		}
 		if err != nil {
 			return reconciliation.Plan{}, unreadable(block, executable, err)
 		}

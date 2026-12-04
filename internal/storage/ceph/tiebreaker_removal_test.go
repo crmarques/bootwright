@@ -92,7 +92,8 @@ func TestOnlyAPhysicalClusterThatRemovesAnFSIDStopsItsManagers(t *testing.T) {
 			t.Fatal(err)
 		}
 		block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: data}}
-		machines, err := (Capability{}).OnlineRetirementHosts(block)
+		facts, err := (Capability{}).Facts(block)
+		machines := facts.OnlineRetirement
 		if err != nil || !slices.Equal(machines, cases.machines) {
 			t.Fatalf("online retirement requires %v, want %v (%v)", machines, cases.machines, err)
 		}
@@ -138,7 +139,7 @@ func TestTheSurvivingHostBindingLeavesOutOnlyTheProvidedTiebreaker(t *testing.T)
 	r := providedStretchRequest(t)
 	e := tiebreakerExecution(t, r)
 	for _, kind := range []api.Kind{api.CephCluster, api.CephPool} {
-		machines, err := New(kind, nil).HostMachines(e.Block)
+		machines, err := boundHosts(New(kind, nil), e.Block)
 		if err != nil || !slices.Equal(machines, []string{"node-1", "node-2", "node-3", "node-4"}) {
 			t.Fatalf("%s host machines = %v (%v)", kind, machines, err)
 		}
@@ -151,7 +152,7 @@ func TestTheSurvivingHostBindingLeavesOutOnlyTheProvidedTiebreaker(t *testing.T)
 		t.Fatalf("quiescence %+v (%v)", q, err)
 	}
 	unprovided := coreRequest()
-	if machines, _ := New(api.CephCluster, nil).HostMachines(executionFor(t, unprovided).Block); !slices.Equal(machines, requestMachines(unprovided)) {
+	if machines, _ := boundHosts(New(api.CephCluster, nil), executionFor(t, unprovided).Block); !slices.Equal(machines, requestMachines(unprovided)) {
 		t.Fatalf("an installed host left the binding: %v", machines)
 	}
 }

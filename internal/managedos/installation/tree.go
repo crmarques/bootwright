@@ -228,6 +228,10 @@ func (TreeCapability) Removal(ctx context.Context, block reconciliation.Block) (
 	}
 	return lifecycle.Removal{Description: treeDescription(reconciliation.Destroy), Impacts: treeImpacts(reconciliation.Destroy, request)}, nil
 }
+
+func (TreeCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
 func (c TreeCapability) run(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, TreeRequest, error) {
 	if err := ctx.Err(); err != nil {
 		return lifecycle.RunResult{}, TreeRequest{}, err

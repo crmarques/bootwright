@@ -458,10 +458,10 @@ func TestOnlyAHostedVirtualMachineIsRemovedWhileItsHostAnswers(t *testing.T) {
 	if err != nil || len(hosted) != 1 {
 		t.Fatal(hosted, err)
 	}
-	if !NewMachine(nil).RequiresOnlineRemoval(nestedBlock(t, hosted[0])) {
+	if facts, err := NewMachine(nil).Facts(nestedBlock(t, hosted[0])); err != nil || !facts.OnlineRemoval {
 		t.Fatal("a VirtualMachine on a host this context builds is not an online removal")
 	}
-	if NewMachine(nil).RequiresOnlineRemoval(machineBlock(t)) {
+	if facts, err := NewMachine(nil).Facts(machineBlock(t)); err != nil || facts.OnlineRemoval {
 		t.Fatal("a VirtualMachine on an external host defers its host's Machines")
 	}
 }

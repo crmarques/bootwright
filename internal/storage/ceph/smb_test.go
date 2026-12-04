@@ -576,7 +576,7 @@ func TestSMBBlockStaysUnprovedWhenOnlyEligibleHostsRetire(t *testing.T) {
 	if !slices.Equal(r.Service.Hosts, []string{"node-1", "node-2"}) {
 		t.Fatalf("the SMB hosts are %v", r.Service.Hosts)
 	}
-	machines, err := NewSMB(nil).HostMachines(e.Block)
+	machines, err := boundHosts(NewSMB(nil), e.Block)
 	if err != nil || !slices.Equal(machines, []string{"node-1", "node-2", "node-3"}) {
 		t.Fatalf("host machines = %v (%v)", machines, err)
 	}
@@ -595,7 +595,7 @@ func TestSMBOnlineRemovalRefusesWithB491(t *testing.T) {
 	refusedStop(t, err, cephHostsSurvive, survivingReason, survivingRemedy)
 	observed, observeErr := capability.ObserveRemoval(context.Background(), e)
 	refusedStop(t, observeErr, cephHostsSurvive, survivingReason, survivingRemedy)
-	if result.Outcome != reconciliation.OutcomeFailed || observed.Effect != reconciliation.EffectUnknown || runner.calls != 0 || !capability.RequiresOnlineRemoval(e.Block) {
+	if result.Outcome != reconciliation.OutcomeFailed || observed.Effect != reconciliation.EffectUnknown || runner.calls != 0 || !requiresOnlineRemoval(capability, e.Block) {
 		t.Fatalf("online removal = %+v / %+v, calls %d", result, observed, runner.calls)
 	}
 	removal, err := capability.Removal(context.Background(), e.Block)

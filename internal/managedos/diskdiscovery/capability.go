@@ -613,11 +613,9 @@ func (c Capability) Removal(ctx context.Context, b reconciliation.Block) (lifecy
 func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Quiescence, error) {
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "discovery cleanup independently proves its own temporary boot and never stops a later installed OS"}, ctx.Err()
 }
-func (Capability) RequiresPreStopRemoval(reconciliation.Block) bool { return true }
-
-func (Capability) HostMachines(block reconciliation.Block) ([]string, error) {
+func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	r, err := DecodeDiscoveryRequest(block.Request)
-	return []string{r.Identity.Object}, err
+	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, []string{r.Identity.Object}), Bound: true, PreStopRemoval: true}, err
 }
 
 func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, error) {
@@ -635,10 +633,11 @@ func (Capability) LeasesProof(block reconciliation.Block) bool {
 }
 
 func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
-	machines, err := c.HostMachines(block)
+	facts, err := c.Facts(block)
 	if err != nil {
 		return nil, err
 	}
+	machines := facts.Machines(lifecycle.RunsOn)
 	uses := make([]capability.HostUse, 0, len(machines))
 	for _, machine := range machines {
 		uses = append(uses, capability.HostUse{Machine: machine, Use: capability.Boot})

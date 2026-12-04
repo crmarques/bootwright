@@ -84,14 +84,6 @@ func (Capability) ReleasesRetainedRoots(block reconciliation.Block) (bool, error
 
 func erasedRoot(host Host) bool { return host.Physical && !host.Provided && !host.RetainRoot }
 
-func (c Capability) HostMachines(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeRequest(block.Request)
-	if err != nil {
-		return nil, err
-	}
-	return installedMachines(r), nil
-}
-
 func retirementFor(r Request) Retirement {
 	return Retirement{Action: r.Action, Cluster: r.Cluster, FSID: r.FSID, PendingErase: physicalHosts(r.Hosts), RetiredWith: requestMachines(r)}
 }
@@ -221,14 +213,6 @@ func retirementEffect(attempted bool) reconciliation.EffectState {
 
 func EvaluateRetirement(data []byte, r Request, retired bool) (reconciliation.EffectState, error) {
 	return evaluateRetirement(data, clusterRetirement(r), retired)
-}
-
-func (SMBCapability) HostMachines(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeSMBRequest(block.Request)
-	if err != nil {
-		return nil, err
-	}
-	return slices.Clone(r.Machines), nil
 }
 
 func (c SMBCapability) retirement(ctx context.Context, e lifecycle.Execution) (json.RawMessage, error) {

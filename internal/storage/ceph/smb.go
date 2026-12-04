@@ -388,7 +388,15 @@ func (SMBCapability) Removal(ctx context.Context, block reconciliation.Block) (l
 	return smbRemoval(reconciliation.Destroy, r), nil
 }
 
-func (SMBCapability) RequiresOnlineRemoval(reconciliation.Block) bool { return true }
+func (SMBCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	r, err := DecodeSMBRequest(block.Request)
+	facts := lifecycle.Facts{Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}
+	if err != nil {
+		return facts, err
+	}
+	facts.Hosts = lifecycle.LinkHosts(lifecycle.RunsOn, slices.Clone(r.Machines))
+	return facts, nil
+}
 
 func (SMBCapability) identity(ctx context.Context, e lifecycle.Execution) (SMBRequest, error) {
 	if err := ctx.Err(); err != nil {

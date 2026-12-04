@@ -310,6 +310,10 @@ func (c HostCapability) Removal(ctx context.Context, block reconciliation.Block)
 	}, nil
 }
 
+func (HostCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
+
 func (c HostCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	return lifecycle.MutateBlock(ctx, c.mutation("apply"), execution, "apply")
 }
@@ -398,6 +402,10 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 		Consumes:    []string{reconciliation.AuthorizationDataLoss},
 		Groups:      machineGroups(reconciliation.Destroy, request),
 	}, nil
+}
+
+func (MachineCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
 }
 
 func (c MachineCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {

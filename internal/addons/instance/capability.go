@@ -129,6 +129,8 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	return lifecycle.Removal{Description: "retire add-on " + request.Package + " with " + request.Cluster + "; its objects leave with the cluster disks or stay on a cluster that keeps running", Impacts: []string{},
 		Retains: []string{"the objects of add-on " + request.Package + " on " + request.Cluster + ", which leave with the cluster disks or stay on a cluster that keeps running"}}, nil
 }
+
+func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	result, request, err := c.run(ctx, execution, "apply")
 	safe := driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, EvidenceVersion)

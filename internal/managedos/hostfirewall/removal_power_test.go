@@ -43,7 +43,7 @@ func TestAFirewallRemovalCarriesItsPreparationAndNamesItsEffect(t *testing.T) {
 	if _, err := capability.SecretClasses(broken); err == nil {
 		t.Fatal("a block without a request classified secrets")
 	}
-	if _, err := capability.HostMachines(broken); err == nil {
+	if _, err := capability.Facts(broken); err == nil {
 		t.Fatal("a block without a request named a host")
 	}
 	references, err := capability.SecretReferences(block)

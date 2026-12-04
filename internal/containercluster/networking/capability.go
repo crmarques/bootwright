@@ -68,6 +68,8 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	return lifecycle.Removal{Description: "retire secondary networks with " + r.Cluster + "; objects leave with cluster disks or stay on a running cluster", Impacts: []string{},
 		Retains: []string{"the secondary-network objects of " + r.Cluster + ", which leave with the cluster disks or stay on a running cluster"}}, nil
 }
+
+func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
 func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Result{}, err

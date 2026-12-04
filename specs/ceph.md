@@ -3453,7 +3453,7 @@ dashboard login), a client, an object user or bucket, an NFS export, an NVMe-oF
 subsystem, an object gateway, a service unit, an SMB resource, a consumer, a
 replication (the primary's peer credential) or a sign-on. Each core, host, SMB,
 consumer, replication and sign-on step answers `lifecycle.KeptHostRemoval`
-from its holder's records, and `lifecycle.OnlineKeptHosts` with every host
+from its holder's records, and kept-online `lifecycle.Facts` with every host
 Machine of its clusters, provided and physical ones included, or a host step
 with its own. Such a step is admitted only `failed` or `pending`: one done
 refuses `destroy.stage-keeps-host` naming what it handed out and B491, one

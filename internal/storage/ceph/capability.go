@@ -376,7 +376,19 @@ func subjectOf(r Request, object string) string {
 	}
 	return r.Action + " " + object
 }
-func (Capability) RequiresOnlineRemoval(reconciliation.Block) bool { return true }
+func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	facts := lifecycle.Facts{Bound: true, OnlineRemoval: true, KeptOnline: true}
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return facts, err
+	}
+	facts.Hosts = lifecycle.LinkHosts(lifecycle.RunsOn, installedMachines(r))
+	if retiresManagers(r) {
+		facts.OnlineRetirement = managerRetirementMachines(r)
+	}
+	facts.OnlineKept = requestMachines(r)
+	return facts, nil
+}
 
 func (c Capability) identity(ctx context.Context, e lifecycle.Execution) (Request, error) {
 	if err := ctx.Err(); err != nil {

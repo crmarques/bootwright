@@ -227,6 +227,10 @@ func (PhysicalRetirementCapability) Removal(ctx context.Context, block reconcili
 		Nothing: "its apply only recorded the physical retirement policy of " + request.Cluster + ", which this removal verifies against the erase receipts"}, err
 }
 
+func (PhysicalRetirementCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
+
 func (PhysicalRetirementCapability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Quiescence, error) {
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Quiescence{State: lifecycle.Unproved}, err

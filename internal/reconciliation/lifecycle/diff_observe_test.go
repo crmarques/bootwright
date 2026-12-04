@@ -363,6 +363,9 @@ func (p plainObserver) Plan(ctx context.Context, input PlanInput) (CapabilityPla
 func (p plainObserver) SecretReferences(block reconciliation.Block) ([]string, error) {
 	return p.observer.SecretReferences(block)
 }
+func (p plainObserver) Facts(block reconciliation.Block) (Facts, error) {
+	return p.observer.Facts(block)
+}
 func (p plainObserver) Removal(ctx context.Context, block reconciliation.Block) (Removal, error) {
 	return p.observer.Removal(ctx, block)
 }

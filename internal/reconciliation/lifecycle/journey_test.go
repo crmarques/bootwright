@@ -1025,6 +1025,7 @@ type testCapability struct {
 	removals     []string
 	removalErr   error
 	removalErrs  map[string]error
+	factsErr     error
 	consumes     map[string][]string
 	// unremovable answers RemovalPrerequisites per block, and unreadable
 	// names a block whose request it cannot read.
@@ -5313,4 +5314,11 @@ func TestUnknownApplyResultNamesItsRecovery(t *testing.T) {
 	if block.Attempts != 1 || block.Outcome != "unknown" || block.Unresolved == nil || block.Unresolved.Reason == "" || block.Unresolved.Remedy == "" {
 		t.Fatalf("block = %+v", block)
 	}
+}
+
+func (c *testCapability) Facts(block reconciliation.Block) (Facts, error) {
+	if c.factsErr != nil {
+		return Facts{}, c.factsErr
+	}
+	return doubleFacts(c, block)
 }

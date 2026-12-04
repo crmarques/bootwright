@@ -37,7 +37,7 @@ func (c *consumingTestCapability) HostObject(block reconciliation.Block) (reconc
 	return c.homes[block.ID], nil
 }
 
-func (c *consumingTestCapability) NodeMachines(block reconciliation.Block) ([]string, error) {
+func (c *consumingTestCapability) nodeMachines(block reconciliation.Block) ([]string, error) {
 	return c.nodes[block.ID], nil
 }
 
@@ -401,4 +401,8 @@ func TestAFreshDestroyRefusesWhileAReleasedConsumerNodeRuns(t *testing.T) {
 	if flagged := retiredProbes(capability.retiringTestCapability); len(flagged) != 0 {
 		t.Fatalf("a refused destroy probed retirement: %v", flagged)
 	}
+}
+
+func (c *consumingTestCapability) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
 }

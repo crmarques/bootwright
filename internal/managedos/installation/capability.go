@@ -329,9 +329,9 @@ func groups(verb reconciliation.Verb, request Request) []reconciliation.Group {
 	return lifecycle.StepGroups(steps, machines)
 }
 
-func (Capability) RequiresPreStopRemoval(block reconciliation.Block) bool {
+func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	request, err := DecodeRequest(block.Request)
-	return err == nil && request.Registration != nil
+	return lifecycle.Facts{PreStopRemoval: err == nil && request.Registration != nil}, err
 }
 
 // Removal reads a frozen installation block as the removal of what it

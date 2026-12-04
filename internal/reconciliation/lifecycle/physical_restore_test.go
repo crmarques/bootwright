@@ -402,7 +402,7 @@ func (c releasedStorage) KeptHostsRemoval(ctx context.Context, block reconciliat
 	return c.Removal(ctx, block)
 }
 
-func (releasedStorage) OnlineKeptHosts(reconciliation.Block) ([]string, error) {
+func (releasedStorage) onlineKeptHosts(reconciliation.Block) ([]string, error) {
 	return []string{"node"}, nil
 }
 
@@ -533,4 +533,8 @@ func TestARestoreAdditionRemedyNamesTheCommandThatWasRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (c releasedStorage) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
 }

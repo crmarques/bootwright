@@ -12,7 +12,6 @@ import (
 type keptDependent interface {
 	lifecycle.Capability
 	lifecycle.KeptHostRemoval
-	lifecycle.OnlineKeptHosts
 }
 
 func keptDependents(t *testing.T) map[string]struct {
@@ -64,7 +63,7 @@ func TestACephDependentIsTakenBackWithItsClustersTeardownWhileNothingHandedOutAc
 		if refusal := step.capability.KeptHostsRefusal(step.block, lifecycle.RemovalRecords{State: reconciliation.BlockPending, Completed: true}, lifecycle.HostsKept).Refusal(); !strings.Contains(refusal, "B491") {
 			t.Fatalf("%s: a step an earlier record completed answered %q", name, refusal)
 		}
-		if hosts, err := step.capability.OnlineKeptHosts(step.block); err != nil || len(hosts) == 0 {
+		if hosts, err := onlineKeptHosts(step.capability, step.block); err != nil || len(hosts) == 0 {
 			t.Fatalf("%s: runs its kept removal on %v (%v)", name, hosts, err)
 		}
 		if kept := step.capability.Contract().KeptHosts; kept.Implementation != KeptImplementation || kept.ContentDigest != KeptContentDigest() {

@@ -17,6 +17,9 @@ import (
 var deletedContractPorts = []string{"QuiescenceProber", "RemovalPreparationCarrier", "OfflineRetirement", "RetirementNeed",
 	"KeptHostsContract", "MaterialRuleExemption", "EntryPowerDeclarer", "RecordsNoUnknownEvidence"}
 
+// deletedFactsPorts are the per-block ports a block's Facts replaced.
+var deletedFactsPorts = []string{"HostBound", "NodeBound", "OnlineRemoval", "OnlineRetirement", "PreStopRemoval", "OnlineKeptHosts"}
+
 // engineAssertions names every interface the non-test lifecycle code
 // declares or asserts by name, outside the composition guard.
 func engineAssertions(t *testing.T) (declared, asserted []string) {
@@ -91,6 +94,11 @@ func TestNoEngineCodeAssertsADeletedContractPort(t *testing.T) {
 	for _, port := range deletedContractPorts {
 		if slices.Contains(declared, port) || slices.Contains(asserted, port) {
 			t.Errorf("engine code declares or asserts %s, which the Contract record replaced", port)
+		}
+	}
+	for _, port := range deletedFactsPorts {
+		if slices.Contains(declared, port) || slices.Contains(asserted, port) {
+			t.Errorf("engine code declares or asserts %s, which a block's Facts replaced", port)
 		}
 	}
 }

@@ -190,3 +190,7 @@ func waiverDigest(t *testing.T, tokens []string) string {
 	t.Fatalf("the preview names no data-loss digest: %v", tokens)
 	return ""
 }
+
+func (installedSystem) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}

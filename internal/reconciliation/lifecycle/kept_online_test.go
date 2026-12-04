@@ -27,12 +27,12 @@ type keptOnlineStorage struct {
 	residue map[string]string
 }
 
-func (c *keptOnlineStorage) HostMachines(reconciliation.Block) ([]string, error) {
+func (c *keptOnlineStorage) hostMachines(reconciliation.Block) ([]string, error) {
 	return slices.DeleteFunc(slices.Clone(c.hosts), func(machine string) bool { return machine == "provided-1" }), nil
 }
 
 func (c *keptOnlineStorage) Hosts(block reconciliation.Block) ([]hostuse.HostUse, error) {
-	return placedOn(c.HostMachines(block))
+	return placedOn(c.hostMachines(block))
 }
 
 func (c *keptOnlineStorage) KeptHostsRefusal(_ reconciliation.Block, records RemovalRecords, _ HostFate) KeptHostAnswer {
@@ -51,7 +51,7 @@ func (c *keptOnlineStorage) KeptHostsRemoval(ctx context.Context, block reconcil
 	return removal, err
 }
 
-func (c *keptOnlineStorage) OnlineKeptHosts(reconciliation.Block) ([]string, error) {
+func (c *keptOnlineStorage) onlineKeptHosts(reconciliation.Block) ([]string, error) {
 	return slices.Clone(c.hosts), nil
 }
 
@@ -575,4 +575,8 @@ func TestANarrowedStagedDestroyOnAStoppedKeptHostRepeatsItsClusters(t *testing.T
 	if current, _ := currentRecord(t, h); !trimmed(current) || !slices.Equal(current.Stage.Clusters, []string{"store"}) {
 		t.Fatalf("the narrowed staged destroy recorded %+v", current.Stage)
 	}
+}
+
+func (c *keptOnlineStorage) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
 }

@@ -47,6 +47,10 @@ func (removableCapability) Plan(context.Context, lifecycle.PlanInput) (lifecycle
 	return lifecycle.CapabilityPlan{}, errNotReached
 }
 
+func (removableCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
+
 func (removableCapability) Removal(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	return lifecycle.Removal{Description: "remove " + block.Object, Impacts: []string{"remove-" + block.Object}}, nil
 }

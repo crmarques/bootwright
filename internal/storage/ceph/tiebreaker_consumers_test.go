@@ -64,11 +64,11 @@ func TestTheConsumerAndReplicationBindingsLeaveOutOnlyTheProvidedTiebreaker(t *t
 	if !slices.Equal(consumer.Machines, append(slices.Clone(stretchInstalled), "tie")) || !slices.Equal(consumer.Provided, []string{"tie"}) {
 		t.Fatalf("the consumer froze machines %v and provided %v", consumer.Machines, consumer.Provided)
 	}
-	if machines, err := NewConsumer(nil).HostMachines(e.Block); err != nil || !slices.Equal(machines, stretchInstalled) {
+	if machines, err := boundHosts(NewConsumer(nil), e.Block); err != nil || !slices.Equal(machines, stretchInstalled) {
 		t.Fatalf("consumer host machines %v (%v)", machines, err)
 	}
 	replication, e := stretchReplication(t)
-	machines, err := NewReplication(nil).HostMachines(e.Block)
+	machines, err := boundHosts(NewReplication(nil), e.Block)
 	if err != nil || !slices.Equal(machines, append(slices.Clone(stretchInstalled), replication.Secondary.Machines...)) {
 		t.Fatalf("replication host machines %v (%v)", machines, err)
 	}
@@ -76,11 +76,11 @@ func TestTheConsumerAndReplicationBindingsLeaveOutOnlyTheProvidedTiebreaker(t *t
 	if r, _ := DecodeConsumerRequest(unprovided.Request); len(r.Provided) != 0 {
 		t.Fatalf("an installed cluster's consumer froze provided %v", r.Provided)
 	}
-	if machines, _ := NewConsumer(nil).HostMachines(reconciliation.Block{BlockDefinition: unprovided}); !slices.Equal(machines, []string{"node-1", "node-2", "node-3"}) {
+	if machines, _ := boundHosts(NewConsumer(nil), reconciliation.Block{BlockDefinition: unprovided}); !slices.Equal(machines, []string{"node-1", "node-2", "node-3"}) {
 		t.Fatalf("an installed host left the consumer binding: %v", machines)
 	}
 	_, plain := replicationExecution(t)
-	if machines, _ := NewReplication(nil).HostMachines(plain.Block); len(machines) != 6 {
+	if machines, _ := boundHosts(NewReplication(nil), plain.Block); len(machines) != 6 {
 		t.Fatalf("an installed host left the replication binding: %v", machines)
 	}
 }

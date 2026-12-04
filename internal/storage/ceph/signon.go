@@ -395,8 +395,6 @@ func (SignOnCapability) Removal(ctx context.Context, block reconciliation.Block)
 	return signOnRemoval(reconciliation.Destroy, r), nil
 }
 
-func (SignOnCapability) RequiresOnlineRemoval(reconciliation.Block) bool { return true }
-
 func (SignOnCapability) identity(ctx context.Context, e lifecycle.Execution) (SignOnRequest, error) {
 	if err := ctx.Err(); err != nil {
 		return SignOnRequest{}, err
@@ -649,12 +647,14 @@ func (c SignOnCapability) retirement(ctx context.Context, e lifecycle.Execution)
 	return evidence, nil
 }
 
-func (SignOnCapability) HostMachines(block reconciliation.Block) ([]string, error) {
+func (SignOnCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	r, err := DecodeSignOnRequest(block.Request)
+	facts := lifecycle.Facts{Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}
 	if err != nil {
-		return nil, err
+		return facts, err
 	}
-	return slices.Clone(r.Machines), nil
+	facts.Hosts = lifecycle.LinkHosts(lifecycle.RunsOn, slices.Clone(r.Machines))
+	return facts, nil
 }
 
 func (SignOnCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {

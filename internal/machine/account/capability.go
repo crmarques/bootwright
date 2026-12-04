@@ -166,6 +166,8 @@ func (Capability) Removal(_ context.Context, block reconciliation.Block) (lifecy
 	return removal(request), err
 }
 
+func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+
 func removal(request Request) lifecycle.Removal {
 	return lifecycle.Removal{Description: "remove the owned login " + request.Placement.User + " and keep its home data",
 		Impacts: []string{"withdraw the managed SSH and sudo grants"}, Retains: []string{"the home data of " + request.Placement.User}, Consumes: []string{},

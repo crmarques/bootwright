@@ -404,3 +404,7 @@ func (fleetProofs) PhysicalMachine(reconciliation.Block, []byte) (ceph.PhysicalI
 func directImageRoute(string, []lifecycle.BlockEvidence) (prerequisites.SetupEgress, error) {
 	return prerequisites.SetupEgress{NoProxy: []string{}}, nil
 }
+
+func (*fleetMachines) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}

@@ -156,6 +156,10 @@ func (c HostCapability) Removal(_ context.Context, block reconciliation.Block) (
 	}, nil
 }
 
+func (HostCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
+
 // Apply runs the proof. It changes nothing on the host, so a proof that holds
 // is unchanged and one that does not fails before any Machine is touched.
 func (c HostCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
@@ -674,9 +678,9 @@ func instanceRunning(phase string) bool {
 	return phase != "" && phase != "Succeeded" && phase != "Failed"
 }
 
-func (MachineCapability) RequiresOnlineRemoval(block reconciliation.Block) bool {
+func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	request, err := DecodeMachineRequest(block.Request)
-	return err == nil && request.HostCluster != ""
+	return lifecycle.Facts{OnlineRemoval: err == nil && request.HostCluster != ""}, err
 }
 
 func (MachineCapability) PowerContainer(block reconciliation.Block) (reconciliation.ObjectRef, error) {
@@ -760,7 +764,6 @@ func ClaimKey(server, namespace, name string) (string, bool) {
 
 var (
 	_ lifecycle.ProvingClaimer        = MachineCapability{}
-	_ lifecycle.OnlineRemoval         = MachineCapability{}
 	_ lifecycle.ProducedInputConsumer = MachineCapability{}
 	_ lifecycle.ProducedInputConsumer = HostCapability{}
 )

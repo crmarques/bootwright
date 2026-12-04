@@ -95,14 +95,6 @@ func keptAccessRefusal(access string, records lifecycle.RemovalRecords) string {
 		", so it is taken back while its hosts stay only once bootwright apply resolved it failed"
 }
 
-func (Capability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeRequest(block.Request)
-	if err != nil {
-		return nil, err
-	}
-	return requestMachines(r), nil
-}
-
 func (c Capability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	removal, err := c.Removal(ctx, block)
 	if err != nil {
@@ -245,15 +237,6 @@ func (HostCapability) KeptHostsRefusal(block reconciliation.Block, _ lifecycle.R
 		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
 	}
 	return lifecycle.AdmittedOnKeptHosts()
-}
-
-func (HostCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeHostRequest(block.Request)
-	if err != nil {
-		return nil, err
-	}
-	host, _ := r.target()
-	return []string{host.Machine}, nil
 }
 
 func (c HostCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {

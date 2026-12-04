@@ -56,11 +56,6 @@ func (SMBCapability) KeptHostsRefusal(block reconciliation.Block, records lifecy
 	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal("SMB resource "+r.Object+", whose shares and logins serve SMB clients", records))
 }
 
-func (SMBCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeSMBRequest(block.Request)
-	return r.Machines, err
-}
-
 func (c SMBCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	removal, err := c.Removal(ctx, block)
 	r, decodeErr := DecodeSMBRequest(block.Request)
@@ -77,11 +72,6 @@ func (ConsumerCapability) KeptHostsRefusal(block reconciliation.Block, records l
 		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
 	}
 	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal("the CephX keys of consumer "+r.Name, records))
-}
-
-func (ConsumerCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeConsumerRequest(block.Request)
-	return r.Machines, err
 }
 
 func (c ConsumerCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
@@ -102,11 +92,6 @@ func (ReplicationCapability) KeptHostsRefusal(block reconciliation.Block, record
 	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal("the rbd-mirror peer credential of "+r.Primary.Cluster+" to "+r.Secondary.Cluster, records))
 }
 
-func (ReplicationCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeReplicationRequest(block.Request)
-	return append(append([]string{}, r.Primary.Machines...), r.Secondary.Machines...), err
-}
-
 func (c ReplicationCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	removal, err := c.Removal(ctx, block)
 	r, decodeErr := DecodeReplicationRequest(block.Request)
@@ -123,11 +108,6 @@ func (SignOnCapability) KeptHostsRefusal(block reconciliation.Block, records lif
 		return lifecycle.RefusedOnKeptHosts("its frozen request cannot be read")
 	}
 	return lifecycle.RefusedOnKeptHosts(keptAccessRefusal("the identity-provider sign-on "+r.Object+" to the management gateway", records))
-}
-
-func (SignOnCapability) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeSignOnRequest(block.Request)
-	return r.Machines, err
 }
 
 func (c SignOnCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {

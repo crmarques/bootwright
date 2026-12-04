@@ -36,12 +36,12 @@ func TestHostMachinesNameEveryHostMachineOnce(t *testing.T) {
 	r.Hosts = append(r.Hosts, r.Hosts[0])
 	r.Hosts[0].Name = "node-1-alias"
 	e := executionFor(t, r)
-	machines, err := New(api.CephCluster, nil).HostMachines(e.Block)
+	machines, err := boundHosts(New(api.CephCluster, nil), e.Block)
 	if err != nil || !slices.Equal(machines, []string{"node-1", "node-2", "node-3"}) {
 		t.Fatalf("host machines = %v (%v)", machines, err)
 	}
 	e.Block.Request = json.RawMessage(`{"version":"ceph-core-v0"}`)
-	if machines, err := New(api.CephCluster, nil).HostMachines(e.Block); err == nil {
+	if machines, err := boundHosts(New(api.CephCluster, nil), e.Block); err == nil {
 		t.Fatalf("an undecodable request named hosts %v", machines)
 	}
 }

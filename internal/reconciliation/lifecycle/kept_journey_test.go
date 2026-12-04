@@ -425,3 +425,7 @@ func TestARefusedKeepLeavesTheWorkAreaInPlace(t *testing.T) {
 		t.Fatalf("blocks = %+v, want %s failed", result.Blocks, media)
 	}
 }
+
+func (clusterCapabilities) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}

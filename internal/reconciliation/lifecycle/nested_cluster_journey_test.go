@@ -65,7 +65,7 @@ func (nestedHostBlocks) Plan(context.Context, lifecycle.PlanInput) (lifecycle.Ca
 
 func (nestedHostBlocks) Claimed(api.Catalog) []string { return nil }
 
-func (nestedHostBlocks) NodeMachines(block reconciliation.Block) ([]string, error) {
+func (nestedHostBlocks) nodeMachines(block reconciliation.Block) ([]string, error) {
 	if block.Implementation != nestedHostInstall {
 		return nil, nil
 	}
@@ -878,4 +878,9 @@ func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 	if positionOf(t, host.calls, baremetal.Implementation+" destroy") < positionOf(t, host.calls, kubevirt.MachineImplementation+" destroy") {
 		t.Fatalf("a host Machine left before the child: %v", host.calls)
 	}
+}
+
+func (c nestedHostBlocks) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	nodes, err := c.nodeMachines(block)
+	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, nodes)}, err
 }

@@ -39,7 +39,7 @@ func (h killOnline) KeptHostsRemoval(ctx context.Context, block reconciliation.B
 	return h.Removal(ctx, block)
 }
 
-func (h killOnline) OnlineKeptHosts(block reconciliation.Block) ([]string, error) {
+func (h killOnline) onlineKeptHosts(block reconciliation.Block) ([]string, error) {
 	return slices.Clone(h.keptOnline[block.ID]), nil
 }
 
@@ -80,3 +80,5 @@ func TestTheKeptOnlineJourneyKeepsItsMachineRunning(t *testing.T) {
 		t.Fatalf("the kept-online journey recorded %+v over %v", removal.Stage, planIDs(plan))
 	}
 }
+
+func (c killOnline) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }

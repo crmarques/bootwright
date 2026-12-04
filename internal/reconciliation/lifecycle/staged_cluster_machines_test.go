@@ -21,7 +21,7 @@ type cephHostLanding struct {
 	hosts []string
 }
 
-func (c cephHostLanding) HostMachines(reconciliation.Block) ([]string, error) { return c.hosts, nil }
+func (c cephHostLanding) hostMachines(reconciliation.Block) ([]string, error) { return c.hosts, nil }
 
 // physicalClusterHarness holds cluster edge on two physical nodes it owns,
 // which their own steps release, its booted installation and an add-on using
@@ -233,4 +233,8 @@ func TestForeignClustersEndWhenTheWideningStopsNarrowing(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the search for foreign clusters did not end")
 	}
+}
+
+func (c cephHostLanding) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
 }
