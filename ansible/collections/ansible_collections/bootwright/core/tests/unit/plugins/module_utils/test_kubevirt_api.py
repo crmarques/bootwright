@@ -93,6 +93,20 @@ def test_a_timeout_is_not_retried():
     assert not error.value.transient and len(api.calls) == 1
 
 
+def test_a_subresource_route_that_declares_no_produced_type_accepts_the_request():
+    """virt-api's start and stop routes (go-restful) answer 406 unless the Accept header admits */*."""
+    seen = []
+
+    def virt_api(method, target, headers, payload):
+        seen.append(headers["Accept"])
+        admitted = [kind.split(";")[0].strip() for kind in headers["Accept"].split(",")]
+        return (202, b"") if "*/*" in admitted else (406, b"406: Not Acceptable")
+
+    resource = arm.path("subresources.kubevirt.io", "v1", "virtualmachines", "ns", "vm", "start")
+    assert client(virt_api).request("PUT", resource, {}) == (202, None)
+    assert seen[0].split(",")[0] == "application/json"
+
+
 def test_a_post_that_creates_an_object_is_never_retried():
     api = Host((503, b""), (201, OBJECT))
     assert client(api).request("POST", "/x", {"a": 1}) == (503, None)

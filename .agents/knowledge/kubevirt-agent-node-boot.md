@@ -85,6 +85,15 @@ ids L2-K01 to K15 and L1 KV-1 to KV-7):
   `openshift-config-managed/default-ingress-cert`.
 - A typed `kubectl get` hides a generic 404 behind discovery errors, so probe
   `/apis/subresources.kubevirt.io/v1/version` and then `/version`.
+- virt-api's `start` and `stop` routes (`pkg/virt-api/api.go`, KubeVirt
+  release-1.5 to 1.7) declare `Consumes(MIME_ANY)` but no `Produces`, and the
+  subresource web service sets no default. go-restful v3 `Route.matchesAccept`
+  then admits only an Accept header containing `*/*`: `Accept:
+  application/json` alone gets `406: Not Acceptable`. client-go sends
+  `application/json, */*`, so `virtctl start` works where a bare JSON client
+  fails. Seen on the prd environment-ha run of 2026-12-04 (OpenShift
+  Virtualization 4.22.18) as `starting kubevirt:<ns>/<vm> failed: the host
+  answered HTTP 406` ([B2226](../../specs/milestones/m1.md#b2226)).
 
 ## Inferences the arm rests on
 

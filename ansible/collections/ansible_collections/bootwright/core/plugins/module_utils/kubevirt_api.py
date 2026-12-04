@@ -188,7 +188,9 @@ class Client:
         return 1 << attempt
 
     def _attempt(self, method, resource, body, content_type, query):
-        headers = {"Accept": "application/json"}
+        # KubeVirt's start and stop subresource routes declare no produced type, so go-restful answers 406 to any
+        # Accept without */*; client-go sends the same pair, and the API server still answers JSON first.
+        headers = {"Accept": "application/json, */*"}
         payload = None
         if body is not None:
             payload = json.dumps(body).encode("utf-8")
