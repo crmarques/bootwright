@@ -72,7 +72,7 @@ type walkRunner struct {
 // walkEntry is one thing a destroy did, in the order it did it: an adapter
 // run or a progress event the Service reported.
 type walkEntry struct {
-	run      *lifecycle.RunRequest
+	sent     *lifecycle.RunRequest
 	progress *lifecycle.ProgressEvent
 }
 
@@ -245,7 +245,7 @@ func (r *walkRunner) block(id string) (reconciliation.Block, bool) {
 func (r *walkRunner) Run(_ context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
-	r.log = append(r.log, walkEntry{run: &request})
+	r.log = append(r.log, walkEntry{sent: &request})
 	if r.fault != nil {
 		if result, err, faulted := r.fault(request); faulted {
 			return result, err
@@ -907,7 +907,7 @@ func (r *walkRunner) drained() []walkEntry {
 // walkRan reports whether an entry is a run of the operation, on one of ids
 // when any are named.
 func walkRan(entry walkEntry, operation string, ids ...string) bool {
-	return entry.run != nil && entry.run.Operation == operation && (len(ids) == 0 || slices.Contains(ids, entry.run.Block))
+	return entry.sent != nil && entry.sent.Operation == operation && (len(ids) == 0 || slices.Contains(ids, entry.sent.Block))
 }
 
 // walkChecked reports whether an entry is a check row settled ok.
@@ -1132,7 +1132,7 @@ func TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof(t *testing.T) {
 				t.Fatalf("a destroy over an unknown entry proof of %s ends %v", stopped[0].ID, code)
 			}
 			if slices.ContainsFunc(log, func(entry walkEntry) bool {
-				return entry.run != nil && entry.run.Operation != lifecycle.ObserveOperation
+				return entry.sent != nil && entry.sent.Operation != lifecycle.ObserveOperation
 			}) {
 				t.Fatalf("a destroy over an unknown entry proof of %s ran more than observations", stopped[0].ID)
 			}
@@ -1168,7 +1168,7 @@ func TestRemovalStopsAtTheBoundaryOnAnUnknownHost(t *testing.T) {
 		t.Fatalf("a destroy over an unknown quiescence answer ends %v", code)
 	}
 	if removed := slices.IndexFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy", preview.Machines...) }); removed >= 0 {
-		t.Fatalf("a destroy over an unknown quiescence answer removed %s (%v)", log[removed].run.Block, refusalCodes(err))
+		t.Fatalf("a destroy over an unknown quiescence answer removed %s (%v)", log[removed].sent.Block, refusalCodes(err))
 	}
 	for _, id := range preview.Effects {
 		if !slices.ContainsFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy", id) }) {
@@ -1182,7 +1182,7 @@ func TestRemovalStopsAtTheBoundaryOnAnUnknownHost(t *testing.T) {
 		t.Fatalf("the destroy after the boundary refused: %+v", diagnostics.Of(err))
 	}
 	if again := slices.IndexFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy", preview.Effects...) }); again >= 0 {
-		t.Errorf("the destroy after the boundary ran the finished online removal %s again", log[again].run.Block)
+		t.Errorf("the destroy after the boundary ran the finished online removal %s again", log[again].sent.Block)
 	}
 	if result == nil || result.Receipt.State != string(reconciliation.OperationDone) {
 		t.Fatalf("the destroy after the boundary ends %+v", result)
