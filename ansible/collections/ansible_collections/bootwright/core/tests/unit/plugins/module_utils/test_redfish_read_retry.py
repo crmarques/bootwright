@@ -200,3 +200,31 @@ def test_a_poll_reads_once_per_round(monkeypatch):
     driven.sleep = driven.pauses.append
     assert driven._await(3, 2, lambda seen: seen.get("PowerState") == "On") is None
     assert driven.pauses == [2] and len(controller.requests) == 3
+
+
+# An inventory the controller never answered is told apart from one it answered
+# with another machine's addresses, so a caller may wait for the first and must
+# refuse the second.
+def test_an_inventory_the_controller_did_not_answer_says_so(monkeypatch):
+    controller = Controller(Reply(SYSTEM), status(503), status(503), status(503))
+    driven = client(monkeypatch, controller)
+    assert driven.hardware_addresses() == ([], ["the interface collection could not be read"])
+    assert driven.unanswered is True
+
+
+def test_an_inventory_member_the_controller_did_not_answer_says_so(monkeypatch):
+    collection = {"Members": [{"@odata.id": "/redfish/v1/Systems/1/EthernetInterfaces/1"}]}
+    controller = Controller(Reply(SYSTEM), Reply(collection), LOST, LOST, LOST)
+    driven = client(monkeypatch, controller)
+    observed, failures = driven.hardware_addresses()
+    assert observed == [] and failures and driven.unanswered is True
+
+
+def test_an_inventory_the_controller_answered_is_never_unanswered(monkeypatch):
+    collection = {"Members": [{"@odata.id": "/redfish/v1/Systems/1/EthernetInterfaces/1"}]}
+    for answers in ((Reply(SYSTEM), status(404)), (Reply(SYSTEM), Reply(collection), status(404)),
+                    (Reply(SYSTEM), Reply(collection), Reply({"MACAddress": "aa:bb:cc:dd:ee:01"}))):
+        driven = client(monkeypatch, Controller(*answers))
+        driven.unanswered = True
+        driven.hardware_addresses()
+        assert driven.unanswered is False

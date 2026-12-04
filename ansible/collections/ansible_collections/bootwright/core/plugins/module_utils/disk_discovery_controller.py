@@ -35,7 +35,14 @@ MAX_REPORT = 48 << 10
 ENV = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C"}
 POLL_SECONDS = 5
 OWNERSHIP_SECONDS = 60
+# The ownership checks in a row the controller may leave unanswered before the
+# wait ends with its own failure; one that answers starts the count again.
+OWNERSHIP_MISSES = 3
 BOOT_GROUPS = ("prepare-ssh", "build-media", "publish-media", "verify-delivery", "insert-media", "select-boot", "power-on")
+
+
+class Unanswered(ValueError):
+    """The controller did not answer enough to prove the identity, which is not a wrong identity."""
 
 
 def validate_agent(request):
@@ -359,6 +366,8 @@ class Controller:
     def target(self, client):
         identity = client.identity()
         macs, failures = client.hardware_addresses()
+        if failures and client.unanswered is True:
+            raise Unanswered("discovery controller identity")
         if failures or identity["UUID"].strip().lower() != self.binding["uuid"] or macs != self.binding["macs"]:
             raise ValueError("discovery controller identity")
         return client.power_state()
@@ -381,6 +390,20 @@ class Controller:
         if not redfish_discovery.image_matches(client.inserted(), url):
             raise ValueError("discovery lost ownership of the running boot")
 
+    def ownership(self, url, missed):
+        """One ownership check: the checks in a row the controller left unanswered, counting this one.
+
+        Only the controller not answering is tolerated, up to OWNERSHIP_MISSES in
+        a row; an answer that is wrong, or a failure that is not a missing
+        answer, ends the wait at once."""
+        try:
+            self.owned_running(url)
+        except (Unanswered, redfish_control.ControllerError) as error:
+            if not getattr(error, "transient", True) or missed >= OWNERSHIP_MISSES:
+                raise
+            return missed + 1
+        return 0
+
     def receive(self):
         existing = self.report()
         if existing is not None:
@@ -389,7 +412,7 @@ class Controller:
         unused, url = self.publication()
         del unused
         deadline = time.monotonic() + self.request["deadlineSeconds"]
-        checked = time.monotonic()
+        checked, missed = time.monotonic(), 0
         self.phase = "inventory"
         with self.progress("await-answer"):
             while True:
@@ -399,7 +422,7 @@ class Controller:
                 if time.monotonic() >= deadline:
                     raise ValueError("discovery report deadline")
                 if time.monotonic() - checked >= OWNERSHIP_SECONDS:
-                    self.owned_running(url)
+                    missed = self.ownership(url, missed)
                     checked = time.monotonic()
                 time.sleep(POLL_SECONDS)
         with self.progress("receive-inventory"):

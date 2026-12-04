@@ -1,5 +1,6 @@
 """BMC drive inventory first; otherwise the controller pulls from a RAM boot."""
 
+import itertools
 from unittest.mock import Mock
 
 import pytest
@@ -218,6 +219,79 @@ def test_waiting_has_a_total_deadline(tmp_path, monkeypatch):
     monkeypatch.setattr(controller.time, "sleep", Mock())
     with pytest.raises(ValueError, match="report deadline"):
         instance.receive()
+
+
+def unanswered(text="reading /redfish/v1/Systems/1: HTTP 503"):
+    return controller.redfish_control.ControllerError(text, transient=True)
+
+
+def waiting(tmp_path, monkeypatch, checks):
+    """A wait whose ownership checks answer as `checks` say, and whose RAM boot
+    answers once every one of them has been made."""
+    instance = custody(tmp_path, monkeypatch)
+    linux = canonical_json.canonical({"version": "machine-disk-inventory-v1", "source": "linux", "binding": instance.binding, "disks": [{}]})
+    instance.report = Mock(return_value=None)
+    instance.publication = lambda: (tmp_path, "owned")
+    instance.owned_running = Mock(side_effect=checks)
+    instance.pull = lambda: linux if instance.owned_running.call_count >= len(checks) else None
+    clock = itertools.count(0, 61)
+    monkeypatch.setattr(controller.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(controller.time, "sleep", Mock())
+    return instance, linux
+
+
+# The controller not answering an ownership check says nothing about who owns
+# the boot, so up to three checks in a row may go unanswered; a check that
+# answers resets the count, and a fourth in a row ends the wait with the
+# controller's own failure.
+def test_three_unanswered_ownership_checks_in_a_row_are_tolerated(tmp_path, monkeypatch):
+    instance, linux = waiting(tmp_path, monkeypatch, [unanswered(), controller.Unanswered("discovery controller identity"), unanswered(), None])
+    assert instance.receive() == linux
+
+
+def test_an_answered_check_resets_the_count_of_unanswered_ones(tmp_path, monkeypatch):
+    checks = [unanswered(), unanswered(), unanswered(), None, unanswered(), unanswered(), unanswered(), None]
+    instance, linux = waiting(tmp_path, monkeypatch, checks)
+    assert instance.receive() == linux
+
+
+def test_a_fourth_unanswered_check_in_a_row_ends_the_wait_with_the_controllers_failure(tmp_path, monkeypatch):
+    instance, _linux = waiting(tmp_path, monkeypatch, [unanswered("reading: HTTP 503")] * 4)
+    with pytest.raises(controller.redfish_control.ControllerError, match="HTTP 503"):
+        instance.receive()
+    assert instance.owned_running.call_count == 4
+
+
+@pytest.mark.parametrize("answer", [
+    ValueError("discovery target stopped before its inventory"), ValueError("discovery lost ownership of the running boot"),
+    ValueError("discovery controller identity"), controller.redfish_control.ControllerError("reading: HTTP 403"),
+    controller.redfish_control.UnverifiedCertificate("the controller's certificate did not verify"),
+])
+def test_an_answered_mismatch_ends_the_wait_at_once(tmp_path, monkeypatch, answer):
+    instance, _linux = waiting(tmp_path, monkeypatch, [answer, None])
+    with pytest.raises(type(answer)):
+        instance.receive()
+    assert instance.owned_running.call_count == 1
+
+
+def test_a_hardware_inventory_the_controller_did_not_answer_is_not_a_wrong_identity(monkeypatch):
+    instance = controller.Controller.__new__(controller.Controller)
+    instance.binding = {"uuid": "uuid-1", "macs": ["aa:bb:cc:dd:ee:01"]}
+    client = Mock()
+    client.identity.return_value = {"UUID": "UUID-1"}
+    client.hardware_addresses.return_value = ([], ["the interface collection could not be read"])
+    client.unanswered = True
+    with pytest.raises(controller.Unanswered, match="^discovery controller identity$"):
+        instance.target(client)
+    client.unanswered = False
+    with pytest.raises(ValueError, match="^discovery controller identity$") as wrong:
+        instance.target(client)
+    assert not isinstance(wrong.value, controller.Unanswered)
+    client.hardware_addresses.return_value = (["aa:bb:cc:dd:ee:02"], [])
+    client.unanswered = True
+    with pytest.raises(ValueError, match="^discovery controller identity$") as other:
+        instance.target(client)
+    assert not isinstance(other.value, controller.Unanswered)
 
 
 def test_a_pulled_report_must_be_a_linux_report_for_this_attempt(tmp_path, monkeypatch):

@@ -257,6 +257,7 @@ class Client:
         self.last_power, self.last_image = "", ""
         self.last_trust_slot = None
         self.lost = self.unsent = False
+        self.unanswered = False
         self._system = self._media = self._member = None
         self._managers = []
         self.write_proof = None
@@ -472,14 +473,19 @@ class Client:
     def hardware_addresses(self):
         """Every address this system reports, with any member that proved none.
 
+        `unanswered` then says a read of the inventory got no answer, or a busy
+        one, rather than an answer that shows another machine.
+
         The collection must be readable in full: a partial inventory cannot show
         that this is the machine the declaration names, so an unreadable or
         refused member is a failure rather than an absent address. A
         certificate the declared trust refuses is raised instead: it is not an
         unreadable inventory but a controller that must not be believed.
         """
+        self.unanswered = False
         try:
             status, collection, _headers = self._get(self._interfaces_path())
+            self.unanswered = self._busy(status)
         except UnverifiedCertificate:
             raise
         except ControllerError:
@@ -518,6 +524,7 @@ class Client:
             raise
         except ControllerError:
             return None
+        self.unanswered = self.unanswered or self._busy(status)
         return member if status == 200 and isinstance(member, dict) else None
 
     def media_member(self):
