@@ -448,7 +448,10 @@ func (s Service) fleetBlocks(ctx context.Context, view View, keep func(Capabilit
 	var blocks []reconciliation.Block
 	for _, bound := range s.capabilities.Bindings() {
 		capability, ok := s.capabilities.Resolve(bound.Kind, bound.Implementation)
-		if !ok || !keep(bound, capability) {
+		if !ok {
+			return nil, planCapabilityMissing.Fail("a machine implementation cannot be resolved", "")
+		}
+		if !keep(bound, capability) {
 			continue
 		}
 		contribution, err := capability.Plan(ctx, input)

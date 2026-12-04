@@ -338,3 +338,19 @@ func (c nodeCluster) Facts(block reconciliation.Block) (Facts, error) { return d
 func (m fleetPower) Facts(block reconciliation.Block) (Facts, error) {
 	return realizedFacts(m.testCapability.Facts(block))
 }
+
+// The fleet an automatic preparation's entry proof plans refuses a listed
+// binding this executable cannot resolve, rather than leaving its Machines
+// out of the proof.
+func TestTheFleetRefusesABindingItCannotResolve(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bindings := claimResolver{}.Bindings()
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: claimingMachine("machine-first-v1"), bindings[2]: claimingCapability("os-install-v1")}
+	})
+	_, err := h.service.fleetBlocks(context.Background(), h.workspace.view(), func(CapabilityBinding, Capability) bool { return true })
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != planCapabilityMissing.Code {
+		t.Fatalf("the fleet = %v, want %s", reported, planCapabilityMissing.Code)
+	}
+}
