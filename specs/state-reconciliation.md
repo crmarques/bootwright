@@ -1726,11 +1726,14 @@ numbered plan gives each step a stable place for presentation and evidence. A
 wave is never a barrier: a block starts once its own dependencies are done. Equal definitions in any input order
 produce an identical plan and digest.
 
-Composed end to end over the real runner, the three-node example ends every
-frozen dependency before its dependent starts, runs its independent services,
-Machines and installations side by side, starts no dependent of a failed block
-while its running siblings finish, continues a cancelled apply to the same end,
-and destroys in the inverse order. Held by:
+Composed end to end over the real runner, the three-node example starts its
+services and Machines only after the controller prerequisites, its Machines
+after their host, its tree publication after its artifact server, and each
+installation after the publication or its own Machine, whichever ends last;
+runs its independent services, Machines and installations side by side;
+starts no dependent of a failed block while its running siblings finish;
+continues a cancelled apply to the same end; and destroys in the frozen
+removal order. Held by:
 `TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner`.
 
 A plan past any of the

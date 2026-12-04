@@ -37,7 +37,8 @@ type ledgeredAct struct {
 
 // ledgeredAdapters build /bin/sh adapters that speak the adapter protocol and
 // append "start", then "end", "fail" or "lost" with their block and operation
-// to one shared ledger. An adapter whose own scratch witness is gone at its
+// to one shared ledger, and "timeout" for a wait that gave up after about a
+// minute. An adapter whose own scratch witness is gone at its
 // end marks "lost" instead of "end". The privilege proof a sudo placement runs
 // first answers root and marks nothing.
 type ledgeredAdapters struct {
@@ -58,7 +59,10 @@ awaited=start
 for peer in "$@"; do
 	if [ "$peer" = -- ]; then awaited=end; continue; fi
 	tries=0
-	until grep -qxF "$awaited $peer $operation" "$ledger" || [ "$tries" -ge 400 ]; do tries=$((tries + 1)); sleep 0.025; done
+	until grep -qxF "$awaited $peer $operation" "$ledger"; do
+		if [ "$tries" -ge 2400 ]; then printf 'timeout %s %s\n' "$block" "$operation" >> "$ledger"; break; fi
+		tries=$((tries + 1)); sleep 0.025
+	done
 done
 sleep "$linger"
 case "$mode" in
@@ -192,7 +196,7 @@ func TestLedgeredAdaptersMarkTheirBlocksThroughTheIsolatedRunner(t *testing.T) {
 	if position(marks, "start", "held", "apply") < 0 || position(marks, "end", "held", "apply") >= 0 {
 		t.Fatalf("the held adapter's marks are wrong: %v", marks)
 	}
-	if slices.ContainsFunc(marks, func(mark ledgerMark) bool { return mark.Kind == "lost" }) {
-		t.Fatalf("an adapter lost its scratch while it ran: %v", marks)
+	if slices.ContainsFunc(marks, func(mark ledgerMark) bool { return mark.Kind == "lost" || mark.Kind == "timeout" }) {
+		t.Fatalf("an adapter lost its scratch or gave up waiting while it ran: %v", marks)
 	}
 }

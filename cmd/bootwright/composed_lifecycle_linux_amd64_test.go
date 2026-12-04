@@ -24,7 +24,19 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 )
 
-const composedExample = "lab-rhel-3-nodes"
+const (
+	composedExample       = "lab-rhel-3-nodes"
+	composedPrerequisites = "controller-prerequisites"
+)
+
+// bounded is a context every Service call of the test runs under: it ends
+// when the test does, so a failed check cancels a held apply, and after five
+// minutes at most.
+func bounded(t *testing.T) context.Context {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	t.Cleanup(cancel)
+	return ctx
+}
 
 // composedLab is one context of the three-node example applied and destroyed
 // through a lifecycle Service composed as production composes it, over the
@@ -62,8 +74,9 @@ func (r composedRunner) Run(ctx context.Context, request lifecycle.RunRequest) (
 }
 
 // composedClients is the controller prerequisites binding, which runs no
-// adapter: it plans as production does and marks the ledger itself, so the
-// test installs nothing on this host.
+// adapter: it plans as production does and marks the ledger itself, holding
+// its apply open as an adapter lingers, so the test installs nothing on this
+// host and a block started before it ends still shows.
 type composedClients struct {
 	clients.Capability
 	lab *composedLab
@@ -74,6 +87,11 @@ func (c composedClients) Apply(ctx context.Context, execution lifecycle.Executio
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
 	}
 	c.lab.mark("start", execution.Block.ID, "apply")
+	select {
+	case <-ctx.Done():
+		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, ctx.Err()
+	case <-time.After(300 * time.Millisecond):
+	}
 	c.lab.setPresent(execution.Block.ID, true)
 	c.lab.mark("end", execution.Block.ID, "apply")
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: c.lab.evidence(execution.Block, true)}, nil
@@ -342,8 +360,9 @@ func frozenEdges(t *testing.T, section string) map[string][]string {
 
 // requireDependencyOrder holds the ledger to the frozen edges: every block
 // that started this operation started after each of its dependencies ended
-// it. A dependency that marks nothing for the operation ran no adapter.
-func requireDependencyOrder(t *testing.T, edges map[string][]string, marks []ledgerMark, operation string) {
+// it. Only a dependency named settled, one an earlier invocation finished,
+// may mark nothing.
+func requireDependencyOrder(t *testing.T, edges map[string][]string, marks []ledgerMark, operation string, settled ...string) {
 	t.Helper()
 	for block, dependencies := range edges {
 		start := position(marks, "start", block, operation)
@@ -352,6 +371,9 @@ func requireDependencyOrder(t *testing.T, edges map[string][]string, marks []led
 		}
 		for _, dependency := range dependencies {
 			if position(marks, "start", dependency, operation) < 0 {
+				if !slices.Contains(settled, dependency) {
+					t.Errorf("%s %s started, and its dependency %s never did:\n%v", operation, block, dependency, marks)
+				}
 				continue
 			}
 			if end := lastPosition(marks, "end", dependency, operation); end < 0 || end > start {
@@ -385,6 +407,15 @@ func requireEnded(t *testing.T, marks []ledgerMark, operation string, blocks ...
 	}
 }
 
+// requireNoTimeout holds every barrier to have met its peers: an adapter
+// that waited past its bound marks timeout.
+func requireNoTimeout(t *testing.T, marks []ledgerMark) {
+	t.Helper()
+	if slices.ContainsFunc(marks, func(mark ledgerMark) bool { return mark.Kind == "timeout" }) {
+		t.Errorf("an adapter's barrier gave up waiting:\n%v", marks)
+	}
+}
+
 func requireDone(t *testing.T, result *lifecycle.OperationResult, plan reconciliation.Plan) {
 	t.Helper()
 	if result == nil || len(result.Blocks) != len(plan.Blocks) {
@@ -399,13 +430,15 @@ func requireDone(t *testing.T, result *lifecycle.OperationResult, plan reconcili
 
 // The three-node example runs through the composed Service and the real
 // runner (specs/state-reconciliation.md, Plan and execution, and Retry and
-// admission): every edge its reviewed plan golden freezes ends before its
-// dependent starts, the services, the Machines and the installations each run
-// side by side after the one tree publication's inputs, a failed publication
-// starts none of its dependents while its running siblings finish with their
-// scratch and effects, a cancelled apply repeated continues to the same end
-// without applying a done block again, and the destroy honours the frozen
-// removal edges.
+// admission): every edge its reviewed plan golden freezes is checked, and
+// the adapters' timing lets the controller prerequisites, the Machines' host,
+// the publication's artifact server, the publication and the last Machine
+// each be the dependency that ends last, so dropping any of those edges
+// shows; the services, the Machines and the installations each run side by
+// side; a failed publication starts none of its dependents while its running
+// siblings finish with their scratch and effects; a cancelled apply repeated
+// continues to the same end without applying a done block again; and the
+// destroy honours the frozen removal edges.
 func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.T) {
 	t.Parallel()
 	began := time.Now()
@@ -417,8 +450,12 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 		if len(services) != 5 || len(machines) != 3 || len(installs) != 3 || tree == "" {
 			t.Fatalf("the example plans services %v, machines %v, installations %v and tree %q", services, machines, installs, tree)
 		}
-		lab.script("apply", 300*time.Millisecond, [][]string{services, machines, installs}, map[string]ledgeredAct{tree: {Follows: machines, Linger: time.Second}})
-		result, err := lab.service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Parallelism: 16})
+		last := machines[len(machines)-1]
+		lab.script("apply", 300*time.Millisecond, [][]string{services, machines, installs}, map[string]ledgeredAct{
+			tree: {Linger: time.Second},
+			last: {Peers: slices.DeleteFunc(slices.Clone(machines), func(id string) bool { return id == last }), Linger: 2 * time.Second},
+		})
+		result, err := lab.service.Apply(bounded(t), lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Parallelism: 16})
 		if err != nil {
 			t.Fatalf("the apply failed: %+v", diagnostics.Of(err))
 		}
@@ -426,6 +463,7 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 		marks := lab.adapters.marks(t)
 		requireEnded(t, marks, "apply", slices.Concat(services, machines, installs, []string{tree})...)
 		requireDependencyOrder(t, frozenEdges(t, "apply"), marks, "apply")
+		requireNoTimeout(t, marks)
 		for _, group := range [][]string{services, machines, installs} {
 			requireOverlap(t, marks, "apply", group)
 		}
@@ -441,24 +479,30 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 		lab.mutex.Lock()
 		lab.stopped = true
 		lab.mutex.Unlock()
-		result, err = lab.service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: composedExample, SkipConfirmation: true, Parallelism: 16, Authorizations: []string{"data-loss"}})
+		result, err = lab.service.Destroy(bounded(t), lifecycle.DestroyRequest{ContextName: composedExample, SkipConfirmation: true, Parallelism: 16, Authorizations: []string{"data-loss"}})
 		if err != nil {
 			t.Fatalf("the destroy failed: %+v", diagnostics.Of(err))
 		}
 		requireDone(t, result, inverse)
 		marks = lab.adapters.marks(t)[applied:]
-		requireEnded(t, marks, "destroy", slices.Concat(services, machines)...)
+		requireEnded(t, marks, "destroy", slices.Concat(services, machines, installs, []string{tree})...)
+		if position(marks, "start", composedPrerequisites, "destroy") >= 0 {
+			t.Errorf("the retained %s ran an adapter on destroy:\n%v", composedPrerequisites, marks)
+		}
 		requireDependencyOrder(t, frozenEdges(t, "removal"), marks, "destroy")
+		requireNoTimeout(t, marks)
 	})
 	t.Run("failure and cancellation", func(t *testing.T) {
 		t.Parallel()
 		lab := newComposedLab(t, automation)
 		services, machines, installs, tree := lab.groups()
 		apply := func(ctx context.Context) (*lifecycle.OperationResult, error) {
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+			defer cancel()
 			return lab.service.Apply(ctx, lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Parallelism: 16})
 		}
 		lab.script("apply", time.Second, [][]string{machines}, map[string]ledgeredAct{tree: {Fail: true, Peers: machines}})
-		if _, err := apply(context.Background()); err == nil {
+		if _, err := apply(bounded(t)); err == nil {
 			t.Fatal("an apply whose tree publication failed succeeded")
 		}
 		marks := lab.adapters.marks(t)
@@ -477,7 +521,8 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 		}
 		failed := len(marks)
 		lab.script("apply", 0, nil, map[string]ledgeredAct{tree: {Hold: true}})
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(bounded(t))
+		t.Cleanup(cancel)
 		ended := make(chan error, 1)
 		go func() {
 			_, err := apply(ctx)
@@ -490,13 +535,14 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 		}
 		canceled := len(lab.adapters.marks(t))
 		lab.script("apply", 0, nil, nil)
-		result, err := apply(context.Background())
+		result, err := apply(bounded(t))
 		if err != nil {
 			t.Fatalf("the repeated apply failed: %+v", diagnostics.Of(err))
 		}
 		requireDone(t, result, lab.plan)
 		marks = lab.adapters.marks(t)
-		requireDependencyOrder(t, frozenEdges(t, "apply"), marks[canceled:], "apply")
+		requireDependencyOrder(t, frozenEdges(t, "apply"), marks[canceled:], "apply", slices.Concat(services, machines, []string{composedPrerequisites})...)
+		requireNoTimeout(t, marks)
 		requireEnded(t, marks[canceled:], "apply", append([]string{tree}, installs...)...)
 		for _, id := range slices.Concat(services, machines) {
 			if position(marks[failed:], "start", id, "apply") >= 0 {
