@@ -147,18 +147,21 @@ func Read(reader io.Reader, admission Admission, shape func(Record) error, out c
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 4096), MaxLine)
 	scanner.Split(lines)
-	count, groups := 0, 0
+	count, running, settled := 0, 0, 0
 	for scanner.Scan() {
 		record, err := Decode(scanner.Bytes(), admission)
 		if err != nil {
 			return err
 		}
-		if record.Phase == "group" {
-			groups++
-		} else {
+		switch {
+		case record.Phase == "group" && record.Status == "running":
+			running++
+		case record.Phase == "group":
+			settled++
+		default:
 			count++
 		}
-		if count > admission.Records() {
+		if count > admission.Records() || settled > admission.Groups() {
 			return errLimit
 		}
 		if shape != nil {
@@ -166,7 +169,7 @@ func Read(reader io.Reader, admission Admission, shape func(Record) error, out c
 				return err
 			}
 		}
-		if groups > admission.Groups() {
+		if record.Phase == "group" && record.Status == "running" && running > admission.Groups() {
 			continue
 		}
 		out <- record

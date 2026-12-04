@@ -257,8 +257,15 @@ func TestReadIsBoundedInRecordsAndLength(t *testing.T) {
 	if records, err := read(strings.Repeat(`{"group":"erase-1","phase":"group","status":"ok"}`+"\n", 100)+`{"evidence":{"unit":"active"},"outcome":"changed","phase":"completed"}`+"\n", Lifecycle); err != nil || len(records) != 101 {
 		t.Fatalf("100 settled group records and a completion read %d (%v)", len(records), err)
 	}
-	if _, err := read(strings.Repeat(`{"group":"erase-1","phase":"group","status":"ok"}`+"\n", 4100)+`{"group":"erase-1","phase":"group","status":"ok","x":1}`+"\n", Lifecycle); err == nil {
-		t.Fatal("a malformed group record past the group bound was not refused")
+	if _, err := read(running+`{"group":"erase-1","phase":"group","status":"running","x":1}`+"\n", Lifecycle); err == nil {
+		t.Fatal("a malformed running group record past the group bound was not refused")
+	}
+	settled := `{"group":"erase-1","phase":"group","status":"ok"}` + "\n"
+	if records, err := read(running+running+settled+`{"group":"erase-2","phase":"group","status":"failed"}`+"\n", Lifecycle); err != nil || len(records) != 4096+2 {
+		t.Fatalf("settled groups after the running bound read %d (%v), want both forwarded", len(records), err)
+	}
+	if _, err := read(strings.Repeat(settled, 4097), Lifecycle); err == nil {
+		t.Fatal("more settled group records than the group bound were read")
 	}
 	if _, err := read(`{"group":"erase-1","phase":"group","status":"running"}`+"\n", Controller); err == nil {
 		t.Fatal("the controller runner read a group record")
