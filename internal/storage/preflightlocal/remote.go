@@ -153,9 +153,9 @@ func parseFilesystem(out []byte) (int64, string, bool) {
 }
 
 func remoteForeignCPUs(ctx context.Context, run remoteRun, allocations []preflight.Allocation) (int64, error) {
-	listing, status, err := run(remoteListingBound, "/usr/bin/find", remoteDomainRoots[0], remoteDomainRoots[1], "-maxdepth", "1", "-type", "f", "-name", "*.xml", "-print")
-	if err != nil || status != 0 {
-		return 0, errors.New("the domain listing did not complete")
+	listing, err := remoteDomainListing(ctx, run)
+	if err != nil {
+		return 0, err
 	}
 	paths, err := parseDomainListing(listing)
 	if err != nil {
@@ -181,6 +181,45 @@ func remoteForeignCPUs(ctx context.Context, run remoteRun, allocations []preflig
 		}
 	}
 	return foreignBudget(domains, allocations)
+}
+
+func remoteDomainListing(ctx context.Context, run remoteRun) ([]byte, error) {
+	listing, status, err := run(remoteListingBound, "/usr/bin/find", remoteDomainRoots[0], remoteDomainRoots[1], "-maxdepth", "1", "-type", "f", "-name", "*.xml", "-print")
+	if err != nil {
+		return nil, errors.New("the domain listing did not complete")
+	}
+	if status == 0 {
+		return listing, nil
+	}
+	var combined []byte
+	for _, root := range remoteDomainRoots {
+		listing, status, err := run(remoteListingBound/remoteDomainDirectories, "/usr/bin/find", root, "-maxdepth", "1", "-type", "f", "-name", "*.xml", "-print")
+		if err != nil {
+			return nil, errors.New("the domain listing of " + root + " did not complete")
+		}
+		if status == 0 {
+			combined = append(combined, listing...)
+			continue
+		}
+		if !remoteAbsent(ctx, run, root) {
+			return nil, errors.New("the domain listing of " + root + " did not complete and its absence is not proved")
+		}
+	}
+	return combined, nil
+}
+
+func remoteAbsent(ctx context.Context, run remoteRun, path string) bool {
+	for child := path; child != "/" && ctx.Err() == nil; child = filepath.Dir(child) {
+		parent := filepath.Dir(child)
+		out, status, err := run(remoteFactBound, "/usr/bin/find", parent, "-mindepth", "1", "-maxdepth", "1", "-name", filepath.Base(child), "-print")
+		if err != nil {
+			return false
+		}
+		if status == 0 {
+			return len(out) == 0
+		}
+	}
+	return false
 }
 
 func parseDomainListing(out []byte) ([]string, error) {

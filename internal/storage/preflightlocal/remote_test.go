@@ -383,3 +383,54 @@ func TestADiskOnlyTargetRunsOnlyTheFilesystemRead(t *testing.T) {
 		t.Fatalf("%+v %v", facts, err)
 	}
 }
+
+func rootFind(root string) string {
+	return "/usr/bin/find " + root + " -maxdepth 1 -type f -name *.xml -print"
+}
+
+func childFind(parent, child string) string {
+	return "/usr/bin/find " + parent + " -mindepth 1 -maxdepth 1 -name " + child + " -print"
+}
+
+// A fresh SSH host without libvirt has no /run/libvirt/qemu: the combined
+// listing fails, and only a successful listing of an existing ancestor that
+// lacks the root proves it absent (B1099). A failed listing never does, since
+// it also means a read the login is denied.
+func TestRemoteObservationReadsAnAbsentDomainRootOnlyFromAParentListing(t *testing.T) {
+	etc := []string{"/etc/libvirt/qemu/foreign.xml", "/etc/libvirt/qemu/owned.xml"}
+	listed := func(remote *fakeRemote) {
+		delete(remote.answers, findCommand)
+		delete(remote.answers, tailPrefix+" "+strings.Join(remotePaths, " "))
+		remote.answers[rootFind("/etc/libvirt/qemu")] = []byte(strings.Join(etc, "\n") + "\n")
+		remote.answers[tailPrefix+" "+strings.Join(etc, " ")] = tailOutput(etc, remoteContents[:2])
+	}
+	for _, row := range []struct {
+		name    string
+		arrange func(*fakeRemote)
+		known   bool
+	}{
+		{"absent child", func(remote *fakeRemote) { remote.answers[childFind("/run/libvirt", "qemu")] = []byte{} }, true},
+		{"absent parent", func(remote *fakeRemote) { remote.answers[childFind("/run", "libvirt")] = []byte{} }, true},
+		{"unreadable parent", func(remote *fakeRemote) { remote.answers[childFind("/run", "libvirt")] = []byte("/run/libvirt\n") }, false},
+		{"login without sudo", func(remote *fakeRemote) {
+			remote.answers[childFind("/run/libvirt", "qemu")] = []byte("/run/libvirt/qemu\n")
+		}, false},
+		{"no listing at all", func(*fakeRemote) {}, false},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			remote := completeRemote()
+			listed(remote)
+			row.arrange(remote)
+			facts, err := (Observer{Remote: remote}).Observe(context.Background(), remoteTarget())
+			if err != nil || facts.CPUKnown != row.known {
+				t.Fatalf("%+v %v %q", facts, err, remote.argvs())
+			}
+			if row.known && (facts.Available.CPU != 8-2 || facts.Reason != "") {
+				t.Fatalf("an absent runtime root counts %+v", facts)
+			}
+			if !row.known && facts.Reason != remoteInventoryFailure {
+				t.Fatalf("an unproved absence reads %+v", facts)
+			}
+		})
+	}
+}
