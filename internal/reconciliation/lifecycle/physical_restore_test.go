@@ -232,7 +232,7 @@ func (c *releasedNodeInstall) KeptHostsRefusal(_ reconciliation.Block, _ Removal
 
 func (c *releasedNodeInstall) KeptHostsRemoval(context.Context, reconciliation.Block) (Removal, error) {
 	c.kept++
-	return Removal{Description: "take back the installation on kept nodes", Retains: []string{"the kept nodes"}}, nil
+	return Removal{Description: "take back the installation on kept nodes", Effects: keptEffects("the kept nodes")}, nil
 }
 
 func agentInstall() reconciliation.BlockDefinition {

@@ -10,7 +10,6 @@ import (
 
 const (
 	keptWithCluster = "it makes no call of its own: it needs its cluster step done, which refuses this teardown first, so it never ran and the cluster's teardown leaves nothing of it"
-	keptNeverRan    = "nothing: the step never ran, so it wrote nothing inside or outside the cluster"
 )
 
 func keptWith(ctx context.Context, e lifecycle.Execution) (json.RawMessage, error) {
@@ -40,11 +39,11 @@ func observeKeptWith(ctx context.Context, e lifecycle.Execution) (lifecycle.Obse
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
 }
 
-func keptWithRemoval(removal lifecycle.Removal, err error, description string, impacts, retains []string) (lifecycle.Removal, error) {
+func keptWithRemoval(removal lifecycle.Removal, err error, description string, impacts []string) (lifecycle.Removal, error) {
 	if err != nil {
 		return removal, err
 	}
-	removal.Description, removal.Impacts, removal.Retains = description, impacts, retains
+	removal.Description, removal.Impacts = description, impacts
 	return removal, nil
 }
 
@@ -63,7 +62,7 @@ func (c SMBCapability) KeptHostsRemoval(ctx context.Context, block reconciliatio
 		err = decodeErr
 	}
 	return keptWithRemoval(removal, err, "take back Ceph SMB resource "+r.Object+" of "+r.Cluster+" with its cluster's teardown from its kept hosts",
-		[]string{"take back SMB resource " + r.Object + " with the cluster", keptWithCluster}, []string{keptNeverRan})
+		[]string{"take back SMB resource " + r.Object + " with the cluster", keptWithCluster})
 }
 
 func (ConsumerCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
@@ -81,7 +80,7 @@ func (c ConsumerCapability) KeptHostsRemoval(ctx context.Context, block reconcil
 		err = decodeErr
 	}
 	return keptWithRemoval(removal, err, "take back Ceph consumer "+r.Name+" of "+r.Cluster+" with its cluster's teardown from its kept hosts",
-		[]string{"take back consumer " + r.Name + " with the cluster", keptWithCluster}, []string{keptNeverRan})
+		[]string{"take back consumer " + r.Name + " with the cluster", keptWithCluster})
 }
 
 func (ReplicationCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
@@ -99,7 +98,7 @@ func (c ReplicationCapability) KeptHostsRemoval(ctx context.Context, block recon
 		err = decodeErr
 	}
 	return keptWithRemoval(removal, err, "take back RBD replication "+r.Object+" from "+r.Primary.Cluster+" to "+r.Secondary.Cluster+" with both clusters' teardowns from their kept hosts",
-		[]string{"take back replication " + r.Object + " with both clusters, each of which this staged destroy takes back", keptWithCluster}, []string{keptNeverRan})
+		[]string{"take back replication " + r.Object + " with both clusters, each of which this staged destroy takes back", keptWithCluster})
 }
 
 func (SignOnCapability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
@@ -117,5 +116,5 @@ func (c SignOnCapability) KeptHostsRemoval(ctx context.Context, block reconcilia
 		err = decodeErr
 	}
 	return keptWithRemoval(removal, err, "take back Ceph sign-on "+r.Object+" of "+r.Cluster+" with its cluster's teardown from its kept hosts",
-		[]string{"take back sign-on " + r.Object + " with the cluster", keptWithCluster}, []string{keptNeverRan})
+		[]string{"take back sign-on " + r.Object + " with the cluster", keptWithCluster})
 }

@@ -172,11 +172,11 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 
 func removal(request Request) lifecycle.Removal {
 	return lifecycle.Removal{Description: "remove the owned login " + request.Placement.User + " and keep its home data",
-		Impacts: []string{"withdraw the managed SSH and sudo grants"}, Retains: []string{"the home data of " + request.Placement.User}, Consumes: []string{},
+		Impacts: []string{"withdraw the managed SSH and sudo grants"}, Consumes: []string{},
 		Groups: []reconciliation.Group{{ID: "withdraw", Description: "remove and verify the managed SSH login", Machines: []string{request.Placement.Machine}}},
 		Effects: []reconciliation.LocatedEffect{
 			reconciliation.RemovedEffect(reconciliation.EffectCredential, reconciliation.RootOf(request.Placement.Machine), "the account "+request.Placement.User+" and its managed SSH and sudo grants, deleted with userdel"),
-			reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.RootOf(request.Placement.Machine), "the home data of "+request.Placement.User+", archived under /home/.bootwright-retired", reconciliation.RetainedOperatorHost),
+			reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.RootOf(request.Placement.Machine), "the home data of "+request.Placement.User+", archived as /home/.bootwright-retired/"+request.Placement.User+"-<the last 16 hex of the login's GECOS mark>", reconciliation.RetainedOperatorHost),
 		}}
 }
 
@@ -192,8 +192,8 @@ func (Capability) Abandon(_ context.Context, block reconciliation.Block) (lifecy
 	}
 	place := request.Placement
 	return lifecycle.Removal{Description: "leave the owned login " + place.User + " on " + place.Machine + " in place, contacting nothing",
-		Impacts: []string{"abandon root-equivalent SSH access for " + place.User},
-		Retains: []string{"the owned login " + place.User + " on " + place.Machine + ", left in place unmanaged"}, Consumes: []string{},
+		Impacts:  []string{"abandon root-equivalent SSH access for " + place.User},
+		Consumes: []string{},
 		Effects: []reconciliation.LocatedEffect{
 			reconciliation.LeftEffect(reconciliation.EffectCredential, reconciliation.RootOf(place.Machine), "the account "+place.User+" and its managed SSH and sudo grants"),
 			reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.RootOf(place.Machine), "the home data of "+place.User),

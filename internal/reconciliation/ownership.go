@@ -40,7 +40,7 @@ func LifeAfter(prior Life, verb Verb, state BlockState, effect EffectState, inve
 		return LifeUnproved
 	case effect == EffectNoEffect:
 		return LifeAbandoned
-	case inverse != nil && len(inverse.Retains) != 0:
+	case len(inverse.Kept()) != 0:
 		return LifeRetained
 	case inverse != nil && len(inverse.LeavesWith) != 0:
 		return LifeLeaving

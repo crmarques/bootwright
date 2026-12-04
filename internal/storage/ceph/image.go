@@ -259,7 +259,7 @@ func (ImageCapability) Removal(ctx context.Context, block reconciliation.Block) 
 	}
 	description, impacts := imageDescription(reconciliation.Destroy, r.Cluster, r.Image)
 	return lifecycle.Removal{Description: description, Impacts: impacts, Consumes: []string{},
-		Nothing: "its apply only resolved an image reference this context's records hold", TakesNoAction: true}, nil
+		TakesNoAction: true}, nil
 }
 
 func (ImageCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {

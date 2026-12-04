@@ -374,26 +374,22 @@ block ceph-host-ceph-lab-metal-01
   exclusive ceph-host/metal-01
   depends ceph-cluster-ceph-lab
   impact release-host metal-01.metal.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on metal-01.metal.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/metal-01/root "the Ceph packages, image, host runtime and package records" leaves-with physical-erase-metal-01
 block ceph-host-ceph-lab-metal-02
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request c8cdec2ba23e23cb
   exclusive ceph-host/metal-02
   depends ceph-cluster-ceph-lab
   impact release-host metal-02.metal.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on metal-02.metal.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/metal-02/root "the Ceph packages, image, host runtime and package records" leaves-with physical-erase-metal-02
 block ceph-host-ceph-lab-metal-03
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request ce6bcc535a2df00d
   exclusive ceph-host/metal-03
   depends ceph-cluster-ceph-lab
   impact release-host metal-03.metal.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on metal-03.metal.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/metal-03/root "the Ceph packages, image, host runtime and package records" leaves-with physical-erase-metal-03
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 3784aa3e43515da5
   depends ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs
-  nothing its apply only resolved an image reference this context's records hold
   basis declared
 block os-install-metal-01
   Machine/metal-01 os-install-anaconda-v1 stage machines request 6a83ececfd3807b2
@@ -403,9 +399,9 @@ block os-install-metal-01
   group remove-published machines metal-01
   group verify-absence machines metal-01
   cluster-owner ceph-lab
-  retains the installed operating system of metal-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of metal-01" removed
   effect host-setting machine/metal-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/metal-01/bmc "the artifact server's certificate authority imported into the BMC of metal-01" retained released-machine
   effect credential machine/metal-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-01
   effect data machine/metal-01/root "the installed operating system of metal-01" leaves-with physical-erase-metal-01
 block os-install-metal-02
@@ -416,9 +412,9 @@ block os-install-metal-02
   group remove-published machines metal-02
   group verify-absence machines metal-02
   cluster-owner ceph-lab
-  retains the installed operating system of metal-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of metal-02" removed
   effect host-setting machine/metal-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/metal-02/bmc "the artifact server's certificate authority imported into the BMC of metal-02" retained released-machine
   effect credential machine/metal-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-02
   effect data machine/metal-02/root "the installed operating system of metal-02" leaves-with physical-erase-metal-02
 block os-install-metal-03
@@ -429,9 +425,9 @@ block os-install-metal-03
   group remove-published machines metal-03
   group verify-absence machines metal-03
   cluster-owner ceph-lab
-  retains the installed operating system of metal-03, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of metal-03" removed
   effect host-setting machine/metal-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/metal-03/bmc "the artifact server's certificate authority imported into the BMC of metal-03" retained released-machine
   effect credential machine/metal-03/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-03
   effect data machine/metal-03/root "the installed operating system of metal-03" leaves-with physical-erase-metal-03
 block os-package-tree-rhel-9-8
@@ -454,6 +450,7 @@ block physical-erase-metal-01
   cluster-owner ceph-lab
   covers root-erased
   effect host-setting machine/metal-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/metal-01/bmc "the artifact server's certificate authority imported into the BMC of metal-01" retained released-machine
   effect disk-overwrite machine/metal-01/disk/SYNTHETIC-CEPH-01 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000001" removed
   effect disk-overwrite machine/metal-01/root "the contents of /dev/disk/by-id/wwn-0x6000000000000001" removed
 block physical-erase-metal-02
@@ -470,6 +467,7 @@ block physical-erase-metal-02
   cluster-owner ceph-lab
   covers root-erased
   effect host-setting machine/metal-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/metal-02/bmc "the artifact server's certificate authority imported into the BMC of metal-02" retained released-machine
   effect disk-overwrite machine/metal-02/disk/SYNTHETIC-CEPH-02 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000002" removed
   effect disk-overwrite machine/metal-02/root "the contents of /dev/disk/by-id/wwn-0x6000000000000002" removed
 block physical-erase-metal-03
@@ -486,6 +484,7 @@ block physical-erase-metal-03
   cluster-owner ceph-lab
   covers root-erased
   effect host-setting machine/metal-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/metal-03/bmc "the artifact server's certificate authority imported into the BMC of metal-03" retained released-machine
   effect disk-overwrite machine/metal-03/disk/SYNTHETIC-CEPH-03 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000003" removed
   effect disk-overwrite machine/metal-03/root "the contents of /dev/disk/by-id/wwn-0x6000000000000003" removed
 block artifact-server-lab-artifacts
@@ -498,12 +497,12 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block ceph-erase-ceph-lab
   CephCluster/ceph-lab storage-ceph-physical-retirement-v1 stage machines request 582ff13da213a991
   depends ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-01 os-install-metal-02 os-install-metal-03 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  nothing its apply only recorded the physical retirement policy of ceph-lab, which this removal verifies against the erase receipts
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c914d7bd6d642152
   depends os-install-metal-01 os-install-metal-02 os-install-metal-03 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
@@ -513,6 +512,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block ntp-lab-ntp
@@ -524,6 +524,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block machine-metal-01
@@ -531,7 +532,6 @@ block machine-metal-01
   depends ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-01 physical-erase-metal-01
   group release-claim machines metal-01
   cluster-owner ceph-lab
-  retains the physical machine metal-01, left as it is
   effect data machine/metal-01/root "the server and everything installed on it" leaves-with physical-erase-metal-01
   basis declared
 block machine-metal-02
@@ -539,7 +539,6 @@ block machine-metal-02
   depends ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-02 physical-erase-metal-02
   group release-claim machines metal-02
   cluster-owner ceph-lab
-  retains the physical machine metal-02, left as it is
   effect data machine/metal-02/root "the server and everything installed on it" leaves-with physical-erase-metal-02
   basis declared
 block machine-metal-03
@@ -547,14 +546,12 @@ block machine-metal-03
   depends ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-03 physical-erase-metal-03
   group release-claim machines metal-03
   cluster-owner ceph-lab
-  retains the physical machine metal-03, left as it is
   effect data machine/metal-03/root "the server and everything installed on it" leaves-with physical-erase-metal-03
   basis declared
 block controller-prerequisites
   Environment/physical-3-nodes-ceph controller-prerequisites stage controller request 8c6529a369bc8f8e
   depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs dns-lab-dns machine-metal-01 machine-metal-02 machine-metal-03 ntp-lab-ntp os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   group retain-clients machines controller
-  retains the shared clients of physical-3-nodes-ceph on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of physical-3-nodes-ceph" retained shared-host-software
 # removal phases
 pre-stop 0

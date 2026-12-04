@@ -74,14 +74,16 @@ func seedA1Destroy(t *testing.T, e *walkEngine, plan reconciliation.Plan, state 
 	return seeded
 }
 
-// The window's old-plan test. A destroy plan the A1 build froze holds no
-// member this build deleted, so it decodes and rebuilds to its digest; it
-// lacks the effects and basis this build freezes for its declared steps, so
-// its preview, its continuation and its replacement each refuse
-// destroy.inverse-moved before any effect, naming the step and the build that
-// registered it, and run no adapter and write nothing under the store. Where
-// the first step the proof finds moved is one this build settles by
-// declaration, the refusal says so.
+// The window's old-plan test. A destroy plan the A1 build froze holds the
+// free retains text this build deleted, so its exact bytes refuse at the
+// closed decode with operations.record-unsupported, naming the build that
+// registered it. Without the deleted members it decodes, and lacks the
+// effects and basis this build freezes for its declared steps, so its preview,
+// its continuation and its replacement each refuse destroy.inverse-moved
+// before any effect, naming the step and the build that registered it. No
+// case runs an adapter or writes under the store. Where the first step the
+// proof finds moved is one this build settles by declaration, the refusal
+// says so.
 func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(a1DestroyPlan)
@@ -92,16 +94,24 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 	if err := json.Unmarshal(data, &plan); err != nil {
 		t.Fatal(err)
 	}
-	for _, block := range plan.Blocks {
+	if !strings.Contains(string(data), `"retains":`) {
+		t.Fatal("the A1 fixture holds no member this build deleted")
+	}
+	for index, block := range plan.Blocks {
 		if block.Inverse != nil && (len(block.Inverse.Effects) != 0 || block.Inverse.Basis != "") {
 			t.Fatalf("the A1 fixture already freezes %s's effects or basis", block.ID)
+		}
+		if !block.Inverse.Stated() {
+			plan.Blocks[index].Inverse = nil
 		}
 	}
 	for _, tc := range []struct {
 		name     string
 		state    reconciliation.OperationState
 		declared bool
+		exact    bool
 	}{
+		{name: "the exact A1 bytes", state: reconciliation.OperationRunning, exact: true},
 		{name: "continuation", state: reconciliation.OperationRunning},
 		{name: "replacement", state: reconciliation.OperationFailed},
 		{name: "a declared step first", state: reconciliation.OperationRunning, declared: true},
@@ -115,6 +125,9 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 				seededPlan = declaredStepFirst(t, engine, plan)
 			}
 			seeded := seedA1Destroy(t, engine, seededPlan, tc.state)
+			if tc.exact {
+				writeA1Bytes(t, engine, seeded.ID, data)
+			}
 			var stored []byte
 			read := func() (operationstore.Operation, []byte) {
 				var operation operationstore.Operation
@@ -122,7 +135,7 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 				err := engine.repository.MutateLifecycle(context.Background(), engine.name, func(tx lifecycle.Transaction) error {
 					store := operationstore.New(tx.Operations(), tx.Logs(), exitStamp)
 					var err error
-					if _, err = store.ReadPlan(context.Background(), seeded.ID); err != nil {
+					if _, err = store.ReadPlan(context.Background(), seeded.ID); err != nil && !tc.exact {
 						return err
 					}
 					if operation, err = store.ReadOperation(context.Background(), seeded.ID); err != nil {
@@ -137,7 +150,7 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 				return operation, bytes
 			}
 			before, stored := read()
-			if !tc.declared && string(stored) != string(data) {
+			if tc.exact && string(stored) != string(data) {
 				t.Fatal("the store holds other bytes than the A1 fixture")
 			}
 			tree := storeTree(t, engine.root)
@@ -148,6 +161,12 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 			_, destroyErr := engine.service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: engine.name, SkipConfirmation: true, Unattended: true})
 			for verb, err := range map[string]error{"preview": previewErr, "destroy": destroyErr} {
 				reported := diagnostics.Of(err)
+				if tc.exact {
+					if !slices.Equal(refusalCodes(err), []string{"operations.record-unsupported"}) || !strings.Contains(reported[0].Message+" "+reported[0].Remediation, a1Build.Commit[:12]) {
+						t.Fatalf("the %s of the exact A1 plan answers %+v", verb, reported)
+					}
+					continue
+				}
 				if !slices.Equal(refusalCodes(err), []string{"destroy.inverse-moved"}) {
 					t.Fatalf("the %s of the A1 removal answers %+v", verb, reported)
 				}
@@ -181,6 +200,22 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 				}
 			}
 		})
+	}
+}
+
+// writeA1Bytes puts the fixture's exact bytes where the seeded removal's plan is.
+func writeA1Bytes(t *testing.T, e *walkEngine, operation string, data []byte) {
+	t.Helper()
+	err := e.repository.MutateLifecycle(context.Background(), e.name, func(tx lifecycle.Transaction) error {
+		path := operation + "/plan.json"
+		seeded, _, err := tx.Operations().Read(context.Background(), path, operationstore.MaxPlanBytes)
+		if err != nil {
+			return err
+		}
+		return tx.Operations().Replace(context.Background(), path, data, seeded)
+	})
+	if err != nil {
+		t.Fatalf("writing the A1 bytes: %+v", diagnostics.Of(err))
 	}
 }
 

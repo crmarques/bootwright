@@ -76,42 +76,48 @@ block os-install-rhel-clone
   Machine/rhel-clone os-install-anaconda-v1 stage machines request 81b2c8d88db8a7a7
   group remove-published machines rhel-clone
   group verify-absence machines rhel-clone
-  retains the installed operating system of rhel-clone, which leaves only with its Machine's own removal or erase
   effect data machine/rhel-clone/root "the installed operating system of rhel-clone" leaves-with machine-rhel-clone
 block os-install-rhel-iso
   Machine/rhel-iso os-install-anaconda-v1 stage machines request b199139771a6f2ea
   impact remove-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/private/os/rhel-iso
   group remove-published machines rhel-iso
   group verify-absence machines rhel-iso
-  retains the installed operating system of rhel-iso, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-iso" removed
   effect data machine/rhel-iso/root "the installed operating system of rhel-iso" leaves-with machine-rhel-iso
 block machine-rhel-clone
   Machine/rhel-clone machine-vsphere-v1 stage machines request 1b122408b65d4cc4
   consumes data-loss
   depends os-install-rhel-clone
+  impact clear-guestinfo-seed bw-rhel-clone-409849e8090dc973
   impact remove-recorded-vmdks bw-rhel-clone-409849e8090dc973
+  impact remove-staged-media bw-rhel-clone-409849e8090dc973
   impact retain-vm-home bw-rhel-clone-409849e8090dc973
   impact unregister-virtual-machine /Lab/vm/Guests/bw-rhel-clone-409849e8090dc973
   group remove-machine machines rhel-clone
   group verify-absent machines rhel-clone
-  retains the VM home of bw-rhel-clone-409849e8090dc973, including its VM configuration, NVRAM and logs
   covers deleted
+  effect configuration machine/rhel-clone/root "the guestinfo seed of bw-rhel-clone-409849e8090dc973" removed
   effect data machine/rhel-clone/root "the vSphere VM bw-rhel-clone-409849e8090dc973 and its recorded VMDKs" removed
   effect configuration provider/vcenter "the VM home of bw-rhel-clone-409849e8090dc973 with its configuration, NVRAM and logs" retained outlives-context
+  effect data provider/vcenter "the disks attached to bw-rhel-clone-409849e8090dc973 beyond its recorded disks root" retained outlives-context
+  effect regenerable-content provider/vcenter "the installer ISO staged for bw-rhel-clone-409849e8090dc973" removed
 block machine-rhel-iso
   Machine/rhel-iso machine-vsphere-v1 stage machines request 1cd40c76080044d8
   consumes data-loss
   depends os-install-rhel-iso
+  impact clear-guestinfo-seed bw-rhel-iso-5a6129310a94e3d4
   impact remove-recorded-vmdks bw-rhel-iso-5a6129310a94e3d4
+  impact remove-staged-media bw-rhel-iso-5a6129310a94e3d4
   impact retain-vm-home bw-rhel-iso-5a6129310a94e3d4
   impact unregister-virtual-machine /Lab/vm/Guests/bw-rhel-iso-5a6129310a94e3d4
   group remove-machine machines rhel-iso
   group verify-absent machines rhel-iso
-  retains the VM home of bw-rhel-iso-5a6129310a94e3d4, including its VM configuration, NVRAM and logs
   covers deleted
+  effect configuration machine/rhel-iso/root "the guestinfo seed of bw-rhel-iso-5a6129310a94e3d4" removed
   effect data machine/rhel-iso/root "the vSphere VM bw-rhel-iso-5a6129310a94e3d4 and its recorded VMDKs" removed
   effect configuration provider/vcenter "the VM home of bw-rhel-iso-5a6129310a94e3d4 with its configuration, NVRAM and logs" retained outlives-context
+  effect data provider/vcenter "the disks attached to bw-rhel-iso-5a6129310a94e3d4 beyond its recorded disks root, data" retained outlives-context
+  effect regenerable-content provider/vcenter "the installer ISO staged for bw-rhel-iso-5a6129310a94e3d4" removed
 block os-package-tree-rhel-iso-profile
   MachineInstallProfile/rhel-iso-profile os-package-tree-v1 stage machines request e80a8a42b2bddd96
   exclusive path:/var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/rhel-iso-profile/tree
@@ -128,13 +134,13 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block controller-prerequisites
   Environment/lab-vsphere-standalone controller-prerequisites stage controller request eccd0252ed234ddd
   depends artifact-server-lab-artifacts machine-rhel-clone machine-rhel-iso os-install-rhel-clone os-install-rhel-iso os-package-tree-rhel-iso-profile
   group retain-clients machines controller
-  retains the shared clients of lab-vsphere-standalone on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of lab-vsphere-standalone" retained shared-host-software
 # removal phases
 pre-stop 0

@@ -65,8 +65,7 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: "retire secondary networks with " + r.Cluster + "; objects leave with cluster disks or stay on a running cluster", Impacts: []string{},
-		Retains: []string{"the secondary-network objects of " + r.Cluster + ", which leave with the cluster disks or stay on a running cluster"},
+	return lifecycle.Removal{Description: "retire secondary networks with " + r.Cluster + "; their objects leave with the cluster's nodes", Impacts: []string{},
 		Effects: []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectConfiguration, reconciliation.LocationCluster+"/"+r.Cluster, "the secondary-network objects of "+r.Cluster, reconciliation.RetainedOutlivesContext)}}, nil
 }
 

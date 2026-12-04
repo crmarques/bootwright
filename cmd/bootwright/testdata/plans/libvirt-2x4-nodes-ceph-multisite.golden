@@ -776,7 +776,6 @@ block os-install-client
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/client/install.iso
   group remove-published machines client
   group verify-absence machines client
-  retains the installed operating system of client, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of client" removed
   effect host-setting machine/client/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-client
   effect data machine/client/root "the installed operating system of client" leaves-with machine-client
@@ -788,6 +787,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
 block ceph-gateway-primary-objects-pool-buckets-data
@@ -1104,6 +1104,7 @@ block machine-client
   group verify-absence machines client
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of client" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of client" retained shared-host-software
   effect data machine/client/root "the virtual machine client and its disks" removed
 block ceph-cluster-secondary
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 8a88d0d5aedca303
@@ -1149,61 +1150,52 @@ block ceph-host-secondary-secondary-01
   exclusive ceph-host/secondary-01
   depends ceph-cluster-secondary
   impact release-host secondary-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on secondary-01.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/secondary-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-01
 block ceph-host-secondary-secondary-02
   CephCluster/secondary storage-ceph-host-v1 stage clusters request 6d4df9c7952029c1
   exclusive ceph-host/secondary-02
   depends ceph-cluster-secondary
   impact release-host secondary-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on secondary-02.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/secondary-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-02
 block ceph-host-secondary-secondary-03
   CephCluster/secondary storage-ceph-host-v1 stage clusters request e8beeaa5115fcf7c
   exclusive ceph-host/secondary-03
   depends ceph-cluster-secondary
   impact release-host secondary-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on secondary-03.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/secondary-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-03
 block ceph-host-secondary-secondary-04
   CephCluster/secondary storage-ceph-host-v1 stage clusters request f9f903064767bfa8
   exclusive ceph-host/secondary-04
   depends ceph-cluster-secondary
   impact release-host secondary-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on secondary-04.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/secondary-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-04
 block ceph-host-primary-primary-01
   CephCluster/primary storage-ceph-host-v1 stage clusters request 4108a09c46e61728
   exclusive ceph-host/primary-01
   depends ceph-cluster-primary
   impact release-host primary-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on primary-01.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/primary-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-01
 block ceph-host-primary-primary-02
   CephCluster/primary storage-ceph-host-v1 stage clusters request 2f0c80fe149f343d
   exclusive ceph-host/primary-02
   depends ceph-cluster-primary
   impact release-host primary-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on primary-02.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/primary-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-02
 block ceph-host-primary-primary-03
   CephCluster/primary storage-ceph-host-v1 stage clusters request b98af17bf0be6c03
   exclusive ceph-host/primary-03
   depends ceph-cluster-primary
   impact release-host primary-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on primary-03.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/primary-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-03
 block ceph-host-primary-primary-04
   CephCluster/primary storage-ceph-host-v1 stage clusters request 8500d184390af592
   exclusive ceph-host/primary-04
   depends ceph-cluster-primary
   impact release-host primary-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on primary-04.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/primary-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-04
 block ceph-image-secondary
   CephCluster/secondary storage-ceph-image-v1 stage clusters request 95dadf132435b7e5
   depends ceph-cluster-secondary ceph-filesystem-secondary-files ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-replication-volumes-to-secondary ceph-service-secondary-crash ceph-service-secondary-rbd-mirror
-  nothing its apply only resolved an image reference this context's records hold
   basis declared
 block os-install-secondary-01
   Machine/secondary-01 os-install-anaconda-v1 stage machines request 2fb31a7c9e7ef5ba
@@ -1212,7 +1204,6 @@ block os-install-secondary-01
   group remove-published machines secondary-01
   group verify-absence machines secondary-01
   cluster-owner secondary
-  retains the installed operating system of secondary-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of secondary-01" removed
   effect host-setting machine/secondary-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-01
   effect data machine/secondary-01/root "the installed operating system of secondary-01" leaves-with machine-secondary-01
@@ -1223,7 +1214,6 @@ block os-install-secondary-02
   group remove-published machines secondary-02
   group verify-absence machines secondary-02
   cluster-owner secondary
-  retains the installed operating system of secondary-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of secondary-02" removed
   effect host-setting machine/secondary-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-02
   effect data machine/secondary-02/root "the installed operating system of secondary-02" leaves-with machine-secondary-02
@@ -1234,7 +1224,6 @@ block os-install-secondary-03
   group remove-published machines secondary-03
   group verify-absence machines secondary-03
   cluster-owner secondary
-  retains the installed operating system of secondary-03, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of secondary-03" removed
   effect host-setting machine/secondary-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-03
   effect data machine/secondary-03/root "the installed operating system of secondary-03" leaves-with machine-secondary-03
@@ -1245,14 +1234,12 @@ block os-install-secondary-04
   group remove-published machines secondary-04
   group verify-absence machines secondary-04
   cluster-owner secondary
-  retains the installed operating system of secondary-04, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of secondary-04" removed
   effect host-setting machine/secondary-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-secondary-04
   effect data machine/secondary-04/root "the installed operating system of secondary-04" leaves-with machine-secondary-04
 block ceph-image-primary
   CephCluster/primary storage-ceph-image-v1 stage clusters request 010fe13d6bd9acb7
   depends ceph-cluster-primary ceph-filesystem-primary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror
-  nothing its apply only resolved an image reference this context's records hold
   basis declared
 block machine-secondary-01
   Machine/secondary-01 machine-libvirt-v1 stage machines request c0f88b789aacc773
@@ -1271,6 +1258,7 @@ block machine-secondary-01
   cluster-owner secondary
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of secondary-01" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of secondary-01" retained shared-host-software
   effect data machine/secondary-01/root "the virtual machine secondary-01 and its disks" removed
 block machine-secondary-02
   Machine/secondary-02 machine-libvirt-v1 stage machines request a4f2efb0409e12d2
@@ -1289,6 +1277,7 @@ block machine-secondary-02
   cluster-owner secondary
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of secondary-02" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of secondary-02" retained shared-host-software
   effect data machine/secondary-02/root "the virtual machine secondary-02 and its disks" removed
 block machine-secondary-03
   Machine/secondary-03 machine-libvirt-v1 stage machines request 40c4081a2aad9538
@@ -1307,6 +1296,7 @@ block machine-secondary-03
   cluster-owner secondary
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of secondary-03" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of secondary-03" retained shared-host-software
   effect data machine/secondary-03/root "the virtual machine secondary-03 and its disks" removed
 block machine-secondary-04
   Machine/secondary-04 machine-libvirt-v1 stage machines request 17477b62d8cb64a0
@@ -1325,6 +1315,7 @@ block machine-secondary-04
   cluster-owner secondary
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of secondary-04" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of secondary-04" retained shared-host-software
   effect data machine/secondary-04/root "the virtual machine secondary-04 and its disks" removed
 block os-install-primary-01
   Machine/primary-01 os-install-anaconda-v1 stage machines request 806307b9c0950170
@@ -1333,7 +1324,6 @@ block os-install-primary-01
   group remove-published machines primary-01
   group verify-absence machines primary-01
   cluster-owner primary
-  retains the installed operating system of primary-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of primary-01" removed
   effect host-setting machine/primary-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-01
   effect data machine/primary-01/root "the installed operating system of primary-01" leaves-with machine-primary-01
@@ -1344,7 +1334,6 @@ block os-install-primary-02
   group remove-published machines primary-02
   group verify-absence machines primary-02
   cluster-owner primary
-  retains the installed operating system of primary-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of primary-02" removed
   effect host-setting machine/primary-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-02
   effect data machine/primary-02/root "the installed operating system of primary-02" leaves-with machine-primary-02
@@ -1355,7 +1344,6 @@ block os-install-primary-03
   group remove-published machines primary-03
   group verify-absence machines primary-03
   cluster-owner primary
-  retains the installed operating system of primary-03, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of primary-03" removed
   effect host-setting machine/primary-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-03
   effect data machine/primary-03/root "the installed operating system of primary-03" leaves-with machine-primary-03
@@ -1366,7 +1354,6 @@ block os-install-primary-04
   group remove-published machines primary-04
   group verify-absence machines primary-04
   cluster-owner primary
-  retains the installed operating system of primary-04, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of primary-04" removed
   effect host-setting machine/primary-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-primary-04
   effect data machine/primary-04/root "the installed operating system of primary-04" leaves-with machine-primary-04
@@ -1379,6 +1366,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-primary-01
@@ -1398,6 +1386,7 @@ block machine-primary-01
   cluster-owner primary
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of primary-01" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of primary-01" retained shared-host-software
   effect data machine/primary-01/root "the virtual machine primary-01 and its disks" removed
 block machine-primary-02
   Machine/primary-02 machine-libvirt-v1 stage machines request fcc974d5d0e3ffcc
@@ -1416,6 +1405,7 @@ block machine-primary-02
   cluster-owner primary
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of primary-02" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of primary-02" retained shared-host-software
   effect data machine/primary-02/root "the virtual machine primary-02 and its disks" removed
 block machine-primary-03
   Machine/primary-03 machine-libvirt-v1 stage machines request 764767a50908e77e
@@ -1434,6 +1424,7 @@ block machine-primary-03
   cluster-owner primary
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of primary-03" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of primary-03" retained shared-host-software
   effect data machine/primary-03/root "the virtual machine primary-03 and its disks" removed
 block machine-primary-04
   Machine/primary-04 machine-libvirt-v1 stage machines request f594b18b235c490b
@@ -1452,6 +1443,7 @@ block machine-primary-04
   cluster-owner primary
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of primary-04" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of primary-04" retained shared-host-software
   effect data machine/primary-04/root "the virtual machine primary-04 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request d3790d2797609a60
@@ -1462,6 +1454,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block os-package-tree-rhel-9-8
@@ -1480,6 +1473,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block substrate-host-lab-libvirt
@@ -1495,11 +1489,11 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
 block controller-prerequisites
   Environment/libvirt-2x4-nodes-ceph-multisite controller-prerequisites stage controller request 8dacc259c0580298
   depends artifact-server-lab-artifacts ceph-cluster-primary ceph-cluster-secondary ceph-filesystem-primary-files ceph-filesystem-secondary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-image-primary ceph-image-secondary ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror ceph-service-secondary-crash ceph-service-secondary-rbd-mirror dns-lab-dns machine-client machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 ntp-lab-ntp os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
-  retains the shared clients of libvirt-2x4-nodes-ceph-multisite on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of libvirt-2x4-nodes-ceph-multisite" retained shared-host-software
 # removal phases
 pre-stop 0

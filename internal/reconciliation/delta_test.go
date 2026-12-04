@@ -264,14 +264,17 @@ func TestCompareReadsAnInversesWordsAsSameAndItsLeavesWithAsChanged(t *testing.T
 		}
 		return built
 	}
-	frozen := removal(&Inverse{Retains: []string{"the unit of alpha"}, LeavesWith: []string{"bravo"}})
+	kept := func(object string) []LocatedEffect {
+		return []LocatedEffect{RetainedEffect(EffectData, LocationController, object, RetainedOutlivesContext)}
+	}
+	frozen := removal(&Inverse{Effects: kept("the unit of alpha"), LeavesWith: []string{"bravo"}})
 	for name, tc := range map[string]struct {
 		fresh Plan
 		want  Change
 	}{
-		"other retained words":      {removal(&Inverse{Retains: []string{"the alpha unit"}, LeavesWith: []string{"bravo"}}), Same},
+		"other retained words":      {removal(&Inverse{Effects: kept("the alpha unit"), LeavesWith: []string{"bravo"}}), Same},
 		"no retained words":         {removal(&Inverse{LeavesWith: []string{"bravo"}}), Same},
-		"leaves with nothing":       {removal(&Inverse{Retains: []string{"the unit of alpha"}}), Changed},
+		"leaves with nothing":       {removal(&Inverse{Effects: kept("the unit of alpha")}), Changed},
 		"no inverse and no leaving": {removal(nil, "remove-unit alpha"), Changed},
 	} {
 		if got := changeOf(Compare(frozen, tc.fresh), "alpha"); got != tc.want {
@@ -282,12 +285,12 @@ func TestCompareReadsAnInversesWordsAsSameAndItsLeavesWithAsChanged(t *testing.T
 	if got := changeOf(Compare(effect, removal(&Inverse{LeavesWith: []string{"bravo"}, KeptHosts: []string{"node-1"}}, "remove-unit alpha")), "alpha"); got != Changed {
 		t.Errorf("the same effect complete on kept hosts reads %s", got)
 	}
-	nothing := removal(&Inverse{Nothing: "its apply changed nothing"})
-	if got := changeOf(Compare(nothing, removal(&Inverse{Nothing: "it changed nothing"})), "alpha"); got != Same {
-		t.Errorf("other nothing words read %s", got)
+	declared := removal(&Inverse{Effects: kept("the unit of alpha"), Basis: BasisDeclared})
+	if got := changeOf(Compare(declared, removal(&Inverse{Effects: kept("the alpha unit"), Basis: BasisDeclared})), "alpha"); got != Same {
+		t.Errorf("other retained words of a declared step read %s", got)
 	}
-	if got := changeOf(Compare(nothing, removal(nil, "remove-unit alpha")), "alpha"); got != Changed {
-		t.Errorf("an effect where the plan froze nothing to take back reads %s", got)
+	if got := changeOf(Compare(declared, removal(&Inverse{Effects: kept("the unit of alpha")})), "alpha"); got != Changed {
+		t.Errorf("a step no longer settled by declaration reads %s", got)
 	}
 }
 

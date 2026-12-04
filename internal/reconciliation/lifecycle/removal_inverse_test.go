@@ -119,10 +119,14 @@ func (c unstatedCapability) Removal(ctx context.Context, block reconciliation.Bl
 	removal, err := c.testCapability.Removal(ctx, block)
 	if block.ID == "service" {
 		removal.Impacts = nil
+		removal.Effects = []reconciliation.LocatedEffect{reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.LocationController, "the unit of service")}
 	}
 	return removal, err
 }
 
+// destroy.inverse-unstated is an effect with no disposition: a step whose
+// effect stays where it is, which neither its step removes nor the engine or
+// its capability names a reason to keep, refuses before registration.
 func TestARemovalStepThatStatesNoInverseRefusesBeforeRegistration(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "service")
@@ -145,12 +149,12 @@ type nothingRetiring struct{ *retiringTestCapability }
 func (c nothingRetiring) Removal(ctx context.Context, block reconciliation.Block) (Removal, error) {
 	removal, err := c.retiringTestCapability.Removal(ctx, block)
 	if block.ID == "storage" {
-		removal.Impacts, removal.Nothing = nil, "its apply changed nothing"
+		removal.Impacts, removal.TakesNoAction = nil, true
 	}
 	return removal, err
 }
 
-func TestAStepWithNothingToTakeBackThatLeavesWithItsHostsRefusesBeforeRegistration(t *testing.T) {
+func TestANoActionStepThatLeavesWithItsHostsRefusesBeforeRegistration(t *testing.T) {
 	t.Parallel()
 	h, c := retiringHarness(t, hostedDefinitions(), []string{"rhel-01"})
 	completeApply(t, h)
@@ -214,12 +218,12 @@ func (c *recordedCapability) Destroy(ctx context.Context, execution Execution) (
 func (c *recordedCapability) RelaxesMachine(reconciliation.Block) bool { return c.relaxes }
 
 func (c *recordedCapability) Relax(_ context.Context, block reconciliation.Block, _ string) (Removal, error) {
-	return Removal{Description: "retain " + block.Object, Retains: []string{"what " + block.Object + " holds"}}, nil
+	return Removal{Description: "retain " + block.Object, Effects: keptEffects("what " + block.Object + " holds")}, nil
 }
 
 func (c *recordedCapability) ShapedRemoval(ctx context.Context, block reconciliation.Block, recorded reconciliation.Recorded) (Removal, error) {
 	if recorded.Answer == reconciliation.RecordedNoAction {
-		return Removal{Description: "remove nothing of " + block.Object, Nothing: "its apply recorded nothing on " + block.Object}, nil
+		return Removal{Description: "remove nothing of " + block.Object}, nil
 	}
 	removal, err := c.testCapability.Removal(ctx, block)
 	removal.Description = recorded.Answer + " " + removal.Description
@@ -263,7 +267,7 @@ func TestARemovalFreezesWhatTheApplyRecordsProveAndEveryContinuationProvesIt(t *
 		t.Fatal(err)
 	}
 	index := slices.IndexFunc(preview.Steps, func(step PlanStep) bool { return step.ID == "service" })
-	if index < 0 || preview.Steps[index].Nothing != "its apply recorded nothing on service" || len(preview.Steps[index].Consumes) != 0 || len(preview.Steps[index].Impacts) != 0 {
+	if index < 0 || preview.Steps[index].Nothing != RecordedNothing || len(preview.Steps[index].Consumes) != 0 || len(preview.Steps[index].Impacts) != 0 {
 		t.Fatalf("the preview states %+v, want nothing to take back and no data-loss", preview.Steps)
 	}
 	frozen := pausedRemoval(t, h)
@@ -525,4 +529,14 @@ func TestARelaxationOfAStepWithNothingToTakeBackIsUnneeded(t *testing.T) {
 	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "authorize.unneeded" || !strings.Contains(reported[0].Message, "records prove it has nothing to take back") {
 		t.Fatalf("a relaxation of a step with nothing to take back = %+v (%v)", reported, err)
 	}
+}
+
+// keptEffects declares each object retained on the controller, where no
+// covering step reaches it, as the free retains text of a test double was.
+func keptEffects(objects ...string) []reconciliation.LocatedEffect {
+	var effects []reconciliation.LocatedEffect
+	for _, object := range objects {
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationController, object, reconciliation.RetainedOutlivesContext))
+	}
+	return effects
 }

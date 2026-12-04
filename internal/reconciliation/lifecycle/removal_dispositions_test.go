@@ -145,18 +145,18 @@ func requireMovedBeforeAnyEffect(t *testing.T, h *harness, registered operations
 func TestARecomputedEffectOrBasisThatDiffersRefusesBeforeAnyEffect(t *testing.T) {
 	t.Parallel()
 	declared := func(h *harness, _ *retiringTestCapability) {
-		h.capability.effects = map[string][]reconciliation.LocatedEffect{"storage": {rootEffect("rhel-01", "the storage unit")}}
-		h.capability.noAction = map[string]bool{"storage": true}
+		h.capability.effects = map[string][]reconciliation.LocatedEffect{"installation": {rootEffect("rhel-01", "the installed unit")}}
+		h.capability.noAction = map[string]bool{"installation": true}
 	}
 	for name, move := range map[string]func(*harness, *retiringTestCapability){
 		"a moved effect": func(h *harness, _ *retiringTestCapability) {
-			h.capability.effects = map[string][]reconciliation.LocatedEffect{"storage": {rootEffect("rhel-01", "the storage units")}}
+			h.capability.effects = map[string][]reconciliation.LocatedEffect{"installation": {rootEffect("rhel-01", "the installed units")}}
 		},
 		"a moved declaration of no action": func(h *harness, _ *retiringTestCapability) { h.capability.noAction = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, registered := movedRemoval(t, reconciliation.OutcomeUnknown, declared, move)
-			requireMovedBeforeAnyEffect(t, h, registered, "storage", "destroy.inverse-moved")
+			requireMovedBeforeAnyEffect(t, h, registered, "installation", "destroy.inverse-moved")
 		})
 	}
 	t.Run("a replacement with an unproved step", func(t *testing.T) {
@@ -189,10 +189,7 @@ func TestARecomputedEffectOrBasisThatDiffersRefusesBeforeAnyEffect(t *testing.T)
 // continuation, on its preview and on a replacing destroy.
 func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 	t.Parallel()
-	unproved := map[string]string{
-		"Retains": "free text WP6.2 deletes",
-		"Nothing": "free text WP6.2 deletes",
-	}
+	unproved := map[string]string{}
 	rows := map[string]func(*reconciliation.Plan){
 		"LeavesWith": func(plan *reconciliation.Plan) { inverseOfBlock(plan, "storage").LeavesWith = nil },
 		"Covers": func(plan *reconciliation.Plan) {

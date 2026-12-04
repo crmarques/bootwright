@@ -1080,9 +1080,7 @@ member, fails the test.
 | `.blocks[].groups[].machines` | required | the ordered Machines it covers |
 | `.blocks[].relaxation` | optional: absent means none | the removal-time relaxation method |
 | `.blocks[].inverse` | optional: absent means none; only a removal carries it | what the removal states, see [frozen requests](#frozen-requests-and-contract-guards) |
-| `.blocks[].inverse.retains` | optional | what the step keeps by design |
 | `.blocks[].inverse.leavesWith` | optional | the removal blocks its effect leaves with |
-| `.blocks[].inverse.nothing` | optional; stands alone | why there is nothing to take back |
 | `.blocks[].inverse.keptHosts` | optional | the kept Machines a staged removal is complete on |
 | `.blocks[].inverse.blanks` | optional | the kept Machines whose root disks it blanks |
 | `.blocks[].inverse.covers` | optional | a Machine step's host coverage |
@@ -1505,7 +1503,7 @@ The fold's rules:
 | `destroy` | `failed` | effect `no-effect` | `no-effect` |
 | `destroy` | `failed` or `unknown` | any | `unproved` |
 | `destroy` | `done` | effect `no-effect` | `abandoned` |
-| `destroy` | `done` | its inverse retains | `retained` |
+| `destroy` | `done` | its inverse retains an effect | `retained` |
 | `destroy` | `done` | its inverse leaves with a step | `leaving` |
 | `destroy` | `done` | any | `absent` |
 
@@ -3190,7 +3188,7 @@ held the same way.
 | `clients.publication-missing` | the controller prerequisites block runs without the stage capability that publishes its clients, so nothing ran |
 | `clusterobjects.identity-unavailable` | the apply that owns the cluster objects named no ownership identity, so no adapter ran |
 | `clusterobjects.operation-unsupported` | a cluster object run was asked for an operation other than apply or observe, so no adapter ran |
-| `destroy.inverse-unstated` | a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, nothing to take back beside steps it leaves with, an effect outside the closed sets or with no disposition, or no action of its own beside an effect it performs or removes, so nothing was registered |
+| `destroy.inverse-unstated` | a removal step declares an effect outside the closed sets or with no disposition, takes no action of its own while it leaves with the steps that remove its hosts, or takes no action beside an effect it performs or removes, so nothing was registered |
 | `destroy.machines-left-running` | a warning that a destroy started Machines for a hosted removal and completed without stopping them again |
 | `discovery.records-conflict` | more than one owned disk inventory competes for one Machine |
 | `discovery.records-mismatch` | a recorded disk inventory or attempt names another Machine, request or execution than the block froze |
@@ -3550,20 +3548,24 @@ exception.
 
 Every removal block states its inverse: its impacts are the effects it
 performs, and its `inverse`, frozen with the plan and covered by its digest,
-states what it keeps by design (`retains`), the blocks of the same removal its
-effect leaves with (`leavesWith`), the kept Machines a staged removal is
+states the blocks of the same removal its effect leaves with (`leavesWith`), the kept Machines a staged removal is
 complete on (`keptHosts`), a Machine step's host coverage (`covers`), a
 host-bound step's [retirement need](#retirement-need-and-host-coverage)
 (`needs`), the provided hosts its effects survive on (`survivors`), its located
 effects and its basis ([removal dispositions](#removal-dispositions),
 `effects`, `basis`), the kept Machines whose root disks it blanks (`blanks`,
-which does not count as stating), or why it has nothing to take back (`nothing`), which a capability states through `lifecycle.Removal`. `nothing`
-stands alone, and only a removal plan carries the member
-(`TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt`). A removal whose
-block lists no impact and states none of `retains`, `leavesWith`, `keptHosts`,
-`effects` and `nothing` refuses `destroy.inverse-unstated` before
-registration (`TestARemovalStepThatStatesNoInverseRefusesBeforeRegistration`,
-`TestEveryExampleRemovalStepStatesItsInverse`).
+which does not count as stating) and its recorded answer (`recorded`). Only a
+removal plan carries the member
+(`TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt`). What a step keeps and
+why it has nothing to take back are no free text: a kept effect is an effect
+the engine freezes `retained`, and a plan step's `retains` and `nothing` lines
+are written from the frozen effects and recorded answer. A removal step that
+declares an effect with no disposition, or that takes no action of its own
+(declared or recorded `no-action`) while it leaves with the steps that remove
+its hosts, refuses `destroy.inverse-unstated` before registration
+(`TestARemovalStepThatStatesNoInverseRefusesBeforeRegistration`,
+`TestANoActionStepThatLeavesWithItsHostsRefusesBeforeRegistration`). A step
+whose apply leaves nothing at any location states no effect.
 
 A request field derived from the request's identity is recomputed and compared
 on every decode: a managed service's or an artifact server's content root and
@@ -3602,9 +3604,7 @@ removal's answer before resolving any of its unproved blocks
 `Probe.RetiredWithHosts` are true exactly when the frozen `leavesWith` is
 non-empty (`TestARemovalFreezesWhatEachStepLeavesWithAndHandsThatToItsCapability`,
 `TestARecomputedLeavesWithThatDiffersRefusesBeforeAnyEffect`,
-`TestAFailedRemovalWithoutTheFrozenMemberIsReplacedByOneThatFreezesIt`). A
-continuation compares `retains` as words, like impacts, and `nothing` only by
-whether it is stated.
+`TestAFailedRemovalWithoutTheFrozenMemberIsReplacedByOneThatFreezesIt`).
 
 A step whose inverse its original apply's records decide reads them as the
 removal plan freezes, through `lifecycle.RecordedRemoval`: `RecordedShape`
@@ -5012,7 +5012,7 @@ booting or writing disks: never attempted, or every attempt failed with a stop
 raised only before any installer image is inserted
 (`install.foreign-installation`, `install.source-changed`, or a `preboot.*`
 refusal of a target that answered). The removal plan freezes that as the policy
-step's `nothing` ([frozen inverse](#frozen-requests-and-contract-guards)),
+step's recorded `no-action` answer ([frozen inverse](#frozen-requests-and-contract-guards)),
 consuming no `data-loss`; its removal records retention, never an erase receipt.
 Any other failed attempt, or an unanswered pre-boot read, counts as booted. So
 does an erase this removal or one it replaces attempted, unless that attempt

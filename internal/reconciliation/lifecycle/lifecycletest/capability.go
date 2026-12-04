@@ -61,7 +61,7 @@ func (c *Capability) Removal(_ context.Context, block reconciliation.Block) (lif
 	return lifecycle.Removal{
 		Description: "remove " + block.Kind + " " + block.Object,
 		Impacts:     []string{"remove-" + block.Object},
-		Retains:     c.retains[block.ID],
+		Effects:     retained(c.retains[block.ID]),
 		Consumes:    c.consumes[block.ID],
 		Groups:      []reconciliation.Group{{ID: "remove", Description: "remove it", Machines: []string{block.Object}}},
 	}, nil
@@ -187,3 +187,11 @@ func (resolver) Bindings() []lifecycle.CapabilityBinding {
 func (r resolver) Resolve(string, string) (lifecycle.Capability, bool) { return r.capability, true }
 
 func (resolver) Agree() error { return nil }
+
+func retained(objects []string) []reconciliation.LocatedEffect {
+	var effects []reconciliation.LocatedEffect
+	for _, object := range objects {
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationController, object, reconciliation.RetainedOutlivesContext))
+	}
+	return effects
+}

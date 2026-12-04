@@ -56,7 +56,7 @@ type abandoningClaim struct{ machineBinding }
 func (abandoningClaim) AbandonsMachine(block reconciliation.Block) bool { return block.ID == "claim" }
 
 func (abandoningClaim) Abandon(_ context.Context, block reconciliation.Block) (Removal, error) {
-	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Retains: []string{"the server, left in place"}, Consumes: []string{}}, nil
+	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Effects: keptEffects("the server, left in place"), Consumes: []string{}}, nil
 }
 
 func (c abandoningClaim) Facts(block reconciliation.Block) (Facts, error) {

@@ -207,7 +207,6 @@ func (c InstallCapability) Removal(ctx context.Context, block reconciliation.Blo
 	return lifecycle.Removal{
 		Description: installDescription(reconciliation.Destroy, request),
 		Impacts:     installImpacts(reconciliation.Destroy, request),
-		Retains:     []string{"the installed cluster " + request.Identity.Cluster + " on its nodes' disks, which leaves with node Machines this removal deletes"},
 		Groups:      installGroups(reconciliation.Destroy, request),
 		Effects:     installEffects(request),
 	}, nil
@@ -218,8 +217,10 @@ func installEffects(request InstallRequest) []reconciliation.LocatedEffect {
 	for _, node := range request.Nodes {
 		bmc := reconciliation.LocationMachine + "/" + node.Machine + "/" + reconciliation.MachineBMC
 		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectConfiguration, bmc, "the agent installer media attached to "+node.Machine))
-		if node.Controller.VirtualMedia.EnableVerification {
-			effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, bmc, "the BMC-wide virtual media certificate verification", reconciliation.RetainedSetOnly))
+		media := node.Controller.VirtualMedia
+		effects = append(effects, substrate.KeptMediaTrust(node.Machine, media.Trust, media.EnableVerification, media.RemoveCertificate)...)
+		if node.Firmware.enforced() {
+			effects = append(effects, substrate.FirmwareSettings(node.Machine))
 		}
 	}
 	slices.SortFunc(effects, reconciliation.CompareEffects)
@@ -236,9 +237,7 @@ func (InstallCapability) KeptHostsRefusal(_ reconciliation.Block, records lifecy
 }
 
 func (c InstallCapability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	removal, err := c.Removal(ctx, block)
-	removal.Retains = nil
-	return removal, err
+	return c.Removal(ctx, block)
 }
 
 const keepsHosts = "hosts"

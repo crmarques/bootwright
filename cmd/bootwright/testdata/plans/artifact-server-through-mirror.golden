@@ -171,6 +171,7 @@ block artifact-server-mirrored-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of mirrored-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of mirrored-artifacts" removed
   effect regenerable-content controller "the pulled image 203.0.113.20:5000/quay.io/example/nginx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa of mirrored-artifacts" retained shared-host-software
 block os-install-rhel-01
@@ -178,14 +179,12 @@ block os-install-rhel-01
   impact remove-content /var/lib/bootwright-hosted/artifact-server-through-mirror/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
   group remove-published machines rhel-01
   group verify-absence machines rhel-01
-  retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-01" removed
   effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
   effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
 block os-time-mirror
   Machine/mirror os-provided-time-v1 stage machines request 883a04840cf73dfb
   exclusive provided-os/mirror
-  retains the time synchronization of mirror
   survives mirror (removed by os-time-mirror)
   effect configuration machine/mirror/root "the receipt /etc/bootwright/provided-time.json" retained operator-owned-host
   effect host-setting machine/mirror/root "the chrony package and /etc/chrony.conf" retained operator-owned-host
@@ -198,6 +197,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image 203.0.113.20:5000/docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
 block dns-lab-dns
@@ -209,6 +209,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image 203.0.113.20:5000/docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-rhel-01
@@ -226,6 +227,7 @@ block machine-rhel-01
   group verify-absence machines rhel-01
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-01" removed
+  effect regenerable-content controller "the pulled image 203.0.113.20:5000/quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-01" retained shared-host-software
   effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 38c5cfee6ee31714
@@ -236,13 +238,13 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image 203.0.113.20:5000/docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block os-hostname-mirror
   Machine/mirror os-provided-hostname-v1 stage machines request fc50e787bad736a9
   exclusive provided-os/mirror
   depends os-time-mirror
-  retains the hostname of mirror
   survives mirror (removed by os-hostname-mirror)
   effect host-setting machine/mirror/root "the static hostname" retained operator-owned-host
   basis declared
@@ -262,13 +264,13 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block mirror-images-lab-rhel-mirror-host
   Registry/mirror-registry mirror-images-v1 stage infrastructure-services request 8c3286f2ebbee138
   depends artifact-server-mirrored-artifacts dns-lab-dns machine-rhel-01 ntp-lab-ntp proxy-lab-proxy
   survives mirror (removed by mirror-images-lab-rhel-mirror-host)
-  nothing the removal of Registry mirror-registry deletes the images this fill pushed into it
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6f838e3b5485587f
   depends machine-rhel-01
@@ -280,6 +282,7 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
 block registry-mirror-registry
   Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 3a7d9ec2fe58f733
   depends artifact-server-mirrored-artifacts dns-lab-dns machine-rhel-01 mirror-images-lab-rhel-mirror-host ntp-lab-ntp proxy-lab-proxy
@@ -290,13 +293,13 @@ block registry-mirror-registry
   group remove-configuration machines mirror
   group verify-absence machines mirror
   survives mirror (removed by registry-mirror-registry)
+  effect configuration machine/mirror/root "the hosted root /var/lib/bootwright-hosted that held the content root of mirror-registry" retained operator-owned-host
   effect data machine/mirror/root "the service unit, listeners and content root of mirror-registry" removed
   effect regenerable-content machine/mirror/root "the pulled image docker.io/library/registry@sha256:38907510915c3f1604c7e83d6ab602ab3020d092f73bdaed8696773693ff768c of mirror-registry" retained operator-owned-host
 block machine-hardware-mirror
   Machine/mirror machine-hardware-v1 stage infrastructure-services request 844e0bac1c4437ea
   depends os-hostname-mirror os-time-mirror registry-mirror-registry
   group release-claim machines mirror
-  retains the server behind mirror, left as it is
   survives mirror (removed by machine-hardware-mirror)
   effect data machine/mirror/root "the server and everything installed on it" retained operator-owned-host
   basis declared
@@ -304,7 +307,6 @@ block controller-prerequisites
   Environment/lab-rhel-mirror-host controller-prerequisites stage controller request fda74f3e7f334843
   depends artifact-server-lab-artifacts artifact-server-mirrored-artifacts dns-lab-dns machine-hardware-mirror machine-rhel-01 mirror-images-lab-rhel-mirror-host ntp-lab-ntp os-hostname-mirror os-install-rhel-01 os-package-tree-rhel-9-8 os-time-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt
   group retain-clients machines controller
-  retains the shared clients of lab-rhel-mirror-host on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of lab-rhel-mirror-host" retained shared-host-software
 # removal phases
 pre-stop 0

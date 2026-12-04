@@ -144,7 +144,7 @@ func TestApplyObserveAndRetirement(t *testing.T) {
 		t.Fatal("retirement contacted cluster")
 	}
 	removal, err := capability.Removal(context.Background(), execution.Block)
-	if err != nil || len(removal.Impacts) != 0 || !strings.Contains(removal.Description, "stay on a cluster") {
+	if err != nil || len(removal.Impacts) != 0 || !strings.Contains(removal.Description, "leave with the cluster's nodes") {
 		t.Fatalf("%+v %v", removal, err)
 	}
 }

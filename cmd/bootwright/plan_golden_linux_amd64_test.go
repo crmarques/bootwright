@@ -95,7 +95,6 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 		planGoldenList(&out, "prerequisite", block.Prerequisites)
 		planGoldenEffects(&out, block)
 		if inverse := block.Inverse; inverse != nil {
-			planGoldenList(&out, "retains", inverse.Retains)
 			planGoldenList(&out, "leaves-with", inverse.LeavesWith)
 			planGoldenList(&out, "kept-hosts", inverse.KeptHosts)
 			planGoldenList(&out, "blanks", inverse.Blanks)
@@ -107,9 +106,6 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 			}
 			for _, survivor := range inverse.Survivors {
 				fmt.Fprintf(&out, "  survives %s\n", lifecycle.SurvivorLine(survivor))
-			}
-			if inverse.Nothing != "" {
-				fmt.Fprintf(&out, "  nothing %s\n", inverse.Nothing)
 			}
 			for _, effect := range inverse.Effects {
 				fmt.Fprintf(&out, "  effect %s\n", effect.Line())
@@ -316,14 +312,14 @@ func TestTheCorpusPlanGoldenShowsEachPlantedChange(t *testing.T) {
 	if lines := changed(plan, removal); len(lines) == 0 {
 		t.Error("a planted impact leaves the golden unchanged")
 	}
-	retained := slices.IndexFunc(removal.Plan.Blocks, func(block reconciliation.Block) bool { return block.Inverse != nil && len(block.Inverse.Retains) != 0 })
+	retained := slices.IndexFunc(removal.Plan.Blocks, func(block reconciliation.Block) bool { return len(block.Inverse.Kept()) != 0 })
 	if retained < 0 {
 		t.Fatal("env-ha-shape freezes no retaining removal")
 	}
 	inverted := removal
 	inverted.Plan.Blocks = slices.Clone(removal.Plan.Blocks)
 	inverse := *inverted.Plan.Blocks[retained].Inverse
-	inverse.Retains = append(slices.Clone(inverse.Retains), "planted")
+	inverse.Effects = append(reconciliation.CloneEffects(inverse.Effects), reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationController, "planted", reconciliation.RetainedOutlivesContext))
 	inverted.Plan.Blocks[retained].Inverse = &inverse
 	if lines := changed(input.plan.Plan, inverted); len(lines) == 0 {
 		t.Error("a planted retained effect leaves the golden unchanged")

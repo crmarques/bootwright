@@ -15,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 const (
@@ -62,7 +63,6 @@ func eraseRemoval(request EraseRequest, relaxation string) lifecycle.Removal {
 	switch relaxation {
 	case lifecycle.EraseRetain:
 		removal.Description = retainDescription + machine + " without erasing them; power and media state unproved"
-		removal.Retains = []string{"the data, installed OS and Ceph host state on the declared disks of " + machine + " that no earlier removal's erase overwrote"}
 		return removal
 	case lifecycle.EraseMetadataClear:
 		removal.Description = metadataClearDescription + machine
@@ -184,9 +184,8 @@ func eraseEffects(request EraseRequest, relaxation string) []reconciliation.Loca
 		}
 		effects = append(effects, effect)
 	}
-	if request.Install.Target.Controller.VirtualMedia.EnableVerification {
-		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineBMC, "the BMC-wide virtual media certificate verification", reconciliation.RetainedSetOnly))
-	}
+	media := request.Install.Target.Controller.VirtualMedia
+	effects = append(effects, substrate.KeptMediaTrust(machine, media.Trust, media.EnableVerification, media.RemoveCertificate)...)
 	slices.SortFunc(effects, reconciliation.CompareEffects)
 	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
 }

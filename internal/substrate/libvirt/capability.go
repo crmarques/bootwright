@@ -317,6 +317,9 @@ func hostEffects(request HostRequest) []reconciliation.LocatedEffect {
 	if request.Provisioned && len(request.Packages) != 0 {
 		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "the virtualization packages of "+request.Identity.Object, reconciliation.RetainedSharedSoftware))
 	}
+	if len(request.Services) != 0 {
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, location, "the libvirt driver daemons "+request.Identity.Object+" enabled", reconciliation.RetainedSharedSoftware))
+	}
 	return effects
 }
 
@@ -414,6 +417,7 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 		Effects: []reconciliation.LocatedEffect{
 			reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(request.Identity.Object), "the virtual machine "+request.Identity.Object+" and its disks"),
 			reconciliation.RemovedEffect(reconciliation.EffectConfiguration, request.Placement.Location(), "the libvirt domain, disk directory and virtual BMC of "+request.Identity.Object),
+			reconciliation.RetainedEffect(reconciliation.EffectRegenerable, request.Placement.Location(), managedservice.PulledImage(request.Controller.Image, "the virtual BMC of "+request.Identity.Object), reconciliation.RetainedSharedSoftware),
 		},
 	}, nil
 }

@@ -173,7 +173,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: []string{retained(request.Identity.Object)}, Effects: effects(request.Identity.Object), TakesNoAction: true}, nil
+	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Effects: effects(request.Identity.Object), TakesNoAction: true}, nil
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
@@ -181,8 +181,6 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 }
 
 func retentionDescription(machine string) string { return "retain the hostname of " + machine }
-
-func retained(machine string) string { return "the hostname of " + machine }
 
 func (Capability) KeptHostsRefusal(reconciliation.Block, lifecycle.RemovalRecords, lifecycle.HostFate) lifecycle.KeptHostAnswer {
 	return lifecycle.UntouchedOnKeptHosts()

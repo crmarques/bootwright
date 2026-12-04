@@ -318,7 +318,6 @@ func (Capability) ShapedRemoval(ctx context.Context, block reconciliation.Block,
 	}
 	return lifecycle.Removal{
 		Description: "erase nothing on the declared physical disks of " + machine + ", whose installation never booted its installer",
-		Nothing:     "the installation of " + machine + " never booted its installer, so it wrote nothing to the declared disks",
 		Effects:     effects,
 	}, ctx.Err()
 }

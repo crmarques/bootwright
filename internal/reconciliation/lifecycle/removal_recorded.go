@@ -148,6 +148,15 @@ func RecordedNoAction(block reconciliation.Block) bool {
 	return block.Inverse != nil && block.Inverse.Recorded != nil && block.Inverse.Recorded.Answer == reconciliation.RecordedNoAction
 }
 
+const RecordedNothing = "its apply records prove it left nothing to take back"
+
+func nothingLine(block reconciliation.Block) string {
+	if RecordedNoAction(block) {
+		return RecordedNothing
+	}
+	return ""
+}
+
 func applyRecordsOf(ctx context.Context, store recordReader, operation operationstore.Operation, block string) (RemovalRecords, error) {
 	held, err := appliedLineage(ctx, store, operation)
 	if err != nil {

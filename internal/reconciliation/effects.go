@@ -213,6 +213,19 @@ func validEffects(definition BlockDefinition) error {
 	return planError("lifecycle block removal basis is outside the closed set")
 }
 
+func (i *Inverse) Kept() []string {
+	if i == nil {
+		return nil
+	}
+	var kept []string
+	for _, effect := range i.Effects {
+		if effect.Disposition.Kind == DispositionRetained {
+			kept = append(kept, effect.Object)
+		}
+	}
+	return kept
+}
+
 func RootOf(machine string) string {
 	return LocationMachine + "/" + machine + "/" + MachineRoot
 }

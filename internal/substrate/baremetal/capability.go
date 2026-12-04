@@ -118,7 +118,6 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 	return lifecycle.Removal{
 		Description: description(reconciliation.Destroy, request),
 		Impacts:     impacts(reconciliation.Destroy, request),
-		Retains:     []string{"the physical machine " + request.Identity.Object + ", left as it is"},
 		Groups:      groups(reconciliation.Destroy, request),
 		Effects: []reconciliation.LocatedEffect{{
 			Class: reconciliation.EffectData, Location: "machine/" + request.Identity.Object + "/root", Object: "the server and everything installed on it",

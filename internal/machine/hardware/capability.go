@@ -97,8 +97,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 		return lifecycle.Removal{}, err
 	}
 	return lifecycle.Removal{Description: description(reconciliation.Destroy, request), Impacts: impacts(reconciliation.Destroy, request),
-		Retains: []string{"the server behind " + request.Identity.Object + ", left as it is"},
-		Groups:  groups(reconciliation.Destroy, request), Consumes: []string{},
+		Groups: groups(reconciliation.Destroy, request), Consumes: []string{},
 		Effects: []reconciliation.LocatedEffect{{
 			Class: reconciliation.EffectData, Location: "machine/" + request.Identity.Object + "/root", Object: "the server and everything installed on it",
 			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost},

@@ -279,20 +279,20 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 			t.Fatalf("the removal plan of a completed discovery = %+v (%v)", preview.Plan, diagnostics.Of(err))
 		}
 		planned := preview.Plan.Blocks[0]
-		media := discoveryMedia(block.Object)
+		media := discoveryMedia(block.Object).Effect
 		if inverse := planned.Inverse; inverse == nil || inverse.Recorded == nil || inverse.Recorded.Answer != reconciliation.RecordedNoAction ||
-			!slices.Equal(inverse.Recorded.Absent, []string{media.Key()}) || inverse.Nothing == "" || len(planned.Impacts) != 0 ||
+			!slices.Equal(inverse.Recorded.Absent, []string{media.Key()}) || len(planned.Impacts) != 0 ||
 			!slices.ContainsFunc(inverse.Effects, func(effect reconciliation.LocatedEffect) bool {
 				return effect.Key() == media.Key() && effect.Disposition.Kind == reconciliation.DispositionAbsent
 			}) {
 			t.Fatalf("the removal plan froze %+v with impacts %v, want nothing to take back and the media absent", planned.Inverse, planned.Impacts)
 		}
 		removal, err := owner.ShapedRemoval(ctx, block, reconciliation.Recorded{Answer: reconciliation.RecordedNoAction})
-		if err != nil || removal.Nothing == "" || len(removal.Impacts) != 0 || len(removal.Groups) != 0 {
+		if err != nil || len(removal.Effects) == 0 || len(removal.Impacts) != 0 || len(removal.Groups) != 0 {
 			t.Fatalf("the frozen removal = %+v (%v)", removal, err)
 		}
 		frozen := block
-		frozen.Inverse = &reconciliation.Inverse{Nothing: removal.Nothing, Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}
+		frozen.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}
 		calls := runner.calls
 		for name, run := range map[string]func() error{
 			"destroy": func() error { _, err := owner.Destroy(ctx, lifecycle.Execution{Block: frozen}); return err },

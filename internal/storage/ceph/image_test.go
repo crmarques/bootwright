@@ -247,7 +247,7 @@ func TestImageResolutionRunsOnTheControllerWithOnlyTheRegistryLoan(t *testing.T)
 	}
 	calls := runner.calls
 	removal, err := imageCapability(runner).Removal(context.Background(), block)
-	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || removal.Nothing == "" {
+	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || len(removal.Effects) != 0 {
 		t.Fatalf("the image removal declares %+v (%v)", removal, err)
 	}
 	if result, err := imageCapability(runner).Destroy(context.Background(), e); result.Outcome != reconciliation.OutcomeFailed || codeOf(err) != "engine.request-defect" {

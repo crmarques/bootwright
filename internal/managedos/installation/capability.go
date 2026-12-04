@@ -346,14 +346,16 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	return shapedRemoval(request, "", 0, nil, false), nil
 }
 
-func effects(request Request, answer string, wait int, media bool) []reconciliation.LocatedEffect {
+func effects(request Request, answer string, wait int, interrupted bool) []reconciliation.LocatedEffect {
 	machine := request.Identity.Object
 	effects := []reconciliation.LocatedEffect{reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.RootOf(machine), "the installed operating system of "+machine)}
 	if request.CloudInit == nil {
 		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectRegenerable, request.Placement.Location(), "the published installer image of "+machine))
 	}
-	if request.Target.Controller.VirtualMedia.EnableVerification {
-		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineBMC, "the BMC-wide virtual media certificate verification", reconciliation.RetainedSetOnly))
+	media := request.Target.Controller.VirtualMedia
+	effects = append(effects, substrate.KeptMediaTrust(machine, media.Trust, media.EnableVerification, media.RemoveCertificate)...)
+	if request.Target.Firmware.enforced() {
+		effects = append(effects, substrate.FirmwareSettings(machine))
 	}
 	if request.Registration != nil {
 		effects = append(effects, consumerEffect(request, answer, wait))
@@ -361,7 +363,7 @@ func effects(request Request, answer string, wait int, media bool) []reconciliat
 	if request.Target.Physical {
 		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectCredential, reconciliation.RootOf(machine), "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote", reconciliation.RetainedReleasedMachine))
 	}
-	if media {
+	if interrupted {
 		effects = append(effects, mediaEffects(request)...)
 	}
 	slices.SortFunc(effects, reconciliation.CompareEffects)

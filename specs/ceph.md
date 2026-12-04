@@ -373,7 +373,7 @@ bounded redacted projection, including a fixed transport category or validation
 site when the registry returned no native error; raw exception values and
 credential-bearing responses remain private.
 The image block's removal takes nothing back: its apply only resolved an image
-reference this context's records hold, so it states that as its `nothing`,
+reference this context's records hold, so it locates no effect,
 lists no impact and declares no action of its own, and the engine settles it
 by declaration without an adapter run or the registry loan
 ([Removal dispositions](state-reconciliation.md#removal-dispositions)).
@@ -3522,7 +3522,7 @@ is consumed; the preview names, per host, what goes and what stays.
   another device, refuses `tiebreaker-foreign` before any effect. Every other core step records that it goes with the cluster. Each
   host step then removes `/var/lib/bootwright/ceph-host/<fsid>` once its scope
   record proves it this cluster's. Packages, the image and firewall openings
-  stay and the inverse says so in `retains`.
+  stay, and the inverse freezes them as retained effects.
 - **Absence.** A host is removed only with no daemon, unit, data, log,
   configuration, key line, drop-in, credential, tagged volume, owed
   devices-file entry and record of the FSID; the observation is complete when

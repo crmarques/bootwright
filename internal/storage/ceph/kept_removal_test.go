@@ -214,8 +214,10 @@ func TestAPhysicalKeptHostIsTornDownWithoutAnErase(t *testing.T) {
 		t.Fatal("the physical kept teardown names no refusal for a disk its binding no longer names")
 	}
 	removal, err := New(api.CephCluster, nil).KeptHostsRemoval(context.Background(), e.Block)
-	if err != nil || !slices.ContainsFunc(removal.Retains, func(retained string) bool { return strings.Contains(retained, "no erase blanks") }) {
-		t.Fatalf("the physical kept teardown retains %v (%v)", removal.Retains, err)
+	if err != nil || !slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
+		return strings.Contains(effect.Object, "but not erased") && effect.Disposition.Kind == reconciliation.DispositionRetained
+	}) {
+		t.Fatalf("the physical kept teardown retains %v (%v)", removal.Effects, err)
 	}
 }
 
@@ -233,7 +235,7 @@ func TestAKeptHostReleaseRemovesOnlyItsPreparationRecords(t *testing.T) {
 		t.Fatalf("the kept host release returned %+v %+v over %+v", result, diagnostics.Of(err), runner.request.MaterialValues)
 	}
 	removal, err := NewHost(nil).KeptHostsRemoval(context.Background(), e.Block)
-	if err != nil || len(removal.Retains) != 1 || !strings.Contains(removal.Retains[0], "packages") || !strings.Contains(removal.Impacts[0], "Machine/node-1") {
+	if err != nil || !slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool { return strings.Contains(effect.Object, "packages") }) || !strings.Contains(removal.Impacts[0], "Machine/node-1") {
 		t.Fatalf("the kept host release reads %+v (%v)", removal, err)
 	}
 }

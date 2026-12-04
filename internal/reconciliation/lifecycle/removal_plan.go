@@ -87,7 +87,7 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		definition.Requires = nil
 		definition.Description, definition.Impacts = removal.Description, removal.Impacts
 		definition.Consumes, definition.Groups = removal.Consumes, removal.Groups
-		definition.Inverse = inverseOf(removal.Retains, removal.Nothing, answerOnly(removal.Recorded), nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil)
+		definition.Inverse = inverseOf(answerOnly(removal.Recorded), nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil)
 		definitions = append(definitions, definition)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)
@@ -181,4 +181,28 @@ func unreadable(block reconciliation.Block, executable operationstore.Executable
 // the record itself when that executable carries no identity.
 func removeWith(executable operationstore.Executable) string {
 	return "remove it with " + registeredWith(executable)
+}
+
+type Undoing struct {
+	Effect reconciliation.LocatedEffect
+	Impact string
+}
+
+func UndoneEffects(undoings []Undoing) []reconciliation.LocatedEffect {
+	effects := make([]reconciliation.LocatedEffect, 0, len(undoings))
+	for _, undoing := range undoings {
+		effects = append(effects, undoing.Effect)
+	}
+	return effects
+}
+
+func UndoneImpacts(undoings []Undoing, absent []string) []string {
+	var impacts []string
+	for _, undoing := range undoings {
+		if undoing.Impact == "" || undoing.Effect.Disposition.Kind != reconciliation.DispositionRemoved || slices.Contains(absent, undoing.Effect.Key()) {
+			continue
+		}
+		impacts = append(impacts, undoing.Impact)
+	}
+	return impacts
 }

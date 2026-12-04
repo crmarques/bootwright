@@ -446,3 +446,32 @@ func TestARefusalBeforeTheAdapterIsSplitFromOneAfterIt(t *testing.T) {
 		}
 	}
 }
+
+// C03-F04: the removal names what vsphere_machine.py destroy also sweeps, the
+// staged installer ISO and the guestinfo seed, each with its impact, and keeps
+// every disk attached after its recorded ones by device name.
+func TestAVSphereRemovalNamesItsMediaAndSeedSweepAndKeepsLateDisks(t *testing.T) {
+	r := declaration(t, "anaconda")
+	removal := actions(reconciliation.Destroy, r)
+	for _, impact := range []string{"remove-staged-media " + r.Name, "clear-guestinfo-seed " + r.Name, "remove-recorded-vmdks " + r.Name, "retain-vm-home " + r.Name} {
+		if !slices.Contains(removal.Impacts, impact) {
+			t.Errorf("the removal impacts %q lack %q", removal.Impacts, impact)
+		}
+	}
+	want := map[string]string{
+		"the installer ISO staged for " + r.Name:                                    reconciliation.DispositionRemoved,
+		"the guestinfo seed of " + r.Name:                                           reconciliation.DispositionRemoved,
+		"the disks attached to " + r.Name + " beyond its recorded disks root, data": reconciliation.DispositionRetained,
+	}
+	for _, effect := range removal.Effects {
+		if kind, named := want[effect.Object]; named && kind == effect.Disposition.Kind {
+			delete(want, effect.Object)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("the removal effects %+v lack %v", removal.Effects, want)
+	}
+	if apply := actions(reconciliation.Apply, r); len(apply.Effects) != 0 || len(apply.Impacts) != 1 {
+		t.Fatalf("the apply reads %+v", apply)
+	}
+}

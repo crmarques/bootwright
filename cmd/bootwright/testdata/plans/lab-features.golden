@@ -151,7 +151,6 @@ block cluster-install-features
   impact eject-media features-03
   group release-media machines features-01 features-02 features-03
   group verify-absence machines features-01 features-02 features-03
-  retains the installed cluster features on its nodes' disks, which leaves with node Machines this removal deletes
   effect data cluster/features "the installed cluster features on its nodes' disks" leaves-with machine-features-01 machine-features-02 machine-features-03
   effect configuration machine/features-01/bmc "the agent installer media attached to features-01" removed
   effect host-setting machine/features-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-features-01
@@ -176,6 +175,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-features-01
@@ -194,6 +194,7 @@ block machine-features-01
   cluster-owner features
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of features-01" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of features-01" retained shared-host-software
   effect data machine/features-01/root "the virtual machine features-01 and its disks" removed
 block machine-features-02
   Machine/features-02 machine-libvirt-v1 stage machines request 36319d67b705d089
@@ -211,6 +212,7 @@ block machine-features-02
   cluster-owner features
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of features-02" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of features-02" retained shared-host-software
   effect data machine/features-02/root "the virtual machine features-02 and its disks" removed
 block machine-features-03
   Machine/features-03 machine-libvirt-v1 stage machines request 6e929b49a9802ffd
@@ -228,6 +230,7 @@ block machine-features-03
   cluster-owner features
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of features-03" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of features-03" retained shared-host-software
   effect data machine/features-03/root "the virtual machine features-03 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 4c80a2c012fce372
@@ -238,6 +241,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block artifact-server-lab-artifacts
@@ -250,6 +254,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block proxy-lab-proxy
@@ -261,6 +266,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
 block substrate-host-lab-libvirt
@@ -274,11 +280,11 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
 block controller-prerequisites
   Environment/lab-features controller-prerequisites stage controller request 540d778979b37663
   depends artifact-server-lab-artifacts cluster-install-features cluster-media-features dns-lab-dns machine-features-01 machine-features-02 machine-features-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
-  retains the shared clients of lab-features on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of lab-features" retained shared-host-software
 # removal phases
 pre-stop 0

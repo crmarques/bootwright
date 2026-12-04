@@ -90,9 +90,7 @@ type BlockDefinition struct {
 }
 
 type Inverse struct {
-	Retains    []string        `json:"retains,omitempty"`
 	LeavesWith []string        `json:"leavesWith,omitempty"`
-	Nothing    string          `json:"nothing,omitempty"`
 	KeptHosts  []string        `json:"keptHosts,omitempty"`
 	Blanks     []string        `json:"blanks,omitempty"`
 	Covers     string          `json:"covers,omitempty"`
@@ -134,7 +132,7 @@ func RootGone(coverage string) bool {
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.Retains) != 0 || len(i.LeavesWith) != 0 || i.Nothing != "" || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil)
+	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil)
 }
 
 type Block struct {
@@ -703,15 +701,7 @@ func validateInverse(definition BlockDefinition) error {
 		return nil
 	}
 	if !inverse.Stated() {
-		return planError("lifecycle block inverse must state what it retains, what it leaves with or why it has nothing to take back")
-	}
-	if len(inverse.Retains) > MaxImpacts {
-		return planError("lifecycle block exceeds its retained limit")
-	}
-	for _, retained := range inverse.Retains {
-		if !safeDescription(retained) {
-			return planError("lifecycle block retains must be safe single-line text")
-		}
+		return planError("lifecycle block inverse must state its effects, what it leaves with, the hosts it keeps or its recorded answer")
 	}
 	if len(inverse.LeavesWith) > MaxImpacts || !uniqueSorted(inverse.LeavesWith) {
 		return planError("lifecycle block leaves-with blocks must be bounded, unique and ordered")
@@ -744,19 +734,7 @@ func validateInverse(definition BlockDefinition) error {
 	if len(inverse.Blanks) != 0 && !slices.Contains(definition.Consumes, AuthorizationDataLoss) {
 		return planError("lifecycle block blanks a root disk without consuming data-loss")
 	}
-	if err := validEffects(definition); err != nil {
-		return err
-	}
-	if inverse.Nothing == "" {
-		return nil
-	}
-	if !safeDescription(inverse.Nothing) {
-		return planError("lifecycle block nothing-to-take-back reason must be safe single-line text")
-	}
-	if len(definition.Impacts) != 0 || len(inverse.Retains) != 0 || len(inverse.LeavesWith) != 0 || len(inverse.KeptHosts) != 0 {
-		return planError("lifecycle block states nothing to take back beside an effect it performs, retains, leaves with or keeps hosts for")
-	}
-	return nil
+	return validEffects(definition)
 }
 
 // canonicalRequest rejects anything a later reader could decode differently:
@@ -843,7 +821,7 @@ func clone(definition BlockDefinition) BlockDefinition {
 	definition.Request = slices.Clone(definition.Request)
 	if definition.Inverse != nil {
 		inverse := *definition.Inverse
-		inverse.Retains, inverse.LeavesWith, inverse.KeptHosts = slices.Clone(inverse.Retains), slices.Clone(inverse.LeavesWith), slices.Clone(inverse.KeptHosts)
+		inverse.LeavesWith, inverse.KeptHosts = slices.Clone(inverse.LeavesWith), slices.Clone(inverse.KeptHosts)
 		inverse.Blanks, inverse.Survivors, inverse.Effects = slices.Clone(inverse.Blanks), slices.Clone(inverse.Survivors), CloneEffects(inverse.Effects)
 		inverse.Recorded = inverse.Recorded.Clone()
 		definition.Inverse = &inverse

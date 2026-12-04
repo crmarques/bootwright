@@ -930,7 +930,7 @@ func (t operationPlan) scope() *StagedScope {
 	for _, block := range t.plan.Blocks {
 		scope.Removed = append(scope.Removed, block.ID)
 		if block.Inverse != nil {
-			for _, kept := range block.Inverse.Retains {
+			for _, kept := range block.Inverse.Kept() {
 				scope.Residue = append(scope.Residue, block.ID+": "+kept)
 			}
 		}

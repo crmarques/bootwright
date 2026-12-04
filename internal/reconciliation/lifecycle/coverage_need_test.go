@@ -34,7 +34,7 @@ func (coveringMachine) RelaxesMachine(block reconciliation.Block) bool { return 
 
 func (coveringMachine) Relax(_ context.Context, block reconciliation.Block, method string) (Removal, error) {
 	return Removal{Description: "remove " + block.Object + " relaxed to " + method, Impacts: []string{method + "-" + block.Object},
-		Retains: []string{"the disks of " + block.Object + ", erase waived"}}, nil
+		Effects: keptEffects("the disks of " + block.Object + ", erase waived")}, nil
 }
 
 // needingStep is a host-bound step with the need the test names, whose
@@ -66,7 +66,7 @@ func (abandoningInstallation) AbandonsMachine(block reconciliation.Block) bool {
 }
 
 func (abandoningInstallation) Abandon(_ context.Context, block reconciliation.Block) (Removal, error) {
-	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Retains: []string{"the installation, left in place"}, Consumes: []string{}}, nil
+	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Effects: keptEffects("the installation, left in place"), Consumes: []string{}}, nil
 }
 
 // poweredMachine is the Machine binding of an installed Machine: bound in

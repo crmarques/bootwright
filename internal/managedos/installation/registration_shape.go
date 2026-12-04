@@ -76,7 +76,6 @@ func shapedRemoval(request Request, answer string, wait int, absent []string, re
 	removal := lifecycle.Removal{
 		Description: shapeDescription(request, answer, wait),
 		Impacts:     shapeImpacts(request, answer),
-		Retains:     []string{"the installed operating system of " + request.Identity.Object + ", which leaves only with its Machine's own removal or erase"},
 		Groups:      shapeGroups(request, answer, wait),
 		ReplaySafe:  true,
 		Effects:     effects(request, answer, wait, recorded),
@@ -87,7 +86,7 @@ func shapedRemoval(request Request, answer string, wait int, absent []string, re
 		}
 	}
 	if recorded {
-		removal.Impacts = append(removal.Impacts, mediaImpacts(request, removal.Effects)...)
+		removal.Impacts = append(removal.Impacts, lifecycle.UndoneImpacts(mediaUndoings(request), absent)...)
 		slices.Sort(removal.Impacts)
 	}
 	return removal

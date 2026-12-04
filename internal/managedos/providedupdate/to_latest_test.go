@@ -82,7 +82,7 @@ func TestProvidedUpdateToLatestWithItsPinNamesTheClearedLockAndRetainsNone(t *te
 		t.Fatalf("definition = %q %v", block.Description, block.Impacts)
 	}
 	removal, err := capability.Removal(t.Context(), block)
-	if err != nil || !slices.Equal(removal.Retains, []string{"the installed updates on witness"}) {
+	if err != nil || len(removal.Effects) != 1 || removal.Effects[0].Object != "the installed updates, the DNF plugin and its receipts" {
 		t.Fatalf("removal = %+v, %v", removal, err)
 	}
 }

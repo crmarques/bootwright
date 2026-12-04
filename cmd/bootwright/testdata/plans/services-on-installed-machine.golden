@@ -203,6 +203,7 @@ block dns-rhel-fw-dns
   group stop-service machines rhel-fw
   group remove-configuration machines rhel-fw
   group verify-absence machines rhel-fw
+  effect configuration machine/rhel-fw/root "the hosted root /var/lib/bootwright-hosted that held the content root of rhel-fw-dns" leaves-with machine-rhel-fw
   effect data machine/rhel-fw/root "the service unit, listeners and content root of rhel-fw-dns" removed
   effect regenerable-content machine/rhel-fw/root "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of rhel-fw-dns" leaves-with machine-rhel-fw
 block ntp-rhel-fw-ntp
@@ -213,6 +214,7 @@ block ntp-rhel-fw-ntp
   group stop-service machines rhel-fw
   group remove-configuration machines rhel-fw
   group verify-absence machines rhel-fw
+  effect configuration machine/rhel-fw/root "the hosted root /var/lib/bootwright-hosted that held the content root of rhel-fw-ntp" leaves-with machine-rhel-fw
   effect data machine/rhel-fw/root "the service unit, listeners and content root of rhel-fw-ntp" removed
   effect regenerable-content machine/rhel-fw/root "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of rhel-fw-ntp" leaves-with machine-rhel-fw
 block os-install-rhel-01
@@ -220,7 +222,6 @@ block os-install-rhel-01
   impact remove-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
   group remove-published machines rhel-01
   group verify-absence machines rhel-01
-  retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-01" removed
   effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
   effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
@@ -232,6 +233,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
 block proxy-rhel-fw-proxy
@@ -242,6 +244,7 @@ block proxy-rhel-fw-proxy
   group stop-service machines rhel-fw
   group remove-configuration machines rhel-fw
   group verify-absence machines rhel-fw
+  effect configuration machine/rhel-fw/root "the hosted root /var/lib/bootwright-hosted that held the content root of rhel-fw-proxy" leaves-with machine-rhel-fw
   effect data machine/rhel-fw/root "the service unit, listeners and content root of rhel-fw-proxy" removed
   effect regenerable-content machine/rhel-fw/root "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of rhel-fw-proxy" leaves-with machine-rhel-fw
 block registry-lab-mirror
@@ -252,6 +255,7 @@ block registry-lab-mirror
   group stop-service machines rhel-fw
   group remove-configuration machines rhel-fw
   group verify-absence machines rhel-fw
+  effect configuration machine/rhel-fw/root "the hosted root /var/lib/bootwright-hosted that held the content root of lab-mirror" leaves-with machine-rhel-fw
   effect data machine/rhel-fw/root "the service unit, listeners and content root of lab-mirror" removed
   effect regenerable-content machine/rhel-fw/root "the pulled image docker.io/library/registry@sha256:38907510915c3f1604c7e83d6ab602ab3020d092f73bdaed8696773693ff768c of lab-mirror" leaves-with machine-rhel-fw
 block machine-rhel-01
@@ -269,6 +273,7 @@ block machine-rhel-01
   group verify-absence machines rhel-01
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-01" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-01" retained shared-host-software
   effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
 block os-firewall-rhel-fw
   Machine/rhel-fw os-host-firewall-v1 stage machines request 6a0fcd694c4b34ac
@@ -289,7 +294,6 @@ block os-install-rhel-fw
   impact remove-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-fw/install.iso
   group remove-published machines rhel-fw
   group verify-absence machines rhel-fw
-  retains the installed operating system of rhel-fw, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-fw" removed
   effect host-setting machine/rhel-fw/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-fw
   effect data machine/rhel-fw/root "the installed operating system of rhel-fw" leaves-with machine-rhel-fw
@@ -302,6 +306,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-rhel-fw
@@ -319,6 +324,7 @@ block machine-rhel-fw
   group verify-absence machines rhel-fw
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-fw" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-fw" retained shared-host-software
   effect data machine/rhel-fw/root "the virtual machine rhel-fw and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request a4835c287b3de9c9
@@ -329,6 +335,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block os-package-tree-rhel-9-8-firewall
@@ -347,6 +354,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block substrate-host-lab-libvirt
@@ -360,11 +368,11 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
 block controller-prerequisites
   Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
   depends artifact-server-lab-artifacts dns-lab-dns dns-rhel-fw-dns machine-rhel-01 machine-rhel-fw ntp-lab-ntp ntp-rhel-fw-ntp os-firewall-rhel-fw os-install-rhel-01 os-install-rhel-fw os-package-tree-rhel-9-8 os-package-tree-rhel-9-8-firewall proxy-lab-proxy proxy-rhel-fw-proxy registry-lab-mirror substrate-host-lab-libvirt
   group retain-clients machines controller
-  retains the shared clients of lab-rhel on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of lab-rhel" retained shared-host-software
 # removal phases
 pre-stop 0

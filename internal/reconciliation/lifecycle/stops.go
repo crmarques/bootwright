@@ -171,7 +171,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}}
 	destroyInverseUnstated = diagnostics.Stop{Code: "destroy.inverse-unstated", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
-		Meaning: "a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, nothing to take back beside steps it leaves with, an effect outside the closed sets or with no disposition, or no action of its own beside an effect it performs or removes, so nothing was registered", Remedy: "report this message as a defect of the build that planned the removal",
+		Meaning: "a removal step declares an effect outside the closed sets or with no disposition, takes no action of its own while it leaves with the steps that remove its hosts, or takes no action beside an effect it performs or removes, so nothing was registered", Remedy: "report this message as a defect of the build that planned the removal",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	enginePlanMoved = diagnostics.Stop{Code: "engine.plan-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,

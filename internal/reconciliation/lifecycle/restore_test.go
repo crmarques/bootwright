@@ -814,7 +814,7 @@ type retainingCapability struct{ *testCapability }
 func (c retainingCapability) Removal(ctx context.Context, block reconciliation.Block) (Removal, error) {
 	removal, err := c.testCapability.Removal(ctx, block)
 	if block.ID == "charlie" {
-		removal.Retains = []string{"the data charlie served"}
+		removal.Effects = keptEffects("the data charlie served")
 	}
 	return removal, err
 }
@@ -833,7 +833,7 @@ func TestARestoreRecreatesAStepWhoseRemovalRetainedResidue(t *testing.T) {
 	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: retainingCapability{h.capability}} })
 	completeApply(t, h)
 	stagedDestroy(t, h, reconciliation.StageClusters)
-	if _, plan := currentRecord(t, h); len(plan.Blocks) != 1 || plan.Blocks[0].Inverse == nil || len(plan.Blocks[0].Inverse.Retains) == 0 {
+	if _, plan := currentRecord(t, h); len(plan.Blocks) != 1 || plan.Blocks[0].Inverse == nil || len(plan.Blocks[0].Inverse.Kept()) == 0 {
 		t.Fatalf("the staged destroy froze %+v", plan.Blocks)
 	}
 	h.capability.applies = nil

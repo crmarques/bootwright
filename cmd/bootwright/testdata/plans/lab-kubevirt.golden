@@ -117,7 +117,6 @@ block cluster-install-kubevirt
   impact eject-media kubevirt-05
   group release-media machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
   group verify-absence machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
-  retains the installed cluster kubevirt on its nodes' disks, which leaves with node Machines this removal deletes
   effect data cluster/kubevirt "the installed cluster kubevirt on its nodes' disks" leaves-with machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05
   effect configuration machine/kubevirt-01/bmc "the agent installer media attached to kubevirt-01" removed
   effect configuration machine/kubevirt-02/bmc "the agent installer media attached to kubevirt-02" removed
@@ -140,6 +139,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-kubevirt-01
@@ -216,18 +216,17 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block substrate-host-lab-kubevirt
   InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 56ac22e387a8497b
   depends machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05
   group release-proof machines controller
-  nothing its apply only proved the host cluster of lab-kubevirt and changed nothing there
 block controller-prerequisites
   Environment/lab-kubevirt controller-prerequisites stage controller request 7b4246d0423220af
   depends cluster-install-kubevirt cluster-media-kubevirt dns-lab-dns machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05 ntp-lab-ntp substrate-host-lab-kubevirt
   group retain-clients machines controller
-  retains the shared clients of lab-kubevirt on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of lab-kubevirt" retained shared-host-software
 # removal phases
 pre-stop 0

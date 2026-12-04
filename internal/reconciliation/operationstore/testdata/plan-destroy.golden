@@ -38,9 +38,6 @@
         }
       ],
       "inverse": {
-        "retains": [
-          "the installed operating system of node-01"
-        ],
         "leavesWith": [
           "server-lab"
         ],
@@ -87,7 +84,17 @@
         }
       ],
       "inverse": {
-        "nothing": "the removal of node-01 takes back the unit lab",
+        "effects": [
+          {
+            "class": "configuration",
+            "location": "controller",
+            "object": "the unit lab",
+            "disposition": {
+              "kind": "retained",
+              "reason": "outlives-context"
+            }
+          }
+        ],
         "basis": "declared"
       },
       "kind": "ArtifactServer",

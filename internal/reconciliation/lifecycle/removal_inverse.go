@@ -47,8 +47,8 @@ func RecordedRemovalPreview(ctx context.Context, capabilities CapabilityResolver
 	return preview, nil
 }
 
-func inverseOf(retains []string, nothing string, recorded *reconciliation.Recorded, leavesWith, keptHosts, blanks []string, covers, needs string, survivors []reconciliation.Survivor) *reconciliation.Inverse {
-	inverse := &reconciliation.Inverse{Retains: slices.Clone(retains), Nothing: nothing, Recorded: recorded.Clone(), LeavesWith: slices.Clone(leavesWith), KeptHosts: slices.Clone(keptHosts), Blanks: slices.Clone(blanks), Covers: covers, Needs: needs, Survivors: slices.Clone(survivors)}
+func inverseOf(recorded *reconciliation.Recorded, leavesWith, keptHosts, blanks []string, covers, needs string, survivors []reconciliation.Survivor) *reconciliation.Inverse {
+	inverse := &reconciliation.Inverse{Recorded: recorded.Clone(), LeavesWith: slices.Clone(leavesWith), KeptHosts: slices.Clone(keptHosts), Blanks: slices.Clone(blanks), Covers: covers, Needs: needs, Survivors: slices.Clone(survivors)}
 	if !inverse.Stated() {
 		return nil
 	}
@@ -65,33 +65,23 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 		return reconciliation.Plan{}, err
 	}
 	definitions := make([]reconciliation.BlockDefinition, 0, len(plan.Blocks))
-	var unstated, contradicted []string
+	var contradicted []string
 	for _, block := range plan.Blocks {
 		definition := block.BlockDefinition
-		var retains, keptHosts, blanks []string
-		var recorded *reconciliation.Recorded
-		nothing := ""
+		var keptHosts, blanks []string
 		if definition.Inverse != nil {
-			retains, nothing, keptHosts, blanks = definition.Inverse.Retains, definition.Inverse.Nothing, definition.Inverse.KeptHosts, definition.Inverse.Blanks
+			keptHosts, blanks = definition.Inverse.KeptHosts, definition.Inverse.Blanks
 		}
-		recorded = claims[block.ID].recorded
-		definition.Inverse = withEffects(inverseOf(retains, nothing, recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID])
-		if len(definition.Impacts) == 0 && withEffects(inverseOf(retains, nothing, nil, phases.leavesWith[block.ID], keptHosts, blanks, "", "", nil), effects[block.ID], "") == nil {
-			unstated = append(unstated, block.ID)
-		}
-		if nothing != "" && len(phases.leavesWith[block.ID]) != 0 {
+		claim := claims[block.ID]
+		definition.Inverse = withEffects(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID])
+		if claim.takesNoAction() && len(phases.leavesWith[block.ID]) != 0 {
 			contradicted = append(contradicted, block.ID)
 		}
 		definitions = append(definitions, definition)
 	}
-	if len(unstated) != 0 {
-		return reconciliation.Plan{}, destroyInverseUnstated.Fail(
-			"these removal steps state no effect, nothing they keep, no step they leave with and no reason they have nothing to take back: "+strings.Join(unstated, ", "),
-			"")
-	}
 	if len(contradicted) != 0 {
 		return reconciliation.Plan{}, destroyInverseUnstated.Fail(
-			"these removal steps state they have nothing to take back while their effect leaves with the steps that remove their hosts: "+strings.Join(contradicted, ", "),
+			"these removal steps take no action of their own while their effects leave with the steps that remove their hosts: "+strings.Join(contradicted, ", "),
 			"")
 	}
 	return reconciliation.NewPlan(reconciliation.Destroy, definitions)

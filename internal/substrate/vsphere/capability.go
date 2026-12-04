@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -24,27 +25,45 @@ func actions(verb reconciliation.Verb, r Request) lifecycle.Removal {
 	steps := [][2]string{{"create-machine", "create the powered-off VM and its VMDKs"}, {"verify-machine", "verify VM identity, hardware and disk ownership"}}
 	description := "create the vSphere VM " + r.Name + " in " + r.Folder
 	impact := "create-virtual-machine "
-	var consumes, retains []string
+	var consumes []string
 	if verb == reconciliation.Destroy {
 		steps = [][2]string{{"remove-machine", "unregister the stopped VM and remove its recorded VMDKs"}, {"verify-absent", "verify the VM and recorded VMDKs are absent"}}
 		description = "unregister the stopped vSphere VM " + r.Name + " and remove its recorded VMDKs while retaining its VM configuration, NVRAM and logs"
-		retains = []string{"the VM home of " + r.Name + ", including its VM configuration, NVRAM and logs"}
 		impact = "unregister-virtual-machine "
 		consumes = []string{reconciliation.AuthorizationDataLoss}
 	}
 	impacts := []string{impact + r.Folder + "/" + r.Name}
+	var undoings []lifecycle.Undoing
 	if verb == reconciliation.Destroy {
-		impacts = append(impacts, "remove-recorded-vmdks "+r.Name, "retain-vm-home "+r.Name)
+		undoings = removalUndoings(r)
+		impacts = append(impacts, append(lifecycle.UndoneImpacts(undoings, nil), "retain-vm-home "+r.Name)...)
 	}
 	slices.Sort(impacts)
-	removal := lifecycle.Removal{Description: description, Retains: retains, Impacts: impacts, Groups: lifecycle.StepGroups(steps, []string{r.Identity.Object}), Consumes: consumes}
+	removal := lifecycle.Removal{Description: description, Impacts: impacts, Groups: lifecycle.StepGroups(steps, []string{r.Identity.Object}), Consumes: consumes}
 	if verb == reconciliation.Destroy {
-		removal.Effects = []reconciliation.LocatedEffect{
-			reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(r.Identity.Object), "the vSphere VM "+r.Name+" and its recorded VMDKs"),
-			reconciliation.RetainedEffect(reconciliation.EffectConfiguration, reconciliation.LocationProvider+"/"+r.Provider, "the VM home of "+r.Name+" with its configuration, NVRAM and logs", reconciliation.RetainedOutlivesContext),
-		}
+		removal.Effects = lifecycle.UndoneEffects(undoings)
+		slices.SortFunc(removal.Effects, reconciliation.CompareEffects)
 	}
 	return removal
+}
+
+func removalUndoings(r Request) []lifecycle.Undoing {
+	provider := reconciliation.LocationProvider + "/" + r.Provider
+	recorded := []string{"root"}
+	for _, disk := range r.DataDisks {
+		recorded = append(recorded, disk.Name)
+	}
+	late := "the disks attached to " + r.Name + " beyond its recorded disks " + strings.Join(recorded, ", ")
+	if len(late) > 200 {
+		late = "the disks attached to " + r.Name + " beyond its recorded root and data disks"
+	}
+	return []lifecycle.Undoing{
+		{Effect: reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(r.Identity.Object), "the vSphere VM "+r.Name+" and its recorded VMDKs"), Impact: "remove-recorded-vmdks " + r.Name},
+		{Effect: reconciliation.RemovedEffect(reconciliation.EffectRegenerable, provider, "the installer ISO staged for "+r.Name), Impact: "remove-staged-media " + r.Name},
+		{Effect: reconciliation.RemovedEffect(reconciliation.EffectConfiguration, reconciliation.RootOf(r.Identity.Object), "the guestinfo seed of "+r.Name), Impact: "clear-guestinfo-seed " + r.Name},
+		{Effect: reconciliation.RetainedEffect(reconciliation.EffectConfiguration, provider, "the VM home of "+r.Name+" with its configuration, NVRAM and logs", reconciliation.RetainedOutlivesContext)},
+		{Effect: reconciliation.RetainedEffect(reconciliation.EffectData, provider, late, reconciliation.RetainedOutlivesContext)},
+	}
 }
 
 func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {

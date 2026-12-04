@@ -677,7 +677,6 @@ block os-install-client
   impact remove-content /var/lib/bootwright-hosted/libvirt-6-nodes-ceph-services/services/artifact-server/lab-artifacts/public/os/client/install.iso
   group remove-published machines client
   group verify-absence machines client
-  retains the installed operating system of client, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of client" removed
   effect host-setting machine/client/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-client
   effect data machine/client/root "the installed operating system of client" leaves-with machine-client
@@ -689,6 +688,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
 block ceph-object-user-services-canary
@@ -810,6 +810,7 @@ block machine-client
   group verify-absence machines client
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of client" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of client" retained shared-host-software
   effect data machine/client/root "the virtual machine client and its disks" removed
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request 258c2a0fe0417ab0
@@ -1057,47 +1058,40 @@ block ceph-host-ceph-lab-rhel-01
   exclusive ceph-host/rhel-01
   depends ceph-cluster-ceph-lab
   impact release-host rhel-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on rhel-01.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/rhel-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-01
 block ceph-host-ceph-lab-rhel-02
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 10b3ec263f8d67a6
   exclusive ceph-host/rhel-02
   depends ceph-cluster-ceph-lab
   impact release-host rhel-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on rhel-02.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/rhel-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-02
 block ceph-host-ceph-lab-rhel-03
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 4c2125c14f54cfeb
   exclusive ceph-host/rhel-03
   depends ceph-cluster-ceph-lab
   impact release-host rhel-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on rhel-03.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/rhel-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-03
 block ceph-host-ceph-lab-rhel-04
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 8b07865bca08427f
   exclusive ceph-host/rhel-04
   depends ceph-cluster-ceph-lab
   impact release-host rhel-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on rhel-04.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/rhel-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-04
 block ceph-host-ceph-lab-rhel-05
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request e21861699e7687b0
   exclusive ceph-host/rhel-05
   depends ceph-cluster-ceph-lab
   impact release-host rhel-05.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on rhel-05.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/rhel-05/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-05
 block ceph-host-ceph-lab-rhel-06
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 92254744781db4b0
   exclusive ceph-host/rhel-06
   depends ceph-cluster-ceph-lab
   impact release-host rhel-06.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
-  retains the Ceph packages, image, host runtime and package records on rhel-06.lab.example.test, which leave only with its Machine's own removal or erase
   effect configuration machine/rhel-06/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-06
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request fbdfac8a696ab0db
   depends ceph-client-cephfs-canary ceph-cluster-ceph-lab ceph-filesystem-files ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-host-ceph-lab-rhel-04 ceph-host-ceph-lab-rhel-05 ceph-host-ceph-lab-rhel-06 ceph-nfs-export-docs ceph-nfs-export-objects ceph-object-bucket-services-canary-bucket ceph-object-user-services-canary ceph-pool-cephfs-data ceph-pool-cephfs-ec ceph-pool-cephfs-metadata ceph-service-ceph-lab-crash ceph-service-ceph-lab-nfs-shares ceph-settings-ceph-lab ceph-smb-files-smb ceph-smb-files-users ceph-smb-smb-archive ceph-smb-smb-documents ceph-subvolume-cephfs-canary ceph-subvolume-docs ceph-subvolume-smb-archive ceph-subvolume-smb-documents
-  nothing its apply only resolved an image reference this context's records hold
   basis declared
 block os-firewall-rhel-04
   Machine/rhel-04 os-host-firewall-v1 stage machines request 9f1f75829e0d25b5
@@ -1122,7 +1116,6 @@ block os-install-rhel-01
   group remove-published machines rhel-01
   group verify-absence machines rhel-01
   cluster-owner ceph-lab
-  retains the installed operating system of rhel-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-01" removed
   effect host-setting machine/rhel-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-01
   effect data machine/rhel-01/root "the installed operating system of rhel-01" leaves-with machine-rhel-01
@@ -1133,7 +1126,6 @@ block os-install-rhel-02
   group remove-published machines rhel-02
   group verify-absence machines rhel-02
   cluster-owner ceph-lab
-  retains the installed operating system of rhel-02, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-02" removed
   effect host-setting machine/rhel-02/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-02
   effect data machine/rhel-02/root "the installed operating system of rhel-02" leaves-with machine-rhel-02
@@ -1144,7 +1136,6 @@ block os-install-rhel-03
   group remove-published machines rhel-03
   group verify-absence machines rhel-03
   cluster-owner ceph-lab
-  retains the installed operating system of rhel-03, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-03" removed
   effect host-setting machine/rhel-03/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-03
   effect data machine/rhel-03/root "the installed operating system of rhel-03" leaves-with machine-rhel-03
@@ -1155,7 +1146,6 @@ block os-install-rhel-06
   group remove-published machines rhel-06
   group verify-absence machines rhel-06
   cluster-owner ceph-lab
-  retains the installed operating system of rhel-06, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-06" removed
   effect host-setting machine/rhel-06/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-06
   effect data machine/rhel-06/root "the installed operating system of rhel-06" leaves-with machine-rhel-06
@@ -1176,6 +1166,7 @@ block machine-rhel-01
   cluster-owner ceph-lab
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-01" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-01" retained shared-host-software
   effect data machine/rhel-01/root "the virtual machine rhel-01 and its disks" removed
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request f4bbc683935c4b58
@@ -1194,6 +1185,7 @@ block machine-rhel-02
   cluster-owner ceph-lab
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-02" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-02" retained shared-host-software
   effect data machine/rhel-02/root "the virtual machine rhel-02 and its disks" removed
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request 38386deed3bef971
@@ -1212,6 +1204,7 @@ block machine-rhel-03
   cluster-owner ceph-lab
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-03" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-03" retained shared-host-software
   effect data machine/rhel-03/root "the virtual machine rhel-03 and its disks" removed
 block machine-rhel-06
   Machine/rhel-06 machine-libvirt-v1 stage machines request 1cb718a998826715
@@ -1230,6 +1223,7 @@ block machine-rhel-06
   cluster-owner ceph-lab
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-06" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-06" retained shared-host-software
   effect data machine/rhel-06/root "the virtual machine rhel-06 and its disks" removed
 block os-install-rhel-04
   Machine/rhel-04 os-install-anaconda-v1 stage machines request 3b95bb83dd078571
@@ -1238,7 +1232,6 @@ block os-install-rhel-04
   group remove-published machines rhel-04
   group verify-absence machines rhel-04
   cluster-owner ceph-lab
-  retains the installed operating system of rhel-04, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-04" removed
   effect host-setting machine/rhel-04/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-04
   effect data machine/rhel-04/root "the installed operating system of rhel-04" leaves-with machine-rhel-04
@@ -1249,7 +1242,6 @@ block os-install-rhel-05
   group remove-published machines rhel-05
   group verify-absence machines rhel-05
   cluster-owner ceph-lab
-  retains the installed operating system of rhel-05, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of rhel-05" removed
   effect host-setting machine/rhel-05/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-rhel-05
   effect data machine/rhel-05/root "the installed operating system of rhel-05" leaves-with machine-rhel-05
@@ -1262,6 +1254,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-rhel-04
@@ -1281,6 +1274,7 @@ block machine-rhel-04
   cluster-owner ceph-lab
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-04" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-04" retained shared-host-software
   effect data machine/rhel-04/root "the virtual machine rhel-04 and its disks" removed
 block machine-rhel-05
   Machine/rhel-05 machine-libvirt-v1 stage machines request 0459b4a8c056dc91
@@ -1299,6 +1293,7 @@ block machine-rhel-05
   cluster-owner ceph-lab
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of rhel-05" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of rhel-05" retained shared-host-software
   effect data machine/rhel-05/root "the virtual machine rhel-05 and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request c8111921ac64e8df
@@ -1309,6 +1304,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block os-package-tree-rhel-9-8
@@ -1327,6 +1323,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block substrate-host-lab-libvirt
@@ -1340,11 +1337,11 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
 block controller-prerequisites
   Environment/libvirt-6-nodes-ceph-services controller-prerequisites stage controller request 9416cbdb4d9e2126
   depends artifact-server-lab-artifacts ceph-client-cephfs-canary ceph-cluster-ceph-lab ceph-filesystem-files ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-host-ceph-lab-rhel-04 ceph-host-ceph-lab-rhel-05 ceph-host-ceph-lab-rhel-06 ceph-image-ceph-lab ceph-nfs-export-docs ceph-nfs-export-objects ceph-object-bucket-services-canary-bucket ceph-object-user-services-canary ceph-pool-cephfs-data ceph-pool-cephfs-ec ceph-pool-cephfs-metadata ceph-service-ceph-lab-crash ceph-service-ceph-lab-nfs-shares ceph-settings-ceph-lab ceph-smb-files-smb ceph-smb-files-users ceph-smb-smb-archive ceph-smb-smb-documents ceph-subvolume-cephfs-canary ceph-subvolume-docs ceph-subvolume-smb-archive ceph-subvolume-smb-documents dns-lab-dns machine-client machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06 ntp-lab-ntp os-firewall-rhel-04 os-firewall-rhel-05 os-install-client os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-install-rhel-04 os-install-rhel-05 os-install-rhel-06 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
-  retains the shared clients of libvirt-6-nodes-ceph-services on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of libvirt-6-nodes-ceph-services" retained shared-host-software
 # removal phases
 pre-stop 0

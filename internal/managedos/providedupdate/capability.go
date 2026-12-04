@@ -256,11 +256,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	retains := []string{retained(request.Identity.Object)}
-	if request.Pin != nil && request.Policy != PolicyToLatest {
-		retains = append(retains, "the persistent RHEL release lock on "+request.Identity.Object)
-	}
-	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Retains: retains, Effects: effects(request), TakesNoAction: true}, nil
+	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Effects: effects(request), TakesNoAction: true}, nil
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
@@ -268,8 +264,6 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 }
 
 func retentionDescription(machine string) string { return "retain the installed updates on " + machine }
-
-func retained(machine string) string { return "the installed updates on " + machine }
 
 func (Capability) KeptHostsRefusal(reconciliation.Block, lifecycle.RemovalRecords, lifecycle.HostFate) lifecycle.KeptHostAnswer {
 	return lifecycle.UntouchedOnKeptHosts()

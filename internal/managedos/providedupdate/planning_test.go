@@ -145,7 +145,9 @@ func TestProvidedUpdateFreezesAndNamesThePersistentPin(t *testing.T) {
 		t.Fatalf("request = %+v, %v, description = %q", request, err, block.Description)
 	}
 	removal, err := capability.Removal(t.Context(), block)
-	if err != nil || !slices.Contains(removal.Retains, "the persistent RHEL release lock on witness") {
+	if err != nil || !slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
+		return effect.Object == "the persistent RHEL release lock in /etc/dnf/vars" && effect.Disposition.Kind == reconciliation.DispositionRetained
+	}) {
 		t.Fatalf("removal = %+v, %v", removal, err)
 	}
 	request.Pin = &ReleasePin{}

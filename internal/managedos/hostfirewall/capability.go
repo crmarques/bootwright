@@ -166,7 +166,6 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	}
 	removal := lifecycle.Removal{Description: firewallDescription(reconciliation.Destroy, request), Impacts: firewallImpacts(reconciliation.Destroy, request)}
 	if request.Preparation {
-		removal.Retains = []string{"the shared host firewall daemon of " + request.Identity.Object}
 		removal.Effects = []reconciliation.LocatedEffect{{
 			Class: reconciliation.EffectHostSetting, Location: "machine/" + request.Identity.Object + "/root", Object: "the firewalld package and its running daemon",
 			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedSharedSoftware},

@@ -126,9 +126,25 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: "retire add-on " + request.Package + " with " + request.Cluster + "; its objects leave with the cluster disks or stay on a cluster that keeps running", Impacts: []string{},
-		Retains: []string{"the objects of add-on " + request.Package + " on " + request.Cluster + ", which leave with the cluster disks or stay on a cluster that keeps running"},
-		Effects: []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectConfiguration, reconciliation.LocationCluster+"/"+request.Cluster, "the objects of add-on "+request.Package, reconciliation.RetainedOutlivesContext)}}, nil
+	effects, err := addonEffects(request)
+	return lifecycle.Removal{Description: "retire add-on " + request.Package + " with " + request.Cluster + "; its objects and placed Secrets leave with the cluster's nodes", Impacts: []string{},
+		Effects: effects}, err
+}
+
+func addonEffects(request Request) ([]reconciliation.LocatedEffect, error) {
+	location := reconciliation.LocationCluster + "/" + request.Cluster
+	effects := []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "the objects of add-on "+request.Package, reconciliation.RetainedOutlivesContext)}
+	program, err := request.Objects()
+	if err != nil {
+		return nil, err
+	}
+	for _, step := range program.Steps {
+		if step.Place != nil {
+			effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectCredential, location, "the Secret "+step.Place.Namespace+"/"+step.Place.Name+" add-on "+request.Package+" placed", reconciliation.RetainedOutlivesContext))
+		}
+	}
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 }), nil
 }
 
 func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }

@@ -74,8 +74,8 @@ func stepLifeRows(t *testing.T) []lifeRow {
 		switch condition := cells[2]; {
 		case condition == "any":
 			row.matches = func(EffectState, *Inverse) bool { return true }
-		case condition == "its inverse retains":
-			row.matches = func(_ EffectState, inverse *Inverse) bool { return inverse != nil && len(inverse.Retains) != 0 }
+		case condition == "its inverse retains an effect":
+			row.matches = func(_ EffectState, inverse *Inverse) bool { return len(inverse.Kept()) != 0 }
 		case condition == "its inverse leaves with a step":
 			row.matches = func(_ EffectState, inverse *Inverse) bool { return inverse != nil && len(inverse.LeavesWith) != 0 }
 		case effectIs.MatchString(condition):
@@ -190,9 +190,9 @@ func lifeEffects(t *testing.T) []EffectState {
 }
 
 var (
-	retains    = &Inverse{Retains: []string{"left on purpose"}}
+	retains    = &Inverse{Effects: []LocatedEffect{RetainedEffect(EffectData, LocationController, "left on purpose", RetainedOutlivesContext)}}
 	leavesWith = &Inverse{LeavesWith: []string{"witness"}}
-	both       = &Inverse{Retains: []string{"left on purpose"}, LeavesWith: []string{"witness"}}
+	both       = &Inverse{Effects: retains.Effects, LeavesWith: []string{"witness"}}
 )
 
 func TestStepLifeConditionGrammarReadsNoTrailingQualifier(t *testing.T) {

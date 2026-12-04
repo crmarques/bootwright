@@ -178,7 +178,6 @@ block os-install-nv-bond
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-bond/install.iso
   group remove-published machines nv-bond
   group verify-absence machines nv-bond
-  retains the installed operating system of nv-bond, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of nv-bond" removed
   effect host-setting machine/nv-bond/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-nv-bond
   effect data machine/nv-bond/root "the installed operating system of nv-bond" leaves-with machine-nv-bond
@@ -187,7 +186,6 @@ block os-install-nv-vlan
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-vlan/install.iso
   group remove-published machines nv-vlan
   group verify-absence machines nv-vlan
-  retains the installed operating system of nv-vlan, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of nv-vlan" removed
   effect host-setting machine/nv-vlan/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-nv-vlan
   effect data machine/nv-vlan/root "the installed operating system of nv-vlan" leaves-with machine-nv-vlan
@@ -196,7 +194,6 @@ block os-install-nv-vlan-bond
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-vlan-bond/install.iso
   group remove-published machines nv-vlan-bond
   group verify-absence machines nv-vlan-bond
-  retains the installed operating system of nv-vlan-bond, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of nv-vlan-bond" removed
   effect host-setting machine/nv-vlan-bond/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-nv-vlan-bond
   effect data machine/nv-vlan-bond/root "the installed operating system of nv-vlan-bond" leaves-with machine-nv-vlan-bond
@@ -208,6 +205,7 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
 block dns-lab-dns
@@ -219,6 +217,7 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-nv-bond
@@ -236,6 +235,7 @@ block machine-nv-bond
   group verify-absence machines nv-bond
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of nv-bond" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of nv-bond" retained shared-host-software
   effect data machine/nv-bond/root "the virtual machine nv-bond and its disks" removed
 block machine-nv-vlan
   Machine/nv-vlan machine-libvirt-v1 stage machines request 40de7764186d3126
@@ -252,6 +252,7 @@ block machine-nv-vlan
   group verify-absence machines nv-vlan
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of nv-vlan" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of nv-vlan" retained shared-host-software
   effect data machine/nv-vlan/root "the virtual machine nv-vlan and its disks" removed
 block machine-nv-vlan-bond
   Machine/nv-vlan-bond machine-libvirt-v1 stage machines request 05a92ad45ea83034
@@ -268,6 +269,7 @@ block machine-nv-vlan-bond
   group verify-absence machines nv-vlan-bond
   covers deleted
   effect configuration controller "the libvirt domain, disk directory and virtual BMC of nv-vlan-bond" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of nv-vlan-bond" retained shared-host-software
   effect data machine/nv-vlan-bond/root "the virtual machine nv-vlan-bond and its disks" removed
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 637a4bd51e2c562b
@@ -278,6 +280,7 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block os-package-tree-rhel-9-8
@@ -296,6 +299,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block substrate-host-lab-libvirt
@@ -309,11 +313,11 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
 block controller-prerequisites
   Environment/libvirt-network-variants controller-prerequisites stage controller request d68bfe1585550e2c
   depends artifact-server-lab-artifacts dns-lab-dns machine-nv-bond machine-nv-vlan machine-nv-vlan-bond ntp-lab-ntp os-install-nv-bond os-install-nv-vlan os-install-nv-vlan-bond os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
-  retains the shared clients of libvirt-network-variants on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of libvirt-network-variants" retained shared-host-software
 # removal phases
 pre-stop 0

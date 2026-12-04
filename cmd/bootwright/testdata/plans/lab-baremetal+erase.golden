@@ -116,9 +116,9 @@ block os-install-metal-01
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/metal-01
   group remove-published machines metal-01
   group verify-absence machines metal-01
-  retains the installed operating system of metal-01, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of metal-01" removed
   effect host-setting machine/metal-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/metal-01/bmc "the artifact server's certificate authority imported into the BMC of metal-01" retained released-machine
   effect credential machine/metal-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" retained released-machine
   effect data machine/metal-01/root "the installed operating system of metal-01" retained released-machine
 block os-install-metal-erase
@@ -127,16 +127,15 @@ block os-install-metal-erase
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/metal-erase
   group remove-published machines metal-erase
   group verify-absence machines metal-erase
-  retains the installed operating system of metal-erase, which leaves only with its Machine's own removal or erase
   effect regenerable-content controller "the published installer image of metal-erase" removed
   effect host-setting machine/metal-erase/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/metal-erase/bmc "the artifact server's certificate authority imported into the BMC of metal-erase" retained released-machine
   effect credential machine/metal-erase/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-erase
   effect data machine/metal-erase/root "the installed operating system of metal-erase" leaves-with physical-erase-metal-erase
 block machine-metal-01
   Machine/metal-01 machine-baremetal-v1 stage machines request 79215ea1f1eeb959
   depends os-install-metal-01
   group release-claim machines metal-01
-  retains the physical machine metal-01, left as it is
   effect data machine/metal-01/root "the server and everything installed on it" retained released-machine
   basis declared
 block os-package-tree-rhel-9-8
@@ -156,6 +155,7 @@ block physical-erase-metal-erase
   group erase-1 machines metal-erase
   covers root-erased
   effect host-setting machine/metal-erase/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/metal-erase/bmc "the artifact server's certificate authority imported into the BMC of metal-erase" retained released-machine
   effect disk-overwrite machine/metal-erase/root "the contents of /dev/disk/by-id/wwn-0x60000000000000e1" removed
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 797c27b669c8976e
@@ -167,6 +167,7 @@ block artifact-server-lab-artifacts
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block dns-lab-dns
@@ -178,13 +179,13 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-metal-erase
   Machine/metal-erase machine-baremetal-v1 stage machines request 4b8ebfff32590e4a
   depends os-install-metal-erase physical-erase-metal-erase
   group release-claim machines metal-erase
-  retains the physical machine metal-erase, left as it is
   effect data machine/metal-erase/root "the server and everything installed on it" leaves-with physical-erase-metal-erase
   basis declared
 block ntp-lab-ntp
@@ -196,13 +197,13 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block controller-prerequisites
   Environment/lab-baremetal controller-prerequisites stage controller request a7df891856e60f12
   depends artifact-server-lab-artifacts dns-lab-dns machine-metal-01 machine-metal-erase ntp-lab-ntp os-install-metal-01 os-install-metal-erase os-package-tree-rhel-9-8 physical-erase-metal-erase
   group retain-clients machines controller
-  retains the shared clients of lab-baremetal on controller, which outlive the context that selected them
   effect configuration controller "the shared host packages and target clients of lab-baremetal" retained shared-host-software
 # removal phases
 pre-stop 0

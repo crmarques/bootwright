@@ -142,10 +142,10 @@ func TestAnInstallRefusedAsForeignPlansNoErase(t *testing.T) {
 				t.Fatal("an installation refused before its installer booted froze an erase")
 			}
 			removal, err := capability.ShapedRemoval(context.Background(), block, reconciliation.Recorded{Answer: reconciliation.RecordedNoAction})
-			if err != nil || !strings.Contains(removal.Nothing, "never booted its installer") || len(removal.Impacts) != 0 || len(removal.Consumes) != 0 || len(removal.Groups) != 0 {
+			if err != nil || !strings.Contains(removal.Description, "never booted its installer") || len(removal.Impacts) != 0 || len(removal.Consumes) != 0 || len(removal.Groups) != 0 {
 				t.Fatalf("the frozen removal = %+v (%v), want nothing to erase without data-loss", removal, err)
 			}
-			block.Inverse = &reconciliation.Inverse{Nothing: removal.Nothing, Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}
+			block.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}
 			execution.Block, execution.OriginalRemovalDependents = block, []lifecycle.BlockEvidence{install}
 			result, err := capability.Destroy(context.Background(), execution)
 			if err != nil || result.Outcome != reconciliation.OutcomeUnchanged || len(runner.requests) != 0 {

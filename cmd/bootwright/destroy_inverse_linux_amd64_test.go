@@ -18,6 +18,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
+	"github.com/crmarques/bootwright/internal/substrate/kubevirt"
 )
 
 // removalArms are the relaxations a removal may be planned under, each the
@@ -63,8 +64,8 @@ func relaxationsThatChange(block reconciliation.Block) []string {
 // and under each erase relaxation and abandonment its capabilities offer (every
 // abandonable step is a provided Machine's, whose abandonment never refuses
 // destroy.abandon-unsafe, so that arm plans too),
-// freezes a removal whose every step states an effect, what it keeps, the steps
-// it leaves with or why it has nothing to take back, and whose frozen
+// freezes a removal whose every step performs or states an effect, the steps it
+// leaves with or its recorded answer, unless its apply locates nothing, and whose frozen
 // leaves-with answer is the one the removal phases compute from it. An arm
 // relaxes only the Machines whose erase it changes, so every arm plans.
 func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
@@ -83,7 +84,7 @@ func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 			exercised[arm] = true
 			frozen := map[string][]string{}
 			for _, block := range removal.Blocks {
-				if len(block.Impacts) == 0 && !block.Inverse.Stated() {
+				if len(block.Impacts) == 0 && !block.Inverse.Stated() && !slices.Contains(locatesNothing, block.Implementation) && !slices.Contains(effectsOwedByWP67, block.Implementation) {
 					t.Errorf("%s: the %s removal step %s (%s) states no inverse", planned.name, arm, block.ID, block.Implementation)
 				}
 				if block.Inverse != nil && len(block.Inverse.LeavesWith) != 0 {
@@ -209,6 +210,11 @@ func TestARemovalThatActsNeverDeclaresNoAction(t *testing.T) {
 // as taken back by their Registry; this exception goes when it lands.
 var effectsOwedByWP67 = []string{mirrorfill.FilesImplementation, mirrorfill.ImagesImplementation, mirrorfill.ReleaseImplementation}
 
+// locatesNothing are the removals whose apply leaves nothing at any location:
+// the physical retirement only recorded its policy, the Ceph image only
+// resolved a reference and the KubeVirt host only proved its host cluster.
+var locatesNothing = []string{ceph.PhysicalRetirementImplementation, ceph.ImageImplementation, kubevirt.HostImplementation}
+
 // actsWhileRetiring are the effects a step that retires with its hosts still
 // removes itself: the Ceph host's cleanup of a retained root and the Ceph
 // core's teardown of a provided tiebreaker. Every other effect of a retiring
@@ -244,8 +250,10 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 				if slices.Contains(effectsOwedByWP67, block.Implementation) {
 					continue
 				}
-				if inverse == nil || len(inverse.Effects) == 0 && inverse.Nothing == "" {
-					t.Errorf("%s: the %s removal step %s (%s) locates no effect and states nothing", planned.name, arm, block.ID, block.Implementation)
+				if inverse == nil || len(inverse.Effects) == 0 {
+					if !slices.Contains(locatesNothing, block.Implementation) {
+						t.Errorf("%s: the %s removal step %s (%s) locates no effect", planned.name, arm, block.ID, block.Implementation)
+					}
 					continue
 				}
 				for _, effect := range inverse.Effects {

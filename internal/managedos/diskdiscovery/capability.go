@@ -592,7 +592,7 @@ func (Capability) RecordedShape(block reconciliation.Block, records lifecycle.Re
 	if err != nil {
 		return reconciliation.Recorded{}, err
 	}
-	return reconciliation.Recorded{Answer: reconciliation.RecordedNoAction, Absent: []string{discoveryMedia(r.Identity.Object).Key()}}, nil
+	return reconciliation.Recorded{Answer: reconciliation.RecordedNoAction, Absent: []string{discoveryMedia(r.Identity.Object).Effect.Key()}}, nil
 }
 
 func (Capability) ShapedRemoval(ctx context.Context, b reconciliation.Block, recorded reconciliation.Recorded) (lifecycle.Removal, error) {
@@ -604,17 +604,25 @@ func (Capability) ShapedRemoval(ctx context.Context, b reconciliation.Block, rec
 		return lifecycle.Removal{}, discoveryRecordsMismatch.Fail("the removal plan froze the recorded answer "+recorded.Answer+" for the discovery boot of "+r.Identity.Object+", which a discovery never answers", "")
 	}
 	media := discoveryMedia(r.Identity.Object)
-	media.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionAbsent}
-	return lifecycle.Removal{Description: "remove nothing of the completed discovery boot of " + r.Identity.Object, Nothing: "the discovery boot of " + r.Identity.Object + " completed and cleaned up after itself, and its disk inventory stays recorded", ReplaySafe: true,
-		Effects: []reconciliation.LocatedEffect{inventoryEffect(r.Identity.Object), media}}, ctx.Err()
+	media.Effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionAbsent}
+	return lifecycle.Removal{Description: "remove nothing of the completed discovery boot of " + r.Identity.Object, ReplaySafe: true,
+		Effects: discoveryEffects(r, media)}, ctx.Err()
+}
+
+func discoveryEffects(r DiscoveryRequest, media lifecycle.Undoing) []reconciliation.LocatedEffect {
+	trust := r.Controller.VirtualMedia
+	effects := append([]reconciliation.LocatedEffect{inventoryEffect(r.Identity.Object), media.Effect}, substrate.KeptMediaTrust(r.Identity.Object, trust.Trust, trust.EnableVerification, trust.RemoveCertificate)...)
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return effects
 }
 
 func inventoryEffect(machine string) reconciliation.LocatedEffect {
 	return reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationController, "the recorded disk inventory of "+machine, reconciliation.RetainedOutlivesContext)
 }
 
-func discoveryMedia(machine string) reconciliation.LocatedEffect {
-	return reconciliation.RemovedEffect(reconciliation.EffectConfiguration, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineBMC, "an unfinished discovery boot's media on "+machine)
+func discoveryMedia(machine string) lifecycle.Undoing {
+	return lifecycle.Undoing{Effect: reconciliation.RemovedEffect(reconciliation.EffectConfiguration, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineBMC, "an unfinished discovery boot's media on "+machine),
+		Impact: "cleanup-owned-discovery-media " + machine}
 }
 
 func (c Capability) RereadRefusal(block reconciliation.Block, records lifecycle.RemovalRecords) string {
@@ -629,8 +637,9 @@ func (c Capability) Removal(ctx context.Context, b reconciliation.Block) (lifecy
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: "remove only an unfinished discovery boot of " + r.Identity.Object + " and retain its disk inventory", Impacts: []string{"cleanup-owned-discovery-media " + r.Identity.Object}, Retains: []string{"the disk inventory of " + r.Identity.Object}, Groups: discoveryRemovalGroups(b.Groups), ReplaySafe: true,
-		Effects: []reconciliation.LocatedEffect{inventoryEffect(r.Identity.Object), discoveryMedia(r.Identity.Object)}}, ctx.Err()
+	media := discoveryMedia(r.Identity.Object)
+	return lifecycle.Removal{Description: "remove only an unfinished discovery boot of " + r.Identity.Object + " and retain its disk inventory", Impacts: lifecycle.UndoneImpacts([]lifecycle.Undoing{media}, nil), Groups: discoveryRemovalGroups(b.Groups), ReplaySafe: true,
+		Effects: discoveryEffects(r, media)}, ctx.Err()
 }
 func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Quiescence, error) {
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "discovery cleanup independently proves its own temporary boot and never stops a later installed OS"}, ctx.Err()

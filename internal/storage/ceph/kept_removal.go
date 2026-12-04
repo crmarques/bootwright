@@ -117,12 +117,12 @@ func (c Capability) KeptHostsRemoval(ctx context.Context, block reconciliation.B
 			removal.Impacts = append(removal.Impacts, "zap the OSD volumes tagged with the cluster's FSID on "+path+" of Machine/"+host.Machine)
 		}
 	}
-	removal.Retains = []string{"the Ceph packages and the pulled image on each host, by design",
-		"each host's firewall openings, which its own host firewall step keeps",
-		"every disk, volume and file of another cluster or of none, which the teardown never touches"}
-	if physicalHosts(r.Hosts) {
-		removal.Retains = append(removal.Retains, "each physical host's disks, which no erase blanks: the zap leaves each named one with no volume, signature or label of the cluster, so the next bootstrap reads it free")
+	for _, host := range r.Hosts {
+		if host.Physical {
+			removal.Effects = append(removal.Effects, reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.RootOf(host.Machine), "the disks of "+host.Machine+", zapped of every volume, signature and label of "+r.Cluster+" but not erased", reconciliation.RetainedOutlivesContext))
+		}
 	}
+	slices.SortFunc(removal.Effects, reconciliation.CompareEffects)
 	return removal, nil
 }
 
@@ -251,7 +251,6 @@ func (c HostCapability) KeptHostsRemoval(ctx context.Context, block reconciliati
 	host, _ := r.target()
 	removal.Description = "release Ceph host preparation " + r.Host + " of " + r.Cluster.Cluster + " on its kept Machine"
 	removal.Impacts = []string{"remove Bootwright's host preparation records of the cluster from Machine/" + host.Machine}
-	removal.Retains = []string{"the Ceph packages, the package records and the pulled image on Machine/" + host.Machine + ", by design"}
 	return removal, nil
 }
 

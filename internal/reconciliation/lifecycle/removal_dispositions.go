@@ -19,6 +19,10 @@ func claimOf(removal Removal) removalClaim {
 	return removalClaim{effects: slices.Clone(removal.Effects), noAction: removal.TakesNoAction, recorded: removal.Recorded.Clone()}
 }
 
+func (c removalClaim) takesNoAction() bool {
+	return c.noAction || c.recorded != nil && c.recorded.Answer == reconciliation.RecordedNoAction
+}
+
 func answerOnly(recorded *reconciliation.Recorded) *reconciliation.Recorded {
 	answer := recorded.Clone()
 	if answer != nil {

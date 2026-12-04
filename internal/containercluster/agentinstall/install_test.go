@@ -223,7 +223,7 @@ func TestAnInstallationIsTakenBackOnKeptNodesOnlyBeforeItRecordedABoot(t *testin
 		t.Fatal(err)
 	}
 	kept, err := install.KeptHostsRemoval(ctx, block)
-	if err != nil || len(removal.Retains) == 0 || len(kept.Retains) != 0 || !slices.Equal(kept.Impacts, removal.Impacts) || kept.Description != removal.Description {
+	if err != nil || len(removal.Effects) == 0 || !slices.EqualFunc(kept.Effects, removal.Effects, reconciliation.LocatedEffect.Equal) || !slices.Equal(kept.Impacts, removal.Impacts) || kept.Description != removal.Description {
 		t.Fatalf("the kept removal reads %+v beside %+v (%v)", kept, removal, err)
 	}
 	if refusal := NewMedia(nil, nil).KeptHostsRefusal(applyRequest(t), booted, lifecycle.HostsKept).Refusal(); refusal != "" {

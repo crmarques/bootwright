@@ -236,8 +236,8 @@ func TestPlanDigestsMatchTheirGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	definitions := []BlockDefinition{inverse.Blocks[0].BlockDefinition, inverse.Blocks[1].BlockDefinition}
-	definitions[0].Inverse = &Inverse{Retains: []string{"the installed operating system of node-01"}, LeavesWith: []string{"server-lab"}}
-	definitions[1].Impacts, definitions[1].Inverse = []string{}, &Inverse{Nothing: "the removal of node-01 takes back the unit lab"}
+	definitions[0].Inverse = &Inverse{Effects: []LocatedEffect{RetainedEffect(EffectData, LocationController, "the installed operating system of node-01", RetainedOutlivesContext)}, LeavesWith: []string{"server-lab"}}
+	definitions[1].Impacts, definitions[1].Inverse = []string{}, &Inverse{Effects: []LocatedEffect{RetainedEffect(EffectConfiguration, LocationController, "the unit lab", RetainedOutlivesContext)}, Basis: BasisDeclared}
 	stated, err := NewPlan(Destroy, definitions)
 	if err != nil {
 		t.Fatalf("stating the inverse: %v", diagnostics.Of(err))

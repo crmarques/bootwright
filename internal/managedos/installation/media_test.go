@@ -9,6 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 func armRequest(t *testing.T, arm string) Request {
@@ -159,5 +160,40 @@ func TestThePlainRemovalNamesNoMedia(t *testing.T) {
 		if strings.Contains(effect.Object, "installer image of Machine/") || slices.Contains(removal.Impacts, "eject-media rhel-01") {
 			t.Fatalf("the plain removal names %s", effect.Line())
 		}
+	}
+}
+
+// The installation names what its apply leaves on the BMC and the firmware by
+// design (C12-F03, C07-F06, C02-F03): the BMC-wide verification it enabled,
+// the certificate authority it imported and did not remove after boot, and
+// the set-only firmware an enforced profile wrote, each retained.
+func TestAnInstallationNamesTheTrustAndFirmwareItLeavesSet(t *testing.T) {
+	for name, test := range map[string]struct {
+		media    VirtualMedia
+		firmware *Firmware
+		want     []string
+	}{
+		"verification and an imported certificate": {media: VirtualMedia{Trust: "importCertificate", EnableVerification: true},
+			want: []string{"the BMC-wide virtual media certificate verification", "the artifact server's certificate authority imported into the BMC of rhel-01"}},
+		"a certificate removed after boot": {media: VirtualMedia{Trust: "importCertificate", RemoveCertificate: true}},
+		"verification disabled":            {media: VirtualMedia{Trust: "disableVerification"}},
+		"enforced firmware": {media: VirtualMedia{Trust: "established"}, firmware: &Firmware{Mode: substrate.FirmwareModeEnforce},
+			want: []string{"the firmware settings declared for rhel-01"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request := armRequest(t, "bare metal")
+			request.Target.Controller.VirtualMedia, request.Target.Firmware = test.media, test.firmware
+			var kept []string
+			for _, effect := range effects(request, "", 0, false) {
+				if effect.Class == reconciliation.EffectHostSetting && effect.Disposition.Kind == reconciliation.DispositionRetained && effect.Disposition.Reason == reconciliation.RetainedSetOnly {
+					kept = append(kept, effect.Object)
+				}
+			}
+			slices.Sort(kept)
+			want := slices.Sorted(slices.Values(test.want))
+			if !slices.Equal(kept, want) {
+				t.Fatalf("the installation keeps %q set, want %q", kept, want)
+			}
+		})
 	}
 }

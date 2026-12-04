@@ -1,1 +1,1 @@
-Confirm destroy --from-stage substrates for context lab: plan 6e050bf36743, taking back 2 steps and keeping 1, 1 losing data on Machines rhel-01, which widens the unfinished staged destroy op-02020202020202020202020202020202 from the machines stage to the substrates stage? [y/N]
+Confirm destroy --from-stage substrates for context lab: plan 65ec66577221, taking back 2 steps and keeping 1, 1 losing data on Machines rhel-01, which widens the unfinished staged destroy op-02020202020202020202020202020202 from the machines stage to the substrates stage? [y/N]

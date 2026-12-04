@@ -73,7 +73,7 @@ func (nestedHostBlocks) nodeMachines(block reconciliation.Block) ([]string, erro
 }
 
 func (nestedHostBlocks) Removal(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	return lifecycle.Removal{Description: "retire " + block.Object, Retains: []string{"the host cluster " + block.Object}}, nil
+	return lifecycle.Removal{Description: "retire " + block.Object, Effects: []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationController, "the host cluster "+block.Object, reconciliation.RetainedOutlivesContext)}}, nil
 }
 
 func (c nestedHostBlocks) record(block reconciliation.Block, verb string) {

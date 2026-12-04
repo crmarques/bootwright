@@ -67,7 +67,7 @@ func (d killDeclarer) Removal(ctx context.Context, block reconciliation.Block) (
 		return d.killHost.Removal(ctx, block)
 	}
 	return Removal{Description: "leave the host state of " + block.Object + " to its operator", TakesNoAction: true,
-		Retains: []string{"the host state of " + block.Object + ", which its operator owns"}}, nil
+		Effects: keptEffects("the host state of " + block.Object + ", which its operator owns")}, nil
 }
 
 type killEraser struct{ *killHost }
