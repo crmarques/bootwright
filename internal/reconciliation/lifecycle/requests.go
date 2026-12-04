@@ -208,8 +208,7 @@ type PlanResult struct {
 	PowersOn     []string
 	Scope        *StagedScope
 	Widens       *Widening
-	// Plan is the digest of the plan presented, which its human form prints
-	// last and the confirmation of that plan names.
+	// Plan is the digest of the plan presented, printed last and named by its confirmation.
 	Plan string
 	// Finalizes marks a preview whose verb only completes the operation's
 	// interrupted finalization and then settles, running no block.
