@@ -1095,10 +1095,14 @@ member, fails the test.
 | `.blocks[].inverse.effects[].location` | required | where the effect lives |
 | `.blocks[].inverse.effects[].object` | required | the object phrase |
 | `.blocks[].inverse.effects[].disposition` | required | what the removal does about it |
-| `.blocks[].inverse.effects[].disposition.kind` | required | `removed`, `leaves-with` or `retained` |
+| `.blocks[].inverse.effects[].disposition.kind` | required | `removed`, `leaves-with`, `retained` or `absent` |
 | `.blocks[].inverse.effects[].disposition.block` | `leaves-with` only | the covering step it leaves with |
 | `.blocks[].inverse.effects[].disposition.reason` | `retained` only | the reason code it is kept |
 | `.blocks[].inverse.basis` | optional: absent means its removal runs | `declared`: the engine settles the step by declaration |
+| `.blocks[].inverse.recorded` | optional | what the apply records decided at planning, see [frozen requests and contract guards](#frozen-requests-and-contract-guards) |
+| `.blocks[].inverse.recorded.answer` | required | `no-action`, `guest`, `probe` or `skip` |
+| `.blocks[].inverse.recorded.waitSeconds` | `probe` only | the frozen probe wait, 60 to 3600 seconds |
+| `.blocks[].inverse.recorded.absent` | optional | sorted keys of the effects the records prove absent |
 | `.blocks[].kind` | required | the object kind |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
@@ -3602,26 +3606,40 @@ continuation compares `retains` as words, like impacts, and `nothing` only by
 whether it is stated.
 
 A step whose inverse its original apply's records decide reads them as the
-removal plan freezes, through `lifecycle.RecordedRemoval`, and states `nothing`
-when they prove it has nothing to take back: a physical erase whose
-installation never booted its installer and that no removal attempted, and a
-disk discovery whose settled apply record proves its boot completed and cleaned
-up. Those records include the stop code of every attempt that may have acted
-on the step's frozen effect in this removal and the removals it replaces. That step consumes no authorization,
-and the retirement rule reads it as neither leaving with a host nor removing
-one. Every later decision that continues the removal, its preview included,
-and a replacement that resolves its unproved blocks, reads the records again and
-refuses `destroy.inverse-moved` before any effect when they no longer prove a
-frozen `nothing`, or prove it for a step frozen with its effect, unless the
-capability decides that step at run (the record's decided at run): then the continuation
-runs it, and a physical erase refuses it there with `erase.install-unbooted`
-before any effect. A disk
-discovery whose apply record was running or unknown as the plan froze keeps its
-effect and its run-time skip, because the check of that apply runs after the
-plan freezes and can still prove the boot completed
+removal plan freezes, through `lifecycle.RecordedRemoval`: `RecordedShape`
+gives one closed answer, `reconciliation.Recorded`, or none, and
+`ShapedRemoval` builds the step's removal from that answer alone, so a
+continuation rebuilds it from the frozen `inverse.recorded` without the
+records and a later build's constant never decides a frozen answer again. The
+answer is `no-action` (the records prove the step has nothing to take back),
+`guest`, `probe` with its frozen `waitSeconds` (60 to 3600) or `skip`, and
+`absent` lists, sorted, the keys of the step's declared effects the records
+prove gone or never made; each such effect freezes the disposition `absent`.
+`NewPlan` refuses an empty or unknown answer, a wait outside a probe or its
+bounds, and an `absent` key that names no effect of the step or an `absent`
+effect it does not name. A physical erase whose installation never booted its
+installer and that no removal attempted, and a disk discovery whose settled
+apply record proves its boot completed and cleaned up, answer `no-action`, with
+their unwritten disk contents or their cleaned-up boot media `absent`. Those
+records include the stop code of every attempt that may have acted on the
+step's frozen effect in this removal and the removals it replaces. A
+`no-action` step consumes no authorization, and the retirement rule reads it as
+neither leaving with a host nor removing one. Every later decision that
+continues the removal, its preview included, and a replacement that resolves
+its unproved blocks, reads the records again and refuses
+`destroy.inverse-moved` before any effect when their answer or `absent` list
+differs from the frozen one, or when a step whose capability answers nothing
+froze one, unless the capability decides that step at run (the record's
+decided at run) and froze no answer while the records now answer `no-action`:
+then the continuation runs it, and a physical erase refuses it there with
+`erase.install-unbooted` before any effect. A frozen probe wait is not compared.
+A disk discovery whose apply record was running or unknown as the plan froze
+keeps its effect and its run-time skip, because the check of that apply runs
+after the plan freezes and can still prove the boot completed
 (`TestARemovalFreezesWhatTheApplyRecordsProveAndEveryContinuationProvesIt`,
-`TestARecordedAnswerThatMovedRefusesBeforeAnyEffect`). The capability still
-runs and refuses a frozen `nothing` its records contradict.
+`TestARecordedAnswerThatMovedRefusesBeforeAnyEffect`,
+`TestARecordedAnswerFreezesOnlyAClosedShapeOverDeclaredEffects`). The
+capability still runs and refuses a frozen `no-action` its records contradict.
 
 Reading a frozen request is what makes a context removable without re-deriving
 it. A capability reads exactly the request version it writes; the frozen digest
@@ -3690,6 +3708,8 @@ of the closed grammar `machine/<m>/root`, `machine/<m>/disk/<id>`,
 `service/<kind>/<name>`, `controller`, `provider/<host>` or
 `external/<ref>` (`reconciliation.ParseLocation` refuses any other), an
 object phrase, and its own claim: removed, retained with a reason, or none.
+Only a step's recorded answer may claim `absent`: its apply records prove the
+effect gone or never made, and the engine keeps that disposition.
 Needs stay declared in `Contract()`; an effect's location decides only its
 disposition, never a [retirement need](#retirement-need-and-host-coverage).
 

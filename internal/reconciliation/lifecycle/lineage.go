@@ -490,7 +490,7 @@ func removalAttempts(ctx context.Context, store recordReader, operation operatio
 	var attempts []RemovalAttempt
 	for index, member := range members {
 		frozen, found := member.plan.Block(block)
-		if !found || TakesNothingBack(frozen) || frozen.Relaxation == EraseRetain {
+		if !found || RecordedNoAction(frozen) || frozen.Relaxation == EraseRetain {
 			continue
 		}
 		record, err := store.Block(ctx, member.operation.ID, block)

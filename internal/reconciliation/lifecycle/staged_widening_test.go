@@ -295,7 +295,7 @@ func TestAWideningRefusesBeforeResolvingAStagedDestroyWhoseRecordsMoved(t *testi
 	requireFired(t, err)
 	h.capability.outcomes = nil
 	staged, plan := currentRecord(t, h)
-	if charlie, _ := plan.Block("charlie"); !TakesNothingBack(charlie) {
+	if charlie, _ := plan.Block("charlie"); !RecordedNoAction(charlie) {
 		t.Fatalf("the staged destroy froze %+v", charlie.BlockDefinition)
 	}
 	recorded.nothing = map[string]bool{}

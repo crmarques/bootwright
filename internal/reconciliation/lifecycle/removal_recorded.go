@@ -13,20 +13,27 @@ import (
 type removalInputs struct {
 	relaxations  map[string]string
 	unregistered map[string]bool
-	nothing      func(context.Context, reconciliation.Block) (bool, error)
+	recorded     func(context.Context, reconciliation.Block) (*reconciliation.Recorded, error)
 	keptHosts    map[string][]string
 	blanks       map[string][]string
 }
 
 func (s Service) selectedRemoval(ctx context.Context, capability Capability, block reconciliation.Block, removal Removal, inputs removalInputs) (Removal, string, error) {
-	if recorded, records := capability.(RecordedRemoval); records && inputs.nothing != nil {
-		nothing, err := inputs.nothing(ctx, block)
+	if recorded, records := capability.(RecordedRemoval); records && inputs.recorded != nil {
+		shape, err := inputs.recorded(ctx, block)
 		if err != nil {
 			return Removal{}, "", err
 		}
-		if nothing {
-			removal, err := recorded.NothingRemoval(ctx, block)
-			return removal, "", err
+		if shape != nil {
+			shaped, err := recorded.ShapedRemoval(ctx, block, *shape)
+			if err != nil {
+				return Removal{}, "", err
+			}
+			shaped.Recorded = shape.Clone()
+			if shape.Answer == reconciliation.RecordedNoAction {
+				return shaped, "", nil
+			}
+			removal = shaped
 		}
 	}
 	removal, relaxation, err := relaxedRemoval(ctx, capability, block, removal, inputs.relaxations)
@@ -45,22 +52,30 @@ func (s Service) selectedRemoval(ctx context.Context, capability Capability, blo
 	return released, Unregistered, nil
 }
 
-func (s Service) nothingRecorded(records func(context.Context, string) (RemovalRecords, error)) func(context.Context, reconciliation.Block) (bool, error) {
+func (s Service) recordedShape(records func(context.Context, string) (RemovalRecords, error)) func(context.Context, reconciliation.Block) (*reconciliation.Recorded, error) {
 	if records == nil {
 		return nil
 	}
-	return func(ctx context.Context, block reconciliation.Block) (bool, error) {
+	return func(ctx context.Context, block reconciliation.Block) (*reconciliation.Recorded, error) {
 		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 		recorded, ok := capability.(RecordedRemoval)
 		if !ok {
-			return false, nil
+			return nil, nil
 		}
 		read, err := records(ctx, block.ID)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
-		return recorded.NothingRecorded(block, read), nil
+		return shapeOf(recorded, block, read)
 	}
+}
+
+func shapeOf(recorded RecordedRemoval, block reconciliation.Block, read RemovalRecords) (*reconciliation.Recorded, error) {
+	shape, err := recorded.RecordedShape(block, read)
+	if err != nil || shape.Empty() {
+		return nil, err
+	}
+	return &shape, nil
 }
 
 func recordsFrom(store recordReader, operation operationstore.Operation) func(context.Context, string) (RemovalRecords, error) {
@@ -69,15 +84,18 @@ func recordsFrom(store recordReader, operation operationstore.Operation) func(co
 	}
 }
 
-func frozenNothing(plan reconciliation.Plan) func(context.Context, reconciliation.Block) (bool, error) {
-	return func(_ context.Context, block reconciliation.Block) (bool, error) {
+func frozenRecorded(plan reconciliation.Plan) func(context.Context, reconciliation.Block) (*reconciliation.Recorded, error) {
+	return func(_ context.Context, block reconciliation.Block) (*reconciliation.Recorded, error) {
 		frozen, found := plan.Block(block.ID)
-		return found && TakesNothingBack(frozen), nil
+		if !found || frozen.Inverse == nil {
+			return nil, nil
+		}
+		return frozen.Inverse.Recorded.Clone(), nil
 	}
 }
 
 func frozenInputs(plan reconciliation.Plan) removalInputs {
-	return removalInputs{relaxations: frozenRelaxations(plan), unregistered: frozenUnregistered(plan), nothing: frozenNothing(plan), keptHosts: frozenKept(plan), blanks: frozenBlanks(plan)}
+	return removalInputs{relaxations: frozenRelaxations(plan), unregistered: frozenUnregistered(plan), recorded: frozenRecorded(plan), keptHosts: frozenKept(plan), blanks: frozenBlanks(plan)}
 }
 
 func frozenBlanks(plan reconciliation.Plan) map[string][]string {
@@ -109,11 +127,11 @@ func frozenKept(plan reconciliation.Plan) map[string][]string {
 func (s Service) recordsNothing(block reconciliation.Block) bool {
 	capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 	_, records := capability.(RecordedRemoval)
-	return records && TakesNothingBack(block)
+	return records && RecordedNoAction(block)
 }
 
-func TakesNothingBack(block reconciliation.Block) bool {
-	return block.Inverse != nil && block.Inverse.Nothing != ""
+func RecordedNoAction(block reconciliation.Block) bool {
+	return block.Inverse != nil && block.Inverse.Recorded != nil && block.Inverse.Recorded.Answer == reconciliation.RecordedNoAction
 }
 
 func applyRecordsOf(ctx context.Context, store recordReader, operation operationstore.Operation, block string) (RemovalRecords, error) {
@@ -191,23 +209,28 @@ func proveRecorded(ctx context.Context, capabilities CapabilityResolver, store r
 		if err := proveKeptHosts(ctx, capability, store, block, operation); err != nil {
 			return err
 		}
+		var frozen, fresh *reconciliation.Recorded
+		if block.Inverse != nil {
+			frozen = block.Inverse.Recorded
+		}
 		recorded, ok := capability.(RecordedRemoval)
-		if !ok {
+		if !ok && frozen == nil {
 			continue
 		}
-		read, err := applyRecordsOf(ctx, store, operation, block.ID)
-		if err != nil {
-			return err
+		if ok {
+			read, err := applyRecordsOf(ctx, store, operation, block.ID)
+			if err != nil {
+				return err
+			}
+			if fresh, err = shapeOf(recorded, block, read); err != nil {
+				return err
+			}
 		}
-		frozen, nothing := TakesNothingBack(block), recorded.NothingRecorded(block, read)
-		if frozen == nothing || !frozen && contractOf(capability).DecidedAtRun {
+		if frozen.SameAnswer(fresh) || frozen == nil && fresh.Answer == reconciliation.RecordedNoAction && contractOf(capability).DecidedAtRun {
 			continue
 		}
-		message := "the removal plan froze that the step " + block.ID + " has nothing to take back, and the original apply's records no longer prove it"
-		if !frozen {
-			message = "the removal plan froze the effect the step " + block.ID + " takes back, and the original apply's records now prove it has nothing to take back"
-		}
-		return destroyInverseMoved.Fail(message, "continue or replace the removal "+operation.ID+" with "+registeredWith(operation.Executable))
+		return destroyInverseMoved.Fail("the removal plan froze that the original apply's records of the step "+block.ID+" answer "+recordedLine(frozen)+", and they now answer "+recordedLine(fresh),
+			"continue or replace the removal "+operation.ID+" with "+registeredWith(operation.Executable))
 	}
 	return nil
 }
@@ -289,4 +312,15 @@ func (s engine) acknowledgedReleases(contextName string, decided operationPlan) 
 			"repeat "+contextCommand(contextName, string(reconciliation.Destroy), invocationFlags(decided.floor(), reconciliation.Selection{}, tokens)...)+" without --unregistered "+name)
 	}
 	return nil
+}
+
+func recordedLine(recorded *reconciliation.Recorded) string {
+	if recorded.Empty() {
+		return "nothing, so the step takes back what a completed apply placed"
+	}
+	line := recorded.Answer
+	if len(recorded.Absent) != 0 {
+		line += " with absent " + strings.Join(recorded.Absent, "; ")
+	}
+	return line
 }

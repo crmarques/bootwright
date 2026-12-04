@@ -138,14 +138,14 @@ func TestAnInstallRefusedAsForeignPlansNoErase(t *testing.T) {
 			runner := &fakeRunner{}
 			capability := New(runner)
 			block := execution.Block
-			if !capability.NothingRecorded(block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Dependents: []lifecycle.BlockEvidence{install}}) {
+			if !recordsNoAction(capability, block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Dependents: []lifecycle.BlockEvidence{install}}) {
 				t.Fatal("an installation refused before its installer booted froze an erase")
 			}
-			removal, err := capability.NothingRemoval(context.Background(), block)
+			removal, err := capability.ShapedRemoval(context.Background(), block, reconciliation.Recorded{Answer: reconciliation.RecordedNoAction})
 			if err != nil || !strings.Contains(removal.Nothing, "never booted its installer") || len(removal.Impacts) != 0 || len(removal.Consumes) != 0 || len(removal.Groups) != 0 {
 				t.Fatalf("the frozen removal = %+v (%v), want nothing to erase without data-loss", removal, err)
 			}
-			block.Inverse = &reconciliation.Inverse{Nothing: removal.Nothing}
+			block.Inverse = &reconciliation.Inverse{Nothing: removal.Nothing, Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}
 			execution.Block, execution.OriginalRemovalDependents = block, []lifecycle.BlockEvidence{install}
 			result, err := capability.Destroy(context.Background(), execution)
 			if err != nil || result.Outcome != reconciliation.OutcomeUnchanged || len(runner.requests) != 0 {
@@ -163,7 +163,7 @@ func TestAnInstallThatBootedInAnEarlierAttemptStillCountsAsStarted(t *testing.T)
 	install := refusedInstall(t, "install.no-outcome", "install.foreign-installation")
 	runner := &fakeRunner{}
 	capability := New(runner).WithIdentities(&pinReader{pinned: true, identity: machineref.HardwareIdentity{UUID: "example-system"}})
-	if capability.NothingRecorded(execution.Block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Dependents: []lifecycle.BlockEvidence{install}}) {
+	if recordsNoAction(capability, execution.Block, lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Dependents: []lifecycle.BlockEvidence{install}}) {
 		t.Fatal("an installation whose earlier attempt may have booted its installer froze no erase")
 	}
 	execution.OriginalRemovalDependents = []lifecycle.BlockEvidence{install}
@@ -189,7 +189,7 @@ func TestAnUncodedFailedInstallStillCountsAsStarted(t *testing.T) {
 		"an unknown block":        unknown,
 		"an attempt without code": missing,
 	} {
-		if capability.NothingRecorded(execution.Block, lifecycle.RemovalRecords{Dependents: []lifecycle.BlockEvidence{install}}) {
+		if recordsNoAction(capability, execution.Block, lifecycle.RemovalRecords{Dependents: []lifecycle.BlockEvidence{install}}) {
 			t.Fatalf("%s read as an installation that never booted its installer", name)
 		}
 	}
@@ -243,7 +243,7 @@ func TestAnEraseAnEarlierRemovalAttemptedIsStillPlannedAndRun(t *testing.T) {
 		"an unanswered controller after the receipt": {[]lifecycle.RemovalAttempt{{Code: "erase.controller-unanswered", Prepared: true}}, false},
 	} {
 		records := lifecycle.RemovalRecords{State: reconciliation.BlockFailed, Dependents: []lifecycle.BlockEvidence{install}, RemovalAttempts: test.attempts}
-		if got := capability.NothingRecorded(execution.Block, records); got != test.nothing {
+		if got := recordsNoAction(capability, execution.Block, records); got != test.nothing {
 			t.Fatalf("%s: nothing to erase = %t, want %t", name, got, test.nothing)
 		}
 	}

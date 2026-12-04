@@ -100,6 +100,7 @@ type Inverse struct {
 	Survivors  []Survivor      `json:"survivors,omitempty"`
 	Effects    []LocatedEffect `json:"effects,omitempty"`
 	Basis      string          `json:"basis,omitempty"`
+	Recorded   *Recorded       `json:"recorded,omitempty"`
 }
 
 type Survivor struct {
@@ -133,7 +134,7 @@ func RootGone(coverage string) bool {
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.Retains) != 0 || len(i.LeavesWith) != 0 || i.Nothing != "" || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "")
+	return i != nil && (len(i.Retains) != 0 || len(i.LeavesWith) != 0 || i.Nothing != "" || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil)
 }
 
 type Block struct {
@@ -842,6 +843,7 @@ func clone(definition BlockDefinition) BlockDefinition {
 		inverse := *definition.Inverse
 		inverse.Retains, inverse.LeavesWith, inverse.KeptHosts = slices.Clone(inverse.Retains), slices.Clone(inverse.LeavesWith), slices.Clone(inverse.KeptHosts)
 		inverse.Blanks, inverse.Survivors, inverse.Effects = slices.Clone(inverse.Blanks), slices.Clone(inverse.Survivors), slices.Clone(inverse.Effects)
+		inverse.Recorded = inverse.Recorded.Clone()
 		definition.Inverse = &inverse
 	}
 	return definition

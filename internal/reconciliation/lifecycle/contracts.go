@@ -292,8 +292,8 @@ type RemovalRelaxer interface {
 }
 
 type RecordedRemoval interface {
-	NothingRecorded(reconciliation.Block, RemovalRecords) bool
-	NothingRemoval(context.Context, reconciliation.Block) (Removal, error)
+	RecordedShape(reconciliation.Block, RemovalRecords) (reconciliation.Recorded, error)
+	ShapedRemoval(context.Context, reconciliation.Block, reconciliation.Recorded) (Removal, error)
 }
 
 type RemovalRecords struct {
@@ -514,6 +514,7 @@ type Removal struct {
 	ReplaySafe    bool
 	Effects       []reconciliation.LocatedEffect
 	TakesNoAction bool
+	Recorded      *reconciliation.Recorded
 }
 
 // Probe reads quiescence without mutation, attempt, log or before-state hooks.

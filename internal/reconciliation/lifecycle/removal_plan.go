@@ -31,7 +31,7 @@ func (s engine) freshDestroy(ctx context.Context, contextName string, frozenBy o
 	if err := s.proveContracts(scope.owned, scope.contracts); err != nil {
 		return operationPlan{}, engineOtherBuild.Fail(contractMessage(err), removeWith(frozenBy))
 	}
-	plan, err := s.removalOf(ctx, scope.owned, frozenBy, removalInputs{relaxations: s.command.relaxing.machines(), unregistered: s.command.relaxing.unregisteredMachines(), nothing: s.nothingRecorded(scope.records), keptHosts: scope.keptHosts, blanks: scope.blanks})
+	plan, err := s.removalOf(ctx, scope.owned, frozenBy, removalInputs{relaxations: s.command.relaxing.machines(), unregistered: s.command.relaxing.unregisteredMachines(), recorded: s.recordedShape(scope.records), keptHosts: scope.keptHosts, blanks: scope.blanks})
 	if err != nil {
 		return operationPlan{}, err
 	}
@@ -87,7 +87,7 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		definition.Requires = nil
 		definition.Description, definition.Impacts = removal.Description, removal.Impacts
 		definition.Consumes, definition.Groups = removal.Consumes, removal.Groups
-		definition.Inverse = inverseOf(removal.Retains, removal.Nothing, nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil)
+		definition.Inverse = inverseOf(removal.Retains, removal.Nothing, removal.Recorded, nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil)
 		definitions = append(definitions, definition)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)

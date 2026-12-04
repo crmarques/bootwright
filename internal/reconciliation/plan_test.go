@@ -710,3 +710,51 @@ func TestAnExternalTargetGivesNoEdgeAndAMissingOneRefuses(t *testing.T) {
 		t.Fatalf("a realized target resolves to %v beside %v, %v", resolved, outside, diagnostics.Of(err))
 	}
 }
+
+func TestARecordedAnswerFreezesOnlyAClosedShapeOverDeclaredEffects(t *testing.T) {
+	consumer := LocatedEffect{Class: EffectCredential, Location: "external/satellite", Object: "the consumer of alpha", Disposition: Disposition{Kind: DispositionAbsent}}
+	media := LocatedEffect{Class: EffectConfiguration, Location: "machine/node-1/bmc", Object: "the media of alpha", Disposition: Disposition{Kind: DispositionRemoved}}
+	stated := func(recorded *Recorded, effects ...LocatedEffect) []BlockDefinition {
+		alpha := definition("alpha")
+		alpha.Impacts, alpha.Inverse = []string{"remove-unit alpha"}, &Inverse{Effects: effects, Recorded: recorded}
+		return []BlockDefinition{alpha}
+	}
+	for name, definitions := range map[string][]BlockDefinition{
+		"empty":                   stated(&Recorded{}, media),
+		"unknown answer":          stated(&Recorded{Answer: "maybe"}, media),
+		"probe without a wait":    stated(&Recorded{Answer: RecordedProbe}, media),
+		"probe too short":         stated(&Recorded{Answer: RecordedProbe, WaitSeconds: MinimumProbeWait - 1}, media),
+		"probe too long":          stated(&Recorded{Answer: RecordedProbe, WaitSeconds: MaximumProbeWait + 1}, media),
+		"wait without a probe":    stated(&Recorded{Answer: RecordedSkip, WaitSeconds: 600}, media),
+		"absent naming no effect": stated(&Recorded{Answer: RecordedSkip, Absent: []string{"credential external/other \"x\""}}, media),
+		"absent effect unnamed":   stated(&Recorded{Answer: RecordedSkip}, consumer),
+		"absent without answer":   stated(nil, consumer),
+		"named but not absent":    stated(&Recorded{Answer: RecordedSkip, Absent: []string{media.Key()}}, media),
+		"absent repeated":         stated(&Recorded{Answer: RecordedSkip, Absent: []string{consumer.Key(), consumer.Key()}}, consumer),
+	} {
+		if _, err := NewPlan(Destroy, definitions); err == nil {
+			t.Errorf("a removal froze the %s recorded answer", name)
+		}
+	}
+	for _, recorded := range []*Recorded{
+		{Answer: RecordedProbe, WaitSeconds: 600},
+		{Answer: RecordedSkip, Absent: []string{consumer.Key()}},
+	} {
+		plan, err := NewPlan(Destroy, stated(recorded, consumer, media))
+		if recorded.Answer == RecordedProbe {
+			plan, err = NewPlan(Destroy, stated(recorded, media))
+		}
+		if err != nil {
+			t.Fatalf("a removal refused the recorded answer %+v: %v", recorded, diagnostics.Of(err))
+		}
+		block, _ := plan.Block("alpha")
+		block.Inverse.Recorded.Answer = "changed"
+		if again, _ := plan.Block("alpha"); again.Inverse.Recorded.Answer != recorded.Answer {
+			t.Fatal("a block's recorded answer aliases the frozen plan")
+		}
+	}
+	plan, _ := NewPlan(Destroy, stated(&Recorded{Answer: RecordedProbe, WaitSeconds: 600}, media))
+	if encoded, _ := json.Marshal(plan); !strings.Contains(string(encoded), `"recorded":{"answer":"probe","waitSeconds":600}`) {
+		t.Fatalf("a recorded answer encodes %s", encoded)
+	}
+}

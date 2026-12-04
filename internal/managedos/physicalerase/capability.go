@@ -212,7 +212,7 @@ func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) 
 	if err := frozenUnstarted(execution.Block, request, started); err != nil {
 		return lifecycle.Result{}, err
 	}
-	if !started && lifecycle.TakesNothingBack(execution.Block) {
+	if !started && lifecycle.RecordedNoAction(execution.Block) {
 		proof, _ := json.Marshal(EraseEvidence{Version: EraseImplementation, Request: execution.Block.RequestDigest, Prepared: true, Removed: true, Retained: true})
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: proof}, nil
 	}
@@ -249,7 +249,7 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 	if err := frozenUnstarted(execution.Block, request, started); err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	if !started && lifecycle.TakesNothingBack(execution.Block) {
+	if !started && lifecycle.RecordedNoAction(execution.Block) {
 		proof, _ := json.Marshal(EraseEvidence{Version: EraseImplementation, Request: execution.Block.RequestDigest, Prepared: true, Removed: true, Retained: true})
 		return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: proof}, nil
 	}
@@ -286,29 +286,54 @@ func observedRemoval(effective EraseRequest, waived bool, digest string, evidenc
 	return observation
 }
 
-func (Capability) NothingRecorded(block reconciliation.Block, records lifecycle.RemovalRecords) bool {
+func (Capability) RecordedShape(block reconciliation.Block, records lifecycle.RemovalRecords) (reconciliation.Recorded, error) {
 	request, err := DecodeEraseRequest(block.Request)
 	if err != nil {
-		return false
+		return reconciliation.Recorded{}, err
 	}
 	started, err := installationStarted(lifecycle.Execution{OriginalRemovalDependents: records.Dependents}, request)
-	return err == nil && !started && !eraseAttempted(records.RemovalAttempts)
+	if err != nil || started || eraseAttempted(records.RemovalAttempts) {
+		return reconciliation.Recorded{}, nil
+	}
+	shape := reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}
+	for _, effect := range unwrittenEffects(request) {
+		shape.Absent = append(shape.Absent, effect.Key())
+	}
+	slices.Sort(shape.Absent)
+	return shape, nil
 }
 
-func (Capability) NothingRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
+func (Capability) ShapedRemoval(ctx context.Context, block reconciliation.Block, recorded reconciliation.Recorded) (lifecycle.Removal, error) {
 	request, err := DecodeEraseRequest(block.Request)
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
 	machine := request.Install.Identity.Object
+	if recorded.Answer != reconciliation.RecordedNoAction {
+		return lifecycle.Removal{}, stopRecordsMissing.Fail("the removal plan froze the recorded answer "+recorded.Answer+" for the erase of Machine/"+machine+", which an erase never answers", "")
+	}
+	effects := unwrittenEffects(request)
+	for index := range effects {
+		effects[index].Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionAbsent}
+	}
 	return lifecycle.Removal{
 		Description: "erase nothing on the declared physical disks of " + machine + ", whose installation never booted its installer",
 		Nothing:     "the installation of " + machine + " never booted its installer, so it wrote nothing to the declared disks",
+		Effects:     effects,
 	}, ctx.Err()
 }
 
+func unwrittenEffects(request EraseRequest) []reconciliation.LocatedEffect {
+	var effects []reconciliation.LocatedEffect
+	for _, target := range request.Targets {
+		effects = append(effects, reconciliation.LeftEffect(reconciliation.EffectData, eraseLocation(request, target), "the installed contents of "+eraseTargetName(target)))
+	}
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
+}
+
 func frozenUnstarted(block reconciliation.Block, request EraseRequest, started bool) error {
-	if !started || !lifecycle.TakesNothingBack(block) {
+	if !started || !lifecycle.RecordedNoAction(block) {
 		return nil
 	}
 	return stopRecordsMissing.Fail("the removal plan froze that the installation of "+request.Install.Identity.Object+" never booted its installer, and its original apply records now show it did", "")

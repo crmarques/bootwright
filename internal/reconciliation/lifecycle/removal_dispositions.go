@@ -159,6 +159,7 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 			effect := declared
 			covering, reason := locations.gone(location, nodes), locations.reason(location, nodes)
 			switch {
+			case declared.Disposition.Kind == reconciliation.DispositionAbsent:
 			case slices.Contains(covering, block.ID):
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}
 			case len(covering) != 0 && (retires || declared.Disposition.Kind != reconciliation.DispositionRemoved):

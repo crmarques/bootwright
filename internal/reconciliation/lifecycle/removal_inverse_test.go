@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -172,6 +173,7 @@ func TestAStepWithNothingToTakeBackThatLeavesWithItsHostsRefusesBeforeRegistrati
 type recordedCapability struct {
 	*testCapability
 	nothing        map[string]bool
+	shapes         map[string]reconciliation.Recorded
 	decidedAtRun   bool
 	attemptsDecide bool
 	relaxes        bool
@@ -180,14 +182,20 @@ type recordedCapability struct {
 	read           []RemovalRecords
 }
 
-func (c *recordedCapability) NothingRecorded(block reconciliation.Block, records RemovalRecords) bool {
+func (c *recordedCapability) RecordedShape(block reconciliation.Block, records RemovalRecords) (reconciliation.Recorded, error) {
 	c.read = append(c.read, records)
 	if c.attemptsDecide && slices.ContainsFunc(records.RemovalAttempts, func(attempt RemovalAttempt) bool {
 		return attempt.Prepared || !slices.Contains([]string{unbootedErase.Code, runningMachine.Code, targetMismatch.Code}, attempt.Code)
 	}) {
-		return false
+		return reconciliation.Recorded{}, nil
 	}
-	return c.nothing[block.ID] && records.State == reconciliation.BlockDone
+	if shape, ok := c.shapes[block.ID]; ok && records.State == reconciliation.BlockDone {
+		return shape, nil
+	}
+	if c.nothing[block.ID] && records.State == reconciliation.BlockDone {
+		return reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}, nil
+	}
+	return reconciliation.Recorded{}, nil
 }
 
 func (c *recordedCapability) Destroy(ctx context.Context, execution Execution) (Result, error) {
@@ -209,8 +217,13 @@ func (c *recordedCapability) Relax(_ context.Context, block reconciliation.Block
 	return Removal{Description: "retain " + block.Object, Retains: []string{"what " + block.Object + " holds"}}, nil
 }
 
-func (c *recordedCapability) NothingRemoval(_ context.Context, block reconciliation.Block) (Removal, error) {
-	return Removal{Description: "remove nothing of " + block.Object, Nothing: "its apply recorded nothing on " + block.Object}, nil
+func (c *recordedCapability) ShapedRemoval(ctx context.Context, block reconciliation.Block, recorded reconciliation.Recorded) (Removal, error) {
+	if recorded.Answer == reconciliation.RecordedNoAction {
+		return Removal{Description: "remove nothing of " + block.Object, Nothing: "its apply recorded nothing on " + block.Object}, nil
+	}
+	removal, err := c.testCapability.Removal(ctx, block)
+	removal.Description = recorded.Answer + " " + removal.Description
+	return removal, err
 }
 
 func (c *recordedCapability) Contract() capability.Contract {
@@ -256,7 +269,7 @@ func TestARemovalFreezesWhatTheApplyRecordsProveAndEveryContinuationProvesIt(t *
 	frozen := pausedRemoval(t, h)
 	service, _ := frozen.Block("service")
 	web, _ := frozen.Block("web")
-	if !TakesNothingBack(service) || len(service.Consumes) != 0 || TakesNothingBack(web) || len(web.Impacts) == 0 {
+	if !RecordedNoAction(service) || len(service.Consumes) != 0 || RecordedNoAction(web) || len(web.Impacts) == 0 {
 		t.Fatalf("the removal froze service %+v and web %+v", service.BlockDefinition, web.BlockDefinition)
 	}
 	read := len(recorded.read)
@@ -273,24 +286,35 @@ func TestARemovalFreezesWhatTheApplyRecordsProveAndEveryContinuationProvesIt(t *
 func TestARecordedAnswerThatMovedRefusesBeforeAnyEffect(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		planned, now map[string]bool
-		decidedAtRun bool
-		refuses      bool
+		planned, now           map[string]bool
+		plannedShape, nowShape map[string]reconciliation.Recorded
+		decidedAtRun           bool
+		refuses                bool
 	}{
 		"records no longer prove nothing":                   {planned: map[string]bool{"service": true}, now: map[string]bool{}, refuses: true},
 		"records now prove nothing":                         {planned: map[string]bool{}, now: map[string]bool{"service": true}, refuses: true},
 		"records settle to nothing for a run-time decision": {planned: map[string]bool{}, now: map[string]bool{"service": true}, decidedAtRun: true},
+		"records now answer another shape": {plannedShape: map[string]reconciliation.Recorded{"service": {Answer: reconciliation.RecordedSkip}},
+			nowShape: map[string]reconciliation.Recorded{"service": {Answer: reconciliation.RecordedGuest}}, refuses: true},
+		"records answer the same shape with another probe wait": {plannedShape: map[string]reconciliation.Recorded{"service": {Answer: reconciliation.RecordedProbe, WaitSeconds: 600}},
+			nowShape: map[string]reconciliation.Recorded{"service": {Answer: reconciliation.RecordedProbe, WaitSeconds: 900}}},
+		"records no longer answer a shape": {plannedShape: map[string]reconciliation.Recorded{"service": {Answer: reconciliation.RecordedSkip}}, refuses: true, decidedAtRun: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, recorded := recordedHarness(t, tc.planned)
-			recorded.decidedAtRun = tc.decidedAtRun
+			recorded.decidedAtRun, recorded.shapes = tc.decidedAtRun, tc.plannedShape
 			var authorizations []string
-			if !tc.planned["service"] {
+			if !tc.planned["service"] || tc.plannedShape != nil {
 				authorizations = []string{reconciliation.AuthorizationDataLoss}
 			}
-			pausedRemoval(t, h, authorizations...)
+			frozen := pausedRemoval(t, h, authorizations...)
+			if want, shaped := tc.plannedShape["service"]; shaped {
+				if service, _ := frozen.Block("service"); service.Inverse == nil || !reflect.DeepEqual(service.Inverse.Recorded, &want) || !strings.HasPrefix(service.Description, want.Answer+" ") {
+					t.Fatalf("the removal froze service %+v, want the recorded answer %+v", service.BlockDefinition, want)
+				}
+			}
 			registered, _ := durableOperation(t, h)
-			recorded.nothing = tc.now
+			recorded.nothing, recorded.shapes = tc.now, tc.nowShape
 			calls := len(h.capability.calls)
 			h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
 			result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: authorizations})
@@ -335,7 +359,7 @@ func refusedAtRun(t *testing.T, refusal diagnostics.Stop) (*harness, *recordedCa
 	h, recorded := recordedHarness(t, map[string]bool{})
 	recorded.decidedAtRun, recorded.attemptsDecide = true, true
 	frozen := pausedRemoval(t, h, reconciliation.AuthorizationDataLoss)
-	if service, _ := frozen.Block("service"); TakesNothingBack(service) {
+	if service, _ := frozen.Block("service"); RecordedNoAction(service) {
 		t.Fatal("the removal froze nothing to take back before the records proved it")
 	}
 	registered, _ := durableOperation(t, h)
@@ -356,7 +380,7 @@ func refusedAtRun(t *testing.T, refusal diagnostics.Stop) (*harness, *recordedCa
 // capability that decides at run; its refusal before any effect ends the
 // removal failed, and the repeated destroy replaces it with one that takes
 // nothing back.
-func TestARunTimeRefusalOfAFrozenEffectIsReplacedByARemovalThatTakesNothingBack(t *testing.T) {
+func TestARunTimeRefusalOfAFrozenEffectIsReplacedByARemovalThatRecordedNoAction(t *testing.T) {
 	t.Parallel()
 	h, _, registered := refusedAtRun(t, unbootedErase)
 	result, err := destroy(h)
@@ -365,7 +389,7 @@ func TestARunTimeRefusalOfAFrozenEffectIsReplacedByARemovalThatTakesNothingBack(
 	}
 	replacement, _ := durableOperation(t, h)
 	plan := frozenPlan(t, h, replacement.ID)
-	if service, _ := plan.Block("service"); replacement.ID == registered.ID || !TakesNothingBack(service) || len(service.Consumes) != 0 {
+	if service, _ := plan.Block("service"); replacement.ID == registered.ID || !RecordedNoAction(service) || len(service.Consumes) != 0 {
 		t.Fatalf("the replacement %s froze service %+v, want nothing to take back", replacement.ID, service.BlockDefinition)
 	}
 }
@@ -381,7 +405,7 @@ func TestAReplacedRemovalsRefusalBeforeAnyEffectLetsTheReplacementTakeNothingBac
 	}
 	replacement, _ := durableOperation(t, h)
 	plan := frozenPlan(t, h, replacement.ID)
-	if service, _ := plan.Block("service"); replacement.ID == registered.ID || !TakesNothingBack(service) {
+	if service, _ := plan.Block("service"); replacement.ID == registered.ID || !RecordedNoAction(service) {
 		t.Fatalf("the replacement %s froze service %+v, want nothing to take back", replacement.ID, service.BlockDefinition)
 	}
 	if !slices.ContainsFunc(recorded.read, func(read RemovalRecords) bool {
@@ -409,7 +433,7 @@ func TestAReplacedRemovalsPreparedAttemptKeepsItsEffectWhateverItsStop(t *testin
 		t.Fatalf("the repeated destroy = %+v, %v (%v)", result, diagnostics.Of(err), err)
 	}
 	replacement, _ := durableOperation(t, h)
-	if service, _ := frozenPlan(t, h, replacement.ID).Block("service"); replacement.ID == registered.ID || TakesNothingBack(service) {
+	if service, _ := frozenPlan(t, h, replacement.ID).Block("service"); replacement.ID == registered.ID || RecordedNoAction(service) {
 		t.Fatalf("the replacement %s froze service %+v, want its effect taken back", replacement.ID, service.BlockDefinition)
 	}
 }
@@ -435,7 +459,7 @@ func TestAReplacedRemovalsWaivedAttemptLetsTheReplacementTakeNothingBack(t *test
 		t.Fatalf("the repeated destroy = %+v, %v (%v)", result, diagnostics.Of(err), err)
 	}
 	replacement, _ := durableOperation(t, h)
-	if service, _ := frozenPlan(t, h, replacement.ID).Block("service"); replacement.ID == registered.ID || !TakesNothingBack(service) {
+	if service, _ := frozenPlan(t, h, replacement.ID).Block("service"); replacement.ID == registered.ID || !RecordedNoAction(service) {
 		t.Fatalf("the replacement %s froze service %+v, want nothing to take back", replacement.ID, service.BlockDefinition)
 	}
 }
@@ -474,7 +498,7 @@ func TestAReplacedRemovalsAttemptKeepsItsEffectInTheReplacement(t *testing.T) {
 	}
 	replacement, _ := durableOperation(t, h)
 	plan := frozenPlan(t, h, replacement.ID)
-	if service, _ := plan.Block("service"); replacement.ID == registered.ID || TakesNothingBack(service) {
+	if service, _ := plan.Block("service"); replacement.ID == registered.ID || RecordedNoAction(service) {
 		t.Fatalf("the replacement %s froze service %+v, want its effect taken back", replacement.ID, service.BlockDefinition)
 	}
 	if !slices.ContainsFunc(recorded.read, func(read RemovalRecords) bool {

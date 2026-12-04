@@ -43,8 +43,8 @@ func RemovalPreview(ctx context.Context, capabilities CapabilityResolver, applie
 	return preview, nil
 }
 
-func inverseOf(retains []string, nothing string, leavesWith, keptHosts, blanks []string, covers, needs string, survivors []reconciliation.Survivor) *reconciliation.Inverse {
-	inverse := &reconciliation.Inverse{Retains: slices.Clone(retains), Nothing: nothing, LeavesWith: slices.Clone(leavesWith), KeptHosts: slices.Clone(keptHosts), Blanks: slices.Clone(blanks), Covers: covers, Needs: needs, Survivors: slices.Clone(survivors)}
+func inverseOf(retains []string, nothing string, recorded *reconciliation.Recorded, leavesWith, keptHosts, blanks []string, covers, needs string, survivors []reconciliation.Survivor) *reconciliation.Inverse {
+	inverse := &reconciliation.Inverse{Retains: slices.Clone(retains), Nothing: nothing, Recorded: recorded.Clone(), LeavesWith: slices.Clone(leavesWith), KeptHosts: slices.Clone(keptHosts), Blanks: slices.Clone(blanks), Covers: covers, Needs: needs, Survivors: slices.Clone(survivors)}
 	if !inverse.Stated() {
 		return nil
 	}
@@ -65,12 +65,13 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 	for _, block := range plan.Blocks {
 		definition := block.BlockDefinition
 		var retains, keptHosts, blanks []string
+		var recorded *reconciliation.Recorded
 		nothing := ""
 		if definition.Inverse != nil {
-			retains, nothing, keptHosts, blanks = definition.Inverse.Retains, definition.Inverse.Nothing, definition.Inverse.KeptHosts, definition.Inverse.Blanks
+			retains, nothing, keptHosts, blanks, recorded = definition.Inverse.Retains, definition.Inverse.Nothing, definition.Inverse.KeptHosts, definition.Inverse.Blanks, definition.Inverse.Recorded
 		}
-		definition.Inverse = withEffects(inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID])
-		if len(definition.Impacts) == 0 && withEffects(inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, "", "", nil), effects[block.ID], "") == nil {
+		definition.Inverse = withEffects(inverseOf(retains, nothing, recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID])
+		if len(definition.Impacts) == 0 && withEffects(inverseOf(retains, nothing, nil, phases.leavesWith[block.ID], keptHosts, blanks, "", "", nil), effects[block.ID], "") == nil {
 			unstated = append(unstated, block.ID)
 		}
 		if nothing != "" && len(phases.leavesWith[block.ID]) != 0 {

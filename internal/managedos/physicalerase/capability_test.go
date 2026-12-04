@@ -122,7 +122,7 @@ func TestPhysicalEraseRetainsAnInstallationThatNeverStarted(t *testing.T) {
 	}
 	canonical, _ := request.Canonical()
 	originalInstall, _ := originalPhysicalErase(t)
-	execution := lifecycle.Execution{Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: canonical, Inverse: &reconciliation.Inverse{Nothing: "nothing written"}}, RequestDigest: strings.Repeat("a", 64)}, OriginalRemovalDependents: []lifecycle.BlockEvidence{originalInstall}}
+	execution := lifecycle.Execution{Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: canonical, Inverse: &reconciliation.Inverse{Nothing: "nothing written", Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}}, RequestDigest: strings.Repeat("a", 64)}, OriginalRemovalDependents: []lifecycle.BlockEvidence{originalInstall}}
 	runner := &fakeRunner{}
 	capability := New(runner)
 	result, err := capability.Destroy(context.Background(), execution)
@@ -536,17 +536,17 @@ func TestPhysicalEraseFreezesAnInstallationThatNeverStartedAsNothingToTakeBack(t
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: canonical}, RequestDigest: strings.Repeat("a", 64)}
 	runner := &fakeRunner{}
 	capability := New(runner)
-	if !capability.NothingRecorded(block, lifecycle.RemovalRecords{Dependents: []lifecycle.BlockEvidence{unstarted}}) {
+	if !recordsNoAction(capability, block, lifecycle.RemovalRecords{Dependents: []lifecycle.BlockEvidence{unstarted}}) {
 		t.Fatal("an installation that never started was not read as nothing to take back")
 	}
-	if capability.NothingRecorded(block, lifecycle.RemovalRecords{Dependents: []lifecycle.BlockEvidence{started}}) || capability.NothingRecorded(block, lifecycle.RemovalRecords{}) {
+	if recordsNoAction(capability, block, lifecycle.RemovalRecords{Dependents: []lifecycle.BlockEvidence{started}}) || recordsNoAction(capability, block, lifecycle.RemovalRecords{}) {
 		t.Fatal("a started installation or missing records read as nothing to take back")
 	}
-	removal, err := capability.NothingRemoval(context.Background(), block)
+	removal, err := capability.ShapedRemoval(context.Background(), block, reconciliation.Recorded{Answer: reconciliation.RecordedNoAction})
 	if err != nil || removal.Nothing == "" || len(removal.Impacts) != 0 || len(removal.Consumes) != 0 || len(removal.Groups) != 0 {
 		t.Fatalf("the frozen removal = %+v (%v), want nothing to take back without data-loss", removal, err)
 	}
-	block.Inverse = &reconciliation.Inverse{Nothing: removal.Nothing}
+	block.Inverse = &reconciliation.Inverse{Nothing: removal.Nothing, Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}
 	execution := lifecycle.Execution{Block: block, OriginalRemovalDependents: []lifecycle.BlockEvidence{started}}
 	if _, err := capability.Destroy(context.Background(), execution); err == nil || len(runner.requests) != 0 {
 		t.Fatalf("a frozen nothing whose installation started ran %d requests (%v)", len(runner.requests), err)
@@ -558,4 +558,9 @@ func TestPhysicalEraseFreezesAnInstallationThatNeverStartedAsNothingToTakeBack(t
 	if result, err := capability.Destroy(context.Background(), execution); err != nil || result.Outcome != reconciliation.OutcomeUnchanged || len(runner.requests) != 0 {
 		t.Fatalf("the frozen nothing = %+v (%v)", result, err)
 	}
+}
+
+func recordsNoAction(owner Capability, block reconciliation.Block, records lifecycle.RemovalRecords) bool {
+	shape, err := owner.RecordedShape(block, records)
+	return err == nil && shape.Answer == reconciliation.RecordedNoAction
 }

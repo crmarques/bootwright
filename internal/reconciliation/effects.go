@@ -128,7 +128,7 @@ func (e LocatedEffect) ValidClaim() bool {
 		return false
 	}
 	switch e.Disposition.Kind {
-	case "", DispositionRemoved:
+	case "", DispositionRemoved, DispositionAbsent:
 		return e.Disposition.Reason == ""
 	case DispositionRetained:
 		return KnownRetainedReason(e.Disposition.Reason)
@@ -166,9 +166,16 @@ func validEffects(definition BlockDefinition) error {
 			if disposition.Block != "" || !KnownRetainedReason(disposition.Reason) {
 				return planError("lifecycle block effect it retains names a reason of the closed set and no block")
 			}
+		case DispositionAbsent:
+			if disposition.Block != "" || disposition.Reason != "" {
+				return planError("lifecycle block effect its records prove absent names no block and no reason")
+			}
 		default:
 			return planError("lifecycle block effect has no disposition of the closed set")
 		}
+	}
+	if err := validRecorded(definition); err != nil {
+		return err
 	}
 	switch inverse.Basis {
 	case "":

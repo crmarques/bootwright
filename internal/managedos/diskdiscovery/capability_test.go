@@ -248,10 +248,10 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 	})
 	t.Run("the removal freezes a completed discovery as nothing to take back", func(t *testing.T) {
 		completed := runner.evidence
-		if !owner.NothingRecorded(block, lifecycle.RemovalRecords{State: reconciliation.BlockDone, Previous: completed}) {
+		if !recordsNoAction(owner, block, lifecycle.RemovalRecords{State: reconciliation.BlockDone, Previous: completed}) {
 			t.Fatal("a settled completed discovery was not read as nothing to take back")
 		}
-		if owner.NothingRecorded(block, lifecycle.RemovalRecords{State: reconciliation.BlockUnknown, Previous: completed}) || !owner.Contract().DecidedAtRun {
+		if recordsNoAction(owner, block, lifecycle.RemovalRecords{State: reconciliation.BlockUnknown, Previous: completed}) || !owner.Contract().DecidedAtRun {
 			t.Fatal("an unfinished apply's discovery was decided before the check that settles it ran")
 		}
 		for _, read := range []struct {
@@ -267,12 +267,12 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 				t.Fatalf("a staged destroy over the discovery records %s reads %q", read.records.State, refusal)
 			}
 		}
-		removal, err := owner.NothingRemoval(ctx, block)
+		removal, err := owner.ShapedRemoval(ctx, block, reconciliation.Recorded{Answer: reconciliation.RecordedNoAction})
 		if err != nil || removal.Nothing == "" || len(removal.Impacts) != 0 || len(removal.Groups) != 0 {
 			t.Fatalf("the frozen removal = %+v (%v)", removal, err)
 		}
 		frozen := block
-		frozen.Inverse = &reconciliation.Inverse{Nothing: removal.Nothing}
+		frozen.Inverse = &reconciliation.Inverse{Nothing: removal.Nothing, Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}
 		calls := runner.calls
 		for name, run := range map[string]func() error{
 			"destroy": func() error { _, err := owner.Destroy(ctx, lifecycle.Execution{Block: frozen}); return err },
@@ -576,4 +576,9 @@ func TestDiscoveryMissingPrerequisitesNamesTheExactPreview(t *testing.T) {
 	if len(report) != 1 || report[0].Code != "discovery.prerequisites-missing" || report[0].Remediation != want {
 		t.Fatalf("missing prerequisites = %+v, want %s", report, want)
 	}
+}
+
+func recordsNoAction(owner Capability, block reconciliation.Block, records lifecycle.RemovalRecords) bool {
+	shape, err := owner.RecordedShape(block, records)
+	return err == nil && shape.Answer == reconciliation.RecordedNoAction
 }

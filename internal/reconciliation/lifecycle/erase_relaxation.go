@@ -222,7 +222,7 @@ func replacingTokens(ctx context.Context, capabilities CapabilityResolver, froze
 	for _, block := range frozen.Blocks {
 		capability, resolved := capabilities.Resolve(block.Kind, block.Implementation)
 		_, records := capability.(RecordedRemoval)
-		if !resolved || states.Of(block.ID) == reconciliation.BlockDone || records && TakesNothingBack(block) {
+		if !resolved || states.Of(block.ID) == reconciliation.BlockDone || records && RecordedNoAction(block) {
 			continue
 		}
 		if relaxer, relaxes := capability.(RemovalRelaxer); relaxes && relaxer.RelaxesMachine(block) {
