@@ -455,3 +455,15 @@ func TestALostFrozenBindingMatchesItsGolden(t *testing.T) {
 	}
 	matchesGolden(t, "lifecycle-lost-binding", withoutIdentities(data), false)
 }
+
+// A transition that reopens no frozen binding never reads the keyring's
+// listing, so the first apply of a context goes on while that listing fails.
+func TestAnApplyReopeningNoBindingIgnoresAnUnavailableKeyring(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "alpha")
+	h.binder.bindingsErr = secretstore.Failure("store.key-unavailable", "secret encryption key is missing or unsafe")
+	result, err := apply(h)
+	if err != nil || result.Receipt.State != "done" {
+		t.Fatalf("the first apply = %+v (%+v)", result, diagnostics.Of(err))
+	}
+}
