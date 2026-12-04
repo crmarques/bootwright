@@ -481,3 +481,53 @@ func TestTheRunnerFreePropertyRecordsAnOperationThatReachesTheRunner(t *testing.
 		t.Fatalf("the runner-free property missed a destroy that reached the runner; it found %v", found.failures)
 	}
 }
+
+// TestAPhysicalCephRetirementRefusesWithoutItsPolicy holds every Ceph core
+// block of a physical cluster retired with its hosts to the runner-free
+// properties, and to refusing its removal and its observation when only the
+// physical retirement policy's evidence is missing (specs/ceph.md, Physical
+// host retirement). The virtual retirement's known deviation
+// (new:ceph-retirement-without-cluster-proof) shares the suite's key, so the
+// suite alone would not see a physical retirement recorded without it.
+func TestAPhysicalCephRetirementRefusesWithoutItsPolicy(t *testing.T) {
+	t.Parallel()
+	runner := &contractRunner{}
+	resolver := withContractHostPorts(buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{}), runner)
+	planned := contractExampleOf(t, resolver, runner, "physical-3-nodes-ceph")
+	var policies []string
+	for _, block := range planned.plan.Blocks {
+		if block.Implementation == ceph.PhysicalRetirementImplementation {
+			policies = append(policies, block.ID)
+		}
+	}
+	if len(policies) == 0 {
+		t.Fatal("physical-3-nodes-ceph plans no physical retirement policy")
+	}
+	held := 0
+	for _, row := range contractRowVariants() {
+		if row.implementation != ceph.Implementation || row.example != "physical-3-nodes-ceph" {
+			continue
+		}
+		capability, _ := resolver.Resolve(row.kind, row.implementation)
+		for _, block := range planned.frozen(row.binding()) {
+			execution := contractExecutionOf(t, row, planned, block, newContractSeed(planned))
+			found := &contractFindings{failures: map[string][]string{}}
+			contractRunnerFree(row, block, capability, execution, runner, found)
+			for key, messages := range found.failures {
+				t.Errorf("%s: %s", key, strings.Join(messages, "; "))
+			}
+			unauthorized := contractExecutionOf(t, row, planned, block, newContractSeed(planned).without(policies...))
+			for _, operation := range []string{"destroy", "observe-removal"} {
+				result, observation, err := contractCall(capability, operation, unauthorized)
+				proved := result.Outcome == reconciliation.OutcomeChanged || result.Outcome == reconciliation.OutcomeUnchanged || observation.Effect != "" && observation.Effect != reconciliation.EffectUnknown
+				if len(diagnostics.Of(err)) == 0 || proved {
+					t.Errorf("%s: %s without the physical retirement policy proved %t (%v)", block.ID, operation, proved, err)
+				}
+			}
+			held++
+		}
+	}
+	if held == 0 {
+		t.Fatal("no physical Ceph core block is retired with its hosts")
+	}
+}

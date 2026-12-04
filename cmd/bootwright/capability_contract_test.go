@@ -240,7 +240,32 @@ func contractRowVariants() []contractRow {
 		}
 		panic("the Ceph host has no row")
 	}
-	return []contractRow{host("physical-3-nodes-ceph")}
+	variants := []contractRow{host("physical-3-nodes-ceph")}
+	for _, row := range contractRows() {
+		if row.implementation == ceph.Implementation {
+			variants = append(variants, contractCephRetiredRow(row, row.example))
+			if slices.Contains(contractCephPhysicalKinds, api.Kind(row.kind)) {
+				variants = append(variants, contractCephRetiredRow(row, "physical-3-nodes-ceph"))
+			}
+		}
+	}
+	return variants
+}
+
+// contractCephPhysicalKinds are the Ceph core kinds physical-3-nodes-ceph
+// plans, whose retirement reads the physical retirement policy.
+var contractCephPhysicalKinds = []api.Kind{api.CephCluster, api.CephPlacementPolicy, api.CephPool, api.CephClient, api.CephRBDImage, api.CephFilesystem, api.CephSubvolume}
+
+// contractCephRetiredRow is a Ceph core row on an example whose whole destroy
+// retires its blocks with their hosts (specs/ceph.md, Removal and
+// concurrency): its destroy and removal observation answer from the frozen
+// block and the evidence they were handed.
+func contractCephRetiredRow(row contractRow, example string) contractRow {
+	row.example, row.setup, row.runnerFree = example, contractRetiredWithHosts, contractCephRetired
+	if example == "physical-3-nodes-ceph" {
+		row.completes = append(slices.Clone(row.completes), ".hosts")
+	}
+	return row
 }
 
 func contractRows() []contractRow {
@@ -487,6 +512,7 @@ func contractKnownDeviations() map[string]string {
 		"storage-ceph-replication-v1/runner-free-refuses-without-evidence": "new:ceph-retirement-without-cluster-proof",
 		"storage-ceph-smb-v1/runner-free-refuses-without-evidence":         "new:ceph-retirement-without-cluster-proof",
 		"ceph-export-v1/runner-free-refuses-without-evidence":              "new:ceph-retirement-without-cluster-proof",
+		"storage-ceph-core-v1/runner-free-refuses-without-evidence":        "new:ceph-retirement-without-cluster-proof",
 		"ceph-export-v1/diff-observation":                                  "new:consumer-diff-observation-output",
 		"machine-kubevirt-v1/apply-proof-slot-unproved":                    "new:kubevirt-refused-proof-certainty",
 		"machine-kubevirt-v1/destroy-proof-slot-unproved":                  "new:kubevirt-refused-proof-certainty",
@@ -763,7 +789,7 @@ func contractComplaints(failures map[string][]string, known map[string]string) [
 	var complaints []string
 	implementations := map[string]bool{}
 	applies := map[string]map[string]bool{}
-	for _, row := range contractRows() {
+	for _, row := range append(contractRows(), contractRowVariants()...) {
 		implementations[row.implementation] = true
 		for _, property := range contractProperties {
 			if contractApplies(row, property) {
