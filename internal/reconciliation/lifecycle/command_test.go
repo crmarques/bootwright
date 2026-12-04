@@ -25,11 +25,20 @@ func destroyDecisionUnder(t *testing.T, h *harness, fixed command) operationPlan
 
 func TestFrozenPhasesAreTheSameWithAndWithoutKeepGoing(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 1, definition("provider"), dependent("worker-a", "provider"), dependent("worker-b", "provider"))
+	h, _ := retiringHarness(t, []reconciliation.BlockDefinition{
+		stagedDefinition("host", reconciliation.StageSubstrates),
+		onMachine(stagedDefinition("machine", reconciliation.StageMachines, "host"), "rhel-01"),
+		onMachine(stagedDefinition("machine-z", reconciliation.StageMachines, "host"), "rhel-02"),
+		stagedDefinition("installation", reconciliation.StageClusters, "machine", "machine-z"),
+		stagedDefinition("storage", reconciliation.StageClusters, "installation"),
+	}, []string{"rhel-01", "rhel-02"})
 	completeApply(t, h)
 	plain, keepGoing := destroyDecisionUnder(t, h, command{}), destroyDecisionUnder(t, h, command{keepGoing: true})
 	if !plain.fresh || len(plain.plan.Blocks) == 0 {
 		t.Fatalf("the destroy decided %+v, want a fresh removal", plain)
+	}
+	if proofs := plain.phases.retirementProofs["storage"]; !plain.phases.retired["storage"] || len(proofs) != 2 {
+		t.Fatalf("the storage retires with %v (retired %v), want one proof for each of its two hosts", proofs, plain.phases.retired)
 	}
 	if !reflect.DeepEqual(plain.phases, keepGoing.phases) {
 		t.Fatalf("the frozen phases differ under --keep-going:\nwithout %+v\nwith    %+v", plain.phases, keepGoing.phases)
