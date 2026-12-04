@@ -163,7 +163,7 @@ func smbSubject(r SMBRequest) string {
 func smbRemoval(verb reconciliation.Verb, r SMBRequest) lifecycle.Removal {
 	if verb == reconciliation.Destroy {
 		return lifecycle.Removal{Description: "remove Ceph " + smbSubject(r), Impacts: []string{"remove Ceph " + smbSubject(r)}, Consumes: []string{reconciliation.AuthorizationDataLoss},
-			Effects: removedOn(r.Machines, reconciliation.EffectData, "Ceph "+smbSubject(r))}
+			Effects: leftOn(r.Machines, reconciliation.EffectData, "Ceph "+smbSubject(r))}
 	}
 	return lifecycle.Removal{Description: "realize Ceph " + smbSubject(r), Impacts: []string{"realize Ceph " + smbSubject(r)}, Consumes: []string{}}
 }

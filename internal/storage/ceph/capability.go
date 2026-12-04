@@ -359,7 +359,11 @@ func coreEffects(r Request, subject string) []reconciliation.LocatedEffect {
 	}
 	var effects []reconciliation.LocatedEffect
 	for _, machine := range machines {
-		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(machine), "Ceph "+subject))
+		effect := reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(machine), "Ceph "+subject)
+		if slices.ContainsFunc(r.Hosts, func(host Host) bool { return host.Machine == machine && host.Physical && host.RetainRoot }) {
+			effect = reconciliation.LeftEffect(effect.Class, effect.Location, effect.Object)
+		}
+		effects = append(effects, effect)
 	}
 	if tiebreaker, removes := removesTiebreaker(r); removes {
 		effects = append(effects,
@@ -370,11 +374,11 @@ func coreEffects(r Request, subject string) []reconciliation.LocatedEffect {
 	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
 }
 
-func removedOn(machines []string, class, object string) []reconciliation.LocatedEffect {
+func leftOn(machines []string, class, object string) []reconciliation.LocatedEffect {
 	effects := []reconciliation.LocatedEffect{}
 	for _, machine := range machines {
 		if machine != "" {
-			effects = append(effects, reconciliation.RemovedEffect(class, reconciliation.RootOf(machine), object))
+			effects = append(effects, reconciliation.LeftEffect(class, reconciliation.RootOf(machine), object))
 		}
 	}
 	slices.SortFunc(effects, reconciliation.CompareEffects)

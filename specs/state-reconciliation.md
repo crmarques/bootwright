@@ -3725,8 +3725,14 @@ step that retires with its hosts is in its `leavesWith`, and a step that
 does not retire leaves with the first covering step of the plan. An effect
 on a location that stays is removed when its step removes it, except on a
 host its step retires with under `erase=<m>:retain` or `abandon=<m>`, where
-the step's own removal does not reach it; else it is retained, the engine's
-reason first: under
+the step's own removal does not reach it. A step that retires with its hosts
+claims removed only what its own removal takes while retiring (the Ceph
+host's cleanup of a retained root, the Ceph core's teardown of a provided
+tiebreaker); an effect it leaves unclaimed on a host that stays leaves with
+that host's witness, the first step of its retirement proof, unless the host
+is waived or abandoned. A bound step that does not retire refuses before any
+effect, so an effect it leaves unclaimed there freezes removed. Else an
+effect is retained, the engine's reason first: under
 `abandon=<m>` `operator-abandonment`, under `erase=<m>:retain`
 `operator-waiver`, on a released Machine (`lifecycle.MachineRelease`)
 `released-machine`, on a provided Machine `operator-owned-host`; then the

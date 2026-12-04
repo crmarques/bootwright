@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
@@ -207,10 +208,17 @@ func TestARemovalThatActsNeverDeclaresNoAction(t *testing.T) {
 // as taken back by their Registry; this exception goes when it lands.
 var effectsOwedByWP67 = []string{mirrorfill.FilesImplementation, mirrorfill.ImagesImplementation, mirrorfill.ReleaseImplementation}
 
+// actsWhileRetiring are the effects a step that retires with its hosts still
+// removes itself: the Ceph host's cleanup of a retained root and the Ceph
+// core's teardown of a provided tiebreaker. Every other effect of a retiring
+// step leaves with the steps that remove its hosts, or stays.
+var actsWhileRetiring = map[string]string{ceph.HostImplementation: "the owned Ceph FSID state of ", ceph.Implementation: "the tiebreaker monitor of "}
+
 // TestEveryEffectHasADisposition walks every corpus removal under every arm:
 // each step has a located effect or states nothing, each effect exactly one
 // disposition of the closed set, each leaves-with block one the step leaves
-// with when it retires with its hosts, each retained reason one of the closed
+// with when it retires with its hosts, no removed effect of a retiring step
+// outside actsWhileRetiring, each retained reason one of the closed
 // table, and no effect on a deleted virtual Machine is retained. The
 // bare-metal arm keeps its agent-installed cluster, released with its nodes.
 func TestEveryEffectHasADisposition(t *testing.T) {
@@ -252,6 +260,10 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 						}
 					default:
 						t.Errorf("%s: the %s removal step %s gives %s no single disposition of the closed set", planned.name, arm, block.ID, effect.Line())
+					}
+					if disposition.Kind == reconciliation.DispositionRemoved && len(inverse.LeavesWith) != 0 &&
+						(actsWhileRetiring[block.Implementation] == "" || !strings.HasPrefix(effect.Object, actsWhileRetiring[block.Implementation])) {
+						t.Errorf("%s: the %s removal step %s retires with its hosts and still freezes %s, which its own removal does not touch while retiring", planned.name, arm, block.ID, effect.Line())
 					}
 					if location.Scope == reconciliation.LocationCluster && block.Implementation == agentinstall.InstallImplementation && arm == "plain" &&
 						disposition == (reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}) {

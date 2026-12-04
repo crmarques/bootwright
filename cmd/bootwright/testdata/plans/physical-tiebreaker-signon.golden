@@ -416,10 +416,10 @@ block ceph-consumer-fdf-ocp-east
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect credential machine/ceph-dc1-01/root "the Ceph consumer fdf-ocp-east and its keys" removed
-  effect credential machine/ceph-dc1-02/root "the Ceph consumer fdf-ocp-east and its keys" removed
-  effect credential machine/ceph-dc2-01/root "the Ceph consumer fdf-ocp-east and its keys" removed
-  effect credential machine/ceph-dc2-02/root "the Ceph consumer fdf-ocp-east and its keys" removed
+  effect credential machine/ceph-dc1-01/root "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc1-01
+  effect credential machine/ceph-dc1-02/root "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc1-02
+  effect credential machine/ceph-dc2-01/root "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc2-01
+  effect credential machine/ceph-dc2-02/root "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc2-02
 block ceph-pool-rbd
   CephPool/rbd storage-ceph-core-v1 stage clusters request 5865df63d8d930e8
   consumes data-loss
@@ -429,10 +429,10 @@ block ceph-pool-rbd
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph pool rbd" removed
-  effect data machine/ceph-dc1-02/root "Ceph pool rbd" removed
-  effect data machine/ceph-dc2-01/root "Ceph pool rbd" removed
-  effect data machine/ceph-dc2-02/root "Ceph pool rbd" removed
+  effect data machine/ceph-dc1-01/root "Ceph pool rbd" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph pool rbd" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph pool rbd" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph pool rbd" leaves-with physical-erase-ceph-dc2-02
 block ceph-signon-ceph-shape
   CephSignOn/ceph-shape-sso storage-ceph-signon-v1 stage clusters request e50fd4ee4afac8a6
   consumes data-loss
@@ -442,11 +442,11 @@ block ceph-signon-ceph-shape
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect configuration machine/ceph-dc1-01/root "the Ceph sign-on ceph-shape-sso of ceph-shape" removed
-  effect configuration machine/ceph-dc1-02/root "the Ceph sign-on ceph-shape-sso of ceph-shape" removed
-  effect configuration machine/ceph-dc2-01/root "the Ceph sign-on ceph-shape-sso of ceph-shape" removed
-  effect configuration machine/ceph-dc2-02/root "the Ceph sign-on ceph-shape-sso of ceph-shape" removed
-  effect configuration machine/ceph-dc3-arbiter/root "the Ceph sign-on ceph-shape-sso of ceph-shape" removed
+  effect configuration machine/ceph-dc1-01/root "the Ceph sign-on ceph-shape-sso of ceph-shape" leaves-with physical-erase-ceph-dc1-01
+  effect configuration machine/ceph-dc1-02/root "the Ceph sign-on ceph-shape-sso of ceph-shape" leaves-with physical-erase-ceph-dc1-02
+  effect configuration machine/ceph-dc2-01/root "the Ceph sign-on ceph-shape-sso of ceph-shape" leaves-with physical-erase-ceph-dc2-01
+  effect configuration machine/ceph-dc2-02/root "the Ceph sign-on ceph-shape-sso of ceph-shape" leaves-with physical-erase-ceph-dc2-02
+  effect configuration machine/ceph-dc3-arbiter/root "the Ceph sign-on ceph-shape-sso of ceph-shape" retained operator-owned-host
 block ceph-filesystem-cephfs
   CephFilesystem/cephfs storage-ceph-core-v1 stage clusters request 0960581a158ca56b
   consumes data-loss
@@ -457,10 +457,10 @@ block ceph-filesystem-cephfs
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph filesystem cephfs" removed
-  effect data machine/ceph-dc1-02/root "Ceph filesystem cephfs" removed
-  effect data machine/ceph-dc2-01/root "Ceph filesystem cephfs" removed
-  effect data machine/ceph-dc2-02/root "Ceph filesystem cephfs" removed
+  effect data machine/ceph-dc1-01/root "Ceph filesystem cephfs" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph filesystem cephfs" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph filesystem cephfs" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph filesystem cephfs" leaves-with physical-erase-ceph-dc2-02
 block ceph-pool-fdf-ocp-east-rbd
   CephPool/fdf-ocp-east-rbd storage-ceph-core-v1 stage clusters request 7153442a99e7fb70
   consumes data-loss
@@ -471,10 +471,10 @@ block ceph-pool-fdf-ocp-east-rbd
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph pool fdf-ocp-east-rbd" removed
-  effect data machine/ceph-dc1-02/root "Ceph pool fdf-ocp-east-rbd" removed
-  effect data machine/ceph-dc2-01/root "Ceph pool fdf-ocp-east-rbd" removed
-  effect data machine/ceph-dc2-02/root "Ceph pool fdf-ocp-east-rbd" removed
+  effect data machine/ceph-dc1-01/root "Ceph pool fdf-ocp-east-rbd" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph pool fdf-ocp-east-rbd" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph pool fdf-ocp-east-rbd" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph pool fdf-ocp-east-rbd" leaves-with physical-erase-ceph-dc2-02
 block ceph-service-ceph-shape-crash
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 6ae7467b0edd77de
   consumes data-loss
@@ -484,10 +484,10 @@ block ceph-service-ceph-shape-crash
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph service crash of ceph-shape" removed
-  effect data machine/ceph-dc1-02/root "Ceph service crash of ceph-shape" removed
-  effect data machine/ceph-dc2-01/root "Ceph service crash of ceph-shape" removed
-  effect data machine/ceph-dc2-02/root "Ceph service crash of ceph-shape" removed
+  effect data machine/ceph-dc1-01/root "Ceph service crash of ceph-shape" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph service crash of ceph-shape" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph service crash of ceph-shape" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph service crash of ceph-shape" leaves-with physical-erase-ceph-dc2-02
 block ceph-service-ceph-shape-mgmt-gateway
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request da8bbf8eef102edb
   consumes data-loss
@@ -497,10 +497,10 @@ block ceph-service-ceph-shape-mgmt-gateway
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph service mgmt-gateway of ceph-shape" removed
-  effect data machine/ceph-dc1-02/root "Ceph service mgmt-gateway of ceph-shape" removed
-  effect data machine/ceph-dc2-01/root "Ceph service mgmt-gateway of ceph-shape" removed
-  effect data machine/ceph-dc2-02/root "Ceph service mgmt-gateway of ceph-shape" removed
+  effect data machine/ceph-dc1-01/root "Ceph service mgmt-gateway of ceph-shape" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph service mgmt-gateway of ceph-shape" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph service mgmt-gateway of ceph-shape" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph service mgmt-gateway of ceph-shape" leaves-with physical-erase-ceph-dc2-02
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request a2385895a8f1dabd
   consumes data-loss
@@ -511,10 +511,10 @@ block ceph-pool-cephfs-data
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph pool cephfs-data" removed
-  effect data machine/ceph-dc1-02/root "Ceph pool cephfs-data" removed
-  effect data machine/ceph-dc2-01/root "Ceph pool cephfs-data" removed
-  effect data machine/ceph-dc2-02/root "Ceph pool cephfs-data" removed
+  effect data machine/ceph-dc1-01/root "Ceph pool cephfs-data" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph pool cephfs-data" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph pool cephfs-data" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph pool cephfs-data" leaves-with physical-erase-ceph-dc2-02
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 85cceb83a321319f
   consumes data-loss
@@ -525,10 +525,10 @@ block ceph-pool-cephfs-metadata
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph pool cephfs-metadata" removed
-  effect data machine/ceph-dc1-02/root "Ceph pool cephfs-metadata" removed
-  effect data machine/ceph-dc2-01/root "Ceph pool cephfs-metadata" removed
-  effect data machine/ceph-dc2-02/root "Ceph pool cephfs-metadata" removed
+  effect data machine/ceph-dc1-01/root "Ceph pool cephfs-metadata" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph pool cephfs-metadata" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph pool cephfs-metadata" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph pool cephfs-metadata" leaves-with physical-erase-ceph-dc2-02
 block ceph-service-ceph-shape-monitoring
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request a2908a75db96acf4
   exclusive ceph-mgr/ceph-shape
@@ -539,10 +539,10 @@ block ceph-service-ceph-shape-monitoring
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph service monitoring of ceph-shape" removed
-  effect data machine/ceph-dc1-02/root "Ceph service monitoring of ceph-shape" removed
-  effect data machine/ceph-dc2-01/root "Ceph service monitoring of ceph-shape" removed
-  effect data machine/ceph-dc2-02/root "Ceph service monitoring of ceph-shape" removed
+  effect data machine/ceph-dc1-01/root "Ceph service monitoring of ceph-shape" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph service monitoring of ceph-shape" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph service monitoring of ceph-shape" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph service monitoring of ceph-shape" leaves-with physical-erase-ceph-dc2-02
 block ceph-settings-ceph-shape
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request afd2656e3cc50b4c
   exclusive ceph-mgr/ceph-shape
@@ -553,10 +553,10 @@ block ceph-settings-ceph-shape
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph settings ceph-shape" removed
-  effect data machine/ceph-dc1-02/root "Ceph settings ceph-shape" removed
-  effect data machine/ceph-dc2-01/root "Ceph settings ceph-shape" removed
-  effect data machine/ceph-dc2-02/root "Ceph settings ceph-shape" removed
+  effect data machine/ceph-dc1-01/root "Ceph settings ceph-shape" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph settings ceph-shape" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph settings ceph-shape" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph settings ceph-shape" leaves-with physical-erase-ceph-dc2-02
 block ceph-cluster-ceph-shape
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request e27e7d1a9ec15b6a
   exclusive ceph-mgr/ceph-shape ceph/ceph-shape
@@ -567,10 +567,10 @@ block ceph-cluster-ceph-shape
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
-  effect data machine/ceph-dc1-01/root "Ceph cluster ceph-shape" removed
-  effect data machine/ceph-dc1-02/root "Ceph cluster ceph-shape" removed
-  effect data machine/ceph-dc2-01/root "Ceph cluster ceph-shape" removed
-  effect data machine/ceph-dc2-02/root "Ceph cluster ceph-shape" removed
+  effect data machine/ceph-dc1-01/root "Ceph cluster ceph-shape" leaves-with physical-erase-ceph-dc1-01
+  effect data machine/ceph-dc1-02/root "Ceph cluster ceph-shape" leaves-with physical-erase-ceph-dc1-02
+  effect data machine/ceph-dc2-01/root "Ceph cluster ceph-shape" leaves-with physical-erase-ceph-dc2-01
+  effect data machine/ceph-dc2-02/root "Ceph cluster ceph-shape" leaves-with physical-erase-ceph-dc2-02
   effect configuration machine/ceph-dc3-arbiter/root "Bootwright's own Ceph records of ceph-shape under /var/lib/bootwright/ceph" retained operator-owned-host
   effect configuration machine/ceph-dc3-arbiter/root "the tiebreaker monitor of ceph-shape and its Ceph state" removed
 block ceph-host-ceph-shape-ceph-dc1-01

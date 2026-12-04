@@ -166,7 +166,7 @@ func replicationRemoval(verb reconciliation.Verb, r ReplicationRequest) lifecycl
 		if len(machines) == 0 {
 			machines = replicationMachines(r)
 		}
-		removal.Effects = removedOn(machines, reconciliation.EffectData, "the RBD replication "+r.Object)
+		removal.Effects = leftOn(machines, reconciliation.EffectData, "the RBD replication "+r.Object)
 	}
 	return removal
 }
