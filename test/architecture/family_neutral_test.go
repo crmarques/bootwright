@@ -308,12 +308,16 @@ func TestOnlyStorageReadsTheObjectGatewayReference(t *testing.T) {
 // the block's Facts; a new inference fails. The composition guard keeps its
 // two: it ties the realizes-machine role to the binding family other domains
 // address a Machine by. The preparation stop's one names the kind of the
-// pending object in a diagnostic.
+// pending object in a diagnostic. The host-preparation passes (graph.go,
+// TA-W9), the cluster ownership of a Machine (planning.go) and the
+// reservation claims (reservations_plan.go) still read a block's kind; their
+// counts only shrink.
 var familyInference = map[string]int{
 	"staged.go": 0, "start_power.go": 0, "removal_phases.go": 0, "staged_floor.go": 0,
 	"removal_machine_power.go": 0, "registered_power.go": 0, "presenting.go": 0, "frozenbinding.go": 0,
 	"exit_search.go": 0, "service.go": 0, "block_facts.go": 0, "binding_ledger.go": 0,
 	"preparation_closure.go": 1, "contract_guard.go": 2,
+	"graph.go": 11, "planning.go": 2, "reservations_plan.go": 3,
 }
 
 func TestPinnedEngineFilesInferNoNewHostFromKindOrFamily(t *testing.T) {
