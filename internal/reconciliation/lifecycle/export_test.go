@@ -441,3 +441,11 @@ func (j *CapabilityJourney) Prepared(t *testing.T, operation, block string, prep
 	target := operation + "/blocks/" + block + "/attempt-" + name + ".json"
 	republish(t, j.harness, target, target, func(attempt *operationstore.Attempt) { attempt.Preparation = preparation })
 }
+
+// Settled rewrites a block's record of an operation as an apply that
+// completed would hold it: the block done.
+func (j *CapabilityJourney) Settled(t *testing.T, operation, block string) {
+	t.Helper()
+	target := operation + "/blocks/" + block + "/state.json"
+	republish(t, j.harness, target, target, func(record *operationstore.BlockRecord) { record.State = reconciliation.BlockDone })
+}

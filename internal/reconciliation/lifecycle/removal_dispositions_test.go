@@ -56,6 +56,8 @@ func TestAnEffectOnACoveredLocationLeavesWithItsCoveringStep(t *testing.T) {
 		releases    bool
 		relaxations map[string]string
 		claim       string
+		reason      string
+		exit        string
 		unbound     bool
 		want        reconciliation.Disposition
 	}{
@@ -66,11 +68,16 @@ func TestAnEffectOnACoveredLocationLeavesWithItsCoveringStep(t *testing.T) {
 		"a removed claim on a host that stays":   {coverage: reconciliation.CoverageDataDisks, claim: reconciliation.DispositionRemoved, want: reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}},
 		"a deleting Machine step":                {coverage: reconciliation.CoverageDeleted, want: reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{"machine"}}},
 		"a released Machine":                     {releases: true, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}},
-		"an erase waived":                        {coverage: reconciliation.CoverageRootErased, relaxations: map[string]string{"rhel-01": EraseRetain}, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorWaiver}},
+		"a released Machine keeps a claim naming an exit": {releases: true, claim: reconciliation.DispositionRetained, reason: reconciliation.RetainedNotRead, exit: "eject it with the BMC's own tools",
+			want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedNotRead, Exit: "eject it with the BMC's own tools"}},
+		"a claim with no exit gives way to the release": {releases: true, claim: reconciliation.DispositionRetained, reason: reconciliation.RetainedNotRead, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}},
+		"a waiver overrides a claim naming an exit": {coverage: reconciliation.CoverageRootErased, relaxations: map[string]string{"rhel-01": EraseRetain}, claim: reconciliation.DispositionRetained, reason: reconciliation.RetainedNotRead, exit: "eject it with the BMC's own tools",
+			want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorWaiver}},
+		"an erase waived": {coverage: reconciliation.CoverageRootErased, relaxations: map[string]string{"rhel-01": EraseRetain}, want: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorWaiver}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			effect := rootEffect("rhel-01", "the storage unit")
-			effect.Disposition.Kind = test.claim
+			effect.Disposition = reconciliation.Disposition{Kind: test.claim, Reason: test.reason, Exit: test.exit}
 			testCapability := &testCapability{effects: map[string][]reconciliation.LocatedEffect{"storage": {effect}}}
 			c := &retiringTestCapability{onlineTestCapability: &onlineTestCapability{testCapability: testCapability}, hosts: map[string][]string{"storage": {"rhel-01"}}}
 			covers, needs := test.coverage, reconciliation.NeedHostReleased

@@ -56,6 +56,7 @@ const (
 	RetainedAbandonment     = "operator-abandonment"
 	RetainedReleasedMachine = "released-machine"
 	RetainedUnprovedOwner   = "unproved-owner"
+	RetainedNotRead         = "not-read"
 	BasisDeclared           = "declared"
 )
 
@@ -77,7 +78,7 @@ func KnownEffectClass(class string) bool {
 }
 
 func KnownRetainedReason(reason string) bool {
-	return slices.Contains([]string{RetainedSharedSoftware, RetainedOperatorHost, RetainedSetOnly, RetainedOutlivesContext, RetainedOperatorWaiver, RetainedAbandonment, RetainedReleasedMachine, RetainedUnprovedOwner}, reason)
+	return slices.Contains([]string{RetainedSharedSoftware, RetainedOperatorHost, RetainedSetOnly, RetainedOutlivesContext, RetainedOperatorWaiver, RetainedAbandonment, RetainedReleasedMachine, RetainedUnprovedOwner, RetainedNotRead}, reason)
 }
 
 type Location struct {

@@ -3617,7 +3617,10 @@ answer is `no-action` (the records prove the step has nothing to take back),
 `absent` lists, sorted, the keys of the step's declared effects the records
 prove gone or never made; each such effect freezes the disposition `absent`.
 A registering installation answers `guest`, `probe` or `skip` by the
-[registration removal rule](managed-os.md#registration-removal).
+[registration removal rule](managed-os.md#registration-removal), and one that
+boots installer media also lists its media effects `absent` when its apply is
+done or never started ([inverse](managed-os.md#inverse)); one with no
+registration answers `skip` for that list alone.
 `NewPlan` refuses an empty or unknown answer, a wait outside a probe or its
 bounds, and an `absent` key that names no effect of the step or an `absent`
 effect it does not name. A physical erase whose installation never booted its
@@ -3743,11 +3746,15 @@ effect is retained, the engine's reason first: under
 `operator-waiver`, on a released Machine (`lifecycle.MachineRelease`)
 `released-machine`, on a provided Machine `operator-owned-host`; then the
 capability's own reason, `shared-host-software`, `set-only-setting`,
-`outlives-context` or `unproved-owner` (its apply records do not prove this
-installation owns the effect, so the step does not take it). A capability's
-retained claim may also name an `exit`, a bounded phrase of what the operator
-does about the kept effect, which the plan freezes beside the reason and the
-preview prints after it; any other disposition refuses one. A cluster takes the
+`outlives-context`, `unproved-owner` (its apply records do not prove this
+installation owns the effect, so the step does not take it) or `not-read` (the
+removal never reads the place the effect lives, so it cannot prove it gone). A
+capability's retained claim may also name an `exit`, a bounded phrase of what
+the operator does about the kept effect, which the plan freezes beside the
+reason and the preview prints after it; any other disposition refuses one. A
+claim that names an exit keeps its own reason and exit under `released-machine`
+and `operator-owned-host`, which explain only why the Machine stays, and loses
+them only to `operator-waiver` and `operator-abandonment`. A cluster takes the
 reason all its node Machines share.
 An effect left with none, outside the closed sets, or a claim of another
 kind refuses `destroy.inverse-unstated` before registration, naming the step

@@ -1,0 +1,161 @@
+//go:build linux && amd64
+
+package main
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/managedos/installation"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+)
+
+func appliedAs(state reconciliation.BlockState) func(context.Context, string) (lifecycle.RemovalRecords, error) {
+	return func(context.Context, string) (lifecycle.RemovalRecords, error) {
+		return lifecycle.RemovalRecords{State: state}, nil
+	}
+}
+
+func installerMedia(block reconciliation.Block) []reconciliation.LocatedEffect {
+	var media []reconciliation.LocatedEffect
+	for _, effect := range block.Inverse.Effects {
+		if effect.Location == "machine/"+block.Object+"/bmc" && strings.Contains(effect.Object, "Machine/"+block.Object) {
+			media = append(media, effect)
+		}
+	}
+	return media
+}
+
+// The window's exit for an interrupted install, over the real frozen plans: the
+// destroy plan of a bare-metal installation whose apply was cut short, failed
+// or unknown, names its installer media retained on the Machine's BMC, with
+// the Machine in its line and the next apply as its exit; the removal of a
+// pushing arm ejects it, and a libvirt Machine takes it along.
+func TestTheDestroyPlanOfAnInterruptedBareMetalInstallNamesItsMediaRetainedOnTheBMC(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	seen := map[string]bool{}
+	for _, planned := range plannedCorpus(t) {
+		for _, state := range []reconciliation.BlockState{reconciliation.BlockFailed, reconciliation.BlockUnknown} {
+			removal, err := lifecycle.RecordedRemovalPreview(context.Background(), resolver, planned.plan.Plan, nil, nil, appliedAs(state))
+			if err != nil {
+				t.Errorf("%s: the removal of a %s apply refuses: %v", planned.name, state, diagnostics.Of(err))
+				continue
+			}
+			for _, block := range removal.Plan.Blocks {
+				if block.Implementation != installation.Implementation {
+					continue
+				}
+				request, err := installation.DecodeRequest(block.Request)
+				if err != nil || request.CloudInit != nil {
+					continue
+				}
+				media := installerMedia(block)
+				if len(media) == 0 || block.Inverse.Recorded == nil || len(block.Inverse.Recorded.Absent) != 0 && request.Registration == nil {
+					t.Errorf("%s: a %s %s froze %+v and names no media of its BMC: %v", planned.name, state, block.ID, block.Inverse.Recorded, block.Inverse.Effects)
+					continue
+				}
+				first, ejects := media[0], slices.Contains(block.Impacts, "eject-media "+block.Object)
+				switch {
+				case request.Target.Physical:
+					seen["bare metal"] = true
+					if first.Disposition.Kind != reconciliation.DispositionRetained || first.Disposition.Reason != reconciliation.RetainedNotRead ||
+						!strings.Contains(first.Disposition.Exit, "a later apply of Machine/"+block.Object+" ejects it") || ejects {
+						t.Errorf("%s: a %s bare-metal %s names its media as %s", planned.name, state, block.ID, first.Line())
+					}
+				case request.Target.MachinePort.MediaVolume != "":
+					seen["pushing"] = true
+					if first.Disposition.Kind != reconciliation.DispositionRemoved || !ejects {
+						t.Errorf("%s: a %s pushing %s names its media as %s with impacts %v", planned.name, state, block.ID, first.Line(), block.Impacts)
+					}
+				default:
+					seen["libvirt"] = true
+					if first.Disposition.Kind != reconciliation.DispositionLeavesWith || !slices.Equal(first.Disposition.Blocks, []string{"machine-" + block.Object}) || ejects {
+						t.Errorf("%s: a %s libvirt %s names its media as %s", planned.name, state, block.ID, first.Line())
+					}
+				}
+			}
+		}
+	}
+	if len(seen) != 3 {
+		t.Errorf("the corpus froze interrupted media on %v, want bare metal, pushing and libvirt arms", seen)
+	}
+}
+
+// A completed apply proved its media gone, so no destroy plan names it and
+// the frozen answer holds both keys absent; the same plans with no records
+// at all name no media.
+func TestACompletedInstallFreezesItsMediaAbsentOverTheCorpus(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	for _, planned := range plannedCorpus(t) {
+		removal, err := lifecycle.RecordedRemovalPreview(context.Background(), resolver, planned.plan.Plan, nil, nil, appliedAs(reconciliation.BlockDone))
+		if err != nil {
+			t.Errorf("%s: the removal of a completed apply refuses: %v", planned.name, diagnostics.Of(err))
+			continue
+		}
+		for _, block := range removal.Plan.Blocks {
+			if block.Implementation != installation.Implementation {
+				continue
+			}
+			request, err := installation.DecodeRequest(block.Request)
+			if err != nil || request.CloudInit != nil {
+				continue
+			}
+			media := installerMedia(block)
+			if len(media) == 0 || block.Inverse.Recorded == nil || len(block.Inverse.Recorded.Absent) < len(media) ||
+				slices.ContainsFunc(media, func(effect reconciliation.LocatedEffect) bool {
+					return effect.Disposition.Kind != reconciliation.DispositionAbsent
+				}) ||
+				slices.Contains(block.Impacts, "eject-media "+block.Object) {
+				t.Errorf("%s: a completed %s froze %+v and names its media as %v", planned.name, block.ID, block.Inverse.Recorded, media)
+			}
+		}
+	}
+}
+
+// --unregistered states a consumer gone and nothing about the media, so a
+// registering installation's removal still names the media its records leave
+// and still lists it absent once they prove it gone.
+func TestAnUnregisteredRemovalStillNamesTheMediaItsRecordsLeave(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	checked := 0
+	for _, planned := range plannedCorpus(t) {
+		unregistered := map[string]bool{}
+		for _, block := range planned.plan.Plan.Blocks {
+			if request, err := installation.DecodeRequest(block.Request); block.Implementation == installation.Implementation && err == nil && request.Registration != nil {
+				unregistered[block.Object] = true
+			}
+		}
+		if len(unregistered) == 0 {
+			continue
+		}
+		for state, gone := range map[reconciliation.BlockState]bool{reconciliation.BlockFailed: false, reconciliation.BlockDone: true} {
+			removal, err := lifecycle.RecordedRemovalPreview(context.Background(), resolver, planned.plan.Plan, nil, unregistered, appliedAs(state))
+			if err != nil {
+				t.Errorf("%s: the unregistered removal of a %s apply refuses: %v", planned.name, state, diagnostics.Of(err))
+				continue
+			}
+			for _, block := range removal.Plan.Blocks {
+				if !unregistered[block.Object] || block.Implementation != installation.Implementation {
+					continue
+				}
+				media := installerMedia(block)
+				if len(media) == 0 || slices.ContainsFunc(media, func(effect reconciliation.LocatedEffect) bool {
+					return (effect.Disposition.Kind == reconciliation.DispositionAbsent) != gone
+				}) {
+					t.Errorf("%s: the unregistered %s of a %s apply names its media as %v, want gone %v", planned.name, block.ID, state, media, gone)
+				}
+				checked++
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("the corpus holds no registering installation")
+	}
+}

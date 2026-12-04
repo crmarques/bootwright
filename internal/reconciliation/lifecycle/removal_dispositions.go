@@ -180,7 +180,7 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{locations.witness(location, witnesses)}}
 			case declared.Disposition.Kind == reconciliation.DispositionRemoved:
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}
-			case reason != "":
+			case reason != "" && (declared.Disposition.Exit == "" || waives):
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reason}
 			case declared.Disposition.Kind == "" && bound && !retires:
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}

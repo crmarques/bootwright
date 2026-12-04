@@ -343,10 +343,10 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return shapedRemoval(request, "", 0, nil), nil
+	return shapedRemoval(request, "", 0, nil, false), nil
 }
 
-func effects(request Request, answer string, wait int) []reconciliation.LocatedEffect {
+func effects(request Request, answer string, wait int, media bool) []reconciliation.LocatedEffect {
 	machine := request.Identity.Object
 	effects := []reconciliation.LocatedEffect{reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.RootOf(machine), "the installed operating system of "+machine)}
 	if request.CloudInit == nil {
@@ -361,6 +361,9 @@ func effects(request Request, answer string, wait int) []reconciliation.LocatedE
 	if request.Target.Physical {
 		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectCredential, reconciliation.RootOf(machine), "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote", reconciliation.RetainedReleasedMachine))
 	}
+	if media {
+		effects = append(effects, mediaEffects(request)...)
+	}
 	slices.SortFunc(effects, reconciliation.CompareEffects)
 	return effects
 }
@@ -371,7 +374,7 @@ func (c Capability) Unregistered(_ context.Context, block reconciliation.Block) 
 	if err != nil || request.Registration == nil {
 		return lifecycle.Removal{}, false, err
 	}
-	removal := shapedRemoval(request, reconciliation.RecordedSkip, 0, []string{consumerEffect(request, reconciliation.RecordedGuest, 0).Key()})
+	removal := shapedRemoval(request, reconciliation.RecordedSkip, 0, []string{consumerEffect(request, reconciliation.RecordedGuest, 0).Key()}, false)
 	removal.Description = "remove the installer media of " + request.Identity.Object + "; --unregistered states its consumer was unregistered with the subscription service's own tools, so its guest is not read"
 	return removal, true, nil
 }

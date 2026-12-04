@@ -29,7 +29,7 @@ func physicalSource(t *testing.T) Request {
 	return request
 }
 
-// The apply records decide one closed answer: no registration answers none, a
+// The apply records decide one closed answer: no registration answers skip, a
 // recorded marker proof guest, a Bootwright-created guest disk whose installer
 // registered from its subscription source probe within the frozen wait, a
 // physical one skip with its consumer kept, any other skip with its consumer
@@ -44,7 +44,7 @@ func TestARegisteringInstallationAnswersItsRegistrationShapeFromItsRecords(t *te
 		relaxation string
 		want       reconciliation.Recorded
 	}{
-		"not registering":               {request: pinnedRequest(t, labCatalog())},
+		"not registering":               {request: pinnedRequest(t, labCatalog()), want: reconciliation.Recorded{Answer: reconciliation.RecordedSkip}},
 		"marker proved":                 {request: registering, prepared: true, want: reconciliation.Recorded{Answer: reconciliation.RecordedGuest}},
 		"never proved":                  {request: registering, want: reconciliation.Recorded{Answer: reconciliation.RecordedSkip, Absent: []string{consumer(registering)}}},
 		"source on a guest disk":        {request: source, want: reconciliation.Recorded{Answer: reconciliation.RecordedProbe, WaitSeconds: 600}},
@@ -122,7 +122,7 @@ func TestEachRegistrationShapeRendersItsOwnRemoval(t *testing.T) {
 		if !consumer.Disposition.Equal(test.consumer) || consumer.Object != "the subscription consumer of rhel-01 on Satellite satellite.example.test" || consumer.Class != reconciliation.EffectCredential {
 			t.Errorf("%s keeps the consumer as %s", test.answer, consumer.Line())
 		}
-		if test.answer == reconciliation.RecordedGuest && (removal.Description != plain.Description || !slices.Equal(removal.Impacts, plain.Impacts) || !slices.EqualFunc(removal.Effects, plain.Effects, reconciliation.LocatedEffect.Equal)) {
+		if test.answer == reconciliation.RecordedGuest && (removal.Description != plain.Description || !slices.Equal(removal.Impacts, plain.Impacts) || !slices.EqualFunc(withoutMedia(request, removal.Effects), plain.Effects, reconciliation.LocatedEffect.Equal)) {
 			t.Errorf("the guest shape %+v is not the removal of a completed apply %+v", removal, plain)
 		}
 		definition := block.BlockDefinition
@@ -206,4 +206,11 @@ func TestOnlyAProbeAcceptsAnUnreadOrAReleasedRegistration(t *testing.T) {
 	if ValidateReleased(owned, request, "digest", reconciliation.RecordedProbe) == nil {
 		t.Error("a probe accepts a registration it still owns")
 	}
+}
+
+func withoutMedia(request Request, effects []reconciliation.LocatedEffect) []reconciliation.LocatedEffect {
+	media := mediaEffects(request)
+	return slices.DeleteFunc(slices.Clone(effects), func(effect reconciliation.LocatedEffect) bool {
+		return slices.ContainsFunc(media, func(held reconciliation.LocatedEffect) bool { return held.Key() == effect.Key() })
+	})
 }

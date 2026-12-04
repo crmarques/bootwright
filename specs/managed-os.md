@@ -743,9 +743,9 @@ consumer has been removed, and before the artifact server is removed.
 The installed system leaves
 only when its disks are deleted or erased, so this block consumes no
 authorization of its own on removal. Destroy ejects media only on a vSphere or
-KubeVirt Machine, settling the frozen post-boot trust; a libvirt or bare-metal removal
-ejects no media, so media or trust an interrupted attempt left waits for the
-next apply's eject, which converges to the frozen target.
+KubeVirt Machine, settling the frozen post-boot trust; what an interrupted
+attempt may have left on any arm is named by
+[installer media removal](#installer-media-removal).
 A registering installation uses the [pre-stop phase](state-reconciliation.md#quiescence-before-removal)
 and its frozen [removal shape](#registration-removal). Under `guest`, destroy
 starts the identified Machine, reads its marker through the identity channel,
@@ -1414,6 +1414,29 @@ and no block identity: each entry answers with the API objects, and their
 capability family, whose retirement a Machine's content waits for. Erasure
 waits for the Machine's substrate claim by requiring the Machine from the
 substrate family, never by the claim's block identity.
+
+### Installer media removal
+
+An apply that completed ejected its installer media and settled its trust
+before it finished, so a block the records show done or never started answers
+`absent` for both effects below. Any other record may hold an insert, and a
+request that boots installer media (no cloud-init) names, at
+`machine/<m>/bmc`, `the installer image of Machine/<m> in the virtual media of
+its BMC` and, when it imports a certificate or leaves verification off for the
+post-boot restore, the trust the BMC holds until the eject.
+
+- vSphere and KubeVirt: the removal ejects both and settles the trust
+  (`eject-media <m>`, `settle-bmc-media-trust <m>`), `removed`.
+- libvirt: the emulated BMC leaves with the Machine.
+- Bare metal: the removal never reads the BMC, so both stay `retained`
+  `not-read` with the exit `a later apply of Machine/<m> ejects it and settles
+  its trust; or eject it with the BMC's own tools`; that apply's eject converges
+  to the frozen target. A removal that ejects its own bare-metal media replaces
+  this retained line with a removed one.
+
+An installation without a registration answers `skip` for these effects alone
+and reads no guest. A removal whose plan froze one answer and whose records now
+answer another refuses `destroy.inverse-moved`.
 
 ### Physical installation
 

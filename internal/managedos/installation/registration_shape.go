@@ -12,11 +12,32 @@ import (
 // removalProbeWait is a probe's wait for its marker; plans freeze it in inverse.recorded, so no digest holds it.
 const removalProbeWait = 600
 
-// RecordedShape is what the apply records decide about a registering installation's guest (specs/managed-os.md#registration-removal).
+// RecordedShape is what the apply records decide about a registering installation's guest (specs/managed-os.md#registration-removal) and about the installer media its BMC may still hold (specs/managed-os.md#inverse).
 func (Capability) RecordedShape(block reconciliation.Block, records lifecycle.RemovalRecords) (reconciliation.Recorded, error) {
 	request, err := DecodeRequest(block.Request)
-	if err != nil || request.Registration == nil {
+	if err != nil {
 		return reconciliation.Recorded{}, err
+	}
+	shape, err := registrationShape(request, block, records)
+	media := mediaEffects(request)
+	if err != nil || len(media) == 0 {
+		return shape, err
+	}
+	if shape.Answer == "" {
+		shape.Answer = reconciliation.RecordedSkip
+	}
+	if mediaGone(records) {
+		for _, effect := range media {
+			shape.Absent = append(shape.Absent, effect.Key())
+		}
+	}
+	slices.Sort(shape.Absent)
+	return shape, nil
+}
+
+func registrationShape(request Request, block reconciliation.Block, records lifecycle.RemovalRecords) (reconciliation.Recorded, error) {
+	if request.Registration == nil {
+		return reconciliation.Recorded{}, nil
 	}
 	absent := reconciliation.Recorded{Answer: reconciliation.RecordedSkip, Absent: []string{consumerEffect(request, reconciliation.RecordedGuest, 0).Key()}}
 	if block.Relaxation == lifecycle.Unregistered {
@@ -45,10 +66,10 @@ func (Capability) ShapedRemoval(_ context.Context, block reconciliation.Block, r
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return shapedRemoval(request, recorded.Answer, recorded.WaitSeconds, recorded.Absent), nil
+	return shapedRemoval(request, recorded.Answer, recorded.WaitSeconds, recorded.Absent, true), nil
 }
 
-func shapedRemoval(request Request, answer string, wait int, absent []string) lifecycle.Removal {
+func shapedRemoval(request Request, answer string, wait int, absent []string, recorded bool) lifecycle.Removal {
 	if request.Registration == nil {
 		answer = ""
 	}
@@ -58,12 +79,16 @@ func shapedRemoval(request Request, answer string, wait int, absent []string) li
 		Retains:     []string{"the installed operating system of " + request.Identity.Object + ", which leaves only with its Machine's own removal or erase"},
 		Groups:      shapeGroups(request, answer, wait),
 		ReplaySafe:  true,
-		Effects:     effects(request, answer, wait),
+		Effects:     effects(request, answer, wait, recorded),
 	}
 	for index, effect := range removal.Effects {
 		if slices.Contains(absent, effect.Key()) {
 			removal.Effects[index].Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionAbsent}
 		}
+	}
+	if recorded {
+		removal.Impacts = append(removal.Impacts, mediaImpacts(request, removal.Effects)...)
+		slices.Sort(removal.Impacts)
 	}
 	return removal
 }
