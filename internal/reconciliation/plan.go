@@ -854,9 +854,7 @@ func cloneBlock(block Block) Block {
 }
 
 func validHostNeeds(needs []HostNeed) bool {
-	if len(needs) > MaxMachines {
-		return false
-	}
+	machines := 0
 	for index, need := range needs {
 		if !ValidSegment(need.Machine) || need.Power != PowerOff && need.Power != PowerOn {
 			return false
@@ -864,8 +862,11 @@ func validHostNeeds(needs []HostNeed) bool {
 		if index != 0 && CompareHostNeeds(needs[index-1], need) >= 0 {
 			return false
 		}
+		if index == 0 || needs[index-1].Machine != need.Machine {
+			machines++
+		}
 	}
-	return true
+	return machines <= MaxMachines
 }
 
 func CompareHostNeeds(a, b HostNeed) int {

@@ -316,9 +316,15 @@ func TestARemovalFreezesItsHostColumnOrderedAndBounded(t *testing.T) {
 		alpha.Impacts, alpha.Inverse = []string{"remove-unit alpha"}, &inverse
 		return []BlockDefinition{alpha, bravo}
 	}
-	many := make([]HostNeed, 0, MaxMachines+1)
+	many, both := make([]HostNeed, 0, MaxMachines+1), make([]HostNeed, 0, 2*MaxMachines)
 	for index := range MaxMachines + 1 {
 		many = append(many, HostNeed{Machine: fmt.Sprintf("node-%04d", index), Power: PowerOff})
+	}
+	for index := range MaxMachines {
+		both = append(both, HostNeed{Machine: fmt.Sprintf("node-%04d", index), Power: PowerOff}, HostNeed{Machine: fmt.Sprintf("node-%04d", index), Power: PowerOn})
+	}
+	if _, err := NewPlan(Destroy, stated(Inverse{Hosts: both})); err != nil {
+		t.Fatalf("a removal needing every one of %d Machines both off and on refused: %v", MaxMachines, diagnostics.Of(err))
 	}
 	for name, definitions := range map[string][]BlockDefinition{
 		"unordered rows":      stated(Inverse{Hosts: []HostNeed{{Machine: "node-2", Power: PowerOff}, {Machine: "node-1", Power: PowerOff}}}),
