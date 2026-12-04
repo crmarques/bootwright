@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 )
 
 const (
@@ -56,6 +59,20 @@ func stopGateImpacts(machines []string) []string {
 	return impacts
 }
 
+func stopsAMachine(definition BlockDefinition) bool {
+	return !IsStopGate(definition) && (definition.Kind == string(api.Machine) || definition.Stage == StageMachines)
+}
+
+func StopGateBound(plan Plan) int {
+	bound := 0
+	for _, block := range plan.Blocks {
+		if stopsAMachine(block.BlockDefinition) {
+			bound++
+		}
+	}
+	return bound
+}
+
 func StopGateMembers(block BlockDefinition) (StopGateRequest, error) {
 	var request StopGateRequest
 	decoder := json.NewDecoder(bytes.NewReader(block.Request))
@@ -67,6 +84,7 @@ func StopGateMembers(block BlockDefinition) (StopGateRequest, error) {
 }
 
 func validateStopGates(known map[string]BlockDefinition) error {
+	stoppedBy := map[string]string{}
 	for _, gate := range known {
 		if !IsStopGate(gate) {
 			continue
@@ -80,15 +98,22 @@ func validateStopGates(known map[string]BlockDefinition) error {
 		if err != nil {
 			return err
 		}
+		if canonicaljson.Prove(gate.Request, request, canonicaljson.Bare) != nil {
+			return planError("lifecycle stop gate " + gate.ID + " request is not canonical")
+		}
 		if len(request.Blocks) == 0 || len(request.Blocks) > MaxBlocks || !uniqueSorted(request.Blocks) || !uniqueSorted(request.Machines) {
 			return planError("lifecycle stop gate " + gate.ID + " requires a bounded unique ordered set of Machine blocks")
 		}
 		var machines []string
 		for _, id := range request.Blocks {
 			member, found := known[id]
-			if !found || IsStopGate(member) || strings.HasPrefix(id, StopGatePrefix) {
+			if !found || !stopsAMachine(member) || strings.HasPrefix(id, StopGatePrefix) {
 				return planError("lifecycle stop gate " + gate.ID + " names " + id + ", which is not a Machine block of its plan")
 			}
+			if other, stopped := stoppedBy[id]; stopped {
+				return planError("lifecycle stop gates " + min(other, gate.ID) + " and " + max(other, gate.ID) + " both stop " + id)
+			}
+			stoppedBy[id] = gate.ID
 			machines = append(machines, member.Object)
 		}
 		slices.Sort(machines)

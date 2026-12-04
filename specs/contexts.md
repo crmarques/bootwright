@@ -854,7 +854,10 @@ and a failed widening fit beside an apply admitted at the entry line and at
 the directory line. The free entries
 hold the index and the later attempts and resolutions of the current apply and
 of its removals, the only operations that write again. The first passes of the
-removal and of its replacement at 32 KiB a block, one entry more for each,
+removal and of its replacement at 32 KiB a block, each Machine block counted
+twice since a removal may freeze one [stop step](state-reconciliation.md#stop-steps)
+per Machine block beside it
+(`TestTheRemovalOfTheLargestApplyFreezesItsGatesWithinItsRoom`), one entry more for each,
 their registrations' bytes, and a resolution per apply block unknown, running or in flight are the room,
 which only those removals write
 (`TestARemovalResolvesWhatTheApplyLeftUnknownWithinTheReserve`). Before an

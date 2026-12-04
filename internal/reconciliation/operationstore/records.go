@@ -54,7 +54,7 @@ func AdmissionEntries(plan reconciliation.Plan) int {
 	if plan.Verb == reconciliation.Destroy {
 		return FirstPassEntries(plan) + 1
 	}
-	return FirstPassEntries(plan) + RoomOf(len(plan.Blocks), 0).Entries
+	return FirstPassEntries(plan) + RoomOf(RemovalBlocks(plan), 0).Entries
 }
 
 // AdmissionOperations is how many operation directories admission keeps
@@ -86,7 +86,7 @@ func AdmissionBytes(plan reconciliation.Plan, registration int) int64 {
 	if plan.Verb == reconciliation.Destroy {
 		return int64(registration)
 	}
-	return RoomOf(len(plan.Blocks), registration).Bytes
+	return RoomOf(RemovalBlocks(plan), registration).Bytes
 }
 
 type Index struct {

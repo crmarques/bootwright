@@ -26,6 +26,10 @@ func RoomOf(blocks, plan int) Room {
 	return Room{Operations: RemovalDirectories(), Entries: RemovalOperations*(pass.entries-1) + ReservedEntries, Bytes: RemovalOperations*pass.bytes + ReservedBytes}
 }
 
+func RemovalBlocks(plan reconciliation.Plan) int {
+	return len(plan.Blocks) + reconciliation.StopGateBound(plan)
+}
+
 func removalPass(blocks, registration int) reservation {
 	return reservation{entries: 4 + 3*blocks + 1, bytes: int64(registration) + int64(blocks)*FirstPassBlockBytes}
 }

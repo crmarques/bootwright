@@ -2,6 +2,7 @@ package reconciliation
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -96,5 +97,40 @@ func TestAStopGateStatesNothingItsMembersDoNotDerive(t *testing.T) {
 		if _, err := NewPlan(Destroy, append(slices.Clone(blocks), tampered)); !refusedFor(err, "stop gate "+gate.ID+" ") {
 			t.Errorf("a stop gate with another %s = %v", name, err)
 		}
+	}
+}
+
+func TestStopGatesAreBoundedApartFromTheBlocksTheyStop(t *testing.T) {
+	t.Parallel()
+	blocks, gate := gateTestBlocks(t)
+	machine := blocks[0]
+	definitions := []BlockDefinition{blocks[1]}
+	for index := range MaxBlocks - 2 {
+		filler := blocks[1]
+		filler.ID, filler.Object, filler.Dependencies = fmt.Sprintf("service-%03d", index), fmt.Sprintf("s%03d", index), nil
+		definitions = append(definitions, filler)
+	}
+	if _, err := NewPlan(Destroy, append(append(slices.Clone(definitions), machine), gate)); err != nil {
+		t.Fatalf("a removal of %d blocks with its stop gate = %+v", MaxBlocks, diagnostics.Of(err))
+	}
+	extra := blocks[1]
+	extra.ID, extra.Object, extra.Dependencies = "service-extra", "extra", nil
+	if _, err := NewPlan(Destroy, append(append(slices.Clone(definitions), machine, extra), gate)); !refusedFor(err, "over its limit") {
+		t.Fatalf("a removal of %d blocks with its stop gate = %v", MaxBlocks+1, err)
+	}
+	second := gate
+	second.ID, second.Object, second.Description = StopGatePrefix+"online", "online", stopGateDescription("online")
+	blocks[1].Dependencies = []string{gate.ID, second.ID}
+	if _, err := NewPlan(Destroy, append(slices.Clone(blocks), gate, second)); !refusedFor(err, "both stop machine-a") {
+		t.Fatalf("two stop gates stopping one Machine block = %v", err)
+	}
+	padded := gate
+	padded.Request = json.RawMessage(`{"machines":["a"],"blocks":["machine-a"]}`)
+	blocks[1].Dependencies = []string{gate.ID}
+	if _, err := NewPlan(Destroy, append(slices.Clone(blocks), padded)); !refusedFor(err, "not canonical") {
+		t.Fatalf("a padded stop gate request = %+v", diagnostics.Of(err))
+	}
+	if bound := StopGateBound(Plan{Blocks: []Block{{BlockDefinition: machine}, {BlockDefinition: blocks[1]}, {BlockDefinition: gate}}}); bound != 1 {
+		t.Fatalf("a plan of one Machine block bounds %d stop gates", bound)
 	}
 }

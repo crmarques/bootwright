@@ -228,8 +228,8 @@ func TestAnAdditiveApplyKeepsTheReserveOfItsWholeLineagesRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	pass, err := store.firstRemoval(ctx, operation, added)
-	if err != nil || pass.entries != AdmissionEntries(removal) {
-		t.Fatalf("the additive apply keeps %d entries (%v), want its lineage removal's %d", pass.entries, err, AdmissionEntries(removal))
+	if err != nil || pass.entries != gatedEntries(removal) {
+		t.Fatalf("the additive apply keeps %d entries (%v), want its lineage removal's %d", pass.entries, err, gatedEntries(removal))
 	}
 	kept := pass.bytes
 	rootOnly, err := root.Inverse()
@@ -278,7 +278,7 @@ func TestAnAdditiveApplyIsAdmittedAgainstItsLineagesRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	extra := RemovalOperations * (FirstPassEntries(removal) - FirstPassEntries(added))
+	extra := RemovalOperations * (gatedEntries(removal) - gatedEntries(added))
 	if extra <= 0 {
 		t.Fatalf("the lineage removal holds %d first-pass entries beside the addition's %d", FirstPassEntries(removal), FirstPassEntries(added))
 	}

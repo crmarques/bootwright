@@ -44,6 +44,12 @@ func runPass(t *testing.T, store *Store, area *memoryArea, operation Operation, 
 	}
 }
 
+// gatedEntries is what the room keeps for the removal plan freezes from a
+// gateless inverse: its first pass, one entry more, and its possible gates.
+func gatedEntries(plan reconciliation.Plan) int {
+	return 4 + 3*RemovalBlocks(plan) + 1
+}
+
 func removalOver(t *testing.T, plan reconciliation.Plan, id, source string) (Operation, reconciliation.Plan) {
 	t.Helper()
 	inverse, err := plan.Inverse()
@@ -157,7 +163,7 @@ func TestAResolutionUnderAPredecessorKeepsTheLineageRemovalRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for index := range MaxEntries - held - AdmissionEntries(removalPlan) - (AttemptEntries + 1) - 1 {
+	for index := range MaxEntries - held - gatedEntries(removalPlan) - (AttemptEntries + 1) - 1 {
 		area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
 	}
 	release, err := store.AdmitAttempt(ctx, applied, root, block, true)
@@ -168,7 +174,7 @@ func TestAResolutionUnderAPredecessorKeepsTheLineageRemovalRoom(t *testing.T) {
 	area.files["filled/last"] = []byte("{}\n")
 	_, err = store.AdmitAttempt(ctx, applied, root, block, true)
 	if refused := diagnostics.Of(err); !IntoTheReserve(err) || len(refused) != 1 ||
-		!strings.Contains(refused[0].Message, fmt.Sprintf("beside the %d its registration keeps", AdmissionEntries(removalPlan))) {
+		!strings.Contains(refused[0].Message, fmt.Sprintf("beside the %d its registration keeps", gatedEntries(removalPlan))) {
 		t.Fatalf("a resolution one entry into the lineage removal's room reported %+v (%v)", refused, err)
 	}
 	delete(area.files, "filled/last")

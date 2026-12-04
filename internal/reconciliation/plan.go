@@ -181,8 +181,14 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 	if verb != Apply && verb != Destroy {
 		return Plan{}, planError("lifecycle plan verb is not recognized")
 	}
-	if len(definitions) > MaxBlocks {
-		return Plan{}, recordsPlanTooLarge.Fail(fmt.Sprintf("lifecycle plan has %d blocks, over its limit of %d; its largest families are %s", len(definitions), MaxBlocks, largestFamilies(definitions)), "")
+	gates := 0
+	for _, definition := range definitions {
+		if IsStopGate(definition) {
+			gates++
+		}
+	}
+	if len(definitions)-gates > MaxBlocks || gates > MaxBlocks {
+		return Plan{}, recordsPlanTooLarge.Fail(fmt.Sprintf("lifecycle plan has %d blocks, over its limit of %d; its largest families are %s", len(definitions)-gates, MaxBlocks, largestFamilies(definitions)), "")
 	}
 	requestBytes := 0
 	for _, definition := range definitions {
@@ -195,7 +201,9 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 		if IsStopGate(definition) && verb != Destroy {
 			return Plan{}, planError("lifecycle plan stops Machines at a gate of a removal it does not perform")
 		}
-		requestBytes += len(definition.Request)
+		if !IsStopGate(definition) {
+			requestBytes += len(definition.Request)
+		}
 		if requestBytes > MaxPlanRequestBytes {
 			return Plan{}, recordsPlanTooLarge.Fail("lifecycle plan exceeds its 4 MiB aggregate request limit", "")
 		}

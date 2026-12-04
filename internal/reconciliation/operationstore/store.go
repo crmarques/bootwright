@@ -484,7 +484,7 @@ func (s *Store) removalOf(ctx context.Context, operation Operation, plan reconci
 	if err != nil {
 		return 0, 0, boundError("lifecycle plan exceeds its encoded plan limit")
 	}
-	return len(removal.Blocks), len(encodedPlan), nil
+	return RemovalBlocks(removal), len(encodedPlan), nil
 }
 
 func (s *Store) current(ctx context.Context) (string, error) {

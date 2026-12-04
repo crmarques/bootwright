@@ -4847,7 +4847,9 @@ whose Machines keep-going holds back records `held`; and a Machine that reads
 no power is probed before the attempt, a live one pausing the removal. A
 Machine that does not follow the retirement naming it refuses the plan
 (`engine.records-damaged`), and a stop step states nothing its Machines do
-not derive. A continuation proves a done stop step again before its
+not derive. No block is in two stop steps, so a plan holds at most one per
+Machine block, and neither they nor their requests count against the plan's
+block and request bounds. A continuation proves a done stop step again before its
 next dependent
 (`TestADestroyOverADestroyStopsEveryManagedTargetAtItsGate`), and resolves an
 unknown one by reading its Machines' power, retrying it while one runs
