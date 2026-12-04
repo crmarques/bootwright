@@ -389,3 +389,53 @@ func TestTheFixtureDestroyStillPlansCephCoreHostAndSignOn(t *testing.T) {
 		}
 	}
 }
+
+// A host whose erase the operator waives or whose Machine step is abandoned
+// keeps its data, so a retiring step's service effect never leaves with that
+// step: it stays retained with the waiver or abandonment, under every
+// relaxation arm the corpus offers.
+func TestAServiceEffectIsRetainedWhereItsHostsStepIsWaivedOrAbandoned(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	kept := 0
+	for _, planned := range plannedCorpus(t) {
+		for arm, relaxations := range removalArms(resolver, planned.plan.Plan) {
+			if arm == "plain" {
+				continue
+			}
+			preview, err := lifecycle.RemovalPreview(context.Background(), resolver, planned.plan.Plan, relaxations)
+			if err != nil {
+				continue
+			}
+			waived := map[string]bool{}
+			for _, block := range preview.Plan.Blocks {
+				waived[block.ID] = block.Inverse != nil && block.Inverse.Covers == reconciliation.CoverageWaived || block.Relaxation == lifecycle.Abandon
+			}
+			for _, block := range preview.Plan.Blocks {
+				if block.Inverse == nil {
+					continue
+				}
+				waives := slices.ContainsFunc(block.Inverse.LeavesWith, func(id string) bool { return waived[id] })
+				for _, effect := range block.Inverse.Effects {
+					if location, _ := reconciliation.ParseLocation(effect.Location); location.Scope != reconciliation.LocationService || effect.Disposition.Kind == reconciliation.DispositionAbsent {
+						continue
+					}
+					reason := effect.Disposition.Reason
+					if !waives {
+						if slices.ContainsFunc(effect.Disposition.Blocks, func(id string) bool { return waived[id] }) {
+							t.Errorf("%s %s: %s freezes %s", planned.name, arm, block.ID, effect.Line())
+						}
+						continue
+					}
+					if effect.Disposition.Kind != reconciliation.DispositionRetained || reason != reconciliation.RetainedOperatorWaiver && reason != reconciliation.RetainedAbandonment {
+						t.Errorf("%s %s: %s leaves with %v, a waived or abandoned step among them, and freezes %s", planned.name, arm, block.ID, block.Inverse.LeavesWith, effect.Line())
+					}
+					kept++
+				}
+			}
+		}
+	}
+	if kept == 0 {
+		t.Fatal("no relaxation arm of the corpus retires a service effect with a waived or abandoned step")
+	}
+}

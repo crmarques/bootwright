@@ -3732,7 +3732,10 @@ root gone. A `service/<kind>/<name>` effect of a step that retires with its
 hosts leaves with every step of the step's `leavesWith`, so the service
 counts gone once every host the step retires with is
 (`TestAServiceEffectLeavesWithEveryStepItsStepLeavesWith`; the
-[Ceph steps](ceph.md#removal-and-concurrency)); else it takes the rules of a
+[Ceph steps](ceph.md#removal-and-concurrency)), and is retained
+`operator-abandonment` or `operator-waiver` when one of those steps is
+abandoned or its erase waived
+(`TestAServiceEffectIsRetainedWhereItsHostsStepIsWaivedOrAbandoned`); else it takes the rules of a
 location that stays. An effect on a gone location leaves with the covering step when
 its step retires with its hosts or does not claim to remove it, and is removed when
 its step is the covering step or removes it. `leaves-with` names one

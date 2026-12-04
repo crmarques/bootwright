@@ -153,6 +153,22 @@ func (l effectLocations) reason(location reconciliation.Location, nodes []string
 	return ""
 }
 
+func (l effectLocations) waiverOf(steps []string) string {
+	waiver := ""
+	for machine, covers := range l.covers {
+		if !slices.ContainsFunc(covers, func(cover effectCover) bool { return slices.Contains(steps, cover.block) }) {
+			continue
+		}
+		switch reason := l.reasons[machine]; {
+		case reason == reconciliation.RetainedAbandonment:
+			return reason
+		case reason == reconciliation.RetainedOperatorWaiver:
+			waiver = reason
+		}
+	}
+	return waiver
+}
+
 func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, claims map[string]removalClaim) (map[string][]reconciliation.LocatedEffect, map[string]string, error) {
 	locations := s.effectLocations(plan, phases)
 	installed, claimed := s.hostRoles(plan)
@@ -163,7 +179,7 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 		nodes := facts.Machines(NodeOf)
 		retires := len(phases.leavesWith[block.ID]) != 0
 		_, bound := s.boundNeed(block)
-		witnesses := s.retiredHosts(block, phases, installed, claimed)
+		witnesses, waiver := s.retiredHosts(block, phases, installed, claimed), locations.waiverOf(phases.leavesWith[block.ID])
 		removes := false
 		for _, declared := range claim.effects {
 			if !declared.ValidClaim() {
@@ -176,6 +192,8 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 			waives := slices.Contains([]string{reconciliation.RetainedOperatorWaiver, reconciliation.RetainedAbandonment}, reason)
 			switch {
 			case declared.Disposition.Kind == reconciliation.DispositionAbsent:
+			case location.Scope == reconciliation.LocationService && retires && declared.Disposition.Kind == "" && waiver != "":
+				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: waiver}
 			case location.Scope == reconciliation.LocationService && retires && declared.Disposition.Kind == "":
 				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: slices.Compact(slices.Sorted(slices.Values(phases.leavesWith[block.ID])))}
 			case slices.ContainsFunc(covering, func(steps []string) bool { return slices.Contains(steps, block.ID) }):

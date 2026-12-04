@@ -110,17 +110,31 @@ func TestAServiceEffectLeavesWithEveryStepItsStepLeavesWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, coverage := range map[string]string{"a deleting Machine step": reconciliation.CoverageDeleted, "a host that stays": reconciliation.CoverageDataDisks} {
+	for name, test := range map[string]struct {
+		coverage, relaxation, reason string
+	}{
+		"a deleting Machine step":            {coverage: reconciliation.CoverageDeleted},
+		"a host that stays":                  {coverage: reconciliation.CoverageDataDisks},
+		"a waived erase keeps it":            {coverage: reconciliation.CoverageRootErased, relaxation: EraseRetain, reason: reconciliation.RetainedOperatorWaiver},
+		"an abandoned Machine step keeps it": {coverage: reconciliation.CoverageDeleted, relaxation: Abandon, reason: reconciliation.RetainedAbandonment},
+	} {
 		t.Run(name, func(t *testing.T) {
 			effect := reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.ServiceOf("ceph", "storage"), "the storage pool")
 			c := &retiringTestCapability{onlineTestCapability: &onlineTestCapability{testCapability: &testCapability{effects: map[string][]reconciliation.LocatedEffect{"storage": {effect}}}}, hosts: map[string][]string{"storage": {"rhel-01"}}}
-			covers, needs := coverage, reconciliation.NeedHostReleased
-			preview, err := RemovalPreview(context.Background(), coverageResolver(c, &covers, &needs), applied, nil)
+			covers, needs := test.coverage, reconciliation.NeedHostReleased
+			var relaxations map[string]string
+			if test.relaxation != "" {
+				relaxations = map[string]string{"rhel-01": test.relaxation}
+			}
+			preview, err := RemovalPreview(context.Background(), coverageResolver(c, &covers, &needs), applied, relaxations)
 			if err != nil {
 				t.Fatal(diagnostics.Of(err))
 			}
 			storage, _ := preview.Plan.Block("storage")
 			want := reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: storage.Inverse.LeavesWith}
+			if test.reason != "" {
+				want = reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: test.reason}
+			}
 			if len(storage.Inverse.LeavesWith) == 0 || len(storage.Inverse.Effects) != 1 || !storage.Inverse.Effects[0].Disposition.Equal(want) {
 				t.Fatalf("the step froze %+v, want its service effect %+v", storage.Inverse, want)
 			}

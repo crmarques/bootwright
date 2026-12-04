@@ -3100,7 +3100,8 @@ whose bytes the shared dispatch leaves as they were
 <subject> with the hosts of <cluster>`, a replication naming both clusters
 joined by `and`, and consumes `data-loss`. Its
 [effect](state-reconciliation.md#removal-dispositions) is its object in
-`service/ceph/<cluster>`, which leaves with every step the step leaves with;
+`service/ceph/<cluster>`, which leaves with every step the step leaves with,
+or stays retained when one of them is abandoned or its erase waived;
 what it places on a host is located on that host's root: the sign-on's
 material on each host, the cluster's provided tiebreaker monitor and records.
 The cluster step adds its own actions from the predicates its run reads: the
