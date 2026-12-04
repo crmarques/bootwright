@@ -57,7 +57,6 @@ type Runner struct {
 	invocation  *invocationScope
 	stager      prerequisites.AutomationStager
 
-	// adapter replaces command for the tests' runner alone (Isolated).
 	adapter func(block, operation string, arguments []string) *exec.Cmd
 }
 
