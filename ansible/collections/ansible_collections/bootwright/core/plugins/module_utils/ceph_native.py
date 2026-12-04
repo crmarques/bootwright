@@ -1481,9 +1481,9 @@ NATIVE_COMMANDS = {
     },
     "cephadm": {("bootstrap",): "host", ("ceph-volume",): "host", ("check-host",): "host", ("rm-cluster",): "host"},
 }
-# The core cluster block's `orch apply` calls declare under their own attempt and completion records, so they are made directly; every
+# The core cluster block's service `orch apply` declares under its own attempt and completion records, so it is made directly; every
 # other `orch apply` reaches the manager through manager_declare.
-FENCED_DECLARATIONS = ("Worker.enroll", "Worker.services")
+FENCED_DECLARATIONS = ("Worker.services",)
 
 
 # The fence-settlement table: each fence's attempt and completion record stems ({} stands for the host or the service key) and how a repeat
@@ -2394,8 +2394,8 @@ class Worker:
         self.markers.write(name, record)
         return True
 
-    def enrollment_hosts(self, *, retry=True):
-        hosts = self.manager_retry(self.ceph, "orch", "host", "ls") if retry else self.ceph("orch", "host", "ls")
+    def enrollment_hosts(self):
+        hosts = self.manager_retry(self.ceph, "orch", "host", "ls")
         require(isinstance(hosts, list) and len(hosts) <= len(self.request["hosts"]), "foreign-host")
         wanted = {host["name"]: host for host in self.request["hosts"]}
         result = {}
@@ -2491,8 +2491,8 @@ class Worker:
                 self.markers.write(prefix + "-attempt.json", intent)
         if batch:
             documents = b"\n---\n".join(canonical(intent["host"]) for unused, intent in batch) + b"\n"
-            self.tunnel_effect("orch", "apply", "-i", "-", data=documents, json_result=False, timeout=60 * len(batch))
-            inventory = self.enrollment_hosts(retry=False)
+            self.manager_declare(self.tunnel_effect, "orch", "apply", "-i", "-", data=documents, json_result=False, timeout=60 * len(batch))
+            inventory = self.enrollment_hosts()
         for prefix, intent in completed + batch:
             current = inventory.get(intent["host"]["hostname"])
             require(current is not None and set(current.get("labels", [])) == set(intent["host"]["labels"]), "not-ready")

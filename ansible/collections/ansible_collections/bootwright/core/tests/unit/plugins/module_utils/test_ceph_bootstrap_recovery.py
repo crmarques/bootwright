@@ -692,10 +692,23 @@ def enrollment_fixture(native, failures):
                 failures["inventory"] -= 1
                 raise ceph_native.Refusal("native-command")
             return copy.deepcopy(inventory)
+        if args == ("mgr", "dump"):
+            return {"available": True, "active_gid": 4100, "active_name": "node-1.abcdef", "standbys": []}
+        if args == ("orch", "status"):
+            events.append("status")
+            if failures.get("status"):
+                failures["status"] -= 1
+                raise ceph_native.Refusal("native-command")
+            return {"available": True, "backend": "cephadm"}
         assert args == ("orch", "apply", "-i", "-") and native.markers.read("bootstrap-enrollment.json") is not None
+        events.append("apply")
+        if failures.get("apply"):
+            failures["apply"] -= 1
+            raise ceph_native.Refusal("native-command")
         for spec in yaml.safe_load_all(kwargs["data"]):
             events.append(spec["hostname"])
             inventory.append({"hostname": spec["hostname"], "addr": spec["addr"], "labels": spec["labels"]})
+        failures["inventory"] = failures.get("readback", 0)
         return b""
 
     native.verify_tunnel_configuration = configuration
@@ -715,6 +728,33 @@ def test_enrollment_waits_out_the_restarted_orchestrator_before_its_fence(native
     assert events[-1] == "inventory"
     assert [host["hostname"] for host in inventory] == ["node-1", "node-2", "node-3"]
     assert clock["value"] == 3 * ceph_native.MANAGER_INTERVAL
+
+
+def test_the_host_declaration_is_declared_again_while_the_manager_loads_the_orchestrator(native):
+    clock = manual_clock(native)
+    inventory, events = enrollment_fixture(native, {"config": 0, "inventory": 0, "apply": 1, "status": 1})
+    assert native.enroll() == {"changed": True}
+    assert events.count("apply") == 2 and [value for value in events if value.startswith("node-")] == ["node-1", "node-2", "node-3"]
+    assert clock["value"] == ceph_native.MANAGER_INTERVAL
+    assert len(inventory) == 3 and native.markers.read("enrollment-node-3-complete.json") is not None
+
+
+def test_a_host_declaration_refused_by_a_stable_manager_is_raised_at_once(native):
+    clock = manual_clock(native)
+    inventory, events = enrollment_fixture(native, {"config": 0, "inventory": 0, "apply": 10 ** 6})
+    with pytest.raises(ceph_native.Refusal, match="^native-command$"):
+        native.enroll()
+    assert events.count("apply") == 1 and clock["value"] == ceph_native.MANAGER_INTERVAL and not inventory
+    assert native.markers.read("enrollment-node-1-attempt.json") is not None
+    assert native.markers.read("enrollment-node-1-complete.json") is None
+
+
+def test_the_inventory_read_after_the_host_declaration_waits_out_a_restarting_manager(native):
+    clock = manual_clock(native)
+    inventory, events = enrollment_fixture(native, {"config": 0, "inventory": 0, "readback": 2})
+    assert native.enroll() == {"changed": True}
+    assert clock["value"] == 2 * ceph_native.MANAGER_INTERVAL and len(inventory) == 3
+    assert native.markers.read("enrollment-node-3-complete.json") is not None
 
 
 def test_an_orchestrator_that_never_returns_refuses_before_the_enrollment_fence(native):

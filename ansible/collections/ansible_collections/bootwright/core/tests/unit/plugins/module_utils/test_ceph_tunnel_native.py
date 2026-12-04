@@ -827,6 +827,8 @@ def test_enrollment_has_no_host_effect_until_all_current_tunnel_proofs_pass(nati
         if args == ("orch", "host", "ls"):
             assert events[:3] == ["bundle", "config", "mount"]
             return copy.deepcopy(inventory)
+        if args == ("mgr", "dump"):
+            return {"available": True, "active_gid": 4100}
         assert args == ("orch", "apply", "-i", "-")
         for value in yaml.safe_load_all(kwargs["data"]):
             events.append(value["hostname"])

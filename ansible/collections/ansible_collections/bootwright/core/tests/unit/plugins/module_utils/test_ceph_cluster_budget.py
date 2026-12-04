@@ -301,7 +301,8 @@ def test_license_transport_keeps_its_own_native_budget(core_request, monkeypatch
     assert payload["budget"] == 640 and options["worker_budget"] == 640
 
 
-def test_batch_readback_does_not_retry_beyond_reserved_command(native):
+def test_batch_readback_retries_only_within_the_manager_wait_and_then_refuses(native):
+    clock = recovery.manual_clock(native)
     inventory, unused = recovery.enrollment_fixture(native, {"config": 0, "inventory": 0})
     original = native.ceph
     reads = []
@@ -315,7 +316,8 @@ def test_batch_readback_does_not_retry_beyond_reserved_command(native):
     native.ceph = ceph
     with pytest.raises(ceph_native.Refusal, match="^native-command$"):
         native.enroll()
-    assert len(reads) == 1 and len(inventory) == 3
+    assert 1 < len(reads) <= ceph_native.MANAGER_WAIT // ceph_native.MANAGER_INTERVAL and clock["value"] < ceph_native.MANAGER_WAIT
+    assert len(inventory) == 3
     native.ceph = original
     assert native.enroll() == {"changed": False}
 

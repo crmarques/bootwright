@@ -37,6 +37,10 @@ def world(core_request):
             return list(copy.deepcopy(hosts).values())
         if args == ("orch", "ls", "--export"):
             return list(copy.deepcopy(services).values())
+        if args == ("mgr", "dump"):
+            return {"available": True, "active_gid": 4100}
+        if args == ("orch", "status"):
+            return {"available": True, "backend": "cephadm"}
         raise AssertionError(args)
 
     def effect(*args, **kwargs):
@@ -53,6 +57,7 @@ def world(core_request):
 
     native.ceph = ceph
     native.tunnel_effect = effect
+    native.pause = lambda seconds: None
     return native, hosts, services, effects
 
 

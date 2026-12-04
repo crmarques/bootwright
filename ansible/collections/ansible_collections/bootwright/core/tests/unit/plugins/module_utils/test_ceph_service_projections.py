@@ -57,6 +57,10 @@ def projection_world(native, private):
                     for row in descriptors.values()]
         if args == ("orch", "ls"):
             return ceph_native.canonical(list(descriptors.values()))
+        if args == ("mgr", "dump"):
+            return {"available": True, "active_gid": 4100}
+        if args == ("orch", "status"):
+            return {"available": True, "backend": "cephadm"}
         raise AssertionError(args)
 
     def effect(*args, **kwargs):
