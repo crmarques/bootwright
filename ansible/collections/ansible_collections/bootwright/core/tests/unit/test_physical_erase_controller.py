@@ -150,6 +150,71 @@ class ControllerTests(unittest.TestCase):
             self.assertTrue({"systemd.zram", "inst.zram", "quiet", "rhgb"} <= set(removed[0]))
             self.assertTrue(runtime_required_flags() <= set(cmdlines[0]))
 
+    def build_in(self, temporary, token_files):
+        root = Path(temporary)
+        media, work, published = (root / name for name in ("media", "work", "published"))
+        for directory in (media, work, published):
+            directory.mkdir(mode=0o700)
+        original = b"verified original media"
+        (media / "boot").write_bytes(original)
+        instance = controller.Controller.__new__(controller.Controller)
+        instance.root = work
+        instance.request = {
+            "network": "network --bootproto=static --device=eno1 --vlanid=20 --interfacename=eno1.20 --ip=192.0.2.10 "
+                       "--netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate",
+            "install": {"bootMedia": {"name": "boot", "size": len(original), "sha256": hashlib.sha256(original).hexdigest()},
+                        "installerArguments": [], "private": {"path": str(published)}},
+        }
+        token = published / ("a" * 64)
+        token.mkdir()
+        for name, content in token_files.items():
+            (token / name).write_bytes(content)
+        instance.load = lambda: {"token": "a" * 64}
+        real_fstat = os.fstat
+
+        def owned(fd):
+            value = real_fstat(fd)
+            return SimpleNamespace(st_mode=value.st_mode, st_uid=0, st_size=value.st_size)
+
+        def native(argv, **unused):
+            Path(argv[-1]).write_bytes(b"built private image")
+            return b""
+
+        with (patch.object(controller, "MEDIA", media), patch.object(controller, "directory"),
+              patch.object(controller, "native", side_effect=native), patch.object(os, "fstat", side_effect=owned)):
+            instance.build()
+        return token
+
+    def test_a_retried_build_reaps_the_full_size_stages_a_killed_copy_left_in_its_custody(self):
+        stale = [".stage-" + "0" * 32, ".stage-" + "f" * 32]
+        kept = {"host-key": b"key", ".stage-short": b"x", "stage-" + "0" * 32: b"x", ".stage-" + "A" * 32: b"x"}
+        with tempfile.TemporaryDirectory() as temporary:
+            token = self.build_in(temporary, dict(kept, **{name: b"partial iso" for name in stale}))
+            self.assertEqual(sorted(path.name for path in token.iterdir()), sorted(list(kept) + ["erase.iso"]))
+            self.assertEqual((token / "erase.iso").read_bytes(), b"built private image")
+
+    def test_a_stage_name_that_is_not_one_regular_unshared_file_refuses_and_is_never_followed(self):
+        for unsafe in ("link", "hardlink", "directory"):
+            with self.subTest(unsafe=unsafe), tempfile.TemporaryDirectory() as inner:
+                victim = Path(inner) / "victim"
+                victim.write_bytes(b"not custody")
+                stage = Path(inner) / "published" / ("a" * 64) / (".stage-" + "1" * 32)
+                with self.assertRaisesRegex(controller.worker.Refusal, "^image-copy$"):
+                    controller.reap_stages(self.unsafe_custody(stage, unsafe, victim))
+                self.assertTrue(os.path.lexists(stage))
+                self.assertEqual(victim.read_bytes(), b"not custody")
+
+    @staticmethod
+    def unsafe_custody(stage, unsafe, victim):
+        stage.parent.mkdir(parents=True)
+        if unsafe == "link":
+            stage.symlink_to(victim)
+        elif unsafe == "hardlink":
+            os.link(victim, stage)
+        else:
+            stage.mkdir()
+        return stage.parent
+
     def test_an_install_network_the_installer_never_writes_refuses_before_the_image_changes(self):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)

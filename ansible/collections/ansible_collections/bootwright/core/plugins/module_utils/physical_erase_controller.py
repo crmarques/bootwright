@@ -32,6 +32,7 @@ RETAIN = "retain"
 # that embeds it, the worker session's SSH files and the unpublished image.
 BOOT_PRIVATE = ("host-key", "host-key.pub", "ks.cfg", "ssh_config", "known_hosts", "erase.iso")
 TOKEN = "[0-9a-f]{64}"
+STAGE = re.compile(r"\.stage-[0-9a-f]{32}")
 # The superseded records of at most this many earlier removals are kept.
 SUPERSEDED_KEPT = 4
 SUPERSEDED = re.compile(r"superseded-([A-Za-z0-9-]{1,128})-(?:receipt|finalizing|completed)\.json")
@@ -126,6 +127,21 @@ def machine_port(request):
             or not isinstance(port.get("caVariable", ""), str)):
         raise worker.Refusal("request")
     return port
+
+
+def reap_stages(private):
+    """Remove the image stages an earlier killed copy left in this custody directory, whose own cleanup a cancel skips. Only a name this
+    build gives a stage is a stage, and it must be one regular file this user owns with one link; any other entry of that name refuses."""
+    names = os.listdir(private)
+    if len(names) > 4096:
+        raise worker.Refusal("image-copy")
+    for name in names:
+        if STAGE.fullmatch(name) is None:
+            continue
+        info = os.lstat(private / name)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_nlink != 1:
+            raise worker.Refusal("image-copy")
+        (private / name).unlink()
 
 
 class Controller:
@@ -476,6 +492,7 @@ class Controller:
         private = publication / state["token"]
         directory(private, False, 0o711)
         destination = private / "erase.iso"
+        reap_stages(private)
         # Build beneath 0700 custody with umask 077; publish only with the
         # final private mode, never a transient world-readable image.
         stage = private / (".stage-" + secrets.token_hex(16))
