@@ -70,6 +70,18 @@ sessions. The environment drills below name the default addresses and hosts;
 use the strict profile's verifier, which reads its rendered configuration, when
 overriding that topology.
 
+## Drills
+
+A drill counts only when its read-back names its target block ([Journey row](../../docs/acceptance.md#journey-row)). Read back with `./bin/bootwright status --context "$CONTEXT" --output json` and the `lifecycle.blocks` entry whose `id` is the target block.
+
+| Drill | Target block | Interruption | Read-back |
+| --- | --- | --- | --- |
+| Interrupted image build | `cluster-media-sno` | Ctrl-C during the image build, in the `CTX_FIPS` context | entry `cluster-media-sno` reads not `done` after the interruption and `done` after the same apply |
+| Interrupted installation wait | `cluster-install-sno` | Ctrl-C during the installation wait, in the `CTX_FIPS` context | entry `cluster-install-sno` reads not `done` after the interruption and `done` after the same apply |
+| Verified fetch (B743) | `cluster-media-sno` | read the BMC and artifact-server certificates and prove the eject removed the certificate | entry `cluster-media-sno` reads `done` before the certificate reads |
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`.
+
 ## Inputs
 
 | `--set` | Default | Effect |

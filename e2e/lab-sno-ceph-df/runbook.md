@@ -35,6 +35,12 @@ test. A successful run includes every check, the destroy and cleanup. An
 unexpected failure fails the run; retain its private records for cleanup. Run
 another input variant from the beginning.
 
+## Drills
+
+None: the case defines no deliberate interruption drills; B761's belong to its own profile.
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+
 ## Inputs
 
 | `--set` | Default | Effect |

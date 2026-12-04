@@ -38,7 +38,7 @@ const (
 var (
 	cephCombinationColumns = []string{"ID", "Combination", "Source", "Owner", "Owning diagnostic", "Status", "Fixture"}
 	cephCatalogColumns     = []string{"Profile", "Example", "Coverage", "Ceph hosts and daemons", "IBM per guest (GB)", "Other guests", "Networks",
-		"Lab per guest", "Guests", "vCPU", "RAM GiB", "Root+data GiB", "External dependencies", "Delivered by"}
+		"Lab per guest", "Guests", "vCPU", "RAM GiB", "Root+data GiB", "External dependencies", "Delivered by", "E2E case"}
 	cephRefusalColumns   = []string{"Refusal", "Path", "Reason", "Remedy"}
 	cephFeatureColumns   = []string{"Family", "Required coverage and qualification boundary", "Work"}
 	cephCorePhrases      = []string{"single public network", "one explicit data disk", "explicit 2/2 replicated pool", "minimal pool client"}

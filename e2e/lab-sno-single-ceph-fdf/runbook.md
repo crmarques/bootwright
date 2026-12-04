@@ -67,6 +67,12 @@ export. NMState, MetalLB and FDF remain add-ons. Application policies, ingress
 shards and test apps remain native platform/E2E fixtures. There is no separate
 storage product or application networking API for this case.
 
+## Drills
+
+None: the case is an experimental rehearsal with no deliberate interruption drills; live provisioning and acceptance remain unrun.
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+
 ## Prepare on the host
 
 Start in the checkout being qualified, with Bash, `set -euo pipefail` and

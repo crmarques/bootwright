@@ -23,6 +23,22 @@ acceptance drills and cleanup. Stop on any unexpected failure; that attempt is
 not a successful run. Select features before rendering and keep them unchanged.
 Test another selection in a new complete run after cleanup.
 
+## Drills
+
+A drill counts only when its read-back names its target block ([Journey row](../../docs/acceptance.md#journey-row)). Read back with `./bin/bootwright status --context "$CONTEXT" --output json` and the `lifecycle.blocks` entry whose `id` is the target block.
+
+| Drill | Target block | Interruption | Read-back |
+| --- | --- | --- | --- |
+| Interrupted image build | `cluster-media-sno` | Ctrl-C during the image build | entry `cluster-media-sno` reads not `done` after the interruption and `done` after the same apply |
+| Interrupted bootstrap wait | `cluster-install-sno` | Ctrl-C during the bootstrap wait | entry `cluster-install-sno` reads not `done` after the interruption and `done` after the same apply |
+| Interrupted installation wait | `cluster-install-sno` | Ctrl-C during the installation wait | entry `cluster-install-sno` reads not `done` after the interruption and `done` after the same apply |
+| Forced stop | `cluster-install-sno` | `kill -9` the apply process during the installation wait | entry `cluster-install-sno` reads `unknown`, then `done` after the next apply resolves it by observation |
+| NMState phases (B1125), with `addons.nmstate=true` | `addon-nmstate-sno` | Ctrl-C during object creation, the approval wait and the readiness wait | entry `addon-nmstate-sno` reads not `done` after the interruption and `done` after the same apply, with already-created objects `unchanged` |
+| MetalLB phases (B1125), with `addons.metallb=true` | `addon-metallb-sno` | Ctrl-C during the approval wait and between the resource and the pools | entry `addon-metallb-sno` reads not `done` after the interruption and `done` after the same apply, with already-created objects `unchanged` |
+| Interrupted installation cleanup (B462) | `cluster-media-sno` | Ctrl-C after the media block is removed; then destroy | entry `cluster-media-sno` reads not `done` after the interruption |
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`.
+
 ## Inputs
 
 | `--set` | Default | Effect | Needs |

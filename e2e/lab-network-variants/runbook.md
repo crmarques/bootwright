@@ -21,6 +21,18 @@ converges to its declared network and power-cycles once.
 The acceptance table at the end names the gates this case can cover. Features
 are optional; selecting them never removes either interruption drill.
 
+## Drills
+
+A drill counts only when its read-back names its target block ([Journey row](../../docs/acceptance.md#journey-row)). Read back with `./bin/bootwright status --context "$CONTEXT" --output json` and the `lifecycle.blocks` entry whose `id` is the target block.
+
+| Drill | Target block | Interruption | Read-back |
+| --- | --- | --- | --- |
+| Interrupted installation (B74) | `os-install-nv-bond`, `os-install-nv-vlan`, `os-install-nv-vlan-bond` | Ctrl-C once while a `[RUNNING]` Machine row shows `wait for the installer to write the disk and power the machine off` | entry `os-install-nv-bond`, `os-install-nv-vlan`, `os-install-nv-vlan-bond` of the interrupted Machine reads not `done` after the interruption and `done` after the same apply |
+| Interrupted network convergence (B326) | `os-install-nv-bond`, `os-install-nv-vlan`, `os-install-nv-vlan-bond` | Ctrl-C once while a `[RUNNING]` Machine row shows `apply the declared network, restart the machine and prove its network` | entry `os-install-nv-bond`, `os-install-nv-vlan`, `os-install-nv-vlan-bond` of the interrupted Machine reads not `done` after the interruption and `done` after the same apply |
+| Cut-off declaration (B326), context `nv-cutoff` | `os-install-nv-bond` | apply a declaration that sends the controller's replies to a next hop nobody answers, then render the corrected one | entry `os-install-nv-bond` reads `failed` on the refused apply and `done` after the corrected declaration |
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`.
+
 ## 1. Review the inputs
 
 Set these choices once in the Bash session used for the whole run. All four

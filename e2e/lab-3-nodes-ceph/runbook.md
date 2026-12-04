@@ -34,6 +34,20 @@ address and the three manager-eligible node addresses. The manager service can
 place its two instances on any of those nodes. The policy filters SSH ports
 only, so Ceph's service and data traffic follows the existing firewall policy.
 
+## Drills
+
+A drill counts only when its read-back names its target block ([Journey row](../../docs/acceptance.md#journey-row)). Read back with `./bin/bootwright status --context "$CONTEXT" --output json` and the `lifecycle.blocks` entry whose `id` is the target block.
+
+| Drill | Target block | Interruption | Read-back |
+| --- | --- | --- | --- |
+| Interrupted clusters stage (B492, B626) | `ceph-pool-rbd-data`, `ceph-filesystem-files` | Ctrl-C once while a pool or the filesystem block runs | entry `ceph-pool-rbd-data`, `ceph-filesystem-files` of the interrupted block reads not `done` after the interruption and `done` after the same apply |
+| MDS failover (B492) | `ceph-filesystem-files` | fail rank 0 while a client holds the mount; no apply | entry `ceph-filesystem-files` reads `done` before and after the failover |
+| Object failover (B477) | `ceph-gateway-objects` | stop one RGW daemon, not its guest; no apply | entry `ceph-gateway-objects` reads `done` before and after the failover |
+| One-host outage | `ceph-host-ceph-e2e-rhel-03` | `machine stop` of `rhel-03`, then `machine start`; no apply | entry `ceph-host-ceph-e2e-rhel-03` reads `done` after recovery and the settled apply |
+| Replay | `ceph-cluster-ceph-e2e` | apply and `diff --observe` on the finished context | entry `ceph-cluster-ceph-e2e` reads `done` with no new attempt |
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+
 ## 1. Choose the inputs
 
 | `--set` | Default | Effect |

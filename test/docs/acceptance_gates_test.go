@@ -43,7 +43,7 @@ func milestoneSourcePath(name string) bool {
 	if page, _ := path.Match("specs/milestones/*.md", name); page || name == milestoneStatusPath || name == acceptanceLedgerPath {
 		return true
 	}
-	if matched, _ := path.Match("e2e/*/runbook.md", name); matched {
+	if matched, _ := path.Match("e2e/*/runbook.md", name); matched || name == e2eReadmePath {
 		return true
 	}
 	return slices.ContainsFunc(coverageProfileTables, func(table struct{ path, heading string }) bool { return table.path == name })

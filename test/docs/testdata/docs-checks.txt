@@ -107,6 +107,8 @@ test/docs TestDocsCitedTestsExist
 test/docs TestDocsCodexRuleViolations
 test/docs TestDocsDecisionLinkViolations
 test/docs TestDocsDecisionLinksTargetTheirOwnEntry
+test/docs TestDocsE2EJourneyCheckFindsEachViolation
+test/docs TestDocsEveryE2ECaseHoldsItsDrillsAndItsProfileLink
 test/docs TestDocsEverySpecPageIsReachableFromTheIndex
 test/docs TestDocsExamplesAreIndexed
 test/docs TestDocsGitGuardForms

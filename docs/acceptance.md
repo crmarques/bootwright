@@ -158,6 +158,14 @@ A case's runbook holds its `## Drills` table, one row for each drill:
 A drill counts only when its read-back names its target block; a drill whose
 read-back does not is an observation.
 
+The section is `None: <reason>.` for a case with no deliberate drill, and ends
+with the line `Contract deviations open at this build: <keys>.`, the
+`contractKnownDeviations` keys (`<implementation>/<property>`) of the bindings
+the case plans, or `none`. `make docs-check` holds the table and the
+[case links](../e2e/README.md#cases-and-profiles); a test of `cmd/bootwright`
+holds each target block to the case's plans and the keys to
+`contractKnownDeviations()`.
+
 | Date | Build | Case | Profile | Subject | Drills | Facts | Deviations | Log digest | Accepted by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 

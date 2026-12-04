@@ -85,6 +85,22 @@ test, except where a step names a second terminal. An unexpected failure fails
 the run; retain its private records for cleanup and start again from the
 beginning on a clean host.
 
+## Drills
+
+A drill counts only when its read-back names its target block ([Journey row](../../docs/acceptance.md#journey-row)). Read back with `./bin/bootwright status --context "$CONTEXT" --output json` and the `lifecycle.blocks` entry whose `id` is the target block.
+
+| Drill | Target block | Interruption | Read-back |
+| --- | --- | --- | --- |
+| Interrupted installation (B74) | `os-install-ceph-01`, `os-install-ceph-02`, `os-install-ceph-03`, `os-install-ceph-04`, `os-install-app-01`, `os-install-client-01` | Ctrl-C once while a `[RUNNING]` Machine row shows `wait for the installer to write the disk and power the machine off` | entry `os-install-ceph-01`, `os-install-ceph-02`, `os-install-ceph-03`, `os-install-ceph-04`, `os-install-app-01`, `os-install-client-01` of the interrupted Machine reads not `done` after the interruption and `done` after the same apply |
+| Interrupted network convergence (B326) | `os-install-ceph-01`, `os-install-ceph-02`, `os-install-ceph-03`, `os-install-ceph-04`, `os-install-app-01`, `os-install-client-01` | Ctrl-C once while a `[RUNNING]` Machine row shows `apply the declared network, restart the machine and prove its network` | entry `os-install-ceph-01`, `os-install-ceph-02`, `os-install-ceph-03`, `os-install-ceph-04`, `os-install-app-01`, `os-install-client-01` of the interrupted Machine reads not `done` after the interruption and `done` after the same apply |
+| Transport loss (B1044, B1036) | `os-install-ceph-01`, `os-install-ceph-02`, `os-install-ceph-03`, `os-install-ceph-04`, `os-install-app-01`, `os-install-client-01` | reset every new connection the host makes to its own listener ports before an installation boots | entry `os-install-ceph-01`, `os-install-ceph-02`, `os-install-ceph-03`, `os-install-ceph-04`, `os-install-app-01`, `os-install-client-01` of each Machine reads `done` on the first apply |
+| Seed MON loss (B1020) | `ceph-cluster-ceph-e2e` | stop the bootstrap host's MON; no apply | entry `ceph-cluster-ceph-e2e` reads `done` after recovery |
+| MTU drift (B326) | `machine-client-01` | lower one guest-only MTU, then restore it; no apply | entry `machine-client-01` reads `done` before and after |
+| Bond failover | `ceph-host-ceph-e2e-ceph-02` | cut the active member of `ceph-02`'s bond, then restore it; no apply | entry `ceph-host-ceph-e2e-ceph-02` reads `done` after recovery |
+| Reboot (B326) | `machine-app-01` | restart all six guests | entry `machine-app-01` reads `done` before and after |
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+
 ## Single full apply
 
 This path tests whether a clean context reaches the whole desired state in

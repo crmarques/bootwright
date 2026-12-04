@@ -48,6 +48,12 @@ Run every numbered step in order in one Bash session from the checkout under
 test. An unexpected failure fails the run; retain its private records for
 cleanup and start again from the beginning on a clean host.
 
+## Drills
+
+None: the case runs no deliberate interruption or fault; its segregation checks are verification, not drills.
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+
 ## 1. Choose the inputs
 
 [values.yaml](values.yaml) holds the addresses, the VLAN id, guest sizes and the

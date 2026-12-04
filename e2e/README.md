@@ -39,6 +39,29 @@ its renders, each service switch its runbook offers included, listed there.
 | [lab-3-nodes-ocp-features](lab-3-nodes-ocp-features/runbook.md) | 3, larger host | 28 | 56 | 400 | [B721](../specs/milestones/m3.md#b721), [B724](../specs/milestones/m3.md#b724); IPv6: [B725](../specs/milestones/m3.md#b725), [B703](../specs/milestones/m1.md#b703) |
 | [lab-3-nodes-ceph-host-variants](lab-3-nodes-ceph-host-variants/runbook.md) | 3, larger host | 13 | 40 | 430 | [B484](../specs/milestones/m2.md#b484)'s P5 row |
 
+## Cases and profiles
+
+Each case is linked from exactly one place: the `E2E case` cell of a row of the
+[Ceph profile catalog](../specs/ceph-coverage.md#profile-catalog), the
+[OpenShift acceptance profiles](../specs/openshift-coverage.md#acceptance-profiles)
+or the [add-on acceptance profiles](../specs/add-on-coverage.md#acceptance-profiles),
+or the table below, for a case that qualifies no coverage profile. A profile
+with no case says `no e2e case`. `make docs-check` holds the links, and holds
+each runbook's `## Drills` section to the
+[Journey row](../docs/acceptance.md#journey-row) form.
+
+| Case | Why it has no coverage profile |
+| --- | --- |
+| [lab-rhel](lab-rhel/runbook.md) | managed-OS installation of one guest, which no coverage page profiles |
+| [lab-network-variants](lab-network-variants/runbook.md) | host-network shapes of managed-OS guests, which no coverage page profiles |
+| [lab-3-nodes-ceph](lab-3-nodes-ceph/runbook.md) | rehearses the three-node examples the Ceph catalog places outside it |
+| [lab-5-nodes-ceph-networks](lab-5-nodes-ceph-networks/runbook.md) | managed Networks under Ceph, outside the catalog |
+| [lab-5-nodes-ceph-stretch](lab-5-nodes-ceph-stretch/runbook.md) | the stretch rows, which the catalog places outside it |
+| [lab-6-nodes-ceph-network-matrix](lab-6-nodes-ceph-network-matrix/runbook.md) | the network matrix of managed Networks under Ceph, outside the catalog |
+| [lab-sno-fips-controller](lab-sno-fips-controller/runbook.md) | FIPS controller and isolated environments around the lab-sno shape |
+| [lab-sno-ceph-df](lab-sno-ceph-df/runbook.md) | a single-node rehearsal of the add-on profile addons-df, which accepts none |
+| [lab-sno-single-ceph-fdf](lab-sno-single-ceph-fdf/runbook.md) | an experimental single-host Ceph rehearsal that accepts none yet |
+
 CPUs, memory and disk are what the apply gate requires on the host: the
 declared guests plus the provider's reserve
 ([capacity admission](../specs/substrates.md#capacity-admission)). Memory is

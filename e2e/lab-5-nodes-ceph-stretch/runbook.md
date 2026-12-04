@@ -41,6 +41,20 @@ uses the manager IPs from the shared render values, since the manager
 Machines belong to the separate Ceph context. Re-render both contexts with
 the same values whenever those addresses change.
 
+## Drills
+
+A drill counts only when its read-back names its target block ([Journey row](../../docs/acceptance.md#journey-row)). Read back with `./bin/bootwright status --context "$CONTEXT" --output json` and the `lifecycle.blocks` entry whose `id` is the target block.
+
+| Drill | Target block | Interruption | Read-back |
+| --- | --- | --- | --- |
+| Continuation of the machines stage (B488) | `machine-ceph-01`, `machine-ceph-02`, `machine-ceph-03`, `machine-ceph-04` | Ctrl-C once while the installations run | entry `machine-ceph-01`, `machine-ceph-02`, `machine-ceph-03`, `machine-ceph-04` of the interrupted Machine reads not `done` after the interruption and `done` after the same apply |
+| Data-site loss and restored-site resynchronization | `ceph-host-ceph-stretch-ceph-01`, `ceph-host-ceph-stretch-ceph-02` | `machine stop --force` of `ceph-01,ceph-02`, then `machine start`; no apply | entry `ceph-host-ceph-stretch-ceph-01`, `ceph-host-ceph-stretch-ceph-02` reads `done` after `HEALTH_OK` returns |
+| Tiebreaker loss | `ceph-cluster-ceph-stretch` | stop the tiebreaker in `CTX_ARB`, then start it; no apply | entry `ceph-cluster-ceph-stretch` reads `done` before and after |
+| Inter-site and asymmetric partitions | `ceph-cluster-ceph-stretch` | drop the forwarded traffic between sites, then remove the rules; no apply | entry `ceph-cluster-ceph-stretch` reads `done` before and after |
+| Interrupted recovery | `ceph-host-ceph-stretch-ceph-02` | stop and start `ceph-02` while recovery shows; no apply | entry `ceph-host-ceph-stretch-ceph-02` reads `done` after `HEALTH_OK` returns |
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+
 ## 1. Choose the inputs
 
 | `--set` | Default | Effect |

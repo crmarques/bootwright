@@ -40,6 +40,19 @@ test. A successful run includes all checks for the selected inputs, the
 required drills and cleanup. An unexpected failure fails the run; retain its
 private records for cleanup. Run each other input variant from the beginning.
 
+## Drills
+
+A drill counts only when its read-back names its target block ([Journey row](../../docs/acceptance.md#journey-row)). Read back with `./bin/bootwright status --context "$CONTEXT" --output json` and the `lifecycle.blocks` entry whose `id` is the target block.
+
+| Drill | Target block | Interruption | Read-back |
+| --- | --- | --- | --- |
+| One-host outage | `ceph-host-ceph-e2e-rhel-03` | `machine stop` of `rhel-03`, then `machine start`; no apply | entry `ceph-host-ceph-e2e-rhel-03` reads `done` after recovery |
+| Bond failover, reboot and recovery | `ceph-host-ceph-e2e-rhel-02` | cut the bond's active virtual NIC of `rhel-02`, restore it, then reboot | entry `ceph-host-ceph-e2e-rhel-02` reads `done` after recovery |
+| Replay | `ceph-cluster-ceph-e2e` | apply on the finished context | entry `ceph-cluster-ceph-e2e` reads `done` with no new attempt |
+| Changed intent is refused | `ceph-pool-rbd-data` | edit the rendered pool document and apply | entry `ceph-pool-rbd-data` reads `done` and unchanged after the refusal |
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+
 ## 1. Choose the inputs
 
 Everything P5 varies is fixed in the templates: FIPS without OSPP, the TPM2

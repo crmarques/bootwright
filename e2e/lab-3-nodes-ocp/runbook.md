@@ -38,6 +38,21 @@ acceptance drills and cleanup. Stop on any unexpected failure; that attempt is
 not a successful run. Select features before rendering and keep them unchanged.
 Test another selection in a new complete run after cleanup.
 
+## Drills
+
+A drill counts only when its read-back names its target block ([Journey row](../../docs/acceptance.md#journey-row)). Read back with `./bin/bootwright status --context "$CONTEXT" --output json` and the `lifecycle.blocks` entry whose `id` is the target block.
+
+| Drill | Target block | Interruption | Read-back |
+| --- | --- | --- | --- |
+| Stalled node (B260) | `cluster-install-compact` | `machine stop` of `compact-03` after the three guests boot | entry `cluster-install-compact` reads `failed` or `unknown` naming the stalled node, never `done` |
+| Aged image (B66), with `AGED_IMAGE_DRILL=true` | `cluster-media-compact` | Ctrl-C after the media block completes and before boot; wait 25 hours | entry `cluster-media-compact` reads not `done` after the interruption and `done` after the same apply |
+| Interrupted boot (B66) | `cluster-install-compact` | Ctrl-C after the first node boots | entry `cluster-install-compact` reads not `done` after the interruption and `done` after the same apply |
+| Interrupted bootstrap wait (B66) | `cluster-install-compact` | Ctrl-C during the bootstrap wait | entry `cluster-install-compact` reads not `done` after the interruption and `done` after the same apply |
+| Interrupted installation wait (B66) | `cluster-install-compact` | Ctrl-C during the installation wait | entry `cluster-install-compact` reads not `done` after the interruption and `done` after the same apply |
+| Forced stop (B66) | `cluster-install-compact` | `kill -9` the apply process during the installation wait | entry `cluster-install-compact` reads `unknown`, then `done` after the next apply resolves it by observation |
+
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`.
+
 ## Inputs
 
 | `--set` | Default | Effect | Needs |
