@@ -522,8 +522,8 @@ combination under its own wording.
 The media block writes into `<work>/openshift/`, before it builds the image, the
 manifests its frozen request carries: each a core-kind object, named
 `bootwright-<nn>-<purpose>.yaml`, rendered from typed intent, never authored.
-The admitted kinds are `MachineConfig` and the operator `Network` named
-`cluster`. The `Network` source is `spec.networking.ovnKubernetesConfig`: when
+The admitted kinds are `MachineConfig`, `KubeletConfig` and the operator
+`Network` named `cluster`. The `Network` source is `spec.networking.ovnKubernetesConfig`: when
 it sets any field, the block writes `bootwright-00-ovn-network.yaml`, the
 `operator.openshift.io/v1` `Network` `cluster` with `defaultNetwork.type:
 OVNKubernetes` and the fields that are set
@@ -543,7 +543,19 @@ line and no DHCP `sourcedir`. Its name sorts after the installer's own
 `50-<role>s-chrony-configuration`, so the machine config operator writes this
 file. An address outside the `host` rule refuses at `$.spec.install.ntp`, and a
 frozen request admits a MachineConfig only in exactly this derived form, both
-pools together, each naming exactly the agent's `additionalNTPSources`. No other operator custom resource is one, because the bootstrap control
+pools together, each naming exactly the agent's `additionalNTPSources`. The
+one `KubeletConfig` source is `spec.kubelet.autoSizingReserved`: when it is
+`true`, the block writes `bootwright-20-master-kubelet.yaml` and
+`bootwright-21-worker-kubelet.yaml`, the `KubeletConfig`s
+`bootwright-master-kubelet` and `bootwright-worker-kubelet`
+(`machineconfiguration.openshift.io/v1`), each holding only
+`autoSizingReserved: true` and a `machineConfigPoolSelector` matching its
+pool's `pools.operator.machineconfiguration.openshift.io/<role>` label. The
+machine config operator renders a `KubeletConfig` at bootstrap
+(`RunKubeletBootstrap`), so the first boot of every node already carries the
+sized reservation. A frozen request admits a `KubeletConfig` only in exactly
+this derived form, both pools together
+(`TestOnlyTheDerivedKubeletConfigsAreAdmitted`). No other operator custom resource is one, because the bootstrap control
 plane retries a manifest whose kind it cannot map for 60 minutes after
 bootstrap and then fails it; such objects are applied after installation by the
 [cluster network block](#post-installation-network-configuration). A manifest

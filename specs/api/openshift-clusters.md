@@ -516,6 +516,20 @@ represented role is `all`, `controlPlane` alone is `masters`, and `worker`, `inf
 both is `workers`; the installer accepts no other selector, whatever its custom
 resource's enumeration lists.
 
+## Kubelet
+
+| Field | Type | Required | Default | Rule |
+| --- | --- | --- | --- | --- |
+| `spec.kubelet.autoSizingReserved` | boolean | no | `false` | `true` sizes each node's system memory and CPU reservation from its capacity instead of OpenShift's fixed default. |
+
+With `true`, installation writes one `KubeletConfig` per machine-config pool
+([install-time manifests](../openshift-clusters.md#install-time-manifests)),
+so every node, infra nodes in the worker pool included, starts with the sized
+reservation. OpenShift's fixed reservation is about 1 GiB of memory, which a
+node running virtualization or storage clients outgrows and then raises
+`SystemMemoryExceedsReservation`. Like the other install-time settings, a
+change installs the cluster again.
+
 ## Nodes
 
 `spec.nodes` is non-empty and, with its roles, the single source of native

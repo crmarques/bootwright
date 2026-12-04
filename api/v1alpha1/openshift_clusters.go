@@ -68,6 +68,7 @@ func openShiftClusterSchema() *Shape {
 		required("install", install),
 		field("networking", networking),
 		field("security", security),
+		field("kubelet", record(field("autoSizingReserved", boolean()))),
 		required("nodes", nonemptyArray(named(node))),
 	)
 }

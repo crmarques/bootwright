@@ -19,19 +19,55 @@ func installManifests(catalog api.Catalog, cluster api.Object, timeSources []str
 	if config := cluster.Spec().Get("networking", "ovnKubernetesConfig"); config.Present() && config.Len() != 0 {
 		result = append(result, InstallManifest{File: "bootwright-00-ovn-network.yaml", APIVersion: "operator.openshift.io/v1", Kind: "Network", Name: "cluster", Content: map[string]any{"apiVersion": "operator.openshift.io/v1", "kind": "Network", "metadata": map[string]any{"name": "cluster"}, "spec": map[string]any{"defaultNetwork": map[string]any{"type": "OVNKubernetes", "ovnKubernetesConfig": config.Native(api.NumberBinary)}}}})
 	}
-	if _, mirrored := managedservice.ImageMirror(catalog); !mirrored || len(timeSources) == 0 {
-		return result, nil
-	}
-	for _, source := range timeSources {
-		if !api.ValidLexical(api.LexicalHost, source) {
-			return nil, refusalAt("api.value", "$.spec.install.ntp", "the selected time server address "+strconv.Quote(source)+" is not a host name or IP address",
-				"correct the address of the NTPServer selected by "+cluster.Identity())
+	if _, mirrored := managedservice.ImageMirror(catalog); mirrored && len(timeSources) != 0 {
+		for _, source := range timeSources {
+			if !api.ValidLexical(api.LexicalHost, source) {
+				return nil, refusalAt("api.value", "$.spec.install.ntp", "the selected time server address "+strconv.Quote(source)+" is not a host name or IP address",
+					"correct the address of the NTPServer selected by "+cluster.Identity())
+			}
+		}
+		for _, role := range chronyRoles {
+			result = append(result, chronyManifest(role, timeSources))
 		}
 	}
-	for _, role := range chronyRoles {
-		result = append(result, chronyManifest(role, timeSources))
+	if cluster.Spec().Get("kubelet", "autoSizingReserved").Bool() {
+		for _, role := range chronyRoles {
+			result = append(result, kubeletManifest(role))
+		}
 	}
 	return result, nil
+}
+
+var kubeletFiles = map[string]string{"master": "bootwright-20-master-kubelet.yaml", "worker": "bootwright-21-worker-kubelet.yaml"}
+
+func kubeletName(role string) string {
+	return "bootwright-" + role + "-kubelet"
+}
+
+func kubeletManifest(role string) InstallManifest {
+	content := map[string]any{
+		"apiVersion": machineConfigVersion, "kind": "KubeletConfig",
+		"metadata": map[string]any{"name": kubeletName(role)},
+		"spec": map[string]any{
+			"autoSizingReserved":        true,
+			"machineConfigPoolSelector": map[string]any{"matchLabels": map[string]any{"pools.operator.machineconfiguration.openshift.io/" + role: ""}},
+		},
+	}
+	return InstallManifest{File: kubeletFiles[role], APIVersion: machineConfigVersion, Kind: "KubeletConfig", Name: kubeletName(role), Content: content}
+}
+
+func validateKubeletManifest(m InstallManifest) (string, error) {
+	for _, role := range chronyRoles {
+		if m.Name != kubeletName(role) || m.File != kubeletFiles[role] {
+			continue
+		}
+		got, err := canonicaljson.Encode(m.Content, canonicaljson.Bare)
+		if err != nil || canonicaljson.Prove(got, kubeletManifest(role).Content, canonicaljson.Bare) != nil {
+			return "", fmt.Errorf("install-time KubeletConfig %s differs from the derived content", m.Name)
+		}
+		return role, nil
+	}
+	return "", fmt.Errorf("install-time KubeletConfig %s is not a Bootwright kubelet configuration", m.Name)
 }
 
 const (
@@ -112,6 +148,7 @@ var manifestFilePattern = regexp.MustCompile(`^bootwright-[0-9]{2}-[a-z0-9-]+\.y
 
 func validateInstallManifests(manifests []InstallManifest) error {
 	previous := ""
+	var kubeletRoles []string
 	for _, m := range manifests {
 		if !manifestFilePattern.MatchString(m.File) || m.File <= previous {
 			return fmt.Errorf("install-time manifest filenames must be ordered unique top-level Bootwright YAML names")
@@ -123,6 +160,12 @@ func validateInstallManifests(manifests []InstallManifest) error {
 			if err := validateChronyManifest(m); err != nil {
 				return err
 			}
+		case m.Kind == "KubeletConfig" && m.APIVersion == machineConfigVersion:
+			role, err := validateKubeletManifest(m)
+			if err != nil {
+				return err
+			}
+			kubeletRoles = append(kubeletRoles, role)
 		default:
 			return fmt.Errorf("install-time manifest has unsupported kind or identity")
 		}
@@ -130,6 +173,9 @@ func validateInstallManifests(manifests []InstallManifest) error {
 		if !ok || metadata["name"] != m.Name || m.Content["apiVersion"] != m.APIVersion || m.Content["kind"] != m.Kind {
 			return fmt.Errorf("install-time manifest content differs from its identity")
 		}
+	}
+	if len(kubeletRoles) != 0 && !slices.Equal(kubeletRoles, chronyRoles) {
+		return fmt.Errorf("install-time KubeletConfigs must cover the master and worker pools together")
 	}
 	return nil
 }

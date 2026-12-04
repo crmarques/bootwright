@@ -296,3 +296,58 @@ func TestTheChronyManifestsAgreeWithEachOtherAndTheAgentConfiguration(t *testing
 		})
 	}
 }
+
+// A cluster that sets kubelet.autoSizingReserved gets one KubeletConfig per
+// pool, with or without the image mirror, and the machine config operator
+// renders them at bootstrap, so every node starts with the sized reservation.
+func TestAutoSizingReservedWritesBothPoolsKubeletConfigs(t *testing.T) {
+	cluster := api.NewObject(api.OpenShiftCluster, "cluster", api.MapValue(), api.MapValue(api.FieldValue{Name: "kubelet", Value: api.MapValue(api.FieldValue{Name: "autoSizingReserved", Value: api.BoolValue(true)})}))
+	manifests, err := installManifests(api.NewCatalog(nil), cluster, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateInstallManifests(manifests); err != nil {
+		t.Fatal(err)
+	}
+	matchesYAMLGolden(t, "install-kubelet-manifests", manifests)
+	for _, unset := range []api.Value{api.MapValue(), api.MapValue(api.FieldValue{Name: "kubelet", Value: api.MapValue(api.FieldValue{Name: "autoSizingReserved", Value: api.BoolValue(false)})})} {
+		none, err := installManifests(api.NewCatalog(nil), api.NewObject(api.OpenShiftCluster, "cluster", api.MapValue(), unset), nil)
+		if err != nil || len(none) != 0 {
+			t.Fatalf("manifests without autoSizingReserved = %v, %v", none, err)
+		}
+	}
+}
+
+func TestOnlyTheDerivedKubeletConfigsAreAdmitted(t *testing.T) {
+	derived := func() []InstallManifest {
+		return []InstallManifest{kubeletManifest("master"), kubeletManifest("worker")}
+	}
+	spec := func(m *InstallManifest) map[string]any { return m.Content["spec"].(map[string]any) }
+	tampered := map[string]func(ms []InstallManifest) []InstallManifest{
+		"auto sizing off": func(ms []InstallManifest) []InstallManifest { spec(&ms[0])["autoSizingReserved"] = false; return ms },
+		"an authored setting": func(ms []InstallManifest) []InstallManifest {
+			spec(&ms[0])["kubeletConfig"] = map[string]any{"maxPods": 500}
+			return ms
+		},
+		"another pool": func(ms []InstallManifest) []InstallManifest {
+			spec(&ms[0])["machineConfigPoolSelector"] = map[string]any{"matchLabels": map[string]any{"pools.operator.machineconfiguration.openshift.io/worker": ""}}
+			return ms
+		},
+		"another name": func(ms []InstallManifest) []InstallManifest {
+			ms[0].Name = "bootwright-infra-kubelet"
+			ms[0].Content["metadata"].(map[string]any)["name"] = ms[0].Name
+			return ms
+		},
+		"one pool alone": func(ms []InstallManifest) []InstallManifest { return ms[:1] },
+	}
+	if err := validateInstallManifests(derived()); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range tampered {
+		t.Run(name, func(t *testing.T) {
+			if validateInstallManifests(change(derived())) == nil {
+				t.Fatal("a KubeletConfig other than the derived pair was admitted")
+			}
+		})
+	}
+}
