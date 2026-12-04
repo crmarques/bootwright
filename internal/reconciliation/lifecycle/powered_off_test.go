@@ -165,14 +165,14 @@ func TestEveryRelaxCallSeesEveryPartItsStepRelaxes(t *testing.T) {
 	t.Parallel()
 	recorder := &partsRecorder{}
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "artifact", Object: "artifact"}}
-	removal, relaxation, err := relaxedRemoval(t.Context(), recorder, block, Removal{}, nil, map[string]bool{"provider": true, "artifact": true})
+	removal, relaxation, err := relaxedRemoval(t.Context(), recorder, block, Removal{}, map[string]string{"elsewhere": EraseRetain}, map[string]bool{"provider": true, "artifact": true})
 	want := []reconciliation.RelaxedLocus{{Machine: "artifact", Method: PoweredOff}, {Machine: "provider", Method: PoweredOff}}
 	if err != nil || !slices.Equal(relaxation.loci, want) || len(removal.Impacts) != 2 || len(recorder.seen) != 2 {
 		t.Fatalf("relaxed %+v %+v, calls %v (%v)", removal, relaxation, recorder.seen, err)
 	}
 	for _, seen := range recorder.seen {
-		if !slices.Equal(seen, want) {
-			t.Errorf("a Relax call saw the parts %v, want every part %v", seen, want)
+		if shown := append(slices.Clone(want), reconciliation.RelaxedLocus{Machine: "elsewhere", Method: EraseRetain}); !slices.Equal(seen, shown) {
+			t.Errorf("a Relax call saw the parts %v, want every part and the waived root %v", seen, shown)
 		}
 	}
 }
@@ -250,5 +250,73 @@ func TestPoweredOffAnAbandonmentMakesUselessRefusesAsUnneeded(t *testing.T) {
 	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Relaxations: abandoning("tie"), PoweredOff: []string{"provider"}}})
 	if firstCode(err) != authorizeUnneeded.Code || !strings.Contains(diagnostics.Of(err)[0].Message, "--authorize powered-off=provider") || len(h.capability.destroys) != 0 {
 		t.Fatalf("powered-off beside a withdrawing abandonment = %+v, destroys %v", diagnostics.Of(err), h.capability.destroys)
+	}
+}
+
+// poweringBesideAWaiver offers powered-off on the artifact step only while
+// the destroy waives the erase of the machine "waived", as a Ceph cluster
+// step offers it for a dead data host only while a kept root makes its
+// managers retire: that waiver is frozen on the waived machine's own step.
+type poweringBesideAWaiver struct{ *poweringOff }
+
+func (c *poweringBesideAWaiver) Loci(block reconciliation.Block) []Locus {
+	switch block.ID {
+	case "waived":
+		return []Locus{{Machine: "waived", Methods: []string{EraseRetain}}}
+	case "artifact":
+		provider := Locus{Machine: "provider", GuardsOthers: true}
+		if slices.Contains(relaxedLoci(block), reconciliation.RelaxedLocus{Machine: "waived", Method: EraseRetain}) {
+			provider.Methods = []string{PoweredOff}
+		}
+		return []Locus{provider, {Machine: "artifact", GuardsOthers: true}}
+	}
+	return nil
+}
+
+func (c *poweringBesideAWaiver) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (Removal, error) {
+	removal, err := c.poweringOff.Relax(ctx, block, method, machine)
+	if method == EraseRetain {
+		removal.Effects = append(removal.Effects, reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineDisk+"/wwn-0x5000000000000001",
+			"the Ceph data on the selected disks of "+machine, reconciliation.RetainedOperatorWaiver))
+	}
+	return removal, err
+}
+
+// A step that offers powered-off from a root another step waives reads that
+// plan-wide waiver at the plan and at a continuation, as its execution does:
+// powered-off beside the waiver is frozen on the step and continues, and
+// without the waiver it still refuses authorize.unneeded.
+func TestAPoweredOffPartReadsAWaivedRootOfAnotherStep(t *testing.T) {
+	t.Parallel()
+	h := scheduled(t, 1, definition("provider"), definition("artifact"), definition("waived"))
+	off := &poweringOff{testCapability: h.capability}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: &poweringBesideAWaiver{off}} })
+	if _, err := apply(h); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	_, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{PoweredOff: []string{"provider"}}})
+	if firstCode(err) != authorizeUnneeded.Code || len(h.capability.destroys) != 0 {
+		t.Fatalf("powered-off with every root erased = %v, effects %v", diagnostics.Of(err), h.capability.destroys)
+	}
+	command := Command{Relaxations: waiving("waived"), PoweredOff: []string{"provider"}}
+	preview, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: command})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Authorizations: preview.Authorizations, Command: command}); err == nil {
+		t.Fatal("the interrupted destroy completed")
+	}
+	artifact, _ := currentPlan(t, h).Block("artifact")
+	if artifact.Inverse == nil || !slices.Equal(artifact.Inverse.Relaxed, []reconciliation.RelaxedLocus{{Machine: "provider", Method: PoweredOff}}) {
+		t.Fatalf("the artifact step froze %+v", artifact.Inverse)
+	}
+	h.capability.outcomes = nil
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectNoEffect}}
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: preview.Authorizations, Command: command}); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if !slices.Equal(off.relaxations["waived"], []string{EraseRetain}) || !slices.Equal(off.relaxations["provider"], []string{PoweredOff}) {
+		t.Fatalf("the artifact step read the relaxations %v", off.relaxations)
 	}
 }

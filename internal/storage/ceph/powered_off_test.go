@@ -344,6 +344,54 @@ func TestAnAbandonedTiebreakerWithdrawsThePoweredOffPart(t *testing.T) {
 	}
 }
 
+// The offer and the execution read one root waiver: another host's erase=<y>:retain is frozen on y's erase
+// step, never on the cluster step, yet it makes the manager round run, so the cluster step offers powered-off
+// for a dead erased data host once the plan shows it that waiver, and the execution skips that host.
+func TestAnAbandonedTiebreakerBesideAWaivedRootKeepsThePoweredOffPart(t *testing.T) {
+	r := providedStretchRequest(t)
+	for index := range r.Hosts {
+		r.Hosts[index].Physical = !r.Hosts[index].Provided
+	}
+	e := tiebreakerExecution(t, r)
+	var data []string
+	for _, host := range r.Hosts {
+		if host.Physical && erasedRoot(host) {
+			data = append(data, host.Machine)
+		}
+	}
+	if len(data) < 2 {
+		t.Fatalf("the fixture has %d erased-root physical hosts", len(data))
+	}
+	waived, dead := data[0], data[1]
+	freezeRelaxed(&e, "tie", lifecycle.Abandon)
+	offered := func(block reconciliation.Block, machine string) bool {
+		return slices.ContainsFunc(New(api.CephCluster, nil).Loci(block), func(locus lifecycle.Locus) bool {
+			return locus.Machine == machine && slices.Contains(locus.Methods, lifecycle.PoweredOff)
+		})
+	}
+	if offered(e.Block, dead) {
+		t.Fatal("the cluster step offers powered-off with its tiebreaker abandoned and every root erased")
+	}
+	seen := e.Block
+	inverse := *e.Block.Inverse
+	inverse.Relaxed = append(slices.Clone(inverse.Relaxed), reconciliation.RelaxedLocus{Machine: waived, Method: lifecycle.EraseRetain})
+	seen.Inverse = &inverse
+	if !offered(seen, dead) || offered(seen, waived) {
+		t.Fatalf("the step shown the waiver of %s offers powered-off for %s=%v, for %s=%v", waived, dead, offered(seen, dead), waived, offered(seen, waived))
+	}
+	roots := map[string][]string{"tie": {lifecycle.Abandon}, waived: {lifecycle.EraseRetain}, dead: {lifecycle.PoweredOff}}
+	own := map[string][]string{"tie": {lifecycle.Abandon}, dead: {lifecycle.PoweredOff}}
+	if !retiresManagersOf(r, tiebreakerAbandoned(r, own), roots) {
+		t.Fatal("the waived root does not make the managers retire")
+	}
+	if got := poweredOffMachines(r, own, roots); !slices.Equal(got, []string{dead}) {
+		t.Fatalf("the manager round skips %v, not %s", got, dead)
+	}
+	if got := poweredOffMachines(r, own, map[string][]string{"tie": {lifecycle.Abandon}, dead: {lifecycle.PoweredOff}}); len(got) != 0 {
+		t.Fatalf("the manager round skips %v with every root erased", got)
+	}
+}
+
 // A Machine the plan keeps or abandons is never counted stopped on its power
 // proof, whatever the cluster step froze.
 func TestAKeptOrAbandonedMachineIsNeverCountedPoweredOff(t *testing.T) {
@@ -356,6 +404,46 @@ func TestAKeptOrAbandonedMachineIsNeverCountedPoweredOff(t *testing.T) {
 	for _, method := range []string{lifecycle.EraseRetain, lifecycle.Abandon} {
 		if got := poweredOffMachines(cluster, own, map[string][]string{off: {lifecycle.PoweredOff, method}}); len(got) != 0 {
 			t.Errorf("a Machine relaxed by %s counted powered off: %v", method, got)
+		}
+	}
+}
+
+// The cluster step states the manager round its execution runs: shown a
+// root another step waives, the abandonment of its tiebreaker still names
+// every manager host's power cycle, as retire() runs it from the plan-wide
+// waiver, and a powered-off host keeps none.
+func TestAnAbandonedTiebreakerBesideAWaivedRootStatesTheManagerRound(t *testing.T) {
+	r := providedStretchRequest(t)
+	for index := range r.Hosts {
+		r.Hosts[index].Physical = !r.Hosts[index].Provided
+	}
+	e := tiebreakerExecution(t, r)
+	var data []string
+	for _, host := range r.Hosts {
+		if host.Physical && erasedRoot(host) {
+			data = append(data, host.Machine)
+		}
+	}
+	waived, dead := data[0], data[1]
+	powerOn := func(machine string) string {
+		return "power on " + machine + ", stop the Ceph managers on " + machine + " and power it off"
+	}
+	block := e.Block
+	block.Inverse = &reconciliation.Inverse{Relaxed: []reconciliation.RelaxedLocus{{Machine: "tie", Method: lifecycle.Abandon}}}
+	abandoned, err := New(api.CephCluster, nil).Relax(context.Background(), block, lifecycle.Abandon, "tie")
+	if err != nil || slices.ContainsFunc(abandoned.Impacts, func(impact string) bool { return strings.HasPrefix(impact, "power on ") }) {
+		t.Fatalf("with every root erased the abandonment states %v (%v)", abandoned.Impacts, diagnostics.Of(err))
+	}
+	block.Inverse.Relaxed = append(block.Inverse.Relaxed, reconciliation.RelaxedLocus{Machine: waived, Method: lifecycle.EraseRetain}, reconciliation.RelaxedLocus{Machine: dead, Method: lifecycle.PoweredOff})
+	for _, method := range []struct{ name, machine string }{{lifecycle.Abandon, "tie"}, {lifecycle.PoweredOff, dead}} {
+		relaxed, err := New(api.CephCluster, nil).Relax(context.Background(), block, method.name, method.machine)
+		if err != nil {
+			t.Fatal(diagnostics.Of(err))
+		}
+		for _, machine := range managerRetirementMachines(r) {
+			if stated := slices.Contains(relaxed.Impacts, powerOn(machine)); stated == (machine == dead) {
+				t.Errorf("%s of %s beside the waived root of %s states %q %v: %v", method.name, method.machine, waived, powerOn(machine), stated, relaxed.Impacts)
+			}
 		}
 	}
 }

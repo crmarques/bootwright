@@ -187,7 +187,8 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 			parts = append(parts, reconciliation.RelaxedLocus{Machine: locus.Machine, Method: method})
 		}
 	}
-	for _, locus := range loci.Loci(withParts(block, parts)) {
+	seen := withWaivedRoots(withParts(block, parts), waivedMachines(methods))
+	for _, locus := range loci.Loci(seen) {
 		if poweredOff[locus.Machine] && relaxable(locus, PoweredOff) {
 			counted = append(counted, reconciliation.RelaxedLocus{Machine: locus.Machine, Method: PoweredOff})
 		}
@@ -202,7 +203,7 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 	var result Removal
 	relaxed := slices.SortedFunc(slices.Values(slices.Concat(parts, counted)), reconciliation.CompareRelaxed)
 	for index, locus := range slices.Concat(parts, counted) {
-		part, err := loci.Relax(ctx, withParts(block, relaxed), locus.Method, locus.Machine)
+		part, err := loci.Relax(ctx, withWaivedRoots(withParts(block, relaxed), waivedMachines(methods)), locus.Method, locus.Machine)
 		if err != nil {
 			return Removal{}, blockRelaxation{}, err
 		}
@@ -252,7 +253,11 @@ func withParts(block reconciliation.Block, parts []reconciliation.RelaxedLocus) 
 
 func (s Service) proveRelaxed(plan reconciliation.Plan, remedy string) error {
 	held := frozenLoci(plan)
+	var waived []string
 	for _, machine := range slices.Sorted(maps.Keys(held)) {
+		if slices.Contains(held[machine], EraseRetain) {
+			waived = append(waived, machine)
+		}
 		if slices.Contains(held[machine], PoweredOff) && (slices.Contains(held[machine], EraseRetain) || slices.Contains(held[machine], Abandon)) {
 			return destroyInverseMoved.Fail("the removal plan froze "+relaxationToken(machine, PoweredOff)+" beside another relaxation of Machine/"+machine+", which this executable never counts stopped", remedy)
 		}
@@ -260,7 +265,7 @@ func (s Service) proveRelaxed(plan reconciliation.Plan, remedy string) error {
 	for _, block := range plan.Blocks {
 		for _, locus := range relaxedLoci(block) {
 			loci, offers := s.capabilityOf(block).(RemovalLoci)
-			if offers && slices.ContainsFunc(loci.Loci(block), func(declared Locus) bool {
+			if offers && slices.ContainsFunc(loci.Loci(withWaivedRoots(block, waived)), func(declared Locus) bool {
 				return declared.Machine == locus.Machine && relaxable(declared, locus.Method)
 			}) {
 				continue
@@ -285,6 +290,27 @@ func (s Service) proveRelaxed(plan reconciliation.Plan, remedy string) error {
 		}
 	}
 	return nil
+}
+
+func waivedMachines(methods map[string]string) []string {
+	var machines []string
+	for machine, method := range methods {
+		if method == EraseRetain {
+			machines = append(machines, machine)
+		}
+	}
+	slices.Sort(machines)
+	return machines
+}
+
+func withWaivedRoots(block reconciliation.Block, waived []string) reconciliation.Block {
+	parts := slices.Clone(relaxedLoci(block))
+	for _, machine := range waived {
+		if part := (reconciliation.RelaxedLocus{Machine: machine, Method: EraseRetain}); !slices.Contains(parts, part) {
+			parts = append(parts, part)
+		}
+	}
+	return withParts(block, parts)
 }
 
 func frozenPart(block reconciliation.Block, machine, method string) bool {

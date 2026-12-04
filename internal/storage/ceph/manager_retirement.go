@@ -51,8 +51,8 @@ func managerRetirementMachines(r Request) []string {
 	return slices.Compact(machines)
 }
 
-func countsPoweredOff(r Request, machine string, own map[string][]string) bool {
-	return retiresManagersOf(r, tiebreakerAbandoned(r, own), own) && slices.Contains(managerRetirementMachines(r), machine) && !keptOrAbandoned(own[machine]) &&
+func countsPoweredOff(r Request, machine string, own, roots map[string][]string) bool {
+	return retiresManagersOf(r, tiebreakerAbandoned(r, own), roots) && slices.Contains(managerRetirementMachines(r), machine) && !keptOrAbandoned(own[machine]) &&
 		!slices.ContainsFunc(r.Hosts, func(host Host) bool { return host.Machine == machine && !erasedRoot(host) })
 }
 
@@ -63,7 +63,7 @@ func keptOrAbandoned(methods []string) bool {
 func poweredOffMachines(r Request, own, held map[string][]string) []string {
 	var machines []string
 	for _, machine := range managerRetirementMachines(r) {
-		if slices.Contains(own[machine], lifecycle.PoweredOff) && countsPoweredOff(r, machine, own) && !keptOrAbandoned(held[machine]) {
+		if slices.Contains(own[machine], lifecycle.PoweredOff) && countsPoweredOff(r, machine, own, held) && !keptOrAbandoned(held[machine]) {
 			machines = append(machines, machine)
 		}
 	}

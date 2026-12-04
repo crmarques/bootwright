@@ -439,7 +439,7 @@ func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
 	}
 	for _, machine := range installedMachines(r) {
 		locus := lifecycle.Locus{Machine: machine, GuardsOthers: true}
-		if countsPoweredOff(r, machine, ownRelaxations(block)) {
+		if countsPoweredOff(r, machine, ownRelaxations(block), ownRelaxations(block)) {
 			locus.Methods = []string{lifecycle.PoweredOff}
 		}
 		loci = append(loci, locus)
@@ -457,7 +457,7 @@ func (c Capability) Relax(ctx context.Context, block reconciliation.Block, metho
 		own[machine] = append(own[machine], method)
 	}
 	removal := retiringRemoval(coreRetiringOf(r, block.Object, own))
-	if method == lifecycle.PoweredOff && countsPoweredOff(r, machine, own) {
+	if method == lifecycle.PoweredOff && countsPoweredOff(r, machine, own, own) {
 		removal.Impacts = append(removal.Impacts, "count the managers of "+machine+" stopped only while its registered power control proves it off, never powering it on; its erase still runs")
 		return removal, nil
 	}
