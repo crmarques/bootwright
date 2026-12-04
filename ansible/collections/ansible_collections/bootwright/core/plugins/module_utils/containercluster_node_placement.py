@@ -7,7 +7,9 @@ apply to a node deleted since the read would create one, and ``spec.taints``
 is an atomic list an apply would own whole. Each patch adds only what the node
 lacks and is pinned by ``test`` operations on the uid, the whole label map and
 the whole spec it read, so another manager's label or taint is never removed,
-taken over or replaced, and a node that changed meanwhile refuses.
+taken over or replaced, and a node that changed meanwhile fails its patch. An
+unanswered read or a failed patch is read and planned again, five attempts ten
+seconds apart; a conflict with another manager's value refuses at once.
 """
 
 from __future__ import annotations
@@ -23,10 +25,18 @@ EFFECTS = ("NoSchedule", "PreferNoSchedule", "NoExecute")
 MAX_NODES = 128
 MAX_LABELS = 64
 CALL_SECONDS = 31
+ATTEMPTS = 5
+DELAY_SECONDS = 10
+# What oc prints when the API answered and refused this build's access, which no later attempt changes.
+DETERMINISTIC = re.compile(r"x509: |You must be logged in to the server|Error from server \(Forbidden\)")
 
 
 class Refused(Exception):
     """A placement that would overwrite or race another writer; the text names nodes and keys only."""
+
+
+class Transient(Refused):
+    """A refusal a fresh read and plan may clear: the API did not answer, or a node changed under the patch."""
 
 
 def _text(value, limit=317):
@@ -149,14 +159,22 @@ def patch_of(live, labels, taints):
 
 
 def place(oc, kubeconfig, nodes):
-    """Add every declared label and taint a node lacks, then read the placement back.
+    """Place_once, read and planned again after a read the API did not answer or a patch it refused, up to ATTEMPTS times.
 
-    Every node is read before any is written, and a conflict on any node
-    refuses the whole step with nothing written. A patch refused part way
-    leaves the nodes before it placed, which the next attempt reads back."""
-    live = read(oc, kubeconfig)
-    if live is None:
-        raise Refused("the cluster did not answer the read of its nodes, so no node was labelled or tainted; repeat the apply")
+    The patch is pinned to the node as it was read, so another controller's label or taint written meanwhile
+    fails the patch rather than being overwritten, and the next attempt plans over it. A conflict with another
+    manager's value and a refusal of this build's access are answered and never tried again."""
+    for attempt in range(ATTEMPTS):
+        try:
+            return place_once(oc, kubeconfig, nodes)
+        except Transient:
+            if attempt == ATTEMPTS - 1:
+                raise
+            time.sleep(DELAY_SECONDS)
+
+
+def plan(nodes, live):
+    """The pinned patch of each node that lacks any of its declaration; a conflict or an absent node refuses."""
     plans, conflicts = [], []
     for node in nodes:
         if node["name"] not in live:
@@ -168,11 +186,25 @@ def place(oc, kubeconfig, nodes):
     if conflicts:
         raise Refused("; ".join(conflicts)[:900] + "; another manager's value is never overwritten, so no node was labelled or tainted:"
                       " remove or correct the value on the node, or change the declaration")
+    return plans
+
+
+def place_once(oc, kubeconfig, nodes):
+    """Add every declared label and taint a node lacks, then read the placement back.
+
+    Every node is read before any is written, and a conflict on any node
+    refuses the whole step with nothing written. A patch refused part way
+    leaves the nodes before it placed, which the next attempt reads back."""
+    live = read(oc, kubeconfig)
+    if live is None:
+        raise Transient("the cluster did not answer the read of its nodes, so no node was labelled or tainted; repeat the apply")
+    plans = plan(nodes, live)
     for name, operations in plans:
         argv = ["patch", "node", name, "--type=json", "--field-manager", MANAGER, "--patch", json.dumps(operations), "--output", "name"]
-        code, ignored_output, ignored_error = native.run(oc, kubeconfig, argv, time.time() + CALL_SECONDS)
+        code, ignored_output, error = native.run(oc, kubeconfig, argv, time.time() + CALL_SECONDS)
         if code:
-            raise Refused("node %s changed since it was read, or the API refused its labels and taints; repeat the apply to read it again" % name)
+            refused = "node %s changed since it was read, or the API refused its labels and taints; repeat the apply to read it again" % name
+            raise (Refused if DETERMINISTIC.search(error) else Transient)(refused)
     result = observe(nodes, read(oc, kubeconfig))
     result["changed"] = bool(plans)
     return result

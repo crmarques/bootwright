@@ -40,16 +40,18 @@ def node(name, labels, taints=None, uid=None):
 class Cluster:
     """The nodes oc reads and patches, applying JSON patches as the API server does for the operations used here."""
 
-    def __init__(self, nodes, refuse_patch=False, answer=True):
+    def __init__(self, nodes, refuse_patch=False, answer=True, silent_reads=0, refusals=(), before_patch=None):
         self.nodes = {item["metadata"]["name"]: item for item in nodes}
         self.refuse_patch, self.answer = refuse_patch, answer
+        self.silent_reads, self.refusals, self.before_patch = silent_reads, list(refusals), before_patch
         self.calls = []
 
     def run(self, oc, kubeconfig, argv, deadline, body=None):
         assert (oc, kubeconfig) == (OC, KUBECONFIG) and body is None
         self.calls.append(argv)
         if argv[:2] == ["get", "nodes"]:
-            if not self.answer:
+            if not self.answer or self.silent_reads:
+                self.silent_reads = max(0, self.silent_reads - 1)
                 return 1, "", "error: the server is unavailable"
             return 0, json.dumps({"items": list(self.nodes.values())}), ""
         assert argv[:2] == ["patch", "node"] and "--field-manager" in argv
@@ -57,14 +59,20 @@ class Cluster:
         assert "--force-conflicts" not in argv and "--overwrite" not in argv
         if self.refuse_patch:
             return 1, "", 'The request is invalid: the server rejected our request due to an error in our request'
+        if self.refusals:
+            return 1, "", self.refusals.pop(0)
         target = self.nodes[argv[2]]
+        if self.before_patch:
+            self.before_patch(self, argv[2])
+            self.before_patch = None
         for operation in json.loads(argv[argv.index("--patch") + 1]):
             parts = [part.replace("~1", "/").replace("~0", "~") for part in operation["path"].split("/")[1:]]
             parent = target
             for part in parts[:-1]:
                 parent = parent[part]
             if operation["op"] == "test":
-                assert parent[parts[-1]] == operation["value"]
+                if parent[parts[-1]] != operation["value"]:
+                    return 1, "", "The request is invalid: the server rejected our request due to an error in our request"
             elif parts[-1] == "-":
                 parent.append(operation["value"])
             else:
@@ -80,6 +88,8 @@ def cluster(monkeypatch):
     def install(*nodes, **options):
         fake = Cluster(nodes, **options)
         monkeypatch.setattr(placement.native, "run", fake.run)
+        fake.naps = []
+        monkeypatch.setattr(placement.time, "sleep", fake.naps.append)
         return fake
     return install
 
@@ -200,3 +210,62 @@ def test_an_observation_reports_a_removed_label_and_never_patches(cluster):
 def test_a_malformed_request_is_refused_before_any_read(nodes):
     with pytest.raises(ValueError):
         placement.declared(nodes)
+
+
+def test_a_read_the_api_refused_is_read_again_before_any_write(cluster):
+    fake = cluster(*unplaced_cluster(), silent_reads=2)
+    result = placement.place(OC, KUBECONFIG, placement.declared(request_nodes()))
+    assert result["changed"] is True and result["unplaced"] == []
+    assert fake.naps == [10, 10] and [call[0] for call in fake.calls[:3]] == ["get", "get", "get"]
+
+
+def test_a_node_another_controller_changed_before_the_patch_is_read_and_planned_again(cluster):
+    def concurrent(fake, name):
+        fake.nodes[name]["metadata"]["labels"]["node.openshift.io/os_id"] = "rhcos"
+
+    fake = cluster(*unplaced_cluster(), before_patch=concurrent)
+    result = placement.place(OC, KUBECONFIG, placement.declared(request_nodes()))
+    assert result["unplaced"] == [] and fake.naps == [10]
+    assert [call[2] for call in fake.patches()] == ["worker-0", "worker-0", "infra-0"]
+    assert fake.nodes["worker-0"]["metadata"]["labels"]["node.openshift.io/os_id"] == "rhcos"
+    assert fake.nodes["worker-0"]["metadata"]["labels"]["example.test/rack"] == "rack-a"
+
+
+def test_a_transient_patch_failure_is_read_and_planned_again(cluster):
+    fake = cluster(*unplaced_cluster(), refusals=["Error from server (ServiceUnavailable): etcdserver: leader changed"])
+    assert placement.place(OC, KUBECONFIG, placement.declared(request_nodes()))["unplaced"] == []
+    assert fake.naps == [10]
+
+
+def test_a_placement_that_keeps_failing_stops_after_five_attempts(cluster):
+    fake = cluster(*unplaced_cluster(), refuse_patch=True)
+    with pytest.raises(placement.Refused, match="changed since it was read.*repeat the apply"):
+        placement.place(OC, KUBECONFIG, placement.declared(request_nodes()))
+    assert fake.naps == [10, 10, 10, 10] and len(fake.patches()) == 5
+
+
+def test_a_cluster_that_never_answers_stops_after_five_attempts(cluster):
+    fake = cluster(*unplaced_cluster(), answer=False)
+    with pytest.raises(placement.Refused, match="did not answer"):
+        placement.place(OC, KUBECONFIG, placement.declared(request_nodes()))
+    assert fake.naps == [10, 10, 10, 10] and fake.patches() == []
+
+
+@pytest.mark.parametrize("refusal", [
+    'Error from server (Forbidden): nodes "worker-0" is forbidden: User "x" cannot patch resource "nodes"',
+    "Unable to connect to the server: x509: certificate signed by unknown authority",
+    "error: You must be logged in to the server (Unauthorized)"])
+def test_a_deterministic_patch_refusal_is_never_retried(cluster, refusal):
+    fake = cluster(*unplaced_cluster(), refusals=[refusal])
+    with pytest.raises(placement.Refused, match="refused its labels and taints"):
+        placement.place(OC, KUBECONFIG, placement.declared(request_nodes()))
+    assert fake.naps == [] and len(fake.patches()) == 1
+
+
+def test_an_answered_conflict_is_never_retried(cluster):
+    nodes = list(unplaced_cluster())
+    nodes[1]["metadata"]["labels"]["example.test/rack"] = "rack-b"
+    fake = cluster(*nodes)
+    with pytest.raises(placement.Refused, match="with another value"):
+        placement.place(OC, KUBECONFIG, placement.declared(request_nodes()))
+    assert fake.naps == [] and len(fake.calls) == 1
