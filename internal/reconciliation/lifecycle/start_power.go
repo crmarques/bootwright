@@ -326,11 +326,12 @@ func (s Service) powerTargets(decided operationPlan) ([]reconciliation.Block, er
 		plan = decided.plan
 	}
 	var blocks []reconciliation.Block
+	off := offNeeds(plan)
 	for _, block := range plan.Blocks {
 		if err := s.misLinked(block); err != nil {
 			return nil, err
 		}
-		if s.realizes(block) {
+		if link, _ := s.ownHost(block); s.realizes(block) && (decided.verb != reconciliation.Destroy || off[link.Machine]) {
 			blocks = append(blocks, block)
 		}
 	}

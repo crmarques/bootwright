@@ -117,6 +117,9 @@ func (d decider) withPhases(ctx context.Context, store recordReader, decided ope
 	if err == nil && !decided.fresh {
 		err = d.proofs.proveKeptContracts(ctx, store, decided.plan, decided.operation)
 	}
+	if err == nil && !decided.fresh && staged(decided.operation) {
+		err = proveKeptProjection(Service{capabilities: d.capabilities}.keptColumn(decided.plan), decided.operation)
+	}
 	return decided, err
 }
 

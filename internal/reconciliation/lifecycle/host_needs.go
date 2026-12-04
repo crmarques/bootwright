@@ -1,10 +1,12 @@
 package lifecycle
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool, consumerHosts map[string][]string) (map[string][]reconciliation.HostNeed, map[string][]string) {
@@ -68,6 +70,65 @@ func (s Service) influenceOf(block reconciliation.Block, facts Facts) []string {
 	machines := slices.Concat(s.witnessHosts(block), facts.Machines(NodeOf), facts.OnlineRetirement, facts.OnlineKept)
 	slices.Sort(machines)
 	return slices.Compact(machines)
+}
+
+func offNeeds(plan reconciliation.Plan) map[string]bool {
+	off := map[string]bool{}
+	for _, block := range plan.Blocks {
+		if block.Inverse == nil {
+			continue
+		}
+		for _, need := range block.Inverse.Hosts {
+			off[need.Machine] = off[need.Machine] || need.Power == reconciliation.PowerOff
+		}
+	}
+	return off
+}
+
+func (s Service) keptRows(plan reconciliation.Plan, hosts map[string][]string) map[string][]reconciliation.HostNeed {
+	rows := map[string][]reconciliation.HostNeed{}
+	for id, kept := range hosts {
+		if block, found := plan.Block(id); found && len(kept) != 0 {
+			rows[id] = s.keptNeeds(block, kept)
+		}
+	}
+	return rows
+}
+
+func (s Service) keptColumn(plan reconciliation.Plan) map[string][]reconciliation.HostNeed {
+	hosts := map[string][]string{}
+	for _, block := range plan.Blocks {
+		hosts[block.ID] = frozenKeptHosts(block)
+	}
+	return s.keptRows(plan, hosts)
+}
+
+func proveKeptProjection(column map[string][]reconciliation.HostNeed, operation operationstore.Operation) error {
+	remedy := "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
+	recorded := map[string]string{}
+	for _, target := range operation.Stage.KeptPower {
+		recorded[target.Machine] = target.Power
+		if target.Power == operationstore.Reachable {
+			recorded[target.Machine] = operationstore.PoweredOn
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(column)) {
+		for _, need := range column[id] {
+			if recorded[need.Machine] != need.Power {
+				return destroyInverseMoved.Fail(
+					"the staged destroy froze that its kept Machine/"+need.Machine+" stays "+keptWord(recorded[need.Machine])+", and this executable computes that the step "+id+" needs it powered "+need.Power,
+					remedy)
+			}
+		}
+	}
+	return nil
+}
+
+func keptWord(power string) string {
+	if power == "" {
+		return "with no power need"
+	}
+	return "powered " + power
 }
 
 func sortedNeeds(rows []reconciliation.HostNeed) []reconciliation.HostNeed {

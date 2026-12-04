@@ -3463,7 +3463,9 @@ set, its own scope with what every staged destroy it `replaces` took back.
 - **Kept power targets.** The record freezes in `stage.keptPower` each Machine
   a `keptHosts` names, by its managed Machine step, with the state its steps
   need: `off`, or `on` when a step's removal runs there while it runs
-  (kept online in its `lifecycle.Facts`); a Machine needed both ways refuses
+  (kept online in its `lifecycle.Facts`), the projection of the rule g rows of
+  its [removal power column](#removal-power-column), which every continuation
+  proves again (`destroy.inverse-moved`); a Machine needed both ways refuses
   `destroy.stage-keeps-host`, and one needed on with no managed power step, a
   provided one, is frozen `reachable` and proved by the removal reaching it.
   Every invocation, fresh, replacing or continuing, proves each target in its
@@ -4565,7 +4567,13 @@ A step may hold an `off` and an `on` row on one Machine; across steps, an
 refuses the destroy before registration with `plan.power-conflict`, naming
 both steps and the Machine; two `on` needs never conflict. Every later
 decision recomputes the column and refuses `destroy.inverse-moved` when it
-differs.
+differs. A fresh destroy's entry set is the realizing steps of the Machines
+its frozen column needs `off`; an apply keeps its entry set.
+
+## Removal quiescence and order
+
+The [mutation safety](#mutation-safety) rules applied to removal: what must be
+quiet before a step runs, and the order of the online and pre-stop steps.
 
 ### Quiescence before removal
 

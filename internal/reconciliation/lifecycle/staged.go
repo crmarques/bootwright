@@ -699,16 +699,20 @@ func (s Service) retiresWith(whole reconciliation.Plan, block reconciliation.Blo
 }
 
 func (s Service) keptPower(name string, whole reconciliation.Plan, answer *keptAnswer) error {
+	var err error
+	answer.power, err = s.keptPowerOf(name, whole, s.keptRows(whole, answer.hosts))
+	return err
+}
+
+func (s Service) keptPowerOf(name string, whole reconciliation.Plan, rows map[string][]reconciliation.HostNeed) ([]operationstore.KeptPower, error) {
+	var kept []operationstore.KeptPower
 	needs, by := map[string]string{}, map[string]string{}
 	var machines []string
-	for _, id := range slices.Sorted(maps.Keys(answer.hosts)) {
-		power := operationstore.PoweredOff
-		if answer.online[id] {
-			power = operationstore.PoweredOn
-		}
-		for _, machine := range answer.hosts[id] {
+	for _, id := range slices.Sorted(maps.Keys(rows)) {
+		for _, row := range rows[id] {
+			machine, power := row.Machine, row.Power
 			if needs[machine] != "" && needs[machine] != power {
-				return destroyStageKeepsHost.Fail("the step "+by[machine]+" is taken back while Machine/"+machine+" is "+powerWord(needs[machine])+
+				return nil, destroyStageKeepsHost.Fail("the step "+by[machine]+" is taken back while Machine/"+machine+" is "+powerWord(needs[machine])+
 					", and the step "+id+" only while it is "+powerWord(power), "take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 			}
 			needs[machine], by[machine] = power, id
@@ -720,7 +724,7 @@ func (s Service) keptPower(name string, whole reconciliation.Plan, answer *keptA
 		found := false
 		for _, block := range whole.Blocks {
 			if s.realizes(block) && s.stepOf(block, machine) {
-				answer.power, found = append(answer.power, operationstore.KeptPower{Block: block.ID, Machine: machine, Power: needs[machine]}), true
+				kept, found = append(kept, operationstore.KeptPower{Block: block.ID, Machine: machine, Power: needs[machine]}), true
 			}
 		}
 		if !found && needs[machine] == operationstore.PoweredOn {
@@ -728,16 +732,16 @@ func (s Service) keptPower(name string, whole reconciliation.Plan, answer *keptA
 				return s.stepOf(block, machine)
 			})
 			if at >= 0 {
-				answer.power, found = append(answer.power, operationstore.KeptPower{Block: whole.Blocks[at].ID, Machine: machine, Power: operationstore.Reachable}), true
+				kept, found = append(kept, operationstore.KeptPower{Block: whole.Blocks[at].ID, Machine: machine, Power: operationstore.Reachable}), true
 			}
 		}
 		if !found {
-			return destroyStageKeepsHost.Fail("no step of this context can prove the kept Machine/"+machine+" "+powerWord(needs[machine]),
+			return kept, destroyStageKeepsHost.Fail("no step of this context can prove the kept Machine/"+machine+" "+powerWord(needs[machine]),
 				"take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 		}
 	}
-	slices.SortFunc(answer.power, func(x, y operationstore.KeptPower) int { return strings.Compare(x.Block, y.Block) })
-	return nil
+	slices.SortFunc(kept, func(x, y operationstore.KeptPower) int { return strings.Compare(x.Block, y.Block) })
+	return kept, nil
 }
 
 func powerWord(power string) string {

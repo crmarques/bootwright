@@ -159,3 +159,46 @@ func TestARetiredStepNeedsNoPowerAndItsMachineNeedsOff(t *testing.T) {
 		t.Fatalf("the machine step froze %v, want rhel-01 off", machine)
 	}
 }
+
+func TestAStagedDestroysKeptPowerIsTheProjectionOfItsFrozenColumn(t *testing.T) {
+	t.Parallel()
+	for name, continued := range map[string]Command{
+		"the staged destroy continued":  {Floor: string(reconciliation.StageClusters)},
+		"a plain destroy continuing it": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cluster := keptOnlineHarness(t, keptOnlineOptions{})
+			h := cluster.h
+			cluster.failApply(t)
+			cluster.storage.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
+			if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true}); err == nil {
+				t.Fatal("a staged destroy whose step is unknown completed")
+			}
+			removal, frozen := currentRecord(t, h)
+			storage := hostColumn(frozen, "storage")
+			for _, machine := range []string{"node-1", "provided-1"} {
+				if !slices.Contains(storage, reconciliation.HostNeed{Machine: machine, Power: reconciliation.PowerOn}) {
+					t.Fatalf("the staged destroy froze %v for storage, want %s on", storage, machine)
+				}
+			}
+			want := []operationstore.KeptPower{{Block: "node-1", Machine: "node-1", Power: operationstore.PoweredOn}, {Block: "provided-1", Machine: "provided-1", Power: operationstore.Reachable}}
+			if !slices.Equal(removal.Stage.KeptPower, want) {
+				t.Fatalf("the staged destroy recorded kept power %v, want %v", removal.Stage.KeptPower, want)
+			}
+			changeOperation(t, h, removal.ID, func(operation *operationstore.Operation) {
+				operation.Stage.KeptPower[0].Power = operationstore.PoweredOff
+			})
+			cluster.storage.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
+			before := untouchedOf(h)
+			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: continued, SkipConfirmation: true})
+			reported := diagnostics.Of(err)
+			if firstCode(err) != "destroy.inverse-moved" || !strings.Contains(reported[0].Message, "Machine/node-1") || !strings.Contains(reported[0].Remediation, removal.ID) {
+				t.Fatalf("a continuation whose kept power is not its column's projection returned %v", reported)
+			}
+			before.require(t, h)
+			if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Command: continued}); firstCode(err) != "destroy.inverse-moved" {
+				t.Fatalf("the dry run of a moved kept power = %v (%v)", diagnostics.Of(err), err)
+			}
+		})
+	}
+}
