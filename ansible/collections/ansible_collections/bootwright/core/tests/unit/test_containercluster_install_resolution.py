@@ -141,6 +141,22 @@ def test_every_frozen_name_and_one_beneath_the_wildcard_is_resolved_over_every_f
         {"address": ADDRESS, "name": PROBE, "wildcard": "*.apps.sno.lab.example.test"}]
 
 
+def test_a_name_that_fails_to_resolve_is_asked_again_before_the_refusal_decides():
+    resolve = one(lambda task: "ansible.builtin.command" in task, "resolve")
+    assert (resolve["retries"], resolve["delay"]) == (6, 10)
+    assert resolve["failed_when"] is False
+    until = resolve["until"]
+
+    def ended(result):
+        return Templar(loader=LOADER, variables={"containercluster_install_agent_resolution": result}).evaluate_conditional(until)
+
+    assert ended({"rc": 0, "stdout": WRONG}) is True
+    assert ended({"rc": 2}) is False and ended({"rc": 1}) is False
+    assert ended({"failed": True, "msg": "timed out"}) is False
+    assert refusal([registered(probe, WRONG, 0) for probe in probes()[:1]]
+                   + answering({})[1:]) is not None
+
+
 def test_the_wildcard_probe_answers_with_the_ingress_address():
     endpoints = [dict(endpoint, address="198.51.100.20") for endpoint in ENDPOINTS[:2]] + [ENDPOINTS[2]]
     assert probes(endpoints)[-1] == {"address": ADDRESS, "name": PROBE, "wildcard": "*.apps.sno.lab.example.test"}
