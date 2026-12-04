@@ -561,7 +561,7 @@ func TestAPowerPromptNamesTheMachineAndItsContextAndKeepsItsRefusal(t *testing.T
 		{PowerRequest{ContextName: "lab", Names: []string{"guest"}, Force: true}, Service.Restart, "restart-machine"},
 	} {
 		_, err := test.invoke(service(&boundary{}, runner, nil), context.Background(), test.request)
-		want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the " + test.kind + " confirmation is not configured"}}
+		want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the " + test.kind + " confirmation is not configured", Remediation: confirm.MissingRemedy}}
 		if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) {
 			t.Fatalf("an unconfirmable request = %+v, want %+v", reported, want)
 		}

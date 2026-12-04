@@ -258,7 +258,7 @@ func TestAnUnconfirmedRotationNamesItsContextAndTheCommandWithYes(t *testing.T) 
 	}
 	service.confirmer = nil
 	_, err = service.Rotate(context.Background(), EncryptionRotateRequest{ContextName: "fixture"})
-	want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the rotate-encryption confirmation is not configured"}}
+	want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the rotate-encryption confirmation is not configured", Remediation: confirm.MissingRemedy}}
 	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) || access.session.rotations != 0 {
 		t.Fatalf("an unconfirmable rotation = %+v, want %+v", reported, want)
 	}

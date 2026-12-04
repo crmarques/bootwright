@@ -94,13 +94,15 @@ func Required(confirmer Confirmer) Confirmer {
 	return confirmer
 }
 
+const MissingRemedy = "report this build: it supplies no confirmation, so it cannot run a command that asks one"
+
 type missing struct{}
 
 func (missing) Confirm(ctx context.Context, asked Question) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return diagnostics.NewFailure("runtime.internal", "the "+string(asked.Kind)+" confirmation is not configured", "")
+	return diagnostics.NewFailureWithRemediation("runtime.internal", "the "+string(asked.Kind)+" confirmation is not configured", "", MissingRemedy)
 }
 
 func (missing) Interactive() bool { return false }

@@ -70,3 +70,15 @@ func TestCatalogPurgeAsksOnlyForAnActualMutation(t *testing.T) {
 		t.Fatalf("partial mutation was not reported: %v", err)
 	}
 }
+
+// A purge whose composition supplied no confirmer refuses the question it
+// would ask, naming the remedy, and removes nothing.
+func TestCatalogPurgeWithNoConfirmerRefusesAndRemovesNothing(t *testing.T) {
+	store := &testStore{plan: Plan{Kind: Media, Entries: []Entry{{Name: "image"}}}}
+	service := Service{Store: store, References: noReferences, Present: func(context.Context, Plan) error { return nil }}
+	_, err := service.Purge(t.Context(), Request{Kind: Media})
+	want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the purge-media confirmation is not configured", Remediation: confirm.MissingRemedy}}
+	if got := diagnostics.Of(err); len(got) != 1 || got[0] != want[0] || store.commits != 0 {
+		t.Fatalf("a purge with no confirmer returned %+v and committed %d", got, store.commits)
+	}
+}

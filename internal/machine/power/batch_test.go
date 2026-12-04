@@ -290,7 +290,7 @@ func TestABatchAsksOneConfirmationNamingEveryMachine(t *testing.T) {
 	runner := &fleet{}
 	service, runtime, _ := batchService(0, runner, nil, nil, nil)
 	_, err := service.Restart(context.Background(), PowerRequest{ContextName: "lab", Names: []string{"zero", "metal"}, Force: true})
-	want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the restart-machine confirmation is not configured"}}
+	want := []diagnostics.Diagnostic{{Severity: "error", Code: "runtime.internal", Message: "the restart-machine confirmation is not configured", Remediation: confirm.MissingRemedy}}
 	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) || runtime.entered != 0 {
 		t.Fatalf("an unconfirmable batch = %+v and lent %d runtimes, want %+v", reported, runtime.entered, want)
 	}

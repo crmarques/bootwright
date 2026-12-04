@@ -280,7 +280,7 @@ question names the `Plan digest` its plan prints last (the `plan` member's
 first 12 hex characters), its steps, a staged destroy's floor and kept steps,
 the `data-loss` steps with the Machines and disks they affect, and any
 widening. A service with no confirmer refuses every question
-(`runtime.internal`). Only `y` or `yes`, case-insensitive with surrounding
+(`runtime.internal`), with a remedy to report the build. Only `y` or `yes`, case-insensitive with surrounding
 whitespace ignored, accepts. Read one answer of at most 64 bytes including LF
 without read-ahead. Decline, non-interactive input, cancellation or an I/O
 failure refuses, and the command performs none of the effects it asked about.

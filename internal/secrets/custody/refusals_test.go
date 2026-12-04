@@ -352,14 +352,14 @@ func TestAnUnconfirmedChangeNamesTheSecretAndTheCommandWithYes(t *testing.T) {
 					_, err := service.Set(ctx, SetRequest{Name: "token", Input: secrets.Input{ValueFile: "other"}})
 					return err
 				},
-				want: diagnostics.Diagnostic{Severity: "error", Code: "runtime.internal", Message: "the replace-secret confirmation is not configured"},
+				want: diagnostics.Diagnostic{Severity: "error", Code: "runtime.internal", Message: "the replace-secret confirmation is not configured", Remediation: confirm.MissingRemedy},
 			},
 			{
 				run: func() error {
 					_, err := service.Delete(ctx, DeleteRequest{Name: "token"})
 					return err
 				},
-				want: diagnostics.Diagnostic{Severity: "error", Code: "runtime.internal", Message: "the delete-secret confirmation is not configured"},
+				want: diagnostics.Diagnostic{Severity: "error", Code: "runtime.internal", Message: "the delete-secret confirmation is not configured", Remediation: confirm.MissingRemedy},
 			},
 		} {
 			if found := diagnostics.Of(probe.run()); !reflect.DeepEqual(found, []diagnostics.Diagnostic{probe.want}) {
