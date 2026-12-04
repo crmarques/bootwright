@@ -141,6 +141,7 @@ block dns-lab-dns
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-kubevirt-01
   Machine/kubevirt-01 machine-kubevirt-v1 stage machines request 33f51e910a61eb0b
   consumes data-loss
@@ -216,6 +217,7 @@ block ntp-lab-ntp
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block substrate-host-lab-kubevirt
   InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 56ac22e387a8497b
   depends machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05

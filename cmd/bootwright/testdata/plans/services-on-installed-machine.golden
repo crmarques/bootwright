@@ -204,6 +204,7 @@ block dns-rhel-fw-dns
   group remove-configuration machines rhel-fw
   group verify-absence machines rhel-fw
   effect data machine/rhel-fw/root "the service unit, listeners and content root of rhel-fw-dns" removed
+  effect regenerable-content machine/rhel-fw/root "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of rhel-fw-dns" leaves-with machine-rhel-fw
 block ntp-rhel-fw-ntp
   NTPServer/rhel-fw-ntp ntp-server-chrony-v1 stage infrastructure-services request 3d17435abbd0fbed
   impact close-listener 198.51.100.21:123
@@ -213,6 +214,7 @@ block ntp-rhel-fw-ntp
   group remove-configuration machines rhel-fw
   group verify-absence machines rhel-fw
   effect data machine/rhel-fw/root "the service unit, listeners and content root of rhel-fw-ntp" removed
+  effect regenerable-content machine/rhel-fw/root "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of rhel-fw-ntp" leaves-with machine-rhel-fw
 block os-install-rhel-01
   Machine/rhel-01 os-install-anaconda-v1 stage machines request 7d3623b6d7915942
   impact remove-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
@@ -231,6 +233,7 @@ block proxy-lab-proxy
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
+  effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
 block proxy-rhel-fw-proxy
   Proxy/rhel-fw-proxy proxy-squid-v1 stage infrastructure-services request 012d15e6d5cbb971
   impact close-listener 198.51.100.21:3128
@@ -240,6 +243,7 @@ block proxy-rhel-fw-proxy
   group remove-configuration machines rhel-fw
   group verify-absence machines rhel-fw
   effect data machine/rhel-fw/root "the service unit, listeners and content root of rhel-fw-proxy" removed
+  effect regenerable-content machine/rhel-fw/root "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of rhel-fw-proxy" leaves-with machine-rhel-fw
 block registry-lab-mirror
   Registry/lab-mirror registry-distribution-v1 stage infrastructure-services request 4ab86f6fe7c8374e
   impact close-listener 198.51.100.21:5000
@@ -249,6 +253,7 @@ block registry-lab-mirror
   group remove-configuration machines rhel-fw
   group verify-absence machines rhel-fw
   effect data machine/rhel-fw/root "the service unit, listeners and content root of lab-mirror" removed
+  effect regenerable-content machine/rhel-fw/root "the pulled image docker.io/library/registry@sha256:38907510915c3f1604c7e83d6ab602ab3020d092f73bdaed8696773693ff768c of lab-mirror" leaves-with machine-rhel-fw
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request f65e4c3bb5cb682e
   consumes data-loss
@@ -298,6 +303,7 @@ block dns-lab-dns
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-rhel-fw
   Machine/rhel-fw machine-libvirt-v1 stage machines request c4f90709166d5116
   consumes data-loss
@@ -324,6 +330,7 @@ block ntp-lab-ntp
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block os-package-tree-rhel-9-8-firewall
   MachineInstallProfile/rhel-9-8-firewall os-package-tree-v1 stage machines request 5b2f8d09aeba0e52
   exclusive path:/var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
@@ -341,6 +348,7 @@ block artifact-server-lab-artifacts
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
+  effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6a078f636a393449
   depends machine-rhel-01 machine-rhel-fw

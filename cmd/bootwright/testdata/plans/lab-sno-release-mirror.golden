@@ -205,6 +205,7 @@ block dns-lab-dns
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect regenerable-content controller "the pulled image 203.0.113.20:5000/docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-sno-01
   Machine/sno-01 machine-libvirt-v1 stage machines request 4987ab5011fc010a
   consumes data-loss
@@ -232,6 +233,7 @@ block ntp-lab-ntp
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect regenerable-content controller "the pulled image 203.0.113.20:5000/docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d3bde6876c60c78f
   depends cluster-media-sno
@@ -243,6 +245,7 @@ block artifact-server-lab-artifacts
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
+  effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block mirror-release-sno
   OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 4cdd0944e40d7a85
   exclusive registry-push:mirror-registry
@@ -259,6 +262,7 @@ block proxy-lab-proxy
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
+  effect regenerable-content controller "the pulled image 203.0.113.20:5000/docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 2b96a32087d55c62
   depends machine-sno-01
@@ -286,6 +290,7 @@ block registry-mirror-registry
   group verify-absence machines mirror
   survives mirror (removed by registry-mirror-registry)
   effect data machine/mirror/root "the service unit, listeners and content root of mirror-registry" removed
+  effect regenerable-content machine/mirror/root "the pulled image docker.io/library/registry@sha256:38907510915c3f1604c7e83d6ab602ab3020d092f73bdaed8696773693ff768c of mirror-registry" retained operator-owned-host
 block controller-mirrored-clients
   Environment/lab-sno-release-mirror controller-prerequisites stage controller request 27f53295367dd77c
   depends artifact-server-lab-artifacts cluster-install-sno cluster-media-sno dns-lab-dns machine-sno-01 mirror-images-lab-sno-release-mirror mirror-release-sno ntp-lab-ntp os-hostname-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt
@@ -309,6 +314,7 @@ block artifact-server-mirror-artifacts
   group verify-absence machines mirror
   survives mirror (removed by artifact-server-mirror-artifacts)
   effect data machine/mirror/root "the service unit, listeners and content root of mirror-artifacts" removed
+  effect regenerable-content machine/mirror/root "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of mirror-artifacts" retained operator-owned-host
 block machine-hardware-mirror
   Machine/mirror machine-hardware-v1 stage infrastructure-services request 502d82821ee7d388
   depends artifact-server-mirror-artifacts os-hostname-mirror registry-mirror-registry

@@ -174,9 +174,9 @@ func eraseEffects(request EraseRequest, relaxation string) []reconciliation.Loca
 	machine := request.Install.Identity.Object
 	var effects []reconciliation.LocatedEffect
 	for _, target := range effectiveTargets(request, relaxation) {
-		object := "the logical overwrite of " + eraseTargetName(target)
+		object := "the contents of " + eraseTargetName(target)
 		if target.Method == EraseMetadataClear {
-			object = "the metadata clear of " + eraseTargetName(target)
+			object = "the metadata regions of " + eraseTargetName(target)
 		}
 		effect := reconciliation.RemovedEffect(reconciliation.EffectDiskOverwrite, eraseLocation(request, target), object)
 		if relaxation == lifecycle.EraseRetain {

@@ -1507,8 +1507,8 @@ block physical-erase-ceph-dc1-01
   cluster-owner ceph-shape
   covers data-disks
   effect host-setting machine/ceph-dc1-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect disk-overwrite machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D01 "the metadata clear of serial:EXAMPLE-CEPH-DC1-01-D01" removed
-  effect disk-overwrite machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D02 "the metadata clear of serial:EXAMPLE-CEPH-DC1-01-D02" removed
+  effect disk-overwrite machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC1-01-D01" removed
+  effect disk-overwrite machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC1-01-D02" removed
 block physical-erase-ceph-dc1-02
   Machine/ceph-dc1-02 physical-erase-v1 stage machines request 598c1e5765799aac
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
@@ -1523,8 +1523,8 @@ block physical-erase-ceph-dc1-02
   cluster-owner ceph-shape
   covers data-disks
   effect host-setting machine/ceph-dc1-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect disk-overwrite machine/ceph-dc1-02/disk/EXAMPLE-CEPH-DC1-02-D01 "the metadata clear of serial:EXAMPLE-CEPH-DC1-02-D01" removed
-  effect disk-overwrite machine/ceph-dc1-02/disk/EXAMPLE-CEPH-DC1-02-D02 "the metadata clear of serial:EXAMPLE-CEPH-DC1-02-D02" removed
+  effect disk-overwrite machine/ceph-dc1-02/disk/EXAMPLE-CEPH-DC1-02-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC1-02-D01" removed
+  effect disk-overwrite machine/ceph-dc1-02/disk/EXAMPLE-CEPH-DC1-02-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC1-02-D02" removed
 block physical-erase-ceph-dc1-03
   Machine/ceph-dc1-03 physical-erase-v1 stage machines request 75b235afd3c4740e
   exclusive bmc-media:bmc-ceph-dc1-03.example.test:443
@@ -1539,8 +1539,8 @@ block physical-erase-ceph-dc1-03
   cluster-owner ceph-shape
   covers data-disks
   effect host-setting machine/ceph-dc1-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect disk-overwrite machine/ceph-dc1-03/disk/EXAMPLE-CEPH-DC1-03-D01 "the metadata clear of serial:EXAMPLE-CEPH-DC1-03-D01" removed
-  effect disk-overwrite machine/ceph-dc1-03/disk/EXAMPLE-CEPH-DC1-03-D02 "the metadata clear of serial:EXAMPLE-CEPH-DC1-03-D02" removed
+  effect disk-overwrite machine/ceph-dc1-03/disk/EXAMPLE-CEPH-DC1-03-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC1-03-D01" removed
+  effect disk-overwrite machine/ceph-dc1-03/disk/EXAMPLE-CEPH-DC1-03-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC1-03-D02" removed
 block physical-erase-ceph-dc2-01
   Machine/ceph-dc2-01 physical-erase-v1 stage machines request ebfaf1fff8c25e8a
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
@@ -1555,8 +1555,8 @@ block physical-erase-ceph-dc2-01
   cluster-owner ceph-shape
   covers data-disks
   effect host-setting machine/ceph-dc2-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect disk-overwrite machine/ceph-dc2-01/disk/EXAMPLE-CEPH-DC2-01-D01 "the metadata clear of serial:EXAMPLE-CEPH-DC2-01-D01" removed
-  effect disk-overwrite machine/ceph-dc2-01/disk/EXAMPLE-CEPH-DC2-01-D02 "the metadata clear of serial:EXAMPLE-CEPH-DC2-01-D02" removed
+  effect disk-overwrite machine/ceph-dc2-01/disk/EXAMPLE-CEPH-DC2-01-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC2-01-D01" removed
+  effect disk-overwrite machine/ceph-dc2-01/disk/EXAMPLE-CEPH-DC2-01-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC2-01-D02" removed
 block physical-erase-ceph-dc2-02
   Machine/ceph-dc2-02 physical-erase-v1 stage machines request 29b56e7c2c50d3a7
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
@@ -1571,8 +1571,8 @@ block physical-erase-ceph-dc2-02
   cluster-owner ceph-shape
   covers data-disks
   effect host-setting machine/ceph-dc2-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect disk-overwrite machine/ceph-dc2-02/disk/EXAMPLE-CEPH-DC2-02-D01 "the metadata clear of serial:EXAMPLE-CEPH-DC2-02-D01" removed
-  effect disk-overwrite machine/ceph-dc2-02/disk/EXAMPLE-CEPH-DC2-02-D02 "the metadata clear of serial:EXAMPLE-CEPH-DC2-02-D02" removed
+  effect disk-overwrite machine/ceph-dc2-02/disk/EXAMPLE-CEPH-DC2-02-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC2-02-D01" removed
+  effect disk-overwrite machine/ceph-dc2-02/disk/EXAMPLE-CEPH-DC2-02-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC2-02-D02" removed
 block physical-erase-ceph-dc2-03
   Machine/ceph-dc2-03 physical-erase-v1 stage machines request 3e8287a7796f642e
   exclusive bmc-media:bmc-ceph-dc2-03.example.test:443
@@ -1587,8 +1587,8 @@ block physical-erase-ceph-dc2-03
   cluster-owner ceph-shape
   covers data-disks
   effect host-setting machine/ceph-dc2-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
-  effect disk-overwrite machine/ceph-dc2-03/disk/EXAMPLE-CEPH-DC2-03-D01 "the metadata clear of serial:EXAMPLE-CEPH-DC2-03-D01" removed
-  effect disk-overwrite machine/ceph-dc2-03/disk/EXAMPLE-CEPH-DC2-03-D02 "the metadata clear of serial:EXAMPLE-CEPH-DC2-03-D02" removed
+  effect disk-overwrite machine/ceph-dc2-03/disk/EXAMPLE-CEPH-DC2-03-D01 "the metadata regions of serial:EXAMPLE-CEPH-DC2-03-D01" removed
+  effect disk-overwrite machine/ceph-dc2-03/disk/EXAMPLE-CEPH-DC2-03-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC2-03-D02" removed
 block ceph-erase-ceph-shape
   CephCluster/ceph-shape storage-ceph-physical-retirement-v1 stage machines request c71b33e6f2728fc4
   depends ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
@@ -1658,8 +1658,8 @@ block machine-enrollment-ceph-dc3-arbiter
   cluster-owner ceph-shape
   retains the home data of bootwright
   survives ceph-dc3-arbiter (removed by machine-enrollment-ceph-dc3-arbiter)
-  effect credential machine/ceph-dc3-arbiter/root "the managed SSH and sudo grants of bootwright" removed
-  effect data machine/ceph-dc3-arbiter/root "the home data of bootwright" retained operator-owned-host
+  effect credential machine/ceph-dc3-arbiter/root "the account bootwright and its managed SSH and sudo grants, deleted with userdel" removed
+  effect data machine/ceph-dc3-arbiter/root "the home data of bootwright, archived under /home/.bootwright-retired" retained operator-owned-host
 block controller-mirrored-clients
   Environment/env-ha-shape controller-prerequisites stage controller request f775c6b40cf76888
   depends addon-fdf-ocp-east addon-fdf-ocp-west ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-erase-ceph-shape ceph-filesystem-cephfs ceph-gateway-rgw-default ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-image-ceph-shape ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-pool-rbd ceph-pool-rgw-default ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape cluster-install-ocp-east cluster-install-ocp-west cluster-media-ocp-east cluster-media-ocp-west machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc1-03 machine-ceph-dc2-01 machine-ceph-dc2-02 machine-ceph-dc2-03 machine-ocp-east-01 machine-ocp-east-02 machine-ocp-east-03 machine-ocp-west-01 machine-ocp-west-02 machine-ocp-west-03 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc1-03 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-firewall-ceph-dc2-03 os-firewall-ceph-dc3-arbiter os-firewall-prepare-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03 os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
@@ -1691,6 +1691,7 @@ block artifact-server-artifact-server
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of artifact-server" removed
+  effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of artifact-server" retained shared-host-software
 block os-firewall-controller
   Machine/controller os-host-firewall-v1 stage infrastructure-services request 464a2daa1ae956ca
   depends artifact-server-artifact-server controller-mirrored-clients

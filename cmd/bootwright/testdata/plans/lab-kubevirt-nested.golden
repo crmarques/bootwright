@@ -241,6 +241,7 @@ block proxy-lab-proxy
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
+  effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
 block cluster-media-child
   OpenShiftCluster/child cluster-media-agent-v1 stage clusters request d22a6432a60ee02e
   depends cluster-install-child
@@ -344,6 +345,7 @@ block dns-lab-dns
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
 block machine-host-01
   Machine/host-01 machine-libvirt-v1 stage machines request 6f397e1db8717471
   consumes data-loss
@@ -405,6 +407,7 @@ block ntp-lab-ntp
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ff9051f081889e03
   depends cluster-media-host
@@ -416,6 +419,7 @@ block artifact-server-lab-artifacts
   group remove-configuration machines controller
   group verify-absence machines controller
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
+  effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 52a1b8629aac65d5
   depends machine-host-01 machine-host-02 machine-host-03

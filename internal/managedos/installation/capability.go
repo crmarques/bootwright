@@ -387,9 +387,11 @@ func (c Capability) Unregistered(ctx context.Context, block reconciliation.Block
 	removal.Impacts = slices.DeleteFunc(removal.Impacts, func(impact string) bool {
 		return slices.Contains([]string{"power-on ", "power-off ", "unregister-subscription "}, strings.TrimSuffix(impact, machine))
 	})
-	removal.Effects = slices.DeleteFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
-		return effect.Class == reconciliation.EffectCredential
-	})
+	for index, effect := range removal.Effects {
+		if effect.Class == reconciliation.EffectCredential && effect.Disposition.Kind == reconciliation.DispositionRemoved {
+			removal.Effects[index] = reconciliation.LeftEffect(effect.Class, effect.Location, effect.Object)
+		}
+	}
 	return removal, true, nil
 }
 

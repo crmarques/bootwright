@@ -222,7 +222,10 @@ func (s Service[R, E]) Removal(ctx context.Context, block reconciliation.Block) 
 		Description: s.describe(reconciliation.Destroy, frame),
 		Impacts:     impacts(reconciliation.Destroy, frame),
 		Groups:      s.groups(reconciliation.Destroy, frame),
-		Effects:     []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectData, frame.Placement.Location(), "the service unit, listeners and content root of "+block.Object)},
+		Effects: []reconciliation.LocatedEffect{
+			reconciliation.RemovedEffect(reconciliation.EffectData, frame.Placement.Location(), "the service unit, listeners and content root of "+block.Object),
+			reconciliation.RetainedEffect(reconciliation.EffectRegenerable, frame.Placement.Location(), pulledImage(frame.Image, block.Object), reconciliation.RetainedSharedSoftware),
+		},
 	}, nil
 }
 
@@ -444,4 +447,11 @@ func (s Service[R, E]) Hosts(block reconciliation.Block) ([]capability.HostUse, 
 		return []capability.HostUse{}, nil
 	}
 	return []capability.HostUse{{Machine: placement.Machine, Use: capability.Listens}}, nil
+}
+
+func pulledImage(image, service string) string {
+	if object := "the pulled image " + image + " of " + service; image != "" && len(object) <= 200 {
+		return object
+	}
+	return "the pulled image of " + service
 }
