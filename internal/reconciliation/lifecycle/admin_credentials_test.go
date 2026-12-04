@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -30,6 +32,7 @@ type credentialCapability struct {
 	refusals  map[string]error
 	generated int
 	order     []string
+	material  []map[string]secrets.Material
 }
 
 var consoleLogin = AdminLogin{Name: "console", User: "kubeadmin", Output: "admin-password", Seed: "seed", Custody: AdminProducedPassword}
@@ -40,7 +43,8 @@ func (c *credentialCapability) AdminLogins(block reconciliation.Block) ([]AdminL
 	}
 	return []AdminLogin{consoleLogin}, nil
 }
-func (c *credentialCapability) AdminCredentialIdentity(_ context.Context, _ Execution, login AdminLogin) (string, error) {
+func (c *credentialCapability) AdminCredentialIdentity(_ context.Context, e Execution, login AdminLogin) (string, error) {
+	c.material = append(c.material, maps.Clone(e.Material))
 	if login.Custody == AdminProducedPassword {
 		return "original-cluster-admin", nil
 	}
@@ -269,5 +273,31 @@ func TestAnUnconfiguredLifecycleRefusesAdminCredentialUpdatesAsUnimplemented(t *
 				t.Fatalf("update = %+v (%v), want the unimplemented refusal", result, err)
 			}
 		})
+	}
+}
+
+// An administrator credential update lends its block only what the block
+// declares: a Secret it holds as a trust anchor reaches it without its
+// private key.
+func TestAdminCredentialUpdateLendsItsBlockOnlyItsDeclaredParts(t *testing.T) {
+	t.Parallel()
+	h, capability := adminHarness(t)
+	h.capability.secrets = []string{"edge-tls"}
+	h.capability.anchors = map[string][]string{"credential-cluster": {"edge-tls"}}
+	h.binder.material["edge-tls"] = servingMaterial()
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatalf("%+v", err)
+	}
+	request := UpdateAdminCredentialsRequest{ContextName: testContextName, Name: "edge", SkipConfirmation: true}
+	if _, err := h.service.AdminCredentials().UpdateAdminCredentials(context.Background(), request); err != nil {
+		t.Fatalf("%+v", err)
+	}
+	if len(capability.material) == 0 {
+		t.Fatal("the update lent nothing")
+	}
+	for _, lent := range capability.material {
+		if parts := lent["edge-tls"].Parts(); !slices.Equal(parts, []secrets.Part{secrets.CertificatePart}) {
+			t.Fatalf("the update was lent the parts %v of its trust anchor", parts)
+		}
 	}
 }

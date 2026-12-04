@@ -20,11 +20,13 @@ const (
 	ConsumeRegisteredPower MaterialConsumer = "registered power"
 	ConsumeDiffObservation MaterialConsumer = "diff observation"
 	ConsumeRootReset       MaterialConsumer = "root reset"
+	ConsumeSignOn          MaterialConsumer = "sign-on"
+	ConsumeAdminCredential MaterialConsumer = "admin credential"
 )
 
 var MaterialConsumers = []MaterialConsumer{
 	ConsumeAttempt, ConsumeStartCheck, ConsumeBindingProof, ConsumeQuiescence, ConsumeStartPower,
-	ConsumeKeptPower, ConsumeRegisteredPower, ConsumeDiffObservation, ConsumeRootReset,
+	ConsumeKeptPower, ConsumeRegisteredPower, ConsumeDiffObservation, ConsumeRootReset, ConsumeSignOn, ConsumeAdminCredential,
 }
 
 // lendDeclaration is each Secret a consumer reads with its parts; nil lends every part.

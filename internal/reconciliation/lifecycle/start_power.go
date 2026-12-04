@@ -493,6 +493,11 @@ func (s Service) readStartPower(ctx context.Context, target startTarget, launch 
 			}
 		}
 	}
+	material, err := LentMaterial(s.capabilityOf(probe.Block), probe.Block, ConsumeStartPower, material)
+	if err != nil {
+		return Quiescence{}, err
+	}
+	defer clearMaterial(material)
 	var current []string
 	for _, name := range target.references {
 		if probe.ApplyOperation == "" || slices.Contains(rebinds, name) {

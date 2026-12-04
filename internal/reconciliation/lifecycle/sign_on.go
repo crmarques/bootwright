@@ -365,9 +365,10 @@ func (s SignOnService) signOnExecution(ctx context.Context, tx Transaction, stor
 	if err != nil {
 		return Execution{}, err
 	}
-	lent := make(map[string]secrets.Material, len(material))
-	for key, value := range material {
-		lent[key] = value
+	capability, _ := s.capabilities.Resolve(basis.block.Kind, basis.block.Implementation)
+	lent, err := LentMaterial(capability, basis.block, ConsumeSignOn, material)
+	if err != nil {
+		return Execution{}, err
 	}
 	return Execution{Context: tx.Identity().Name, Incarnation: tx.Identity().Incarnation, Block: basis.block, ApplyOperation: basis.owner.ID, ApplyRegistered: basis.owner.Created,
 		PreviousEvidence: own.Evidence, Proved: proved, ApplyProved: proved, Material: lent, Launch: launch,

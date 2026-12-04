@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -12,11 +14,15 @@ import (
 
 type secretReader struct {
 	*powerMachine
-	seen map[string]string
+	seen  map[string]string
+	parts func(Probe)
 }
 
 func (r *secretReader) StartPower(ctx context.Context, probe Probe) (Quiescence, error) {
 	r.seen = map[string]string{}
+	if r.parts != nil {
+		r.parts(probe)
+	}
 	for name, material := range probe.Material {
 		value, _ := material.Part(secrets.ValuePart)
 		r.seen[name] = string(value)
@@ -37,7 +43,11 @@ func powerCredentialFixture(t *testing.T) (*harness, *secretReader, startTarget)
 	}
 	h.binder.pins = map[string]map[string]string{"bind-1": {"bmc": "bmc-v1", "other": "other-v1"}}
 	reader := &secretReader{powerMachine: &powerMachine{testCapability: &testCapability{}, state: Quiescent}}
-	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "machine-node-a", Object: "node-a"}}
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{claimResolver{}.Bindings()[0]: claimingMachine("machine-first-v1", "node-a")}
+	})
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "machine-node-a", Kind: "Machine", Object: "node-a", Implementation: "machine-first-v1",
+		Request: json.RawMessage(`{"credentialsRef":"bmc","otherRef":"other"}`)}}
 	return h, reader, startTarget{reader: reader, binding: "bind-1", references: []string{"bmc"}, probe: Probe{Admission: true, Context: "lab", Block: block, ApplyOperation: "apply-1"}}
 }
 
@@ -97,5 +107,24 @@ func TestStartPowerRefusesAnOwnerWhoseBindingCannotSupplyTheCredentials(t *testi
 	target.probe.ApplyOperation, target.binding = "", ""
 	if _, err := h.service.readStartPower(cancelled, target, prerequisites.PythonLaunch{}, nil); err == nil || len(reader.powerMachine.readings) != 0 {
 		t.Fatalf("a cancelled credential read still read the machine: %v", err)
+	}
+}
+
+// A start power reading is lent a Secret its Machine holds as a trust anchor
+// without the anchor's private key.
+func TestStartPowerLendsATrustAnchorWithoutItsPrivateKey(t *testing.T) {
+	ctx := context.Background()
+	h, reader, target := powerCredentialFixture(t)
+	machine := claimingMachine("machine-first-v1", "node-a")
+	machine.anchors = map[string][]string{"machine-node-a": {"bmc"}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = claimResolver{claimResolver{}.Bindings()[0]: machine} })
+	h.binder.versionMaterial["bmc-v1"] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.CertificatePart: []byte("CERT"), secrets.PrivateKeyPart: []byte("KEY")})
+	var parts []secrets.Part
+	reader.parts = func(probe Probe) { parts = probe.Material["bmc"].Parts() }
+	if _, err := h.service.readStartPower(ctx, target, prerequisites.PythonLaunch{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(parts, []secrets.Part{secrets.CertificatePart}) {
+		t.Fatalf("the start power reading was lent the parts %v of a trust anchor", parts)
 	}
 }

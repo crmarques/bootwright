@@ -971,9 +971,14 @@ func (s AdminCredentialService) adminCredentialExecution(ctx context.Context, tx
 	if err != nil {
 		return Execution{}, err
 	}
+	capability, _ := s.capabilities.Resolve(login.block.Kind, login.block.Implementation)
+	lent, err := LentMaterial(capability, login.block, ConsumeAdminCredential, material)
+	if err != nil {
+		return Execution{}, err
+	}
 	execution := Execution{Context: tx.Identity().Name, Incarnation: tx.Identity().Incarnation, Block: login.block,
 		ApplyOperation: owner.ID, ApplyRegistered: owner.Created, PreviousEvidence: own.Evidence, Proved: proved, ApplyProved: proved,
-		Material: maps.Clone(material), Launch: launch,
+		Material: lent, Launch: launch,
 		LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 			return s.execution.locateTool(inner, store, tx.Controller(), tx.Identity().Name, basis.operation, basis.plan, tool)
 		},

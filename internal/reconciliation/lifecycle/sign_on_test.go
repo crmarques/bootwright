@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 const signOnBlock = "ceph-signon-edge"
@@ -396,5 +397,29 @@ func TestAResumeRefusedBeforeAnyEffectKeepsTheSuspension(t *testing.T) {
 	}
 	if suspensionStateOn(h) != SignOnSuspended || !slices.Equal(capability.seen[len(capability.seen)-1:], []string{"resume@resuming"}) {
 		t.Fatalf("a resume refused before any effect left %s after %q", suspensionStateOn(h), capability.seen)
+	}
+}
+
+// A sign-on change lends its block only what the block declares: a Secret it
+// holds as a trust anchor reaches it without its private key.
+func TestSignOnLendsItsBlockOnlyItsDeclaredParts(t *testing.T) {
+	t.Parallel()
+	h, capability := signOnHarness(t, false)
+	h.capability.secrets = []string{"edge-tls"}
+	h.capability.anchors = map[string][]string{signOnBlock: {"edge-tls"}}
+	h.binder.material["edge-tls"] = servingMaterial()
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if _, err := h.service.SignOn().Suspend(context.Background(), signOnAsked()); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if len(capability.executionsSuspension) == 0 {
+		t.Fatal("the suspend ran nothing")
+	}
+	for _, e := range capability.executionsSuspension {
+		if parts := e.Material["edge-tls"].Parts(); !slices.Equal(parts, []secrets.Part{secrets.CertificatePart}) {
+			t.Fatalf("the sign-on was lent the parts %v of its trust anchor", parts)
+		}
 	}
 }

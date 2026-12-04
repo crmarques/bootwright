@@ -221,15 +221,17 @@ to the secret type; weak fallback randomness is forbidden.
 The engine reopens a step's binding whole but hands a block's Go code only what
 the block's capability declares for the kind of read: an attempt of any
 operation, a start check, a binding proof, a quiescence probe, a start power
-proof, a kept power read, a registered power transition, a diff observation and
-a root reset. A block is lent the Secrets its `SecretReferences` names, a
+proof, a kept power read, a registered power transition, a diff observation, a
+root reset, a sign-on suspension or resumption and an administrator credential
+update. A block is lent the Secrets its `SecretReferences` names, a
 Secret it classes a trust anchor without its private key or password, and a
 root reset only the Secrets the reset names. The plan-time host-key qualifier
 is lent only the value of the known_hosts Secret its claim names. A run's files
 are cut from that lend, and the map the engine lends is emptied when the call
 returns; a declaration the capability cannot state refuses with
-`lend.undeclared`. Only the lend functions read the reopened bindings
-(`TestOnlyTheLendFunctionsReadTheReopenedBindings`), and every corpus block
+`lend.undeclared`. Every reader of a reopened binding hands a capability only
+that lend, and only the lend functions read a step's reopened bindings
+(`TestOnlyTheLendFunctionsReadTheReopenedBindings`); every corpus block
 answers alike with its declared lend and with the whole binding
 (`TestEveryBlockReadsOnlyWhatItsCapabilityDeclares`).
 
