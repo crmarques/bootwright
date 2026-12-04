@@ -2304,3 +2304,41 @@ func TestACompletionInterruptedBetweenItsWritesRollsForward(t *testing.T) {
 		})
 	}
 }
+
+// A roll forward is itself one write, of the block record. Killed before that
+// write lands, it reports the interruption and moves nothing: the block record
+// still reads what the step started from, and the next reader rolls it forward
+// again, to the same state.
+func TestARollForwardKilledBeforeItsBlockRecordLandsRollsAgain(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	plan := testPlan(t, "alpha")
+	operation := testOperation(t, plan)
+	if _, err := store.Index(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
+		t.Fatal(err)
+	}
+	statePath := operation.ID + "/blocks/alpha/state.json"
+	area.fail["replace "+statePath] = errors.New("interrupted")
+	if err := store.CompleteAttempt(ctx, operation.ID, "alpha", 1, reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone, nil); err == nil {
+		t.Fatal("a completion whose block record was never published succeeded")
+	}
+	if _, rolled, err := store.RollForward(ctx, operation.ID, "alpha"); err == nil || rolled {
+		t.Fatalf("a roll forward killed before its block record landed reported rolled %t (%v)", rolled, err)
+	}
+	if record, err := store.Block(ctx, operation.ID, "alpha"); err != nil || record.State != reconciliation.BlockRunning {
+		t.Fatalf("the killed roll forward left %+v (%v), want the block running", record, err)
+	}
+	delete(area.fail, "replace "+statePath)
+	if state, rolled, err := store.RollForward(ctx, operation.ID, "alpha"); err != nil || !rolled || state != reconciliation.BlockDone {
+		t.Fatalf("the next roll forward = %s %t (%v), want done", state, rolled, err)
+	}
+	if state, rolled, err := store.RollForward(ctx, operation.ID, "alpha"); err != nil || rolled || state != reconciliation.BlockDone {
+		t.Fatalf("a roll forward over a rolled block = %s %t (%v), want it left done", state, rolled, err)
+	}
+}

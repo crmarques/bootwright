@@ -166,7 +166,7 @@ var killPointRegistry = map[string]string{
 	"operationstore/store.go:Store.Reclaim":                    `^remove <op>#`,
 	"operationstore/store.go:Store.RecordPreparation":          "owed: the kill host records no preparation, so no kill point reaches it",
 	"operationstore/store.go:Store.Register":                   `^write <op>/plan\.json#`,
-	"operationstore/store.go:Store.RollForward":                "TestACompletionInterruptedBetweenItsWritesRollsForward",
+	"operationstore/store.go:Store.RollForward":                "TestARollForwardKilledBeforeItsBlockRecordLandsRollsAgain",
 	"operationstore/store.go:Store.StartAttempt":               `^write <op>/blocks/[^/]+/attempt-\d{6}\.json#`,
 	"operationstore/store.go:Store.StartResolution":            `^write <op>/blocks/[^/]+/attempt-\d{6}-resolution-\d{6}\.json#`,
 	"operationstore/store.go:Store.UpdateOperation":            `^replace <op>/operation\.json#`,
