@@ -188,9 +188,15 @@ func TestUnsafeMarkerShapesAreNeverOpened(t *testing.T) {
 			case "oversized":
 				writeFixture(t, root, "add-ons/_store/example/.bootwright-addon", strings.Repeat("x", desiredstate.MaxMarkerBytes+1))
 			}
-			result, err := (Reader{}).Read(context.Background(), []string{root})
-			if err != nil || len(result.Markers) != 0 || !reflect.DeepEqual(sourcePaths(result.Files), []string{descriptor}) {
-				t.Fatalf("marker shape %s = %v, %v", kind, result, err)
+			for _, source := range []string{root, descriptor} {
+				opened := []string{}
+				result, err := (Reader{Files: recordingFiles{opened: &opened}}).Read(context.Background(), []string{source})
+				if err != nil || len(result.Markers) != 0 || !reflect.DeepEqual(sourcePaths(result.Files), []string{descriptor}) {
+					t.Fatalf("marker shape %s from %s = %v, %v", kind, source, result, err)
+				}
+				if slices.Contains(opened, ".bootwright-addon") {
+					t.Fatalf("marker shape %s from %s was opened: %v", kind, source, opened)
+				}
 			}
 		})
 	}
@@ -446,4 +452,20 @@ func assertLimit(t *testing.T, result desiredstate.Sources, err error, resource 
 	if !strings.Contains(message, resource) || !strings.Contains(message, fmt.Sprint(ceiling)) {
 		t.Fatalf("limit diagnostic = %q", message)
 	}
+}
+
+type recordingFiles struct{ opened *[]string }
+
+func (r recordingFiles) Begin(context.Context) (FileSession, error) {
+	return recordingSession{FileSession: nativefs.ProcessFiles{}, opened: r.opened}, nil
+}
+
+type recordingSession struct {
+	FileSession
+	opened *[]string
+}
+
+func (s recordingSession) OpenAt(parent *os.File, name string, flags int) (*os.File, error) {
+	*s.opened = append(*s.opened, name)
+	return s.FileSession.OpenAt(parent, name, flags)
 }
