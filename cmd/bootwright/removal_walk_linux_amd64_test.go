@@ -1181,11 +1181,13 @@ func TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof(t *testing.T) {
 	}
 }
 
-// A destroy whose quiescence gate reads an unknown answer for a Machine its
-// phases defer behind an online removal takes the online removals back,
-// then stops at the boundary: it removes no deferred Machine. The destroy
-// after it, once the answer is known, resumes the finished online removals
-// as done, running none of them again, and takes the Machines back.
+// A destroy whose deferred Machine reads an unknown power answer at the
+// online boundary takes the online removals back, then stops there: the
+// boundary's quiescence gate settles ok, because it hands managed Machines
+// to their stop proof, and that proof refuses, so it removes no deferred
+// Machine. The destroy after it, once the answer is known, resumes the
+// finished online removals as done, running none of them again, and takes
+// the Machines back.
 //
 // It runs in make check although lab-kubevirt-nested is a heavy input: it is
 // the walk's one gate on the online boundary.
@@ -1212,6 +1214,21 @@ func TestRemovalStopsAtTheBoundaryOnAnUnknownHost(t *testing.T) {
 			t.Errorf("the destroy stopped at the boundary before the online removal %s ran", id)
 		}
 	}
+	online := 0
+	for index, entry := range log {
+		if walkRan(entry, "destroy", preview.Effects...) {
+			online = index
+		}
+	}
+	gate := slices.IndexFunc(log[online:], func(entry walkEntry) bool { return walkChecked(entry, "quiescence", "") })
+	if gate < 0 || !slices.ContainsFunc(log[online+gate:], func(entry walkEntry) bool { return walkRan(entry, lifecycle.ObserveOperation, preview.Machines...) }) {
+		t.Error("the boundary did not settle its quiescence gate ok and then read a deferred Machine's power")
+	}
+	if found := diagnostics.Of(err); !slices.ContainsFunc(found, func(reported diagnostics.Diagnostic) bool {
+		return strings.HasPrefix(reported.Message, "cannot prove a safe stop for Machine/host-")
+	}) {
+		t.Errorf("the boundary's refusal is not the deferred Machines' stop proof: %+v", found)
+	}
 	engine.runner.known()
 	continued, _ := engine.previewDestroy()
 	result, log, err := engine.destroyOnce(continued)
@@ -1233,6 +1250,54 @@ func TestRemovalStopsAtTheBoundaryOnAnUnknownHost(t *testing.T) {
 		if !slices.ContainsFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy", id) }) {
 			t.Errorf("the destroy after the boundary did not remove %s", id)
 		}
+	}
+}
+
+// walkUnknownAfterEntry answers every observation of the named blocks with
+// no evidence once the entry proof has settled each of them ok, so only the
+// reads after it, the quiescence gate's, answer unknown.
+func walkUnknownAfterEntry(runner *walkRunner, ids ...string) {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	runner.fault = func(request lifecycle.RunRequest) (lifecycle.RunResult, error, bool) {
+		if request.Operation != lifecycle.ObserveOperation || !slices.Contains(ids, request.Block) {
+			return lifecycle.RunResult{}, nil, false
+		}
+		for _, id := range ids {
+			if !slices.ContainsFunc(runner.log, func(entry walkEntry) bool { return walkChecked(entry, "start-power-"+id, "") }) {
+				return lifecycle.RunResult{}, nil, false
+			}
+		}
+		return lifecycle.RunResult{Outcome: reconciliation.OutcomeUnchanged}, nil, true
+	}
+}
+
+// A destroy whose quiescence gate reads an unknown answer for a Machine it
+// takes back refuses at that gate, which reports its check failed, before
+// any removal runs: the gate, not a later layer, holds the unknown answer.
+func TestRemovalRefusesAtTheQuiescenceGateOnAnUnknownAnswer(t *testing.T) {
+	t.Parallel()
+	walkSkip(t, "lab-rhel+firewall")
+	engine := walkOf(t, "lab-rhel+firewall")
+	engine.applyWhole()
+	planned, _ := engine.previewDestroy()
+	engine.stopMachines(planned.Stops)
+	var machines []string
+	for _, block := range engine.runner.machineBlocks(planned.Stops) {
+		machines = append(machines, block.ID)
+	}
+	walkUnknownAfterEntry(engine.runner, machines...)
+	_, log, err := engine.destroyOnce(planned)
+	if code := refusalCodes(err); !slices.Contains(code, "destroy.in-use") {
+		t.Fatalf("a destroy over an unknown quiescence answer ends %v", code)
+	}
+	if !slices.ContainsFunc(log, func(entry walkEntry) bool {
+		return entry.progress != nil && entry.progress.Phase == lifecycle.CheckPhase && entry.progress.Block == "quiescence" && entry.progress.Group == "" && entry.progress.Status == "failed"
+	}) {
+		t.Error("the quiescence gate reported no failed check before the refusal")
+	}
+	if removed := slices.IndexFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy") }); removed >= 0 {
+		t.Errorf("a destroy over an unknown quiescence answer removed %s", log[removed].sent.Block)
 	}
 }
 
