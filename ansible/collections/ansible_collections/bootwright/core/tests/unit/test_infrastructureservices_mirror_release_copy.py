@@ -77,6 +77,20 @@ def test_the_copy_reads_the_pinned_digest_or_else_the_versions_tag_and_pushes_th
     assert copy_task()["ansible.builtin.command"]["expand_argument_vars"] is False
 
 
+def test_the_copy_runs_again_after_a_transient_failure_and_the_refusal_task_decides_only_after_the_last_run():
+    task = copy_task()
+    assert (task["retries"], task["delay"]) == (2, 30)
+    assert task["failed_when"] is False and task["register"] == "infrastructureservices_mirror_release_copied"
+    for result, done in (({"rc": 0}, True), ({"rc": 1}, False), ({"rc": 255}, False), ({"rc": -9}, False), ({"msg": "no result code"}, False),
+                         ({"rc": None}, False)):
+        values = templar(REQUEST, infrastructureservices_mirror_release_copied=result)
+        assert rendered(values, "{{ %s }}" % task["until"]) is done, result
+    block = next(entry for entry in tasks("apply") if "block" in entry)["block"]
+    after = block[block.index(task) + 1:]
+    refusals = [entry for entry in after if "infrastructureservices_mirror_release_copied.rc != 0" in str(entry.get("when"))]
+    assert len(refusals) == 2 and all("retries" not in entry and "until" not in entry for entry in after)
+
+
 def test_the_copy_reads_no_file_of_the_hosts_own_and_trusts_the_anchor_beside_the_system_roots():
     environment = rendered(templar(REQUEST), copy_task()["environment"])
     for name in ("HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "DOCKER_CONFIG"):

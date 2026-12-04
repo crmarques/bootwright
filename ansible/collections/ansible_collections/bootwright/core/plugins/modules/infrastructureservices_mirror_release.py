@@ -144,7 +144,7 @@ from urllib.error import HTTPError, URLError
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.urls import open_url
-from ansible_collections.bootwright.core.plugins.module_utils import controller_files, private_files
+from ansible_collections.bootwright.core.plugins.module_utils import controller_files, private_files, transport_faults
 
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 MIRROR = re.compile(r"([a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\]):[0-9]{1,5}\Z")
@@ -170,6 +170,9 @@ MAX_CHECKSUMS = 1 << 20
 MAX_CLIENT = 1 << 30
 MAX_COMPONENTS = 512
 CHUNK = 1 << 20
+# The publisher client is read at most this many times, each into the empty run directory, pausing between tries.
+DOWNLOAD_TRIES = 3
+DOWNLOAD_PAUSE = 5
 
 
 class Refused(Exception):
@@ -381,15 +384,15 @@ def download(fetch, client, scratch):
     archive = os.path.join(scratch, "client.tar.gz")
     digest = hashlib.sha256()
     descriptor = os.open(archive, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-    with os.fdopen(descriptor, "wb") as target, contextlib.closing(fetch(client["url"], MAX_CLIENT)) as stream:
-        size = 0
-        for chunk in iter(lambda: stream.read(CHUNK), b""):
-            size += len(chunk)
-            if size > MAX_CLIENT:
-                raise Refused("client-digest-mismatch", "the client archive is larger than its bound")
-            digest.update(chunk)
-            target.write(chunk)
     try:
+        with os.fdopen(descriptor, "wb") as target, contextlib.closing(fetch(client["url"], MAX_CLIENT)) as stream:
+            size = 0
+            for chunk in iter(lambda: stream.read(CHUNK), b""):
+                size += len(chunk)
+                if size > MAX_CLIENT:
+                    raise Refused("client-digest-mismatch", "the client archive is larger than its bound")
+                digest.update(chunk)
+                target.write(chunk)
         if digest.hexdigest() != expected:
             raise Refused("client-digest-mismatch", "the client archive's SHA-256 is not the one its publisher lists")
         with tarlib.open(archive, mode="r:gz") as opened:
@@ -427,13 +430,39 @@ def sweep(scratch, secrets_base, now):
                     pass
 
 
-def prepare(fetch, client, scratch, auth, trust, secrets_base=SECRETS_BASE, now=None):
+def lost_in_transport(error):
+    """Whether error, or what it replaced, is a connection lost in transport, as transport_faults classifies it."""
+    pending, seen = [error], set()
+    while pending:
+        current = pending.pop(0)
+        if current is None or id(current) in seen:
+            continue
+        seen.add(id(current))
+        if transport_faults.lost(current):
+            return True
+        pending.extend((current.__cause__, current.__context__))
+    return False
+
+
+def download_again(fetch, client, scratch, pause):
+    """The client download, repeated only while a try is lost in transport; every try starts in the empty run directory, since
+    download removes its archive on any failure."""
+    for attempt in range(DOWNLOAD_TRIES):
+        try:
+            return download(fetch, client, scratch)
+        except Exception as error:
+            if attempt + 1 == DOWNLOAD_TRIES or not lost_in_transport(error):
+                raise
+            pause(DOWNLOAD_PAUSE)
+
+
+def prepare(fetch, client, scratch, auth, trust, secrets_base=SECRETS_BASE, now=None, pause=time.sleep):
     """Fill the run directory with the client and a private home, and a private directory on tmpfs
     with the lent auth document and the anchor; return that directory."""
     scratch = scratch_checked(scratch)
     sweep(scratch, secrets_base, time.time() if now is None else now)
     try:
-        download(fetch, client, scratch)
+        download_again(fetch, client, scratch, pause)
     except tarlib.TarError:
         raise Refused("client-digest-mismatch", "the client archive is no readable archive") from None
     except (HTTPError, URLError, OSError):

@@ -122,6 +122,9 @@
       register: infrastructureservices_mirror_release_copied
       changed_when: infrastructureservices_mirror_release_copied.rc == 0
       failed_when: false
+      until: infrastructureservices_mirror_release_copied.rc | default(-1) == 0
+      retries: 2
+      delay: 30
 
     - name: Name a copy that failed
       bootwright.core.infrastructureservices_mirror_release_protocol:

@@ -4,9 +4,10 @@ import hashlib
 import io
 import json
 import os
+import ssl
 import stat
 import tarfile
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -226,6 +227,83 @@ def test_an_archive_its_publisher_does_not_list_is_never_extracted_or_lent(tmp_p
     with pytest.raises(mirror_release.Refused) as refused:
         prepared(Publisher(unreachable=True).fetch, scratch, tmp_path / "unreachable")
     assert refused.value.reason == "client-unreachable" and os.listdir(scratch) == [] and os.listdir(str(tmp_path / "unreachable" / "run")) == []
+
+
+class Flaky(Publisher):
+    """A publisher whose archive read fails `failures` times, each after `partial` bytes, with the error the route reports."""
+
+    def __init__(self, failures, error, partial=0, wrapped=False):
+        super().__init__()
+        self.failures, self.error, self.partial, self.wrapped = failures, error, partial, wrapped
+
+    def fetch(self, url, bound):
+        stream = super().fetch(url, bound)
+        if url != CLIENT["url"] or not self.failures:
+            return stream
+        self.failures -= 1
+        head, error, wrapped = stream.read(self.partial), self.error, self.wrapped
+
+        class Broken:
+            def read(self, size):
+                if head and not getattr(self, "sent", False):
+                    self.sent = True
+                    return head
+                if wrapped:
+                    try:
+                        raise error
+                    except Exception as cause:
+                        raise mirror_release.controller_files.refused(cause, "the publisher could not be read") from None
+                raise error
+
+            def close(self):
+                pass
+
+        return Broken()
+
+
+def prepared_slowly(publisher, tmp_path, pauses):
+    scratch = private(tmp_path)
+    return scratch, mirror_release.prepare(publisher.fetch, CLIENT, scratch, AUTH, "anchor", secrets_base=str(tmp_path / "run"), pause=pauses.append)
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+@pytest.mark.parametrize("partial", [0, 7])
+def test_a_client_download_lost_in_transport_is_read_again_into_a_clean_scratch(tmp_path, partial, wrapped):
+    publisher, pauses = Flaky(2, ConnectionResetError("reset by peer"), partial, wrapped), []
+    scratch, lent = prepared_slowly(publisher, tmp_path, pauses)
+    assert publisher.reads.count(CLIENT["url"]) == 3 and len(pauses) == 2
+    assert sorted(os.listdir(scratch)) == ["bin", "cache", "config", "data", "home", "runtime"]
+    assert os.listdir(os.path.join(scratch, "bin")) == ["oc"] and sorted(os.listdir(lent)) == ["auth.json", "trust"]
+
+
+def test_a_client_download_lost_in_every_try_refuses_after_three_and_leaves_nothing_behind(tmp_path):
+    for error in (URLError(ConnectionResetError("reset")), ConnectionAbortedError("aborted")):
+        base = tmp_path / type(error).__name__
+        publisher, pauses = Flaky(10, error, 5), []
+        scratch = private(base)
+        with pytest.raises(mirror_release.Refused) as refused:
+            mirror_release.prepare(publisher.fetch, CLIENT, scratch, AUTH, "anchor", secrets_base=str(base / "run"), pause=pauses.append)
+        assert refused.value.reason == "client-unreachable"
+        assert publisher.reads.count(CLIENT["url"]) == 3 and len(pauses) == 2
+        assert os.listdir(scratch) == [] and os.listdir(str(base / "run")) == []
+
+
+def test_a_client_download_that_is_not_lost_in_transport_is_not_read_again(tmp_path):
+    for error in (URLError("refused"), ssl.SSLCertVerificationError("bad certificate"), HTTPError(CLIENT["url"], 503, "busy", {}, None)):
+        base = tmp_path / type(error).__name__
+        publisher, pauses = Flaky(1, error), []
+        scratch = private(base)
+        with pytest.raises(Exception):
+            mirror_release.prepare(publisher.fetch, CLIENT, scratch, AUTH, "anchor", secrets_base=str(base / "run"), pause=pauses.append)
+        assert publisher.reads.count(CLIENT["url"]) == 1 and pauses == [] and os.listdir(scratch) == []
+
+
+def test_a_checksum_mismatch_is_never_read_again(tmp_path):
+    publisher, pauses = Publisher(listed=("%s  %s\n" % ("0" * 64, CLIENT["file"])).encode()), []
+    scratch = private(tmp_path)
+    with pytest.raises(mirror_release.Refused) as refused:
+        mirror_release.prepare(publisher.fetch, CLIENT, scratch, AUTH, "anchor", secrets_base=str(tmp_path / "run"), pause=pauses.append)
+    assert refused.value.reason == "client-digest-mismatch" and publisher.reads.count(CLIENT["url"]) == 1 and pauses == []
 
 
 def test_prepare_refuses_a_run_directory_another_user_could_read_or_one_already_used(tmp_path):
