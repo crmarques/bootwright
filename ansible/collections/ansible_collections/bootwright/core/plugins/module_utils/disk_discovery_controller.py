@@ -365,10 +365,12 @@ class Controller:
 
     def target(self, client):
         identity = client.identity()
+        if identity["UUID"].strip().lower() != self.binding["uuid"]:
+            raise ValueError("discovery controller identity")
         macs, failures = client.hardware_addresses()
         if failures and client.unanswered is True:
             raise Unanswered("discovery controller identity")
-        if failures or identity["UUID"].strip().lower() != self.binding["uuid"] or macs != self.binding["macs"]:
+        if failures or macs != self.binding["macs"]:
             raise ValueError("discovery controller identity")
         return client.power_state()
 

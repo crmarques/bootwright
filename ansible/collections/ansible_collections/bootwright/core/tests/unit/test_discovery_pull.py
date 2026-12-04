@@ -294,6 +294,18 @@ def test_a_hardware_inventory_the_controller_did_not_answer_is_not_a_wrong_ident
     assert not isinstance(other.value, controller.Unanswered)
 
 
+def test_a_wrong_uuid_is_a_wrong_identity_even_while_the_hardware_inventory_goes_unanswered(monkeypatch):
+    instance = controller.Controller.__new__(controller.Controller)
+    instance.binding = {"uuid": "uuid-1", "macs": ["aa:bb:cc:dd:ee:01"]}
+    client = Mock()
+    client.identity.return_value = {"UUID": "OTHER"}
+    client.hardware_addresses.return_value = ([], ["the interface collection could not be read"])
+    client.unanswered = True
+    with pytest.raises(ValueError, match="^discovery controller identity$") as wrong:
+        instance.target(client)
+    assert not isinstance(wrong.value, controller.Unanswered)
+
+
 def test_a_pulled_report_must_be_a_linux_report_for_this_attempt(tmp_path, monkeypatch):
     instance = custody(tmp_path, monkeypatch)
     instance.report = Mock(return_value=None)
