@@ -60,7 +60,6 @@ func (s engine) decideShared(ctx context.Context, name string, verb reconciliati
 // from the context it read. Changed desired state never turns a continuation
 // into a reconciliation. An operation whose finalization is due is marked
 // before any other decision is taken.
-// Every decision is of a verb: no decision path chooses one.
 func (d decider) decide(ctx context.Context, view View, verb reconciliation.Verb, selection reconciliation.Selection) (operationPlan, error) {
 	if verb != reconciliation.Apply && verb != reconciliation.Destroy {
 		return operationPlan{}, engineRequestDefect.Fail("a decision was asked for no verb; only apply and destroy decide", "")
@@ -138,8 +137,7 @@ type facts struct {
 	relaxation relaxationChange
 }
 
-// readStanding refuses a preparation the operation's frozen one does not admit
-// before it reads whether a completed operation's finalization is due.
+// readStanding refuses an unadmitted preparation before it reads whether a finalization is due.
 func (d decider) readStanding(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, current string) (facts, error) {
 	operation, err := store.ReadOperation(ctx, current)
 	if err != nil {

@@ -38,8 +38,7 @@ func standingOf(operation operationstore.Operation, frozen reconciliation.Plan, 
 	}
 }
 
-// decidedState is observedState for the decision: a running block no live
-// invocation holds is unproved as an unknown one is, so it is resolved first.
+// decidedState takes a running block no live invocation holds as unknown, so it resolves first.
 func decidedState(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) reconciliation.OperationState {
 	unprovedStates := maps.Clone(states)
 	for id, state := range unprovedStates {
