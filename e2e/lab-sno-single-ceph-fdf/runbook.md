@@ -71,7 +71,7 @@ storage product or application networking API for this case.
 
 None: the case is an experimental rehearsal with no deliberate interruption drills; live provisioning and acceptance remain unrun.
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+Contract deviations open at this build: `ceph-export-v1/diff-observation`, `ceph-export-v1/observe-unknown-explained`, `ceph-export-v1/runner-free-refuses-without-evidence`, `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-core-v1/observe-unknown-explained`, `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-host-v1/observe-unknown-explained`.
 
 ## Prepare on the host
 

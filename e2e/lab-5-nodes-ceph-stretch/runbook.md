@@ -53,7 +53,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Inter-site and asymmetric partitions | `ceph-cluster-ceph-stretch` | drop the forwarded traffic between sites, then remove the rules; no apply | entry `ceph-cluster-ceph-stretch` reads `done` before and after |
 | Interrupted recovery | `ceph-host-ceph-stretch-ceph-02` | stop and start `ceph-02` while recovery shows; no apply | entry `ceph-host-ceph-stretch-ceph-02` reads `done` after `HEALTH_OK` returns |
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-core-v1/observe-unknown-explained`, `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-host-v1/observe-unknown-explained`.
 
 ## 1. Choose the inputs
 

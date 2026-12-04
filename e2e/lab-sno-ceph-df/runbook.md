@@ -39,7 +39,7 @@ another input variant from the beginning.
 
 None: the case defines no deliberate interruption drills; B761's belong to its own profile.
 
-Contract deviations open at this build: `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-host-v1/observe-unknown-explained`.
+Contract deviations open at this build: `ceph-export-v1/diff-observation`, `ceph-export-v1/observe-unknown-explained`, `ceph-export-v1/runner-free-refuses-without-evidence`, `os-host-firewall-v1/observe-unknown-explained`, `storage-ceph-core-v1/observe-unknown-explained`, `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-host-v1/observe-unknown-explained`.
 
 ## Inputs
 
