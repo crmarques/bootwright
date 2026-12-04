@@ -1248,9 +1248,11 @@ domain, process and backing-file proofs. A foreign configured domain,
 including an inactive one, reserves its vCPUs. Memory uses the observed
 available memory plus the proved owned resident memory; disk uses the actual
 backing-filesystem availability plus the unique proved allocations. Pure
-planning probes nothing; `apply --dry-run` runs the row on a local provider
-host and shows it `deferred` for a remote one, whose observation needs the
-managed login a dry run never binds. A continuation whose Machine blocks are all done is
+planning probes nothing; `apply --dry-run` runs the row when every declared
+libvirt guest sits on the controller's own host, and shows it `deferred` while
+any sits on a remote provider host, started or not, since the observation
+reads every guest's host under its managed login with `sudo`, which a dry run
+never binds or uses. A continuation whose Machine blocks are all done is
 not gated, and [container-cluster preflight](openshift-clusters.md#preflight)
 and storage preflight report the same checks.
 

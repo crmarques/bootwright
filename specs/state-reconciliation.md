@@ -2503,7 +2503,7 @@ engine; the [preflight](cli/output.md#preflight) shows these rows.
 | `controller-fips` | invocation | the controller kernel FIPS flag when a selected cluster declares FIPS | runs |
 | `listener-firewall` | invocation | the controller firewall's admission of each listener socket a starting block needs and no firewall block of the same invocation prepares | runs |
 | `host-port` | invocation | the host ports each Machine must admit, from the desired state only | runs |
-| `capacity` | invocation, guarded by any starting step of a Machine the plan places on libvirt | [capacity admission](substrates.md#capacity-admission) of every provider host | runs on a local provider host; deferred on a remote one, whose observation needs its managed login |
+| `capacity` | invocation, guarded by any starting step of a Machine the plan places on libvirt | [capacity admission](substrates.md#capacity-admission) of every provider host | runs while every declared libvirt guest is on the controller's host; deferred while any is on a remote provider host, whose observation needs its managed login and `sudo` |
 | `block-firewall` | attempt, guarded by a block that needs a socket a managed host firewall publishes | the controller firewall's admission of those sockets | deferred |
 | `deferred-stages` | invocation | the starting cluster, machine and add-on steps and the recorded states of what they wait for | one `deferred` row per cluster that waits for an unfinished step, and one per machine or add-on stage it starts |
 | `controller-prerequisites` | invocation, guarded by a starting controller step | the controller's own host and context prerequisites | runs; a context prerequisite apply prepares is `pending` |

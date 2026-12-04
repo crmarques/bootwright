@@ -207,3 +207,37 @@ func TestTheCapacityRowGuardsEveryStepOfALibvirtPlacedMachine(t *testing.T) {
 		t.Fatal("the capacity row guards an installation on a Machine the plan places on no libvirt host")
 	}
 }
+
+type unobservedCapacity struct{ t *testing.T }
+
+func (c unobservedCapacity) Check(context.Context, []capacity.Allocation, []capacity.Write, bool) ([]capacity.Check, error) {
+	c.t.Fatal("a dry run observed a provider host's capacity while a declared guest sits on a remote host")
+	return nil, nil
+}
+
+// A dry run never observes capacity while any declared libvirt guest sits
+// on a remote provider host, whether or not this invocation starts it: the
+// observation reads every allocation's host under its managed login, with
+// sudo, and a dry run binds no credential and never elevates.
+func TestTheDryRunCapacityRowObservesNoRemoteHost(t *testing.T) {
+	t.Parallel()
+	fixture := capacityWritesFixture(t)
+	allocations, err := libvirt.CapacityAllocations(fixture.catalog, "lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote := slices.Clone(allocations)
+	remote[len(remote)-1].Local, remote[len(remote)-1].Host = false, "provider"
+	project := func(api.Catalog, string) ([]capacity.Allocation, error) { return remote, nil }
+	var plan reconciliation.Plan
+	for _, allocation := range allocations {
+		plan.Blocks = append(plan.Blocks, reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: libvirt.MachineKind, Object: allocation.Machine, Implementation: libvirt.MachineImplementation}})
+	}
+	for _, starting := range [][]reconciliation.Block{plan.Blocks[len(plan.Blocks)-1:], plan.Blocks[:1]} {
+		row := capacityAdmission{checker: unobservedCapacity{t: t}, project: project}
+		rows, err := row.Admit(context.Background(), lifecycle.AdmissionRequest{ContextName: "lab", Catalog: fixture.catalog, Plan: plan, Starting: starting, DryRun: true})
+		if err != nil || len(rows) != 1 || rows[0].Status != lifecycle.CheckDeferred || !strings.Contains(rows[0].Summary, "Machine/provider") {
+			t.Fatalf("starting %s, the dry run's capacity row is %+v (%v)", starting[0].Object, rows, err)
+		}
+	}
+}

@@ -78,14 +78,17 @@ func startsLibvirtMachine(plan reconciliation.Plan, block reconciliation.Block) 
 	})
 }
 
-type capacityAdmission struct{ checker capacity.CapacityChecker }
+type capacityAdmission struct {
+	checker capacity.CapacityChecker
+	project capacity.Projector
+}
 
 func (a capacityAdmission) Admit(ctx context.Context, request lifecycle.AdmissionRequest) ([]lifecycle.PlanCheck, error) {
 	if err := requireCapacityLogin(request.ContextName, request.Catalog, request.Starting); err != nil {
 		return nil, err
 	}
 	if request.DryRun {
-		hosts, err := remoteCapacityHosts(request.Catalog, request.ContextName, request.Plan, request.Starting)
+		hosts, err := a.remoteHosts(request.Catalog, request.ContextName)
 		if err != nil {
 			return nil, err
 		}
@@ -104,19 +107,20 @@ func (a capacityAdmission) Admit(ctx context.Context, request lifecycle.Admissio
 	return []lifecycle.PlanCheck{{ID: capacityAdmissionID, Status: lifecycle.CheckPassed, Summary: "The libvirt provider hosts hold the capacity of the Machines this apply may start"}}, nil
 }
 
-func remoteCapacityHosts(catalog api.Catalog, contextName string, plan reconciliation.Plan, starting []reconciliation.Block) ([]string, error) {
-	allocations, err := libvirt.CapacityAllocations(catalog, contextName)
+func (a capacityAdmission) remoteHosts(catalog api.Catalog, contextName string) ([]string, error) {
+	project := a.project
+	if project == nil {
+		project = libvirt.CapacityAllocations
+	}
+	allocations, err := project(catalog, contextName)
 	if err != nil {
 		return nil, err
 	}
 	var hosts []string
 	for _, allocation := range allocations {
-		if allocation.Local || slices.Contains(hosts, allocation.Host) || !slices.ContainsFunc(starting, func(block reconciliation.Block) bool {
-			return startsLibvirtMachine(plan, block) && block.Object == allocation.Machine
-		}) {
-			continue
+		if !allocation.Local && !slices.Contains(hosts, allocation.Host) {
+			hosts = append(hosts, allocation.Host)
 		}
-		hosts = append(hosts, allocation.Host)
 	}
 	return hosts, nil
 }
