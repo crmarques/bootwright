@@ -2,6 +2,7 @@ package ceph
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"slices"
 
@@ -50,6 +51,37 @@ func managerRetirementMachines(r Request) []string {
 	return slices.Compact(machines)
 }
 
+func countsPoweredOff(r Request, machine string) bool {
+	return retiresManagers(r) && slices.Contains(managerRetirementMachines(r), machine) &&
+		!slices.ContainsFunc(r.Hosts, func(host Host) bool { return host.Machine == machine && !erasedRoot(host) })
+}
+
+func poweredOffMachines(r Request, relaxations map[string][]string) []string {
+	var machines []string
+	for _, machine := range managerRetirementMachines(r) {
+		if slices.Contains(relaxations[machine], lifecycle.PoweredOff) && countsPoweredOff(r, machine) {
+			machines = append(machines, machine)
+		}
+	}
+	return machines
+}
+
+func provePoweredOff(ctx context.Context, e lifecycle.Execution, machines []string) error {
+	if len(machines) != 0 && e.MachineStopped == nil {
+		return managerRetirementPowerError()
+	}
+	for _, machine := range machines {
+		stopped, err := e.MachineStopped(ctx, machine)
+		if err != nil {
+			return err
+		}
+		if !stopped {
+			return poweredOffHostOn(machine)
+		}
+	}
+	return nil
+}
+
 func savedManagerRetirement(e lifecycle.Execution, r Request) (bool, error) {
 	for _, data := range e.RemovalPreparations {
 		proof, err := decodeManagersEvidence(data, r, e.Block.RequestDigest)
@@ -65,8 +97,11 @@ func managerRetirementPowerError() error {
 		"continue the destroy on its controller with the original Machine and apply records")
 }
 
-func setManagerRetirementPower(ctx context.Context, e lifecycle.Execution, r Request, on bool) error {
+func setManagerRetirementPower(ctx context.Context, e lifecycle.Execution, r Request, on bool, skipped []string) error {
 	for _, machine := range managerRetirementMachines(r) {
+		if slices.Contains(skipped, machine) {
+			continue
+		}
 		if err := e.PowerMachine(ctx, machine, on); err != nil {
 			return err
 		}
@@ -86,11 +121,15 @@ func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) e
 	if err != nil {
 		return err
 	}
+	skipped := poweredOffMachines(r, e.Relaxations)
 	if !saved {
-		if err := setManagerRetirementPower(ctx, e, r, true); err != nil {
+		if err := provePoweredOff(ctx, e, skipped); err != nil {
 			return err
 		}
-		stopped, err := c.managerRound(ctx, e, r, "destroy")
+		if err := setManagerRetirementPower(ctx, e, r, true, skipped); err != nil {
+			return err
+		}
+		stopped, err := c.managerRound(ctx, e, r, "destroy", skipped)
 		if err != nil {
 			return err
 		}
@@ -98,11 +137,14 @@ func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) e
 		if err != nil {
 			return evidenceFailure()
 		}
+		if err := provePoweredOff(ctx, e, skipped); err != nil {
+			return err
+		}
 		if err := e.PrepareRemoval(ctx, data); err != nil {
 			return err
 		}
 	}
-	return setManagerRetirementPower(ctx, e, r, false)
+	return setManagerRetirementPower(ctx, e, r, false, skipped)
 }
 
 type managerPower struct {
@@ -114,8 +156,15 @@ func observeManagerPower(ctx context.Context, e lifecycle.Execution, r Request) 
 	if e.MachineStopped == nil {
 		return managerPower{}, managerRetirementPowerError()
 	}
+	skipped := poweredOffMachines(r, e.Relaxations)
+	if err := provePoweredOff(ctx, e, skipped); err != nil {
+		return managerPower{}, err
+	}
 	state := managerPower{allOn: true, allOff: true}
 	for _, machine := range managerRetirementMachines(r) {
+		if slices.Contains(skipped, machine) {
+			continue
+		}
 		stopped, err := e.MachineStopped(ctx, machine)
 		if err != nil {
 			return managerPower{}, err
@@ -131,15 +180,23 @@ func (c Capability) managers(ctx context.Context, e lifecycle.Execution, operati
 	if err != nil {
 		return ManagersEvidence{}, err
 	}
-	return c.managerRound(ctx, e, r, operation)
+	return c.managerRound(ctx, e, r, operation, poweredOffMachines(r, e.Relaxations))
 }
 
-func (c Capability) managerRound(ctx context.Context, e lifecycle.Execution, r Request, operation string) (ManagersEvidence, error) {
+func (c Capability) managerRound(ctx context.Context, e lifecycle.Execution, r Request, operation string, skipped []string) (ManagersEvidence, error) {
 	if !retiresManagers(r) {
 		return ManagersEvidence{}, cephRequestInvalid.Fail("only a cluster block on physical hosts whose retirement removes an FSID from a host stops its managers", "")
 	}
 	refusals := map[string]error{"managers-running": managersRunning(), "transport": managersUnreachable()}
-	result, err := c.invoke(ctx, e, operation, r, map[string]string{"retirement": managersRetirement}, refusals)
+	values := map[string]string{"retirement": managersRetirement}
+	if len(skipped) != 0 {
+		names, err := json.Marshal(skipped)
+		if err != nil {
+			return ManagersEvidence{}, evidenceFailure()
+		}
+		values["skipped"] = base64.StdEncoding.EncodeToString(names)
+	}
+	result, err := c.invoke(ctx, e, operation, r, values, refusals)
 	if err != nil {
 		return ManagersEvidence{}, err
 	}
@@ -175,5 +232,12 @@ func managersRunning() error {
 
 func managersUnreachable() error {
 	return cephBoundaryUnproved.Fail("a physical host of this cluster did not answer, so whether its managers still run is unknown and no host's FSID removal starts",
-		"check that every physical Ceph host Machine is powered on and answers SSH with its fleet key and pinned host key, then destroy again; a host that does not answer is never taken as stopped")
+		"check that every physical Ceph host Machine is powered on and answers SSH with its fleet key and pinned host key, then destroy again; a host that does not answer is never taken as stopped. "+
+			"If a host whose root this destroy erases cannot answer again, power it off through its management controller, review bootwright destroy --dry-run --authorize powered-off=<machine>, and destroy with that token: "+
+			"its managers count stopped while its power control proves it off, and its erase still runs. A host whose root this destroy keeps must answer, or be restored, for its own cleanup")
+}
+
+func poweredOffHostOn(machine string) error {
+	return cephBoundaryUnproved.Fail("Machine/"+machine+" counts as running no manager only while its registered power control proves it off, and it reads powered on, so its managers may run and no host's FSID removal starts",
+		"power Machine/"+machine+" off through its management controller, then destroy again with the same --authorize powered-off="+machine)
 }

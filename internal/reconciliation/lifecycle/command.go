@@ -15,6 +15,7 @@ type Command struct {
 	FloorClusters []string
 	Relaxations   map[string]string
 	Unregistered  []string
+	PoweredOff    []string
 }
 
 type command struct {
@@ -52,13 +53,13 @@ func planCommandOf(verb reconciliation.Verb, asked Command) (command, error) {
 	if asked.Floor != "" && verb != reconciliation.Destroy {
 		return command{}, engineInputInvalid.Fail("only a destroy takes a floor", "repeat the preview with --stage selecting what an apply starts")
 	}
-	if verb != reconciliation.Destroy && (asked.KeepGoing || len(asked.FloorClusters) != 0 || len(asked.Relaxations) != 0 || len(asked.Unregistered) != 0) {
+	if verb != reconciliation.Destroy && (asked.KeepGoing || len(asked.FloorClusters) != 0 || len(asked.Relaxations) != 0 || len(asked.Unregistered) != 0 || len(asked.PoweredOff) != 0) {
 		return command{}, engineInputInvalid.Fail("only a destroy takes --keep-going, --clusters as a floor, --authorize or --unregistered", "repeat the apply without them")
 	}
-	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations); err != nil {
+	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations, asked.PoweredOff); err != nil {
 		return command{}, err
 	}
-	fixed.relaxing = relaxingOf(relaxingPlan, asked.Relaxations, asked.Unregistered)
+	fixed.relaxing = relaxingOf(relaxingPlan, asked.Relaxations, asked.Unregistered, asked.PoweredOff)
 	return fixed, nil
 }
 
@@ -67,8 +68,8 @@ func destroyCommandOf(asked Command) (command, error) {
 	if err != nil {
 		return command{}, err
 	}
-	fixed.relaxing = relaxingOf(relaxingDestroy, asked.Relaxations, asked.Unregistered)
-	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations); err != nil {
+	fixed.relaxing = relaxingOf(relaxingDestroy, asked.Relaxations, asked.Unregistered, asked.PoweredOff)
+	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations, asked.PoweredOff); err != nil {
 		return command{}, err
 	}
 	fixed.keepGoing = asked.KeepGoing
@@ -82,8 +83,14 @@ func parallelismOf(value int) (command, error) {
 	return command{concurrency: value}, nil
 }
 
-func relaxingOf(verb string, methods map[string]string, unregistered []string) eraseRelaxing {
+func relaxingOf(verb string, methods map[string]string, unregistered, poweredOff []string) eraseRelaxing {
 	relaxing := eraseRelaxing{command: verb, methods: maps.Clone(methods)}
+	for _, name := range poweredOff {
+		if relaxing.poweredOff == nil {
+			relaxing.poweredOff = map[string]bool{}
+		}
+		relaxing.poweredOff[name] = true
+	}
 	for _, name := range unregistered {
 		if relaxing.unregistered == nil {
 			relaxing.unregistered = map[string]bool{}
@@ -113,3 +120,5 @@ func (c command) askedFloor() stagedFloor {
 func (r eraseRelaxing) machines() map[string]string { return maps.Clone(r.methods) }
 
 func (r eraseRelaxing) unregisteredMachines() map[string]bool { return maps.Clone(r.unregistered) }
+
+func (r eraseRelaxing) poweredOffMachines() map[string]bool { return maps.Clone(r.poweredOff) }

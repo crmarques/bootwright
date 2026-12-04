@@ -166,7 +166,7 @@ func (c Capability) definition(verb reconciliation.Verb, object api.Object, requ
 	impacts := []string{"realize Ceph " + subjectOf(request, object.Name())}
 	consumes := []string{}
 	if verb == reconciliation.Destroy {
-		removal := retiringRemoval(coreRetiringOf(request, object.Name(), false))
+		removal := retiringRemoval(coreRetiringOf(request, object.Name(), nil))
 		impacts, consumes = removal.Impacts, removal.Consumes
 	}
 	description := impacts[0]
@@ -352,10 +352,11 @@ func coreRetiring(block reconciliation.Block) (cephRetiring, error) {
 	if err != nil {
 		return cephRetiring{}, err
 	}
-	return coreRetiringOf(r, block.Object, false), nil
+	return coreRetiringOf(r, block.Object, nil), nil
 }
 
-func coreRetiringOf(r Request, object string, abandoned bool) cephRetiring {
+func coreRetiringOf(r Request, object string, own map[string][]string) cephRetiring {
+	abandoned := tiebreakerAbandoned(r, own)
 	subject := subjectOf(r, object)
 	retiring := cephRetiring{subject: subject, clusters: []string{r.Cluster}, machines: installedMachines(r), class: reconciliation.EffectData, object: "Ceph " + subject, access: handedOut(r),
 		keptDescription: "take back Ceph " + subject + " with its cluster's teardown from its kept hosts", keptImpacts: []string{"remove Ceph " + subject}, reads: true, keptReads: r.Action == "cluster"}
@@ -366,7 +367,11 @@ func coreRetiringOf(r Request, object string, abandoned bool) cephRetiring {
 		return true, authorizePhysicalRetirement(e, r)
 	}
 	if retiresManagersOf(r, abandoned) {
+		skipped := poweredOffMachines(r, own)
 		for _, machine := range managerRetirementMachines(r) {
+			if slices.Contains(skipped, machine) {
+				continue
+			}
 			retiring.actions = append(retiring.actions, "power on "+machine+", stop the Ceph managers on "+machine+" and power it off")
 		}
 	}
@@ -445,7 +450,11 @@ func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
 		loci = append(loci, lifecycle.Locus{Machine: h.Machine, Methods: []string{lifecycle.Abandon}})
 	}
 	for _, machine := range installedMachines(r) {
-		loci = append(loci, lifecycle.Locus{Machine: machine, GuardsOthers: true})
+		locus := lifecycle.Locus{Machine: machine, GuardsOthers: true}
+		if countsPoweredOff(r, machine) {
+			locus.Methods = []string{lifecycle.PoweredOff}
+		}
+		loci = append(loci, locus)
 	}
 	return loci
 }
@@ -455,10 +464,18 @@ func (c Capability) Relax(ctx context.Context, block reconciliation.Block, metho
 		return lifecycle.Removal{}, err
 	}
 	r, _ := DecodeRequest(block.Request)
+	own := ownRelaxations(block)
+	if !slices.Contains(own[machine], method) {
+		own[machine] = append(own[machine], method)
+	}
+	removal := retiringRemoval(coreRetiringOf(r, block.Object, own))
+	if method == lifecycle.PoweredOff && countsPoweredOff(r, machine) {
+		removal.Impacts = append(removal.Impacts, "count the managers of "+machine+" stopped only while its registered power control proves it off, never powering it on; its erase still runs")
+		return removal, nil
+	}
 	if h, removes := removesTiebreaker(r); !removes || method != lifecycle.Abandon || machine != h.Machine {
 		return lifecycle.Removal{}, cephRequestInvalid.Fail("the Ceph "+subjectOf(r, block.Object)+" offers no "+method+" relaxation for Machine/"+machine, "")
 	}
-	removal := retiringRemoval(coreRetiringOf(r, block.Object, true))
 	removal.Description += ", leaving the footprint of the provided tiebreaker " + machine + " in place unmanaged"
 	removal.Impacts = append(removal.Impacts, "abandon the tiebreaker footprint on "+machine+" (key line, sshd drop-in, registry credential, MON data and Bootwright's Ceph records); a later cluster refuses it as foreign")
 	return removal, nil

@@ -157,7 +157,7 @@ func (s Service) abandonExit(contextName string, floor stagedFloor, plan reconci
 		return ""
 	}
 	return "; or, to leave what they left in place unmanaged, review " +
-		contextCommand(contextName, string(reconciliation.Destroy)+" --dry-run", slices.Concat(relaxationFlags(frozenRelaxations(plan)), relaxationFlags(added), unregisteredFlags(plan))...) +
+		contextCommand(contextName, string(reconciliation.Destroy)+" --dry-run", slices.Concat(relaxationFlags(frozenRelaxations(plan)), relaxationFlags(added), poweredOffFlags(frozenPoweredOff(plan)), unregisteredFlags(plan))...) +
 		" and run " + contextCommand(contextName, string(reconciliation.Destroy), append(authorizingUnfixed(plan), relaxationFlags(added)...)...)
 }
 

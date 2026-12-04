@@ -262,7 +262,7 @@ func decisionUnder(t *testing.T, h *harness, verb string, relaxations map[string
 	t.Helper()
 	ctx := context.Background()
 	var decided operationPlan
-	service := h.service.serving(command{relaxing: relaxingOf(verb, relaxations, nil)})
+	service := h.service.serving(command{relaxing: relaxingOf(verb, relaxations, nil, nil)})
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
 		var err error
 		decided, err = service.decider(nil).decide(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
@@ -419,7 +419,7 @@ func TestAFrozenUnregisteredNameSelectsTheContinuationAsARelaxationDoes(t *testi
 		"another name":             {relaxingDestroy, []string{"rhel-01", "rhel-02"}, relaxationAdded},
 		"a preview without a name": {relaxingPlan, nil, relaxationSame},
 	} {
-		if got := relaxingOf(tc.command, nil, tc.names).over(frozen); got != tc.want {
+		if got := relaxingOf(tc.command, nil, tc.names, nil).over(frozen); got != tc.want {
 			t.Errorf("%s reads %v, want %v", name, got, tc.want)
 		}
 	}

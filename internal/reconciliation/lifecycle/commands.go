@@ -97,7 +97,7 @@ func boundFlags(plan reconciliation.Plan, digest func(string) string) []string {
 	for _, token := range tokens {
 		flags = append(flags, "--authorize", token+"="+digest(token))
 	}
-	return slices.Concat(flags, relaxationFlags(frozenRelaxations(plan)), unregisteredFlags(plan))
+	return slices.Concat(flags, frozenRelaxationFlags(plan))
 }
 
 // requiredTokens are the authorizations a plan's blocks consume, in the order
@@ -128,7 +128,7 @@ func continuationCommand(contextName string, operation operationstore.Operation,
 		return contextCommand(contextName, action, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, authorizingUnfixed(reconciliation.RemainingSubset(frozen, states)))...)
 	}
 	if !pendingRemains(frozen, states) {
-		return planCommand(contextName, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, slices.Concat(relaxationFlags(frozenRelaxations(frozen)), unregisteredFlags(frozen)))...)
+		return planCommand(contextName, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, frozenRelaxationFlags(frozen))...)
 	}
 	return planCommand(contextName, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, authorizing(authorizationPlan(frozen, states, reconciliation.Selection{})))...)
 }

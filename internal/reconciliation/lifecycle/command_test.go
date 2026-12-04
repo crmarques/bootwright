@@ -66,11 +66,11 @@ func TestADecisionLeavesTheCommandItServesAsItWas(t *testing.T) {
 			h := tc.harness(t)
 			completeApply(t, h)
 			asked := func() command {
-				floor, err := floorOfCommand(tc.floor, slices.Clone(tc.clusters), tc.methods)
+				floor, err := floorOfCommand(tc.floor, slices.Clone(tc.clusters), tc.methods, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
-				return command{keepGoing: true, concurrency: 2, floor: floor, relaxing: relaxingOf(relaxingDestroy, tc.methods, []string{"rhel-02"})}
+				return command{keepGoing: true, concurrency: 2, floor: floor, relaxing: relaxingOf(relaxingDestroy, tc.methods, []string{"rhel-02"}, nil)}
 			}
 			fixed, before := asked(), asked()
 			ctx := context.Background()

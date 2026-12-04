@@ -126,7 +126,7 @@ func (s engine) impactOf(ctx context.Context, live reconciliation.Plan, seed sta
 	if err != nil {
 		return exit, err
 	}
-	removal, err := s.removalOf(ctx, owned, operationstore.Executable{}, removalInputs{relaxations: s.command.relaxing.machines(), unregistered: s.command.relaxing.unregisteredMachines(),
+	removal, err := s.removalOf(ctx, owned, operationstore.Executable{}, removalInputs{relaxations: s.command.relaxing.machines(), unregistered: s.command.relaxing.unregisteredMachines(), poweredOff: s.command.relaxing.poweredOffMachines(),
 		recorded: s.recordedShape(records), keptHosts: answer.hosts, blanks: answer.blanks})
 	if err != nil {
 		return exit, err

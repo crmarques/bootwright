@@ -51,6 +51,9 @@ func (c HostCapability) removeFromRetainedHost(ctx context.Context, e lifecycle.
 		if err := e.PowerMachine(ctx, machine, true); err != nil {
 			return unknown, err
 		}
+		if err := provePoweredOff(ctx, e, clusterPoweredOff(r, e.Relaxations)); err != nil {
+			return unknown, err
+		}
 		result, err := c.run(ctx, e, "destroy", r)
 		if err != nil {
 			return unknown, err
@@ -70,6 +73,17 @@ func (c HostCapability) removeFromRetainedHost(ctx context.Context, e lifecycle.
 		return unknown, err
 	}
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: receipt}, nil
+}
+
+func clusterPoweredOff(r HostRequest, relaxations map[string][]string) []string {
+	var machines []string
+	for _, host := range r.Cluster.Hosts {
+		if erasedRoot(host) && slices.Contains(relaxations[host.Machine], lifecycle.PoweredOff) && !slices.Contains(machines, host.Machine) {
+			machines = append(machines, host.Machine)
+		}
+	}
+	slices.Sort(machines)
+	return machines
 }
 
 func (c HostCapability) observeRetainedHostRemoval(ctx context.Context, e lifecycle.Execution, machine string) (lifecycle.Observation, error) {

@@ -456,12 +456,20 @@ and target load.
 
 `--authorize` accepts only `data-loss`, `data-loss=<digest>` with the 16
 lowercase hexadecimal digits a plan prints for the steps it authorizes,
-`rebind=<secret>`, `erase=<machine>:<method>` and `abandon=<machine>`; the first
-three only on `apply` and `destroy`, `erase=` and `abandon=` only on `destroy`
-and `destroy --dry-run`; `--yes`, or input
+`rebind=<secret>`, `erase=<machine>:<method>`, `abandon=<machine>` and
+`powered-off=<machine>`; the first three only on `apply` and `destroy`,
+`erase=`, `abandon=` and `powered-off=` only on `destroy` and
+`destroy --dry-run`, never with `--from-stage`; `--yes`, or input
 that cannot answer a prompt, requires the `data-loss=<digest>` form; an
-unattended `abandon=<machine>`, which takes no digest, refuses
-`authorize.relaxation-unattended`. `abandon=<machine>` leaves the steps of one Machine that its capabilities can
+unattended `abandon=<machine>` or `powered-off=<machine>`, which take no
+digest, refuses `authorize.relaxation-unattended`.
+`powered-off=<machine>` counts the managers of one physical Ceph data host
+stopped while its power control proves it off, under
+[manager retirement](../ceph.md#manager-retirement); it is repeatable, once
+per Machine, and may join `erase=<machine>:metadataClear`. An empty or bare
+`powered-off`, a name that is not a Machine name, a Machine named twice, and
+one also named by `erase=<machine>:retain` or `abandon=<machine>` are usage
+errors; a Machine whose step offers it not refuses `authorize.unneeded`. `abandon=<machine>` leaves the steps of one Machine that its capabilities can
 abandon in place for that invocation, under the
 [abandoned removal](../state-reconciliation.md#abandoned-removal):
 `<machine>` is the Machine's name, a lowercase DNS label, and it is

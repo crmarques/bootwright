@@ -5,6 +5,8 @@ from __future__ import annotations
 # Exact type identity is the validation here: a bool is not an int and a capability object is never a subclass.
 # pylint: disable=unidiomatic-typecheck
 
+import base64
+import binascii
 import concurrent.futures
 import hashlib
 import json
@@ -721,7 +723,7 @@ def execute_tiebreaker(request, operation, request_digest, transport, outputs):
     return {"changed": result.get("changed", False), "evidence": ceph_evidence.tiebreaker_evidence(value, request_digest, request)}
 
 
-def execute_managers(request, operation, request_digest, transport, outputs):
+def execute_managers(request, operation, request_digest, transport, outputs, skipped=()):
     """Every physical host's managers of this FSID stopped and disabled in one round, then read back in a second, so a manager one host
     stopped is proved not started again by another host's manager before that one stopped. A read-back that finds one again repeats both
     rounds, up to MANAGER_STOP_ROUNDS, and the last refuses naming each Machine and what remains there; an observation reads once.
@@ -729,10 +731,16 @@ def execute_managers(request, operation, request_digest, transport, outputs):
     The cluster retires its managers before the tiebreaker or any host removes its FSID: a running manager keeps its SSH connections past
     the removal of its key line and writes the FSID's layout back onto a host just cleaned. A virtual host is shut off before its cluster
     retires and the provided tiebreaker runs a MON alone, so neither is reached. A host that does not answer refuses `transport`.
+
+    A skipped Machine is one the destroy plan froze `powered-off`: Go proved its registered power control reads it off before and after
+    this round, so the round never reaches it; only a physical installed host whose root the erase covers may be skipped.
     """
     ceph_native.require(operation in ("observe", "destroy") and request["action"] == "cluster" and not outputs, "request")
     hosts = [host for host in request["hosts"] if host.get("physical") is True]
     ceph_native.require(bool(hosts), "request")
+    erased = {host["machine"] for host in hosts if host.get("provided") is not True and host.get("retainRoot") is not True}
+    ceph_native.require(all(machine in erased for machine in skipped), "request")
+    hosts = [host for host in hosts if host["machine"] not in skipped]
     changed, stopped = manager_rounds(transport, hosts, "managers", stop=operation == "destroy")
     value = {"version": ceph_evidence.MANAGERS_EVIDENCE, "request": request_digest, "owner": request["owner"], "fsid": request["fsid"],
              "stopped": stopped}
@@ -830,6 +838,21 @@ def admit_selectors(request, operation, outputs, retirement, reading, shared=Non
         host_reading(shared, None, request)
 
 
+def skipped_machines(value):
+    """The Machines the managers' round leaves out, as its Go caller lends them beside the material: base64 of a sorted JSON list of
+    distinct Machine names, never a path the transport reads."""
+    if value is None:
+        return ()
+    ceph_native.require(isinstance(value, str) and 0 < len(value) <= 65536, "request")
+    try:
+        names = json.loads(base64.b64decode(value, validate=True))
+    except (ValueError, binascii.Error):
+        raise ceph_native.Refusal("request") from None
+    ceph_native.require(isinstance(names, list) and names and all(isinstance(name, str) and name for name in names)
+                        and names == sorted(set(names)), "request")
+    return tuple(names)
+
+
 def shared_hosts(value):
     """The host reading a block replays, as its Go caller lends it beside the material: one bounded JSON object."""
     if value is None or isinstance(value, dict):
@@ -842,7 +865,7 @@ def shared_hosts(value):
 
 
 def execute(request, operation, request_digest, transport, outputs=None, *, now=time.monotonic, pause=time.sleep, connect=tls_certificate,
-            retirement=None, reading=None, shared=None, deadline=None, signon=None, baseline=None):
+            retirement=None, reading=None, shared=None, deadline=None, signon=None, baseline=None, skipped=()):
     """Keep read-only observation distinct from any preparation or mutation; only an observation no operation records reads unrecorded.
     A `hosts` reading reads only each host's state; a shared host reading replaces those reads of a resource observation. Only a cluster
     apply states its run deadline, which this module's run began within. A sign-on's suspension operations, and the observation of a
@@ -859,6 +882,7 @@ def execute(request, operation, request_digest, transport, outputs=None, *, now=
     ceph_native.require(deadline is None or request["action"] == "cluster" and operation == "apply", "request")
     ceph_native.require(ceph_native.digest(request_digest))
     admit_selectors(request, operation, outputs, retirement, reading, shared)
+    ceph_native.require(not skipped or retirement == MANAGERS_RETIREMENT, "request")
     if reading == HOSTS_READING:
         return {"changed": False, "evidence": read_hosts(request, request_digest, transport)}
     if shared is not None and shared.get("specializations"):
@@ -867,7 +891,7 @@ def execute(request, operation, request_digest, transport, outputs=None, *, now=
     if operation != "observe":
         ceph_native.require(ceph_native.supported_transport(request), "unsupported-release")
     if retirement == MANAGERS_RETIREMENT:
-        return execute_managers(request, operation, request_digest, transport, outputs)
+        return execute_managers(request, operation, request_digest, transport, outputs, skipped)
     if retirement == KEPT_RETIREMENT:
         return execute_kept(request, operation, request_digest, transport, outputs)
     if retirement is not None:

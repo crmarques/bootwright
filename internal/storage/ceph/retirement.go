@@ -111,6 +111,19 @@ func tiebreakerAbandoned(r Request, relaxations map[string][]string) bool {
 	return removes && slices.Contains(relaxations[h.Machine], lifecycle.Abandon)
 }
 
+func ownRelaxations(block reconciliation.Block) map[string][]string {
+	relaxations := map[string][]string{}
+	if block.Relaxation != "" {
+		relaxations[block.Object] = append(relaxations[block.Object], block.Relaxation)
+	}
+	if block.Inverse != nil {
+		for _, locus := range block.Inverse.Relaxed {
+			relaxations[locus.Machine] = append(relaxations[locus.Machine], locus.Method)
+		}
+	}
+	return relaxations
+}
+
 func clusterRetirement(r Request) Retirement {
 	return clusterRetirementOf(r, false)
 }
@@ -160,6 +173,9 @@ func (c Capability) retire(ctx context.Context, e lifecycle.Execution) (lifecycl
 		}
 	}
 	if _, removes := removesTiebreaker(r); removes && !abandoned {
+		if err := provePoweredOff(ctx, e, poweredOffMachines(r, e.Relaxations)); err != nil {
+			return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
+		}
 		removal, err := c.tiebreaker(ctx, e, "destroy")
 		if err != nil {
 			return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err

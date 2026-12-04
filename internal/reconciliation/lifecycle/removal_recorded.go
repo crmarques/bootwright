@@ -13,6 +13,7 @@ import (
 type removalInputs struct {
 	relaxations  map[string]string
 	unregistered map[string]bool
+	poweredOff   map[string]bool
 	recorded     func(context.Context, reconciliation.Block) (*reconciliation.Recorded, error)
 	keptHosts    map[string][]string
 	blanks       map[string][]string
@@ -36,7 +37,7 @@ func (s Service) selectedRemoval(ctx context.Context, capability Capability, blo
 			removal = shaped
 		}
 	}
-	removal, relaxation, err := relaxedRemoval(ctx, capability, block, removal, inputs.relaxations)
+	removal, relaxation, err := relaxedRemoval(ctx, capability, block, removal, inputs.relaxations, inputs.poweredOff)
 	if err != nil || relaxation.method != "" || len(relaxation.loci) != 0 || !inputs.unregistered[block.Object] {
 		return removal, relaxation, err
 	}
@@ -109,7 +110,7 @@ func frozenRecorded(plan reconciliation.Plan) func(context.Context, reconciliati
 }
 
 func frozenInputs(plan reconciliation.Plan) removalInputs {
-	return removalInputs{relaxations: frozenRelaxations(plan), unregistered: frozenUnregistered(plan), recorded: frozenRecorded(plan), keptHosts: frozenKept(plan), blanks: frozenBlanks(plan)}
+	return removalInputs{relaxations: frozenRelaxations(plan), unregistered: frozenUnregistered(plan), poweredOff: frozenPoweredOff(plan), recorded: frozenRecorded(plan), keptHosts: frozenKept(plan), blanks: frozenBlanks(plan)}
 }
 
 func frozenBlanks(plan reconciliation.Plan) map[string][]string {

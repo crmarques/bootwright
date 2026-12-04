@@ -3201,7 +3201,7 @@ the FSID's layout back onto one just cleaned
   physical Machine through its proved management-controller identity. One
   bounded round waits for SSH and reaches each with its frozen fleet key
   and host key. A virtual host is shut off before its cluster retires, and
-  the provided tiebreaker runs a MON alone, so neither is reached. On each
+  the provided tiebreaker runs a MON alone: neither is reached. On each
   installed physical host, every unit
   `ceph-<fsid>@mgr.<id>.service` that systemd lists in a running state, or
   that `ceph-<fsid>.target.wants` names, is disabled and stopped by its
@@ -3229,9 +3229,7 @@ the FSID's layout back onto one just cleaned
   before shutting the installed physical Machines down. Only after shutdown
   does it reach the tiebreaker and record its retirement. A manager still
   running or enabled refuses `managers-running`, and a host that does not
-  answer refuses `transport`. The refusal after the last round names each
-  Machine and the units and containers still present there, by name and
-  Podman state only. Both stop `ceph.boundary-unproved` with an
+  answer refuses `transport`. Both stop `ceph.boundary-unproved` with an
   unknown outcome and no retirement record.
 - **Recovery.** A recorded manager proof leaves shutdown to complete without
   booting or changing any manager again. Read-only resolution checks the
@@ -3248,10 +3246,13 @@ the FSID's layout back onto one just cleaned
   (`TestACephCoreRemovalNamesItsManagerRoundAndTiebreakerTeardown`).
 - A cluster with no physical host, or with no retained root and no provided
   tiebreaker, makes no native call when it retires.
+- **Powered off.** `--authorize powered-off=<machine>`, frozen in the
+  inverse, counts an erased-root host's managers stopped while its power
+  control reads it off, re-read before and after the round, before the
+  tiebreaker removal, in observation and before each retained-root FSID
+  removal; found on, it refuses `ceph.boundary-unproved`. Its erase runs.
 
-Not yet met: a physical host whose installed operating system cannot be
-reached for the first manager proof cannot retire on power proof alone;
-tracked as
+Not yet met: a retained-root host that does not answer cannot retire;
 [B1811](milestones/m2.md#b1811).
 
 `TestARetainedRootClusterRetirementStopsEveryManagerBeforeAnyHostCleanup`,

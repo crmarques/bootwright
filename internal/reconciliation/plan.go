@@ -120,10 +120,11 @@ const (
 	RelaxAbandon       = "abandon"
 	RelaxMetadataClear = "metadataClear"
 	RelaxRetain        = "retain"
+	RelaxPoweredOff    = "powered-off"
 )
 
 func KnownRelaxedMethod(method string) bool {
-	return slices.Contains([]string{RelaxAbandon, RelaxMetadataClear, RelaxRetain}, method)
+	return slices.Contains([]string{RelaxAbandon, RelaxMetadataClear, RelaxRetain, RelaxPoweredOff}, method)
 }
 
 func CompareRelaxed(a, b RelaxedLocus) int {

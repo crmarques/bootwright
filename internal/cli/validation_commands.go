@@ -100,6 +100,9 @@ func validateDestroyFlags(command *cobra.Command) string {
 			if strings.HasPrefix(token, "abandon=") {
 				return "--authorize abandon=<machine> leaves steps in place, which a staged destroy never does; repeat without one of them"
 			}
+			if lifecycle.IsPoweredOffAuthorization(token) {
+				return "--authorize powered-off=<machine> relaxes the manager retirement of a cluster a whole destroy retires, which a staged destroy never does; repeat without one of them"
+			}
 		}
 	}
 	if dryRunSelected(command.Flags()) {
@@ -117,7 +120,7 @@ func validatePlanFlags(command *cobra.Command) string {
 	}
 	for _, token := range tokens {
 		if !lifecycle.IsRelaxationAuthorization(token) {
-			return "destroy --dry-run accepts only --authorize erase=<machine>:metadataClear, erase=<machine>:retain or abandon=<machine>; data-loss and rebind=<secret> are consumed by apply and destroy"
+			return "destroy --dry-run accepts only --authorize erase=<machine>:metadataClear, erase=<machine>:retain, abandon=<machine> or powered-off=<machine>; data-loss and rebind=<secret> are consumed by apply and destroy"
 		}
 	}
 	_, err := lifecycle.ParseRelaxations(tokens)
@@ -143,7 +146,7 @@ func validateAuthorizations(command *cobra.Command, erase bool) string {
 		}
 	}
 	if len(relaxing) != 0 && !erase {
-		return "--authorize erase=<machine>:<method> and abandon=<machine> relax a removal and apply only to destroy and destroy --dry-run, not " + command.Name()
+		return "--authorize erase=<machine>:<method>, abandon=<machine> and powered-off=<machine> relax a removal and apply only to destroy and destroy --dry-run, not " + command.Name()
 	}
 	if _, err := lifecycle.ParseRelaxations(relaxing); err != nil {
 		return err.Error()

@@ -367,3 +367,53 @@ def test_the_managers_retirement_is_a_cluster_selector_with_no_output_and_only_i
     assert {"managers_observe", "managers_stop"} <= ceph_native.CORE_PHASES
     assert "managers_observe" in ceph_native.CORE_READ_ONLY_PHASES and "managers_stop" not in ceph_native.CORE_READ_ONLY_PHASES
     assert "managers-running" in ceph_core.CLUSTER_REASONS
+
+
+def test_a_host_the_plan_froze_powered_off_is_never_reached_and_the_others_still_read_stopped():
+    value = physical_request()
+    hosts = physical_hosts(value)
+    off = next(host for host in value["hosts"] if host["name"] == "node-2")
+    transport = Transport({"managers_stop": {"changed": False}, "managers_observe": STOPPED})
+    result = ceph_core.execute(value, "destroy", DIGEST, transport, retirement="managers", skipped=(off["machine"],))
+    assert "node-2" not in {name for name, unused in transport.calls}
+    assert sorted(transport.calls) == sorted([(name, "managers_stop") for name in hosts if name != "node-2"]
+                                             + [(name, "managers_observe") for name in hosts if name != "node-2"])
+    assert result["evidence"] == {"version": ceph_evidence.MANAGERS_EVIDENCE, "request": DIGEST, "owner": value["owner"], "fsid": FSID,
+                                  "stopped": True}
+    transport = Transport({"managers_observe": STOPPED})
+    ceph_core.execute(value, "observe", DIGEST, transport, retirement="managers", skipped=(off["machine"],))
+    assert "node-2" not in {name for name, unused in transport.calls}
+
+
+def test_a_skipped_machine_outside_the_erased_physical_hosts_or_beside_another_selector_refuses_before_any_call():
+    value = physical_request()
+    provided = next(host["machine"] for host in value["hosts"] if host.get("provided") is True)
+    retained = copy.deepcopy(value)
+    kept = next(host for host in retained["hosts"] if host["name"] == "node-1")
+    kept["retainRoot"] = True
+    cases = ((value, ("absent",), "managers"), (value, (provided,), "managers"),
+             (retained, (kept["machine"],), "managers"), (value, (value["hosts"][0]["machine"],), "tiebreaker"))
+    for request, skipped, retirement in cases:
+        transport = Transport({})
+        with pytest.raises(ceph_native.Refusal, match="^request$"):
+            ceph_core.execute(request, "destroy", DIGEST, transport, retirement=retirement, skipped=skipped)
+        assert transport.calls == []
+
+
+@pytest.mark.parametrize("value,admitted", [
+    (None, ()),
+    ("WyJhIiwiYiJd", ("a", "b")),
+    ("WyJiIiwiYSJd", None),
+    ("WyJhIiwiYSJd", None),
+    ("W10=", None),
+    ("WyIiXQ==", None),
+    ("bm90IGpzb24=", None),
+    ("not base64!", None),
+    ("", None),
+])
+def test_the_skipped_selector_is_base64_of_a_sorted_list_of_distinct_names(value, admitted):
+    if admitted is None:
+        with pytest.raises(ceph_native.Refusal, match="^request$"):
+            ceph_core.skipped_machines(value)
+        return
+    assert ceph_core.skipped_machines(value) == admitted

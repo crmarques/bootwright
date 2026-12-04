@@ -18,13 +18,21 @@ type PreviewedRemoval struct {
 	SurvivorRefusal                                      error
 }
 
-func RemovalPreview(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, relaxations map[string]string) (PreviewedRemoval, error) {
-	return RecordedRemovalPreview(ctx, capabilities, applied, relaxations, nil, nil)
+func RemovalPreview(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, relaxations map[string]string, poweredOff ...string) (PreviewedRemoval, error) {
+	counted := map[string]bool{}
+	for _, machine := range poweredOff {
+		counted[machine] = true
+	}
+	return removalPreview(ctx, Service{capabilities: capabilities}, applied, removalInputs{relaxations: relaxations, poweredOff: counted})
 }
 
 func RecordedRemovalPreview(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, relaxations map[string]string, unregistered map[string]bool, records func(context.Context, string) (RemovalRecords, error)) (PreviewedRemoval, error) {
 	planner := Service{capabilities: capabilities}
-	removal, err := planner.removalOf(ctx, applied, operationstore.Executable{}, removalInputs{relaxations: relaxations, unregistered: unregistered, recorded: planner.recordedShape(records)})
+	return removalPreview(ctx, planner, applied, removalInputs{relaxations: relaxations, unregistered: unregistered, recorded: planner.recordedShape(records)})
+}
+
+func removalPreview(ctx context.Context, planner Service, applied reconciliation.Plan, inputs removalInputs) (PreviewedRemoval, error) {
+	removal, err := planner.removalOf(ctx, applied, operationstore.Executable{}, inputs)
 	if err != nil {
 		return PreviewedRemoval{}, err
 	}

@@ -38,6 +38,8 @@ options:
       - Runner-owned private material file paths.
       - C(retirement) set to C(tiebreaker) selects a provided stretch tiebreaker's removal on destroy, or its read-only observation on observe.
       - C(retirement) set to C(kept) takes a never-used cluster back from every kept host while it runs on destroy, or reads that teardown on observe.
+      - C(skipped), only beside C(retirement) set to C(managers), carries base64 of the sorted JSON list of Machines the destroy plan froze
+        powered-off; the managers' round never reaches them.
       - C(reading) set to C(unrecorded) marks a cluster observation no operation records, which alone lists the cluster's pools and the
         OSDs no declared service places.
       - C(reading) set to C(hosts) reads only each cluster host's state, once, for every resource observation of one C(diff --observe)
@@ -111,6 +113,10 @@ def main():
         # The retirement selector is a value beside the material paths, never a path the transport reads.
         material = dict(params["material"])
         retirement = material.pop("retirement", None)
+        skipped = material.pop("skipped", None)
+        if isinstance(skipped, str):
+            module.no_log_values.discard(skipped)
+        skipped = ceph_core.skipped_machines(skipped)
         reading = material.pop("reading", None)
         shared = ceph_core.shared_hosts(material.pop("hosts", None))
         # The cluster apply's run deadline in seconds: masked as a material leaf, its number would be censored in every result string.
@@ -127,7 +133,7 @@ def main():
             module.no_log_values.discard(str(deadline))
         transport = ceph_transport.Transport(params["request"], material)
         result = ceph_core.execute(params["request"], params["operation"], params["digest"], transport, params["outputs"], retirement=retirement,
-                                   reading=reading, shared=shared, deadline=deadline, signon=signon, baseline=baseline)
+                                   reading=reading, shared=shared, deadline=deadline, signon=signon, baseline=baseline, skipped=skipped)
     except Exception as error:
         reason, detail = ceph_core.refusal(error, ceph_core.CLUSTER_REASONS)
         failure = {"reason": reason}

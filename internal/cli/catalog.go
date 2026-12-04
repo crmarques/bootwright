@@ -287,8 +287,8 @@ func authorizationFlag() flagSpec {
 
 func destroyAuthorizationFlag() flagSpec {
 	flag := authorizationFlag()
-	flag.enum = append(flag.enum, "erase=", "abandon=")
-	flag.help += ", relax one Machine's declared removal erase for this destroy (erase=<machine>:metadataClear or erase=<machine>:retain), or leave what this destroy cannot remove from one Machine in place unmanaged (abandon=<machine>)"
+	flag.enum = append(flag.enum, "erase=", "abandon=", "powered-off=")
+	flag.help += ", relax one Machine's declared removal erase for this destroy (erase=<machine>:metadataClear or erase=<machine>:retain), leave what this destroy cannot remove from one Machine in place unmanaged (abandon=<machine>), or count a Ceph data host whose power control proves it off as running no manager, its erase kept (powered-off=<machine>)"
 	return flag
 }
 

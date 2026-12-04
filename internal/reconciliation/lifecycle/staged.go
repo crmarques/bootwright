@@ -832,7 +832,7 @@ func refuseTrimmed(name string, operation operationstore.Operation) error {
 	return prepareRefused.Fail(took+", and only an apply restores it", "restore it with "+contextCommand(name, string(reconciliation.Apply))+" first")
 }
 
-func floorOfCommand(floor string, clusters []string, relaxations map[string]string) (stagedFloor, error) {
+func floorOfCommand(floor string, clusters []string, relaxations map[string]string, poweredOff []string) (stagedFloor, error) {
 	if floor == "" && len(clusters) != 0 {
 		return stagedFloor{}, engineInputInvalid.Fail("--clusters narrows only a staged destroy", "repeat with --from-stage machines, --from-stage clusters or --from-stage add-ons, or destroy without --clusters")
 	}
@@ -854,6 +854,9 @@ func floorOfCommand(floor string, clusters []string, relaxations map[string]stri
 		if method == Abandon {
 			return stagedFloor{}, engineInputInvalid.Fail("--authorize abandon="+machine+" leaves steps in place, which a staged destroy never does", "repeat without abandon=, or destroy without --from-stage")
 		}
+	}
+	if len(poweredOff) != 0 {
+		return stagedFloor{}, engineInputInvalid.Fail("--authorize powered-off="+poweredOff[0]+" relaxes the manager retirement of a cluster a whole destroy retires, which a staged destroy never does", "repeat without powered-off=, or destroy without --from-stage")
 	}
 	fixed := stagedFloor{stage: reconciliation.Stage(floor), clusters: slices.Compact(slices.Sorted(slices.Values(clusters)))}
 	if len(fixed.clusters) == 0 {

@@ -440,3 +440,66 @@ func TestAServiceEffectIsRetainedWhereItsHostsStepIsWaivedOrAbandoned(t *testing
 		t.Fatal("no relaxation arm of the corpus retires a service effect with a waived or abandoned step")
 	}
 }
+
+// OD21 on the env-ha-shape plan with one data host's root erased (every corpus cluster keeps its roots): powered-off on that host freezes in the cluster
+// step's inverse only, never relaxes or leaves in place that host's own steps, and its physical erase step still runs as declared.
+func TestAPoweredOffDataHostFreezesInItsClusterStepAndKeepsItsEraseStep(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	corpus := plannedCorpus(t)
+	index := slices.IndexFunc(corpus, func(p plannedExample) bool { return p.name == "env-ha-shape" })
+	if index < 0 {
+		t.Fatal("env-ha-shape does not plan")
+	}
+	applied := corpus[index].plan.Plan
+	const off, cluster = "ceph-dc1-01", "ceph-cluster-ceph-shape"
+	definitions := make([]reconciliation.BlockDefinition, 0, len(applied.Blocks))
+	for _, block := range applied.Blocks {
+		definition := block.BlockDefinition
+		if block.ID == cluster {
+			request, err := ceph.DecodeRequest(block.Request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range request.Hosts {
+				request.Hosts[i].RetainRoot = request.Hosts[i].RetainRoot && request.Hosts[i].Machine != off
+			}
+			if definition.Request, err = request.Canonical(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		definitions = append(definitions, definition)
+	}
+	applied, err := reconciliation.NewPlan(applied.Verb, definitions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, nil, off)
+	if err != nil {
+		t.Fatalf("the powered-off arm refuses: %v", diagnostics.Of(err))
+	}
+	for _, block := range preview.Plan.Blocks {
+		var relaxed []reconciliation.RelaxedLocus
+		if block.Inverse != nil {
+			relaxed = block.Inverse.Relaxed
+		}
+		if block.ID == cluster {
+			if block.Relaxation != "" || !slices.Equal(relaxed, []reconciliation.RelaxedLocus{{Machine: off, Method: lifecycle.PoweredOff}}) ||
+				!slices.ContainsFunc(block.Impacts, func(impact string) bool { return strings.Contains(impact, "its erase still runs") }) {
+				t.Fatalf("the cluster step froze %q %+v, impacts %v", block.Relaxation, relaxed, block.Impacts)
+			}
+			continue
+		}
+		if block.Relaxation != "" || len(relaxed) != 0 {
+			t.Fatalf("the step %s was relaxed %q %+v", block.ID, block.Relaxation, relaxed)
+		}
+	}
+	erase, found := preview.Plan.Block("physical-erase-" + off)
+	if !found || len(erase.Impacts) == 0 {
+		t.Fatalf("the erase step of %s left the plan: %+v", off, erase)
+	}
+	provided, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, nil, "ceph-dc3-arbiter")
+	if err != nil || slices.ContainsFunc(provided.Plan.Blocks, func(block reconciliation.Block) bool { return block.Inverse != nil && len(block.Inverse.Relaxed) != 0 }) {
+		t.Fatalf("powered-off froze on the provided tiebreaker, which offers it not: %v", diagnostics.Of(err))
+	}
+}

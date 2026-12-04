@@ -15,7 +15,7 @@ func (s engine) authorized(name string, decided operationPlan, authorizations []
 		return err
 	}
 	if unattended && decided.widens != nil && len(requiredTokens(decided.plan)) == 0 {
-		flags := slices.Concat(relaxationFlags(frozenRelaxations(decided.plan)), unregisteredFlags(decided.plan))
+		flags := frozenRelaxationFlags(decided.plan)
 		if s.command.keepGoing {
 			flags = append(flags, "--keep-going")
 		}
@@ -66,7 +66,7 @@ func authorize(contextName string, verb reconciliation.Verb, floor stagedFloor, 
 		}
 		authFlags = append(authFlags, "--authorize", token)
 	}
-	selected := slices.Concat(relaxationFlags(frozenRelaxations(plan)), unregisteredFlags(plan))
+	selected := frozenRelaxationFlags(plan)
 	passing := contextCommand(contextName, string(verb), invocationFlags(floor, selection, append(authFlags, selected...))...)
 	preview := contextCommand(contextName, string(verb)+" --dry-run", invocationFlags(floor, selection, selected)...)
 	supplied := slices.Compact(slices.Sorted(slices.Values(authorizations)))

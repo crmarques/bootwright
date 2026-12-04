@@ -85,7 +85,7 @@ func TestADecisionReadsTheCurrentRecordsOnce(t *testing.T) {
 		if _, err := apply(h); err == nil {
 			t.Fatal("the apply completed over a failing step")
 		}
-		floor, err := floorOfCommand(string(reconciliation.StageClusters), []string{"a"}, nil)
+		floor, err := floorOfCommand(string(reconciliation.StageClusters), []string{"a"}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -108,7 +108,7 @@ func TestReadStandingIsPure(t *testing.T) {
 	completeApply(t, h)
 	ctx := context.Background()
 	asked := func() command {
-		return command{keepGoing: true, relaxing: relaxingOf(relaxingDestroy, map[string]string{"rhel-01": "retain"}, []string{"rhel-02"})}
+		return command{keepGoing: true, relaxing: relaxingOf(relaxingDestroy, map[string]string{"rhel-01": "retain"}, []string{"rhel-02"}, nil)}
 	}
 	decision := h.service.serving(asked()).decider(nil)
 	var first, second facts

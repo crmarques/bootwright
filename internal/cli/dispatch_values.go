@@ -111,6 +111,18 @@ func (v *requestValues) relaxations() map[string]string {
 	return relaxations
 }
 
+func (v *requestValues) poweredOff() []string {
+	var tokens []string
+	for _, token := range v.authorizeTokens() {
+		if lifecycle.IsRelaxationAuthorization(token) {
+			tokens = append(tokens, token)
+		}
+	}
+	machines, err := lifecycle.ParsePoweredOff(tokens)
+	v.recordFirstError(err)
+	return machines
+}
+
 func (v *requestValues) authorizeTokens() []string {
 	var tokens []string
 	for _, value := range v.strings("authorize") {

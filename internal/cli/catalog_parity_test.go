@@ -19,7 +19,7 @@ func TestCLIVocabulariesMatchOwners(t *testing.T) {
 		t.Fatalf("stage enum %v differs from owner %v", stageFlag().enum, stages)
 	}
 	if !slices.Equal(authorizationFlag().enum, []string{reconciliation.AuthorizationDataLoss, reconciliation.AuthorizationDataLoss + "=", "rebind="}) ||
-		!slices.Equal(destroyAuthorizationFlag().enum, []string{reconciliation.AuthorizationDataLoss, reconciliation.AuthorizationDataLoss + "=", "rebind=", "erase=", "abandon="}) {
+		!slices.Equal(destroyAuthorizationFlag().enum, []string{reconciliation.AuthorizationDataLoss, reconciliation.AuthorizationDataLoss + "=", "rebind=", "erase=", "abandon=", "powered-off="}) {
 		t.Fatal("authorization vocabulary differs from owner")
 	}
 	parts := []string{string(secrets.ValuePart), string(secrets.UsernamePart), string(secrets.PasswordPart), string(secrets.CertificatePart), string(secrets.PrivateKeyPart), string(secrets.PublicKeyPart)}

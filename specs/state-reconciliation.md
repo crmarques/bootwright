@@ -3453,7 +3453,7 @@ clusters.
 | `--unregistered <machines>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
 | `--dry-run` | admits | admits | admits | admits | admits | admits |
 
-Beside `--from-stage`: `--clusters` without it and `abandon=` with it refuse
+Beside `--from-stage`: `--clusters` without it and `abandon=` or `powered-off=` with it refuse
 `engine.input-invalid` before any state is read; `--keep-going` decides as the
 stage alone; `erase=` and `--unregistered` refuse what the stage alone
 refuses, refuse `authorize.unneeded` where the staged destroy removes
@@ -3981,6 +3981,12 @@ cluster](ceph.md#a-provided-tiebreakers-removal); the Machine arms and a
 provider's contained guests wait for a mark no later context can share.
 Every other step of the Machine, and every step that reaches it, runs as
 usual (`TestAnAbandonedProvidedMachineLetsEveryOtherStepRun`).
+A guarding part may offer only `powered-off`, which leaves nothing in place:
+`--authorize powered-off=<machine>` freezes that part in its step's inverse,
+the step still runs and every other step of the Machine, its erase included,
+runs as declared. It is attended like `abandon`, a staged destroy refuses it,
+and the Ceph [manager retirement](ceph.md#manager-retirement) owns what it
+changes (`TestAPoweredOffPartFreezesOnAGuardingLocusAndKeepsEveryStep`).
 
 An abandoned step contacts nothing. The removal observes no unproved effect it
 leaves, probes no quiescence and stops no Machine for it, and its attempt runs

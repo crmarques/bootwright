@@ -224,7 +224,7 @@ func heldFloor(t *testing.T, h *harness) stagedFloor {
 // previewed sends request through the destroy's preview, `destroy --dry-run`.
 func previewed(h *harness, request DestroyRequest) (*PlanResult, string) {
 	result, err := h.service.Plan(context.Background(), PlanRequest{
-		ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{KeepGoing: request.Command.KeepGoing, Relaxations: request.Command.Relaxations, Unregistered: request.Command.Unregistered, Floor: request.Command.Floor, FloorClusters: request.Command.FloorClusters},
+		ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{KeepGoing: request.Command.KeepGoing, Relaxations: request.Command.Relaxations, Unregistered: request.Command.Unregistered, PoweredOff: request.Command.PoweredOff, Floor: request.Command.Floor, FloorClusters: request.Command.FloorClusters},
 	})
 	if err != nil {
 		return nil, "refuses `" + firstCode(err) + "`"
@@ -235,7 +235,7 @@ func previewed(h *harness, request DestroyRequest) (*PlanResult, string) {
 // removedMachine names the Machine of a step the destroy without a token
 // would remove, or a Machine no step names where it removes nothing.
 func removedMachine(h *harness, request DestroyRequest) string {
-	request.Command.Relaxations, request.Command.Unregistered = nil, nil
+	request.Command.Relaxations, request.Command.Unregistered, request.Command.PoweredOff = nil, nil, nil
 	result, _ := previewed(h, request)
 	if result == nil {
 		return "unnamed"
@@ -351,7 +351,7 @@ func TestTheDestroyModifiersMatrixMatchesTheCode(t *testing.T) {
 // TestAModifierBesideAStageDecidesAsTheStage holds the combinations the matrix
 // rows leave out, over every durable state the state machine covers and at
 // the floor the current operation froze, an earlier and a later one: --clusters
-// without --from-stage and abandon= with it refuse engine.input-invalid before the
+// without --from-stage and abandon= or powered-off= with it refuse engine.input-invalid before the
 // state is read; --keep-going decides as the stage alone; erase= and
 // --unregistered refuse what the stage alone refuses, refuse
 // authorize.unneeded where it removes nothing, and otherwise admit a token
@@ -377,6 +377,7 @@ func TestAModifierBesideAStageDecidesAsTheStage(t *testing.T) {
 				}
 				expect("--clusters without it", DestroyRequest{Command: Command{FloorClusters: []string{"a"}}}, "refuses `"+engineInputInvalid.Code+"`")
 				expect("abandon=", DestroyRequest{Command: Command{Floor: floor, Relaxations: map[string]string{machine: Abandon}}}, "refuses `"+engineInputInvalid.Code+"`")
+				expect("powered-off=", DestroyRequest{Command: Command{Floor: floor, PoweredOff: []string{machine}}}, "refuses `"+engineInputInvalid.Code+"`")
 				expect("--keep-going", DestroyRequest{Command: Command{Floor: floor, KeepGoing: true}}, outcome)
 				if !held {
 					continue
