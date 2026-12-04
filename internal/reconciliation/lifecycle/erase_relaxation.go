@@ -215,7 +215,15 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 				result.Impacts = append(result.Impacts, impact)
 			}
 		}
+		for _, effect := range part.Effects {
+			if !slices.ContainsFunc(result.Effects, func(stated reconciliation.LocatedEffect) bool {
+				return reconciliation.CompareEffects(stated, effect) == 0
+			}) {
+				result.Effects = append(result.Effects, effect)
+			}
+		}
 	}
+	slices.SortFunc(result.Effects, reconciliation.CompareEffects)
 	whole := len(declared) == 1 && len(relaxed) == 1 && relaxed[0].Machine == block.Object && relaxed[0].Method != PoweredOff
 	switch method := relaxed[0].Method; {
 	case len(parts) != 0 && parts[0].Method != Abandon:

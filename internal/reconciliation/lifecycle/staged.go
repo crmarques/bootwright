@@ -913,7 +913,7 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 			}
 		}
 	}
-	for _, block := range scoped.Blocks {
+	for _, block := range decided.plan.Blocks {
 		for _, impact := range block.Impacts {
 			if fields := strings.Fields(impact); len(fields) == 3 && fields[0] == KeepsCephDataImpact {
 				binding.Retained = append(binding.Retained, "Machine/"+fields[1]+" "+fields[2])

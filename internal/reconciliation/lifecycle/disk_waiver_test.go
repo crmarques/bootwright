@@ -26,6 +26,8 @@ func (c *waivingDisks) Loci(block reconciliation.Block) []Locus {
 func (c *waivingDisks) Relax(ctx context.Context, block reconciliation.Block, _, machine string) (Removal, error) {
 	removal, err := c.testCapability.Removal(ctx, block)
 	removal.Impacts = append(removal.Impacts, KeepsCephDataImpact+" "+machine+" /dev/disk/by-id/wwn-0x5000000000000001")
+	removal.Effects = append(removal.Effects, reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationMachine+"/"+machine+"/"+reconciliation.MachineDisk+"/wwn-0x5000000000000001",
+		"the Ceph data on the selected disks of "+machine, reconciliation.RetainedOperatorWaiver))
 	return removal, err
 }
 
@@ -91,5 +93,56 @@ func TestTheCephDiskWaiverNeverCombinesWithAbandonOrPoweredOff(t *testing.T) {
 	}
 	if relaxations, err := ParseRelaxations([]string{"erase=m:retain", "abandon=n", "powered-off=o"}); err != nil || relaxations["m"] != EraseRetain {
 		t.Fatalf("a waiver beside other Machines' relaxations = %v, %v", relaxations, err)
+	}
+}
+
+// Two Machines waiving one step each freeze their retained line in it.
+func TestEveryWaivedMachineIsNamedRetained(t *testing.T) {
+	t.Parallel()
+	h := diskWaiverHarness(t)
+	both, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Relaxations: waiving("artifact", "provider")}})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Authorizations: both.Authorizations, Command: Command{Relaxations: waiving("artifact", "provider")}}); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	artifact, _ := currentPlan(t, h).Block("artifact")
+	var retained []string
+	for _, effect := range artifact.Inverse.Effects {
+		if effect.Disposition.Kind == reconciliation.DispositionRetained && effect.Disposition.Reason == reconciliation.RetainedOperatorWaiver {
+			retained = append(retained, effect.Object)
+		}
+	}
+	if !slices.Equal(retained, []string{"the Ceph data on the selected disks of artifact", "the Ceph data on the selected disks of provider"}) {
+		t.Fatalf("two waived Machines froze retained effects %+v", artifact.Inverse.Effects)
+	}
+}
+
+// A staged destroy's attended question lists each disk its waiver keeps,
+// read from the plan it registers.
+func TestAStagedCephDiskWaiverListsEachDisk(t *testing.T) {
+	t.Parallel()
+	machines := func(id string) reconciliation.BlockDefinition {
+		staged := definition(id)
+		staged.Stage = reconciliation.StageMachines
+		return staged
+	}
+	h := scheduled(t, 1, machines("provider"), machines("artifact"))
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: &waivingDisks{testCapability: h.capability}} })
+	if _, err := apply(h); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	command := Command{Floor: string(reconciliation.StageMachines), Relaxations: waiving("provider")}
+	planned, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: command})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if _, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Authorizations: planned.Authorizations, Command: command}); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	asked := h.confirmer.questions[len(h.confirmer.questions)-1]
+	if asked.Plan == nil || !asked.Plan.Attended || !slices.Equal(asked.Plan.Retained, []string{"Machine/provider /dev/disk/by-id/wwn-0x5000000000000001"}) {
+		t.Fatalf("the staged question binds %+v", asked.Plan)
 	}
 }
