@@ -455,12 +455,8 @@ structured values. Empty diagnostics and logs remain arrays. Default raw
 exports are unchanged; an explicitly selected structured export is sensitive
 under the same disclosure authority as its raw command.
 
-Storage preflight reports every check as `id`, `target`, `status`, `reason` and
-`next`. Status is `passed`, `failed`, `unknown` or `pending`; only `passed`
-proves readiness. Optional `capacity` carries `resource`, `unit`, `required`,
-`available`, `reserve`, `deficit` and `observed`. The summary counts each status.
 Among the [plan checks](#preflight), read-only controller listener observations
-and host port requirements add these: `listener-firewall` status is `open`, `closed` or `unknown`, and `remedy` is empty
+and host port requirements add these statuses: `listener-firewall` status is `open`, `closed` or `unknown`, and `remedy` is empty
 for an open socket; `host-port` status is `realized` or `manual`, and `remedy` is
 empty for a realized one ([host firewall requirements](../managed-os.md#host-firewall-requirements)).
 Text output lists each kind under its own heading. These observations
@@ -471,20 +467,6 @@ effect a destroy of the context would refuse over
 in `diagnostics` and on standard error before the plan; an unmet
 [removal prerequisite](../state-reconciliation.md#removal-prerequisites)
 refuses the preview instead.
-
-JSON retains the complete report when checks fail. Uninstalled guests remain
-pending without remote probes; dry-run performs no live capacity or guest
-probe. Installed guest probes use established verified Machine access and a
-bounded read-only command set; a provided stretch tiebreaker is read over the
-fleet connection Ceph uses, and one that connection does not reach reports a
-single `host.access` check `unknown` naming the key to authorize
-([plan and prerequisites](../ceph.md#plan-and-prerequisites)). A host
-prerequisite probe whose command exits nonzero reports its check `failed`,
-and a read that does not complete `unknown`; a `host.peer-names` check lists the Ceph node names a
-host's resolver does not answer. The anonymous key observation of `apply --dry-run`
-neither enrolls nor accepts a key: a host whose key the
-context does not trust reports its `host.trust` check `unknown` with the
-observed fingerprint and the `machine trust` request that enrolls it.
 
 Both read-only install modes use the envelope's `command` value `install`.
 When setup inspection yields a result, the preview reports `planned` when

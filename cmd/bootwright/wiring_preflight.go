@@ -27,10 +27,6 @@ import (
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
-func wireStoragePreflight(state inventory.EffectiveState, reconciler lifecycle.Service, deps serviceDependencies) preflight.Service {
-	return preflight.Service{Graph: effectiveGraph{state: state}, Ownership: machineOwnership{reconciler: reconciler}, Project: libvirt.CapacityAllocations, Writes: preflightWrites(deps), Capacity: capacity.Budget{Observer: remoteObserver(state, &reconciler, deps)}, Guests: preflight.GuestChecks{Commands: preflightCommands(state, reconciler, deps)}, HostPorts: preflightHostPorts, Selection: currentSelection(deps.Selection)}
-}
-
 func requireCapacityLogin(contextName string, catalog api.Catalog, starting []reconciliation.Block) error {
 	for _, block := range starting {
 		if block.Implementation != libvirt.MachineImplementation {
@@ -118,13 +114,6 @@ func capacityProbeStatus(sudo bool, exit int) (int, error) {
 		return 1, nil
 	}
 	return exit, nil
-}
-
-func preflightCommands(state inventory.EffectiveState, reconciler lifecycle.Service, deps serviceDependencies) preflight.Commands {
-	base := machineaccess.Options{InvokingUser: invokingSSHUser(deps.CopyAccount), Lender: reconciler, Ownership: machineOwnership{reconciler: reconciler}, Evidence: machineHostKeys{reconciler: reconciler}, Trust: deps.Trust}
-	return preflightReads(state, currentSelection(deps.Selection), base, func() preflightClient {
-		return sessionClient(deps.Home, deps.Owner, deps.Files, deps.CopyAccount)
-	})
 }
 
 type preflightClient interface {

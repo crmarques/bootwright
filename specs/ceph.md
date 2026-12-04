@@ -538,7 +538,6 @@ lists the requirements each storage family emits:
 
 The libvirt Machine blocks of a selection with managed Ceph pass the
 [capacity admission](substrates.md#capacity-admission) gate like any others.
-[Storage preflight](cli/commands.md) reports the same capacity checks.
 
 Storage preflight reports future Machines whose managed OS installation has
 not started as pending without remote guest probes. Installed or provided OS

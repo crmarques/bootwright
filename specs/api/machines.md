@@ -165,8 +165,7 @@ fields `cpu`, `memoryMiB` and `diskGiB`, each nonnegative. Explicit zero is
 allowed. Omission, or reserves that differ between providers sharing one
 host and backing filesystem, leaves capacity unknown, so
 [capacity admission](../substrates.md#capacity-admission) refuses an apply that
-may start a libvirt Machine there, and storage preflight reports unknown
-capacity with a remedy naming these fields.
+may start a libvirt Machine there.
 `TestReserveRequiresExplicitCompleteNonnegativeSafeQuantities` and
 `TestConflictingSharedReserveNeverPasses` hold both. These are
 operator-selected host headroom, not a Ceph version compatibility table or

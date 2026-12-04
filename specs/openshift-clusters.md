@@ -1348,11 +1348,12 @@ key remain differences.
 
 ## Preflight
 
-The clusters stage of [`bootwright apply --dry-run`](cli/output.md#preflight) reports, for each selected
-OpenShiftCluster, the checks an apply of its installation would otherwise meet
-only after its image is built, with no effect on any host. Every check carries
-`id`, `target`, `status`, `reason` and `next`, as storage preflight's do; its
-status is `passed`, `failed`, `unknown` or `pending`, and only `passed` proves
+The `cluster-readiness` entry of [`bootwright apply --dry-run`](cli/output.md#preflight) reports, for each
+OpenShiftCluster whose starting step waits for no unfinished step, the checks
+an apply of its installation would otherwise meet only after its image is
+built, with no effect on any host. Every check is one plan row whose `summary`
+names its target and reason and whose `remedy` is its `next`; its status is
+`passed`, `failed`, `unknown` or `pending`, and only `passed` proves
 readiness.
 
 - `resolution.api`, `resolution.api-int`, `resolution.ingress` and
@@ -1377,13 +1378,11 @@ readiness.
   done in the context's current operation, and its `next` is then the
   `infrastructure-services` stage apply. A slot with no effective address has no
   check.
-- `capacity.cpu`, `capacity.memory` and `capacity.disk`: the
-  [libvirt capacity checks](substrates.md#capacity-admission) of each provider
-  host the cluster's nodes are placed on, as the apply's gate computes them.
 
-These controller
-checks take neither a host-key observation option nor borrowed SSH options;
-the [preflight rule](cli/output.md#preflight) owns their routing and refusal.
+The provider hosts' capacity is the list's own `capacity` row
+([capacity admission](substrates.md#capacity-admission)). These checks read
+nothing over SSH and bind no credential; the
+[preflight rule](cli/output.md#preflight) owns their routing and refusal.
 
 ## Post-installation network configuration
 

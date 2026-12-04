@@ -1253,8 +1253,7 @@ libvirt guest sits on the controller's own host, and shows it `deferred` while
 any sits on a remote provider host, started or not, since the observation
 reads every guest's host under its managed login with `sudo`, which a dry run
 never binds or uses. A continuation whose Machine blocks are all done is
-not gated, and [container-cluster preflight](openshift-clusters.md#preflight)
-and storage preflight report the same checks.
+not gated.
 
 | Arm | Capacity policy |
 | --- | --- |
