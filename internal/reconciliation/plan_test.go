@@ -291,6 +291,29 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 	}
 }
 
+// Each row isolates one check of a leaves-with list: otherwise valid, inside
+// the step's leavesWith where it states one, and accepted once that check is
+// met.
+func TestALeavesWithListIsSortedAndNeverNamesItsOwnStep(t *testing.T) {
+	build := func(leavesWith, blocks []string) []BlockDefinition {
+		alpha, bravo, charlie := definition("alpha"), definition("bravo", "alpha"), definition("charlie", "alpha")
+		alpha.Impacts = []string{}
+		alpha.Inverse = &Inverse{LeavesWith: leavesWith, Effects: []LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: blocks}}}}
+		return []BlockDefinition{alpha, bravo, charlie}
+	}
+	for name, test := range map[string]struct{ refused, accepted []BlockDefinition }{
+		"unsorted":        {build([]string{"bravo", "charlie"}, []string{"charlie", "bravo"}), build([]string{"bravo", "charlie"}, []string{"bravo", "charlie"})},
+		"naming its step": {build(nil, []string{"alpha"}), build(nil, []string{"bravo"})},
+	} {
+		if _, err := NewPlan(Destroy, test.refused); err == nil {
+			t.Errorf("a removal froze a leaves-with list %s", name)
+		}
+		if _, err := NewPlan(Destroy, test.accepted); err != nil {
+			t.Errorf("the %s row's valid list is refused: %v", name, diagnostics.Of(err))
+		}
+	}
+}
+
 func TestPlanRefusesInvalidGraphs(t *testing.T) {
 	cyclic := []BlockDefinition{definition("alpha", "bravo"), definition("bravo", "alpha")}
 	duplicate := []BlockDefinition{definition("alpha"), definition("alpha")}
