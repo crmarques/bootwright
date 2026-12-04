@@ -226,7 +226,7 @@ func TestCoreUnresolvedExplainsNothingThatReadsKnown(t *testing.T) {
 	}
 }
 
-func coreObservation(t *testing.T, change func(*Evidence), raw json.RawMessage) (lifecycle.Observation, error, json.RawMessage) {
+func coreObservation(t *testing.T, change func(*Evidence), raw json.RawMessage) (lifecycle.Observation, json.RawMessage, error) {
 	t.Helper()
 	r := coreRequest()
 	e := withMaterial(executionFor(t, r), r)
@@ -244,7 +244,7 @@ func coreObservation(t *testing.T, change func(*Evidence), raw json.RawMessage) 
 	}
 	runner := &recordingRunner{result: lifecycle.RunResult{Evidence: data, Produced: dashboardProduced(dashboardPassword)}}
 	observation, err := New(api.CephCluster, runner).Observe(context.Background(), e)
-	return observation, err, data
+	return observation, data, err
 }
 
 func TestCoreObserveHandsRefusedEvidenceToTheEngine(t *testing.T) {
@@ -255,16 +255,16 @@ func TestCoreObserveHandsRefusedEvidenceToTheEngine(t *testing.T) {
 			e.Owned = false
 		},
 	} {
-		observation, err, data := coreObservation(t, change, nil)
+		observation, data, err := coreObservation(t, change, nil)
 		if err != nil || observation.Effect != reconciliation.EffectUnknown || string(observation.Evidence) != string(data) || len(observation.Produced) != 0 || observation.Unknown != nil {
 			t.Fatalf("%s: observation %+v (%v)", name, observation, err)
 		}
 	}
-	observation, err, data := coreObservation(t, nil, json.RawMessage(`{"request":"x"}`))
+	observation, data, err := coreObservation(t, nil, json.RawMessage(`{"request":"x"}`))
 	if err != nil || observation.Effect != reconciliation.EffectUnknown || string(observation.Evidence) != string(data) || observation.Unknown == nil || observation.Unknown.Kind != lifecycle.UnknownUndecodable {
 		t.Fatalf("undecodable evidence: observation %+v (%v)", observation, err)
 	}
-	if observation, err, _ := coreObservation(t, nil, nil); err != nil || observation.Effect != reconciliation.EffectCompleted {
+	if observation, _, err := coreObservation(t, nil, nil); err != nil || observation.Effect != reconciliation.EffectCompleted {
 		t.Fatalf("a ready observation read %+v (%v)", observation, err)
 	}
 }

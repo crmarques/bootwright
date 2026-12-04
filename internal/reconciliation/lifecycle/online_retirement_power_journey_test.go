@@ -59,10 +59,6 @@ func (c *liveRetirementCluster) Contract() hostuse.Contract {
 	return contract
 }
 
-func (c *liveRetirementCluster) onlineRetirementHosts(block reconciliation.Block) ([]string, error) {
-	return c.hostMachines(block)
-}
-
 func (c *liveRetirementCluster) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
 	return lifecycle.Quiescence{State: lifecycle.Quiescent}, nil
 }
@@ -90,8 +86,6 @@ type liveRetirementPreStop struct {
 	cluster *liveRetirementCluster
 	fail    bool
 }
-
-func (*liveRetirementPreStop) requiresPreStopRemoval(reconciliation.Block) bool { return true }
 
 func (p *liveRetirementPreStop) Destroy(_ context.Context, _ lifecycle.Execution) (lifecycle.Result, error) {
 	p.cluster.calls = append(p.cluster.calls, "pre-stop")
