@@ -1027,7 +1027,8 @@ func contractSameRequest(x, y lifecycle.RunRequest) bool {
 // identity, material and dependency evidence, as the engine hands both.
 func contractProbeOf(execution lifecycle.Execution) lifecycle.Probe {
 	return lifecycle.Probe{Block: execution.Block, Launch: execution.Launch, Material: execution.Material, Context: execution.Context,
-		ApplyOperation: execution.ApplyOperation, ApplyProved: execution.ApplyProved, PreviousEvidence: execution.PreviousEvidence}
+		ApplyOperation: execution.ApplyOperation, ApplyProved: execution.ApplyProved, PreviousEvidence: execution.PreviousEvidence,
+		RetiredWithHosts: execution.RetiredWithHosts}
 }
 
 // contractReadOnly proves a resolution's observations and a quiescence probe
