@@ -2489,7 +2489,11 @@ the same blocks in the same order, and lists each attempt row whose guard
 names a starting block as `deferred`. A row refuses by returning its own stop, or
 with [`engine.admission-failed` or
 `engine.admission-unknown`](cli/stops.md#plans-preparations-and-authorizations)
-when one of its rows is `failed` or `unknown`; nothing forces past a refusal. A dry run binds no
+when one of its rows is `failed` or `unknown`; nothing forces past a refusal.
+A row's own stop comes first: `listener-firewall` shows each socket `open`,
+`closed` or `unknown` and refuses a required socket that is not open with
+`preflight.failed` or `preflight.unknown`, the stops the firewall check
+names, and today no production row ends in the two engine stops. A dry run binds no
 credential and never elevates: a row that would needs either answers
 `deferred` there and runs when apply starts. A row reads observations, never
 writes, and never reopens the lifecycle while the engine holds its snapshot.
