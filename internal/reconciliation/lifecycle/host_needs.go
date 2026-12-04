@@ -1,7 +1,7 @@
 package lifecycle
 
 import (
-	"maps"
+	"context"
 	"slices"
 	"strings"
 
@@ -103,32 +103,33 @@ func (s Service) keptColumn(plan reconciliation.Plan) map[string][]reconciliatio
 	return s.keptRows(plan, hosts)
 }
 
-func proveKeptProjection(column map[string][]reconciliation.HostNeed, operation operationstore.Operation) error {
-	remedy := "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
-	recorded := map[string]string{}
-	for _, target := range operation.Stage.KeptPower {
-		recorded[target.Machine] = target.Power
-		if target.Power == operationstore.Reachable {
-			recorded[target.Machine] = operationstore.PoweredOn
-		}
+func (s Service) proveKeptProjection(ctx context.Context, store recordReader, plan reconciliation.Plan, operation operationstore.Operation) error {
+	held, err := sourceLineage(ctx, store, operation.Source)
+	if err != nil {
+		return err
 	}
-	for _, id := range slices.Sorted(maps.Keys(column)) {
-		for _, need := range column[id] {
-			if recorded[need.Machine] != need.Power {
-				return destroyInverseMoved.Fail(
-					"the staged destroy froze that its kept Machine/"+need.Machine+" stays "+keptWord(recorded[need.Machine])+", and this executable computes that the step "+id+" needs it powered "+need.Power,
-					remedy)
-			}
-		}
+	whole, err := held.plan()
+	if err != nil {
+		return err
 	}
-	return nil
+	want, err := s.keptPowerOf(operation.Context, whole, s.keptColumn(plan))
+	if err == nil && slices.Equal(want, operation.Stage.KeptPower) {
+		return nil
+	}
+	return destroyInverseMoved.Fail("the staged destroy froze its kept power as "+keptList(operation.Stage.KeptPower)+
+		", and this executable projects its frozen kept hosts to "+keptList(want),
+		"continue or replace the removal "+operation.ID+" with "+registeredWith(operation.Executable))
 }
 
-func keptWord(power string) string {
-	if power == "" {
-		return "with no power need"
+func keptList(kept []operationstore.KeptPower) string {
+	if len(kept) == 0 {
+		return "no kept Machine"
 	}
-	return "powered " + power
+	named := make([]string, 0, len(kept))
+	for _, target := range kept {
+		named = append(named, "Machine/"+target.Machine+" "+powerWord(target.Power)+" by the step "+target.Block)
+	}
+	return strings.Join(named, ", ")
 }
 
 func sortedNeeds(rows []reconciliation.HostNeed) []reconciliation.HostNeed {
