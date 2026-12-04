@@ -707,7 +707,7 @@ func walkHostPorts(value reflect.Value, path string, seen map[uintptr]bool) []st
 	local := func(name string) bool {
 		return slices.ContainsFunc(walkLocalPorts, func(port string) bool { return strings.Contains(name, port) })
 	}
-	if !value.IsValid() {
+	if !value.IsValid() || value.Type().PkgPath() == "testing" {
 		return nil
 	}
 	if local(value.Type().PkgPath()) {
