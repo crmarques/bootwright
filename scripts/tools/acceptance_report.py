@@ -5,7 +5,10 @@ specs/milestones/m*.md marks `awaiting operator acceptance` and the one
 `**Live acceptance:**` line of its `### B<n>` section, and prints two counts:
 the backlog, the items owed when the audit 010 plan began, and the new items,
 which the packages of a phase owe. docs/acceptance.md owns the line's form,
-the environments and batches, and the phase targets this tool reads.
+the environments and batches, and the phase targets this tool reads. It also
+lists the commits of Gate lines, ledger rows and Journey rows that do not
+resolve, and the Journey rows stale since their build; both listings are
+information and never change the exit status.
 
 Usage: acceptance_report.py [--root ROOT] [--phase N] [--exit N]
 Exit status: 0 when every awaiting item is triaged, 1 when one is not or, with
@@ -19,6 +22,7 @@ import argparse
 from collections import Counter
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 PAGES = "specs/milestones"
@@ -41,6 +45,11 @@ ENVIRONMENTS = (
 ITEM_ROW = re.compile(r"^\| \[(B\d+)\]\(#b\d+\) \|")
 SECTION = re.compile(r"^### (B\d+)\s*$")
 HEADING = re.compile(r"^#{1,6} ")
+GATE = re.compile(r"^\*\*Gate:\*\* case [A-Za-z0-9][A-Za-z0-9-]*; baseline (?P<commit>[0-9a-f]{40}); subject (?P<subject>.+)\.$")
+GATE_PREFIX = "**Gate:**"
+COMMIT = re.compile(r"\b[0-9a-f]{40}\b")
+LEDGER_HEADING = "## Ledger"
+JOURNEY_HEADER = "| Date | Build | Case | Profile | Subject | Drills | Facts | Deviations | Log digest | Accepted by |"
 TRACK_HEADING = "## Acceptance track"
 TRACK_HEADER = "| Phase | Entry backlog | Target | Exit backlog |"
 UNSET = {"target": "not set", "exit": "not recorded"}
@@ -143,6 +152,92 @@ def read_track(root: Path) -> tuple[list[dict], list[str]]:
     return rows, problems
 
 
+def cells(line: str) -> list[str]:
+    """Return the trimmed cells of a table row."""
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def git(root: Path, *arguments: str) -> subprocess.CompletedProcess | None:
+    """Run git over root, or return None when git cannot run there."""
+    try:
+        return subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+
+
+def read_gates(root: Path) -> list[dict]:
+    """Return each Gate line of an item section: the item and its baseline."""
+    gates: list[dict] = []
+    for page in sorted((root / PAGES).glob("m*.md")):
+        current = None
+        for line in page.read_text(encoding="utf-8").splitlines():
+            heading = SECTION.match(line)
+            if heading:
+                current = heading.group(1)
+            elif HEADING.match(line):
+                current = None
+            elif current is not None and line.startswith(GATE_PREFIX):
+                match = GATE.match(line)
+                if match:
+                    gates.append({"where": f"{page.name} {current} Gate line", "commit": match.group("commit")})
+    return gates
+
+
+def read_ledger(root: Path) -> tuple[list[dict], list[dict]]:
+    """Return the commits the Ledger rows name and the rows of the Journey row table."""
+    text = (root / LEDGER).read_text(encoding="utf-8").splitlines()
+    commits: list[dict] = []
+    journeys: list[dict] = []
+    inside = None
+    for line in text:
+        if line.startswith("## "):
+            inside = "ledger" if line == LEDGER_HEADING else None
+        if line == JOURNEY_HEADER:
+            inside = "journey"
+            continue
+        if not line.startswith("|") or line.startswith("| ---"):
+            continue
+        row = cells(line)
+        if inside == "ledger" and len(row) == 8 and row[0] != "Date":
+            commits += [{"where": f"ledger row of {row[0]}", "commit": commit} for commit in COMMIT.findall(row[1])]
+        elif inside == "journey" and len(row) == 10:
+            found = COMMIT.search(row[1])
+            if found:
+                journeys.append({"date": row[0], "case": row[2], "commit": found.group(0), "subject": row[4].split(", "), "accepted": row[9].startswith("Owner")})
+    return commits, journeys
+
+
+def history(root: Path) -> list[str]:
+    """Return the listings of commits that do not resolve and of stale Journey rows.
+
+    Both are information: a rewritten history and a deleted fix branch make
+    an unresolvable commit normal, and a stale row leaves its item closed.
+    """
+    inside = git(root, "rev-parse", "--is-inside-work-tree")
+    if inside is None or inside.returncode != 0 or inside.stdout.strip() != "true":
+        return ["Commit resolution and staleness: not checked, the root is no git work tree"]
+    commits, journeys = read_ledger(root)
+    named = read_gates(root) + commits + [{"where": f"Journey row of {row['date']}", "commit": row["commit"]} for row in journeys]
+    resolved: dict[str, bool] = {}
+    for entry in named:
+        if entry["commit"] not in resolved:
+            result = git(root, "cat-file", "-e", entry["commit"] + "^{commit}")
+            resolved[entry["commit"]] = result is not None and result.returncode == 0
+    missing = [entry for entry in named if not resolved[entry["commit"]]]
+    out = [f"Commits that do not resolve (a rewritten history makes these normal; the report never fails on them): {len(missing)}"]
+    out += [f"  {entry['where']}: {entry['commit']}" for entry in missing]
+    stale = []
+    for row in journeys:
+        if not row["accepted"] or not resolved[row["commit"]] or not row["subject"]:
+            continue
+        result = git(root, "log", "--reverse", "--format=%h", f"{row['commit']}..HEAD", "--", *row["subject"])
+        changes = result.stdout.split() if result is not None and result.returncode == 0 else []
+        if changes:
+            stale.append(f"  {row['date']} {row['case']}: {len(changes)} commits changed its subject since {row['commit'][:9]}, the first {changes[0]}")
+    out += ["", f"Stale accepted Journey rows (the item stays closed): {len(stale)}"] + stale
+    return out
+
+
 def table(title: str, items: list[dict], key: str) -> list[str]:
     """Return a table of item counts, one row per environment and one column per phase."""
     lines = [f"{title}: {len(items)}"]
@@ -226,6 +321,7 @@ def report(root: Path, phase: int | None, exiting: int | None = None) -> tuple[s
         blocking = sorted((item for item in new if item["phase"] <= exiting), key=order)
         out += listing(f"Blocking the exit of phase {exiting} (new items batched in phase {exiting} or earlier)", blocking) + [""]
         status = 1 if blocking else 0
+    out += history(root) + [""]
     lines, streak, track_verdict_problems = verdicts(track, len(backlog), current)
     problems += track_verdict_problems
     out.append("Backlog target by phase")

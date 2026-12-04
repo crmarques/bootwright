@@ -19,11 +19,11 @@ walks a run from a prepared host to a row.
 | Log digest | SHA-256 of each operation's log directory in the private evidence archive, computed as below. |
 | Accepted by | The human owner who accepted the row and the item it accepts, or `observation, not acceptance`. |
 
-Each item with an operator gate records an acceptance baseline commit in its
-section of its [milestone page](../specs/milestones.md#status). A row matches
-that item when its build descends from the baseline and its source stamp is
-`clean`; any other row, including one run before the item records a baseline,
-is an observation. Only the human owner accepts a row; an agent may record an
+Each item with an operator gate records an acceptance baseline commit in the
+[Gate line](#gate-line) of its section of its
+[milestone page](../specs/milestones.md#status). A row matches that item when
+its build descends from the baseline and its source stamp is `clean`; any other
+row, including one run before the item records a baseline, is an observation. Only the human owner accepts a row; an agent may record an
 acceptance the owner states explicitly but cannot supply one
 ([D165](../specs/milestones/backlog.md#d165)). The public row is a
 summary: date, full build commit, command sequence and outcome, plus the
@@ -48,9 +48,13 @@ negative tests count only when their documented expected outcomes are met.
 Every coverage page applies these two rules, links them and states only its
 additions.
 
-- **Versions.** When a slice moves a frozen request version, a row accepted on
-  another build is repeated, and a context another build applied is destroyed
-  with that build first.
+- **Build-bound evidence.** A row proves its item on its build only. New
+  behavior comes under a new item that names the rows it supersedes, and a
+  context an earlier build applied is destroyed with that build first when its
+  item names that build. When a commit after a recorded [Journey row](#journey-row)'s
+  build changes a path of its subject, `make acceptance-report` lists the row
+  as stale; the item stays closed, and the owner decides when to repeat the
+  run.
 - **Evidence, not approval.** A run proves its profile on its release only. A
   release whose native mechanics differ gets its own row for the affected
   profile and a registered specialization; no row or specialization approves
@@ -99,6 +103,63 @@ the overdue backlog.
 | Phase | Entry backlog | Target | Exit backlog |
 | --- | --- | --- | --- |
 | 1 | 371 | not set | not recorded |
+
+## Gate line
+
+Each item with an operator gate ends its `### B<n>` section on its
+[milestone page](../specs/milestones.md#status) with one Gate line, after its
+`Live acceptance` line:
+
+```text
+**Gate:** case <case>; baseline <commit>; subject <path>[, <path>...].
+```
+
+| Field | Content |
+| --- | --- |
+| Case | An e2e case directory name (`e2e/<case>/`) or a profile key: the first word of a row of the [Ceph profile catalog](../specs/ceph-coverage.md#profile-catalog), the [OpenShift acceptance profiles](../specs/openshift-coverage.md#acceptance-profiles) or the [add-on acceptance profiles](../specs/add-on-coverage.md#acceptance-profiles). |
+| Baseline | The 40-digit lowercase commit id the run must descend from. `make docs-check` checks its form and never asks git, so a well-formed id that does not resolve passes; `make acceptance-report` lists it. |
+| Subject | The repository paths, files or directories, whose change can change what the run proves, separated by `, `. The paths of a gate that changes later are the ones its recorded row is stale against. |
+
+`make docs-check` checks every Gate line present: one per item, the form
+above, a case that exists and a subject of relative paths. It requires one on
+an item numbered above B2222 that awaits operator acceptance and whose
+environment is not `no-live-run`; earlier items gain one when their delivery
+records it. A sentence of a milestone page that says a run is `owed under` an
+item links that item, which has a row, or a row of this ledger.
+
+## Journey row
+
+A run that an owner accepts is recorded as a ledger row above and one Journey
+row in the table below, which says what the run proved and what later change
+can make it stale.
+
+| Field | Content |
+| --- | --- |
+| Date | The day the journey ended, `YYYY-MM-DD`. |
+| Build | `Commit <40-digit id>; Source clean`, the build the run proves. |
+| Case | The case or profile key of the item's [Gate line](#gate-line). |
+| Profile | The coverage profile the run qualifies, or `none`. |
+| Subject | The paths of the item's Gate line, as accepted. |
+| Drills | Each drill of the case's `## Drills` table the run completed, with the read-back it counted on. |
+| Facts | The host facts the run lists by name, or `none`. |
+| Deviations | The `contractKnownDeviations` keys open for the bindings the run touched at its build, or `none`. |
+| Log digest | As in the [row format](#row-format). |
+| Accepted by | As in the [row format](#row-format). |
+
+A case's runbook holds its `## Drills` table, one row for each drill:
+
+| Column | Content |
+| --- | --- |
+| Drill | The deliberate interruption or fault, as the runbook step names it. |
+| Target block | The id of the block the drill lands on, as `bootwright status --output json` prints it under `lifecycle.blocks`. |
+| Interruption | What the operator does and when. |
+| Read-back | The `lifecycle.blocks` entry the operator reads after it: its `id` is the target block and its `state` is the expected state. |
+
+A drill counts only when its read-back names its target block; a drill whose
+read-back does not is an observation.
+
+| Date | Build | Case | Profile | Subject | Drills | Facts | Deviations | Log digest | Accepted by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
 ## Setup fresh-install row
 

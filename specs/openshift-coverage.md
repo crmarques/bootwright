@@ -175,8 +175,8 @@ controller or host budget an operator provides.
   independently installed client, and a destroy that proves what it owns
   absent. The public row summarizes these as the ledger defines it; the fields
   it does not carry stay in the private evidence archive.
-- **Versions and evidence.** The shared
-  [Versions and Evidence, not approval](../docs/acceptance.md#shared-qualification-rules)
+- **Build and evidence.** The shared
+  [Build-bound evidence and Evidence, not approval](../docs/acceptance.md#shared-qualification-rules)
   rules apply unchanged.
 - **Unverified native facts.** A fact the research left uncertain, or one only
   the earlier implementation observed, is re-verified by the first run that

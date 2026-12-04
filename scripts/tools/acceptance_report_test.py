@@ -183,5 +183,84 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(rows[0]["phase"], 1)
 
 
+class HistoryTest(unittest.TestCase):
+    ZERO = "0" * 39 + "1"
+
+    def repository(self) -> Path:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        (root / "specs/milestones").mkdir(parents=True)
+        (root / "docs").mkdir()
+        (root / "internal").mkdir()
+        self.git(root, "init", "-q", "-b", "main")
+        return root
+
+    def git(self, root: Path, *arguments: str) -> str:
+        done = subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *arguments],
+                              capture_output=True, text=True, check=True)
+        return done.stdout.strip()
+
+    def commit(self, root: Path, name: str, text: str) -> str:
+        (root / name).write_text(text, encoding="utf-8")
+        self.git(root, "add", name)
+        self.git(root, "commit", "-q", "-m", f"change {name}")
+        return self.git(root, "rev-parse", "HEAD")
+
+    def journey(self, build: str, subject: str, case: str = "lab-sno", accepted: str = "Owner: B4, accepted on 2026-12-03") -> str:
+        return f"| 2026-12-03 | Commit {build}; Source clean | {case} | none | {subject} | drills | none | none | Retained locally | {accepted} |"
+
+    def write(self, root: Path, journeys: list[str], gate: str = "", ledger_row: str = "") -> None:
+        pages = page([("B4", "awaiting operator acceptance", line("any-lab", "P1", "backlog") + ("\n\n" + gate if gate else ""))])
+        (root / "specs/milestones/m1.md").write_text(pages, encoding="utf-8")
+        text = ledger(["| 1 | 1 | 1 | not recorded |"]).replace("## Next\n", "")
+        text += "\n## Journey row\n\n" + report.JOURNEY_HEADER + "\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n" + "\n".join(journeys)
+        text += "\n\n## Ledger\n\n| Date | Build | Host OS | Example | Commands | Outcome | Log digest | Accepted by |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" + ledger_row + "\n"
+        (root / "docs/acceptance.md").write_text(text, encoding="utf-8")
+
+    def run_tool(self, root: Path) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-I", "-B", str(TOOL), "--root", str(root)], capture_output=True, text=True, check=False)
+
+    def test_a_commit_that_does_not_resolve_is_listed_and_the_report_still_exits_zero(self):
+        root = self.repository()
+        gate = f"**Gate:** case lab-sno; baseline {self.ZERO}; subject internal/x.go."
+        ledger_row = f"| 2026-10-05 | Commit {self.ZERO[:-1]}2; Source clean | Retained locally | x | x | x | x | observation, not acceptance |"
+        self.commit(root, "internal/x.go", "a\n")
+        self.write(root, [], gate, ledger_row)
+        result = self.run_tool(root)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        listed = result.stdout.split("Commits that do not resolve")[1].split("Stale accepted")[0]
+        self.assertIn(f"m1.md B4 Gate line: {self.ZERO}", listed)
+        self.assertIn(f"ledger row of 2026-10-05: {self.ZERO[:-1]}2", listed)
+
+    def test_a_row_whose_subject_changed_since_its_build_is_stale_and_the_report_exits_zero(self):
+        root = self.repository()
+        build = self.commit(root, "internal/x.go", "a\n")
+        built_y = self.commit(root, "internal/y.go", "a\n")
+        later = self.commit(root, "internal/x.go", "b\n")
+        self.write(root, [self.journey(build, "internal/x.go"), self.journey(built_y, "internal/y.go", "other"),
+                          self.journey(build, "internal/x.go", "observed", "observation, not acceptance")])
+        result = self.run_tool(root)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        stale = result.stdout.split("Stale accepted Journey rows")[1].split("Backlog target")[0]
+        self.assertIn("(the item stays closed): 1", stale)
+        self.assertIn(f"2026-12-03 lab-sno: 1 commits changed its subject since {build[:9]}, the first {later[:7]}", stale)
+        self.assertNotIn("other", stale)
+        self.assertNotIn("observed", stale)
+        self.assertIn("Commits that do not resolve (a rewritten history makes these normal; the report never fails on them): 0", result.stdout)
+
+    def test_a_root_outside_a_git_work_tree_is_not_checked(self):
+        root = self.repository()
+        self.write(root, [])
+        self.git(root, "init", "-q", "-b", "main")
+        result = subprocess.run([sys.executable, "-I", "-B", str(TOOL), "--root", str(root)], capture_output=True, text=True, check=False, env={"GIT_DIR": "/nonexistent"})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("not checked", result.stdout)
+
+    def test_the_repository_ledger_holds_the_journey_row_header(self):
+        text = (Path(__file__).resolve().parents[2] / "docs/acceptance.md").read_text(encoding="utf-8")
+        self.assertIn("\n" + report.JOURNEY_HEADER + "\n", text)
+
+
 if __name__ == "__main__":
     unittest.main()

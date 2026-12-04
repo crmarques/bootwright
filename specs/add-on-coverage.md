@@ -397,8 +397,8 @@ operator provides, its packages and its operator gate.
   contacts no cluster, and a fresh `destroy` completing by retirement. The
   public row summarizes these as the ledger defines it; the fields it does not
   carry stay in the private evidence archive.
-- **Versions and evidence.** The shared
-  [Versions and Evidence, not approval](../docs/acceptance.md#shared-qualification-rules)
+- **Build and evidence.** The shared
+  [Build-bound evidence and Evidence, not approval](../docs/acceptance.md#shared-qualification-rules)
   rules apply, with two additions: a package's rendering change moves only its
   instance requests, and a fix to the cluster objects role or modules alone
   continues a live operation; and no row or specialization approves or

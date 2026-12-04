@@ -87,7 +87,8 @@ Slices with an item `in progress`.
 - An **operator-run gate** records a summary row (date, build commit, command
   sequence, outcome) and the private archive's operation-log digest in the
   [acceptance ledger](../docs/acceptance.md), and completes its item only on
-  an owner-accepted row that matches the item's acceptance baseline. An agent
+  an owner-accepted row that matches the item's
+  [Gate line](../docs/acceptance.md#gate-line). An agent
   may record an acceptance the owner states explicitly (D165).
 - Qualification tiers are in-tree, emulated rehearsal and real hardware; each
   destructive path names its tier, and each milestone page its exit tier.
@@ -123,7 +124,7 @@ Slices with an item `in progress`.
   (`ID | Question | Options | Recommendation | Blocks | Status`) whose Status
   is open or names the answering D; a number never changes, and a new Q or
   OD takes one above the highest under `specs/milestones/`. Other
-  numberings, such as an audit's finding IDs, are local to their record.
+  numberings are local to their record.
 - **Alias.** Each item row keeps its former IDs and its dated move and
   split notes; an old ID found nowhere else is in the backlog's
   Retired table.

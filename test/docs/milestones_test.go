@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -81,6 +80,7 @@ type milestoneCheck struct {
 	pageItems map[string][]milestoneItem
 
 	decisionSet map[int]bool
+	cases       map[string]bool
 }
 
 func (c *milestoneCheck) report(path string, line int, format string, args ...any) {
@@ -216,6 +216,7 @@ func (c *milestoneCheck) items(path, heading, header string) []milestoneItem {
 	for _, item := range items {
 		if header == milestoneItemsHeader && len(sections[item.id]) == 1 {
 			c.liveAcceptance(path, lines, item, sections[item.id][0])
+			c.gateLine(path, lines, item, sections[item.id][0])
 		}
 		listed[item.id] = true
 		c.rows[item.id] = append(c.rows[item.id], item)
@@ -527,7 +528,7 @@ func (c *milestoneCheck) delivered() {
 }
 
 func milestoneFindings(sources map[string]string) []string {
-	c := &milestoneCheck{sources: sources, rows: map[string][]milestoneItem{}, planned: map[string]bool{}, pageOf: map[string]string{}, pageItems: map[string][]milestoneItem{}}
+	c := &milestoneCheck{sources: sources, rows: map[string][]milestoneItem{}, planned: map[string]bool{}, pageOf: map[string]string{}, pageItems: map[string][]milestoneItem{}, cases: gateCases(sources)}
 	for _, required := range []string{milestoneStatusPath, milestoneBacklogPath, milestoneDeliveredPath} {
 		if _, ok := sources[required]; !ok {
 			c.report(required, 0, "missing")
@@ -568,6 +569,8 @@ func milestoneFindings(sources map[string]string) []string {
 			c.report(rows[0].path, rows[0].line, "%s has %d rows (%s); an item is a row on exactly one page", id, len(rows), strings.Join(places, ", "))
 		}
 	}
+	c.owedSentences()
+	c.journeyRows()
 	c.references(entries)
 	c.activeSlices()
 	c.delivered()
@@ -586,7 +589,7 @@ func milestoneSources(root string) (map[string]string, error) {
 	}
 	sources := map[string]string{}
 	for _, name := range names {
-		if page, _ := path.Match("specs/milestones/*.md", name); !page && name != milestoneStatusPath {
+		if !milestoneSourcePath(name) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -676,7 +679,8 @@ func milestoneFixturePage(number int, opening, slice string, rows []string, sect
 func milestoneFixture() map[string]string {
 	row := milestoneFixtureRow
 	return map[string]string{
-		milestoneStatusPath: milestoneFixtureStatus("in progress", "in progress", "in progress", "in progress", "not started", "done", "not started"),
+		"e2e/lab-sno/runbook.md": "# lab-sno\n",
+		milestoneStatusPath:      milestoneFixtureStatus("in progress", "in progress", "in progress", "in progress", "not started", "done", "not started"),
 		"specs/milestones/m1.md": milestoneFixturePage(1, " [X1](delivered.md#x1--first) delivered toward it.", milestoneFixtureSlice("X2", "enabling", "B1, B2"),
 			[]string{row("B1", "in progress, X2"), row("B2", "not started, X2")}, "B1", "B2"),
 		"specs/milestones/m2.md": milestoneFixturePage(2, "", "", []string{row("B3", "blocked")}, "B3"),
