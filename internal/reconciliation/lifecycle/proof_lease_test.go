@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 // D12c-F01: east's Linux preflight and west's installation become ready
@@ -149,5 +150,29 @@ func TestInstallationsSharingNoKeyRunTogetherWithTheirPreflights(t *testing.T) {
 	}
 	if !watch.together("cluster-install-east", "cluster-install-west") {
 		t.Fatal("the installations never ran together")
+	}
+}
+
+func TestAnObservedLessorKeepsNoProofLease(t *testing.T) {
+	t.Parallel()
+	l1, l2 := definition("l1"), definition("l2")
+	c1, c2 := exclusive("c1", "bmc"), exclusive("c2", "bmc")
+	c1.Dependencies, c2.Dependencies = []string{"l1"}, []string{"l2"}
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{l1, l2, c1, c2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]reconciliation.BlockState{"l1": reconciliation.BlockUnknown, "l2": reconciliation.BlockUnknown, "c1": reconciliation.BlockPending, "c2": reconciliation.BlockPending}
+	run := NewForTest(TestConfig{Options: Options{Concurrency: 4}}).schedulerOver(nil, nil, approved{}, nil, operationstore.Operation{}, plan, states, nil, reconciliation.Selection{})
+	run.leases = map[string]proofLease{"l1": {"c1": {"bmc"}}, "l2": {"c2": {"bmc"}}}
+	first, _, ok := run.next()
+	if !ok || first.ID != "l1" {
+		t.Fatalf("first = %q %t", first.ID, ok)
+	}
+	run.running["l1"], run.observed["l1"] = true, true
+	run.takeLease(first)
+	run.settle(step{block: "l1", state: reconciliation.BlockDone})
+	if second, _, ok := run.next(); !ok || second.ID != "l2" {
+		t.Fatalf("after l1 resolved done, nothing running, the next step = %q (%t): l2's resolution stalls behind l1's kept lease for c1", second.ID, ok)
 	}
 }

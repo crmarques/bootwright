@@ -91,7 +91,7 @@ func (c *scheduler) settleLease(finished step) {
 			continue
 		}
 		delete(hold.lessors, finished.block)
-		if finished.state == reconciliation.BlockDone && c.leaseKept(hold.consumer) {
+		if finished.state == reconciliation.BlockDone && !c.observed[finished.block] && c.leaseKept(hold.consumer) {
 			hold.kept = true
 		}
 		if len(hold.lessors) == 0 && !hold.kept {
