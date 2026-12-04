@@ -30,7 +30,6 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/crypto/ssh"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/cli"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -84,6 +83,15 @@ func (r *walkRunner) ReportProgress(_ context.Context, event lifecycle.ProgressE
 }
 
 func (r *walkRunner) ReportLogLocation(context.Context, lifecycle.LogLocation) {}
+
+func (r *walkRunner) Admit(_ context.Context, request lifecycle.AdmissionRequest) ([]lifecycle.PlanCheck, error) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if request.Plan.Verb == reconciliation.Apply {
+		r.plan = request.Plan
+	}
+	return nil, nil
+}
 
 // walkPowerOff is what each Machine implementation's observation reports of a
 // Machine its operator stopped.
@@ -798,18 +806,7 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 	options.Progress = runner
 	entropy := runner.entropy
 	options.Entropy = entropy.draw
-	inspect := options.PlanInspection
-	options.PlanInspection = func(ctx context.Context, name string, catalog api.Catalog, plan reconciliation.Plan, blocks []reconciliation.Block) ([]lifecycle.PlanCheck, error) {
-		runner.mutex.Lock()
-		if plan.Verb == reconciliation.Apply {
-			runner.plan = plan
-		}
-		runner.mutex.Unlock()
-		if inspect == nil {
-			return nil, nil
-		}
-		return inspect(ctx, name, catalog, plan, blocks)
-	}
+	options.Admissions = append([]lifecycle.Admission{{ID: "walk-plan-capture", Point: lifecycle.AdmitInvocation, Check: runner}}, options.Admissions...)
 	if found := walkHostPorts(reflect.ValueOf(deps.Lifecycle.Capabilities), "capabilities", map[uintptr]bool{}); len(found) != 0 {
 		t.Fatalf("the walk composes a real host port: %v", found)
 	}
