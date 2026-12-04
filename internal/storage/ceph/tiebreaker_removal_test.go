@@ -339,3 +339,41 @@ func TestDestroyRetiresAClusterBlockWhoseApplyRefusedAtPrerequisites(t *testing.
 		t.Fatalf("a changed removal that ran no attempt retired: %+v", result)
 	}
 }
+
+// The kept teardown runs over every frozen host, the provided tiebreaker
+// included, and discards Bootwright's records there; the retirement leaves
+// them on the operator's host. Each removal states the fate its run gives
+// them, never both kept and removed.
+func TestTheTiebreakersRecordsLeaveWithAKeptTeardownAndStayWithARetirement(t *testing.T) {
+	r := providedStretchRequest(t)
+	block := tiebreakerExecution(t, r).Block
+	capability := New(api.CephCluster, nil)
+	retired, err := capability.Removal(context.Background(), block)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	kept, err := capability.KeptHostsRemoval(context.Background(), block)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	for name, test := range map[string]struct {
+		removal lifecycle.Removal
+		want    reconciliation.Disposition
+	}{
+		"retired": {retired, reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}},
+		"kept":    {kept, reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}},
+	} {
+		var records []reconciliation.LocatedEffect
+		for _, effect := range test.removal.Effects {
+			if strings.Contains(effect.Object, "Bootwright's own Ceph records") {
+				records = append(records, effect)
+			}
+		}
+		if len(records) != 1 || records[0].Location != reconciliation.RootOf("tie") || !records[0].Disposition.Equal(test.want) {
+			t.Errorf("the %s removal states the tiebreaker's records as %v, want them %+v", name, records, test.want)
+		}
+	}
+	if !slices.ContainsFunc(kept.Impacts, func(impact string) bool { return strings.Contains(impact, "Bootwright's cluster records from Machine/tie") }) {
+		t.Errorf("the kept removal %v no longer discards the tiebreaker's records", kept.Impacts)
+	}
+}

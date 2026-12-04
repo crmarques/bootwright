@@ -105,6 +105,9 @@ func (c cephRemoval) KeptHostsRemoval(ctx context.Context, block reconciliation.
 		return lifecycle.Removal{}, err
 	}
 	removal.Description, removal.Impacts = r.keptDescription, r.keptImpacts
+	removal.Effects = slices.DeleteFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
+		return slices.ContainsFunc(r.keptEffects, func(kept reconciliation.LocatedEffect) bool { return kept.Key() == effect.Key() })
+	})
 	removal.Effects = append(removal.Effects, r.keptEffects...)
 	slices.SortFunc(removal.Effects, reconciliation.CompareEffects)
 	return removal, nil

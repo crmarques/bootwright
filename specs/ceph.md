@@ -3384,7 +3384,10 @@ credential live in the monitor store, whose tiebreaker copy goes with the
 FSID's data under `rm-cluster`; their custody is on the bootstrap host, never
 the tiebreaker; no rbd-mirror daemon runs there, as the tiebreaker
 [runs a MON alone](#stretch-topology).
-Bootwright's own records stay, retained `operator-owned-host` in the plan.
+Bootwright's own records there stay, retained `operator-owned-host`, when
+the step retires with its hosts; a kept teardown runs over the tiebreaker too
+and names them removed
+(`TestTheTiebreakersRecordsLeaveWithAKeptTeardownAndStayWithARetirement`).
 
 Not yet met: a tiebreaker the operator has decommissioned or reinstalled
 refuses this removal with no exit; tracked as
