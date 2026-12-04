@@ -20,7 +20,7 @@ type dispatchRow struct {
 
 type dispatchAnswer struct {
 	destroy, destroyStop, observed, observeStop, state, reason, refusal, probeStop string
-	refused                                                                        bool
+	refused, repeats                                                               bool
 }
 
 func stopOf(err error) string {
@@ -115,7 +115,7 @@ func dispatch(t *testing.T, row dispatchRow) (dispatchAnswer, string) {
 		t.Errorf("the removal recorded %s and observes %s", result.Evidence, observed.Evidence)
 	}
 	return dispatchAnswer{destroy: string(result.Outcome), destroyStop: stopOf(err), observed: string(observed.Effect), observeStop: stopOf(observeErr),
-		state: q.State, reason: q.Reason, refusal: q.Refusal.Code, probeStop: stopOf(probeErr), refused: q.Refused}, string(result.Evidence)
+		state: q.State, reason: q.Reason, refusal: q.Refusal.Code, probeStop: stopOf(probeErr), refused: q.Refused, repeats: q.Repeats}, string(result.Evidence)
 }
 
 // Every Ceph removal type (the core, SMB, sign-on, consumer and replication)
@@ -153,5 +153,80 @@ func TestEveryCephDependentShareOneRemovalDispatch(t *testing.T) {
 				t.Errorf("%s %s answered %+v, want %+v", name, situation, got, want[situation])
 			}
 		}
+	}
+}
+
+// physicalPolicyRows builds, per Ceph removal type, a physical retirement
+// whose original apply recorded no erase policy (missing: its hosts are
+// physical, proved by the cluster's own apply record) and one whose policy
+// record is damaged (its request digest no longer matches).
+func physicalPolicyRows(t *testing.T) map[string]map[string]dispatchRow {
+	t.Helper()
+	rows := dispatchRows(t)
+	policy, physicalCore, proofs := physicalProved(t)
+	cluster := retirementRecord(physicalCore.Block, reconciliation.Apply, []byte(`{}`))
+	cluster.Operation = physicalCore.ApplyOperation
+	damaged := policy[0]
+	damaged.Block.RequestDigest = strings.Repeat("e", 64)
+	out := map[string]map[string]dispatchRow{}
+	for name, situations := range rows {
+		retired := situations["retired"]
+		missing, broken := retired.execution, retired.execution
+		missing.ApplyProved = append(slices.DeleteFunc(slices.Clone(missing.ApplyProved), func(proof lifecycle.BlockEvidence) bool {
+			return proof.Block.ID == cluster.Block.ID
+		}), cluster)
+		broken.ApplyProved = append(slices.Clone(missing.ApplyProved), damaged)
+		capability := retired.capability
+		if name == "core" {
+			missing, broken, capability = physicalCore, physicalCore, New(api.CephCluster, nil).WithProofs(proofs.proofs)
+			missing.ApplyProved = slices.DeleteFunc(slices.Clone(physicalCore.ApplyProved), func(proof lifecycle.BlockEvidence) bool {
+				return proof.Implementation == PhysicalRetirementImplementation
+			})
+			broken.ApplyProved = append(slices.Clone(missing.ApplyProved), damaged)
+		}
+		out[name] = map[string]dispatchRow{"missing": {capability, missing}, "damaged": {capability, broken}}
+	}
+	return out
+}
+
+// A physical retirement whose original apply recorded no erase policy repeats
+// the surviving refusal at quiescence, as every other Ceph step whose hosts
+// stay, while its removal refuses ceph.retirement-refused; damaged policy
+// evidence is no missing policy: quiescence stops with its own
+// ceph.request-invalid, and nothing repeats a refusal the operator cannot
+// clear by supplying the policy.
+func TestAMissingPhysicalPolicyRepeatsTheSurvivingRefusalAndADamagedOneStops(t *testing.T) {
+	want := map[string]dispatchAnswer{
+		"missing": {destroy: string(reconciliation.OutcomeFailed), destroyStop: cephRetirementRefused.Code, observed: string(reconciliation.EffectUnknown), observeStop: cephRetirementRefused.Code,
+			state: lifecycle.Unproved, reason: survivingReason, refusal: cephHostsSurvive.Code, refused: true, repeats: true},
+		"damaged": {destroy: string(reconciliation.OutcomeFailed), destroyStop: cephRequestInvalid.Code, observed: string(reconciliation.EffectUnknown), observeStop: cephRequestInvalid.Code,
+			state: lifecycle.Unproved, probeStop: cephRequestInvalid.Code},
+	}
+	for name, situations := range physicalPolicyRows(t) {
+		for situation, row := range situations {
+			if got, _ := dispatch(t, row); got != want[situation] {
+				t.Errorf("%s with a %s physical policy answered %+v, want %+v", name, situation, got, want[situation])
+			}
+		}
+	}
+}
+
+// The core's kept row above is a client, which records only that it goes with
+// its cluster; a kept cluster itself runs its teardown over the kept hosts
+// through the same dispatch and answers as every kept step does.
+func TestAKeptClusterTakesItsTeardownThroughTheSharedDispatch(t *testing.T) {
+	r := coreRequest()
+	r.Owner, r.FSID = "apply-original", FSIDFor("apply-original", r.Cluster)
+	runner := &keptRunner{}
+	answer, recorded := dispatch(t, dispatchRow{New(api.CephCluster, runner).WithProofs(dependencyProofs{}), keptExecution(t, r)})
+	want := dispatchAnswer{destroy: string(reconciliation.OutcomeChanged), observed: string(reconciliation.EffectCompleted), state: lifecycle.Quiescent, reason: keptReason}
+	if answer != want {
+		t.Fatalf("a kept cluster answered %+v, want %+v", answer, want)
+	}
+	if len(runner.runs) != 2 || runner.runs[0].Operation != "destroy" || runner.runs[1].Operation != "observe" || runner.runs[0].MaterialValues["retirement"] != keptRetirement {
+		t.Fatalf("the kept cluster ran %+v", runner.runs)
+	}
+	if teardown, err := decodeKeptTeardown([]byte(recorded), r, strings.Repeat("b", 64)); err != nil || len(teardown.Hosts) != len(r.Hosts) {
+		t.Fatalf("the kept cluster recorded %s (%v)", recorded, err)
 	}
 }

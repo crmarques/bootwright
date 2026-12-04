@@ -365,7 +365,7 @@ func authorizePhysicalRetirement(e lifecycle.Execution, r Request) error {
 			proof.Block.ID != PhysicalRetirementBlockID(r.Cluster) || evidence.Version != PhysicalRetirementImplementation || evidence.Cluster != r.Cluster ||
 			!hex64(proof.Block.RequestDigest) || evidence.Request != proof.Block.RequestDigest || !evidence.Prepared || evidence.Retired || len(evidence.Receipts) != 0 ||
 			evidence.Owner != e.ApplyOperation || evidence.FSID != FSIDFor(e.ApplyOperation, r.Cluster) {
-			return policyRefused{physicalPolicyFailure()}
+			return physicalPolicyFailure()
 		}
 		if err := policy.authorized(); err != nil {
 			return policyRefused{err}
@@ -382,12 +382,12 @@ func authorizePhysicalRetirement(e lifecycle.Execution, r Request) error {
 		}
 		at := slices.IndexFunc(physical, func(candidate Host) bool { return candidate.Machine == host.Machine })
 		if at < 0 || physical[at].Name != host.Name || physical[at].RetainRoot != host.RetainRoot || !slices.Equal(physical[at].Devices, host.Devices) {
-			return policyRefused{physicalPolicyFailure()}
+			return physicalPolicyFailure()
 		}
 		physical = slices.Delete(physical, at, at+1)
 	}
 	if len(physical) != 0 {
-		return policyRefused{physicalPolicyFailure()}
+		return physicalPolicyFailure()
 	}
 	return nil
 }

@@ -3109,9 +3109,9 @@ The cluster step adds its own actions from the predicates its run reads: the
 
 | The destroy holds the step | Quiescence gate | Destroy and removal observation |
 | --- | --- | --- |
-| kept by a staged destroy | quiescent | the cluster's kept teardown; any other step records it goes with it, with no call |
+| kept by a staged destroy | quiescent | the cluster's kept teardown (`TestAKeptClusterTakesItsTeardownThroughTheSharedDispatch`); any other step records it goes with it, with no call |
 | retired with its hosts | quiescent | its retirement evidence; only the cluster step's own actions call |
-| retired with physical hosts | quiescent, erase pending; with no erase-backed policy it refuses `ceph.hosts-survive` and asks for the exact repeat | its evidence, erase pending; `ceph.retirement-refused` with no policy |
+| retired with physical hosts | quiescent, erase pending; with no erase-backed policy it refuses `ceph.hosts-survive` and asks for the exact repeat; damaged policy evidence stops it with `ceph.request-invalid` (`TestAMissingPhysicalPolicyRepeatsTheSurvivingRefusalAndADamagedOneStops`) | its evidence, erase pending; `ceph.retirement-refused` with no policy, `ceph.request-invalid` with a damaged one |
 | neither | refuses `ceph.hosts-survive` | reads its frozen identity, then refuses `ceph.hosts-survive` (`TestACoreBlockNeitherKeptNorRetiredRefusesAfterIdentity`) |
 
 | Step family | Hosts retired virtual | Hosts retired physical | Kept, never used | Hosts survive |
