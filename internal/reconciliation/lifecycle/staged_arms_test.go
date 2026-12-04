@@ -57,7 +57,7 @@ func TestAProvidedMachinesRetainOnlyStepsAreTakenBackUntouched(t *testing.T) {
 			h := providedSteps(t, nil)
 			completeApply(t, h)
 			if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(floor)}, SkipConfirmation: true}); err != nil {
-				t.Fatalf("destroy --stage %s refused: %v", floor, diagnostics.Of(err))
+				t.Fatalf("destroy --from-stage %s refused: %v", floor, diagnostics.Of(err))
 			}
 			staged, plan := currentRecord(t, h)
 			if staged.Stage == nil || !slices.Equal(staged.Stage.TakenBack, []string{"hostname", "time"}) || len(staged.Stage.KeptPower) != 0 {
@@ -83,7 +83,7 @@ func TestAProvidedMachineIsNeverNamedPhysical(t *testing.T) {
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step service runs on Machine/provided") || strings.Contains(reported[0].Message, "physical") {
-		t.Fatalf("destroy --stage machines returned %v", err)
+		t.Fatalf("destroy --from-stage machines returned %v", err)
 	}
 	before.require(t, h)
 }

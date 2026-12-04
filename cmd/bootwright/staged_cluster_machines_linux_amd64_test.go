@@ -30,7 +30,7 @@ func TestOneClustersTakeBackReachesItsOwnMachines(t *testing.T) {
 		golden := factsGolden(nil, []lifecycle.StagedKept{kept})
 		matchesTextGolden(t, filepath.Join("staged", input.name+"-machines-ocp-east"), []byte(strings.TrimPrefix(golden, "# facts\n")))
 		if kept.Refusal != nil {
-			t.Fatalf("destroy --stage machines --clusters ocp-east refuses: %v", refusalCodes(kept.Refusal))
+			t.Fatalf("destroy --from-stage machines --clusters ocp-east refuses: %v", refusalCodes(kept.Refusal))
 		}
 		want := []string{"addon-fdf-ocp-east", "cluster-install-ocp-east", "cluster-media-ocp-east", "machine-ocp-east-01", "machine-ocp-east-02", "machine-ocp-east-03"}
 		if got := slices.Sorted(slices.Values(kept.Scope)); !slices.Equal(got, want) {

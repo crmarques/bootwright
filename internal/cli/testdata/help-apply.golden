@@ -22,7 +22,7 @@
       --authorize    Acknowledge a planned risk (data-loss, or data-loss=<digest> of the steps
                      the plan shows, required with --yes or without a terminal), or present a
                      rotated access credential at its current version (rebind=<secret>)
-                     (values: data-loss)
+                     (values: data-loss, data-loss=, rebind=)
       --clusters     Select comma-separated clusters and their prerequisites
       --dry-run      Limit work to the command's dry-run boundary
       --machines     Select comma-separated machines and their prerequisites

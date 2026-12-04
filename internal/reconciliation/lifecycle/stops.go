@@ -207,15 +207,15 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyStageBelowFloor = diagnostics.Stop{Code: "destroy.stage-below-floor", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a step below the floor depends on what a staged destroy from it takes back, so nothing was registered", Remedy: "repeat with the lower stage the message names, or destroy without --stage",
+		Meaning: "a step below the floor depends on what a staged destroy from it takes back, so nothing was registered", Remedy: "repeat with the lower stage the message names, or destroy without --from-stage",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyStageKeepsUnfinished = diagnostics.Stop{Code: "destroy.stage-keeps-unfinished", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryOtherVerb,
-		Meaning: "a step a staged destroy would keep is not done, so nothing was registered", Remedy: "finish it with apply, take it back with a lower stage, or destroy without --stage",
+		Meaning: "a step a staged destroy would keep is not done, so nothing was registered", Remedy: "finish it with apply, take it back with a lower stage, or destroy without --from-stage",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "apply"}, {Kind: diagnostics.ExitStagedDestroy}, {Kind: diagnostics.ExitDestroy}}}
 	destroyStageKeepsHost = diagnostics.Stop{Code: "destroy.stage-keeps-host", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a step a staged destroy would take back runs on a Machine it keeps, which nothing yet takes such a step back from, so nothing was registered", Remedy: "repeat with the stage or the item the message names, or destroy without --stage",
+		Meaning: "a step a staged destroy would take back runs on a Machine it keeps, which nothing yet takes such a step back from, so nothing was registered", Remedy: "repeat with the stage or the item the message names, or destroy without --from-stage",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyKeptHostStopped = diagnostics.Stop{Code: "destroy.kept-host-stopped", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,

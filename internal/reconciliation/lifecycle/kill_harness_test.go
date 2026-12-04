@@ -1351,9 +1351,9 @@ func killJourneys() []killJourney {
 		{name: "staged-root-reset", bound: killBoundDestroy, start: booted, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters, reaches: killRootReset()},
 		{name: "staged-replacement", bound: killBoundReplacement, start: stagedFailed, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters},
 		{name: "staged-lower-floor", bound: killBoundDestroy, start: trimmedAt(reconciliation.StageClusters), run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageSubstrates},
-		{name: "staged-failed-widened", bound: killBoundReplacement, start: stagedFailed, run: reconciliation.Destroy, retry: reconciliation.Destroy},
+		{name: "staged-failed-continued", bound: killBoundReplacement, start: stagedFailed, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters},
 		{name: "staged-failed-lower-floor", bound: killBoundReplacement, start: stagedFailed, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageSubstrates},
-		{name: "staged-killed-widened", bound: killBoundPartial, start: stagedKilled, run: reconciliation.Destroy, retry: reconciliation.Destroy, reaches: killRemovalResolution()},
+		{name: "staged-killed-continued", bound: killBoundPartial, start: stagedKilled, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters, reaches: killRemovalResolution()},
 		{name: "staged-then-whole", bound: killBoundDestroy, start: trimmedAt(reconciliation.StageClusters), run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "staged-kept-online", bound: killBoundDestroy, start: keptOnline, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters},
 		{name: "a", bound: killBoundFreshApply, run: reconciliation.Apply, retry: reconciliation.Apply},
@@ -1820,12 +1820,10 @@ func killParseStep(step string) (killStep, bool, string) {
 			if value != testContextName {
 				return parsed, false, ""
 			}
+		case "--from-stage":
+			parsed.floor = reconciliation.Stage(value)
 		case "--stage":
-			if parsed.verb == reconciliation.Destroy {
-				parsed.floor = reconciliation.Stage(value)
-			} else {
-				parsed.stages = strings.Split(value, ",")
-			}
+			parsed.stages = strings.Split(value, ",")
 		case "--clusters":
 			parsed.clusters = strings.Split(value, ",")
 		case "--unregistered":

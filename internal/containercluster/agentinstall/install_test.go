@@ -273,7 +273,7 @@ func TestAKeptNodeRemovalStopsWhereTheWorkAreaProvesANodeWasHandedTheImage(t *te
 			for _, refused := range []error{err, observed} {
 				reported := diagnostics.Of(refused)
 				if len(reported) == 0 || reported[0].Code != openshiftKeptNodeHanded.Code || !strings.Contains(reported[0].Message, test.proof) ||
-					!strings.Contains(reported[0].Message, "proves a node was handed the image") || !strings.Contains(reported[0].Remediation, "--stage machines") ||
+					!strings.Contains(reported[0].Message, "proves a node was handed the image") || !strings.Contains(reported[0].Remediation, "--from-stage machines") ||
 					!strings.Contains(reported[0].Remediation, "bootwright destroy --context "+testContext) {
 					t.Fatalf("the kept removal over a %s returned %v", name, reported)
 				}

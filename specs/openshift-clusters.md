@@ -367,7 +367,7 @@ different apply, an invalid receipt, or an expired receipt for a node still
 to boot prevents a new handoff. A retry may continue waiting for a node with a durable Agent boot mark
 that is still running from this installation's owned media. A marked node
 that stopped requires recovery because storage writes may have started. Existing scoped recovery enforces its custody
-rules. Review `bootwright destroy --dry-run --stage clusters --clusters
+rules. Review `bootwright destroy --dry-run --from-stage clusters --clusters
 <cluster> --context <context>` before taking back a pre-handoff failure.
 If media may already have been handed to a node, follow the recovery scope
 the refusal names. A new apply after recovery runs a fresh preflight for each

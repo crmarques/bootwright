@@ -24,8 +24,8 @@ func TestAStepTakenBackFromRunningHostsRefusesWhenTheStagedDestroyDeletesItsOthe
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step storage is taken back from Machine/provided-1 while they run") ||
-		!strings.Contains(reported[0].Message, "(B1895)") || !strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context lab --stage clusters") {
-		t.Fatalf("destroy --stage machines over storage on a deleted and a kept host returned %v", reported)
+		!strings.Contains(reported[0].Message, "(B1895)") || !strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context lab --from-stage clusters") {
+		t.Fatalf("destroy --from-stage machines over storage on a deleted and a kept host returned %v", reported)
 	}
 	before.require(t, h)
 }
@@ -49,8 +49,8 @@ func TestAStepThatGoesWithAKeptTeardownRefusesWithoutIt(t *testing.T) {
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step mirror is taken back from its kept hosts with the teardown of the step storage it depends on") ||
-		!strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context lab --stage add-ons, which names no cluster") {
-		t.Fatalf("destroy --stage add-ons over the mirror alone returned %v", reported)
+		!strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context lab --from-stage add-ons, which names no cluster") {
+		t.Fatalf("destroy --from-stage add-ons over the mirror alone returned %v", reported)
 	}
 	before.require(t, h)
 	cluster.storage.refuse = ""
@@ -131,12 +131,12 @@ func TestANarrowedStagedDestroyTakesAReplicationBackOnlyWithBothEnds(t *testing.
 	_, err := clusterDestroy(h, reconciliation.StageClusters, "a")
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step replication is taken back from its kept hosts with the teardown of the step storage-b it depends on") ||
-		!strings.Contains(reported[0].Remediation, "--stage clusters, which names no cluster") {
-		t.Fatalf("destroy --stage clusters --clusters a over a replication to b returned %v", reported)
+		!strings.Contains(reported[0].Remediation, "--from-stage clusters, which names no cluster") {
+		t.Fatalf("destroy --from-stage clusters --clusters a over a replication to b returned %v", reported)
 	}
 	before.require(t, h)
 	if _, err := clusterDestroy(h, reconciliation.StageClusters, "a", "b"); err != nil {
-		t.Fatalf("destroy --stage clusters --clusters a,b: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage clusters --clusters a,b: %+v", diagnostics.Of(err))
 	}
 	_, plan := currentRecord(t, h)
 	if !slices.Equal(slices.Sorted(slices.Values(planIDs(plan))), []string{"replication", "storage", "storage-b"}) {

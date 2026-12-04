@@ -238,8 +238,9 @@ the operator reads in output.
 - **Floor**, **scope**, **kept** and **taken back**: the words of a
   [staged destroy](state-reconciliation.md#staged-destroy), which owns their
   meaning; output lists the applies a destroy takes back as `takesBack`.
-- **Widening**: a `destroy --stage` at a lower floor, or naming more clusters,
-  over an unfinished staged destroy, which it replaces
+- **Widening**: a `destroy --from-stage` at a lower floor, or naming more
+  clusters, over an unfinished staged destroy, which it replaces; a `destroy`
+  without `--from-stage` continues it instead
   ([staged destroy](state-reconciliation.md#staged-destroy)).
 - **Trimmed**: the rest of a context after a staged destroy, some stages taken
   back and the rest kept; an apply over it is a restoring apply

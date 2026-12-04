@@ -41,11 +41,12 @@ func unfinishedStagedDestroys() map[string]func(*testing.T, *harness) {
 	}
 }
 
-// A destroy without --stage over an unfinished staged destroy, whatever its
-// state, replaces it with a whole removal of what the context still owns,
-// naming it by replaces, resolving its unproved block first under a remedy
-// that repeats the widening, and ends pristine with every binding released.
-func TestADestroyWithoutStageWidensAnUnfinishedStagedDestroy(t *testing.T) {
+// A destroy without --from-stage over an unfinished staged destroy, whatever
+// its state, continues it at the floor and clusters it froze: it registers no
+// new operation, or replaces a failed one at that floor, and ends trimmed.
+// Only then is a destroy without --from-stage a whole removal of what the
+// context still owns, which ends pristine with every binding released.
+func TestADestroyWithoutAFloorContinuesAnUnfinishedStagedDestroy(t *testing.T) {
 	t.Parallel()
 	for name, arrange := range unfinishedStagedDestroys() {
 		t.Run(name, func(t *testing.T) {
@@ -55,26 +56,28 @@ func TestADestroyWithoutStageWidensAnUnfinishedStagedDestroy(t *testing.T) {
 			arrange(t, h)
 			staged, _ := currentRecord(t, h)
 			if name == "unknown" {
-				_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
-				if reported := diagnostics.Of(err); firstCode(err) != engineOutcomeUnknown.Code || !strings.HasSuffix(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName+" to observe it again") {
-					t.Fatalf("a widening whose resolution proved nothing returned %+v", reported)
-				}
 				h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
 			}
+			preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy})
+			if err != nil || preview.Widens != nil || preview.Scope == nil || preview.Scope.Floor != string(reconciliation.StageClusters) {
+				t.Fatalf("the preview of a destroy without a floor reads %+v beside %+v (%v)", preview.Widens, preview.Scope, err)
+			}
 			if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
-				t.Fatalf("the widening destroy returned %+v", diagnostics.Of(err))
+				t.Fatalf("the continuing destroy returned %+v", diagnostics.Of(err))
+			}
+			continued, plan := currentRecord(t, h)
+			same := continued.ID == staged.ID || name == "failed" && continued.Replaces == staged.ID
+			if !same || !trimmed(continued) || continued.Stage.Floor != reconciliation.StageClusters || !slices.Equal(planIDs(plan), []string{"charlie"}) || len(h.binder.released) != 0 {
+				t.Fatalf("the destroy without a floor recorded %+v over %v and released %v", continued, planIDs(plan), h.binder.released)
+			}
+			if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+				t.Fatalf("the whole destroy returned %+v", diagnostics.Of(err))
 			}
 			whole, plan := currentRecord(t, h)
-			if whole.Stage != nil || whole.Replaces != staged.ID || whole.Source != staged.Source || whole.State != reconciliation.OperationDone ||
-				!slices.Equal(planIDs(plan), []string{"charlie", "bravo", "alpha"}) {
-				t.Fatalf("the widening destroy recorded %+v over %v", whole, planIDs(plan))
-			}
 			pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
-			if err != nil || !bytes.Equal(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
-				t.Fatalf("the widening destroy left the evidence %s and released %v (%v)", h.workspace.evidence, h.binder.released, err)
-			}
-			if resolved := slices.Contains(h.capability.observes, "charlie"); resolved != (name == "unknown") {
-				t.Fatalf("the widening destroy observed %v", h.capability.observes)
+			if whole.Stage != nil || whole.State != reconciliation.OperationDone || !slices.Equal(planIDs(plan), []string{"bravo", "alpha"}) ||
+				err != nil || !bytes.Equal(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+				t.Fatalf("the whole destroy recorded %+v over %v, left %s and released %v (%v)", whole, planIDs(plan), h.workspace.evidence, h.binder.released, err)
 			}
 		})
 	}
@@ -114,7 +117,7 @@ func TestALaterFloorOverAnUnfinishedStagedDestroyRefuses(t *testing.T) {
 	before := untouchedOf(h)
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
-	if firstCode(err) != destroyStageChanged.Code || !strings.Contains(reported[0].Remediation, "destroy --context "+testContextName+" --stage clusters") ||
+	if firstCode(err) != destroyStageChanged.Code || !strings.Contains(reported[0].Remediation, "destroy --context "+testContextName+" --from-stage clusters") ||
 		!strings.HasSuffix(reported[0].Remediation, "review taking back the whole context with bootwright destroy --dry-run --context "+testContextName+" and run bootwright destroy --context "+testContextName) {
 		t.Fatalf("a later floor returned %v %+v", err, reported)
 	}
@@ -137,24 +140,25 @@ func (c *recordingConfirmer) Confirm(_ context.Context, asked confirm.Question) 
 func TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	h := newPlannedHarness(t, chainedDefinitions())
-	h.capability.consumes = map[string][]string{"charlie": {reconciliation.AuthorizationDataLoss}, "alpha": {reconciliation.AuthorizationDataLoss}}
+	h := stagedHarness(t)
+	h.capability.consumes = map[string][]string{"installation": {reconciliation.AuthorizationDataLoss}, "host": {reconciliation.AuthorizationDataLoss}}
 	completeApply(t, h)
-	stagedPreview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Floor: string(reconciliation.StageClusters)}})
+	stagedPreview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Floor: string(reconciliation.StageMachines)}})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal(diagnostics.Of(err))
 	}
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, Authorizations: stagedPreview.Authorizations, SkipConfirmation: true, Unattended: true}); err == nil {
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, Authorizations: stagedPreview.Authorizations, SkipConfirmation: true, Unattended: true}); err == nil {
 		t.Fatal("a staged destroy whose block failed reported success")
 	}
 	h.capability.outcomes = nil
 	staged, _ := currentRecord(t, h)
-	preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy})
+	lower := string(reconciliation.StageSubstrates)
+	preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Floor: lower}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if preview.Widens == nil || !reflect.DeepEqual(*preview.Widens, Widening{Operation: staged.ID, From: string(reconciliation.StageClusters), FromClusters: []string{}}) || preview.Scope != nil {
+	if preview.Widens == nil || !reflect.DeepEqual(*preview.Widens, Widening{Operation: staged.ID, From: string(reconciliation.StageMachines), FromClusters: []string{}}) || preview.Scope == nil || preview.Scope.Floor != lower {
 		t.Fatalf("the widening preview reads %+v beside the scope %+v", preview.Widens, preview.Scope)
 	}
 	if len(preview.Authorizations) != 1 || slices.Equal(preview.Authorizations, stagedPreview.Authorizations) {
@@ -164,7 +168,7 @@ func TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan(t *testing.T) {
 		"the staged destroy's digest": {Authorizations: stagedPreview.Authorizations, SkipConfirmation: true, Unattended: true},
 		"no digest under --yes":       {Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true, Unattended: true},
 	} {
-		request.ContextName = testContextName
+		request.ContextName, request.Command.Floor = testContextName, lower
 		if _, err := h.service.Destroy(ctx, request); firstCode(err) != authorizeStale.Code {
 			t.Fatalf("a widening authorized by %s returned %v", name, err)
 		}
@@ -174,10 +178,10 @@ func TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan(t *testing.T) {
 	}
 	confirmer := &recordingConfirmer{}
 	h.reconfigure(func(c *TestConfig) { c.Options.Confirmer = confirmer })
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Authorizations: preview.Authorizations}); err != nil {
+	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: lower}, Authorizations: preview.Authorizations}); err != nil {
 		t.Fatalf("the widening under its own digest returned %+v", diagnostics.Of(err))
 	}
-	want := "destroy |which widens the unfinished staged destroy " + staged.ID + " from the clusters stage to the whole context"
+	want := "destroy --from-stage substrates|which widens the unfinished staged destroy " + staged.ID + " from the machines stage to the substrates stage"
 	if !slices.Equal(confirmer.actions, []string{want}) {
 		t.Fatalf("the widening confirmed %q, want %q", confirmer.actions, want)
 	}
@@ -195,7 +199,7 @@ func TestALowerFloorConfirmationNamesTheWidening(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "which widens the unfinished staged destroy op-1 from the machines stage to the substrates stage"
-	if binding.Widening != want || !slices.Equal(binding.Floor, []string{"--stage", "substrates"}) || binding.Steps != 2 || binding.Kept != 1 {
+	if binding.Widening != want || !slices.Equal(binding.Floor, []string{"--from-stage", "substrates"}) || binding.Steps != 2 || binding.Kept != 1 {
 		t.Fatalf("the lower floor confirms %+v, want the widening %q", binding, want)
 	}
 }
@@ -256,7 +260,7 @@ func TestAWideningObservesTheStagedDestroyWithItsOwnPhases(t *testing.T) {
 // destroy current, named by the remedy.
 func TestAWideningRefusesBeforeResolvingAStagedDestroyWhoseRuleMoved(t *testing.T) {
 	t.Parallel()
-	for name, floor := range map[string]reconciliation.Stage{"a destroy without --stage": "", "a lower floor": reconciliation.StageSubstrates} {
+	for name, floor := range map[string]reconciliation.Stage{"a destroy without --from-stage": "", "a lower floor": reconciliation.StageSubstrates} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h, c, staged := failedStagedRetiringRemoval(t)
@@ -324,12 +328,14 @@ func TestAWideningDoesNotRemoveAStepTheStagedDestroyRemoved(t *testing.T) {
 		t.Fatalf("the staged destroy removed %v", h.capability.destroys)
 	}
 	h.capability.destroys = nil
-	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
-		t.Fatalf("the widening destroy returned %+v", diagnostics.Of(err))
+	for range 2 {
+		if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+			t.Fatalf("the destroy returned %+v", diagnostics.Of(err))
+		}
 	}
 	_, plan := currentRecord(t, h)
-	if want := []string{"installation", "machine", "host", "alpha"}; !slices.Equal(planIDs(plan), want) || !slices.Equal(h.capability.destroys, want) {
-		t.Fatalf("the widening planned %v and removed %v, want %v without the add-on the staged destroy removed", planIDs(plan), h.capability.destroys, want)
+	if want := []string{"installation", "machine", "host", "alpha"}; !slices.Equal(planIDs(plan), want[2:]) || !slices.Equal(h.capability.destroys, want) {
+		t.Fatalf("the whole destroy planned %v and both removed %v, want %v without the add-on the staged destroy removed", planIDs(plan), h.capability.destroys, want)
 	}
 }
 
@@ -362,8 +368,10 @@ func TestAWideningReleasesTheStagedDestroysBindingBesideTheLineages(t *testing.T
 	if len(staged.Bindings) != 1 || len(applied.Bindings) != 1 || staged.Bindings[0] == applied.Bindings[0] || len(h.workspace.reservations) == 0 || len(h.binder.released) != 0 {
 		t.Fatalf("the staged destroy holds %v beside the lineage's %v, with reservations %v and released %v", staged.Bindings, applied.Bindings, h.workspace.reservations, h.binder.released)
 	}
-	if err := destroyWith(h); err != nil {
-		t.Fatalf("the widening destroy returned %+v", diagnostics.Of(err))
+	for range 2 {
+		if err := destroyWith(h); err != nil {
+			t.Fatalf("the continuation or the whole destroy returned %+v", diagnostics.Of(err))
+		}
 	}
 	if released := slices.Sorted(slices.Values(h.binder.released)); !slices.Equal(released, slices.Sorted(slices.Values(slices.Concat(applied.Bindings, staged.Bindings)))) || len(h.workspace.reservations) != 0 {
 		t.Fatalf("the widening released %v and left reservations %v, want %v and %v", h.binder.released, h.workspace.reservations, applied.Bindings, staged.Bindings)
@@ -402,13 +410,15 @@ func TestAWideningOverARestoreRemovesEachStepOnce(t *testing.T) {
 			h.capability.outcomes = nil
 			staged, _ := currentRecord(t, h)
 			h.capability.destroys = nil
-			if err := destroyWith(h); err != nil {
-				t.Fatalf("the widening destroy returned %+v", diagnostics.Of(err))
+			for range 2 {
+				if err := destroyWith(h); err != nil {
+					t.Fatalf("the continuation or the whole destroy returned %+v", diagnostics.Of(err))
+				}
 			}
-			whole, _ := currentRecord(t, h)
+			continued, _ := currentRecord(t, h)
 			pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
-			if whole.Replaces != staged.ID || !slices.Equal(h.capability.destroys, removed) || err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
-				t.Fatalf("the widening replaced %q, removed %v and left the evidence %s (%v), want %v", whole.Replaces, h.capability.destroys, h.workspace.evidence, err, removed)
+			if continued.Stage != nil || continued.ID == staged.ID || !slices.Equal(h.capability.destroys, removed) || err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
+				t.Fatalf("the whole destroy %s removed %v and left the evidence %s (%v), want %v", continued.ID, h.capability.destroys, h.workspace.evidence, err, removed)
 			}
 		})
 	}
@@ -423,7 +433,7 @@ func TestALowerFloorWideningRepeatsItsFloorWhenResolutionProvesNothing(t *testin
 	staged, _ := currentRecord(t, h)
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
-	if firstCode(err) != engineOutcomeUnknown.Code || !strings.HasSuffix(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName+" --stage machines to observe it again") {
+	if firstCode(err) != engineOutcomeUnknown.Code || !strings.HasSuffix(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName+" --from-stage machines to observe it again") {
 		t.Fatalf("a lower floor's widening whose resolution proved nothing returned %+v", reported)
 	}
 	if current, _ := currentRecord(t, h); current.ID != staged.ID {
@@ -442,7 +452,7 @@ func TestUnattendedWideningWithoutAReviewDigestRefuses(t *testing.T) {
 	before := staged.ID
 	effects := len(h.capability.destroys)
 	result, err := h.service.Destroy(ctx, DestroyRequest{
-		ContextName: testContextName, SkipConfirmation: true, Unattended: true,
+		ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true, Unattended: true,
 	})
 	if result != nil || firstCode(err) != engineConfirmationRequired.Code {
 		t.Fatalf("unattended widening returned %+v, %v", result, err)

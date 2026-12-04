@@ -254,8 +254,8 @@ func TestAKeptHostThatMustRunRefusesWhileItIsOff(t *testing.T) {
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyKeptHostStopped.Code || !strings.Contains(reported[0].Message, "Machine/node-1") ||
 				!strings.Contains(reported[0].Remediation, "bootwright machine start --context lab --name node-1") ||
-				!strings.Contains(reported[0].Remediation, "bootwright destroy --context lab --stage clusters") {
-				t.Fatalf("destroy --stage clusters over a stopped kept host returned %v", reported)
+				!strings.Contains(reported[0].Remediation, "bootwright destroy --context lab --from-stage clusters") {
+				t.Fatalf("destroy --from-stage clusters over a stopped kept host returned %v", reported)
 			}
 			before.require(t, h)
 			if len(cluster.storage.destroys) != destroys {
@@ -284,7 +284,7 @@ func TestAStorageClusterThatHandedOutAccessRefusesItsKeptHostRemoval(t *testing.
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "its dashboard credential was handed out (B491)") ||
 		reported[0].Remediation != "take back the whole context with bootwright destroy --context lab" {
-		t.Fatalf("destroy --stage clusters over a used storage cluster returned %v", reported)
+		t.Fatalf("destroy --from-stage clusters over a used storage cluster returned %v", reported)
 	}
 	before.require(t, h)
 }
@@ -302,7 +302,7 @@ func TestAKeptHostNeededBothRunningAndOffRefuses(t *testing.T) {
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "Machine/node-1 is powered off") ||
 		!strings.Contains(reported[0].Message, "the step storage only while it is powered on") {
-		t.Fatalf("destroy --stage clusters over a host needed both ways returned %v", reported)
+		t.Fatalf("destroy --from-stage clusters over a host needed both ways returned %v", reported)
 	}
 	before.require(t, h)
 }
@@ -362,14 +362,14 @@ func TestAnUnresolvedStorageClusterRefusesItsKeptHostRemovalNamingApply(t *testi
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "its outcome is unknown") ||
-		!strings.Contains(reported[0].Remediation, "resolve the step with bootwright apply --context lab, then repeat bootwright destroy --context lab --stage clusters") {
-		t.Fatalf("destroy --stage clusters over an unknown storage cluster returned %v", reported)
+		!strings.Contains(reported[0].Remediation, "resolve the step with bootwright apply --context lab, then repeat bootwright destroy --context lab --from-stage clusters") {
+		t.Fatalf("destroy --from-stage clusters over an unknown storage cluster returned %v", reported)
 	}
 	before.require(t, h)
 	completeApply(t, h)
 	_, err = h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "B491") {
-		t.Fatalf("destroy --stage clusters over the resolved storage cluster returned %v", reported)
+		t.Fatalf("destroy --from-stage clusters over the resolved storage cluster returned %v", reported)
 	}
 }
 
@@ -387,7 +387,7 @@ func TestAStepBesideAStorageClusterOnRunningKeptHostsRefuses(t *testing.T) {
 	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step share runs on") ||
 		!strings.Contains(reported[0].Message, "the step storage is taken back from these Machines while they run") || !strings.Contains(reported[0].Message, "states no removal of its own there") || strings.Contains(reported[0].Message, "B1885") ||
 		strings.Contains(reported[0].Message, "B1861") || reported[0].Remediation != "take back the whole context with bootwright destroy --context lab" {
-		t.Fatalf("destroy --stage clusters over a step beside the storage cluster returned %v", reported)
+		t.Fatalf("destroy --from-stage clusters over a step beside the storage cluster returned %v", reported)
 	}
 	before.require(t, h)
 }
@@ -412,7 +412,7 @@ func TestAKeptHostThatMustRunAndCannotBeReadIsReportedUnreadable(t *testing.T) {
 		strings.Contains(reported[0].Message, "powered off: Machine/node-1") ||
 		!strings.Contains(reported[0].Message, "must stay powered off were not proved off: Machine/node-2 (powered on)") ||
 		!strings.Contains(reported[0].Remediation, "bootwright machine stop node-2 --context lab") {
-		t.Fatalf("destroy --stage clusters over an unreadable and a running kept host returned %v", reported)
+		t.Fatalf("destroy --from-stage clusters over an unreadable and a running kept host returned %v", reported)
 	}
 	before.require(t, h)
 }
@@ -430,7 +430,7 @@ func TestAStagedDestroyOverAnUnreadKeptMachineNamesTheDeletionExit(t *testing.T)
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyKeptHostStopped.Code || len(reported) == 0 || !strings.HasSuffix(reported[0].Remediation, "; "+unprovedPowerExit("lab")) {
-		t.Fatalf("destroy --stage clusters over an unreadable kept host returned %v", reported)
+		t.Fatalf("destroy --from-stage clusters over an unreadable kept host returned %v", reported)
 	}
 	requirePurgeAdmitted(t, h.workspace.evidence)
 }
@@ -564,13 +564,13 @@ func TestANarrowedStagedDestroyOnAStoppedKeptHostRepeatsItsClusters(t *testing.T
 	_, err := clusterDestroy(h, reconciliation.StageClusters, "store")
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyKeptHostStopped.Code || !strings.Contains(reported[0].Remediation, "bootwright machine start --context lab --name node-1") ||
-		!strings.Contains(reported[0].Remediation, "bootwright destroy --context lab --stage clusters --clusters store") {
+		!strings.Contains(reported[0].Remediation, "bootwright destroy --context lab --from-stage clusters --clusters store") {
 		t.Fatalf("a narrowed staged destroy over a stopped kept host returned %v", reported)
 	}
 	before.require(t, h)
 	cluster.power("node-1", true)
 	if _, err := clusterDestroy(h, reconciliation.StageClusters, "store"); err != nil {
-		t.Fatalf("destroy --stage clusters --clusters store: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage clusters --clusters store: %+v", diagnostics.Of(err))
 	}
 	if current, _ := currentRecord(t, h); !trimmed(current) || !slices.Equal(current.Stage.Clusters, []string{"store"}) {
 		t.Fatalf("the narrowed staged destroy recorded %+v", current.Stage)

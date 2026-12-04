@@ -745,11 +745,12 @@ Text mode writes the document; either structured mode places it in
 selected lifecycle unit. They accept only the selectors the
 [catalog](cli/commands.md#command-and-flag-catalog) lists for them and no
 positional operand, range, mode, reconciliation, adoption, reclaim, force or
-resource-specific subcommand. Their `--stage`, `--clusters`, `--machines` and
+resource-specific subcommand. Apply's `--stage`, `--clusters`, `--machines` and
 `--until` flags only gate which blocks of the complete plan an invocation may
-start or take back, as
+start, as
 [selecting apply targets](state-reconciliation.md#selecting-apply-targets)
-states.
+states; destroy's `--from-stage` and `--clusters` name the floor a
+[staged destroy](state-reconciliation.md#staged-destroy) takes back from.
 
 Each preview uses the decision of the verb the operator names. `apply --dry-run`
 previews a fresh or additive apply, the exact continuation of an unfinished
@@ -874,7 +875,7 @@ the steps `status` offers name the command the token maps to:
 | Token | Command |
 | --- | --- |
 | `apply`, `continue-apply` | `bootwright apply --context <name>` |
-| `destroy`, `continue-destroy` | `bootwright destroy --context <name>`, with `--stage <floor>` when the operation froze one ([staged destroy](state-reconciliation.md#staged-destroy)) |
+| `destroy`, `continue-destroy` | `bootwright destroy --context <name>`, with `--from-stage <floor>` when the operation froze one ([staged destroy](state-reconciliation.md#staged-destroy)) |
 | `resolve` | the operation's own verb: `bootwright apply --context <name>` or `bootwright destroy --context <name>` |
 | `none` | no step |
 

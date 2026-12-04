@@ -399,7 +399,7 @@ func dispatchFlags() *pflag.FlagSet {
 		"value-file": "secret.bin", "password-file": "", "certificate-file": "",
 		"private-key-file": "", "public-key-file": "", "type": "local-keyring",
 		"username": "", "input-dir": "inputs", "output-dir": "artifacts",
-		"stage": "infrastructure-services,substrates", "until": "compact.gitops",
+		"stage": "infrastructure-services,substrates", "from-stage": "machines", "until": "compact.gitops",
 		"operation": "", "block": "", "attempt": "", "run": "", "install": "",
 		"history-cursor": "cursor", "parallelism": "16", "login": "prometheus,grafana",
 	} {

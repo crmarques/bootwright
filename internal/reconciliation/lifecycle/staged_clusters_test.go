@@ -47,7 +47,7 @@ func clusterDestroy(h *harness, floor reconciliation.Stage, clusters ...string) 
 // A staged destroy narrowed to one cluster takes back that cluster's steps and
 // keeps the other cluster's; the record, the preview and status carry the
 // clusters, a later one naming the other cluster widens the taken-back set
-// cumulatively, and a destroy without --stage takes back what both kept.
+// cumulatively, and a destroy without --from-stage takes back what both kept.
 func TestAStagedDestroyNarrowedToAClusterKeepsTheOtherCluster(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -58,7 +58,7 @@ func TestAStagedDestroyNarrowedToAClusterKeepsTheOtherCluster(t *testing.T) {
 		t.Fatalf("the narrowed preview reads %+v (%v)", preview, err)
 	}
 	if _, err := clusterDestroy(h, reconciliation.StageClusters, "a"); err != nil {
-		t.Fatalf("destroy --stage clusters --clusters a: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage clusters --clusters a: %+v", diagnostics.Of(err))
 	}
 	first, plan := currentRecord(t, h)
 	if !trimmed(first) || !slices.Equal(first.Stage.Clusters, []string{"a"}) || !slices.Equal(first.Stage.TakenBack, []string{"cluster-a", "gitops-a"}) ||
@@ -70,7 +70,7 @@ func TestAStagedDestroyNarrowedToAClusterKeepsTheOtherCluster(t *testing.T) {
 		t.Fatalf("status reads %+v (%v)", status, err)
 	}
 	if _, err := clusterDestroy(h, reconciliation.StageClusters, "b"); err != nil {
-		t.Fatalf("destroy --stage clusters --clusters b: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage clusters --clusters b: %+v", diagnostics.Of(err))
 	}
 	second, plan := currentRecord(t, h)
 	if second.Replaces != first.ID || !slices.Equal(second.Stage.Clusters, []string{"b"}) ||
@@ -100,7 +100,7 @@ func TestANarrowedStagedDestroyTakesBackAJointStepOfEitherCluster(t *testing.T) 
 			h := twoClusters(t, replication)
 			completeApply(t, h)
 			if _, err := clusterDestroy(h, reconciliation.StageClusters, named); err != nil {
-				t.Fatalf("destroy --stage clusters --clusters %s: %+v", named, diagnostics.Of(err))
+				t.Fatalf("destroy --from-stage clusters --clusters %s: %+v", named, diagnostics.Of(err))
 			}
 			removal, _ := currentRecord(t, h)
 			if !slices.Contains(removal.Stage.TakenBack, "replication") || !slices.Contains(removal.Stage.TakenBack, "cluster-"+named) ||
@@ -127,8 +127,8 @@ func TestANarrowedStagedDestroyRefusesADependentOfAnotherCluster(t *testing.T) {
 	_, err := clusterDestroy(h, reconciliation.StageClusters, "ceph")
 	reported := diagnostics.Of(err)
 	if firstCode(err) != destroyStageOtherCluster.Code || !strings.Contains(reported[0].Message, "fdf (cluster ocp)") ||
-		!strings.Contains(reported[0].Remediation, "destroy --dry-run --context "+testContextName+" --stage clusters --clusters ceph,ocp") {
-		t.Fatalf("destroy --stage clusters --clusters ceph returned %v %+v", err, reported)
+		!strings.Contains(reported[0].Remediation, "destroy --dry-run --context "+testContextName+" --from-stage clusters --clusters ceph,ocp") {
+		t.Fatalf("destroy --from-stage clusters --clusters ceph returned %v %+v", err, reported)
 	}
 	before.require(t, h)
 	if _, err := clusterDestroy(h, reconciliation.StageClusters, "ceph", "ocp"); err != nil {
@@ -154,12 +154,12 @@ func TestANarrowedStagedDestroyRefusesAnUnknownCluster(t *testing.T) {
 	}
 	_, err := clusterDestroy(h, reconciliation.StageAddOns, "b")
 	if reported := diagnostics.Of(err); firstCode(err) != engineInputInvalid.Code || !strings.Contains(reported[0].Message, "names b, which holds nothing at or above the add-ons stage") ||
-		!strings.Contains(reported[0].Remediation, "destroy --dry-run --context "+testContextName+" --stage clusters --clusters b") {
-		t.Fatalf("--stage add-ons --clusters b returned %v %+v", err, reported)
+		!strings.Contains(reported[0].Remediation, "destroy --dry-run --context "+testContextName+" --from-stage clusters --clusters b") {
+		t.Fatalf("--from-stage add-ons --clusters b returned %v %+v", err, reported)
 	}
 	for _, floor := range []reconciliation.Stage{"", reconciliation.StageSubstrates} {
 		if _, err := clusterDestroy(h, floor, "a"); firstCode(err) != engineInputInvalid.Code {
-			t.Fatalf("--stage %q --clusters a returned %v", floor, err)
+			t.Fatalf("--from-stage %q --clusters a returned %v", floor, err)
 		}
 	}
 	before.require(t, h)
@@ -174,7 +174,7 @@ func TestAnUnfinishedNarrowedStagedDestroyContinuesAndWidensByItsClusters(t *tes
 	completeApply(t, h)
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
 	_, err := clusterDestroy(h, reconciliation.StageClusters, "a")
-	if reported := diagnostics.Of(err); err == nil || !strings.Contains(reported[0].Remediation, "--stage clusters --clusters a") {
+	if reported := diagnostics.Of(err); err == nil || !strings.Contains(reported[0].Remediation, "--from-stage clusters --clusters a") {
 		t.Fatalf("the failed narrowed destroy returned %v %+v", err, reported)
 	}
 	h.capability.outcomes = nil
@@ -183,7 +183,7 @@ func TestAnUnfinishedNarrowedStagedDestroyContinuesAndWidensByItsClusters(t *tes
 	_, err = clusterDestroy(h, reconciliation.StageClusters, "b")
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageChanged.Code ||
 		!strings.Contains(reported[0].Message, "froze the clusters stage of cluster a, not the clusters stage of cluster b") ||
-		!strings.Contains(reported[0].Remediation, "widen it with bootwright destroy --dry-run --context "+testContextName+" --stage clusters --clusters a,b") {
+		!strings.Contains(reported[0].Remediation, "widen it with bootwright destroy --dry-run --context "+testContextName+" --from-stage clusters --clusters a,b") {
 		t.Fatalf("--clusters b over the unfinished destroy returned %v %+v", err, reported)
 	}
 	before.require(t, h)
@@ -255,7 +255,7 @@ func TestTheRestoreAfterANarrowedStagedDestroyRecreatesOnlyWhatItTookBack(t *tes
 	h := twoClusters(t)
 	completeApply(t, h)
 	if _, err := clusterDestroy(h, reconciliation.StageClusters, "a"); err != nil {
-		t.Fatalf("destroy --stage clusters --clusters a: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage clusters --clusters a: %+v", diagnostics.Of(err))
 	}
 	before := len(h.capability.applies)
 	completeApply(t, h)
@@ -319,7 +319,7 @@ func TestANarrowedStagedDestroyLeavesAnotherClustersNeverStartedSteps(t *testing
 		t.Fatalf("the targeted restores left %+v", restoring)
 	}
 	if _, err := clusterDestroy(h, reconciliation.StageClusters, "a"); err != nil {
-		t.Fatalf("destroy --stage clusters --clusters a: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage clusters --clusters a: %+v", diagnostics.Of(err))
 	}
 	removal, plan := currentRecord(t, h)
 	if !slices.Equal(removal.Stage.TakenBack, []string{"cluster-a", "cluster-b", "gitops-a"}) || len(removal.Stage.KeptPower) != 0 || !slices.Equal(planIDs(plan), []string{"gitops-a", "cluster-a"}) {
@@ -368,7 +368,7 @@ func TestANarrowedStagedDestroyKeepingAnUnfinishedStepNamesItsCluster(t *testing
 	before := untouchedOf(h)
 	_, err := clusterDestroy(h, reconciliation.StageClusters, "a")
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsUnfinished.Code || !strings.Contains(reported[0].Message, "cluster-b (failed)") ||
-		!strings.Contains(reported[0].Remediation, "by naming their clusters too with bootwright destroy --dry-run --context "+testContextName+" --stage clusters --clusters a,b") {
+		!strings.Contains(reported[0].Remediation, "by naming their clusters too with bootwright destroy --dry-run --context "+testContextName+" --from-stage clusters --clusters a,b") {
 		t.Fatalf("--clusters a keeping a failed step of cluster b returned %v %+v", err, reported)
 	}
 	before.require(t, h)

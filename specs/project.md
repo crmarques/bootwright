@@ -185,7 +185,7 @@ fleet GitOps content, are non-goals; adding one needs the owner's request and
 its own specification ([D211](milestones/backlog.md#d211)).
 
 The change route is the one supported way to change an object an apply
-realized: take it back with `destroy --stage` at the stage that holds it, or
+realized: take it back with `destroy --from-stage` at the stage that holds it, or
 with the whole `destroy`, edit the input, and apply again; the
 [restoring apply](state-reconciliation.md#restoring-apply) re-creates what the
 staged destroy took back from the edited input

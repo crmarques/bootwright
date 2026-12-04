@@ -7,7 +7,7 @@ the admitted scenarios, and
 [adding an apply scenario](../state-reconciliation.md#adding-an-apply-scenario)
 the places a new one plugs into. The
 [change route](../project.md#design-priorities-and-non-goals), taking an object
-back with `destroy --stage`, editing the input and applying again, is the
+back with `destroy --from-stage`, editing the input and applying again, is the
 supported way to change an object that exists
 ([D298](../milestones/backlog.md#d298)).
 

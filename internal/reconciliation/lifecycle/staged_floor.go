@@ -53,7 +53,7 @@ func (f stagedFloor) flags() []string {
 	if !f.staged() {
 		return nil
 	}
-	flags := []string{"--stage", string(f.stage)}
+	flags := []string{"--from-stage", string(f.stage)}
 	if len(f.clusters) != 0 {
 		flags = append(flags, "--clusters", strings.Join(f.clusters, ","))
 	}
@@ -122,7 +122,7 @@ func refuseClusters(name string, floor stagedFloor, held liveState) error {
 	for _, block := range held.whole.Blocks {
 		if len(block.ClusterOwners) == 0 && clusterChild(block.BlockDefinition) {
 			return engineInputInvalid.Fail("the frozen plan lacks cluster ownership for "+block.ID+", so --clusters cannot narrow a staged destroy of it",
-				"take back the whole stage with "+contextCommand(name, "destroy --dry-run", "--stage", string(floor.stage))+", or the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
+				"take back the whole stage with "+contextCommand(name, "destroy --dry-run", "--from-stage", string(floor.stage))+", or the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 		}
 	}
 	var planned, atFloor []string
@@ -135,7 +135,7 @@ func refuseClusters(name string, floor stagedFloor, held liveState) error {
 	}
 	if unknown := absent(floor.clusters, planned); len(unknown) != 0 {
 		return engineInputInvalid.Fail("--clusters names "+strings.Join(unknown, ", ")+", which "+agreeing(unknown, "owns", "own")+" no step of this context",
-			"name the clusters whose steps to take back, or take back the whole stage with "+contextCommand(name, "destroy --dry-run", "--stage", string(floor.stage)))
+			"name the clusters whose steps to take back, or take back the whole stage with "+contextCommand(name, "destroy --dry-run", "--from-stage", string(floor.stage)))
 	}
 	if idle := absent(floor.clusters, atFloor); len(idle) != 0 {
 		remedy := "name only clusters with steps at the " + string(floor.stage) + " stage"

@@ -94,11 +94,11 @@ type stateMachineRow struct {
 	cases      map[string]stateMachineCase
 }
 
-const restoringTransition = "the row of that apply's state: `apply` continues it; `destroy` starts a fresh destroy of what the context owns, the steps it started and every step it keeps; `destroy --stage` starts a fresh staged destroy of what the context owns, which also takes back the steps it never started"
+const restoringTransition = "the row of that apply's state: `apply` continues it; `destroy` starts a fresh destroy of what the context owns, the steps it started and every step it keeps; `destroy --from-stage` starts a fresh staged destroy of what the context owns, which also takes back the steps it never started"
 
-const stagedUnfinishedTransition = "the row of that destroy's state, at the stage and clusters it froze: `destroy --stage` at that stage with those clusters continues it, or replaces a failed one with a fresh staged destroy of what it has not removed; `destroy` without `--stage` replaces it with a fresh destroy of what the context still owns, and `destroy --stage` at an earlier stage, or naming more clusters or none, with a fresh staged destroy of what the context still owns, each [widening](#staged-destroy) it and resolving its unproved blocks first; at a later stage, or naming clusters that leave out one it froze, it refuses"
+const stagedUnfinishedTransition = "the row of that destroy's state, at the stage and clusters it froze: `destroy`, or `destroy --from-stage` at that stage with those clusters, continues it, or replaces a failed one with a fresh staged destroy of what it has not removed; `destroy --from-stage` at an earlier stage, or naming more clusters or none, replaces it with a fresh staged destroy of what the context still owns, [widening](#staged-destroy) it and resolving its unproved blocks first; at a later stage, or naming clusters that leave out one it froze, it refuses"
 
-const exitByDeletion = "none: `apply` and `destroy`, with or without `--stage`, refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read"
+const exitByDeletion = "none: `apply` and `destroy`, with or without `--stage` or `--from-stage`, refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read"
 
 // stateMachineRows is what each row of the state machine means, keyed by the
 // durable state it names: the exact transition it states, and the durable
@@ -120,7 +120,7 @@ func stateMachineRows() map[string]stateMachineRow {
 	}
 	return map[string]stateMachineRow{
 		"no operation, or completed destroy": {
-			transition: "start a fresh apply; a `destroy`, with or without `--stage`, settles without effect, over no operation first releasing what an interrupted registration left",
+			transition: "start a fresh apply; a `destroy`, with or without `--from-stage`, settles without effect, over no operation first releasing what an interrupted registration left",
 			cases: map[string]stateMachineCase{
 				"no operation": {arrange: func(*testing.T, *harness) {}, apply: "fresh apply", staged: "settle", floor: reconciliation.StageClusters, destroy: "settle", dryRun: reconciliation.Apply, next: "", shown: planning("apply")},
 				"no operation beside what an interrupted registration left": {
@@ -162,7 +162,7 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"apply running": {
-			transition: "continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
+			transition: "continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
 				"an apply whose executor died": {
 					arrange: func(t *testing.T, h *harness) {
@@ -174,13 +174,13 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"apply failed": {
-			transition: "continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
+			transition: "continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
 				"an apply whose last block failed": {arrange: failed("charlie", reconciliation.OutcomeFailed), apply: "continue", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply")},
 			},
 		},
 		"apply failed, every block `done`": {
-			transition: "an `apply` finalizes it, recording it `done` and publishing its implied evidence, or start a fresh destroy of its whole frozen plan; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
+			transition: "an `apply` finalizes it, recording it `done` and publishing its implied evidence, or start a fresh destroy of its whole frozen plan; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
 				"an apply whose record lags its blocks": {
 					arrange: func(t *testing.T, h *harness) { completeApply(t, h); leaveFailedWithEveryBlockDone(t, h) },
@@ -189,7 +189,7 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"apply paused": {
-			transition: "continue that exact apply under any stage selection, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
+			transition: "continue that exact apply under any stage selection, or start a fresh destroy of the blocks it started; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
 				"an apply paused at a stage boundary": {
 					arrange: func(t *testing.T, h *harness) {
@@ -200,13 +200,13 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"apply unknown": {
-			transition: "continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
+			transition: "continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
 				"an apply whose last block lost its outcome": {arrange: failed("charlie", reconciliation.OutcomeUnknown), apply: "continue", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "resolve", reopens: true, shown: continuing("resolve")},
 			},
 		},
 		"apply done": {
-			transition: "start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
+			transition: "start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
 				"a completed apply": {arrange: func(t *testing.T, h *harness) { completeApply(t, h) }, apply: "settle", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy")},
 				"a completed apply under an input that only adds an instance": {
@@ -271,7 +271,7 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"destroy running": {
-			transition: "continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it",
+			transition: "continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it",
 			cases: map[string]stateMachineCase{
 				"a removal whose executor died": {
 					arrange: func(t *testing.T, h *harness) {
@@ -283,7 +283,7 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"destroy paused": {
-			transition: "continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it; one paused on a source proof a keep-going destroy deferred admits the blocks it holds only once that proof reads positive, and an [abandoned removal](#abandoned-removal) ends it without that proof",
+			transition: "continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it; one paused on a source proof a keep-going destroy deferred admits the blocks it holds only once that proof reads positive, and an [abandoned removal](#abandoned-removal) ends it without that proof",
 			cases: map[string]stateMachineCase{
 				"a removal paused at the online boundary": {
 					arrange: func(t *testing.T, h *harness) {
@@ -307,13 +307,13 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"destroy failed": {
-			transition: "start a fresh destroy of what it has not removed; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it",
+			transition: "start a fresh destroy of what it has not removed; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it",
 			cases: map[string]stateMachineCase{
 				"a removal whose block failed": {arrange: failedChainedRemoval, apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy")},
 			},
 		},
 		"staged destroy done (trimmed)": {
-			transition: "`apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares nothing the staged destroy took back, or that declares a step no staged destroy took back, and then the preview and next action name `destroy`; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal over its retained ownership, which the staged destroy keeps for the steps the context keeps",
+			transition: "`apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares nothing the staged destroy took back, or that declares a step no staged destroy took back, and then the preview and next action name `destroy`; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --from-stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal over its retained ownership, which the staged destroy keeps for the steps the context keeps",
 			cases: map[string]stateMachineCase{
 				"a staged destroy from the clusters stage": {
 					arrange: func(t *testing.T, h *harness) { completeApply(t, h); stagedDestroy(t, h, reconciliation.StageClusters) },
@@ -386,14 +386,14 @@ func stateMachineRows() map[string]stateMachineRow {
 						failedStagedRemoval(t, h)
 						leaveExecutorDead(t, h, failedBlockOf(t, h))
 					},
-					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "continue", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 				"a staged destroy paused before its next block": {
 					arrange: func(t *testing.T, h *harness) {
 						stagedRemovalStoppedBeforeItsFirstStep(t, h)
 						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationPaused))
 					},
-					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "continue", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},
 				"a staged destroy whose block lost its outcome": {
 					arrange: func(t *testing.T, h *harness) {
@@ -404,12 +404,12 @@ func stateMachineRows() map[string]stateMachineRow {
 						}
 						h.capability.outcomes = nil
 					},
-					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "continue", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 			},
 		},
 		"destroy unknown": {
-			transition: "continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves them first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it",
+			transition: "continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves them first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it",
 			cases: map[string]stateMachineCase{
 				"a removal whose first block lost its outcome": {
 					arrange: func(t *testing.T, h *harness) {
@@ -501,7 +501,7 @@ func TestApplyAdmitsOnlyItsFiveScenarios(t *testing.T) {
 
 // relaxationSupersedes names the rows whose destroy an erase relaxation the
 // frozen plan does not hold turns from a continuation into a fresh destroy.
-var relaxationSupersedes = map[string]bool{"destroy running": true, "destroy paused": true, "destroy unknown": true}
+var relaxationSupersedes = map[string]bool{"destroy running": true, "destroy paused": true, "destroy unknown": true, "staged destroy running, paused, unknown or failed": true}
 
 // checkStateMachine requires the table to hold exactly the rows the test
 // knows, each stating its transition word for word, and drives the decision
@@ -726,7 +726,7 @@ func narrowedStagedRemoval(t *testing.T, h *harness, fails bool) {
 		h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
 	}
 	if _, err := clusterDestroy(h, reconciliation.StageClusters, "a"); (err != nil) != fails {
-		t.Fatalf("destroy --stage clusters --clusters a returned %v", err)
+		t.Fatalf("destroy --from-stage clusters --clusters a returned %v", err)
 	}
 	h.capability.outcomes = nil
 }

@@ -218,7 +218,7 @@ func (s Service) keptChanges(name string, live, fresh reconciliation.Plan) ([]re
 	if whole || floor == "" {
 		return changed, "take back the whole context with " + contextCommand(name, "destroy --dry-run") + ", then apply again"
 	}
-	return changed, "take it back with " + contextCommand(name, "destroy --dry-run", "--stage", string(floor)) + ", then apply again"
+	return changed, "take it back with " + contextCommand(name, "destroy --dry-run", "--from-stage", string(floor)) + ", then apply again"
 }
 
 type KeptChange struct {

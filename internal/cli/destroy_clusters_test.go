@@ -12,9 +12,9 @@ import (
 
 func TestDestroyClustersNarrowOnlyAClusterFloor(t *testing.T) {
 	for _, args := range [][]string{
-		{"--context", "lab", "destroy", "--stage", "clusters", "--clusters", "b,a"},
-		{"--context", "lab", "destroy", "--dry-run", "--stage", "add-ons", "--clusters", "b,a"},
-		{"--context", "lab", "destroy", "--stage", "machines", "--clusters", "b,a"},
+		{"--context", "lab", "destroy", "--from-stage", "clusters", "--clusters", "b,a"},
+		{"--context", "lab", "destroy", "--dry-run", "--from-stage", "add-ons", "--clusters", "b,a"},
+		{"--context", "lab", "destroy", "--from-stage", "machines", "--clusters", "b,a"},
 	} {
 		_, _, errOut, record := runRecorded(args)
 		var clusters []string
@@ -30,9 +30,9 @@ func TestDestroyClustersNarrowOnlyAClusterFloor(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"destroy", "--clusters", "a"},
-		{"destroy", "--dry-run", "--stage", "substrates", "--clusters", "a"},
-		{"destroy", "--stage", "clusters", "--clusters", ","},
-		{"destroy", "--stage", "clusters", "--clusters", "A"},
+		{"destroy", "--dry-run", "--from-stage", "substrates", "--clusters", "a"},
+		{"destroy", "--from-stage", "clusters", "--clusters", ","},
+		{"destroy", "--from-stage", "clusters", "--clusters", "A"},
 	} {
 		if code, _, errOut, record := runRecorded(args); code != 2 || record.calls != 0 || !strings.Contains(errOut, "cli.usage") {
 			t.Fatalf("%v: code=%d calls=%d stderr=%q", args, code, record.calls, errOut)
@@ -77,8 +77,8 @@ func TestStatusNamesTheClustersAStagedDestroyNarrowedTo(t *testing.T) {
 }
 
 func TestDestroyReportsAnInvalidStageBeforeItsClusters(t *testing.T) {
-	code, _, errOut, record := runRecorded([]string{"destroy", "--stage", "storage", "--clusters", "a"})
-	if code != 2 || record.calls != 0 || !strings.Contains(errOut, "--stage must be one of") || strings.Contains(errOut, "--clusters") {
+	code, _, errOut, record := runRecorded([]string{"destroy", "--from-stage", "storage", "--clusters", "a"})
+	if code != 2 || record.calls != 0 || !strings.Contains(errOut, "--from-stage must be one of") || strings.Contains(errOut, "--clusters") {
 		t.Fatalf("code=%d calls=%d stderr=%q", code, record.calls, errOut)
 	}
 }

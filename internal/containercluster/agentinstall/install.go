@@ -245,7 +245,7 @@ func refuseHandedKeptNodes(execution lifecycle.Execution, request InstallRequest
 	}
 	remedy := "take back the whole context with bootwright destroy --context " + execution.Context
 	if !request.Physical() {
-		remedy = "take back from the machines stage with bootwright destroy --dry-run --context " + execution.Context + " --stage machines, or " + remedy
+		remedy = "take back from the machines stage with bootwright destroy --dry-run --context " + execution.Context + " --from-stage machines, or " + remedy
 	}
 	return openshiftKeptNodeHanded.Fail("the staged destroy takes back the installation of "+request.Identity.Cluster+" while Machine/"+strings.Join(execution.Block.Inverse.KeptHosts, ", Machine/")+
 		" stay, and "+handed+", so the work area proves a node was handed the image and may hold the installed system on its disk", remedy)
@@ -677,7 +677,7 @@ func (c InstallCapability) pinValues(execution lifecycle.Execution, operation st
 			}
 			if deadline <= now.Unix() && !slices.ContainsFunc(execution.ApplyPreparations, func(data json.RawMessage) bool { return validBootPreparation(data) == nil }) {
 				return nil, openshiftMachineProofMissing.Fail("the Linux root preflight expired for Machine/"+node.Machine+" before Agent handoff",
-					"review bootwright destroy --dry-run --stage clusters --clusters "+request.Identity.Cluster+" --context "+execution.Context+" before a fresh apply")
+					"review bootwright destroy --dry-run --from-stage clusters --clusters "+request.Identity.Cluster+" --context "+execution.Context+" before a fresh apply")
 			}
 			values["linuxPreflightUntil"+nodeVariable(index)] = strconv.FormatInt(deadline, 10)
 		}

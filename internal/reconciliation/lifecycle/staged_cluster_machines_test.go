@@ -52,7 +52,7 @@ func physicalClusterHarness(t *testing.T, converged bool) keptCluster {
 	return cluster
 }
 
-// OD18: destroy --stage machines --clusters edge takes back the cluster's
+// OD18: destroy --from-stage machines --clusters edge takes back the cluster's
 // add-on, installation, media and the node Machines only it owns, releasing
 // them as the whole destroy does (D293), after a recorded boot; the Ceph host,
 // its step and the consumer stay kept and untouched, no kept power target is
@@ -66,7 +66,7 @@ func TestOneClustersTakeBackReleasesTheNodesOnlyItOwns(t *testing.T) {
 	completeApply(t, h)
 	cluster.resetPower()
 	if _, err := clusterDestroy(h, reconciliation.StageMachines, "edge"); err != nil {
-		t.Fatalf("destroy --stage machines --clusters edge: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage machines --clusters edge: %+v", diagnostics.Of(err))
 	}
 	removal, plan := currentRecord(t, h)
 	taken := []string{"addon", "install", "media", "node-1", "node-2"}
@@ -138,13 +138,13 @@ func TestATakeBackWidensFromOneClustersClustersStageToItsMachines(t *testing.T) 
 	completeApply(t, h)
 	cluster.resetPower()
 	if _, err := clusterDestroy(h, reconciliation.StageClusters, "edge"); err != nil {
-		t.Fatalf("destroy --stage clusters --clusters edge: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage clusters --clusters edge: %+v", diagnostics.Of(err))
 	}
 	if removal, _ := currentRecord(t, h); removal.Stage == nil || !slices.Equal(removal.Stage.TakenBack, []string{"addon", "install"}) {
 		t.Fatalf("the clusters stage took back %+v", removal.Stage)
 	}
 	if _, err := clusterDestroy(h, reconciliation.StageMachines, "edge"); err != nil {
-		t.Fatalf("destroy --stage machines --clusters edge: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage machines --clusters edge: %+v", diagnostics.Of(err))
 	}
 	removal, _ := currentRecord(t, h)
 	if removal.Stage == nil || removal.Stage.Floor != reconciliation.StageMachines || !slices.Equal(removal.Stage.Clusters, []string{"edge"}) ||
@@ -161,9 +161,9 @@ func TestAKeptPhysicalNodeRefusalNamesTheClustersOwnTakeBack(t *testing.T) {
 	cluster := physicalClusterHarness(t, false)
 	completeApply(t, cluster.h)
 	_, err := clusterDestroy(cluster.h, reconciliation.StageClusters, "edge")
-	want := "; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context lab --stage machines --clusters edge (5 steps, impact release: releases Machine/node-1, releases Machine/node-2)"
+	want := "; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context lab --from-stage machines --clusters edge (5 steps, impact release: releases Machine/node-1, releases Machine/node-2)"
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.HasSuffix(reported[0].Remediation, want) {
-		t.Fatalf("destroy --stage clusters --clusters edge returned %v", reported)
+		t.Fatalf("destroy --from-stage clusters --clusters edge returned %v", reported)
 	}
 }
 

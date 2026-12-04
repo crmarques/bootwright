@@ -148,7 +148,7 @@ func TestADestroyOfAPhysicalCompactConsumerReachesThePowerProof(t *testing.T) {
 	if strings.Contains(stderr, "destroy.consumer-survives") || !strings.Contains(stderr, "lifecycle.start-power") || !strings.Contains(humanContent(stderr), humanContent("Machine/compact-01")) {
 		t.Fatalf("the destroy did not reach the bare-metal node's power proof:\n%s", stderr)
 	}
-	_, stderr = contextRun(t, services, 1, "destroy", "--context", "alpha", "--stage", "clusters", "--authorize", reviewedDataLoss(t, services, "alpha", 1), "--yes")
+	_, stderr = contextRun(t, services, 1, "destroy", "--context", "alpha", "--from-stage", "clusters", "--authorize", reviewedDataLoss(t, services, "alpha", 1), "--yes")
 	if !strings.Contains(stderr, "destroy.stage-keeps-host") {
 		t.Fatalf("the staged destroy that keeps the nodes did not refuse:\n%s", stderr)
 	}

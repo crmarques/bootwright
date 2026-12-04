@@ -280,7 +280,7 @@ func TestABootedInstallationIsKeptOnlyWhereItsNodesRootDisksCanBeBlanked(t *test
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "its installation recorded a boot") ||
 				!strings.Contains(reported[0].Message, "cannot blank their root disks: "+test.reason) {
-				t.Fatalf("destroy --stage clusters returned %v", reported)
+				t.Fatalf("destroy --from-stage clusters returned %v", reported)
 			}
 			before.require(t, cluster.h)
 			if len(machine.resetsOf()) != 0 {
@@ -293,7 +293,7 @@ func TestABootedInstallationIsKeptOnlyWhereItsNodesRootDisksCanBeBlanked(t *test
 	completeApply(t, cluster.h)
 	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "blanks no root disk") {
-		t.Fatalf("destroy --stage clusters over nodes whose substrate blanks nothing returned %v", reported)
+		t.Fatalf("destroy --from-stage clusters over nodes whose substrate blanks nothing returned %v", reported)
 	}
 }
 
@@ -358,7 +358,7 @@ func TestAPartialRootResetOfTheSecondMachineStopsRootResetUnproved(t *testing.T)
 			reported := diagnostics.Of(err)
 			if len(reported) != 2 || reported[0].Code != destroyRootResetUnproved.Code || reported[0].Certainty != diagnostics.CertaintyUnproved ||
 				!strings.Contains(reported[0].Message, "Machine/node-2") || !strings.Contains(reported[0].Message, "1 of 2") ||
-				!strings.HasPrefix(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName+" --stage clusters --authorize data-loss=") {
+				!strings.HasPrefix(reported[0].Remediation, "repeat bootwright destroy --context "+testContextName+" --from-stage clusters --authorize data-loss=") {
 				t.Fatalf("the destroy over a partial reset returned %+v", reported)
 			}
 			removal, _ := currentRecord(t, h)

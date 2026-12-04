@@ -62,3 +62,19 @@ func TestARefusalOverAnAttendedPlanNamesNoYes(t *testing.T) {
 		}
 	}
 }
+
+// A staged destroy's human preview names the power each kept Machine must be
+// in, which the run proves, so an operator who follows the help does not stop
+// a host the destroy needs running.
+func TestAStagedPreviewNamesTheKeptPower(t *testing.T) {
+	result := &lifecycle.PlanResult{Verb: "destroy", Context: lifecycle.ContextIdentity{Name: "lab"},
+		Steps: []lifecycle.PlanStep{{ID: "installation", Description: "remove installation", State: "pending"}},
+		Scope: &lifecycle.StagedScope{Floor: "clusters", Removed: []string{"installation"}, Kept: []string{"machine"}, KeptPowerTargets: []string{"Machine/node stays on", "Machine/spare off"}}}
+	var plan bytes.Buffer
+	if err := NewLifecyclePlanPresenter(&plan).PresentLifecyclePlan(context.Background(), *result); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan.String(), "Kept power") || !strings.Contains(plan.String(), "Machine/node stays on; Machine/spare off") {
+		t.Fatalf("the staged preview reads %q, want its kept power", plan.String())
+	}
+}

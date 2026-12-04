@@ -233,6 +233,9 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		if len(scope.Residue) != 0 {
 			closing = append(closing, field{Label: "Residue", Value: strings.Join(scope.Residue, "; ")})
 		}
+		if len(scope.KeptPowerTargets) != 0 {
+			closing = append(closing, field{Label: "Kept power", Value: strings.Join(scope.KeptPowerTargets, "; ")})
+		}
 		closing = append(closing, field{Label: "Restore", Value: fmt.Sprintf("the next apply restores the %d steps this takes back over the %d it keeps, whose frozen values change only once a destroy takes them back", len(scope.Removed), len(scope.Kept))})
 	}
 	if len(result.External) != 0 {

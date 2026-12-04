@@ -310,7 +310,7 @@ edge into an owned step frozen as a `prerequisite`.
   keeps its creator's.
 - **After.** It continues, settles and is taken back as any apply of a
   lineage: one `destroy` removes every step the context owns, and
-  `destroy --stage` also takes back what the lineage never started. Its
+  `destroy --from-stage` also takes back what the lineage never started. Its
   preview reads `restores what operation <id> took back`.
 - **Before.** `diff` over a trimmed context compares what it owns with the
   fresh plan, so it counts the steps the restore adds and the kept steps it
@@ -1186,22 +1186,22 @@ member, fails the test.
 
 | Durable state | Allowed lifecycle transition |
 | --- | --- |
-| no operation, or completed destroy | start a fresh apply; a `destroy`, with or without `--stage`, settles without effect, over no operation first releasing what an interrupted registration left |
-| no operation beside evidence or records no index accounts for | none: `apply` and `destroy`, with or without `--stage`, refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read |
-| completed destroy holding a block that is not `done` | none: `apply` and `destroy`, with or without `--stage`, refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read |
-| apply running | continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
-| apply failed | continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
-| apply failed, every block `done` | an `apply` finalizes it, recording it `done` and publishing its implied evidence, or start a fresh destroy of its whole frozen plan; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
-| apply paused | continue that exact apply under any stage selection, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
-| apply unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
-| apply done | start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
-| destroy running | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it |
-| destroy paused | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it; one paused on a source proof a keep-going destroy deferred admits the blocks it holds only once that proof reads positive, and an [abandoned removal](#abandoned-removal) ends it without that proof |
-| destroy failed | start a fresh destroy of what it has not removed; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it |
-| staged destroy done (trimmed) | `apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares nothing the staged destroy took back, or that declares a step no staged destroy took back, and then the preview and next action name `destroy`; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal over its retained ownership, which the staged destroy keeps for the steps the context keeps |
-| staged destroy running, paused, unknown or failed | the row of that destroy's state, at the stage and clusters it froze: `destroy --stage` at that stage with those clusters continues it, or replaces a failed one with a fresh staged destroy of what it has not removed; `destroy` without `--stage` replaces it with a fresh destroy of what the context still owns, and `destroy --stage` at an earlier stage, or naming more clusters or none, with a fresh staged destroy of what the context still owns, each [widening](#staged-destroy) it and resolving its unproved blocks first; at a later stage, or naming clusters that leave out one it froze, it refuses |
-| restoring apply running, paused, unknown or failed | the row of that apply's state: `apply` continues it; `destroy` starts a fresh destroy of what the context owns, the steps it started and every step it keeps; `destroy --stage` starts a fresh staged destroy of what the context owns, which also takes back the steps it never started |
-| destroy unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves them first; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it |
+| no operation, or completed destroy | start a fresh apply; a `destroy`, with or without `--from-stage`, settles without effect, over no operation first releasing what an interrupted registration left |
+| no operation beside evidence or records no index accounts for | none: `apply` and `destroy`, with or without `--stage` or `--from-stage`, refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read |
+| completed destroy holding a block that is not `done` | none: `apply` and `destroy`, with or without `--stage` or `--from-stage`, refuse, naming `context delete --purge`, with `--allow-orphans` unless the evidence is pristine, which cannot list what it abandons over evidence the guard cannot read |
+| apply running | continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply failed | continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply failed, every block `done` | an `apply` finalizes it, recording it `done` and publishing its implied evidence, or start a fresh destroy of its whole frozen plan; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply paused | continue that exact apply under any stage selection, or start a fresh destroy of the blocks it started; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply done | start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| destroy running | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it |
+| destroy paused | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it; one paused on a source proof a keep-going destroy deferred admits the blocks it holds only once that proof reads positive, and an [abandoned removal](#abandoned-removal) ends it without that proof |
+| destroy failed | start a fresh destroy of what it has not removed; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it |
+| staged destroy done (trimmed) | `apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares nothing the staged destroy took back, or that declares a step no staged destroy took back, and then the preview and next action name `destroy`; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --from-stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal over its retained ownership, which the staged destroy keeps for the steps the context keeps |
+| staged destroy running, paused, unknown or failed | the row of that destroy's state, at the stage and clusters it froze: `destroy`, or `destroy --from-stage` at that stage with those clusters, continues it, or replaces a failed one with a fresh staged destroy of what it has not removed; `destroy --from-stage` at an earlier stage, or naming more clusters or none, replaces it with a fresh staged destroy of what the context still owns, [widening](#staged-destroy) it and resolving its unproved blocks first; at a later stage, or naming clusters that leave out one it froze, it refuses |
+| restoring apply running, paused, unknown or failed | the row of that apply's state: `apply` continues it; `destroy` starts a fresh destroy of what the context owns, the steps it started and every step it keeps; `destroy --from-stage` starts a fresh staged destroy of what the context owns, which also takes back the steps it never started |
+| destroy unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves them first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it |
 
 For an apply that names a predecessor, every fresh destroy these rows start also takes back the whole frozen plan of each predecessor ([removal over a lineage](#removal-over-a-lineage)).
 
@@ -3060,7 +3060,7 @@ from.
 
 Destroy retains evidence until positive removal or positive absence is durable,
 or until an [abandoned removal](#abandoned-removal) records the step abandoned.
-A `destroy` takes no apply stage selection; its `--stage` names a
+A `destroy` takes no apply stage selection; its `--from-stage` names a
 [floor](#staged-destroy).
 
 ### Removal over a lineage
@@ -3323,21 +3323,21 @@ and the row decides as without it, `refuses` with the stop. An `erase=`,
 `abandon=` or `--unregistered` token names the Machine of a step the destroy
 removes; over no operation or a completed destroy, which remove nothing,
 each refuses `authorize.unneeded`. A
-`--stage` refusal follows from its [scope](#staged-destroy) and the state
+`--from-stage` refusal follows from its [scope](#staged-destroy) and the state
 machine row. The `--clusters` row reaches each column's states over two
 clusters.
 
 | Modifier | No operation or completed destroy | Apply unfinished | Apply done | Whole destroy unfinished | Staged destroy unfinished | Trimmed |
 | --- | --- | --- | --- | --- | --- | --- |
-| `--stage <floor>` | admits | admits or refuses `destroy.stage-keeps-unfinished` | admits or refuses `destroy.stage-keeps-unfinished` | refuses `destroy.stage-changed` | admits or refuses `destroy.stage-changed` | admits |
-| `--stage <floor> --clusters <names>` | admits | admits or refuses `destroy.stage-keeps-unfinished` | admits or refuses `destroy.stage-keeps-unfinished` | refuses `destroy.stage-changed` | admits or refuses `destroy.stage-changed` | admits |
+| `--from-stage <floor>` | admits | admits or refuses `destroy.stage-keeps-unfinished` | admits or refuses `destroy.stage-keeps-unfinished` | refuses `destroy.stage-changed` | admits or refuses `destroy.stage-changed` | admits |
+| `--from-stage <floor> --clusters <names>` | admits | admits or refuses `destroy.stage-keeps-unfinished` | admits or refuses `destroy.stage-keeps-unfinished` | refuses `destroy.stage-changed` | admits or refuses `destroy.stage-changed` | admits |
 | `--keep-going` | admits | admits | admits | admits | admits | admits |
 | `--authorize erase=<machine>:<method>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
 | `--authorize abandon=<machine>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
 | `--unregistered <machines>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
 | `--dry-run` | admits | admits | admits | admits | admits | admits |
 
-Beside `--stage`: `--clusters` without it and `abandon=` with it refuse
+Beside `--from-stage`: `--clusters` without it and `abandon=` with it refuse
 `engine.input-invalid` before any state is read; `--keep-going` decides as the
 stage alone; `erase=` and `--unregistered` refuse what the stage alone
 refuses, refuse `authorize.unneeded` where the staged destroy removes
@@ -3347,7 +3347,7 @@ nothing, and otherwise admit. Held by:
 
 ## Staged destroy
 
-`destroy --stage <floor>` takes back one stage, `substrates`, `machines`,
+`destroy --from-stage <floor>` takes back one stage, `substrates`, `machines`,
 `clusters` or `add-ons`, and every stage built on it, and the context rests
 trimmed. It is a destroy whose `source` is the lineage head apply, completed or
 not, and whose record carries `stage`: the floor and the cumulative taken-back
@@ -3469,23 +3469,25 @@ set, its own scope with what every staged destroy it `replaces` took back.
   context decides every verb over it. `apply` starts a [restoring apply](#restoring-apply);
   `machine discover` and `machine enroll` refuse `prepare.refused`, naming
   the restore. A `destroy`
-  without `--stage` removes what the context still owns, replacing the staged
+  without `--from-stage` removes what the context still owns, replacing the staged
   destroy, and ends pristine; a lower floor replaces it with a staged destroy
   of what is left. Either presents each step the binding a removal over the
   lineage would, a staged destroy's rebinds included, and the whole one
   releases every staged destroy's binding beside the lineage's.
 - **Widening.** The [state machine](#state-machine) row of an unfinished
-  staged destroy decides every verb over it. Its own floor continues it,
-  or replaces a failed one. A `destroy` without `--stage` replaces it with a
-  whole removal of what the context still owns, which leaves out what it and
-  the staged destroys it replaces proved gone, and a lower floor with a staged
+  staged destroy decides every verb over it. A `destroy` without
+  `--from-stage`, or at its own floor and clusters, continues it, or replaces a
+  failed one at that floor (`TestADestroyWithoutAFloorContinuesAnUnfinishedStagedDestroy`).
+  Taking back more needs an explicit lower floor: it replaces it with a staged
   destroy whose cumulative taken-back set grows, as do the same or a lower floor
-  naming its clusters and more, or none; a later floor, or clusters leaving one
+  naming its clusters and more, or none. No spelling widens it to the whole
+  context: continue it to its end, after which a `destroy` without
+  `--from-stage` removes what the context still owns; a later floor, or clusters leaving one
   of its own out, refuses `destroy.stage-changed`, naming the floor covering
   both. Either names it by `replaces` and resolves its
   unproved blocks first, under a remedy that repeats the widening. The preview
   opens with `this destroy widens the unfinished staged destroy <id> from the
-  <floor> stage to the whole context`, or `to the <floor> stage`, each with
+  <floor> stage to the <floor> stage`, each with
   ` of cluster <name>` or ` of clusters <names>` when narrowed, beside
   `widens`, and the confirmation states it. A digest reviewed for the staged
   destroy refuses with `authorize.stale` when the wider plan differs. An
@@ -3494,8 +3496,8 @@ set, its own scope with what every staged destroy it `replaces` took back.
   (`TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan`,
   `TestUnattendedWideningWithoutAReviewDigestRefuses`).
 - Every `destroy` command a remedy, receipt or status names over a staged
-  destroy carries `--stage <floor>` and its `--clusters`, the floor of the
-  destroy it repeats, which a widening to the whole context drops. A done staged destroy's receipt names
+  destroy carries `--from-stage <floor>` and its `--clusters`, the floor of the
+  destroy it repeats. A done staged destroy's receipt names
   next `apply`, and `status` offers the restore beside the whole destroy,
   which the preview then chooses, while the restore's own admission would
   admit the selected input; otherwise `status` and the preview name `destroy`

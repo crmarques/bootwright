@@ -112,7 +112,7 @@ func TestAStagedDestroyTakesBackAnInstallationWhateverItsServicesRunOn(t *testin
 			}
 			cluster.resetPower()
 			if _, err := clusterDestroy(h, reconciliation.StageClusters, reach.clusters...); err != nil {
-				t.Fatalf("destroy --stage clusters: %+v", diagnostics.Of(err))
+				t.Fatalf("destroy --from-stage clusters: %+v", diagnostics.Of(err))
 			}
 			removal, plan := currentRecord(t, h)
 			if !trimmed(removal) || !slices.Equal(planIDs(plan), []string{"addon", "install", "media"}) ||
@@ -163,7 +163,7 @@ func TestAnAddonOfAKeptInstallationRunsOnItsNodes(t *testing.T) {
 	before := untouchedOf(cluster.h)
 	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns)}, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step addon runs on Machine/node-1, Machine/node-2:") || strings.Contains(reported[0].Message, "ceph-1") {
-		t.Fatalf("destroy --stage add-ons over an add-on of a kept installation returned %v", reported)
+		t.Fatalf("destroy --from-stage add-ons over an add-on of a kept installation returned %v", reported)
 	}
 	before.require(t, cluster.h)
 }
@@ -188,12 +188,12 @@ func TestAnInstallationRunsOnAMachineItRequiresDirectly(t *testing.T) {
 			_, err := clusterDestroy(cluster.h, reconciliation.StageClusters)
 			if running {
 				if reported := diagnostics.Of(err); firstCode(err) != destroyInUse.Code || !strings.Contains(reported[0].Message, "Machine/third (powered on)") {
-					t.Fatalf("destroy --stage clusters over a running required Machine returned %v", reported)
+					t.Fatalf("destroy --from-stage clusters over a running required Machine returned %v", reported)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("destroy --stage clusters: %+v", diagnostics.Of(err))
+				t.Fatalf("destroy --from-stage clusters: %+v", diagnostics.Of(err))
 			}
 			removal, plan := currentRecord(t, cluster.h)
 			if !slices.Equal(keptHostsOf(plan, "install"), []string{"node-1", "node-2", "third"}) || !slices.Equal(removal.Stage.KeptPower, keptPower("node-1", "node-2", "third")) {
@@ -214,12 +214,12 @@ func TestAnUndecodableBindingRefusesRatherThanNamingNoMachine(t *testing.T) {
 	cluster.install.nodesErr = undecodable
 	before := untouchedOf(cluster.h)
 	if _, err := clusterDestroy(cluster.h, reconciliation.StageClusters); !refusedUnreadable(err, "install", undecodable) {
-		t.Fatalf("destroy --stage clusters over an undecodable node binding returned %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage clusters over an undecodable node binding returned %+v", diagnostics.Of(err))
 	}
 	before.require(t, cluster.h)
 	cluster.install.nodesErr = nil
 	if _, err := clusterDestroy(cluster.h, reconciliation.StageClusters); err != nil {
-		t.Fatalf("destroy --stage clusters: %+v", diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage clusters: %+v", diagnostics.Of(err))
 	}
 	cluster.install.nodesErr = undecodable
 	cluster.resetPower()

@@ -32,11 +32,11 @@ func TestEveryKeptHostRefusalNamesTheComputedExit(t *testing.T) {
 			want     []string
 		}{
 			"the add-ons floor": {floor: reconciliation.StageAddOns,
-				want: []string{"; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --stage clusters --clusters ocp-east,ocp-west (6 steps, impact none)"}},
+				want: []string{"; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --from-stage clusters --clusters ocp-east,ocp-west (6 steps, impact none)"}},
 			"one cluster's add-ons": {floor: reconciliation.StageAddOns, clusters: []string{"ocp-east"},
-				want: []string{"; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --stage clusters --clusters ocp-east (3 steps, impact none)"}},
+				want: []string{"; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --from-stage clusters --clusters ocp-east (3 steps, impact none)"}},
 			"the machines floor (B1895)": {floor: reconciliation.StageMachines,
-				want: []string{"; or take back in two steps: first bootwright destroy --dry-run --context corpus --stage clusters (37 steps, impact erase: the removal of ceph-cluster-ceph-shape needs data-loss", "), then bootwright destroy --dry-run --context corpus --stage machines"}},
+				want: []string{"; or take back in two steps: first bootwright destroy --dry-run --context corpus --from-stage clusters (37 steps, impact erase: the removal of ceph-cluster-ceph-shape needs data-loss", "), then bootwright destroy --dry-run --context corpus --from-stage machines"}},
 		} {
 			kept := lifecycle.ContractStagedScope(context.Background(), resolver, input.plan.Plan, test.floor, test.clusters, true)
 			reported := diagnostics.Of(kept.Refusal)

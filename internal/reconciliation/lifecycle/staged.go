@@ -36,7 +36,7 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 	switch {
 	case !d.command.askedFloor().staged() && !staged(operation):
 		return operationPlan{}, false, nil
-	case staged(operation) && operation.State != reconciliation.OperationDone && d.command.askedFloor().same(frozenFloor(operation)):
+	case staged(operation) && operation.State != reconciliation.OperationDone && (!d.command.askedFloor().staged() || d.command.askedFloor().same(frozenFloor(operation))):
 		return operationPlan{}, false, nil
 	case staged(operation) && operation.State != reconciliation.OperationDone && d.command.askedFloor().staged() && !d.command.askedFloor().covers(frozenFloor(operation)):
 		return operationPlan{}, true, stageChanged(name, operation, frozen, states, d.command.askedFloor())
@@ -54,10 +54,6 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 	}
 	if !d.command.askedFloor().staged() {
 		decided, err := d.planner.freshDestroy(ctx, name, operation.Executable, live.source, live.scope, false)
-		if err != nil {
-			return operationPlan{}, true, err
-		}
-		decided, err = d.widen(ctx, store, decided, operation, frozen, states)
 		return decided, true, err
 	}
 	ids, answered, err := d.planner.takeBackScope(ctx, name, d.command.askedFloor(), live)
@@ -510,7 +506,7 @@ func releasedKept(name string, floor stagedFloor, block reconciliation.Block, ke
 func onlineRefusal(name string, floor stagedFloor, id string, machines []string, refusal string, read RemovalRecords, virtual map[string]bool) error {
 	remedy := "take back the whole context with " + contextCommand(name, string(reconciliation.Destroy))
 	if !slices.ContainsFunc(machines, func(machine string) bool { return !virtual[machine] }) {
-		remedy = "take back from the machines stage with " + contextCommand(name, "destroy --dry-run", "--stage", string(reconciliation.StageMachines)) + ", which deletes them, or " + remedy
+		remedy = "take back from the machines stage with " + contextCommand(name, "destroy --dry-run", "--from-stage", string(reconciliation.StageMachines)) + ", which deletes them, or " + remedy
 	}
 	if read.State == reconciliation.BlockUnknown || read.State == reconciliation.BlockRunning {
 		remedy = "resolve the step with " + contextCommand(name, string(reconciliation.Apply)) + ", then repeat " +
@@ -548,7 +544,7 @@ func (s Service) keptOnline(name string, floor stagedFloor, whole reconciliation
 		_, keeps := s.capabilityOf(dependency).(KeptHostRemoval)
 		if facts, _ := s.factsOf(dependency); keeps && facts.KeptOnline {
 			return destroyStageKeepsHost.Fail("the step "+block.ID+" is taken back from its kept hosts with the teardown of the step "+id+" it depends on, which this staged destroy keeps",
-				"take back both with "+contextCommand(name, "destroy --dry-run", "--stage", string(floor.stage))+", which names no cluster, or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
+				"take back both with "+contextCommand(name, "destroy --dry-run", "--from-stage", string(floor.stage))+", which names no cluster, or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 		}
 	}
 	return nil
@@ -556,7 +552,7 @@ func (s Service) keptOnline(name string, floor stagedFloor, whole reconciliation
 
 func partlyKept(name, id string, hosts []string) error {
 	return destroyStageKeepsHost.Fail("the step "+id+" is taken back from Machine/"+strings.Join(hosts, ", Machine/")+" while they run, and this staged destroy deletes or releases its other hosts, which its teardown would then have to reach first (B1895)",
-		"take back from the clusters stage first with "+contextCommand(name, "destroy --dry-run", "--stage", string(reconciliation.StageClusters))+
+		"take back from the clusters stage first with "+contextCommand(name, "destroy --dry-run", "--from-stage", string(reconciliation.StageClusters))+
 			", which keeps every host running, or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 }
 
@@ -597,7 +593,7 @@ func (s Service) fleetOf(live reconciliation.Plan, scope []string) keptFleet {
 
 func (f keptFleet) unkept(name string, floor stagedFloor, live reconciliation.Plan, scope []string, id string, machines []string, holder string) error {
 	reason := "these Machines stay below the " + string(floor.stage) + " stage, and no staged destroy takes such a step back on a Machine it keeps"
-	remedy := "take back from the machines stage with " + contextCommand(name, "destroy --dry-run", "--stage", string(reconciliation.StageMachines)) +
+	remedy := "take back from the machines stage with " + contextCommand(name, "destroy --dry-run", "--from-stage", string(reconciliation.StageMachines)) +
 		", or take back the whole context with " + contextCommand(name, string(reconciliation.Destroy))
 	switch {
 	case holder != "":
@@ -638,7 +634,7 @@ func keptHostRefusal(name string, floor reconciliation.Stage, id string, machine
 			"take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 	}
 	return destroyStageKeepsHost.Fail(message+", and the removal cannot blank their root disks: "+blank,
-		"take back from the machines stage with "+contextCommand(name, "destroy --dry-run", "--stage", string(reconciliation.StageMachines))+
+		"take back from the machines stage with "+contextCommand(name, "destroy --dry-run", "--from-stage", string(reconciliation.StageMachines))+
 			", or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 }
 
@@ -837,16 +833,16 @@ func refuseTrimmed(name string, operation operationstore.Operation) error {
 
 func floorOfCommand(floor string, clusters []string, relaxations map[string]string) (stagedFloor, error) {
 	if floor == "" && len(clusters) != 0 {
-		return stagedFloor{}, engineInputInvalid.Fail("--clusters narrows only a staged destroy", "repeat with --stage machines, --stage clusters or --stage add-ons, or destroy without --clusters")
+		return stagedFloor{}, engineInputInvalid.Fail("--clusters narrows only a staged destroy", "repeat with --from-stage machines, --from-stage clusters or --from-stage add-ons, or destroy without --clusters")
 	}
 	if floor == "" {
 		return stagedFloor{}, nil
 	}
 	if !reconciliation.ValidFloor(reconciliation.Stage(floor)) {
-		return stagedFloor{}, engineInputInvalid.Fail("--stage "+floor+" is no stage a destroy takes back from", "name one of substrates, machines, clusters or add-ons, or destroy without --stage")
+		return stagedFloor{}, engineInputInvalid.Fail("--from-stage "+floor+" is no stage a destroy takes back from", "name one of substrates, machines, clusters or add-ons, or destroy without --from-stage")
 	}
 	if len(clusters) != 0 && !reconciliation.NarrowsToClusters(reconciliation.Stage(floor)) {
-		return stagedFloor{}, engineInputInvalid.Fail("--clusters narrows only the machines, clusters or add-ons floor, and the "+floor+" stage holds steps no cluster owns", "repeat with --stage machines, --stage clusters or --stage add-ons, or without --clusters")
+		return stagedFloor{}, engineInputInvalid.Fail("--clusters narrows only the machines, clusters or add-ons floor, and the "+floor+" stage holds steps no cluster owns", "repeat with --from-stage machines, --from-stage clusters or --from-stage add-ons, or without --clusters")
 	}
 	for _, cluster := range clusters {
 		if !reconciliation.ValidSegment(cluster) {
@@ -855,7 +851,7 @@ func floorOfCommand(floor string, clusters []string, relaxations map[string]stri
 	}
 	for machine, method := range relaxations {
 		if method == Abandon {
-			return stagedFloor{}, engineInputInvalid.Fail("--authorize abandon="+machine+" leaves steps in place, which a staged destroy never does", "repeat without abandon=, or destroy without --stage")
+			return stagedFloor{}, engineInputInvalid.Fail("--authorize abandon="+machine+" leaves steps in place, which a staged destroy never does", "repeat without abandon=, or destroy without --from-stage")
 		}
 	}
 	fixed := stagedFloor{stage: reconciliation.Stage(floor), clusters: slices.Compact(slices.Sorted(slices.Values(clusters)))}

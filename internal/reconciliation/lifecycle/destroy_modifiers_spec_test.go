@@ -43,7 +43,7 @@ var destroyModifierRows = map[string]struct {
 	clusters bool
 	token    bool
 }{
-	"`--stage <floor>`": {probes: []modifierProbe{
+	"`--from-stage <floor>`": {probes: []modifierProbe{
 		func(floor stagedFloor, _ string) DestroyRequest {
 			return DestroyRequest{Command: Command{Floor: string(floor.stage)}}
 		},
@@ -54,7 +54,7 @@ var destroyModifierRows = map[string]struct {
 			return DestroyRequest{Command: Command{Floor: string(reconciliation.StageAddOns)}}
 		},
 	}},
-	"`--stage <floor> --clusters <names>`": {clusters: true, probes: []modifierProbe{
+	"`--from-stage <floor> --clusters <names>`": {clusters: true, probes: []modifierProbe{
 		func(stagedFloor, string) DestroyRequest {
 			return DestroyRequest{Command: Command{Floor: string(reconciliation.StageClusters), FloorClusters: []string{"a"}}}
 		},

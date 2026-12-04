@@ -259,13 +259,13 @@ func stageFlag() flagSpec {
 }
 
 func floorFlag() flagSpec {
-	flag := stringFlag("stage", "Take back one stage and every stage built on it, keeping the stages below")
+	flag := stringFlag("from-stage", "Take back one stage and every stage built on it, keeping the stages below; over an unfinished staged destroy, a lower stage widens it")
 	flag.enum = []string{"substrates", "machines", "clusters", "add-ons"}
 	return flag
 }
 
 func floorClustersFlag() flagSpec {
-	flag := stringFlag("clusters", "With --stage clusters or add-ons, take back the steps of the comma-separated clusters and what depends on them, keeping the others")
+	flag := stringFlag("clusters", "With --from-stage machines, clusters or add-ons, take back the steps of the comma-separated clusters and what depends on them, keeping the others")
 	flag.nameList = true
 	return flag
 }
@@ -282,12 +282,13 @@ func untilFlag() flagSpec {
 
 func authorizationFlag() flagSpec {
 	flag := stringFlag("authorize", "Acknowledge a planned risk (data-loss, or data-loss=<digest> of the steps the plan shows, required with --yes or without a terminal), or present a rotated access credential at its current version (rebind=<secret>)")
-	flag.kind, flag.enum = "stringArray", []string{"data-loss"}
+	flag.kind, flag.enum = "stringArray", []string{"data-loss", "data-loss=", "rebind="}
 	return flag
 }
 
 func destroyAuthorizationFlag() flagSpec {
 	flag := authorizationFlag()
+	flag.enum = append(flag.enum, "erase=", "abandon=")
 	flag.help += ", relax one Machine's declared removal erase for this destroy (erase=<machine>:metadataClear or erase=<machine>:retain), or leave what this destroy cannot remove from one Machine in place unmanaged (abandon=<machine>)"
 	return flag
 }

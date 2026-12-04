@@ -224,7 +224,7 @@ func TestARestoreRefusesWhatItCannotKeep(t *testing.T) {
 	h.capability.definitions[1].Request = json.RawMessage(`{"moved":true,"name":"host"}`)
 	_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != applyKeptBlockChanged.Code ||
-		reported[0].Remediation != "take it back with bootwright destroy --dry-run --context lab --stage substrates, then apply again" {
+		reported[0].Remediation != "take it back with bootwright destroy --dry-run --context lab --from-stage substrates, then apply again" {
 		t.Fatalf("a restore that would change a kept host returned %v", err)
 	}
 	if current, _ := currentRecord(t, h); !trimmed(current) {
@@ -511,7 +511,7 @@ func TestAStagedDestroyRefusesANeverStartedStepOnAKeptMachine(t *testing.T) {
 		step, reason, remedy string
 	}{
 		"a virtual Machine": {deletes: map[string]bool{"machine": true}, floor: reconciliation.StageClusters,
-			step: "service", reason: "stay below the clusters stage", remedy: "--stage machines"},
+			step: "service", reason: "stay below the clusters stage", remedy: "--from-stage machines"},
 		"a Machine no step deletes": {deletes: map[string]bool{}, floor: reconciliation.StageMachines,
 			step: "machine", reason: "stay below the machines stage", remedy: "take back the whole context with bootwright destroy --context lab"},
 	} {
@@ -539,7 +539,7 @@ func TestAStagedDestroyRefusesANeverStartedStepOnAKeptMachine(t *testing.T) {
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step "+test.step+" runs on Machine/machine") ||
 				!strings.Contains(reported[0].Message, test.reason) || !strings.Contains(reported[0].Remediation, test.remedy) {
-				t.Fatalf("destroy --stage %s over a never-started step on a kept Machine returned %v", test.floor, reported)
+				t.Fatalf("destroy --from-stage %s over a never-started step on a kept Machine returned %v", test.floor, reported)
 			}
 			before.require(t, h)
 		})
@@ -800,7 +800,7 @@ func TestKeptChangesNamesWhatARestoreWouldRefuse(t *testing.T) {
 	kept, err := h.service.KeptChanges(ctx, testContextName, candidate)
 	removal, _ := currentRecord(t, h)
 	if err != nil || kept.Removal != removal.ID || !slices.Equal(kept.Steps, []string{h.capability.definitions[1].ID}) ||
-		kept.Remedy != "take it back with bootwright destroy --dry-run --context lab --stage substrates, then apply again" {
+		kept.Remedy != "take it back with bootwright destroy --dry-run --context lab --from-stage substrates, then apply again" {
 		t.Fatalf("a changed kept host named %+v (%v)", kept, err)
 	}
 	h.capability.planErr = planCapabilityDefect.Fail("the host plan broke", "")

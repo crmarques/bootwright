@@ -498,16 +498,16 @@ func TestAStagedRemovalStopNamesTheStagedRepeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := invocation{tx: namedTransaction{name: "lab"}, plan: plan, floor: stagedFloor{stage: reconciliation.StageClusters}}
-	if got, want := run.destroyRepeat(), "bootwright destroy --context lab --stage clusters --authorize "+unfixed; got != want {
+	if got, want := run.destroyRepeat(), "bootwright destroy --context lab --from-stage clusters --authorize "+unfixed; got != want {
 		t.Fatalf("a staged removal stop repeats %q, want %q", got, want)
 	}
 	run.floor.clusters = []string{"c1", "c2"}
-	if got, want := run.destroyRepeat(), "bootwright destroy --context lab --stage clusters --clusters c1,c2 --authorize "+unfixed; got != want {
+	if got, want := run.destroyRepeat(), "bootwright destroy --context lab --from-stage clusters --clusters c1,c2 --authorize "+unfixed; got != want {
 		t.Fatalf("a staged removal stop over clusters repeats %q, want %q", got, want)
 	}
 	run.floor.clusters = nil
 	stop := run.unprovedStop("cannot prove a safe stop for Machine/node-1", "node-1")
-	if remedy := diagnostics.Of(stop)[0].Remediation; !strings.Contains(remedy, "then repeat bootwright destroy --context lab --stage clusters --authorize "+unfixed+"; ") {
+	if remedy := diagnostics.Of(stop)[0].Remediation; !strings.Contains(remedy, "then repeat bootwright destroy --context lab --from-stage clusters --authorize "+unfixed+"; ") {
 		t.Fatalf("the stop names %q", remedy)
 	}
 	if got := (invocation{tx: namedTransaction{name: "lab"}, plan: plan}).destroyRepeat(); got != "bootwright destroy --context lab --authorize "+unfixed {

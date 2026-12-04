@@ -1,6 +1,6 @@
 # Staged destroy
 
-This page holds only the parts of `bootwright destroy --stage` and of the
+This page holds only the parts of `bootwright destroy --from-stage` and of the
 apply that restores what it takes back that no slice has delivered. It
 authorizes nothing: only an item in an active slice does. The delivered
 program ([D288](../milestones/backlog.md#d288)) is owned by

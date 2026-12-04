@@ -80,9 +80,9 @@ func validateLifecycleFlags(command *cobra.Command) string {
 
 func validateDestroyFlags(command *cobra.Command) string {
 	if command.Flags().Changed("clusters") {
-		floor := stringValue(command.Flags(), "stage")
+		floor := stringValue(command.Flags(), "from-stage")
 		if floor != "machines" && floor != "clusters" && floor != "add-ons" {
-			return "--clusters narrows only --stage machines, --stage clusters or --stage add-ons"
+			return "--clusters narrows only --from-stage machines, --from-stage clusters or --from-stage add-ons"
 		}
 		names := normalizeNames(stringValue(command.Flags(), "clusters"))
 		if len(names) == 0 {
@@ -94,7 +94,7 @@ func validateDestroyFlags(command *cobra.Command) string {
 			}
 		}
 	}
-	if command.Flags().Changed("stage") {
+	if command.Flags().Changed("from-stage") {
 		tokens, _ := authorizationTokens(command)
 		for _, token := range tokens {
 			if strings.HasPrefix(token, "abandon=") {

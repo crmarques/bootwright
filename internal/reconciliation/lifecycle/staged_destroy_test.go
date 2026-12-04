@@ -26,7 +26,7 @@ func stagedDestroy(t *testing.T, h *harness, floor reconciliation.Stage) *Operat
 	t.Helper()
 	result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(floor)}, SkipConfirmation: true})
 	if err != nil {
-		t.Fatalf("destroy --stage %s: %+v", floor, diagnostics.Of(err))
+		t.Fatalf("destroy --from-stage %s: %+v", floor, diagnostics.Of(err))
 	}
 	return result
 }
@@ -69,7 +69,7 @@ func trimmedEvidence(t *testing.T) []byte {
 
 // A staged destroy from the clusters stage takes back the cluster step and
 // keeps what lies below it: the context rests trimmed, keeping every binding,
-// its evidence retained and no binding released. The same floor settles, and a destroy without --stage takes back what it kept
+// its evidence retained and no binding released. The same floor settles, and a destroy without --from-stage takes back what it kept
 // and ends pristine.
 func TestAStagedDestroyTrimsTheContextAndAWholeDestroyFinishesIt(t *testing.T) {
 	t.Parallel()
@@ -220,8 +220,8 @@ func TestAStagedDestroyRefusesAStepOnAKeptMachine(t *testing.T) {
 	for _, floor := range []reconciliation.Stage{reconciliation.StageClusters, reconciliation.StageAddOns} {
 		_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(floor)}, SkipConfirmation: true})
 		reported := diagnostics.Of(err)
-		if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "Machine/machine") || !strings.Contains(reported[0].Remediation, "--stage machines") {
-			t.Fatalf("destroy --stage %s returned %v", floor, err)
+		if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "Machine/machine") || !strings.Contains(reported[0].Remediation, "--from-stage machines") {
+			t.Fatalf("destroy --from-stage %s returned %v", floor, err)
 		}
 	}
 	before.require(t, h)
@@ -270,7 +270,7 @@ func TestAStagedDestroyRefusesAStepBoundToAProvidedMachine(t *testing.T) {
 			before := untouchedOf(h)
 			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
 			if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Message, "the step service runs on Machine/provided") {
-				t.Fatalf("destroy --stage clusters returned %v", err)
+				t.Fatalf("destroy --from-stage clusters returned %v", err)
 			}
 			before.require(t, h)
 		})
@@ -286,7 +286,7 @@ func TestAStagedDestroyRefusesADependentBelowTheFloor(t *testing.T) {
 		dependent reconciliation.BlockDefinition
 		remedy    string
 	}{
-		"a substrate on the cluster":              {stagedDefinition("provider", reconciliation.StageSubstrates, "addon"), "--stage substrates"},
+		"a substrate on the cluster":              {stagedDefinition("provider", reconciliation.StageSubstrates, "addon"), "--from-stage substrates"},
 		"an infrastructure service on the add-on": {stagedDefinition("mirror", reconciliation.StageInfrastructureServices, "addon"), "destroy --dry-run --context " + testContextName},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -297,7 +297,7 @@ func TestAStagedDestroyRefusesADependentBelowTheFloor(t *testing.T) {
 			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyStageBelowFloor.Code || !strings.Contains(reported[0].Message, test.dependent.ID) || !strings.HasSuffix(reported[0].Remediation, test.remedy) {
-				t.Fatalf("destroy --stage machines returned %v %+v", err, reported)
+				t.Fatalf("destroy --from-stage machines returned %v %+v", err, reported)
 			}
 			before.require(t, h)
 		})
@@ -340,7 +340,7 @@ func TestAnEmptyScopeSettlesKeepingEveryBinding(t *testing.T) {
 		t.Fatalf("an empty scope left %s and released %v", current, h.binder.released)
 	}
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns), Unregistered: []string{"charlie"}}, SkipConfirmation: true})
-	if reported := diagnostics.Of(err); firstCode(err) != authorizeUnneeded.Code || !strings.Contains(reported[0].Remediation, "destroy --context "+testContextName+" --stage add-ons without --unregistered charlie") {
+	if reported := diagnostics.Of(err); firstCode(err) != authorizeUnneeded.Code || !strings.Contains(reported[0].Remediation, "destroy --context "+testContextName+" --from-stage add-ons without --unregistered charlie") {
 		t.Fatalf("an empty scope acknowledging an unregistration returned %v %+v", err, reported)
 	}
 	_, err = h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Floor: string(reconciliation.StageAddOns), Unregistered: []string{"charlie"}}})
@@ -422,7 +422,7 @@ func TestEveryRemedyOverAStagedDestroyRepeatsItsFloor(t *testing.T) {
 			request.ContextName, request.Command.Floor, request.SkipConfirmation = testContextName, string(reconciliation.StageClusters), !test.prompt
 			_, err := h.service.Destroy(context.Background(), request)
 			reported := diagnostics.Of(err)
-			if firstCode(err) != test.code || !strings.Contains(reported[0].Remediation, "destroy --context "+testContextName+" --stage clusters") {
+			if firstCode(err) != test.code || !strings.Contains(reported[0].Remediation, "destroy --context "+testContextName+" --from-stage clusters") {
 				t.Fatalf("the staged destroy returned %v %+v", err, reported)
 			}
 		})
