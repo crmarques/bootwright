@@ -79,7 +79,7 @@
           ~ 'assisted recovery after a host error never pivots it. Take the cluster '
           ~ 'back and perform a fresh apply: destroy this context, or, where its '
           ~ 'nodes are virtual, preview the narrower destroy of this cluster alone '
-          ~ 'with bootwright destroy --dry-run --stage clusters --clusters '
+          ~ 'with bootwright destroy --dry-run --from-stage clusters --clusters '
           ~ bootwright_cluster_install_request.identity.cluster
           ~ ' --context ' ~ bootwright_cluster_install_request.identity.context ~ '.')
          if containercluster_install_agent_rendezvous in containercluster_install_agent_state.missing

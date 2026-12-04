@@ -481,7 +481,7 @@ def test_media_release_names_the_stranded_rendezvous_only_from_a_read_that_lacks
         assert "No installation media was released" in message
         assert "could not be read" not in message
         assert ("bootstrap control plane" in message and "destroy this context, or, where its nodes are virtual" in message
-                and "--stage clusters --clusters compact" in message) is stranded
+                and "--from-stage clusters --clusters compact" in message) is stranded
         if not stranded:
             assert "Keep the installation media attached" in message
 
@@ -509,13 +509,13 @@ def test_a_replay_of_a_stranded_rendezvous_fails_the_same_way():
         assert not all(templar.evaluate_conditional(condition) for condition in probe["when"])
     assert release_gate(registered, state) == first
     assert first[0] is True and "perform a fresh apply: destroy this context, or, where its nodes are virtual" in first[1]
-    assert "--stage clusters --clusters compact --context lab." in first[1]
+    assert "--from-stage clusters --clusters compact --context lab." in first[1]
 
 
 def test_the_host_error_hint_names_a_destroy_and_a_fresh_apply_never_a_repeat():
     hint = waiting.HOST_ERROR_HINT % ("compact", "lab")
     assert "perform a fresh apply: destroy this context, or, where its nodes are virtual" in hint
-    assert "--stage clusters --clusters compact --context lab." in hint
+    assert "--from-stage clusters --clusters compact --context lab." in hint
     assert "repeat the apply" not in hint.lower()
 
 

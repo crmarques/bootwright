@@ -64,7 +64,7 @@ EXPECTED = {
         'pivoted out of bootstrap, so an install left short of a declared node does not finish on its '
         'own. Repair the host, then take the cluster back and perform a fresh apply: destroy this '
         'context, or, where its nodes are virtual, preview the narrower destroy of this cluster alone '
-        'with bootwright destroy --dry-run --stage clusters --clusters sno --context lab.\nThe installer did not '
+        'with bootwright destroy --dry-run --from-stage clusters --clusters sno --context lab.\nThe installer did not '
         'reach bootstrap-complete for sno.',
     'host error stopped':
         'the assisted service moved a declared host into error and stopped installing this cluster, so '
@@ -72,7 +72,7 @@ EXPECTED = {
         'pivoted out of bootstrap, so an install left short of a declared node does not finish on its '
         'own. Repair the host, then take the cluster back and perform a fresh apply: destroy this '
         'context, or, where its nodes are virtual, preview the narrower destroy of this cluster alone '
-        'with bootwright destroy --dry-run --stage clusters --clusters sno --context lab.\nThe installer did not '
+        'with bootwright destroy --dry-run --from-stage clusters --clusters sno --context lab.\nThe installer did not '
         'reach bootstrap-complete for sno.',
     'unclassified':
         'this give-up is not one the installer can be resumed after, so the wait ran once and stopped. '

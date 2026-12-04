@@ -65,7 +65,7 @@ HOST_ERROR_HINT = (
     "would watch a state that cannot change. A cluster diverted into recovery is never pivoted out of bootstrap, so "
     "an install left short of a declared node does not finish on its own. Repair the host, then take the cluster back "
     "and perform a fresh apply: destroy this context, or, where its nodes are virtual, preview the narrower destroy of "
-    "this cluster alone with bootwright destroy --dry-run --stage clusters --clusters %s --context %s.")
+    "this cluster alone with bootwright destroy --dry-run --from-stage clusters --clusters %s --context %s.")
 STALLED_HINT = (
     "the cluster reached ready but the rendezvous node never started installing. It starts only once every declared "
     "node reports known, so a node that never booted the image, whose declared hardware address is not the one it "
