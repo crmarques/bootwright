@@ -222,20 +222,30 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 			effects[block.ID] = append(effects[block.ID], effect)
 		}
 		slices.SortFunc(effects[block.ID], reconciliation.CompareEffects)
-		if claim.recorded != nil && claim.recorded.Answer == reconciliation.RecordedNoAction && (len(block.Impacts) != 0 || removes) {
-			return nil, nil, destroyInverseUnstated.Fail(
-				"the removal step "+block.ID+" froze that it takes no action while it performs an effect or removes what it placed: its capability is defective", "")
+		basis, err := noActionBasis(block, claim, removes)
+		if err != nil {
+			return nil, nil, err
 		}
-		if !claim.noAction {
-			continue
+		if basis != "" {
+			bases[block.ID] = basis
 		}
-		if len(block.Impacts) != 0 || block.Relaxation != "" || removes {
-			return nil, nil, destroyInverseUnstated.Fail(
-				"the removal step "+block.ID+" declares it takes no action of its own while it performs an effect, is relaxed or removes what it placed: its capability is defective", "")
-		}
-		bases[block.ID] = reconciliation.BasisDeclared
 	}
 	return effects, bases, nil
+}
+
+func noActionBasis(block reconciliation.Block, claim removalClaim, removes bool) (string, error) {
+	if claim.recorded != nil && claim.recorded.Answer == reconciliation.RecordedNoAction && (len(block.Impacts) != 0 || removes) {
+		return "", destroyInverseUnstated.Fail(
+			"the removal step "+block.ID+" froze that it takes no action while it performs an effect or removes what it placed: its capability is defective", "")
+	}
+	if !claim.noAction {
+		return "", nil
+	}
+	if len(block.Impacts) != 0 || block.Relaxation != "" || removes {
+		return "", destroyInverseUnstated.Fail(
+			"the removal step "+block.ID+" declares it takes no action of its own while it performs an effect, is relaxed or removes what it placed: its capability is defective", "")
+	}
+	return reconciliation.BasisDeclared, nil
 }
 
 func mediaReleases(plan reconciliation.Plan, claims map[string]removalClaim) map[string][]string {
