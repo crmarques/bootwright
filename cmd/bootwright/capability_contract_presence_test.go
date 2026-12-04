@@ -544,7 +544,9 @@ func contractConsumerDetails(request ceph.ConsumerRequest, owner string, certifi
 	}
 	csi := func(kind string) map[string]string {
 		return map[string]string{"csi.storage.k8s.io/provisioner-secret-name": "rook-csi-" + kind + "-provisioner-" + prefix,
-			"csi.storage.k8s.io/controller-expand-secret-name": "rook-csi-" + kind + "-provisioner-" + prefix, "csi.storage.k8s.io/node-stage-secret-name": "rook-csi-" + kind + "-node-" + prefix}
+			"csi.storage.k8s.io/controller-expand-secret-name":  "rook-csi-" + kind + "-provisioner-" + prefix,
+			"csi.storage.k8s.io/controller-publish-secret-name": "rook-csi-" + kind + "-provisioner-" + prefix,
+			"csi.storage.k8s.io/node-stage-secret-name":         "rook-csi-" + kind + "-node-" + prefix}
 	}
 	rbd, cephfs := csi("rbd"), csi("cephfs")
 	rbd["pool"] = request.Pool
