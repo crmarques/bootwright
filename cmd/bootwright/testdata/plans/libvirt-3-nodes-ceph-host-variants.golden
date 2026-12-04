@@ -330,6 +330,7 @@ block ceph-host-ceph-lab-rhel-01
   effect configuration machine/rhel-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-01
   power-on rhel-01
   influence rhel-01
+  check reads nothing
 block ceph-host-ceph-lab-rhel-02
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 54efc5c9badfbe10
   exclusive ceph-host/rhel-02
@@ -338,6 +339,7 @@ block ceph-host-ceph-lab-rhel-02
   effect configuration machine/rhel-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-02
   power-on rhel-02
   influence rhel-02
+  check reads nothing
 block ceph-host-ceph-lab-rhel-03
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 780f27e0c5c90513
   exclusive ceph-host/rhel-03
@@ -346,6 +348,7 @@ block ceph-host-ceph-lab-rhel-03
   effect configuration machine/rhel-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-03
   power-on rhel-03
   influence rhel-03
+  check reads nothing
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 3784aa3e43515da5
   depends ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-pool-rbd-data ceph-service-ceph-lab-crash
@@ -524,6 +527,7 @@ block controller-prerequisites
   depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-rbd-data ceph-service-ceph-lab-crash dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 ntp-lab-ntp os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of libvirt-3-nodes-ceph-host-variants" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 3 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
 pre-stop-machines 3 machine-rhel-01 machine-rhel-02 machine-rhel-03

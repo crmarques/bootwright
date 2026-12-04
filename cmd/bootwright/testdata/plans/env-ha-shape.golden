@@ -732,11 +732,13 @@ block addon-fdf-ocp-east
   cluster-owner ocp-east
   effect configuration cluster/ocp-east "the objects of add-on fdf" retained released-machine
   effect credential cluster/ocp-east "the Secret openshift-storage/rook-ceph-external-cluster-details add-on fdf placed" retained released-machine
+  check reads nothing
 block addon-fdf-ocp-west
   ClusterAddonBinding/ocp-west.fdf addon-instance-v1 stage add-ons request 505182574c984459
   cluster-owner ocp-west
   effect configuration cluster/ocp-west "the objects of add-on fdf" retained released-machine
   effect credential cluster/ocp-west "the Secret openshift-storage/rook-ceph-external-cluster-details add-on fdf placed" retained released-machine
+  check reads nothing
 block ceph-gateway-rgw-default
   CephObjectGateway/rgw-default storage-ceph-core-v1 stage clusters request 725d716b577d9557
   exclusive ceph-rgw/ceph-shape
@@ -792,6 +794,7 @@ block ceph-consumer-fdf-ocp-east
   effect credential service/ceph/ceph-shape "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   power-off ocp-east-01 ocp-east-02 ocp-east-03
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  check reads nothing
 block ceph-consumer-fdf-ocp-west
   CephConsumer/fdf-ocp-west ceph-export-v1 stage clusters request c9fba18c54fb0a9d
   exclusive ceph-mgr/ceph-shape ceph/ceph-shape
@@ -806,6 +809,7 @@ block ceph-consumer-fdf-ocp-west
   effect credential service/ceph/ceph-shape "the Ceph consumer fdf-ocp-west and its keys" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   power-off ocp-west-01 ocp-west-02 ocp-west-03
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  check reads nothing
 block ceph-gateway-rgw-default-pool-buckets-index
   CephObjectGateway/rgw-default storage-ceph-core-v1 stage clusters request ffebd92e3d4eb5a7
   consumes data-loss
@@ -1210,6 +1214,7 @@ block ceph-host-ceph-shape-ceph-dc3-arbiter
   effect configuration machine/ceph-dc3-arbiter/root "the Ceph packages, image, host runtime and package records" retained operator-owned-host
   power-on ceph-dc3-arbiter
   influence ceph-dc3-arbiter
+  check reads nothing
 block ceph-image-ceph-shape
   CephCluster/ceph-shape storage-ceph-image-v1 stage clusters request 09a328ae92a85491
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-filesystem-cephfs ceph-gateway-rgw-default ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-pool-rbd ceph-pool-rgw-default ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape
@@ -1557,6 +1562,7 @@ block physical-erase-ceph-dc2-03
 block ceph-erase-ceph-shape
   CephCluster/ceph-shape storage-ceph-physical-retirement-v1 stage machines request c71b33e6f2728fc4
   depends ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
+  check reads nothing
 block os-hostname-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-hostname-v1 stage machines request 34dc8ea49fae7482
   exclusive provided-os/ceph-dc3-arbiter
@@ -1627,6 +1633,7 @@ block controller-mirrored-clients
   depends addon-fdf-ocp-east addon-fdf-ocp-west ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-erase-ceph-shape ceph-filesystem-cephfs ceph-gateway-rgw-default ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-image-ceph-shape ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-pool-rbd ceph-pool-rgw-default ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape cluster-install-ocp-east cluster-install-ocp-west cluster-media-ocp-east cluster-media-ocp-west machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc1-03 machine-ceph-dc2-01 machine-ceph-dc2-02 machine-ceph-dc2-03 machine-ocp-east-01 machine-ocp-east-02 machine-ocp-east-03 machine-ocp-west-01 machine-ocp-west-02 machine-ocp-west-03 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc1-03 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-firewall-ceph-dc2-03 os-firewall-ceph-dc3-arbiter os-firewall-prepare-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03 os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of env-ha-shape" retained shared-host-software
+  check reads nothing
 block machine-hardware-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter machine-hardware-v1 stage infrastructure-services request 1f473f0444707c98
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc3-arbiter machine-enrollment-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter
@@ -1673,6 +1680,7 @@ block controller-prerequisites
   depends addon-fdf-ocp-east addon-fdf-ocp-west artifact-server-artifact-server ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-erase-ceph-shape ceph-filesystem-cephfs ceph-gateway-rgw-default ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-image-ceph-shape ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-pool-rbd ceph-pool-rgw-default ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape cluster-install-ocp-east cluster-install-ocp-west cluster-media-ocp-east cluster-media-ocp-west controller-mirrored-clients machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc1-03 machine-ceph-dc2-01 machine-ceph-dc2-02 machine-ceph-dc2-03 machine-ocp-east-01 machine-ocp-east-02 machine-ocp-east-03 machine-ocp-west-01 machine-ocp-west-02 machine-ocp-west-03 mirror-files-env-ha-shape os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc1-03 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-firewall-ceph-dc2-03 os-firewall-ceph-dc3-arbiter os-firewall-controller os-firewall-prepare-ceph-dc3-arbiter os-firewall-prepare-controller os-hostname-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03 os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of env-ha-shape" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 6 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03
 pre-stop-machines 0

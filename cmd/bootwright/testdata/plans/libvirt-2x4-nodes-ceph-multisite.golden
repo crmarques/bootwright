@@ -724,6 +724,7 @@ block ceph-replication-volumes-to-secondary
   effect data service/ceph/primary "the RBD replication volumes-to-secondary" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   effect data service/ceph/secondary "the RBD replication volumes-to-secondary" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   influence primary-01 primary-02 primary-03 primary-04 secondary-01 secondary-02 secondary-03 secondary-04
+  check reads nothing
 block ceph-service-primary-crash
   CephCluster/primary storage-ceph-core-v1 stage clusters request a60ca3e1469d6019
   consumes data-loss
@@ -1083,6 +1084,7 @@ block ceph-host-secondary-secondary-01
   effect configuration machine/secondary-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-01
   power-on secondary-01
   influence secondary-01
+  check reads nothing
 block ceph-host-secondary-secondary-02
   CephCluster/secondary storage-ceph-host-v1 stage clusters request 6d4df9c7952029c1
   exclusive ceph-host/secondary-02
@@ -1091,6 +1093,7 @@ block ceph-host-secondary-secondary-02
   effect configuration machine/secondary-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-02
   power-on secondary-02
   influence secondary-02
+  check reads nothing
 block ceph-host-secondary-secondary-03
   CephCluster/secondary storage-ceph-host-v1 stage clusters request e8beeaa5115fcf7c
   exclusive ceph-host/secondary-03
@@ -1099,6 +1102,7 @@ block ceph-host-secondary-secondary-03
   effect configuration machine/secondary-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-03
   power-on secondary-03
   influence secondary-03
+  check reads nothing
 block ceph-host-secondary-secondary-04
   CephCluster/secondary storage-ceph-host-v1 stage clusters request f9f903064767bfa8
   exclusive ceph-host/secondary-04
@@ -1107,6 +1111,7 @@ block ceph-host-secondary-secondary-04
   effect configuration machine/secondary-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-04
   power-on secondary-04
   influence secondary-04
+  check reads nothing
 block ceph-host-primary-primary-01
   CephCluster/primary storage-ceph-host-v1 stage clusters request 4108a09c46e61728
   exclusive ceph-host/primary-01
@@ -1115,6 +1120,7 @@ block ceph-host-primary-primary-01
   effect configuration machine/primary-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-01
   power-on primary-01
   influence primary-01
+  check reads nothing
 block ceph-host-primary-primary-02
   CephCluster/primary storage-ceph-host-v1 stage clusters request 2f0c80fe149f343d
   exclusive ceph-host/primary-02
@@ -1123,6 +1129,7 @@ block ceph-host-primary-primary-02
   effect configuration machine/primary-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-02
   power-on primary-02
   influence primary-02
+  check reads nothing
 block ceph-host-primary-primary-03
   CephCluster/primary storage-ceph-host-v1 stage clusters request b98af17bf0be6c03
   exclusive ceph-host/primary-03
@@ -1131,6 +1138,7 @@ block ceph-host-primary-primary-03
   effect configuration machine/primary-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-03
   power-on primary-03
   influence primary-03
+  check reads nothing
 block ceph-host-primary-primary-04
   CephCluster/primary storage-ceph-host-v1 stage clusters request 8500d184390af592
   exclusive ceph-host/primary-04
@@ -1139,6 +1147,7 @@ block ceph-host-primary-primary-04
   effect configuration machine/primary-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-04
   power-on primary-04
   influence primary-04
+  check reads nothing
 block ceph-image-secondary
   CephCluster/secondary storage-ceph-image-v1 stage clusters request 95dadf132435b7e5
   depends ceph-cluster-secondary ceph-filesystem-secondary-files ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-replication-volumes-to-secondary ceph-service-secondary-crash ceph-service-secondary-rbd-mirror
@@ -1449,6 +1458,7 @@ block controller-prerequisites
   depends artifact-server-lab-artifacts ceph-cluster-primary ceph-cluster-secondary ceph-filesystem-primary-files ceph-filesystem-secondary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-image-primary ceph-image-secondary ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror ceph-service-secondary-crash ceph-service-secondary-rbd-mirror dns-lab-dns machine-client machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 ntp-lab-ntp os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of libvirt-2x4-nodes-ceph-multisite" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

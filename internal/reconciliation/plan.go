@@ -101,6 +101,7 @@ type Inverse struct {
 	Recorded   *Recorded       `json:"recorded,omitempty"`
 	Hosts      []HostNeed      `json:"hosts,omitempty"`
 	Influence  []string        `json:"influence,omitempty"`
+	Unread     bool            `json:"unread,omitempty"`
 }
 
 type HostNeed struct {
@@ -144,7 +145,7 @@ func RootGone(coverage string) bool {
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil || len(i.Hosts) != 0 || len(i.Influence) != 0)
+	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil || len(i.Hosts) != 0 || len(i.Influence) != 0 || i.Unread)
 }
 
 type Block struct {
@@ -751,6 +752,9 @@ func validateInverse(definition BlockDefinition) error {
 	}
 	if len(inverse.Blanks) != 0 && !slices.Contains(definition.Consumes, AuthorizationDataLoss) {
 		return planError("lifecycle block blanks a root disk without consuming data-loss")
+	}
+	if inverse.Unread && inverse.Basis != "" {
+		return planError("lifecycle block settled by declaration states no check of its own that reads nothing")
 	}
 	return validEffects(definition)
 }

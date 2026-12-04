@@ -1040,6 +1040,7 @@ type testCapability struct {
 	// noAction the blocks whose removal declares no action of its own.
 	effects  map[string][]reconciliation.LocatedEffect
 	noAction map[string]bool
+	unread   map[string]bool
 	// unremovable answers RemovalPrerequisites per block, and unreadable
 	// names a block whose request it cannot read.
 	unremovable map[string][]Unremovable
@@ -1238,6 +1239,7 @@ func (c *testCapability) Removal(_ context.Context, block reconciliation.Block) 
 		Consumes:    c.consumes[block.ID],
 		Groups:      []reconciliation.Group{{ID: "remove", Description: "remove it", Machines: []string{block.Object}}},
 		Effects:     slices.Clone(c.effects[block.ID]),
+		Reads:       !c.unread[block.ID],
 	}
 	if c.noAction[block.ID] {
 		removal.Impacts, removal.TakesNoAction = nil, true

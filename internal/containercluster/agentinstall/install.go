@@ -209,6 +209,7 @@ func (c InstallCapability) Removal(ctx context.Context, block reconciliation.Blo
 		Impacts:     installImpacts(reconciliation.Destroy, request),
 		Groups:      installGroups(reconciliation.Destroy, request),
 		Effects:     installEffects(request),
+		Reads:       true,
 	}, nil
 }
 

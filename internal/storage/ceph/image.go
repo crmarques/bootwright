@@ -258,7 +258,7 @@ func (ImageCapability) Removal(ctx context.Context, block reconciliation.Block) 
 		return lifecycle.Removal{}, err
 	}
 	description, impacts := imageDescription(reconciliation.Destroy, r.Cluster, r.Image)
-	return lifecycle.Removal{Description: description, Impacts: impacts, Consumes: []string{},
+	return lifecycle.Removal{Reads: false, Description: description, Impacts: impacts, Consumes: []string{},
 		TakesNoAction: true}, nil
 }
 

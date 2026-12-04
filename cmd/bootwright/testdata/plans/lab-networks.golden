@@ -204,10 +204,12 @@ block addon-metallb-networks
   ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 0507c860cbacb0c9
   cluster-owner networks
   effect configuration cluster/networks "the objects of add-on metallb" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
+  check reads nothing
 block cluster-network-networks
   OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 24d3b98f0945f55d
   cluster-owner networks
   effect configuration cluster/networks "the secondary-network objects of networks" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
+  check reads nothing
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request ecd3713e2e581fce
   impact close-listener 192.0.2.1:3128
@@ -224,6 +226,7 @@ block addon-nmstate-networks
   depends cluster-network-networks
   cluster-owner networks
   effect configuration cluster/networks "the objects of add-on nmstate" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
+  check reads nothing
 block cluster-install-networks
   OpenShiftCluster/networks cluster-install-agent-v1 stage clusters request 12b0f5cf3899c8e4
   depends addon-metallb-networks addon-nmstate-networks cluster-network-networks
@@ -407,6 +410,7 @@ block controller-prerequisites
   depends addon-metallb-networks addon-nmstate-networks artifact-server-lab-artifacts cluster-install-networks cluster-media-networks cluster-network-networks dns-lab-dns machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-networks" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

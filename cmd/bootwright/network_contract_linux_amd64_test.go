@@ -16,7 +16,7 @@ import (
 )
 
 func contractNetworkRow() contractRow {
-	return contractRow{kind: networking.Kind, implementation: networking.Implementation, example: "contract-secondary-network", presence: contractNetworkPresence, retains: true, retirementOnly: true, removalObservesNothing: "secondary networks retire with their cluster without touching live objects", noEffectUnreported: "cluster objects require positive per-object absence evidence", drift: map[string]any{"observations": []any{}}}
+	return contractRow{kind: networking.Kind, implementation: networking.Implementation, example: "contract-secondary-network", presence: contractNetworkPresence, retains: true, retirementOnly: true, noEffectUnreported: "cluster objects require positive per-object absence evidence", drift: map[string]any{"observations": []any{}}}
 }
 func contractNetworkPresence(t *testing.T, execution lifecycle.Execution) map[string]any {
 	t.Helper()

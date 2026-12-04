@@ -127,7 +127,7 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 		return lifecycle.Removal{}, err
 	}
 	effects, err := addonEffects(request)
-	return lifecycle.Removal{Description: "retire add-on " + request.Package + " with " + request.Cluster + "; its objects and placed Secrets leave with the cluster's nodes", Impacts: []string{},
+	return lifecycle.Removal{Reads: false, Description: "retire add-on " + request.Package + " with " + request.Cluster + "; its objects and placed Secrets leave with the cluster's nodes", Impacts: []string{},
 		Effects: effects}, err
 }
 

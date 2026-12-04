@@ -164,12 +164,12 @@ func smbRemoval(verb reconciliation.Verb, r SMBRequest) lifecycle.Removal {
 	if verb == reconciliation.Destroy {
 		return retiringRemoval(smbRetiring(r))
 	}
-	return lifecycle.Removal{Description: "realize Ceph " + smbSubject(r), Impacts: []string{"realize Ceph " + smbSubject(r)}, Consumes: []string{}}
+	return lifecycle.Removal{Description: "realize Ceph " + smbSubject(r), Impacts: []string{"realize Ceph " + smbSubject(r)}, Consumes: []string{}, Reads: true}
 }
 
 func smbRetiring(r SMBRequest) cephRetiring {
 	return cephRetiring{subject: smbSubject(r), clusters: []string{r.Cluster}, machines: r.Machines, class: reconciliation.EffectData, object: "Ceph " + smbSubject(r),
-		pending: pendingOf([]string{r.Cluster}, r.Machines), access: "SMB resource " + r.Object + ", whose shares and logins serve SMB clients",
+		pending: pendingOf([]string{r.Cluster}, r.Machines), access: "SMB resource " + r.Object + ", whose shares and logins serve SMB clients", reads: true,
 		keptDescription: "take back Ceph SMB resource " + r.Object + " of " + r.Cluster + " with its cluster's teardown from its kept hosts",
 		keptImpacts:     []string{"take back SMB resource " + r.Object + " with the cluster", keptWithCluster}}
 }

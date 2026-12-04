@@ -39,12 +39,12 @@ func contractRuns(row contractRow, operation string) bool {
 
 // contractObservationOperations are the read-only operations a binding's
 // resolutions send to the runner.
-func contractObservationOperations(row contractRow) []string {
+func contractObservationOperations(row contractRow, capability lifecycle.Capability, block reconciliation.Block) []string {
 	var operations []string
 	if contractRuns(row, "observe") {
 		operations = append(operations, "observe")
 	}
-	if row.removalObservesNothing == "" && contractRuns(row, "observe-removal") {
+	if contractRemovalReads(capability, block) && contractRuns(row, "observe-removal") {
 		operations = append(operations, "observe-removal")
 	}
 	return operations
@@ -61,7 +61,7 @@ func contractAddonRow() contractRow {
 	for _, ref := range refs {
 		objects = append(objects, co.ObjectObservation{Ref: ref, Ownership: co.Absent})
 	}
-	return contractRow{kind: instance.Kind, implementation: instance.Implementation, example: "addon-fixture", retirementOnly: true, retains: true, removalObservesNothing: "specs/add-ons.md Retirement: removal retires from the frozen request without contacting the cluster", presence: contractAddonPresence, absence: map[string]any{"version": "addon-instance-evidence-v1", "retired": true}, noEffect: map[string]any{"version": "addon-instance-evidence-v1", "observations": objects, "checks": []co.CheckResult{{Index: 0}}, "olm": []co.OLMFacts{{Namespace: "fixture", Subscription: "fixture"}}}, drift: map[string]any{"olm": []co.OLMFacts{{Namespace: "fixture", Subscription: "fixture", InstalledCSV: "unexpected.v2.0.0"}}}}
+	return contractRow{kind: instance.Kind, implementation: instance.Implementation, example: "addon-fixture", retirementOnly: true, retains: true, presence: contractAddonPresence, absence: map[string]any{"version": "addon-instance-evidence-v1", "retired": true}, noEffect: map[string]any{"version": "addon-instance-evidence-v1", "observations": objects, "checks": []co.CheckResult{{Index: 0}}, "olm": []co.OLMFacts{{Namespace: "fixture", Subscription: "fixture"}}}, drift: map[string]any{"olm": []co.OLMFacts{{Namespace: "fixture", Subscription: "fixture", InstalledCSV: "unexpected.v2.0.0"}}}}
 }
 func contractAddonState(state *compilation.State) *compilation.State {
 	catalog := state.Effective()

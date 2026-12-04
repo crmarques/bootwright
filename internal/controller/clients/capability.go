@@ -204,6 +204,7 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 		Impacts:     impacts(reconciliation.Destroy, request),
 		Groups:      groups(reconciliation.Destroy, request.Machine),
 		Effects:     []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectConfiguration, clientsLocation(request.Machine), "the shared host packages and target clients of "+block.Object, reconciliation.RetainedSharedSoftware)},
+		Reads:       false,
 	}, nil
 }
 

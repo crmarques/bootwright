@@ -124,6 +124,7 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine},
 		}},
 		TakesNoAction: true,
+		Reads:         false,
 	}, nil
 }
 

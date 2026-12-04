@@ -431,7 +431,7 @@ func (HostCapability) Removal(ctx context.Context, block reconciliation.Block) (
 		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "Bootwright's own Ceph host records of "+r.Cluster.Cluster+" under /var/lib/bootwright/ceph-host", reconciliation.RetainedOperatorHost))
 	}
 	slices.SortFunc(effects, reconciliation.CompareEffects)
-	return lifecycle.Removal{Description: description, Impacts: impacts, Consumes: []string{}, Effects: effects}, nil
+	return lifecycle.Removal{Reads: host.Physical && host.RetainRoot, Description: description, Impacts: impacts, Consumes: []string{}, Effects: effects}, nil
 }
 
 func (c HostCapability) prepare(ctx context.Context, e lifecycle.Execution) (HostRequest, error) {

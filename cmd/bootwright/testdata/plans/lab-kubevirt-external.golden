@@ -177,11 +177,13 @@ block substrate-host-lab-kubevirt
   InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 401a73fdfd9a5351
   depends machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03
   group release-proof machines controller
+  check reads nothing
 block controller-prerequisites
   Environment/lab-kubevirt-external controller-prerequisites stage controller request 588dbd5d05b88a10
   depends cluster-install-kubevirt cluster-media-kubevirt dns-lab-dns machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 ntp-lab-ntp substrate-host-lab-kubevirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-kubevirt-external" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

@@ -308,6 +308,7 @@ func (c HostCapability) Removal(ctx context.Context, block reconciliation.Block)
 		Impacts:     hostImpacts(reconciliation.Destroy, request),
 		Groups:      hostGroups(reconciliation.Destroy, request),
 		Effects:     hostEffects(request),
+		Reads:       true,
 	}, nil
 }
 
@@ -419,6 +420,7 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 			reconciliation.RemovedEffect(reconciliation.EffectConfiguration, request.Placement.Location(), "the libvirt domain, disk directory and virtual BMC of "+request.Identity.Object),
 			reconciliation.RetainedEffect(reconciliation.EffectRegenerable, request.Placement.Location(), managedservice.PulledImage(request.Controller.Image, "the virtual BMC of "+request.Identity.Object), reconciliation.RetainedSharedSoftware),
 		},
+		Reads: true,
 	}, nil
 }
 

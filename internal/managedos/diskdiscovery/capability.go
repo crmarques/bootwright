@@ -605,7 +605,7 @@ func (Capability) ShapedRemoval(ctx context.Context, b reconciliation.Block, rec
 	}
 	media := discoveryMedia(r.Identity.Object)
 	media.Effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionAbsent}
-	return lifecycle.Removal{Description: "remove nothing of the completed discovery boot of " + r.Identity.Object, ReplaySafe: true,
+	return lifecycle.Removal{Reads: false, Description: "remove nothing of the completed discovery boot of " + r.Identity.Object, ReplaySafe: true,
 		Effects: discoveryEffects(r, media)}, ctx.Err()
 }
 
@@ -638,7 +638,7 @@ func (c Capability) Removal(ctx context.Context, b reconciliation.Block) (lifecy
 		return lifecycle.Removal{}, err
 	}
 	media := discoveryMedia(r.Identity.Object)
-	return lifecycle.Removal{Description: "remove only an unfinished discovery boot of " + r.Identity.Object + " and retain its disk inventory", Impacts: lifecycle.UndoneImpacts([]lifecycle.Undoing{media}, nil), Groups: discoveryRemovalGroups(b.Groups), ReplaySafe: true,
+	return lifecycle.Removal{Reads: true, Description: "remove only an unfinished discovery boot of " + r.Identity.Object + " and retain its disk inventory", Impacts: lifecycle.UndoneImpacts([]lifecycle.Undoing{media}, nil), Groups: discoveryRemovalGroups(b.Groups), ReplaySafe: true,
 		Effects: discoveryEffects(r, media)}, ctx.Err()
 }
 func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Quiescence, error) {

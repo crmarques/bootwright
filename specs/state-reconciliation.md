@@ -1109,6 +1109,7 @@ member, fails the test.
 | `.blocks[].inverse.hosts[].machine` | required | the Machine |
 | `.blocks[].inverse.hosts[].power` | required | `off` or `on` |
 | `.blocks[].inverse.influence` | optional | the Machines the step's services can change |
+| `.blocks[].inverse.unread` | optional: absent means its check reads its target | `true`: the step runs its removal, and its check reads nothing (`Removal.Reads` false); never beside `basis` |
 | `.blocks[].kind` | required | the object kind |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
@@ -3296,7 +3297,7 @@ remedy.
 | Gate | When it runs | What it reads | Stop |
 | --- | --- | --- | --- |
 | Leaves-with containment | at the decision under the shared lock, preview included, for a fresh staged destroy or a widening to a floor | each frozen inverse's `leavesWith` against the staged plan | [`destroy.stage-keeps-host`](cli/stops.md#staged-destroy-decisions) |
-| Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects and basis | [`destroy.inverse-moved`](cli/stops.md#decisions) |
+| Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects, basis and unread | [`destroy.inverse-moved`](cli/stops.md#decisions) |
 | Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the kept-hosts and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
 | Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
 | Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
@@ -3569,7 +3570,9 @@ complete on (`keptHosts`), a Machine step's host coverage (`covers`), a
 host-bound step's [retirement need](#retirement-need-and-host-coverage)
 (`needs`), the provided hosts its effects survive on (`survivors`), its located
 effects and its basis ([removal dispositions](#removal-dispositions),
-`effects`, `basis`), the kept Machines whose root disks it blanks (`blanks`,
+`effects`, `basis`), whether a step that runs its removal has a check that
+reads nothing (`unread`, from `Removal.Reads`, held to the check's code by
+`TestEveryRemovalDeclaresWhetherItsCheckReads`), the kept Machines whose root disks it blanks (`blanks`,
 which does not count as stating) and its recorded answer (`recorded`). Only a
 removal plan carries the member
 (`TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt`). What a step keeps and

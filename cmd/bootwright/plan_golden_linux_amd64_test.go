@@ -123,6 +123,9 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 				planGoldenList(&out, "power-"+power, machines)
 			}
 			planGoldenList(&out, "influence", inverse.Influence)
+			if inverse.Unread {
+				out.WriteString("  check reads nothing\n")
+			}
 		}
 	}
 	out.WriteString("# removal phases\n")

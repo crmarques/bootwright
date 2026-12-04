@@ -64,6 +64,7 @@ func (c *Capability) Removal(_ context.Context, block reconciliation.Block) (lif
 		Effects:     retained(c.retains[block.ID]),
 		Consumes:    c.consumes[block.ID],
 		Groups:      []reconciliation.Group{{ID: "remove", Description: "remove it", Machines: []string{block.Object}}},
+		Reads:       true,
 	}, nil
 }
 
@@ -175,7 +176,7 @@ type abandoning struct {
 func (c abandoning) AbandonsMachine(block reconciliation.Block) bool { return c.blocks[block.ID] }
 
 func (c abandoning) Abandon(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	return lifecycle.Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}}, nil
+	return lifecycle.Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}, Reads: true}, nil
 }
 
 type resolver struct{ capability lifecycle.Capability }

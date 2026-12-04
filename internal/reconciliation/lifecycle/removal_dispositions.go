@@ -13,10 +13,15 @@ type removalClaim struct {
 	effects  []reconciliation.LocatedEffect
 	noAction bool
 	recorded *reconciliation.Recorded
+	reads    bool
 }
 
 func claimOf(removal Removal) removalClaim {
-	return removalClaim{effects: slices.Clone(removal.Effects), noAction: removal.TakesNoAction, recorded: removal.Recorded.Clone()}
+	return removalClaim{effects: slices.Clone(removal.Effects), noAction: removal.TakesNoAction, recorded: removal.Recorded.Clone(), reads: removal.Reads}
+}
+
+func unread(claim removalClaim, basis string) bool {
+	return !claim.reads && basis == ""
 }
 
 func (c removalClaim) takesNoAction() bool {
@@ -328,6 +333,11 @@ func (s Service) proveEffects(ctx context.Context, plan reconciliation.Plan, pha
 		if frozen == nil {
 			frozen = &reconciliation.Inverse{}
 		}
+		if computed := unread(claims[block.ID], bases[block.ID]); frozen.Unread != computed {
+			return destroyInverseMoved.Fail(
+				"the removal plan froze that the check of "+block.ID+" "+readsOf(frozen.Unread)+" its target, and this executable declares it "+readsOf(computed),
+				remedy)
+		}
 		if slices.EqualFunc(frozen.Effects, effects[block.ID], reconciliation.LocatedEffect.Equal) && frozen.Basis == bases[block.ID] {
 			continue
 		}
@@ -354,4 +364,11 @@ func basisOf(basis string) string {
 		return "settles it by declaration"
 	}
 	return "no basis"
+}
+
+func readsOf(unread bool) string {
+	if unread {
+		return "does not read"
+	}
+	return "reads"
 }

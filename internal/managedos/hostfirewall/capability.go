@@ -164,7 +164,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	removal := lifecycle.Removal{Description: firewallDescription(reconciliation.Destroy, request), Impacts: firewallImpacts(reconciliation.Destroy, request)}
+	removal := lifecycle.Removal{Description: firewallDescription(reconciliation.Destroy, request), Impacts: firewallImpacts(reconciliation.Destroy, request), Reads: true}
 	if request.Preparation {
 		removal.Effects = []reconciliation.LocatedEffect{{
 			Class: reconciliation.EffectHostSetting, Location: "machine/" + request.Identity.Object + "/root", Object: "the firewalld package and its running daemon",

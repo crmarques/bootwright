@@ -263,6 +263,7 @@ func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 			inverseOfBlock(plan, "storage").Hosts = []reconciliation.HostNeed{{Machine: "rhel-02", Power: reconciliation.PowerOn}}
 		},
 		"Influence": func(plan *reconciliation.Plan) { inverseOfBlock(plan, "storage").Influence = []string{"rhel-02"} },
+		"Unread":    func(plan *reconciliation.Plan) { inverseOfBlock(plan, "storage").Unread = true },
 	}
 	// A whole destroy never keeps hosts, so the record read refuses these
 	// members there; the staged destroy that freezes them re-proves them in

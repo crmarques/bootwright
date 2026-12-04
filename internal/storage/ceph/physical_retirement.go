@@ -223,7 +223,7 @@ func (c PhysicalRetirementCapability) Plan(ctx context.Context, input lifecycle.
 
 func (PhysicalRetirementCapability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	request, err := DecodePhysicalRetirementRequest(block.Request)
-	return lifecycle.Removal{Description: "verify physical Ceph retirement before releasing " + request.Cluster}, err
+	return lifecycle.Removal{Reads: false, Description: "verify physical Ceph retirement before releasing " + request.Cluster}, err
 }
 
 func (PhysicalRetirementCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {

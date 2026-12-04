@@ -39,7 +39,7 @@ func actions(verb reconciliation.Verb, r Request) lifecycle.Removal {
 		impacts = append(impacts, append(lifecycle.UndoneImpacts(undoings, nil), "retain-vm-home "+r.Name)...)
 	}
 	slices.Sort(impacts)
-	removal := lifecycle.Removal{Description: description, Impacts: impacts, Groups: lifecycle.StepGroups(steps, []string{r.Identity.Object}), Consumes: consumes}
+	removal := lifecycle.Removal{Reads: true, Description: description, Impacts: impacts, Groups: lifecycle.StepGroups(steps, []string{r.Identity.Object}), Consumes: consumes}
 	if verb == reconciliation.Destroy {
 		removal.Effects = lifecycle.UndoneEffects(undoings)
 		slices.SortFunc(removal.Effects, reconciliation.CompareEffects)

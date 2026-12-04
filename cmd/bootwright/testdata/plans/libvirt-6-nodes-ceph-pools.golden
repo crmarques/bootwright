@@ -540,6 +540,7 @@ block ceph-host-ceph-lab-rhel-01
   effect configuration machine/rhel-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-01
   power-on rhel-01
   influence rhel-01
+  check reads nothing
 block ceph-host-ceph-lab-rhel-02
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 94306d89995252af
   exclusive ceph-host/rhel-02
@@ -548,6 +549,7 @@ block ceph-host-ceph-lab-rhel-02
   effect configuration machine/rhel-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-02
   power-on rhel-02
   influence rhel-02
+  check reads nothing
 block ceph-host-ceph-lab-rhel-03
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 264ef478400ba84e
   exclusive ceph-host/rhel-03
@@ -556,6 +558,7 @@ block ceph-host-ceph-lab-rhel-03
   effect configuration machine/rhel-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-03
   power-on rhel-03
   influence rhel-03
+  check reads nothing
 block ceph-host-ceph-lab-rhel-04
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 0c012809f3ab2483
   exclusive ceph-host/rhel-04
@@ -564,6 +567,7 @@ block ceph-host-ceph-lab-rhel-04
   effect configuration machine/rhel-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-04
   power-on rhel-04
   influence rhel-04
+  check reads nothing
 block ceph-host-ceph-lab-rhel-05
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request e77e6e10dca5c20c
   exclusive ceph-host/rhel-05
@@ -572,6 +576,7 @@ block ceph-host-ceph-lab-rhel-05
   effect configuration machine/rhel-05/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-05
   power-on rhel-05
   influence rhel-05
+  check reads nothing
 block ceph-host-ceph-lab-rhel-06
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request d59a703238621684
   exclusive ceph-host/rhel-06
@@ -580,6 +585,7 @@ block ceph-host-ceph-lab-rhel-06
   effect configuration machine/rhel-06/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-06
   power-on rhel-06
   influence rhel-06
+  check reads nothing
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 3784aa3e43515da5
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-host-ceph-lab-rhel-04 ceph-host-ceph-lab-rhel-05 ceph-host-ceph-lab-rhel-06 ceph-pool-ec22-data ceph-pool-ec42-data ceph-pool-rbd-headers ceph-pool-rbd-replicated ceph-rbd-ec22-disk ceph-rbd-ec42-disk ceph-rbd-replicated-disk ceph-service-ceph-lab-crash
@@ -836,6 +842,7 @@ block controller-prerequisites
   depends artifact-server-lab-artifacts ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-host-ceph-lab-rhel-04 ceph-host-ceph-lab-rhel-05 ceph-host-ceph-lab-rhel-06 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-ec22-data ceph-pool-ec42-data ceph-pool-rbd-headers ceph-pool-rbd-replicated ceph-rbd-ec22-disk ceph-rbd-ec42-disk ceph-rbd-replicated-disk ceph-service-ceph-lab-crash dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 machine-rhel-05 machine-rhel-06 ntp-lab-ntp os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-install-rhel-04 os-install-rhel-05 os-install-rhel-06 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of libvirt-6-nodes-ceph-pools" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

@@ -122,6 +122,7 @@ block addon-nmstate-sno
   ClusterAddonBinding/sno.nmstate addon-instance-v1 stage add-ons request 53edaa72f6e6c28b
   cluster-owner sno
   effect configuration cluster/sno "the objects of add-on nmstate" leaves-with machine-sno-01
+  check reads nothing
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c792572ca6b2f698
   impact close-listener 192.0.2.1:3128
@@ -224,6 +225,7 @@ block controller-prerequisites
   depends addon-nmstate-sno artifact-server-lab-artifacts cluster-install-sno cluster-media-sno dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-sno-nmstate" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

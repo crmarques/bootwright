@@ -230,6 +230,7 @@ func (s Service[R, E]) Removal(ctx context.Context, block reconciliation.Block) 
 			reconciliation.RetainedEffect(reconciliation.EffectRegenerable, frame.Placement.Location(), PulledImage(frame.Image, block.Object), reconciliation.RetainedSharedSoftware),
 			reconciliation.RetainedEffect(reconciliation.EffectConfiguration, frame.Placement.Location(), "the hosted root "+HostedRoot+" that held the content root of "+block.Object, reconciliation.RetainedSharedSoftware),
 		},
+		Reads: true,
 	}, nil
 }
 

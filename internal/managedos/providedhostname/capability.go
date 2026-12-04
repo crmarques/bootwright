@@ -173,7 +173,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: retentionDescription(request.Identity.Object), Effects: effects(request.Identity.Object), TakesNoAction: true}, nil
+	return lifecycle.Removal{Reads: false, Description: retentionDescription(request.Identity.Object), Effects: effects(request.Identity.Object), TakesNoAction: true}, nil
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {

@@ -171,7 +171,7 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 }
 
 func removal(request Request) lifecycle.Removal {
-	return lifecycle.Removal{Description: "remove the owned login " + request.Placement.User + " and keep its home data",
+	return lifecycle.Removal{Reads: true, Description: "remove the owned login " + request.Placement.User + " and keep its home data",
 		Impacts: []string{"withdraw the managed SSH and sudo grants"}, Consumes: []string{},
 		Groups: []reconciliation.Group{{ID: "withdraw", Description: "remove and verify the managed SSH login", Machines: []string{request.Placement.Machine}}},
 		Effects: []reconciliation.LocatedEffect{
@@ -191,7 +191,7 @@ func (Capability) Abandon(_ context.Context, block reconciliation.Block) (lifecy
 		return lifecycle.Removal{}, err
 	}
 	place := request.Placement
-	return lifecycle.Removal{Description: "leave the owned login " + place.User + " on " + place.Machine + " in place, contacting nothing",
+	return lifecycle.Removal{Reads: true, Description: "leave the owned login " + place.User + " on " + place.Machine + " in place, contacting nothing",
 		Impacts:  []string{"abandon root-equivalent SSH access for " + place.User},
 		Consumes: []string{},
 		Effects: []reconciliation.LocatedEffect{

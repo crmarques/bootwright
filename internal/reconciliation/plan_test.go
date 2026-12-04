@@ -178,6 +178,7 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 		"kept with no impacts":   stated(Inverse{KeptHosts: []string{"node-1"}}),
 		"blanks a host it drops": stated(Inverse{KeptHosts: []string{"node-1"}, Blanks: []string{"node-2"}}, "remove-unit alpha"),
 		"blanks without loss":    stated(Inverse{KeptHosts: []string{"node-1"}, Blanks: []string{"node-1"}}, "remove-unit alpha"),
+		"unread and declared":    stated(Inverse{Unread: true, Basis: BasisDeclared}),
 	} {
 		if _, err := NewPlan(Destroy, definitions); err == nil {
 			t.Errorf("a removal froze the %s inverse", name)
@@ -186,6 +187,10 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 	frozen, err := NewPlan(Destroy, valid)
 	if err != nil {
 		t.Fatalf("a removal refused a valid inverse: %v", diagnostics.Of(err))
+	}
+	unread, err := NewPlan(Destroy, stated(Inverse{Unread: true}, "remove-unit alpha"))
+	if encoded, _ := json.Marshal(unread); err != nil || !strings.Contains(string(encoded), `"inverse":{"unread":true}`) {
+		t.Fatalf("a removal whose check reads nothing encodes %s (%v)", encoded, diagnostics.Of(err))
 	}
 	kept, err := NewPlan(Destroy, stated(Inverse{KeptHosts: []string{"node-1", "node-2"}}, "remove-unit alpha"))
 	if encoded, _ := json.Marshal(kept); err != nil || !strings.Contains(string(encoded), `"inverse":{"keptHosts":["node-1","node-2"]}`) {

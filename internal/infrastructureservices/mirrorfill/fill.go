@@ -106,7 +106,7 @@ func (c fill[R, E]) Removal(ctx context.Context, block reconciliation.Block) (li
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: c.describe(reconciliation.Destroy, request), Impacts: c.impacts(reconciliation.Destroy, request), Consumes: []string{}}, nil
+	return lifecycle.Removal{Reads: c.removed == nil, Description: c.describe(reconciliation.Destroy, request), Impacts: c.impacts(reconciliation.Destroy, request), Consumes: []string{}}, nil
 }
 
 func (fill[R, E]) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }

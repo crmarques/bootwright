@@ -367,6 +367,7 @@ block ceph-host-ceph-lab-metal-01
   effect configuration machine/metal-01/root "the Ceph packages, image, host runtime and package records" leaves-with physical-erase-metal-01
   power-on metal-01
   influence metal-01
+  check reads nothing
 block ceph-host-ceph-lab-metal-02
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request c8cdec2ba23e23cb
   exclusive ceph-host/metal-02
@@ -375,6 +376,7 @@ block ceph-host-ceph-lab-metal-02
   effect configuration machine/metal-02/root "the Ceph packages, image, host runtime and package records" leaves-with physical-erase-metal-02
   power-on metal-02
   influence metal-02
+  check reads nothing
 block ceph-host-ceph-lab-metal-03
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request ce6bcc535a2df00d
   exclusive ceph-host/metal-03
@@ -383,6 +385,7 @@ block ceph-host-ceph-lab-metal-03
   effect configuration machine/metal-03/root "the Ceph packages, image, host runtime and package records" leaves-with physical-erase-metal-03
   power-on metal-03
   influence metal-03
+  check reads nothing
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 3784aa3e43515da5
   depends ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs
@@ -505,6 +508,7 @@ block artifact-server-lab-artifacts
 block ceph-erase-ceph-lab
   CephCluster/ceph-lab storage-ceph-physical-retirement-v1 stage machines request 582ff13da213a991
   depends ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-01 os-install-metal-02 os-install-metal-03 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  check reads nothing
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c914d7bd6d642152
   depends os-install-metal-01 os-install-metal-02 os-install-metal-03 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
@@ -558,6 +562,7 @@ block controller-prerequisites
   depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs dns-lab-dns machine-metal-01 machine-metal-02 machine-metal-03 ntp-lab-ntp os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of physical-3-nodes-ceph" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

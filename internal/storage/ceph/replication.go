@@ -157,7 +157,7 @@ func replicationRemoval(verb reconciliation.Verb, r ReplicationRequest) lifecycl
 		return retiringRemoval(replicationRetiring(r))
 	}
 	description := "realize RBD replication " + r.Object + " from " + r.Primary.Cluster + " to " + r.Secondary.Cluster
-	return lifecycle.Removal{Description: description, Impacts: []string{description}, Consumes: []string{}}
+	return lifecycle.Removal{Reads: false, Description: description, Impacts: []string{description}, Consumes: []string{}}
 }
 
 func replicationRetiring(r ReplicationRequest) cephRetiring {

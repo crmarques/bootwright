@@ -152,6 +152,7 @@ func (c HostCapability) Removal(_ context.Context, block reconciliation.Block) (
 		Description: hostDescription(reconciliation.Destroy, request),
 		Impacts:     hostImpacts(reconciliation.Destroy, request),
 		Groups:      hostGroups(reconciliation.Destroy, request),
+		Reads:       false,
 	}, nil
 }
 
@@ -444,6 +445,7 @@ func (c MachineCapability) Removal(_ context.Context, block reconciliation.Block
 			reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(request.Identity.Object), "the virtual machine "+request.Identity.Object+" and its disks"),
 			reconciliation.RemovedEffect(reconciliation.EffectConfiguration, reconciliation.LocationProvider+"/"+request.Provider, "the VirtualMachine and data volumes of "+request.Identity.Object+" in "+request.Namespace),
 		},
+		Reads: true,
 	}, nil
 }
 

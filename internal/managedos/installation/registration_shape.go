@@ -79,6 +79,7 @@ func shapedRemoval(request Request, answer string, wait int, absent []string, re
 		Groups:      shapeGroups(request, answer, wait),
 		ReplaySafe:  true,
 		Effects:     effects(request, answer, wait, recorded),
+		Reads:       true,
 	}
 	for index, effect := range removal.Effects {
 		if slices.Contains(absent, effect.Key()) {

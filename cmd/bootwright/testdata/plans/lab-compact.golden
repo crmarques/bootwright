@@ -289,6 +289,7 @@ block controller-prerequisites
   depends artifact-server-lab-artifacts cluster-install-compact cluster-media-compact dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-compact" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

@@ -34,6 +34,8 @@ type cephRetiring struct {
 	keptDescription string
 	keptImpacts     []string
 	keptEffects     []reconciliation.LocatedEffect
+	reads           bool
+	keptReads       bool
 }
 
 func identityOf[T any](identity func(context.Context, lifecycle.Execution) (T, error)) func(context.Context, lifecycle.Execution) error {
@@ -84,7 +86,7 @@ func retiringRemoval(r cephRetiring) lifecycle.Removal {
 	slices.SortFunc(effects, reconciliation.CompareEffects)
 	effects = slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
 	impacts := append(append([]string{description}, r.actions...), lifecycle.UndoneImpacts(r.undoings, nil)...)
-	return lifecycle.Removal{Description: description, Impacts: impacts, Consumes: []string{reconciliation.AuthorizationDataLoss}, Effects: effects}
+	return lifecycle.Removal{Description: description, Impacts: impacts, Consumes: []string{reconciliation.AuthorizationDataLoss}, Effects: effects, Reads: r.reads}
 }
 
 func (c cephRemoval) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
@@ -104,7 +106,7 @@ func (c cephRemoval) KeptHostsRemoval(ctx context.Context, block reconciliation.
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	removal.Description, removal.Impacts = r.keptDescription, r.keptImpacts
+	removal.Description, removal.Impacts, removal.Reads = r.keptDescription, r.keptImpacts, r.keptReads
 	removal.Effects = slices.DeleteFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
 		return slices.ContainsFunc(r.keptEffects, func(kept reconciliation.LocatedEffect) bool { return kept.Key() == effect.Key() })
 	})

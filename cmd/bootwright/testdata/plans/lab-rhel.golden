@@ -212,6 +212,7 @@ block controller-prerequisites
   depends artifact-server-lab-artifacts dns-lab-dns machine-rhel-01 ntp-lab-ntp os-install-rhel-01 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-rhel" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

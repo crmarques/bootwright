@@ -238,6 +238,7 @@ func (c HostCapability) KeptHostsRemoval(ctx context.Context, block reconciliati
 	host, _ := r.target()
 	removal.Description = "release Ceph host preparation " + r.Host + " of " + r.Cluster.Cluster + " on its kept Machine"
 	removal.Impacts = []string{"remove Bootwright's host preparation records of the cluster from Machine/" + host.Machine}
+	removal.Reads = true
 	return removal, nil
 }
 

@@ -316,14 +316,14 @@ func signOnRemoval(verb reconciliation.Verb, r SignOnRequest) lifecycle.Removal 
 		return retiringRemoval(signOnRetiring(r))
 	}
 	impacts := signOnImpacts(r)
-	return lifecycle.Removal{Description: impacts[0], Impacts: impacts, Consumes: []string{}}
+	return lifecycle.Removal{Description: impacts[0], Impacts: impacts, Consumes: []string{}, Reads: true}
 }
 
 func signOnRetiring(r SignOnRequest) cephRetiring {
 	object := "the Ceph sign-on " + r.Object + " of " + r.Cluster
 	return cephRetiring{subject: "sign-on " + r.Object, clusters: []string{r.Cluster}, machines: r.Machines, class: reconciliation.EffectConfiguration, object: object,
 		placed: leftOn(r.Machines, reconciliation.EffectConfiguration, object), pending: pendingOf([]string{r.Cluster}, r.Machines),
-		access:          "the identity-provider sign-on " + r.Object + " to the management gateway",
+		access: "the identity-provider sign-on " + r.Object + " to the management gateway", reads: true,
 		keptDescription: "take back Ceph sign-on " + r.Object + " of " + r.Cluster + " with its cluster's teardown from its kept hosts",
 		keptImpacts:     []string{"take back sign-on " + r.Object + " with the cluster", keptWithCluster}}
 }

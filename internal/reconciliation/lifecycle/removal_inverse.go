@@ -74,6 +74,9 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 		}
 		claim := claims[block.ID]
 		definition.Inverse = withColumn(withEffects(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID]), phases.power[block.ID], phases.influence[block.ID])
+		if unread(claim, bases[block.ID]) {
+			definition.Inverse = withUnread(definition.Inverse)
+		}
 		if claim.takesNoAction() && len(phases.leavesWith[block.ID]) != 0 {
 			contradicted = append(contradicted, block.ID)
 		}
@@ -109,6 +112,14 @@ func withColumn(inverse *reconciliation.Inverse, hosts []reconciliation.HostNeed
 		inverse = &reconciliation.Inverse{}
 	}
 	inverse.Hosts, inverse.Influence = slices.Clone(hosts), slices.Clone(influence)
+	return inverse
+}
+
+func withUnread(inverse *reconciliation.Inverse) *reconciliation.Inverse {
+	if inverse == nil {
+		inverse = &reconciliation.Inverse{}
+	}
+	inverse.Unread = true
 	return inverse
 }
 

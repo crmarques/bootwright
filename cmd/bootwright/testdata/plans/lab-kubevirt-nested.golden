@@ -299,21 +299,25 @@ block substrate-host-lab-kubevirt-nested
   InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
   depends machine-child-01 machine-child-02 machine-child-03
   group release-proof machines controller
+  check reads nothing
 block addon-kubevirt-host
   ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 055bea15685c5172
   depends substrate-host-lab-kubevirt-nested
   cluster-owner host
   effect configuration cluster/host "the objects of add-on kubevirt" leaves-with machine-host-01 machine-host-02 machine-host-03
+  check reads nothing
 block cluster-network-host
   OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 4d35d7915507090f
   depends substrate-host-lab-kubevirt-nested
   cluster-owner host
   effect configuration cluster/host "the secondary-network objects of host" leaves-with machine-host-01 machine-host-02 machine-host-03
+  check reads nothing
 block addon-nmstate-host
   ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request eb122b6c2783b06b
   depends cluster-network-host substrate-host-lab-kubevirt-nested
   cluster-owner host
   effect configuration cluster/host "the objects of add-on nmstate" leaves-with machine-host-01 machine-host-02 machine-host-03
+  check reads nothing
 block cluster-install-host
   OpenShiftCluster/host cluster-install-agent-v1 stage clusters request 97cc0c4013bae38b
   depends addon-kubevirt-host addon-nmstate-host cluster-install-child cluster-network-host machine-child-01 machine-child-02 machine-child-03 substrate-host-lab-kubevirt-nested
@@ -453,6 +457,7 @@ block controller-prerequisites
   depends addon-kubevirt-host addon-nmstate-host artifact-server-lab-artifacts cluster-install-child cluster-install-host cluster-media-child cluster-media-host cluster-network-host dns-lab-dns machine-child-01 machine-child-02 machine-child-03 machine-host-01 machine-host-02 machine-host-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-kubevirt-nested substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-kubevirt-nested" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

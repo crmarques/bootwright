@@ -128,6 +128,7 @@ block addon-metallb-sno
   ClusterAddonBinding/sno.metallb addon-instance-v1 stage add-ons request c6e773f66e7af658
   cluster-owner sno
   effect configuration cluster/sno "the objects of add-on metallb" leaves-with machine-sno-01
+  check reads nothing
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c1b63bd7e5706c1f
   impact close-listener 192.0.2.1:3128
@@ -144,6 +145,7 @@ block addon-nmstate-sno
   depends addon-metallb-sno
   cluster-owner sno
   effect configuration cluster/sno "the objects of add-on nmstate" leaves-with machine-sno-01
+  check reads nothing
 block cluster-install-sno
   OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 05a31eadc153d495
   depends addon-metallb-sno addon-nmstate-sno
@@ -235,6 +237,7 @@ block controller-prerequisites
   depends addon-metallb-sno addon-nmstate-sno artifact-server-lab-artifacts cluster-install-sno cluster-media-sno dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-sno-ordered" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

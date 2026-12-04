@@ -322,6 +322,7 @@ block controller-prerequisites
   depends artifact-server-lab-artifacts dns-lab-dns machine-nv-bond machine-nv-vlan machine-nv-vlan-bond ntp-lab-ntp os-install-nv-bond os-install-nv-vlan os-install-nv-vlan-bond os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of libvirt-network-variants" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0

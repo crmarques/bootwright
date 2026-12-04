@@ -513,6 +513,7 @@ type Removal struct {
 	Effects       []reconciliation.LocatedEffect
 	TakesNoAction bool
 	Recorded      *reconciliation.Recorded
+	Reads         bool
 }
 
 // Probe reads quiescence without mutation, attempt, log or before-state hooks.

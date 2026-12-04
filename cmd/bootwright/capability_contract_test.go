@@ -118,11 +118,6 @@ type contractRow struct {
 	// installation retains the installed system but withdraws the content its
 	// presence reports, so it does not keep presence.
 	removalKeepsPresence bool
-	// removalObservesNothing says why a binding's removal resolution runs no
-	// adapter: its removal changes nothing a run could observe, so the
-	// resolution is always the removal's completion, whatever the target
-	// would report.
-	removalObservesNothing string
 	// declared says, by its spec section, why a binding's removal declares no
 	// action of its own: the engine settles it, so the suite never holds its
 	// Destroy or ObserveRemoval to a run, only to refusing as a defect with
@@ -321,9 +316,8 @@ func contractRows() []contractRow {
 			drift:              map[string]any{"power": ""}},
 		{kind: kubevirt.HostKind, implementation: kubevirt.HostImplementation, example: "lab-kubevirt-external", presence: contractKubeVirtHostPresence,
 			retains: true, indivisible: true,
-			noEffectUnreported:     "specs/substrates.md, KubeVirt machine realization: the provider proof changes nothing, so its evidence never reports an effect it had",
-			removalObservesNothing: "specs/substrates.md, KubeVirt machine realization: the provider proof's removal reads nothing",
-			drift:                  map[string]any{"readWriteMany": false}},
+			noEffectUnreported: "specs/substrates.md, KubeVirt machine realization: the provider proof changes nothing, so its evidence never reports an effect it had",
+			drift:              map[string]any{"readWriteMany": false}},
 		{kind: kubevirt.MachineKind, implementation: kubevirt.MachineImplementation, example: "lab-kubevirt-external", probes: true, presence: contractKubeVirtMachinePresence,
 			absenceOf: contractKubeVirtMachineAbsence, absence: map[string]any{"absent": nil, "postcondition": nil},
 			readiness: "instance", removalPartial: map[string]any{"virtualMachine": "", "owned": false, "instance": "", "receipts": []any{}, "postcondition": false},
@@ -406,12 +400,10 @@ func contractRows() []contractRow {
 			drift:              map[string]any{"postcondition": false}},
 		{kind: mirrorfill.ImagesKind, implementation: mirrorfill.ImagesImplementation, example: "lab-rhel-mirror-host", presence: contractMirrorImagesPresence,
 			noEffect: map[string]any{"images": []any{}, "version": mirrorfill.ImagesEvidenceVersion}, absence: map[string]any{"images": []any{}, "version": mirrorfill.ImagesEvidenceVersion},
-			removalObservesNothing: "specs/infrastructure-services.md, Mirror host: the image fill's removal takes back nothing, because its Registry's removal deletes what was pushed",
-			drift:                  map[string]any{"images": []any{map[string]any{"repository": "docker.io/foreign/image", "digest": "sha256:" + strings.Repeat("f", 64), "verified": true}}}},
+			drift: map[string]any{"images": []any{map[string]any{"repository": "docker.io/foreign/image", "digest": "sha256:" + strings.Repeat("f", 64), "verified": true}}}},
 		{kind: mirrorfill.ReleaseKind, implementation: mirrorfill.ReleaseImplementation, example: "lab-sno-release-mirror", presence: contractMirrorReleasePresence,
 			noEffect: map[string]any{"components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion}, absence: map[string]any{"components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion},
-			removalObservesNothing: "specs/infrastructure-services.md, Mirror host: the release copy's removal takes back nothing, because its Registry's removal deletes what was pushed",
-			drift:                  map[string]any{"absent": true, "digest": "sha256:" + strings.Repeat("f", 64), "components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion}},
+			drift: map[string]any{"absent": true, "digest": "sha256:" + strings.Repeat("f", 64), "components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion}},
 	}
 }
 
@@ -1002,7 +994,7 @@ func contractCancellation(row contractRow, block reconciliation.Block, capabilit
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	operations := contractMutationOperations(row)
-	operations = append(operations, contractObservationOperations(row)...)
+	operations = append(operations, contractObservationOperations(row, capability, block)...)
 	for _, operation := range operations {
 		runner.script(lifecycle.RunResult{}, context.Canceled)
 		result, observation, err := contractCallIn(ctx, capability, operation, execution)
@@ -1065,7 +1057,7 @@ func contractProbeOf(execution lifecycle.Execution) lifecycle.Probe {
 func contractReadOnly(row contractRow, block reconciliation.Block, capability lifecycle.Capability, execution lifecycle.Execution, runner *contractRunner, findings *contractFindings) {
 	resolution := execution
 	resolution.Resolution = 1
-	operations := contractObservationOperations(row)
+	operations := contractObservationOperations(row, capability, block)
 	for _, operation := range operations {
 		runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{}`)}, nil)
 		_, _, _ = contractCall(capability, operation, resolution)
@@ -1191,7 +1183,7 @@ func contractRequests(t *testing.T, row contractRow, block reconciliation.Block,
 		}
 		if operation == "observe-removal" {
 			want = "observe"
-			if row.removalObservesNothing != "" {
+			if !contractRemovalReads(capability, block) {
 				runs = 0
 			}
 		}
@@ -1314,7 +1306,7 @@ func contractEvidence(t *testing.T, row contractRow, example contractExample, bl
 					fmt.Sprintf("%s: an observation of %s proved %q", block.ID, evidence, observation.Effect))
 			}
 		}
-		if row.removalObservesNothing != "" || !contractRuns(row, "observe-removal") {
+		if !contractRemovalReads(capability, block) || !contractRuns(row, "observe-removal") {
 			continue
 		}
 		runner.script(lifecycle.RunResult{Outcome: "unchanged", Evidence: evidence}, nil)
@@ -1369,7 +1361,7 @@ func contractProofSlot(row contractRow, operation string, block reconciliation.B
 // proves sound.
 func contractRemovalObservations(t *testing.T, row contractRow, block reconciliation.Block, capability lifecycle.Capability, execution lifecycle.Execution, runner *contractRunner, findings *contractFindings) {
 	t.Helper()
-	kept := row.removalKeepsPresence || row.removalObservesNothing != ""
+	kept := row.removalKeepsPresence || !contractRemovalReads(capability, block)
 	presenceWant, partialWant := reconciliation.EffectNoEffect, reconciliation.EffectPartial
 	if kept {
 		presenceWant, partialWant = reconciliation.EffectCompleted, reconciliation.EffectCompleted
@@ -1923,7 +1915,7 @@ func contractObservations(row contractRow, block reconciliation.Block, capabilit
 				findings.record(row, "observe-unproved", fmt.Sprintf("%s: an observation %s proved %q", block.ID, script.name, observation.Effect))
 			}
 		}
-		if row.removalObservesNothing == "" && contractRuns(row, "observe-removal") {
+		if contractRemovalReads(capability, block) && contractRuns(row, "observe-removal") {
 			runner.script(script.result, script.err)
 			if _, observation, _ := contractCall(capability, "observe-removal", execution); observation.Effect != reconciliation.EffectUnknown {
 				findings.record(row, "observe-removal-unproved", fmt.Sprintf("%s: a removal observation %s proved %q", block.ID, script.name, observation.Effect))
@@ -1945,7 +1937,7 @@ func contractObservations(row contractRow, block reconciliation.Block, capabilit
 // (specs/state-reconciliation.md, Attempts and unknown outcomes).
 func contractObservationFailures(row contractRow, block reconciliation.Block, capability lifecycle.Capability, execution lifecycle.Execution, runner *contractRunner, findings *contractFindings) {
 	failed := diagnostics.NewFailureWithRemediation("lifecycle.state", "the observation could not reach its target", "", "restore its target")
-	for _, operation := range contractObservationOperations(row) {
+	for _, operation := range contractObservationOperations(row, capability, block) {
 		runner.script(lifecycle.RunResult{}, failed)
 		_, observation, err := contractCall(capability, operation, execution)
 		if !slices.Equal(diagnostics.Of(err), diagnostics.Of(failed)) || observation.Effect != reconciliation.EffectUnknown {
@@ -2593,8 +2585,6 @@ func contractApplies(row contractRow, property string) bool {
 		return row.readiness != ""
 	case property == "role-admits-request":
 		return row.synthetic == ""
-	case property == "observe-removal-unproved" || property == "observe-removal-evidence-proves-request":
-		return row.removalObservesNothing == ""
 	}
 	return true
 }

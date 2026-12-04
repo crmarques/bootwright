@@ -162,6 +162,7 @@ block addon-gitops-compact
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on gitops" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   effect credential cluster/compact "the Secret openshift-gitops/bootwright-bootstrap-repository add-on gitops placed" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
+  check reads nothing
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 6f2ee780bf470dc8
   impact close-listener 192.0.2.1:3128
@@ -178,6 +179,7 @@ block addon-acm-compact
   depends addon-gitops-compact
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on acm" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
+  check reads nothing
 block cluster-install-compact
   OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 205c44980874045d
   depends addon-acm-compact addon-gitops-compact
@@ -313,6 +315,7 @@ block controller-prerequisites
   depends addon-acm-compact addon-gitops-compact artifact-server-lab-artifacts cluster-install-compact cluster-media-compact dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-compact-hub" retained shared-host-software
+  check reads nothing
 # removal phases
 pre-stop 0
 pre-stop-machines 0
