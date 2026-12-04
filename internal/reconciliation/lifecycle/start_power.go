@@ -73,6 +73,41 @@ func (s Service) containers(blocks []reconciliation.Block, block reconciliation.
 
 // prepareStart freezes the fleet and identities; native readings share one observer scope under the lease.
 func (s engine) prepareStart(ctx context.Context, view View, decided operationPlan, before basis) (func(View) error, error) {
+	targets, err := s.startTargets(ctx, view, decided)
+	if err != nil || len(targets) == 0 {
+		return nil, err
+	}
+	return s.startProof(ctx, view, decided, before, targets), nil
+}
+
+func (s engine) previewStart(ctx context.Context, view View, decided operationPlan, before basis) (func(View) error, []string, error) {
+	targets, err := s.startTargets(ctx, view, decided)
+	if err != nil || len(targets) == 0 {
+		return nil, nil, err
+	}
+	var deferred []string
+	for _, target := range targets {
+		if !target.contained && len(target.references) != 0 {
+			deferred = append(deferred, target.probe.Block.Object)
+		}
+	}
+	readable := make([]startTarget, 0, len(targets))
+	for _, target := range targets {
+		switch {
+		case !target.contained && slices.Contains(deferred, target.probe.Block.Object):
+		case target.contained && slices.ContainsFunc(target.containers, func(node string) bool { return slices.Contains(deferred, node) }):
+			deferred = append(deferred, target.probe.Block.Object)
+		default:
+			readable = append(readable, target)
+		}
+	}
+	if len(readable) == 0 {
+		return nil, deferred, nil
+	}
+	return s.startProof(ctx, view, decided, before, readable), deferred, nil
+}
+
+func (s engine) startTargets(ctx context.Context, view View, decided operationPlan) ([]startTarget, error) {
 	if !s.startsFlow(decided) {
 		return nil, nil
 	}
@@ -133,6 +168,10 @@ func (s engine) prepareStart(ctx context.Context, view View, decided operationPl
 		}
 		targets = append(targets, target)
 	}
+	return targets, nil
+}
+
+func (s engine) startProof(ctx context.Context, view View, decided operationPlan, before basis, targets []startTarget) func(View) error {
 	identity := view.Identity()
 	return func(current View) error {
 		refuse := func(latest basis) error { return s.contextChanged(decided, before, latest) }
@@ -149,7 +188,7 @@ func (s engine) prepareStart(ctx context.Context, view View, decided operationPl
 		return s.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
 			return s.proveStartPower(ctx, identity.Name, decided, targets, launch)
 		})
-	}, nil
+	}
 }
 
 type startReading struct {

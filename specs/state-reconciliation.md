@@ -2527,7 +2527,10 @@ not gate that start.
 
 The engine's own entry checks run at their own points:
 [power](#power-before-a-new-apply-or-destroy) before a new apply or destroy
-(the `initial-power` row of the dry run), the removal [gates](#gates),
+(the `initial-power` row of the dry run, which reads only a Machine whose
+power reading binds no Secret, a libvirt guest on the controller's own host,
+and shows `deferred`, naming every other Machine, which the apply proves
+before its first effect), the removal [gates](#gates),
 including start access on every destroy invocation, and the [operation-area
 admission](contexts.md#operation-area-admission) before each durable write.
 

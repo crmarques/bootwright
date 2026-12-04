@@ -215,7 +215,7 @@ func (s engine) previewReadiness(ctx context.Context, view View, decided operati
 	if _, err := s.locateRuntime(ctx, false); err != nil {
 		return err
 	}
-	check, err := s.prepareStart(ctx, view, decided, read)
+	check, deferred, err := s.previewStart(ctx, view, decided, read)
 	if err != nil {
 		return err
 	}
@@ -223,7 +223,13 @@ func (s engine) previewReadiness(ctx context.Context, view View, decided operati
 		if err := check(view); err != nil {
 			return err
 		}
-		result.Checks = append(result.Checks, PlanCheck{ID: "initial-power", Status: "passed", Summary: "Managed Machines are stopped or absent"})
+	}
+	switch {
+	case len(deferred) != 0:
+		result.Checks = append(result.Checks, PlanCheck{ID: "initial-power", Status: CheckDeferred,
+			Summary: "The power of Machine/" + strings.Join(deferred, ", Machine/") + " is proved when " + string(decided.verb) + " starts, since reading it binds a credential"})
+	case check != nil:
+		result.Checks = append(result.Checks, PlanCheck{ID: "initial-power", Status: CheckPassed, Summary: "Managed Machines are stopped or absent"})
 	}
 	if decided.verb == reconciliation.Destroy {
 		if s.command.keepGoing {

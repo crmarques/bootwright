@@ -4,9 +4,14 @@ package main
 
 import (
 	"context"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/controller/prerequisites"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
@@ -95,5 +100,177 @@ func TestADryRunReadsNoCredentialAndNoRemoteHost(t *testing.T) {
 	}
 	if !deferred {
 		t.Fatalf("the dry run shows no deferred capacity row: %+v", result.Checks)
+	}
+}
+
+type recordedRuns struct{ calls *[]string }
+
+func (r recordedRuns) Run(_ context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
+	*r.calls = append(*r.calls, "run "+request.Implementation+" "+request.Operation)
+	return lifecycle.RunResult{}, nil
+}
+
+type preparedController struct{ lifecycle.Workspace }
+
+func (w preparedController) ReadLifecycle(ctx context.Context, name string, read func(lifecycle.View) error) error {
+	return w.Workspace.ReadLifecycle(ctx, name, func(view lifecycle.View) error { return read(preparedView{view}) })
+}
+
+type preparedView struct{ lifecycle.View }
+
+func (v preparedView) Controller() prerequisites.StorageView {
+	controller := v.View.Controller()
+	controller.Exists, controller.Prepared = true, true
+	return controller
+}
+
+type preparedSetup struct{}
+
+func (preparedSetup) ReadSetup(context.Context) (prerequisites.SetupView, error) {
+	return prerequisites.SetupView{Exists: true, State: prerequisites.SetupState{Receipt: &prerequisites.HostReceipt{
+		Runtime: prerequisites.ReceiptRuntime{Interpreter: "/usr/bin/python3.12", ABI: "cp312"},
+	}}}, nil
+}
+
+const remoteLibvirtHost = `apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata: {name: kvm-host}
+spec:
+  os: {provided: {}}
+  network:
+    addresses: [{name: ip, address: 192.0.2.30}]
+  access:
+    ssh:
+      addressRef: ip
+      knownHostsRef: kvm-host-known-hosts
+      auth: {privateKeyRef: kvm-host-key}
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata: {name: kvm-host-key}
+spec: {type: sshKeyPair}
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata: {name: kvm-host-known-hosts}
+spec: {type: opaque}
+`
+
+// remoteLibvirtSources moves an example's libvirt guests, which install no
+// managed OS, onto a provider host
+// the controller reaches over SSH under that host's managed login.
+func remoteLibvirtSources(example string) func(*testing.T) desiredstate.Sources {
+	return func(t *testing.T) desiredstate.Sources {
+		t.Helper()
+		sources := exampleDirectory(t, example)
+		index := slices.IndexFunc(sources.Files, func(source desiredstate.SourceFile) bool { return filepath.Base(source.Path()) == "lab-libvirt.yaml" })
+		if index < 0 || strings.Count(string(sources.Files[index].Bytes()), "machineRef: controller") != 1 {
+			t.Fatalf("%s's libvirt provider no longer names the controller as its host", example)
+		}
+		body := strings.Replace(string(sources.Files[index].Bytes()), "machineRef: controller", "machineRef: kvm-host", 1)
+		sources.Files[index] = desiredstate.NewSourceFile(sources.Files[index].Path(), []byte(body))
+		host := filepath.Join(filepath.Dir(filepath.Dir(sources.Files[index].Path())), "machines", "kvm-host.yaml")
+		sources.Files = append(sources.Files, desiredstate.NewSourceFile(host, []byte(remoteLibvirtHost)))
+		return sources
+	}
+}
+
+// A dry run binds no credential and contacts no host to read start power
+// (OD26): over a bare-metal, a vSphere and a remote libvirt context, apply
+// --dry-run with its readiness checks reads no Secret material, runs no power
+// reading through the automation runner, and shows initial-power deferred.
+func TestADryRunReadsNoMachinePowerThroughACredential(t *testing.T) {
+	t.Parallel()
+	for name, sources := range map[string]func(*testing.T) desiredstate.Sources{
+		"lab-baremetal":          func(t *testing.T) desiredstate.Sources { return exampleDirectory(t, "lab-baremetal") },
+		"lab-vsphere-standalone": func(t *testing.T) desiredstate.Sources { return exampleDirectory(t, "lab-vsphere-standalone") },
+		"lab-sno":                remoteLibvirtSources("lab-sno"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var calls []string
+			_, _, deps := productionSourcesWiring(t, name, name, sources(t))
+			deps.Lifecycle.Capabilities = buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), recordedRuns{calls: &calls}, exampleMediaRecords{})
+			compiler := wireCompiler()
+			secrets := wireSecrets(deps, compiler)
+			capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, compiler, secrets.binder)
+			for index, admission := range options.Admissions {
+				if admission.ID == capacityAdmissionID {
+					options.Admissions[index].Check = capacityAdmission{checker: remoteObservations{calls: &calls}, project: remoteAllocations}
+				}
+			}
+			options.Setup, options.Lock = preparedSetup{}, lifecycle.RuntimeLock{Digest: strings.Repeat("a", 64)}
+			binder := credentialReads{SecretBinder: secrets.binder, calls: &calls}
+			service := lifecycle.New(preparedController{deps.Lifecycle.Workspace}, compiler, binder, deps.Lifecycle.Host, automationDigest{}, deps.Lifecycle.Guard, capabilities, options)
+			result, err := service.Plan(context.Background(), lifecycle.PlanRequest{ContextName: name, Verb: reconciliation.Apply, Readiness: true})
+			if len(calls) != 0 {
+				t.Fatalf("the dry run made credentialed or remote reads: %v", calls)
+			}
+			if err != nil {
+				t.Fatalf("the dry run refused: %v", refusalCodes(err))
+			}
+			index := slices.IndexFunc(result.Checks, func(check lifecycle.PlanCheck) bool { return check.ID == "initial-power" })
+			if index < 0 || result.Checks[index].Status != lifecycle.CheckDeferred {
+				t.Fatalf("the dry run shows no deferred initial-power row: %+v", result.Checks)
+			}
+		})
+	}
+}
+
+// A dry run reads a Machine's start power only when the reading binds no
+// Secret, so a reading that binds none must stay on the controller: in every
+// example, and with a libvirt provider moved onto an SSH host, the only such
+// Machine is a libvirt guest whose provider host is the controller.
+func TestEveryStartPowerReadingThatBindsNoSecretStaysOnTheController(t *testing.T) {
+	t.Parallel()
+	type example struct {
+		name    string
+		sources func(*testing.T) desiredstate.Sources
+	}
+	examples := map[string]example{"lab-sno-remote": {"lab-sno", remoteLibvirtSources("lab-sno")}}
+	for name := range exampleDirectories(t) {
+		if name != refusedExample {
+			examples[name] = example{name, func(t *testing.T) desiredstate.Sources { return exampleDirectory(t, name) }}
+		}
+	}
+	for name, input := range examples {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, _, deps := productionSourcesWiring(t, name, input.name, input.sources(t))
+			compiler := wireCompiler()
+			secrets := wireSecrets(deps, compiler)
+			capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, compiler, secrets.binder)
+			var calls []string
+			var plan reconciliation.Plan
+			var starting []reconciliation.Block
+			options.Admissions = []lifecycle.Admission{{ID: "plan", Point: lifecycle.AdmitInvocation, Check: recordedRow{id: "plan", calls: &calls, plan: &plan, started: &starting}}}
+			service := lifecycle.New(deps.Lifecycle.Workspace, compiler, secrets.binder, deps.Lifecycle.Host, automationDigest{}, deps.Lifecycle.Guard, capabilities, options)
+			if _, err := service.Plan(context.Background(), lifecycle.PlanRequest{ContextName: name, Verb: reconciliation.Apply}); err != nil || len(plan.Blocks) == 0 {
+				t.Fatalf("the preview refuses before its checks: %v", refusalCodes(err))
+			}
+			for _, block := range plan.Blocks {
+				capability, _ := capabilities.Resolve(block.Kind, block.Implementation)
+				reader, reads := capability.(lifecycle.MachineStartPower)
+				if !reads {
+					continue
+				}
+				if contained, contains := capability.(lifecycle.PowerContainment); contains {
+					if host, err := contained.PowerContainer(block); err != nil || host.Object != "" {
+						continue
+					}
+				}
+				references, err := reader.StartPowerSecrets(block)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(references) != 0 {
+					continue
+				}
+				request, err := libvirt.DecodeMachineRequest(block.Request)
+				if block.Implementation != libvirt.MachineImplementation || err != nil || !request.Placement.Local() {
+					t.Fatalf("Machine/%s (%s) reads its start power with no Secret away from the controller", block.Object, block.Implementation)
+				}
+			}
+		})
 	}
 }
